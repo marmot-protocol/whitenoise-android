@@ -14,6 +14,7 @@ import org.junit.Test
 
 /** The profile's latest-message lookup is owned by one presentation and never lands on the next (#4892). */
 class ProfileGroupLastMessageControllerTest {
+    /** Checks that the lookup result carries the original posting time into the row state. */
     @Test
     fun publishesTheNewestMessage() =
         runTest {
@@ -44,6 +45,7 @@ class ProfileGroupLastMessageControllerTest {
             assertEquals(ProfileGroupLastMessageUiState.Exhausted, controller.state)
         }
 
+    /** Keeps retry in the original group presentation after the first read fails. */
     @Test
     fun anUnavailableReadRetries() =
         runTest {
@@ -322,11 +324,65 @@ class ProfileGroupLastMessageControllerTest {
             assertEquals(2, calls)
         }
 
+    /** Delivers invalidation while the initial answer is in flight and checks that it never becomes tappable. */
+    @Test
+    fun affectedReadResultIsNeverPublishedBeforeItIsRefreshed() =
+        runTest {
+            val finishFirst = CompletableDeferred<Unit>()
+            val finishRefresh = CompletableDeferred<Unit>()
+            var reads = 0
+            val controller =
+                controller { _, _ ->
+                    if (++reads == 1) {
+                        finishFirst.await()
+                        found("shown", "eight")
+                    } else {
+                        finishRefresh.await()
+                        found("shown", "nine")
+                    }
+                }
+            controller.start(this, CONTEXT)
+            runCurrent()
+            controller.refreshIfShownAffected(setOf("SHOWN"))
+            finishFirst.complete(Unit)
+            runCurrent()
+            assertEquals(2, reads)
+            assertEquals(ProfileGroupLastMessageUiState.Loading, controller.state)
+            finishRefresh.complete(Unit)
+            runCurrent()
+            assertEquals("nine", (controller.state as ProfileGroupLastMessageUiState.Found).preview)
+        }
+
+    /**
+     * Delivers a change for another message while loading and checks that the current answer settles after one read.
+     */
+    @Test
+    fun unrelatedChangesDuringReadDoNotStartAnotherLookup() =
+        runTest {
+            val finish = CompletableDeferred<Unit>()
+            var reads = 0
+            val controller =
+                controller { _, _ ->
+                    reads++
+                    finish.await()
+                    found("shown", "eight")
+                }
+            controller.start(this, CONTEXT)
+            runCurrent()
+            controller.refreshIfShownAffected(setOf("unrelated"))
+            finish.complete(Unit)
+            runCurrent()
+            assertEquals(1, reads)
+            assertEquals("shown", (controller.state as ProfileGroupLastMessageUiState.Found).messageIdHex)
+        }
+
+    /** Binds the controller to the test scheduler and a controllable presentation owner. */
     private fun controller(
         canApply: () -> Boolean = { true },
         find: suspend (ProfileGroupContext, Long) -> ProfileGroupLastMessageResult,
     ) = ProfileGroupLastMessageController(find = find, canApply = canApply)
 
+    /** Builds a lookup answer with a known posting time and an optional disappearing deadline. */
     private fun found(
         id: String,
         preview: String,

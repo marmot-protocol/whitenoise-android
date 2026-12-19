@@ -28,6 +28,7 @@ class ProfileGroupLastMessageRetryComposeTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    /** Exercises the Retry button after the first Compose effect has completed. */
     @Test fun retryAfterUnavailablePublishesTheSuccessfulResult() {
         var calls = 0
         val appState =

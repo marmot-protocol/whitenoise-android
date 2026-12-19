@@ -2,15 +2,22 @@ package dev.ipf.whitenoise.android.ui.common
 
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.ProductRecordResultFfi
+import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessagePerson
+import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientPersonRow
+import dev.ipf.whitenoise.android.ui.share.awaitTextDisplayed
+import dev.ipf.whitenoise.android.ui.share.profile
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -45,21 +52,7 @@ class FollowedPeopleReadRevisionTest {
 
     /** A read that a follow change overtakes answers only for the revision it started under. */
     @Test fun aReadOvertakenByAFollowChangeKeepsItsStartingRevision() {
-        val state =
-            WhiteNoiseAppState(
-                context = context,
-                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
-                accountIdHexResolver = { null },
-                accounts = listOf(UiOtherFixtures.account(ACCOUNT_REF, SELF_HEX)),
-                activeAccountRef = ACCOUNT_REF,
-                initialMarmotRuntime = AppMarmotRuntime("followed-people-revision-test", native.marmot),
-                marmotIoDispatcher = native.dispatcher,
-            )
-        // The follow list is read only once the app is ready; the setter is private to startup.
-        WhiteNoiseAppState::class.java
-            .getDeclaredMethod("setPhase", AppPhase::class.java)
-            .apply { isAccessible = true }
-            .invoke(state, AppPhase.Ready)
+        val state = readyState()
         var latest = FollowedPeople.None
         composeRule.setContent { latest = rememberFollowedPeople(state) }
         // The first read starts before Add contact succeeds and returns the list as it was: not followed.
@@ -78,8 +71,57 @@ class FollowedPeopleReadRevisionTest {
         }
     }
 
+    /** A transient failure retries without marking anyone as unfamiliar until a list returns. */
+    @Test
+    fun failedInitialFollowReadRetriesAndChecksPublishedBrandClaims() {
+        val state = readyState()
+        native.failFirst = true
+        val candidate =
+            RecipientSearch.Candidate(
+                TARGET_HEX,
+                "Support",
+                "",
+                searchProfile = profile(" ", name = "whitenoiseapp"),
+            )
+        composeRule.setContent {
+            CompositionLocalProvider(*peopleRelationshipsFor(state)) {
+                ProvideLookalikeRows(state) {
+                    RecipientPersonRow(NewMessagePerson(candidate, null, null))
+                }
+            }
+        }
+        composeRule.waitUntil(TIMEOUT_MILLIS) { native.entered(FIRST_READ) }
+        composeRule.onNodeWithText("Unofficial account").assertDoesNotExist()
+        native.release(FIRST_READ)
+        composeRule.waitUntil(TIMEOUT_MILLIS) { native.entered(SECOND_READ) }
+        composeRule.onNodeWithText("Unofficial account").assertDoesNotExist()
+        native.release(SECOND_READ)
+        composeRule.awaitTextDisplayed("Unofficial account")
+    }
+
+    /** Start the production follow reader with its first result held by the test. */
+    private fun readyState(): WhiteNoiseAppState {
+        val state =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+                accountIdHexResolver = { null },
+                accounts = listOf(UiOtherFixtures.account(ACCOUNT_REF, SELF_HEX)),
+                activeAccountRef = ACCOUNT_REF,
+                initialMarmotRuntime = AppMarmotRuntime("followed-people-revision-test", native.marmot),
+                marmotIoDispatcher = native.dispatcher,
+            )
+        // The follow list is read only once the app is ready; the setter is private to startup.
+        WhiteNoiseAppState::class.java
+            .getDeclaredMethod("setPhase", AppPhase::class.java)
+            .apply { isAccessible = true }
+            .invoke(state, AppPhase.Ready)
+        return state
+    }
+
     /** A runtime whose numbered follow reads each wait for [release]. */
     private class HeldFollowReads {
+        @Volatile var failFirst: Boolean = false
         private val pool = Executors.newCachedThreadPool()
         private val calls = AtomicInteger()
         private val entered = List(READ_SLOTS) { CountDownLatch(1) }
@@ -95,7 +137,8 @@ class FollowedPeopleReadRevisionTest {
                         val call = calls.incrementAndGet().coerceAtMost(READ_SLOTS)
                         entered[call - 1].countDown()
                         check(released[call - 1].await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) { "Read held too long" }
-                        if (call == FIRST_READ) emptyList() else listOf(TARGET_HEX)
+                        if (call == FIRST_READ && failFirst) error("First read failed")
+                        if (call == FIRST_READ || failFirst) emptyList() else listOf(TARGET_HEX)
                     }
                     "followUser" -> listOf(TARGET_HEX)
                     "recordHostTiming", "recordHostPerformance" -> ProductRecordResultFfi.IGNORED_DISABLED

@@ -44,6 +44,7 @@ internal class PendingProfileSheet {
     var pendingProfileGroupsInCommon by mutableStateOf(false)
         private set
 
+    /** Opens a profile link as a fresh presentation without carrying any previous group or launch origin. */
     fun presentProfilePayload(raw: String): Boolean {
         val link = ProfileLink.parse(raw) ?: return false
         pendingProfilePresentationId++
@@ -57,6 +58,7 @@ internal class PendingProfileSheet {
         return true
     }
 
+    /** Pins the source geometry and optional group to this presentation before publishing its target. */
     fun presentProfileWithContour(
         npub: String,
         groupsInCommon: Boolean,
@@ -74,6 +76,7 @@ internal class PendingProfileSheet {
         pendingProfileNpub = npub
     }
 
+    /** Preserves search metadata for the new target and clears any prior group binding. */
     fun presentDiscoveredProfile(
         npub: String,
         profile: UserProfileMetadataFfi?,
@@ -89,6 +92,7 @@ internal class PendingProfileSheet {
         pendingProfileNpub = npub
     }
 
+    /** Retires the presentation ID so in-flight lookups cannot update a later sheet. */
     fun clearPresentedProfile() {
         pendingProfilePresentationId++
         pendingProfileContour = null

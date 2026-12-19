@@ -49,13 +49,16 @@ class GlobalSearchResultsControllerTest {
             assertNull(sent.before)
             assertNull(sent.beforeMessageId)
             assertNull(sent.cursorGroupId)
-            assertEquals(GLOBAL_SEARCH_RAW_PAGE_SIZE.toUInt(), sent.limit)
+            assertEquals((GLOBAL_SEARCH_RAW_PAGE_SIZE / 2).toUInt(), sent.limit)
         }
 
     /** The next page's cursor is the previous page's oldest row: its time, message id and group. */
     @Test fun nextPageCursorIsTheOldestRowsTimeIdAndGroup() =
         runTest {
-            val first = (0 until 50).map { record("g${it % 2}", "m%02d".format(it), at = 100uL + it.toULong()) }
+            val first =
+                (0 until GLOBAL_SEARCH_RAW_PAGE_SIZE / 2).map {
+                    record("g${it % 2}", "m%02d".format(it), at = 100uL + it.toULong())
+                }
             val reader =
                 FakeReader(
                     { TimelinePageFfi(first, hasMoreBefore = true, hasMoreAfter = false) },
@@ -71,7 +74,7 @@ class GlobalSearchResultsControllerTest {
             assertEquals(100uL, second.before)
             assertEquals("m00", second.beforeMessageId)
             assertEquals("g0", second.cursorGroupId)
-            assertEquals(51, controller.state.results.size)
+            assertEquals(26, controller.state.results.size)
             assertTrue(controller.state.endReached)
         }
 
@@ -183,7 +186,10 @@ class GlobalSearchResultsControllerTest {
     /** A failed later page keeps loaded results; retry rereads from the same cursor and continues. */
     @Test fun failedPageKeepsResultsAndRetryContinuesFromItsCursor() =
         runTest {
-            val first = (0 until 50).map { record("g", "m%02d".format(it), at = 100uL + it.toULong()) }
+            val first =
+                (0 until GLOBAL_SEARCH_RAW_PAGE_SIZE / 2).map {
+                    record("g", "m%02d".format(it), at = 100uL + it.toULong())
+                }
             val reader =
                 FakeReader(
                     { TimelinePageFfi(first, hasMoreBefore = true, hasMoreAfter = false) },
@@ -196,11 +202,11 @@ class GlobalSearchResultsControllerTest {
             controller.loadMore()
             advanceUntilIdle()
             assertTrue(controller.state.failed)
-            assertEquals(50, controller.state.results.size)
+            assertEquals(25, controller.state.results.size)
             controller.retry()
             advanceUntilIdle()
             assertFalse(controller.state.failed)
-            assertEquals(51, controller.state.results.size)
+            assertEquals(26, controller.state.results.size)
             assertEquals(reader.queries[1].before, reader.queries[2].before)
             assertEquals(reader.queries[1].beforeMessageId, reader.queries[2].beforeMessageId)
         }
@@ -230,8 +236,8 @@ class GlobalSearchResultsControllerTest {
             assertEquals(1, reader.queries.size)
         }
 
-    /** MDK's case folding is trusted: a dotted capital İ that MDK matched is not dropped by a host re-check. */
-    @Test fun mdkNeedleMatchIsNotDroppedByHostCaseFolding() =
+    /** A dotted capital İ still matches after native and host case folding. */
+    @Test fun nativeAndHostMatchingUseTheSameCaseFolding() =
         runTest {
             val reader = FakeReader({ page(record("g", "trip", at = 5uL, text = "İstanbul trip")) })
             val controller = controller(reader)
@@ -275,9 +281,9 @@ class GlobalSearchResultsControllerTest {
     /** A same-second, same-id twin in another scoped chat at the merged page edge is listed, not skipped. */
     @Test fun smallScopeTakesATwinRowAtThePageEdge() =
         runTest {
-            // Chat b fills its 25-row share exactly down to (100, "x"); chat a holds the twin (100, "x").
+            // Chat b fills its 12-row text share exactly down to (100, "x"); chat a holds the twin (100, "x").
             val chatB =
-                (1..24).map { record("b", "b%02d".format(it), at = 100uL + it.toULong()) } +
+                (1..11).map { record("b", "b%02d".format(it), at = 100uL + it.toULong()) } +
                     record("b", "x", at = 100uL) +
                     (1..30).map { record("b", "old%02d".format(it), at = 50uL - it.toULong()) }
             val chatA = listOf(record("a", "x", at = 100uL), record("a", "a1", at = 99uL), record("a", "a2", at = 98uL))

@@ -25,7 +25,13 @@ class ProfileGroupLastMessageRowScreenshotTest : ShotsComposeTest() {
 
     @Test fun foundAmoled() = capture("profile_last_message_found_amoled", found(), dark = true, amoled = true)
 
-    @Test fun foundLargeRtl() = capture("profile_last_message_found_large_rtl", found(), rtl = true, fontScale = 2f)
+    @Test fun foundLargeRtl() =
+        capture(
+            "profile_last_message_found_large_rtl",
+            found().copy(preview = "See you at eight by the main entrance after the group meeting"),
+            rtl = true,
+            fontScale = 2f,
+        )
 
     @Test fun attachmentFallbackDark() =
         capture(

@@ -9,13 +9,14 @@
         "anchor": "fun AgentFaceMarks(",
         "test_ids": [
           "CON-072",
-          "CON-100"
+          "CON-100",
+          "CON-108"
         ]
       },
       {
-        "surface": "HoldWhileWorking",
+        "surface": "AgentMentionBadge",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentButtonFace.kt",
-        "anchor": "fun HoldWhileWorking(",
+        "anchor": "fun AgentMentionBadge(",
         "test_ids": [
           "CON-072",
           "CON-100"

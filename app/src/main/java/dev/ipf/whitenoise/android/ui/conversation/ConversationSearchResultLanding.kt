@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.runtime.Composable
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -53,25 +52,6 @@ internal fun TimelineMessageRecordFfi.isNoLongerShowableAt(nowMillis: Long): Boo
     deleted || invalidationStatus != null || isRetentionExpiredForSearch(this, nowMillis)
 
 /**
- * Predictive-gesture counterpart of the plain BackHandler's #4892 return (see ConversationScreen):
- * a gesture Back never reaches that handler (the shell's predictive pop wins), so when a return to
- * group details is pending at the top of the ladder, a committed gesture consumes it instead.
- * Registered only while pending; button Back keeps flowing through the plain handler.
- */
-@Composable
-@Suppress("FunctionNaming")
-internal fun ProfileJumpPredictiveBackHandler(
-    surfaceState: ConversationSurfaceState,
-    enabled: Boolean,
-) {
-    if (!enabled || !surfaceState.returnToGroupDetailsOnBack.value) return
-    PredictiveBackHandler { progress ->
-        progress.collect {}
-        surfaceState.consumeDetailsReturn()
-    }
-}
-
-/**
  * Every exit path (header arrow, shortcut, system Back) first honours a pending profile return.
  */
 @Composable
@@ -80,9 +60,17 @@ internal fun rememberProfileJumpExit(
     scrollCoordinator: ConversationScrollCoordinator,
     staged: ConversationStagedAttachments,
     exitRoute: () -> Unit,
+    dismissComposer: () -> Unit,
 ): () -> Unit {
     val exitConversation = rememberConversationExit(scrollCoordinator, staged, exitRoute)
-    return { if (!surfaceState.consumeDetailsReturn()) exitConversation() }
+    return {
+        if (surfaceState.consumeDetailsReturn()) {
+            scrollCoordinator.cancelForegroundRestoreForUserIntent()
+            dismissComposer()
+        } else {
+            exitConversation()
+        }
+    }
 }
 
 /**

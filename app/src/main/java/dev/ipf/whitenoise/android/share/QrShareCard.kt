@@ -18,6 +18,7 @@ import androidx.core.graphics.PathParser
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.QrCodeEncoder
 import dev.ipf.whitenoise.android.media.APP_INVITE_CARD_PREFIX
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
@@ -197,17 +198,26 @@ internal object QrShareCardRenderer {
         val radius = AVATAR_SIZE_PX / 2f
         val avatar = spec.avatar
         if (avatar != null && !avatar.isRecycled) {
-            val shader = BitmapShader(avatar, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            val scale = AVATAR_SIZE_PX / minOf(avatar.width, avatar.height).toFloat()
-            val matrix = Matrix()
-            matrix.setScale(scale, scale)
-            matrix.postTranslate(
-                left - (avatar.width * scale - AVATAR_SIZE_PX) / 2f,
-                top - (avatar.height * scale - AVATAR_SIZE_PX) / 2f,
-            )
-            shader.setLocalMatrix(matrix)
-            canvas.drawCircle(centerX, centerY, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.shader = shader })
-            return
+            val drew =
+                DisplayBitmaps.withSoftwareCopy(avatar) { software ->
+                    val shader = BitmapShader(software, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                    val scale = AVATAR_SIZE_PX / minOf(software.width, software.height).toFloat()
+                    val matrix = Matrix()
+                    matrix.setScale(scale, scale)
+                    matrix.postTranslate(
+                        left - (software.width * scale - AVATAR_SIZE_PX) / 2f,
+                        top - (software.height * scale - AVATAR_SIZE_PX) / 2f,
+                    )
+                    shader.setLocalMatrix(matrix)
+                    canvas.drawCircle(
+                        centerX,
+                        centerY,
+                        radius,
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply { this.shader = shader },
+                    )
+                    true
+                }
+            if (drew == true) return
         }
 
         val palette = intArrayOf(0xFF006A6A.toInt(), 0xFF8C4A00.toInt(), 0xFF5B5FC7.toInt(), 0xFF006D3B.toInt(), 0xFF9A4055.toInt())

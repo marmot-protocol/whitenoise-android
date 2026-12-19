@@ -62,9 +62,6 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
-import dev.ipf.whitenoise.android.state.ConversationUnreadJumpState
-import dev.ipf.whitenoise.android.state.WarmResumeConversationPhase
-import dev.ipf.whitenoise.android.state.WarmResumeTrace
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
@@ -329,12 +326,6 @@ internal fun ConversationScreen(
     val timelineViewport = remember(listState) { ConversationTimelineViewport(listState) }
     val scrollEvidenceSink = LocalConversationScrollEvidenceSink.current
     val ttsQuickTransportViewportLock = rememberTtsQuickTransportViewportLock(listState)
-    // Written from callbacks and reconciled by ConversationUnreadTracking, never read while composing this screen.
-    val unreadJump =
-        remember(controller, chat.id, conversationAccountRef, appState.runtimeGeneration) {
-            mutableStateOf(ConversationUnreadJumpState())
-        }
-    var unreadJumpState by unreadJump
     val scrollCoordinator =
         remember(
             controller,
@@ -355,9 +346,6 @@ internal fun ConversationScreen(
                     } else {
                         ConversationScrollMode.FollowingTail
                     },
-                onExplicitNavigation = {
-                    unreadJumpState = unreadJumpState.suppressCurrentStack()
-                },
             )
         }
 
@@ -592,7 +580,7 @@ internal fun ConversationScreen(
     // `searchPinnedMatchId` keeps the active match anchored to a concrete
     // message id so the N/M cursor follows that message as older pages load
     // and the match set grows. `searchJob` serializes scroll-jump coroutines
-    // the same way `navigateReplyJob` does for reply navigation.
+    // the same way `transcriptNavigationJob` does for reply navigation.
     // The durable local message position lets close-search move the bounded
     // subscription window back before the coordinator restores the exact
     // logical bookmark and viewport offset.
@@ -953,11 +941,9 @@ internal fun ConversationScreen(
         timelineViewport = timelineViewport,
         trailingRowCount = trailingRowCount,
         initialTimelineAnchored = initialTimelineAnchored,
-        nearBottomState = nearBottomState,
         projectionUnread = projectionUnread,
         readAnchor = readAnchor,
         badge = unreadBadge,
-        unreadJump = unreadJump,
     )
     // Read only by the jump control, which recomposes when the number shown changes rather than whenever the badge
     // follows a moved read anchor.
@@ -1003,9 +989,7 @@ internal fun ConversationScreen(
     // installed rather than to chat.id.
     val composerFocus = remember(chat.id) { FocusRequester() }
     val composerFocusedState = remember(chat.id) { mutableStateOf(false) }
-    var composerFocused by composerFocusedState
     val composerDismissInProgressState = remember(chat.id) { mutableStateOf(false) }
-    var composerDismissInProgress by composerDismissInProgressState
     val imeTransitionBookmarkState = remember(chat.id) { mutableStateOf<ConversationScrollBookmark?>(null) }
     val suppressNextImeOpenReanchor = remember(chat.id) { AtomicBoolean(false) }
     val focusManager = LocalFocusManager.current
@@ -1105,7 +1089,11 @@ internal fun ConversationScreen(
             acceptedSendRevealedTranscript = true
             revealSentMessage()
         }
-    val exitConversation = rememberProfileJumpExit(presentationState, scrollCoordinator, staged, exitConversationRoute)
+    val exitConversation =
+        rememberProfileJumpExit(presentationState, scrollCoordinator, staged, exitConversationRoute) {
+            composerDismissInProgressState.value = true
+            keyboardController?.hide()
+        }
     ChatsReturnShortcut(available = !freezeRoutePresentation && !transcriptRoutedAway, exit = exitConversation)
 
     ConversationImportedShareEffects(staged)
@@ -1332,9 +1320,6 @@ internal fun ConversationScreen(
             cachedItemHeightPx = navigationState.timelineItemHeightsPx[targetMessageId],
         )
 
-    /** True when the row at [index] begins at the top of the clear reading viewport. */
-    fun isTopAligned(index: Int) = isConversationItemTopAligned(listState, index, timelineViewport = timelineViewport)
-
     val unreadMentionJump =
         rememberConversationUnreadMentionJump(
             appState = appState,
@@ -1490,16 +1475,6 @@ internal fun ConversationScreen(
         messageNavigator.scrollToSearchMatch(target)
     }
 
-    fun currentBackAction() =
-        conversationBackAction(
-            textSelectionActive = textSelectionMessageId != null,
-            messageSelectionActive = selectionMode,
-            searchOpen = navigationState.searchOpen,
-            composerFocused = composerFocused,
-            imeIsOpen = imeIsOpen,
-            composerDismissInProgress = composerDismissInProgress,
-        )
-
     /** Owns the search filter picker, Back handling, search and keyboard effects, and the paging collectors. */
     @Suppress("LongMethod", "CyclomaticComplexMethod")
     val searchBackAndPagingEffects: @Composable () -> Unit = {
@@ -1511,42 +1486,28 @@ internal fun ConversationScreen(
             onStateChange = ::updateConversationSearch,
         )
 
-        BackHandler(
-            enabled =
-                presentationState.returnToGroupDetailsOnBack.value ||
-                    !transcriptRoutedAway &&
-                    !conversationSearchState.filterSheetOpen &&
-                    (systemBackClosesConversation || currentBackAction() != ConversationBackAction.NAVIGATE_UP),
-        ) {
-            scrollCoordinator.cancelForegroundRestoreForUserIntent()
-            WarmResumeTrace.conversationPhase(WarmResumeConversationPhase.InputReceived)
-            when (currentBackAction()) {
-                ConversationBackAction.CLEAR_TEXT_SELECTION -> clearTextSelection()
-                ConversationBackAction.CLEAR_MESSAGE_SELECTION -> {
-                    openActionMenuId = null
-                    selectedMessages.clear()
-                }
-                ConversationBackAction.CLOSE_SEARCH -> messageNavigator.closeSearch()
-                ConversationBackAction.DISMISS_COMPOSER -> {
-                    composerDismissInProgress = true
-                    keyboardController?.hide()
-                }
-                ConversationBackAction.NAVIGATE_UP -> if (!presentationState.consumeDetailsReturn()) exitConversation()
-            }
-        }
-
-        // Explicit Back must let the IME finish releasing its inset before focus
-        // is cleared. Clearing focus while the closing animation still owns a
-        // non-zero inset can detach the text input before the final zero-inset
-        // dispatch, leaving the Scaffold measured against the old keyboard height.
-        // A voice/dictation handoff never sets composerDismissInProgress, so its
-        // temporary inset collapse continues to preserve focus and selection.
-        LaunchedEffect(imeIsOpen, composerDismissInProgress) {
-            if (!imeIsOpen && composerDismissInProgress) {
-                focusManager.clearFocus(force = true)
-                composerDismissInProgress = false
-            }
-        }
+        ConversationBackHandler(
+            transcriptRoutedAway = transcriptRoutedAway,
+            filterSheetOpen = conversationSearchState.filterSheetOpen,
+            systemBackClosesConversation = systemBackClosesConversation,
+            surfaceState = presentationState,
+            textSelectionActive = textSelectionMessageId != null,
+            messageSelectionActive = selectionMode,
+            navigationState = navigationState,
+            composerFocusedState = composerFocusedState,
+            imeIsOpenState = imeIsOpenState,
+            composerDismissInProgressState = composerDismissInProgressState,
+            scrollCoordinator = scrollCoordinator,
+            focusManager = focusManager,
+            keyboardController = keyboardController,
+            clearTextSelection = ::clearTextSelection,
+            clearMessageSelection = {
+                openActionMenuId = null
+                selectedMessages.clear()
+            },
+            closeSearch = messageNavigator::closeSearch,
+            exitConversation = exitConversation,
+        )
 
         // Auto-focus the field on open; clear transient highlight on close.
         LaunchedEffect(navigationState.searchOpen) {
@@ -1579,7 +1540,6 @@ internal fun ConversationScreen(
         }
     }
     searchBackAndPagingEffects()
-    ProfileJumpPredictiveBackHandler(presentationState, currentBackAction() == ConversationBackAction.NAVIGATE_UP)
     val entryUnreadDividerRetiredState = remember(entryUnreadSessionIdentity) { mutableStateOf(false) }
     var entryUnreadDividerRetired by entryUnreadDividerRetiredState
     LaunchedEffect(controller, entryFirstUnreadMessageId, controller.timeline) {
@@ -1643,7 +1603,7 @@ internal fun ConversationScreen(
             listState = listState,
             timelineViewport = timelineViewport,
             bottomChromeHeightObserver = bottomChromeHeightObserver,
-            composerFocused = composerFocused,
+            composerFocused = composerFocusedState.value,
             suppressComposerFocusRestore = { menuIme.policy.resumeRestoreCancelled },
             searchOpen = navigationState.searchOpen,
             hasActiveEditOrReplySession = controller.editingMessageId != null || controller.replyingTo != null,
@@ -1701,9 +1661,6 @@ internal fun ConversationScreen(
                     notification =
                         ConversationNotificationLandingCallbacks(
                             beginNavigation = navigationState.targetNavigation::begin,
-                            onLanded = { backlogId ->
-                                unreadJumpState = unreadJumpState.seedBacklogAfterLanding(backlogId)
-                            },
                             onUnavailable = { availability ->
                                 appState.present(notificationLandingFeedback(availability))
                             },
@@ -1940,7 +1897,7 @@ internal fun ConversationScreen(
             }
 
             var focus = latestFocusMessageId() ?: return@LaunchedEffect
-            val navigationRequest = navigationState.targetNavigation.begin()
+            val navigationRequest = navigationState.beginRouteFocus()
             if (landsAsSearchResult(focusMessageId, focusFromSearch, ttsFocusSessionId)) {
                 messageNavigator.landSearchFocus(focus, navigationRequest, seededTailState.initialTimelineAnchored)
                 return@LaunchedEffect
@@ -2174,7 +2131,9 @@ internal fun ConversationScreen(
                 observedRevision = revision
                 if (scrollCoordinator.foregroundRestorePending) {
                     scrollCoordinator.cancelForegroundRestoreForUserIntent()
-                    WarmResumeTrace.conversationPhase(WarmResumeConversationPhase.InputReceived)
+                    dev.ipf.whitenoise.android.state.WarmResumeTrace.conversationPhase(
+                        dev.ipf.whitenoise.android.state.WarmResumeConversationPhase.InputReceived,
+                    )
                 }
             }
         }
@@ -2396,15 +2355,6 @@ internal fun ConversationScreen(
                 override fun clearSelectedText() = clearTextSelection()
 
                 override fun saveQuickReactions(choices: List<String>) = saveQuickReactionEmojis(choices)
-
-                override fun timelineListIndex(messageId: String) = currentTimelineListIndex(messageId)
-
-                override fun rowTopAligned(index: Int) = isTopAligned(index)
-
-                override fun mentionLayout(
-                    targetMessageId: String,
-                    index: Int,
-                ) = mentionJumpLayout(targetMessageId, index)
             },
         )
     val rows =
@@ -2489,7 +2439,6 @@ internal fun ConversationScreen(
                     nearBottomState = nearBottomState,
                     viewportRestorationOwner = viewportRestorationOwner,
                     unreadIncomingCountState = unreadIncomingCountState,
-                    unreadJump = unreadJump,
                     currentTailIndexState = currentTailIndexState,
                     scrollCoordinator = scrollCoordinator,
                     acceptedSendRouteReady = acceptedSendRouteReady,

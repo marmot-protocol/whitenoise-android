@@ -31,7 +31,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.Nip05Resolver
 import dev.ipf.whitenoise.android.core.RecipientSearch
@@ -248,7 +247,7 @@ internal fun ProfileSheet(
     val inviteName = contactNickname ?: personName
     val pictureUrl = hex?.let { appState.contactAvatarSource(it) } ?: profile.pictureUrl
     val bannerUrl = profile.bannerUrl
-    val avatarImageAvailable = rememberAvatarImageAvailable(pictureUrl, AvatarImageLoader.publicProfiles(), hex)
+    val avatarImageAvailable = rememberOpenedProfileAvatar(appState, owner, hex, pictureUrl)
     val about = profile.about
     val nip05 = profile.nip05
     var nip05ResolvedHex by remember(nip05) { mutableStateOf<String?>(null) }

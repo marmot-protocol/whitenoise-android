@@ -819,6 +819,8 @@
     <string name="notification_channel_agent_replies">Ajan yanıtları</string>
     <string name="notification_channel_agent_replies_default">Ajan yanıtları · Tüm sohbetler için varsayılan</string>
     <string name="notification_channel_agent_replies_default_description">Sohbetlerdeki yapay zeka ajanı yanıtları için varsayılan Android uyarı davranışı</string>
+    <string name="notification_channel_agent_completions">Tamamlanan ajan görevleri</string>
+    <string name="notification_channel_agent_completions_description">Ajanlara gönderdiğiniz isteklere verilen son yanıtlar</string>
     <string name="notification_channel_invites_default">Davetler · Tüm sohbetler için varsayılan</string>
     <string name="notification_channel_invites_default_description">Grup davetleri ve karşılamalar için varsayılan Android uyarı davranışı</string>
     <string name="notification_channel_group_membership">Grup üyeliği değişiklikleri</string>
@@ -2438,7 +2440,7 @@
     <string name="profile_last_message_section">Bu grupta</string>
     <string name="profile_last_message">Son mesaj</string>
     <string name="profile_last_message_loading">Bu cihazdaki mesajlar aranıyor…</string>
-    <string name="profile_last_message_none">Bu kişinin mesajları bu cihazda kayıtlı değil.</string>
+    <string name="profile_last_message_none">Bu kişinin bu gruptaki mesajları bu cihazda mevcut değil.</string>
     <string name="profile_last_message_unavailable">Bu kişinin mesajları okunamadı.</string>
     <string name="profile_last_message_attachment">Ek</string>
     <string name="profile_last_message_description">Son mesaj gönderildi %1$s: %2$s</string>
@@ -2558,19 +2560,9 @@
     <string name="notification_preview_update_failed">Yeniden başlatıldığında değişiklikler kaybolabilir.</string>
     <string name="profile_readiness_loading">Profil yükleniyor…</string>
     <string name="profile_readiness_unavailable">Profil durumu kullanılamıyor · Düzenlemek için dokunun</string>
-    <string name="profile_readiness_editor_unavailable">Profil durumu kullanılamıyor</string>
     <string name="profile_readiness_setup">Profilinizi oluşturun</string>
     <string name="profile_readiness_ready">Profil hazır</string>
     <string name="profile_readiness_optional">Profil hazır · İsteğe bağlı bilgiler eklenebilir</string>
-    <string name="profile_readiness_name">Görünen ad</string>
-    <string name="profile_readiness_picture">Profil fotoğrafı</string>
-    <string name="profile_readiness_bio">Biyografi</string>
-    <string name="profile_readiness_banner">Kapak görseli</string>
-    <string name="profile_readiness_address">NIP-05 adresi</string>
-    <string name="profile_readiness_lightning">Lightning adresi</string>
-    <string name="profile_readiness_added">Eklendi</string>
-    <string name="profile_readiness_recommended">Önerilen</string>
-    <string name="profile_readiness_field_optional">İsteğe bağlı</string>
     <string name="nostr_event_view_image">Görseli görüntüle</string>
     <string name="nostr_event_image_failed">Bu görsel yüklenemedi. Tekrar deneyin.</string>
     <string name="nostr_event_type_image">Görsel</string>

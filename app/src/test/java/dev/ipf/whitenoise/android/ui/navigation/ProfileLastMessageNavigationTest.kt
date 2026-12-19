@@ -9,6 +9,7 @@ import org.junit.Test
 
 /** Profile last-message jumps reuse search-result availability, Retry and landing behavior (#4892). */
 class ProfileLastMessageNavigationTest {
+    /** Covers the regular group-open action when there is no message to reveal. */
     @Test fun noFocusOpensPlainly() {
         assertEquals(
             ConversationOpenContext(),
@@ -16,6 +17,7 @@ class ProfileLastMessageNavigationTest {
         )
     }
 
+    /** Checks that a profile tap gets a fresh focus request after a search open. */
     @Test fun focusIsCanonicalizedAndContinuesTheOpenContextIdSeries() {
         val first = profileConversationOpenContext("  ABCDEF0123  ", previousFocusRequestId = 4L)
         val second = profileConversationOpenContext("abcdef0123", previousFocusRequestId = first.focusMessageRequestId)
@@ -94,6 +96,7 @@ class ProfileLastMessageNavigationTest {
         )
     }
 
+    /** Creates the minimal conversation row the shell uses to resolve an open action. */
     private fun conversation(
         accountRef: String,
         groupIdHex: String,

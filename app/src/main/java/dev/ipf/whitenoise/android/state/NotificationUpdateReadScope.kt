@@ -157,7 +157,7 @@ internal data class NotificationReceiptEligibilityInputs(
     val directConversation: Boolean,
 )
 
-/** Overlaps mute settings, direct-chat classification, agent-sender probe, and member-mute readiness. */
+/** Overlaps mute settings, direct-chat classification, agent probes, and member-mute readiness. */
 internal suspend fun WhiteNoiseAppState.loadNotificationReceiptEligibilityInputs(
     update: NotificationUpdateFfi,
     readEngineMuted: suspend () -> Boolean,
@@ -174,7 +174,11 @@ internal suspend fun WhiteNoiseAppState.loadNotificationReceiptEligibilityInputs
                 awaitMemberMutesReady()
                 prepareChatPreferences(update.accountRef, update.groupIdHex)
             }
-        val agentProbe = async(start = CoroutineStart.UNDISPATCHED) { rememberAgentSender(update) }
+        val agentProbe =
+            async(start = CoroutineStart.UNDISPATCHED) {
+                rememberAgentSender(update)
+                rememberAgentCompletion(update, directConversation = direct.await())
+            }
         mutesReady.await()
         agentProbe.await()
         NotificationReceiptEligibilityInputs(

@@ -84,6 +84,7 @@ class ProfileLaunchMotionDeviceTest {
         }
     }
 
+    /** Mounts the profile motion fixture with the real group foreground coordinator. */
     private fun mount(foreground: ProfileGroupForegroundState) =
         SettingsRecording(scenario) {
             val app = rememberMotionProfiles()

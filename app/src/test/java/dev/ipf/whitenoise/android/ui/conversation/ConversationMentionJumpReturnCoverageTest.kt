@@ -90,12 +90,12 @@ class ConversationMentionJumpReturnCoverageTest {
                     },
                 )
             val state = jump.navigationState
-            state.navigateReplyJob = launch { jump.lookUp() }
+            state.transcriptNavigationJob = launch { jump.lookUp() }
 
             reloading.await()
             state.cancelForReaderScroll()
             release.complete(Unit)
-            state.navigateReplyJob?.join()
+            state.transcriptNavigationJob?.join()
 
             assertEquals(1, jump.unavailableNotices)
             assertEquals("the reload stops before it replaces the dragged window", 25, jump.transcript.start)
@@ -249,11 +249,13 @@ class ConversationMentionJumpReturnCoverageTest {
             )
     }
 
+    /** Every native lookup remains owned by the existing failure and restoration path. */
     @Test
     fun theMentionJumpRoutesEveryWindowLoadAndFailureThroughTheLookup() {
         val jump =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationUnreadMentionJump.kt")
         val search = jump.functionBody("nextUnreadMentionTarget")
+        val prepare = jump.functionBody("prepareMention")
         val visit = jump.functionBody("jumpToNextUnreadMention")
         val lookup = jump.substringAfter("private fun mentionLookup(").substringBefore("\n\n")
 
@@ -265,12 +267,15 @@ class ConversationMentionJumpReturnCoverageTest {
             "every newer page is a lookup load",
             "isCurrent() && lookup.load { controller.loadNewerTimelinePage() }" in search,
         )
-        assertTrue("the target load is a lookup load", "lookup.load { controller.loadUntilMessageAvailable(" in visit)
+        assertTrue(
+            "an unloaded target is fetched through the lookup",
+            "prepareMention(targetMessageId, lookup)" in visit &&
+                "loaded || lookup.load { controller.loadUntilMessageAvailable(targetMessageId) }" in prepare,
+        )
         assertTrue("a failed search goes through the lookup", "lookup.failed()" in search)
-        assertEquals(
-            "each failed visit step goes through the lookup",
-            2,
-            Regex("""lookup\.failed\(\)""").findAll(visit).count(),
+        assertTrue(
+            "an unavailable or unmeasured target goes through the lookup",
+            Regex("""if \(!available\) \{\s+lookup\.failed\(\)""").containsMatchIn(visit),
         )
         assertTrue(
             "no failure path reports without the lookup",
@@ -332,14 +337,14 @@ class ConversationMentionJumpReturnCoverageTest {
         val started = appModuleSource("$dir/ConversationScreen.kt").functionBody("onReaderScrollStarted")
         assertTrue("a reader scroll stops the navigation job", "navigationState.cancelForReaderScroll()" in started)
         val visit = appModuleSource("$dir/ConversationUnreadMentionJump.kt").functionBody("jumpToNextUnreadMention")
-        assertTrue("the mention jump runs as that job", "navigationState.navigateReplyJob =" in visit)
+        assertTrue("the mention jump runs as that job", "navigationState.transcriptNavigationJob =" in visit)
         val kept = appModuleSource("$dir/ConversationMessageNavigator.kt").functionBody("jumpToKeptMessage")
         val claim = kept.indexOf("navigationState.targetNavigation.begin()")
         assertTrue(
             "a kept-message jump cancels the earlier job and claims navigation first",
-            kept.indexOf("navigationState.navigateReplyJob?.cancel()") in 0 until claim,
+            kept.indexOf("navigationState.transcriptNavigationJob?.cancel()") in 0 until claim,
         )
-        assertTrue("it runs as the navigation job", kept.indexOf("navigationState.navigateReplyJob =") > claim)
+        assertTrue("it runs as the navigation job", kept.indexOf("navigationState.transcriptNavigationJob =") > claim)
         assertTrue(
             "it centers and highlights only while it still owns navigation",
             "if (centered && navigationRequest.isCurrent()) showTransientMessageHighlight(messageIdHex)" in kept,

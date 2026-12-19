@@ -20,14 +20,6 @@
         "test_ids": [
           "PRO-016"
         ]
-      },
-      {
-        "surface": "ProfileJumpPredictiveBackHandler",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSearchResultLanding.kt",
-        "anchor": "fun ProfileJumpPredictiveBackHandler(",
-        "test_ids": [
-          "PRO-016"
-        ]
       }
     ]
   },

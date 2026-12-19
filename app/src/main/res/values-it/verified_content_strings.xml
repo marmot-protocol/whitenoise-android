@@ -13,4 +13,7 @@
     <string name="media_external_open_confirm_type">Tipo di file: %1$s</string>
     <string name="media_external_open_confirm_type_with_mime">Tipo di file: %1$s (%2$s)</string>
     <string name="media_external_open_confirm_action">Apri</string>
+    <string name="media_external_open_dont_ask_again">Non chiedere più</string>
+    <string name="ask_before_opening_files">Chiedi prima di aprire file in altre app</string>
+    <string name="explanation_privacy_external_files">Vale per tutti gli account su questo dispositivo. Vedrai ancora un avviso prima di installare un’app.</string>
 </resources>

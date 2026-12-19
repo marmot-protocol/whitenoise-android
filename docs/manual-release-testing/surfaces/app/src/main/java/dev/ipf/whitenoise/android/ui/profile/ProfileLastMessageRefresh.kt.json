@@ -4,9 +4,9 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Shown-message invalidation refresh predicate",
+        "surface": "Projection changes affecting the profile preview",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileLastMessageRefresh.kt",
-        "anchor": "profileLastMessageInvalidated(",
+        "anchor": "profileLastMessageAffectedIds(",
         "test_ids": [
           "PRO-016"
         ]

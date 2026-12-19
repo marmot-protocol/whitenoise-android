@@ -352,6 +352,7 @@ class ProfileGroupLastMessageLookupTest {
         hasMoreBefore: Boolean,
     ) = TimelinePageFfi(messages = rows, hasMoreBefore = hasMoreBefore, hasMoreAfter = false)
 
+    /** Builds a native timeline row with independently configurable eligibility and retention. */
     @Suppress("LongParameterList")
     private fun record(
         id: String,
@@ -379,6 +380,7 @@ class ProfileGroupLastMessageLookupTest {
         media = media,
     )
 
+    /** Supplies attachment metadata for snippet tests without requesting any media. */
     private fun reference(
         fileName: String,
         mediaType: String,
@@ -406,6 +408,7 @@ class ProfileGroupLastMessageLookupTest {
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 class ProfileGroupLastMessageHostTest {
+    /** Captures the native query to check its account, group and sender before accepting the fixture answer. */
     @Test
     fun lookupUsesTheGroupsOwningAccountAndScopesTheNativeQuery() =
         runBlocking {
@@ -468,6 +471,7 @@ class ProfileGroupLastMessageHostTest {
             assertEquals(emptyList<String>(), nativeCalls)
         }
 
+    /** Returns a row whose sender and group match the recorded native query. */
     private fun answerRecord(): TimelineMessageRecordFfi =
         StateRecords.timelineRecord(
             messageIdHex = "answer",

@@ -11,11 +11,15 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -35,6 +39,7 @@ import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -55,6 +60,42 @@ class ConversationSearchFirstFrameAndroidTest {
 
     @Test
     fun olderSearchHitSurvivesPauseDuringFirstPlacement() = assertFirstDrawAtHit(pauseDuringPlacement = true)
+
+    /** A roster profile jump shows the older message and consumes Back inside the conversation. */
+    @Test
+    fun profileJumpLandsOnOlderMessageAndBackReturnsToGroupDetails() {
+        val fixture = composeRule.runOnUiThread { OlderSearchHitFixture() }
+        val surface = ConversationSurfaceState(returnToGroupDetailsInitially = true)
+        val leftConversation = AtomicBoolean()
+        try {
+            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.latestWindowReady }
+            composeRule.runOnUiThread { ConversationTranscriptDrawProbe.observer = fixture::recordFirstDraw }
+            composeRule.setContent {
+                fixture.RenderConversation(0.dp, routeInMotion = false, surfaceState = surface) {
+                    leftConversation.set(true)
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.jumpRequested.isCompleted }
+            fixture.jumpReply.complete(Unit)
+            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.firstDraw.get() != null }
+            val first = checkNotNull(fixture.firstDraw.get())
+            assertTrue("older profile target must be visible", "msg:${fixture.targetId}" in first.visibleItemKeys)
+
+            val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+            assertTrue("system Back was dispatched", device.pressBack())
+            composeRule.onNodeWithTag("chat_info.list").assertIsDisplayed()
+            composeRule.runOnIdle {
+                assertFalse(surface.returnToGroupDetailsOnBack.value)
+                assertFalse(leftConversation.get())
+            }
+        } finally {
+            composeRule.runOnUiThread {
+                ConversationTranscriptDrawProbe.observer = null
+                fixture.controller.onCleared()
+                fixture.jumpReply.cancel()
+            }
+        }
+    }
 
     private fun assertFirstDrawAtHit(pauseDuringPlacement: Boolean) {
         val activity = composeRule.activity
@@ -201,10 +242,13 @@ private class OlderSearchHitFixture : ConversationScrollEvidenceSink {
         if (frame.controller === controller) firstDraw.compareAndSet(null, frame)
     }
 
+    /** Mounts the real conversation surface with a seeded runtime and captures its first transcript draw. */
     @Composable
     fun RenderConversation(
         searchChromeInset: Dp,
         routeInMotion: Boolean,
+        surfaceState: ConversationSurfaceState? = null,
+        onBack: () -> Unit = {},
     ) {
         ObserveRootDraws()
         CompositionLocalProvider(LocalConversationScrollEvidenceSink provides this) {
@@ -214,7 +258,8 @@ private class OlderSearchHitFixture : ConversationScrollEvidenceSink {
                         appState = appState,
                         chat = chat,
                         controller = controller,
-                        onBack = {},
+                        onBack = onBack,
+                        surfaceState = surfaceState,
                         focusMessageId = targetId,
                         focusFromSearch = true,
                         chatListOpen = true,

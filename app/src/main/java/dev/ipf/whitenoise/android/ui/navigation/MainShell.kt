@@ -361,8 +361,9 @@ internal fun MainShell(
     val notificationFirstFrameGate = shellStateHolder.notificationFirstFrame.gate
 
     /** Releases the process-owned priority window, only for [requestId] when one is given. */
-    fun releaseNotificationFirstFrameGate(requestId: Long? = null) =
+    fun releaseNotificationFirstFrameGate(requestId: Long? = null) {
         shellStateHolder.notificationFirstFrame.markFirstFrameCommitted(requestId)
+    }
 
     var previousPendingProfileNpub by remember { mutableStateOf<String?>(null) }
     val supersedePendingGroupCreateOpen: () -> Unit = {

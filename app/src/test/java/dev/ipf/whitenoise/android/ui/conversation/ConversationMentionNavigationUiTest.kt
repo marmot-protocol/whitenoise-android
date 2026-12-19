@@ -343,7 +343,7 @@ class ConversationMentionNavigationUiTest {
         )
     }
 
-    /** A few unread rows need no preposition, and the tall target still lands without a correction. */
+    /** A nearby tall target lands at its beginning with no correction. */
     @Test
     fun tallUnseenMentionAFewRowsAwayStopsAtItsBeginningInOneTravel() {
         assertMentionTop(
@@ -1049,7 +1049,7 @@ class ConversationMentionNavigationUiTest {
             composeRule.onNodeWithTag("message-$targetIndex").assertDoesNotExist()
             return
         }
-        assertSingleTravel(fixture, state)
+        assertDirectPlacement(fixture, state)
         val messageTop = assertMentionLandingBounds(fixture, oldestIndex, state)
         assertMentionCompletionState(fixture, state)
         composeRule.runOnIdle { state.captureOpacity = 0f }
@@ -1137,28 +1137,19 @@ class ConversationMentionNavigationUiTest {
         }
     }
 
-    /** One animated travel, after at most one bounded snap near a far target, and no measured correction. */
-    private fun assertSingleTravel(
+    /** The first visible pose is already at the reading top, reached by one snap. */
+    private fun assertDirectPlacement(
         fixture: MentionFixture,
         state: MentionHarnessState,
     ) {
         if (!state.productionGeometry || fixture.expectNoScrollWrites) return
         composeRule.runOnIdle {
             val writes = state.writeRecorder.writes
-            assertEquals("one animated travel, last: $writes", true, writes.lastOrNull()?.animated)
-            assertEquals("at most one preposition before it: $writes", writes.size - 1, writes.count { !it.animated })
-            assertTrue("at most one preposition: $writes", writes.size <= 2)
+            assertEquals("one direct placement: $writes", 1, writes.size)
+            assertFalse("no animated travel: $writes", writes.single().animated)
             val edges = state.readingEdges.filterNotNull()
-            assertTrue("the target was observed travelling: $edges", edges.isNotEmpty())
-            val approachingFromOlder = fixture.initialIndex >= fixture.target.index
-            if (approachingFromOlder) {
-                assertTrue("the reading start never passes the top: $edges", edges.all { it <= 1 })
-                assertEquals("the travel never reverses: $edges", edges.sorted(), edges)
-            } else {
-                assertTrue("the reading start never passes the top: $edges", edges.all { it >= -1 })
-                assertEquals("the travel never reverses: $edges", edges.sortedDescending(), edges)
-            }
-            assertEquals("it ends at the reading top: $edges", 0, edges.last())
+            assertTrue("the target was observed: $edges", edges.isNotEmpty())
+            assertTrue("the target stays at the reading top: $edges", edges.all { it in -1..1 })
         }
     }
 

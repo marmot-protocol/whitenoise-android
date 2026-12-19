@@ -27,6 +27,7 @@ class ProfileGroupContextMemberRowTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    /** Checks that the roster tap forwards the selected member and the current group in one presentation. */
     @Test
     fun tappingAnotherMemberCarriesTheGroupsReportedContext() {
         val fixture =

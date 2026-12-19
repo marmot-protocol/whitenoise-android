@@ -75,6 +75,7 @@ import dev.ipf.whitenoise.android.ui.common.WarmResumeUsefulSurface
 import dev.ipf.whitenoise.android.ui.common.peopleRelationshipsFor
 import dev.ipf.whitenoise.android.ui.common.rememberExplanationHostState
 import dev.ipf.whitenoise.android.ui.common.rememberTopNoticeSlot
+import dev.ipf.whitenoise.android.ui.conversation.media.LocalExternalOpenSettings
 import dev.ipf.whitenoise.android.ui.conversation.media.LocalPendingCameraCaptureFiles
 import dev.ipf.whitenoise.android.ui.conversation.media.SHARED_MEDIA_MAX_AGE_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.sweepStaleSharedMedia
@@ -451,9 +452,7 @@ internal fun WhiteNoiseApp(
         dictationProviderActivityLauncher.launch(it)
     }
     LaunchedEffect(appState.appLock.screenVisible) {
-        if (appState.appLock.screenVisible) {
-            dictation.cancel()
-        }
+        if (appState.appLock.screenVisible) dictation.cancel()
     }
     val explanationHost = rememberExplanationHostState()
     // Privacy hardening (#405): when "Force incognito keyboard" is on, wrap the
@@ -461,6 +460,7 @@ internal fun WhiteNoiseApp(
     // the IME (no learning / suggestion history / cloud sync of typed content).
     IncognitoKeyboardScope(enabled = appState.forceIncognitoKeyboard) {
         CompositionLocalProvider(
+            LocalExternalOpenSettings provides appState.settings,
             LocalPendingCameraCaptureFiles provides mainShellStateHolder.pendingCameraCaptureFiles,
             LocalTopNoticeHost provides topNoticeHost,
             LocalKeyFileExportLauncher provides rememberKeyFileExport(appState),

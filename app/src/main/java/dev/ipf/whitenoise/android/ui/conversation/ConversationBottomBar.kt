@@ -16,7 +16,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -225,7 +224,7 @@ internal fun ConversationBottomBar(
                         )
                     ComposerGate.COMPOSER ->
                         ProvideConversationAgentSessions(agentActivity) {
-                            val editingRecord = bindEditEntry(controller, composerTextState, composerFocus)
+                            val editingRecord = bindEditEntry(controller, composerTextState)
                             val agentChrome =
                                 rememberComposerAgentChrome(
                                     controller,
@@ -279,6 +278,7 @@ internal fun ConversationBottomBar(
                                                 appState.sendTypedTextWithPresentation(controller, prompt, onAccepted)
                                             },
                                         agentModelGate = agentChrome.modelGate,
+                                        agentRecipientPreview = agentChrome.recipientPreview,
                                         initialDraft = initialDraft,
                                         onDraftChange = onDraftChange,
                                         draftKey = draftKey,
@@ -336,12 +336,7 @@ internal fun ConversationBottomBar(
                                         onKeyboardRestoreFromCustomInputFailed = onKeyboardRestoreFromCustomInputFailed,
                                         recentEmojis = recentEmojis,
                                         onEmojiUsed = onEmojiUsed,
-                                        topInteractionClearance =
-                                            if (compactHeight) {
-                                                compactTopClearanceFor(LocalDensity.current.fontScale)
-                                            } else {
-                                                ConversationTopInteractionClearance
-                                            },
+                                        topInteractionClearance = composerTopInteractionClearance(compactHeight),
                                     )
                                 }
                             }
@@ -350,6 +345,11 @@ internal fun ConversationBottomBar(
         }
     }
 }
+
+/** Matches the full-screen composer's top clearance to the conversation header. */
+@Composable
+private fun composerTopInteractionClearance(compactHeight: Boolean) =
+    if (compactHeight) compactTopClearanceFor(LocalDensity.current.fontScale) else ConversationTopInteractionClearance
 
 /** Renders the pending-group bottom slot (invite resolution, blocked leave, or reserved clearance). */
 @Composable
@@ -412,26 +412,17 @@ private fun WhiteNoiseAppState.sendTypedTextWithPresentation(
     }
 }
 
-/** Prefill on tap. Only a keyboard held by the menu needs an immediate restore request. */
+/** Prefill on tap so the first editor composition binds its focus and keyboard request to the edited text. */
 @Composable
 private fun bindEditEntry(
     controller: ConversationController,
     textState: ComposerTextState,
-    focus: FocusRequester,
 ): AppMessageRecordFfi? {
     val motion = LocalComposerEditMotion.current ?: return controller.composerEditingRecord()
-    val keyboard = LocalSoftwareKeyboardController.current
-    val keyboardHeld = LocalConversationHeldImeBottom.current != null
-    DisposableEffect(motion, controller, textState, focus, keyboard, keyboardHeld) {
+    DisposableEffect(motion, controller, textState) {
         val enter: () -> Unit = {
             controller.composerEditingRecord()?.let { record ->
                 textState.beginEdit(record.messageIdHex, controller.displayedText(record))
-                // Without a hold, ComposerBar requests focus as soon as the prefill is applied.
-                // Focusing here starts an input connection against the old draft, then restarts it.
-                if (keyboardHeld && runCatching { focus.requestFocus() }.getOrDefault(false)) {
-                    keyboard?.show()
-                    textState.focusRequestedForEdit = true
-                }
             }
         }
         motion.onEditStarted = enter

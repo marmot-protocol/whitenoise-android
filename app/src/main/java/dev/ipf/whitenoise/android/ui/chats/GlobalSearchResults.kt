@@ -5,13 +5,13 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.util.Locale
 
-/** Raw MDK pages one visible batch may read before it hands back its last continuation (#1944). */
+/** Page rounds one visible batch may read before it hands back its last continuation (#1944). */
 internal const val GLOBAL_SEARCH_BATCH_PAGES = 4
 
 /** Raw MDK rows one visible batch may read, across all of its pages. */
 internal const val GLOBAL_SEARCH_BATCH_ROWS = 200
 
-/** Rows per raw MDK page; four of them use the whole row budget. */
+/** Total MDK rows per page round; four rounds use the whole row budget. */
 internal const val GLOBAL_SEARCH_RAW_PAGE_SIZE = 50
 
 /** Visible results after which a batch stops reading, so a broad query never spends its whole budget. */
@@ -52,8 +52,8 @@ internal enum class GlobalSearchResultAttachmentKind {
 }
 
 /**
- * The first attachment of a result: its kind from the MIME type, the sender's own [fileName] (blank when none
- * was given, never a MIME type), and how many attachments the message holds.
+ * The attachment shown with a result: its kind from the MIME type, its display [fileName], and how many
+ * shared attachments the message holds. A filename match takes precedence when choosing the attachment.
  */
 internal data class GlobalSearchResultAttachment(
     val kind: GlobalSearchResultAttachmentKind,
@@ -93,12 +93,14 @@ internal fun globalSearchKey(
 
 /**
  * One raw MDK page reduced to the rows it consumed and whether older rows remain. [rowsRead] counts every row
- * the read fetched, which a merged chat-by-chat page can exceed, so the batch budget charges what was read.
+ * the read fetched. [bodyReadAhead] holds text matches MDK already found beyond the shared continuation.
+ * These matches may display immediately while the attachment read catches up.
  */
 internal data class GlobalSearchRawPage<R>(
     val rows: List<R>,
     val hasMoreBefore: Boolean,
     val rowsRead: Int = rows.size,
+    val bodyReadAhead: List<R> = emptyList(),
 )
 
 /**
@@ -132,8 +134,8 @@ internal class GlobalSearchBatchSource<R>(
  * [cursor] and keeps the rows [GlobalSearchBatchSource.admit] accepts — the Android-owned local hides, eligibility
  * and retention checks MDK cannot apply. Each page is consumed whole, so the returned cursor is always the last
  * consumed page's own continuation and no row is skipped. Rows already in [seenKeys] or earlier in this batch
- * are dropped. A batch whose rows were all filtered out still returns its continuation. Over a small chat scope one
- * raw page is a merged read of up to n per-chat MDK queries, still charged by the rows they fetch.
+ * are dropped. A batch whose rows were all filtered out still returns its continuation. A page round may merge
+ * text and attachment candidate reads across a small chat scope, still charged by all the rows they fetch.
  */
 internal suspend fun <R> fillGlobalSearchBatch(
     cursor: GlobalSearchCursor?,
@@ -151,17 +153,18 @@ internal suspend fun <R> fillGlobalSearchBatch(
         val page = source.readPage(next, limit.toUInt())
         pages++
         rows += page.rowsRead
-        val ordered = page.rows.map { it to source.cursorOf(it) }.sortedByDescending { it.second }
-        ordered.forEach { (row, _) ->
+        (page.rows + page.bodyReadAhead).forEach { row ->
             val result = source.admit(row)
             if (result != null && result.key !in seenKeys) admitted.putIfAbsent(result.key, result)
         }
         // A cursor that fails to move older is treated as the end rather than read again.
-        val oldest = ordered.lastOrNull()?.second?.takeIf { page.hasMoreBefore && (next == null || it < next) }
-        next = oldest
+        next =
+            page.rows.minOfOrNull(source.cursorOf)?.takeIf {
+                page.hasMoreBefore && (next == null || it < next)
+            }
         val withinBudget = pages < budget.maxRawPages && rows < budget.maxRawRows
     } while (next != null && admitted.size < budget.visibleTarget && withinBudget)
-    return GlobalSearchBatch(admitted.values.toList(), next, pages, rows)
+    return GlobalSearchBatch(admitted.values.sortedByDescending { it.cursor }, next, pages, rows)
 }
 
 /**
@@ -269,7 +272,7 @@ internal object GlobalSearchResultsReducer {
             batch.results
                 .filter { it.key !in state.seenKeys && it.key !in state.withdrawn }
                 .distinctBy { it.key }
-        val results = state.results + fresh
+        val results = (state.results + fresh).sortedByDescending { it.cursor }
         val ended = batch.nextCursor == null
         val emptyBatches = if (fresh.isEmpty()) state.emptyBatches + 1 else 0
         return state.copy(
@@ -297,11 +300,13 @@ internal object GlobalSearchResultsReducer {
         if (state.inFlight != null || state.batches == 0) return null
         val from = if (continuing && !verifying) state.validateFrom else null
         val launch = state.launches + 1
+        // Body matches can already be visible below the shared search continuation.
+        val through = state.nextCursor?.let { minOf(it, state.results.lastOrNull()?.cursor ?: it) }
         val request =
             GlobalSearchPageRequest(
                 state.generation,
                 state.batches,
-                state.nextCursor,
+                through,
                 emptySet(),
                 refresh = true,
                 launch = launch,
@@ -359,7 +364,10 @@ internal object GlobalSearchResultsReducer {
         // The old continuation is the oldest row the range consumed, so it belongs to the range.
         val reread = refreshed.filter { through == null || it.cursor >= through }
         val tail = if (keepOlderThan == null) emptyList() else state.results.filter { it.cursor < keepOlderThan }
-        return (covered + reread + tail).filter { it.key !in state.withdrawn }.distinctBy { it.key }
+        return (covered + reread + tail)
+            .filter { it.key !in state.withdrawn }
+            .distinctBy { it.key }
+            .sortedByDescending { it.cursor }
     }
 
     /**

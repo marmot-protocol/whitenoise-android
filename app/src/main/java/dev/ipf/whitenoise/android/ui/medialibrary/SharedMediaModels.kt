@@ -55,6 +55,7 @@ internal data class SharedMediaTiles(
     val hasOther: Boolean,
     val visualSections: List<MediaMonthSection<SharedMediaTile>> = emptyList(),
     val isLoading: Boolean = false,
+    val linkStatus: SharedLinkStatus? = null,
 ) {
     val isEmpty: Boolean
         get() =

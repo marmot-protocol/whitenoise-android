@@ -16,6 +16,7 @@ import dev.ipf.marmotkit.AccountDevicesBlockFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.LookalikeCandidate
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -24,6 +25,7 @@ import dev.ipf.whitenoise.android.state.presentProfileInGroup
 import dev.ipf.whitenoise.android.state.profileGroupContextFor
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
+import dev.ipf.whitenoise.android.ui.common.lookalikeSecondaryContent
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsNativeViewport
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeSurface
@@ -243,7 +245,11 @@ internal fun GroupMemberRosterRow(
             segmented = false,
             title = memberTitle,
             subtitle = memberRoleLabel(controller.isAdmin(member), mutationPending),
-            secondaryContent = secondary,
+            secondaryContent =
+                lookalikeSecondaryContent(
+                    if (isSelfRow) null else LookalikeCandidate(member.memberIdHex, emptyList()),
+                    secondary,
+                ),
             publicKey = profileNpub.takeIf { titleIsKey },
             publicKeyInTitle = true,
             avatarSeed = member.memberIdHex,

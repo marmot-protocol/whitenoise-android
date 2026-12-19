@@ -1,7 +1,10 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -10,7 +13,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import dev.ipf.whitenoise.android.core.ConversationSearchMatch
 import dev.ipf.whitenoise.android.diagnostics.InteractionPerformance
 import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
@@ -59,7 +64,7 @@ internal class ConversationNavigationState(
 
     // Any newer navigation or a reader scroll supersedes a failed search landing, so its Retry leaves with it.
     val targetNavigation = MessageTargetNavigationOwner(onOwnershipChanged = focusTargetRetry::clear)
-    var navigateReplyJob by mutableStateOf<Job?>(null)
+    var transcriptNavigationJob by mutableStateOf<Job?>(null)
     var searchOpen by surfaceState.searchOpen
     val searchState = surfaceState.searchState
     var searchQuery: String
@@ -79,12 +84,18 @@ internal class ConversationNavigationState(
         InteractionPerformance.usefulFrame(PerformanceInteraction.CHAT_OPEN)
     }
 
+    /** A route focus supersedes any transcript jump that is still running. */
+    fun beginRouteFocus(): MessageTargetNavigationOwner.Request {
+        transcriptNavigationJob?.cancel()
+        return targetNavigation.begin()
+    }
+
     /**
      * The reader moved the transcript: ends the current navigation and stops the job running it, so a window load or
      * a failed jump's return still in flight cannot replace the window under the reader.
      */
     fun cancelForReaderScroll() {
-        navigateReplyJob?.cancel()
+        transcriptNavigationJob?.cancel()
         targetNavigation.cancel()
     }
 
@@ -101,7 +112,7 @@ internal class ConversationNavigationState(
     /** Cancels navigation work whose lifetime is owned by this remembered route state. */
     fun cancelJobs() {
         searchJob?.cancel()
-        navigateReplyJob?.cancel()
+        transcriptNavigationJob?.cancel()
         targetNavigation.cancel()
         targetHighlight.clear()
     }
@@ -134,4 +145,77 @@ internal fun rememberConversationNavigationState(
         onDispose(state::cancelJobs)
     }
     return state
+}
+
+/**
+ * Isolates conversation Back handling and post-IME focus clearing in its own restart scope so
+ * focus and dismiss-progress transitions do not recompose the entire conversation screen.
+ */
+@Composable
+@Suppress("FunctionNaming", "LongParameterList")
+internal fun ConversationBackHandler(
+    transcriptRoutedAway: Boolean,
+    filterSheetOpen: Boolean,
+    systemBackClosesConversation: Boolean,
+    surfaceState: ConversationSurfaceState,
+    textSelectionActive: Boolean,
+    messageSelectionActive: Boolean,
+    navigationState: ConversationNavigationState,
+    composerFocusedState: State<Boolean>,
+    imeIsOpenState: State<Boolean>,
+    composerDismissInProgressState: MutableState<Boolean>,
+    scrollCoordinator: ConversationScrollCoordinator,
+    focusManager: FocusManager,
+    keyboardController: SoftwareKeyboardController?,
+    clearTextSelection: () -> Unit,
+    clearMessageSelection: () -> Unit,
+    closeSearch: () -> Unit,
+    exitConversation: () -> Unit,
+) {
+    val composerFocused by composerFocusedState
+    val imeIsOpen by imeIsOpenState
+    var composerDismissInProgress by composerDismissInProgressState
+
+    /** Resolves the live Back action from current focus, IME, and selection state. */
+    fun currentBackAction() =
+        conversationBackAction(
+            textSelectionActive = textSelectionActive,
+            messageSelectionActive = messageSelectionActive,
+            searchOpen = navigationState.searchOpen,
+            composerFocused = composerFocused,
+            imeIsOpen = imeIsOpen,
+            composerDismissInProgress = composerDismissInProgress,
+        )
+
+    val backAction = currentBackAction()
+    val transcriptHandlesBack = !transcriptRoutedAway && !filterSheetOpen
+    val returnsToDetails = surfaceState.returnToGroupDetailsOnBack.value
+    BackHandler(
+        enabled =
+            transcriptHandlesBack &&
+                (systemBackClosesConversation || returnsToDetails || backAction != ConversationBackAction.NAVIGATE_UP),
+    ) {
+        scrollCoordinator.cancelForegroundRestoreForUserIntent()
+        dev.ipf.whitenoise.android.state.WarmResumeTrace.conversationPhase(
+            dev.ipf.whitenoise.android.state.WarmResumeConversationPhase.InputReceived,
+        )
+        when (currentBackAction()) {
+            ConversationBackAction.CLEAR_TEXT_SELECTION -> clearTextSelection()
+            ConversationBackAction.CLEAR_MESSAGE_SELECTION -> clearMessageSelection()
+            ConversationBackAction.CLOSE_SEARCH -> closeSearch()
+            ConversationBackAction.DISMISS_COMPOSER -> {
+                composerDismissInProgress = true
+                keyboardController?.hide()
+            }
+            ConversationBackAction.NAVIGATE_UP -> exitConversation()
+        }
+    }
+
+    // Explicit Back must let the IME finish releasing its inset before focus is cleared.
+    LaunchedEffect(imeIsOpen, composerDismissInProgress) {
+        if (!imeIsOpen && composerDismissInProgress) {
+            focusManager.clearFocus(force = true)
+            composerDismissInProgress = false
+        }
+    }
 }

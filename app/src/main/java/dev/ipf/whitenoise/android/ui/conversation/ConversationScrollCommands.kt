@@ -55,79 +55,27 @@ internal suspend fun ConversationScrollCoordinator.jumpToNewest(
     }
 
 /**
- * First tap: top-align the frozen unread row while retaining history-reading
- * mode. A missing/consumed target falls through to the physical tail in the
- * same tap. Cancellation deliberately preserves the caller's pending target.
- * The row's beginning is placed through the shared reading-start settle, so a
- * short row reaches the top as well as one taller than the viewport.
+ * Places the physical tail and keeps any window reconciliation in the same cancellable command.
+ * [placeTail] decides when the edge is ready and can place it again if a pending page moves it.
  */
-@Suppress("ReturnCount", "LongParameterList") // Guard clauses preserve the ordered fallback/cancellation contract.
-internal suspend fun ConversationScrollCoordinator.jumpToUnreadOrNewest(
-    pendingUnreadMessageId: String?,
-    resolveUnreadIndex: () -> Int?,
-    isUnreadTopAligned: (Int) -> Boolean,
-    readUnreadLayout: (Int) -> ConversationMentionJumpLayout,
-    awaitLayout: suspend () -> Unit = { withFrameNanos { } },
-    prepareTail: suspend () -> Boolean = { true },
+internal suspend fun ConversationScrollCoordinator.jumpToNewestEdge(
+    placeTail: suspend (place: suspend () -> Unit) -> Boolean,
     resolveTailIndex: () -> Int,
-): ConversationJumpToNewestOutcome {
-    suspend fun jumpToTail(): ConversationJumpToNewestOutcome {
-        var tailPrepared = false
-        val completed =
-            programmaticJump(
-                targetMessageId = null,
-                reason = ConversationScrollReason.UnreadTail,
-                resultingMode = ConversationScrollMode.FollowingTail,
-            ) {
-                tailPrepared = prepareTail()
-                if (!tailPrepared) {
-                    throw CancellationException("Conversation newest edge was not available")
-                }
-                animateScrollToTail(resolveTailIndex(), resolveTailIndex)
+): Boolean =
+    programmaticJump(
+        targetMessageId = null,
+        reason = ConversationScrollReason.JumpToNewest,
+        resultingMode = ConversationScrollMode.FollowingTail,
+    ) {
+        val reached =
+            placeTail {
+                val index = resolveTailIndex()
+                scrollToTail(index)
+                val latestIndex = resolveTailIndex()
+                if (latestIndex != index) scrollToTail(latestIndex)
             }
-        return if (completed && tailPrepared) {
-            ConversationJumpToNewestOutcome.Tail
-        } else {
-            ConversationJumpToNewestOutcome.Cancelled
-        }
+        if (!reached) throw CancellationException("Conversation newest edge was not available")
     }
-
-    val targetMessageId = pendingUnreadMessageId ?: return jumpToTail()
-    val initialTargetIndex = resolveUnreadIndex() ?: return jumpToTail()
-    if (isUnreadTopAligned(initialTargetIndex)) return jumpToTail()
-
-    var targetResolved = false
-    val completed =
-        programmaticJump(
-            targetMessageId = targetMessageId,
-            reason = ConversationScrollReason.UnreadStart,
-            resultingMode = ConversationScrollMode.ReadingHistory(targetMessageId, 0),
-        ) {
-            // The reversed transcript reaches a row by its newest edge at offset zero, which leaves a short row
-            // at the bottom and a tall one at its end. The settle writes the signed reading-start offset instead.
-            targetResolved =
-                placeReadingStart(
-                    ConversationReadingStartProbe(
-                        resolveTargetIndex = resolveUnreadIndex,
-                        readLayout = readUnreadLayout,
-                        awaitLayout = awaitLayout,
-                        traceSections = false,
-                    ),
-                    ConversationReadingStartApproach.Animated,
-                ) != null
-        }
-    if (!completed) return ConversationJumpToNewestOutcome.Cancelled
-    val placedIndex = resolveUnreadIndex()
-    if (!targetResolved || placedIndex == null) return jumpToTail()
-    return if (isUnreadTopAligned(placedIndex)) {
-        ConversationJumpToNewestOutcome.UnreadStart
-    } else {
-        // A completed but clamped first-stage scroll is not cancellation. The
-        // target cannot be represented as the top-aligned destination, so
-        // finish this tap at the tail instead of arming a repeat scroll.
-        jumpToTail()
-    }
-}
 
 /**
  * Processes a newer drag immediately, cancelling any older Stop/Cancel waiter

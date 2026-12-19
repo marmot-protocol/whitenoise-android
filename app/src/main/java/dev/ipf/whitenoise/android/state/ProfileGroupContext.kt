@@ -41,4 +41,5 @@ internal fun profileGroupContext(
 internal fun ConversationController.profileGroupContextFor(memberIdHex: String): ProfileGroupContext? =
     if (isDm) null else profileGroupContext(boundAccountRef, group.groupIdHex, memberIdHex)
 
+/** Trims and lowercases a nonblank group or member ID before a context comparison. */
 private fun String.canonicalId(): String? = trim().lowercase(Locale.ROOT).takeIf { it.isNotEmpty() }

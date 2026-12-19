@@ -33,7 +33,6 @@ import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /** Native history carries durable requests and confirmations superseded by later item edits. */
@@ -93,13 +92,11 @@ internal fun ObserveAgentSettlementEvents(
     val admitted = progress.hasAdmittedRequests
     LaunchedEffect(controller, progress, account, group, admitted) {
         if (!admitted) return@LaunchedEffect
-        // A receipt can arrive after the recovery read. Reconnect only while a model is waiting.
+        // A receipt can arrive after the recovery read, even when only a Stop is outstanding.
         var retry = STREAM_RETRY_MS
-        while (true) {
+        while (progress.hasAdmittedRequests) {
             progress.watchSettlementStream { readSettlementStream(controller, progress, account, group) }
             delay(retry)
-            // An unrelated request can keep this effect mounted until a later model selection.
-            snapshotFlow { progress.hasPendingModelReceipt }.first { it }
             retry = (retry * 2).coerceAtMost(MAX_STREAM_RETRY_MS)
         }
     }
@@ -112,13 +109,15 @@ private suspend fun readSettlementStream(
     account: String,
     group: String,
 ) {
-    val opening = progress.requestReplay().models.keys
-    val kinds = if (opening.isEmpty()) AGENT_SETTLEMENT_KINDS else AGENT_SETTLEMENT_KINDS + AgentItemReader.REQUEST_KIND
-    val limit = if (opening.isNotEmpty()) AGENT_RECENT_SETTLEMENTS else 1u
+    val opening = progress.admittedEventIds
+    if (opening.isEmpty()) return
+    val kinds = AGENT_SETTLEMENT_KINDS + AgentItemReader.REQUEST_KIND
+
+    @Suppress("MissingUseCall") // The following stream.use owns the subscription.
     val stream =
         withContext(NonCancellable) {
             controller.appState.marmotIo {
-                subscribeMessages(account, group, limit, kinds)
+                subscribeMessages(account, group, AGENT_RECENT_SETTLEMENTS, kinds)
             }
         }
     stream.use {
@@ -147,9 +146,9 @@ private fun AgentRequestProgress.applySettlementSnapshot(
         observeModelSettlements(it.agentModelSettlements())
         confirm(it.sender, it.tags.agentSettlementIds())
     }
-    // A full page without the admitted request may have pushed its receipt out too.
+    // A full page can hide an older receipt for a request that was already pending at registration.
     if (opening.isNotEmpty() && snapshot.size.toUInt() == AGENT_RECENT_SETTLEMENTS) {
-        recoverMissingRequests(opening - snapshot.map { it.messageIdHex }.toSet())
+        recoverUnsettledSnapshotRequests(opening, snapshot.mapTo(mutableSetOf()) { it.messageIdHex })
     }
 }
 

@@ -15,6 +15,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 @Suppress("LargeClass") // Scenarios share one coordinator fixture; split by topic from a larger suite.
 class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorTestSupport() {
+    /** A drag while the newest window is loading leaves the reading position with the gesture. */
     @Test
     fun userGestureCancelsNewestPreparationBeforeItCanJump() =
         runTest {
@@ -22,19 +23,15 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
             val coordinator = readingCoordinator(writer, "reader", 14)
             val preparationStarted = CompletableDeferred<Unit>()
             val releasePreparation = CompletableDeferred<Unit>()
-            var outcome: ConversationJumpToNewestOutcome? = null
+            var outcome: Boolean? = null
             val jump =
                 launch(start = CoroutineStart.UNDISPATCHED) {
                     outcome =
-                        coordinator.jumpToUnreadOrNewest(
-                            pendingUnreadMessageId = null,
-                            resolveUnreadIndex = { null },
-                            isUnreadTopAligned = { false },
-                            readUnreadLayout = shortUnreadRowLayout,
-                            awaitLayout = {},
-                            prepareTail = {
+                        coordinator.jumpToNewestEdge(
+                            placeTail = { place ->
                                 preparationStarted.complete(Unit)
                                 releasePreparation.await()
+                                place()
                                 true
                             },
                             resolveTailIndex = { 88 },
@@ -43,120 +40,26 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
             preparationStarted.await()
             coordinator.onUserGestureStarted(anchor(messageId = "gesture", listIndex = 12, pixelOffset = 7))
             jump.join()
-            assertEquals(ConversationJumpToNewestOutcome.Cancelled, outcome)
+            assertEquals(false, outcome)
             assertEquals(emptyList<ScrollWrite>(), writer.writes)
             assertEquals(ConversationScrollMode.ReadingHistory("gesture", 7), coordinator.mode)
         }
 
+    /** A drag interrupts a newest-edge write and keeps the reader's anchor. */
     @Test
-    fun jumpToUnreadOrNewest_alreadyAlignedOrMissingTargetFallsThroughToTail() =
-        runTest {
-            listOf(true, false).forEach { targetIsAligned ->
-                val writer = RecordingScrollWriter()
-                val coordinator = ConversationScrollCoordinator(writer)
-                val outcome =
-                    coordinator.jumpToUnreadOrNewest(
-                        pendingUnreadMessageId = "unread",
-                        resolveUnreadIndex = { if (targetIsAligned) 40 else null },
-                        isUnreadTopAligned = { targetIsAligned },
-                        readUnreadLayout = shortUnreadRowLayout,
-                        awaitLayout = {},
-                        resolveTailIndex = { 88 },
-                    )
-                assertEquals(ConversationJumpToNewestOutcome.Tail, outcome)
-                assertEquals(listOf(ScrollWrite.Snap(88, 0)), writer.writes)
-                assertEquals(ConversationScrollMode.FollowingTail, coordinator.mode)
-            }
-        }
-
-    @Test
-    fun jumpToUnreadOrNewest_completedButUnalignedTargetFallsThroughToTail() =
-        runTest {
-            val writer = RecordingScrollWriter()
-            val coordinator = readingCoordinator(writer, "reader", 14)
-            val outcome =
-                coordinator.jumpToUnreadOrNewest(
-                    pendingUnreadMessageId = "unread",
-                    resolveUnreadIndex = { 40 },
-                    isUnreadTopAligned = { false },
-                    readUnreadLayout = shortUnreadRowLayout,
-                    awaitLayout = {},
-                    resolveTailIndex = { 88 },
-                )
-            assertEquals(ConversationJumpToNewestOutcome.Tail, outcome)
-            assertEquals(
-                listOf(
-                    ScrollWrite.Snap(30, 0),
-                    ScrollWrite.Animate(40, SHORT_UNREAD_READING_START),
-                    ScrollWrite.Snap(88, 0),
-                ),
-                writer.writes,
-            )
-            assertEquals(ConversationScrollMode.FollowingTail, coordinator.mode)
-        }
-
-    @Test
-    fun explicitNavigationRetiresUnreadStackButLayoutReanchorsDoNot() =
-        runTest {
-            var retireCount = 0
-            val coordinator =
-                ConversationScrollCoordinator(
-                    writer = RecordingScrollWriter(),
-                    onExplicitNavigation = { retireCount++ },
-                )
-            coordinator.programmaticJump(targetMessageId = null, reason = ConversationScrollReason.ViewportChange) {
-                animateScrollToItem(1)
-            }
-            coordinator.programmaticJump(targetMessageId = null, reason = ConversationScrollReason.Search) {
-                animateScrollToItem(2)
-            }
-            coordinator.programmaticJump(targetMessageId = null, reason = ConversationScrollReason.Send) {
-                animateScrollToItem(3)
-            }
-            assertEquals(2, retireCount)
-        }
-
-    @Test
-    fun userDragCancelsUnreadJumpWithoutReportingItConsumed() =
+    fun userDragCancelsNewestPlacement() =
         runTest {
             val writer = BlockingScrollWriter()
             val coordinator = ConversationScrollCoordinator(writer)
-            var outcome: ConversationJumpToNewestOutcome? = null
+            var outcome: Boolean? = null
             val jump =
                 launch(start = CoroutineStart.UNDISPATCHED) {
                     outcome =
-                        coordinator.jumpToUnreadOrNewest(
-                            pendingUnreadMessageId = "unread",
-                            resolveUnreadIndex = { 40 },
-                            isUnreadTopAligned = { false },
-                            readUnreadLayout = shortUnreadRowLayout,
-                            awaitLayout = {},
-                            resolveTailIndex = { 88 },
-                        )
-                }
-            writer.writeStarted.await()
-            coordinator.onUserGestureStarted(anchor(messageId = "reader", listIndex = 12, pixelOffset = 24))
-            jump.join()
-            assertFalse(jump.isCancelled)
-            assertEquals(ConversationJumpToNewestOutcome.Cancelled, outcome)
-            assertEquals(ConversationScrollMode.ReadingHistory("reader", 24), coordinator.mode)
-        }
-
-    @Test
-    fun userDragCancelsAlignedUnreadTailJumpWithoutReportingItConsumed() =
-        runTest {
-            val writer = BlockingScrollWriter()
-            val coordinator = ConversationScrollCoordinator(writer)
-            var outcome: ConversationJumpToNewestOutcome? = null
-            val jump =
-                launch(start = CoroutineStart.UNDISPATCHED) {
-                    outcome =
-                        coordinator.jumpToUnreadOrNewest(
-                            pendingUnreadMessageId = "unread",
-                            resolveUnreadIndex = { 40 },
-                            isUnreadTopAligned = { true },
-                            readUnreadLayout = shortUnreadRowLayout,
-                            awaitLayout = {},
+                        coordinator.jumpToNewestEdge(
+                            placeTail = { place ->
+                                place()
+                                true
+                            },
                             resolveTailIndex = { 88 },
                         )
                 }
@@ -164,31 +67,29 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
             coordinator.onUserGestureStarted(anchor(messageId = "unread", listIndex = 40))
             jump.join()
             assertFalse(jump.isCancelled)
-            assertEquals(ConversationJumpToNewestOutcome.Cancelled, outcome)
+            assertEquals(false, outcome)
             assertEquals(ConversationScrollMode.ReadingHistory("unread", 0), coordinator.mode)
         }
 
+    /** A search replaces a suspended newest-edge placement. */
     @Test
-    fun newerExplicitCommandCancelsUnreadJumpAndRetiresItsIntent() =
+    fun newerExplicitCommandCancelsNewestPlacement() =
         runTest {
             val writer = BlockingScrollWriter()
-            var retireCount = 0
             val coordinator =
                 ConversationScrollCoordinator(
                     writer = writer,
                     initialMode = ConversationScrollMode.ReadingHistory("reader", 14),
-                    onExplicitNavigation = { retireCount++ },
                 )
-            var unreadOutcome: ConversationJumpToNewestOutcome? = null
-            val unreadJump =
+            var newestOutcome: Boolean? = null
+            val newestJump =
                 launch(start = CoroutineStart.UNDISPATCHED) {
-                    unreadOutcome =
-                        coordinator.jumpToUnreadOrNewest(
-                            pendingUnreadMessageId = "unread",
-                            resolveUnreadIndex = { 40 },
-                            isUnreadTopAligned = { false },
-                            readUnreadLayout = shortUnreadRowLayout,
-                            awaitLayout = {},
+                    newestOutcome =
+                        coordinator.jumpToNewestEdge(
+                            placeTail = { place ->
+                                place()
+                                true
+                            },
                             resolveTailIndex = { 88 },
                         )
                 }
@@ -205,11 +106,10 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
                         }
                 }
             writer.releaseWrite.complete(Unit)
-            unreadJump.join()
+            newestJump.join()
             searchJump.join()
-            assertEquals(ConversationJumpToNewestOutcome.Cancelled, unreadOutcome)
+            assertEquals(false, newestOutcome)
             assertTrue(searchCompleted)
-            assertEquals(1, retireCount)
         }
 
     @Test

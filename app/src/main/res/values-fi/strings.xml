@@ -1075,6 +1075,8 @@
     <string name="notification_channel_agent_replies">Agenttien vastaukset</string>
     <string name="notification_channel_agent_replies_default">Agenttien vastaukset · Oletus kaikille keskusteluille</string>
     <string name="notification_channel_agent_replies_default_description">Androidin oletusilmoitustapa tekoälyagenttien vastauksille keskusteluissa</string>
+    <string name="notification_channel_agent_completions">Agenttien valmistuneet tehtävät</string>
+    <string name="notification_channel_agent_completions_description">Agenttien lopulliset vastaukset pyyntöihisi</string>
     <string name="notification_channel_invites">Kutsut</string>
     <string name="notification_channel_invites_default">Kutsut · Oletus kaikille keskusteluille</string>
     <string name="notification_channel_invites_default_description">Androidin oletusilmoitustapa ryhmäkutsuille ja tervetuloviesteille</string>
@@ -2531,7 +2533,7 @@
     <string name="profile_last_message_section">Tässä ryhmässä</string>
     <string name="profile_last_message">Viimeisin viesti</string>
     <string name="profile_last_message_loading">Etsitään tämän laitteen viesteistä…</string>
-    <string name="profile_last_message_none">Tämän henkilön viestejä ei ole tallennettu tähän laitteeseen.</string>
+    <string name="profile_last_message_none">Tämän henkilön viestejä tässä ryhmässä ei ole saatavilla tällä laitteella.</string>
     <string name="profile_last_message_unavailable">Tämän henkilön viestejä ei voitu lukea.</string>
     <string name="profile_last_message_attachment">Liite</string>
     <string name="profile_last_message_description">Viimeisin viesti lähetettiin %1$s: %2$s</string>
@@ -2655,19 +2657,9 @@
     <string name="notification_preview_update_failed">Muutokset voivat kadota uudelleenkäynnistyksen jälkeen.</string>
     <string name="profile_readiness_loading">Ladataan profiilia…</string>
     <string name="profile_readiness_unavailable">Profiilin tila ei saatavilla · Muokkaa napauttamalla</string>
-    <string name="profile_readiness_editor_unavailable">Profiilin tila ei saatavilla</string>
     <string name="profile_readiness_setup">Määritä profiilisi</string>
     <string name="profile_readiness_ready">Profiili valmis</string>
     <string name="profile_readiness_optional">Profiili valmis · Valinnaisia tietoja saatavilla</string>
-    <string name="profile_readiness_name">Näyttönimi</string>
-    <string name="profile_readiness_picture">Profiilikuva</string>
-    <string name="profile_readiness_bio">Tietoja</string>
-    <string name="profile_readiness_banner">Kansikuva</string>
-    <string name="profile_readiness_address">NIP-05-osoite</string>
-    <string name="profile_readiness_lightning">Lightning-osoite</string>
-    <string name="profile_readiness_added">Lisätty</string>
-    <string name="profile_readiness_recommended">Suositeltu</string>
-    <string name="profile_readiness_field_optional">Valinnainen</string>
     <string name="nostr_event_view_image">Näytä kuva</string>
     <string name="nostr_event_image_failed">Kuvaa ei voitu ladata. Yritä uudelleen.</string>
     <string name="nostr_event_type_image">Kuva</string>

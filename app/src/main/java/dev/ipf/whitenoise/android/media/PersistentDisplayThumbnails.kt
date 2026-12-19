@@ -54,9 +54,7 @@ internal class DisplayThumbnailToken internal constructor(
  */
 internal class PersistentDisplayThumbnails(
     private val disk: DiskByteCache,
-    private val decodePixels: (ByteArray, Int, Int) -> Bitmap? = { bytes, offset, length ->
-        BitmapFactory.decodeByteArray(bytes, offset, length)
-    },
+    private val decodePixels: (ByteArray, Int, Int) -> Bitmap? = ::decodePersistentDisplayThumbnail,
 ) {
     private val removalsCompleted = MutableStateFlow(0L)
 
@@ -429,23 +427,24 @@ internal class PersistentDisplayThumbnails(
         source: DisplayThumbnailSource,
         entry: MediaThumbnail,
         sourceMessageIdHex: String?,
-    ): ByteArray? {
-        val output = ByteArrayOutputStream()
-        DataOutputStream(output).use { fields ->
-            fields.writeInt(MAGIC)
-            fields.writeUTF(source.attachmentKey)
-            fields.writeUTF(sourceMessageIdHex.orEmpty())
-            fields.writeLong(source.sourceEpoch.toLong())
-            fields.writeUTF(source.ciphertextTag)
-            fields.writeInt(entry.maxEdgePx)
-            fields.writeInt(entry.bitmap.width)
-            fields.writeInt(entry.bitmap.height)
-            fields.flush()
-            val format = displayThumbnailEncodingFormat(entry.bitmap)
-            if (!entry.bitmap.compress(format, QUALITY, output)) return null
+    ): ByteArray? =
+        DisplayBitmaps.withSoftwareCopy(entry.bitmap) { software ->
+            val output = ByteArrayOutputStream()
+            DataOutputStream(output).use { fields ->
+                fields.writeInt(MAGIC)
+                fields.writeUTF(source.attachmentKey)
+                fields.writeUTF(sourceMessageIdHex.orEmpty())
+                fields.writeLong(source.sourceEpoch.toLong())
+                fields.writeUTF(source.ciphertextTag)
+                fields.writeInt(entry.maxEdgePx)
+                fields.writeInt(software.width)
+                fields.writeInt(software.height)
+                fields.flush()
+                val format = displayThumbnailEncodingFormat(software)
+                if (!software.compress(format, QUALITY, output)) return@withSoftwareCopy null
+            }
+            output.toByteArray().takeIf { it.size <= MAX_ENTRY_BYTES }
         }
-        return output.toByteArray().takeIf { it.size <= MAX_ENTRY_BYTES }
-    }
 
     /** Authenticated provenance and verified codec dimensions of a stored derivative, plus its pixel payload span. */
     private data class Header(
@@ -518,6 +517,32 @@ internal fun displayThumbnailEncodingFormat(bitmap: Bitmap): Bitmap.CompressForm
         if (row.any { it ushr DISPLAY_ALPHA_SHIFT != DISPLAY_OPAQUE_ALPHA }) return Bitmap.CompressFormat.WEBP_LOSSLESS
     }
     return Bitmap.CompressFormat.JPEG
+}
+
+/**
+ * Decodes only this cache's own encrypted derivative payload directly into [Bitmap.Config.HARDWARE] when enabled,
+ * falling back to immutable software `ARGB_8888` when hardware bitmaps are disabled or hardware decode fails.
+ */
+internal fun decodePersistentDisplayThumbnail(
+    bytes: ByteArray,
+    offset: Int,
+    length: Int,
+): Bitmap? {
+    if (DisplayBitmaps.hardwareEnabled()) {
+        val hardwareOpts =
+            BitmapFactory.Options().apply {
+                inPreferredConfig = Bitmap.Config.HARDWARE
+                inMutable = false
+            }
+        val hardware = runCatching { BitmapFactory.decodeByteArray(bytes, offset, length, hardwareOpts) }.getOrNull()
+        if (hardware != null) return hardware
+    }
+    val softwareOpts =
+        BitmapFactory.Options().apply {
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+            inMutable = false
+        }
+    return runCatching { BitmapFactory.decodeByteArray(bytes, offset, length, softwareOpts) }.getOrNull()
 }
 
 private const val DISPLAY_ALPHA_SHIFT = 24

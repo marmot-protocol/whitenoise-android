@@ -655,10 +655,12 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
         val recoveryEffect =
             "searchTargetRetryRecoveryEffect(navigationState.focusTargetRetry, controller.error != null)"
         val focus = screen.substringAfter(recoveryEffect).substringBefore("// A settled visible anchor")
+        val beginFocus = screen.functionBody("beginRouteFocus")
         assertTrue("explicit Retry must restart the focus effect", "focusTargetRetry.generation" in focus)
         assertTrue(
             "a newer focus must acquire navigation ownership, which clears the earlier failed request",
-            "navigationState.targetNavigation.begin()" in focus &&
+            "navigationState.beginRouteFocus()" in focus &&
+                "return targetNavigation.begin()" in beginFocus &&
                 "MessageTargetNavigationOwner(onOwnershipChanged = focusTargetRetry::clear)" in screen,
         )
         assertTrue(

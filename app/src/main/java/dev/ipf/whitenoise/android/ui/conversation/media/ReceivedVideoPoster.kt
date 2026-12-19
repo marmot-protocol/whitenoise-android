@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.onSizeChanged
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.holdCacheFileInUse
 import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
@@ -89,7 +90,11 @@ private fun pendingVideoPosterEffect(
         val bytes = retainedPendingVideoBytes ?: return@LaunchedEffect
         val needsPoster = state.needsPosterFor(requestedMaxEdgePx)
         if (requestedMaxEdgePx <= 0 || (!needsPoster && state.durationMs > 0L)) return@LaunchedEffect
-        val frame = withContext(Dispatchers.IO) { pendingVideoPosterFrame(bytes, needsPoster, requestedMaxEdgePx) }
+        val frame =
+            withContext(Dispatchers.IO) {
+                val probed = pendingVideoPosterFrame(bytes, needsPoster, requestedMaxEdgePx)
+                probed.copy(bitmap = probed.bitmap?.let(DisplayBitmaps::toHardwareForDisplay))
+            }
         if (frame.durationMs > 0L) state.durationMs = frame.durationMs
         frame.bitmap?.let { state.applyDecodedPoster(binding, decodeRequest, it, requestedMaxEdgePx) }
     }
@@ -115,7 +120,7 @@ private fun materializedVideoPosterEffect(
                 holdCacheFileInUse(file)
                 try {
                     val probed = probeVideoPoster(file, needsPoster, domain, requestedMaxEdgePx)
-                    probed?.poster to (probed?.durationMs ?: 0L)
+                    probed?.poster?.let(DisplayBitmaps::toHardwareForDisplay) to (probed?.durationMs ?: 0L)
                 } finally {
                     releaseCacheFileInUse(file)
                 }

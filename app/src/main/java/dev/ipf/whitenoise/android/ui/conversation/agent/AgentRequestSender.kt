@@ -126,7 +126,7 @@ internal fun rememberAgentRequestSender(
     val target = AgentRequestTarget(item.rowId, item.agentPubkeyHex, isSession = item.body is AgentItemBody.Session)
     val session = item.session.takeIf { target.isSession }
     val answersUnaddressed = (item.body as? AgentItemBody.Session)?.answersUnaddressed == true
-    return remember(progress, controller, target, session, answersUnaddressed) {
+    return remember(progress, controller, target, item.session, item.turn, answersUnaddressed) {
         AgentRequestSender(
             progress = progress,
             rowId = item.rowId,
@@ -135,7 +135,7 @@ internal fun rememberAgentRequestSender(
                 appState.launchMutation {
                     var admission: AgentRequestAdmission? = null
                     try {
-                        admission = controller.sendAgentRequest(target, request, token)
+                        admission = controller.sendAgentRequest(item, request, token)
                     } finally {
                         onCompleted(admission)
                     }

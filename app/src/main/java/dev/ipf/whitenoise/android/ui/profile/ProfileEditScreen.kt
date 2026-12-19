@@ -469,14 +469,6 @@ internal fun ProfileEditScreen(
     var isEditing by rememberSaveable(activeAccountId) { mutableStateOf(openPictureActionsOnEntry) }
     var editRevision by remember(appState, activeAccountId) { mutableIntStateOf(0) }
     var acceptedSaveRevision by remember(appState, activeAccountId) { mutableIntStateOf(0) }
-    val readiness =
-        rememberProfileReadiness(
-            appState,
-            activeAccountId,
-            appState.profileRevisionForCompose to acceptedSaveRevision,
-            cachedProfile,
-            loadProfile,
-        )
     var imageDrafts by rememberProfileImageDrafts(activeAccountId, cachedDraft?.picture, cachedDraft?.banner)
     val picture = imageDrafts.picture
     val banner = imageDrafts.banner
@@ -862,7 +854,6 @@ internal fun ProfileEditScreen(
     }
 
     ProfileEditContent(
-        readiness = readiness,
         fields = fields,
         seed = activeAccountId.orEmpty(),
         hasAccount = active != null,

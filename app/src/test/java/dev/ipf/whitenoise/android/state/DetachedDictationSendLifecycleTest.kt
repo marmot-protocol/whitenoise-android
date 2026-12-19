@@ -211,9 +211,27 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
             assertEquals(2, fixture.calls.localSendStatusReads.get())
         }
 
-    /** If attempt 1 was admitted before a transport failure, retry recovers via token probe without resending. */
+    /** Releases native retry ownership without sending to a newly selected agent. */
     @Test
-    fun detachedDictationRetryRecoversAdmittedSendViaTokenProbeEvenAfterDraftChanges() =
+    fun detachedDictationRetryDoesNotReadmitAfterTheTargetChanges() =
+        runBlocking {
+            val fixture = fixture(attachConversationController = false)
+            val app = fixture.appState
+            fixture.calls.tokenSendTransportFailures = 1
+            app.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+            val request = dictationRequest(app, "typed")
+            fixture.calls.onTokenSendAttempt = {
+                app.agentMessageTargetPreferences.updateTarget(ACCOUNT_REF, GROUP_ID, "a0".repeat(32))
+            }
+            assertFalse(app.sendDetachedDictationText(request))
+            assertEquals(1, fixture.calls.tokenSend.get())
+            assertEquals(2, fixture.calls.localSendStatusReads.get())
+            assertEquals("typed", app.draftFor(ACCOUNT_REF, GROUP_ID))
+        }
+
+    /** Existing token ownership survives later draft and recipient changes. */
+    @Test
+    fun detachedDictationRetryRecoversAdmittedSendAfterDraftAndTargetChange() =
         runBlocking {
             val fixture = fixture(attachConversationController = false)
             fixture.calls.tokenSendTransportFailures = 1
@@ -221,6 +239,7 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
             val request = dictationRequest(fixture.appState, "typed")
             var probeReads = 0
             fixture.calls.onTokenSendAttempt = {
+                fixture.appState.agentMessageTargetPreferences.updateTarget(ACCOUNT_REF, GROUP_ID, "a0".repeat(32))
                 fixture.calls.selectedDraft =
                     SelectedMessageDraftContentFfi(
                         GROUP_ID,

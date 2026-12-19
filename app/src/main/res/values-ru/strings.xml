@@ -861,6 +861,8 @@
     <string name="notification_channel_agent_replies">Ответы агентов</string>
     <string name="notification_channel_agent_replies_default">Ответы агентов · По умолчанию для всех чатов</string>
     <string name="notification_channel_agent_replies_default_description">Стандартные уведомления Android для ответов ИИ-агентов в чатах</string>
+    <string name="notification_channel_agent_completions">Завершённые задачи агентов</string>
+    <string name="notification_channel_agent_completions_description">Итоговые ответы агентов на ваши запросы</string>
     <string name="notification_channel_invites_default">Приглашения · По умолчанию для всех чатов</string>
     <string name="notification_channel_invites_default_description">Стандартные уведомления Android для приглашений и приветствий в группах</string>
     <string name="notification_channel_group_membership">Изменения членства в группах</string>
@@ -2550,7 +2552,7 @@
     <string name="profile_last_message_section">В этой группе</string>
     <string name="profile_last_message">Последнее сообщение</string>
     <string name="profile_last_message_loading">Поиск по сообщениям на этом устройстве…</string>
-    <string name="profile_last_message_none">Сообщения этого человека не сохранены на этом устройстве.</string>
+    <string name="profile_last_message_none">На этом устройстве нет доступных сообщений этого участника в этой группе.</string>
     <string name="profile_last_message_unavailable">Не удалось прочитать сообщения этого человека.</string>
     <string name="profile_last_message_attachment">Вложение</string>
     <string name="profile_last_message_description">Последнее сообщение отправлено %1$s: %2$s</string>
@@ -2670,19 +2672,9 @@
     <string name="notification_preview_update_failed">Изменения могут потеряться после перезапуска.</string>
     <string name="profile_readiness_loading">Загрузка профиля…</string>
     <string name="profile_readiness_unavailable">Статус профиля недоступен · Нажмите для редактирования</string>
-    <string name="profile_readiness_editor_unavailable">Статус профиля недоступен</string>
     <string name="profile_readiness_setup">Настройте профиль</string>
     <string name="profile_readiness_ready">Профиль готов</string>
     <string name="profile_readiness_optional">Профиль готов · Можно добавить необязательные сведения</string>
-    <string name="profile_readiness_name">Отображаемое имя</string>
-    <string name="profile_readiness_picture">Фото профиля</string>
-    <string name="profile_readiness_bio">О себе</string>
-    <string name="profile_readiness_banner">Баннер</string>
-    <string name="profile_readiness_address">Адрес NIP-05</string>
-    <string name="profile_readiness_lightning">Lightning-адрес</string>
-    <string name="profile_readiness_added">Добавлено</string>
-    <string name="profile_readiness_recommended">Рекомендуется</string>
-    <string name="profile_readiness_field_optional">Необязательно</string>
     <string name="nostr_event_view_image">Показать изображение</string>
     <string name="nostr_event_image_failed">Не удалось загрузить изображение. Попробуйте ещё раз.</string>
     <string name="nostr_event_type_image">Изображение</string>

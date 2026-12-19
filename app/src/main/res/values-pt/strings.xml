@@ -821,6 +821,8 @@
     <string name="notification_channel_agent_replies">Respostas de agentes</string>
     <string name="notification_channel_agent_replies_default">Respostas de agentes · Padrão para todas as conversas</string>
     <string name="notification_channel_agent_replies_default_description">Comportamento padrão de alertas do Android para respostas de agentes de IA em conversas</string>
+    <string name="notification_channel_agent_completions">Tarefas concluídas por agentes</string>
+    <string name="notification_channel_agent_completions_description">Respostas finais dos agentes aos seus pedidos</string>
     <string name="notification_channel_invites_default">Convites · Padrão para todas as conversas</string>
     <string name="notification_channel_invites_default_description">Comportamento padrão de alertas do Android para convites e boas-vindas de grupo</string>
     <string name="notification_channel_group_membership">Alterações de participação em grupos</string>
@@ -2446,7 +2448,7 @@
     <string name="profile_last_message_section">Neste grupo</string>
     <string name="profile_last_message">Última mensagem</string>
     <string name="profile_last_message_loading">Procurando nas mensagens deste dispositivo…</string>
-    <string name="profile_last_message_none">Nenhuma mensagem desta pessoa está salva neste dispositivo.</string>
+    <string name="profile_last_message_none">Nenhuma mensagem desta pessoa neste grupo está disponível neste dispositivo.</string>
     <string name="profile_last_message_unavailable">Não foi possível ler as mensagens desta pessoa.</string>
     <string name="profile_last_message_attachment">Anexo</string>
     <string name="profile_last_message_description">Última mensagem enviada em %1$s: %2$s</string>
@@ -2566,19 +2568,9 @@
     <string name="notification_preview_update_failed">Alterações podem ser perdidas após reiniciar.</string>
     <string name="profile_readiness_loading">A carregar o perfil…</string>
     <string name="profile_readiness_unavailable">Estado do perfil indisponível · Toque para editar</string>
-    <string name="profile_readiness_editor_unavailable">Estado do perfil indisponível</string>
     <string name="profile_readiness_setup">Configure o seu perfil</string>
     <string name="profile_readiness_ready">Perfil pronto</string>
     <string name="profile_readiness_optional">Perfil pronto · Pode adicionar detalhes opcionais</string>
-    <string name="profile_readiness_name">Nome de apresentação</string>
-    <string name="profile_readiness_picture">Foto de perfil</string>
-    <string name="profile_readiness_bio">Biografia</string>
-    <string name="profile_readiness_banner">Imagem de capa</string>
-    <string name="profile_readiness_address">Endereço NIP-05</string>
-    <string name="profile_readiness_lightning">Endereço Lightning</string>
-    <string name="profile_readiness_added">Adicionado</string>
-    <string name="profile_readiness_recommended">Recomendado</string>
-    <string name="profile_readiness_field_optional">Opcional</string>
     <string name="nostr_event_view_image">Ver imagem</string>
     <string name="nostr_event_image_failed">Não foi possível carregar esta imagem. Tente novamente.</string>
     <string name="nostr_event_type_image">Imagem</string>

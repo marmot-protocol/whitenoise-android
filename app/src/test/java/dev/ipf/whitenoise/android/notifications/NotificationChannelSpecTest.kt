@@ -11,8 +11,12 @@ import org.junit.Test
 class NotificationChannelSpecTest {
     private val agentHex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
+    /** Forgets registered agents and completions so each test starts clean. */
     @After
-    fun forgetAgents() = AgentSenderRegistry.clearForTest()
+    fun forgetAgents() {
+        AgentSenderRegistry.clearForTest()
+        AgentCompletionRegistry.clearForTest()
+    }
 
     private fun senderIsAgent() = AgentSenderRegistry.remember("account", "group", agentHex)
 
@@ -149,6 +153,31 @@ class NotificationChannelSpecTest {
                     reactionEmoji = "👍",
                 ),
             ),
+        )
+    }
+
+    /** An agent's final answer to my request posts on Agent completions; one that mentions me stays a mention. */
+    @Test
+    fun anAgentsFinalAnswerToTheUsersRequestRoutesToAgentCompletionsButAMentionStaysAMention() {
+        senderIsAgent()
+        AgentCompletionRegistry.remember("account", "group", "MESSAGE")
+        val answer = update(NotificationTriggerFfi.NEW_MESSAGE, isDm = true)
+        assertEquals(NotificationChannelSpec.AGENT_COMPLETIONS, NotificationChannelSpec.forUpdate(answer))
+        assertEquals(NotificationChannelSpec.DIRECT_MESSAGES, NotificationChannelSpec.chatSettingFor(answer))
+        val mention = update(NotificationTriggerFfi.NEW_MESSAGE, isDm = true, isMention = true)
+        assertEquals(NotificationChannelSpec.MENTIONS, NotificationChannelSpec.forUpdate(mention))
+        assertEquals(ChannelImportance.DEFAULT, NotificationChannelSpec.AGENT_COMPLETIONS.importance)
+    }
+
+    /** A message from the same agent that is not a recorded completion stays on Agent replies. */
+    @Test
+    fun anotherMessageFromTheSameAgentStaysOnAgentReplies() {
+        senderIsAgent()
+        AgentCompletionRegistry.remember("account", "group", "other-message")
+        AgentCompletionRegistry.remember("other-account", "group", "message")
+        assertEquals(
+            NotificationChannelSpec.AGENT_REPLIES,
+            NotificationChannelSpec.forUpdate(update(NotificationTriggerFfi.NEW_MESSAGE, isDm = true)),
         )
     }
 

@@ -28,6 +28,14 @@
         "test_ids": [
           "PRO-016"
         ]
+      },
+      {
+        "surface": "Latest-message lookup failure feedback",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupSection.kt",
+        "anchor": "R.string.search_result_open_failed_retry",
+        "test_ids": [
+          "PRO-016"
+        ]
       }
     ]
   },

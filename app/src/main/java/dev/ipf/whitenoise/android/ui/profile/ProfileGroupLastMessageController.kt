@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.profile
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 /** How long the controller waits before re-reading when a deadline has already passed. */
 private const val MIN_EXPIRY_WAIT_MILLIS = 1L
@@ -65,6 +65,7 @@ internal class ProfileGroupLastMessageController(
     private var job: Job? = null
     private var scope: CoroutineScope? = null
     private var context: ProfileGroupContext? = null
+    private val affectedDuringRead = mutableSetOf<String>()
 
     /** Starts a read for [context], replacing any earlier one and cancelling its work. */
     fun start(
@@ -81,16 +82,19 @@ internal class ProfileGroupLastMessageController(
         if (scope != null && context != null) launchRead()
     }
 
-    /**
-     * Re-reads only when the shown message is among [affectedMessageIdHexes] (deleted, invalidated
-     * or hidden while the sheet stayed open). [launchRead] revokes the shown row to Loading
-     * synchronously before awaiting the fresh read, so a stale message is never tappable while the
-     * refresh runs. A no-op in every non-Found state, so an in-flight read, Exhausted and the
-     * explicit Retry on Unavailable are never disturbed.
-     */
-    fun refreshIfShownAffected(affectedMessageIdHexes: Set<String>) {
-        val shown = (state as? ProfileGroupLastMessageUiState.Found)?.messageIdHex ?: return
-        if (affectedMessageIdHexes.any { it.equals(shown, ignoreCase = true) }) launchRead()
+    /** Revokes an affected row, or retains changes until a pending read can identify its answer. */
+    fun refreshIfShownAffected(affectedMessageIdHexes: Collection<String>) {
+        when (val current = state) {
+            is ProfileGroupLastMessageUiState.Found -> {
+                if (affectedMessageIdHexes.any { it.equals(current.messageIdHex, ignoreCase = true) }) launchRead()
+            }
+            ProfileGroupLastMessageUiState.Loading -> {
+                if (job?.isActive == true) {
+                    affectedMessageIdHexes.mapTo(affectedDuringRead) { it.lowercase(Locale.ROOT) }
+                }
+            }
+            ProfileGroupLastMessageUiState.Exhausted, ProfileGroupLastMessageUiState.Unavailable -> Unit
+        }
     }
 
     /** Cancels the read and makes any answer still in flight inapplicable. */
@@ -98,19 +102,23 @@ internal class ProfileGroupLastMessageController(
         generation++
         job?.cancel()
         job = null
+        affectedDuringRead.clear()
         scope = null
         context = null
     }
 
+    /** Replaces any pending read and discards invalidations collected for that attempt. */
     private fun launchRead() {
         val attempt = ++generation
         job?.cancel()
+        affectedDuringRead.clear()
         state = ProfileGroupLastMessageUiState.Loading
         val scope = scope ?: return
         val context = context ?: return
         job = scope.launch { read(context, attempt) }
     }
 
+    /** Publishes an eligible answer and keeps watching it until its disappearing deadline. */
     private suspend fun read(
         context: ProfileGroupContext,
         attempt: Long,
@@ -119,21 +127,21 @@ internal class ProfileGroupLastMessageController(
             while (isCurrent(attempt)) {
                 val result = find(context, nowMillis())
                 if (!isCurrent(attempt)) return
-                val deadline = (result as? ProfileGroupLastMessageResult.Found)?.expiresAtMillis
-                // A result whose deadline passed while the scan ran is already gone from the
-                // transcript: never publish it, and read again for the previous eligible message.
-                // The brief wait keeps a pathological repeated rejection from spinning.
+                val found = result as? ProfileGroupLastMessageResult.Found
+                val wasAffected = found != null && found.messageIdHex.lowercase(Locale.ROOT) in affectedDuringRead
+                affectedDuringRead.clear()
+                if (wasAffected) continue
+                val deadline = found?.expiresAtMillis
+                // Briefly wait before retrying an already expired answer to avoid spinning.
                 if (deadline != null && deadline <= nowMillis()) {
                     delay(MIN_EXPIRY_WAIT_MILLIS)
-                    continue
+                } else {
+                    state = result.toUiState()
+                    if (deadline == null) return
+                    // Hide the answer at its deadline while the next local read runs.
+                    delay((deadline - nowMillis()).coerceAtLeast(MIN_EXPIRY_WAIT_MILLIS))
+                    if (isCurrent(attempt)) state = ProfileGroupLastMessageUiState.Loading
                 }
-                state = result.toUiState()
-                if (deadline == null) return
-                // Keep the row truthful while the sheet stays open: wait out the deadline, then
-                // invalidate the shown result before reading again, so a slow refresh cannot
-                // leave the expired message visible or tappable.
-                delay((deadline - nowMillis()).coerceAtLeast(MIN_EXPIRY_WAIT_MILLIS))
-                if (isCurrent(attempt)) state = ProfileGroupLastMessageUiState.Loading
             }
         } catch (cancellation: CancellationException) {
             throw cancellation
@@ -142,6 +150,7 @@ internal class ProfileGroupLastMessageController(
         }
     }
 
+    /** Requires both the current read generation and the original sheet owner. */
     private fun isCurrent(attempt: Long): Boolean = attempt == generation && canApply()
 }
 
@@ -166,20 +175,20 @@ internal fun rememberProfileGroupLastMessageController(
     // composition, and dismissal still cancels it (and closes the controller below).
     val compositionScope = rememberCoroutineScope()
     val controller =
-        remember(appState, presentationId, context) {
+        remember(appState, appState.runtimeGeneration, presentationId, context) {
             ProfileGroupLastMessageController(
                 find = find,
                 canApply = { currentCanApply() },
             )
         }
-    LaunchedEffect(controller, context) {
-        if (context != null) controller.start(compositionScope, context)
-    }
     DisposableEffect(controller) { onDispose { controller.close() } }
-    rememberProfileLastMessageRefresh(appState, controller, context)
+    rememberProfileLastMessageRefresh(appState, controller, context) { boundContext ->
+        controller.start(compositionScope, boundContext)
+    }
     return controller
 }
 
+/** Leaves blank attachment previews for the row to localize. */
 private fun ProfileGroupLastMessageResult.toUiState(): ProfileGroupLastMessageUiState =
     when (this) {
         is ProfileGroupLastMessageResult.Found ->

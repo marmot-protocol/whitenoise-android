@@ -11,6 +11,15 @@
           "NTF-003",
           "NTF-020"
         ]
+      },
+      {
+        "surface": "Per-account maintenance wakes for linking, history import and scheduled history backups",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/MarmotMaintenanceLifecycle.kt",
+        "anchor": "internal class MarmotMaintenanceLifecycle(",
+        "test_ids": [
+          "SET-061",
+          "SET-073"
+        ]
       }
     ]
   },

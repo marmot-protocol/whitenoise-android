@@ -4,6 +4,8 @@ package dev.ipf.whitenoise.android.ui.profile
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -33,14 +35,17 @@ internal suspend fun openProfileLastMessageGroup(
     controller: ChatsController,
     context: ProfileGroupContext,
     canOpen: () -> Boolean,
+    onUnavailable: () -> Unit,
     onOpen: (ChatListItem) -> Unit,
 ) {
     if (!canOpen()) return
     val owner =
         controller.captureChatListActionOwner(canOpen)?.takeIf { it.accountRef == context.accountRef } ?: return
-    val item = controller.resolveChatListActionItem(context.groupIdHex, owner) ?: return
+    val item = controller.resolveChatListActionItem(context.groupIdHex, owner)
     // A native keyed read can outlive this profile, its Found result, or its account binding.
-    if (controller.chatListActionIsCurrent(owner) && canOpen()) onOpen(item)
+    if (controller.chatListActionIsCurrent(owner) && canOpen()) {
+        if (item == null) onUnavailable() else onOpen(item)
+    }
 }
 
 /**
@@ -89,6 +94,9 @@ internal fun ProfileSheetGroupSection(
                                     state = lastMessage.state,
                                     messageIdHex = messageIdHex,
                                 )
+                            },
+                            onUnavailable = {
+                                onFeedback(ToastMessage(AppText.Resource(R.string.search_result_open_failed_retry)))
                             },
                             onOpen = { onOpenAtMessage(it, messageIdHex) },
                         )

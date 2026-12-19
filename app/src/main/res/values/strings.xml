@@ -1146,6 +1146,8 @@
     <string name="notification_channel_agent_replies">Agent replies</string>
     <string name="notification_channel_agent_replies_default">Agent replies · Default for all chats</string>
     <string name="notification_channel_agent_replies_default_description">Default Android alert behavior for replies from AI agents in chats</string>
+    <string name="notification_channel_agent_completions">Agent completions</string>
+    <string name="notification_channel_agent_completions_description">Final answers to your requests to agents</string>
     <string name="notification_channel_invites">Invites</string>
     <string name="notification_channel_invites_default">Invites · Default for all chats</string>
     <string name="notification_channel_invites_default_description">Default Android alert behavior for group invites and welcomes</string>
@@ -2640,7 +2642,7 @@
     <string name="profile_last_message_section">In this group</string>
     <string name="profile_last_message">Last message</string>
     <string name="profile_last_message_loading">Looking through this device\'s messages…</string>
-    <string name="profile_last_message_none">No messages from this person are stored on this device.</string>
+    <string name="profile_last_message_none">No messages from this person in this group are available on this device.</string>
     <string name="profile_last_message_unavailable">Couldn\'t read this person\'s messages.</string>
     <string name="profile_last_message_attachment">Attachment</string>
     <string name="profile_last_message_description">Last message sent %1$s: %2$s</string>
@@ -2774,20 +2776,9 @@
     <string name="notification_preview_update_failed">Changes may be lost after restarting.</string>
     <string name="profile_readiness_loading">Loading profile…</string>
     <string name="profile_readiness_unavailable">Profile status unavailable · Tap to edit</string>
-    <string name="profile_readiness_editor_unavailable">Profile status unavailable</string>
     <string name="profile_readiness_setup">Set up your profile</string>
     <string name="profile_readiness_ready">Profile ready</string>
     <string name="profile_readiness_optional">Profile ready · Optional details available</string>
-    <string name="profile_readiness_name">Display name</string>
-    <string name="profile_readiness_picture">Profile picture</string>
-    <string name="profile_readiness_bio">Bio</string>
-    <string name="profile_readiness_banner">Banner</string>
-    <string name="profile_readiness_address">NIP-05 address</string>
-    <string name="profile_readiness_lightning">Lightning address</string>
-    <string name="profile_readiness_added">Added</string>
-    <string name="profile_readiness_recommended">Recommended</string>
-    <string name="profile_readiness_field_optional">Optional</string>
-    <string name="profile_readiness_field" translatable="false">%1$s · %2$s</string>
     <string name="nostr_event_view_image">View image</string>
     <string name="nostr_event_image_failed">Couldn’t load this image. Try again.</string>
     <string name="nostr_event_type_image">Image</string>

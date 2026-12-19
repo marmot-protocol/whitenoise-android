@@ -34,6 +34,7 @@ class ProfileGroupLastMessageRowTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    /** Checks the visible preview, spoken timestamp and exact message ID sent to navigation. */
     @Test fun foundRowShowsThePreviewAndOpensThatMessage() {
         var opened: String? = null
         val twoHoursAgoSeconds = (System.currentTimeMillis() / 1_000L - 7_200L).toULong()
@@ -65,6 +66,7 @@ class ProfileGroupLastMessageRowTest {
         assertEquals(MESSAGE_ID, opened)
     }
 
+    /** Checks the localized attachment label when the preview returned by lookup is blank. */
     @Test fun attachmentOnlyMessageUsesTheFallbackLabel() {
         var opened: String? = null
         setRow(ProfileGroupLastMessageUiState.Found(MESSAGE_ID, "", TIMELINE_AT_SECONDS), onOpen = { opened = it })
@@ -77,6 +79,7 @@ class ProfileGroupLastMessageRowTest {
         assertEquals(MESSAGE_ID, opened)
     }
 
+    /** Keeps the row visible while disabling taps until there is an answer. */
     @Test fun loadingRowExplainsTheReadWithoutOfferingAnAction() {
         setRow(ProfileGroupLastMessageUiState.Loading)
 
@@ -92,6 +95,7 @@ class ProfileGroupLastMessageRowTest {
             .assertCountEquals(1)
     }
 
+    /** Checks that the empty result describes this group and device. */
     @Test fun exhaustedRowDoesNotClaimThePersonNeverPosted() {
         setRow(ProfileGroupLastMessageUiState.Exhausted)
 
@@ -100,6 +104,7 @@ class ProfileGroupLastMessageRowTest {
         composeRule.onNodeWithTag(PROFILE_GROUP_LAST_MESSAGE_RETRY_TAG).assertDoesNotExist()
     }
 
+    /** Routes an unavailable-row tap to Retry without opening a conversation. */
     @Test fun unavailableRowOffersRetryAndRetriesTheLookup() {
         var retries = 0
         setRow(ProfileGroupLastMessageUiState.Unavailable, onRetry = { retries++ })
