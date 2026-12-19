@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.notifications
 
+import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -221,20 +222,22 @@ class NotificationTapBindingCoverageTest {
     /**
      * Startup purge of legacy Direct Share shortcuts must serialize on [UserEventNotificationGroup.mutationLock] and
      * protect [InFlightConversationShortcuts.ids] so a concurrent notification publication is never evicted (#5135).
+     * The fixture starts the purge itself after installing the legacy shortcut.
      */
     @Test
+    @Config(application = Application::class)
     fun legacyDirectSharePurgeHoldsMutationLockAndProtectsInFlightNotificationShortcut() {
         val legacyId = checkNotNull(conversationShortcutId("account-interleave", "cd".repeat(16)))
         val installDir = File(context.cacheDir, "shortcut-interleave-test")
         installDir.deleteRecursively()
         installDir.mkdirs()
         val installContext = isolatedNoBackupContext(installDir)
-        ShortcutManagerCompat.pushDynamicShortcut(context, legacyDirectShareShortcut(legacyId))
         val purgeStarted = CountDownLatch(1)
         val purgeFinished = CountDownLatch(1)
         var worker: Thread? = null
         try {
             synchronized(UserEventNotificationGroup.mutationLock) {
+                ShortcutManagerCompat.pushDynamicShortcut(context, legacyDirectShareShortcut(legacyId))
                 worker =
                     Thread {
                         purgeStarted.countDown()
@@ -252,10 +255,12 @@ class NotificationTapBindingCoverageTest {
             worker?.join(5_000L)
             assertTrue(ShortcutManagerCompat.getDynamicShortcuts(context).any { it.id == legacyId })
 
-            InFlightConversationShortcuts.release(legacyId)
-            File(installDir, "conversation_shortcut_legacy_purge_done").delete()
-            ConversationShortcutKey.warmAndPurgeLegacyShortcuts(installContext)
-            assertFalse(ShortcutManagerCompat.getDynamicShortcuts(context).any { it.id == legacyId })
+            synchronized(UserEventNotificationGroup.mutationLock) {
+                InFlightConversationShortcuts.release(legacyId)
+                File(installDir, "conversation_shortcut_legacy_purge_done").delete()
+                ConversationShortcutKey.warmAndPurgeLegacyShortcuts(installContext)
+                assertFalse(ShortcutManagerCompat.getDynamicShortcuts(context).any { it.id == legacyId })
+            }
         } finally {
             InFlightConversationShortcuts.release(legacyId)
             ShortcutManagerCompat.removeDynamicShortcuts(context, listOf(legacyId))

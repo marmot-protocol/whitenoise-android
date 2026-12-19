@@ -43,6 +43,14 @@
         "test_ids": [
           "MED-061"
         ]
+      },
+      {
+        "surface": "Conversation voice recording microphone permission gate",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationVoiceCapture.kt",
+        "anchor": "fun rememberVoicePermissionRequest(",
+        "test_ids": [
+          "MED-008"
+        ]
       }
     ],
     "source_coverage": [
@@ -58,14 +66,6 @@
         "surface": "R.string.send_failed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationVoiceCapture.kt",
         "anchor": "R.string.send_failed",
-        "test_ids": [
-          "MED-008"
-        ]
-      },
-      {
-        "surface": "R.string.voice_message_permission_denied",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationVoiceCapture.kt",
-        "anchor": "R.string.voice_message_permission_denied",
         "test_ids": [
           "MED-008"
         ]
