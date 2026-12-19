@@ -408,10 +408,12 @@ internal class ConversationMessageNavigator(
 
             /** A logical message must still exist in the measured list before restoring its offset. */
             suspend fun restore(): Boolean {
-                val hasSavedMessage = saved.messageId != null
-                val layoutReady = !hasSavedMessage || timelineViewport.awaitTimelineLayout { controller.timeline }
-                val savedRowAvailable = !hasSavedMessage || resolveScrollAnchorIndex(saved) != null
-                if (!layoutReady || !stillWanted() || !savedRowAvailable) return false
+                val layoutReady =
+                    saved.messageId == null ||
+                        timelineViewport.awaitTimelineLayoutWhile({ controller.timeline }) {
+                            stillWanted() && resolveScrollAnchorIndex(saved) != null
+                        }
+                if (!layoutReady || !stillWanted()) return false
                 val restored =
                     scrollCoordinator.restoreBookmark(
                         anchor.bookmark,
