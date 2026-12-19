@@ -21,6 +21,7 @@
     <string name="app_lock_use_passcode">Parola kullan</string>
     <string name="app_lock_use_biometrics">Biyometri kullan</string>
     <string name="app_lock_passcode_locked_body">Devam etmek için White Noise parolanızı girin.</string>
+    <string name="app_lock_passcode_restart_required">White Noise uygulama kilidi ayarlarını doğrulayamıyor. Telefonunu yeniden başlatıp tekrar dene.</string>
     <string name="app_lock_passcode_storage_unavailable">White Noise şu anda parolanızı doğrulayamıyor.</string>
     <string name="app_lock_passcode_checking">Parola kontrol ediliyor…</string>
     <string name="app_lock_passcode_incorrect">Yanlış parola. Tekrar deneyin.</string>

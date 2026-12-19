@@ -63,6 +63,10 @@ class MainActivityAppUnlockLifecycleCoverageTest {
         val requestBody = functionBody("requestAppUnlock")
 
         assertTrue(installBody.contains("shouldReattachAppUnlockPrompt("))
+        assertTrue(
+            "An unfinished or consumed operation must restart",
+            "appUnlockPromptHostState.expectedCipher != null" in installBody,
+        )
         assertTrue(installBody.contains("retainedHostSessionMatches = appUnlockPromptHostState.sessionId == sessionId"))
         assertTrue(installBody.contains("appState.appLock.sessions.activeSessionId?.takeIf { sessionId ->"))
         assertTrue(installBody.contains("replaceExistingHost = true"))

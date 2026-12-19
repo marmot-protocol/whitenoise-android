@@ -190,6 +190,8 @@ private class PasscodeChallengeInput {
         biometricSignal =
             launchPasscodeBiometricFrameworkPrompt(
                 host = host,
+                appLock = appLock,
+                scope = scope,
                 title = titleRes,
                 subtitle = R.string.app_lock_biometric_prompt_subtitle,
                 negativeLabel = R.string.app_lock_use_passcode,

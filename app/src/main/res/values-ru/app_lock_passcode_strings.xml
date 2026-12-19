@@ -21,6 +21,7 @@
     <string name="app_lock_use_passcode">Ввести код-пароль</string>
     <string name="app_lock_use_biometrics">Использовать биометрию</string>
     <string name="app_lock_passcode_locked_body">Введите код-пароль White Noise для продолжения.</string>
+    <string name="app_lock_passcode_restart_required">White Noise не может проверить настройки блокировки приложения. Перезагрузите телефон и повторите попытку.</string>
     <string name="app_lock_passcode_storage_unavailable">White Noise сейчас не может проверить код-пароль.</string>
     <string name="app_lock_passcode_checking">Проверка код-пароля…</string>
     <string name="app_lock_passcode_incorrect">Неверный код-пароль. Попробуйте ещё раз.</string>

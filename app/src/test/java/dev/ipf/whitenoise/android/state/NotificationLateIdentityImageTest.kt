@@ -187,6 +187,33 @@ class NotificationLateIdentityImageTest {
             }
         }
 
+    /** A background wake must not disclose a sender or message before the first Activity mounts. */
+    @Test
+    fun coldPasscodeWakePostsOnlyARedactedCard() =
+        runBlocking {
+            val prefs = context.getSharedPreferences("card-passcode", android.content.Context.MODE_PRIVATE)
+            assertTrue(
+                prefs
+                    .edit()
+                    .putBoolean(AppLockController.REQUIRE_APP_UNLOCK_KEY, true)
+                    .putString(AppLockPasscodeController.APP_LOCK_METHOD_KEY, AppLockMethod.Passcode.preferenceValue)
+                    .putString(AppLockController.APP_LOCK_DELAY_KEY, AppLockDelay.Immediately.preferenceValue)
+                    .commit(),
+            )
+            val fixture = NotificationBootstrapTestFixture(context = context, isDm = true, hostPreferences = prefs)
+            try {
+                val lock = fixture.appState.appLock
+                assertTrue(lock.usesPasscodeCover && !lock.screenVisible)
+                fixture.bootstrap()
+                fixture.awaitNotificationPosted()
+                settle()
+                assertTrue(checkNotNull(liveCard()).extras.getBoolean(EXTRA_CONTENT_REDACTED))
+                assertTrue(posts.isNotEmpty() && posts.all { it.extras.getBoolean(EXTRA_CONTENT_REDACTED) })
+            } finally {
+                fixture.close()
+            }
+        }
+
     /** A card posted with hidden previews stays generic when its picture arrives, even if previews turn back on. */
     @Test
     fun hiddenPreviewCardIsNeverGivenAPicture() =

@@ -145,3 +145,7 @@ internal fun formatPasscodeLockoutDuration(remainingMillis: Long): String {
     val seconds = totalSeconds % 60L
     return "$minutes:${seconds.toString().padStart(2, '0')}"
 }
+
+/** A passcode can deny access before any Activity exists or after grace expires behind another app. */
+internal val AppLockController.notificationContentHidden: Boolean
+    get() = screenVisible || (usesPasscodeCover && !notificationActionsAllowed)

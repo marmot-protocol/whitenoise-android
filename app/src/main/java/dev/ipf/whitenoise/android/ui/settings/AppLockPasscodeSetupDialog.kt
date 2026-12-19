@@ -145,7 +145,8 @@ internal fun AppLockPasscodeSetupDialog(
     DisposableEffect(Unit) { onDispose(fields::clear) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         fields.clear()
-        if (!fields.saving) onDismiss()
+        // A started policy write finishes in the controller even after this dialog leaves composition.
+        onDismiss()
     }
 
     val attemptSave = { fields.submit(context, scope, onSave, onDismiss) }

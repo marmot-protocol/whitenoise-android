@@ -21,6 +21,7 @@
     <string name="app_lock_use_passcode">使用密码</string>
     <string name="app_lock_use_biometrics">使用生物识别</string>
     <string name="app_lock_passcode_locked_body">输入您的 White Noise 密码以继续。</string>
+    <string name="app_lock_passcode_restart_required">White Noise 无法确认应用锁设置。请重启手机后再试。</string>
     <string name="app_lock_passcode_storage_unavailable">White Noise 目前无法验证您的密码。</string>
     <string name="app_lock_passcode_checking">正在验证密码…</string>
     <string name="app_lock_passcode_incorrect">密码错误，请重试。</string>

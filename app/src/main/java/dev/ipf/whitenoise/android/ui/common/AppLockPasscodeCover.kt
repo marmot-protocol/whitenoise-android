@@ -51,6 +51,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppLockController
+import dev.ipf.whitenoise.android.state.AppLockMethod
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.clearAndroidAppData
 import dev.ipf.whitenoise.android.state.isStrongBiometricAvailable
@@ -75,6 +76,7 @@ internal fun AppLockPasscodeLiveCover(
             kind = appLock.passcode.kind,
             verifying = appLock.passcode.verifying,
             storageUnavailable = appLock.passcode.storageUnavailable,
+            restartRequired = appLock.method == AppLockMethod.Corrupt,
             biometricInvalidated = appLock.passcode.biometricInvalidated,
             canOfferBiometrics =
                 appLock.passcode.canOfferBiometricShortcut(strongBioAvailable) && lockout.remainingMillis == 0L,
@@ -136,7 +138,7 @@ internal fun AppLockPasscodeCover(
         }
     }
 
-    PasscodeCoverSurface(state.storageUnavailable, evaluating) {
+    PasscodeCoverSurface(state, evaluating) {
         AppLockPasscodeInputSection(
             state = state,
             input = input,
@@ -175,7 +177,7 @@ internal fun AppLockPasscodeCover(
 /** Draws the opaque cover and keeps passcode actions hidden while a foreground check is pending. */
 @Composable
 private fun PasscodeCoverSurface(
-    storageUnavailable: Boolean,
+    state: AppLockPasscodeCoverState,
     evaluating: Boolean,
     actions: @Composable () -> Unit,
 ) {
@@ -199,7 +201,7 @@ private fun PasscodeCoverSurface(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    PasscodeCoverHeader(storageUnavailable)
+                    PasscodeCoverHeader(state)
                     if (evaluating) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -223,7 +225,7 @@ private fun PasscodeCoverSurface(
 
 /** Identifies the locked surface and explains when its credential store cannot be read. */
 @Composable
-private fun PasscodeCoverHeader(storageUnavailable: Boolean) {
+private fun PasscodeCoverHeader(state: AppLockPasscodeCoverState) {
     Icon(
         painter = painterResource(R.drawable.ic_lock),
         contentDescription = null,
@@ -238,10 +240,10 @@ private fun PasscodeCoverHeader(storageUnavailable: Boolean) {
     Text(
         text =
             stringResource(
-                if (storageUnavailable) {
-                    R.string.app_lock_passcode_storage_unavailable
-                } else {
-                    R.string.app_lock_passcode_locked_body
+                when {
+                    state.restartRequired -> R.string.app_lock_passcode_restart_required
+                    state.storageUnavailable -> R.string.app_lock_passcode_storage_unavailable
+                    else -> R.string.app_lock_passcode_locked_body
                 },
             ),
         style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
@@ -259,6 +261,7 @@ private fun AppLockPasscodeInputSection(
     onUseBiometrics: () -> Unit,
     onRetryStorage: () -> Unit,
 ) {
+    if (state.restartRequired) return
     if (!state.storageUnavailable) {
         PasscodeSecureInputField(
             state = input,

@@ -633,10 +633,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun installAppUnlockPrompt() {
-        // AndroidX reconnects through an Activity-scoped ViewModel. Our paired
-        // ViewModel survives the same configuration-change boundary; a fresh
-        // Activity receives no matching token, so it abandons only the dead
-        // logical session and launches one new prompt under the opaque cover.
+        // Only an active AndroidX prompt retains a cipher. Restart preparation or verification
+        // interrupted by Activity recreation under a fresh session and the same opaque cover.
         var abandonedSession = false
         val reattachedSessionId =
             appState.appLock.sessions.activeSessionId?.takeIf { sessionId ->
@@ -646,6 +644,7 @@ class MainActivity : AppCompatActivity() {
                         hasAttachedHost = appState.appLock.sessions.hasAttachedHost,
                         retainedHostSessionMatches = appUnlockPromptHostState.sessionId == sessionId,
                     ) &&
+                    appUnlockPromptHostState.expectedCipher != null &&
                     appState.appLock.sessions.attachHost(
                         sessionId = sessionId,
                         hostId = appUnlockHostId,
@@ -708,15 +707,15 @@ class MainActivity : AppCompatActivity() {
                     if (appUnlockPromptHostState.expectedMethod == AppLockMethod.Passcode) {
                         val generation = appUnlockPromptHostState.expectedCredentialGeneration
                         val foregroundGeneration = appUnlockPromptHostState.expectedForegroundGeneration
-                        val verified =
-                            verifyPasscodeBiometricUnlock(
-                                lock,
-                                passcodeBiometricCryptoGate,
-                                result,
-                                expectedCipher,
-                                generation,
-                            )
                         lifecycleScope.launch {
+                            val verified =
+                                verifyPasscodeBiometricUnlock(
+                                    lock,
+                                    passcodeBiometricCryptoGate,
+                                    result,
+                                    expectedCipher,
+                                    generation,
+                                )
                             val eligible = verified && lock.passcode.permitsBiometricSuccess(generation)
                             val current = foregroundGeneration == lock.foregroundAccessGeneration
                             finish(eligible && lock.canCommitPasscodeUnlock() && current)

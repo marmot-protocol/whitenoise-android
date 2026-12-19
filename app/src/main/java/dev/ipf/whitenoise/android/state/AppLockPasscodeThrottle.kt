@@ -120,7 +120,7 @@ internal class AppLockPasscodeThrottle {
         )
     }
 
-    /** Produces the durably-reserved state for an incoming verification attempt before KDF execution. */
+    /** Computes the state to reserve durably for an incoming verification attempt before KDF execution. */
     fun reserveAttempt(
         current: AppLockPasscodeThrottleState,
         nowElapsedRealtime: Long,
@@ -134,7 +134,7 @@ internal class AppLockPasscodeThrottle {
             lockoutRemainingMillis = nextWait,
             anchorElapsedRealtimeMillis = nowElapsedRealtime.coerceAtLeast(0L),
             anchorBootCount = currentBootCount,
-        ).also(::seedProcessFallbackAnchor)
+        )
     }
 
     /** Produces a checkpointed state on backgrounding so a legitimate reboot keeps actual remaining time. */
@@ -150,11 +150,11 @@ internal class AppLockPasscodeThrottle {
                 lockoutRemainingMillis = eval.remainingMillis,
                 anchorElapsedRealtimeMillis = nowElapsedRealtime.coerceAtLeast(0L),
                 anchorBootCount = currentBootCount,
-            ).also(::seedProcessFallbackAnchor)
+            )
     }
 
     /** Count from the write even when the next read is delayed until the user retries. */
-    private fun seedProcessFallbackAnchor(state: AppLockPasscodeThrottleState) {
+    fun onThrottlePersisted(state: AppLockPasscodeThrottleState) {
         clearProcessFallbackAnchor()
         if (state.anchorBootCount == null && state.lockoutRemainingMillis > 0) {
             missingBootAnchorKey = state.failedAttempts to state.lockoutRemainingMillis

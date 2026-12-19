@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
 
@@ -35,6 +36,14 @@ internal class AppLockPasscodeController(
     private val deleteBiometricKey: () -> Unit = { PasscodeBiometricCryptoGate().deleteKey() },
 ) {
     private val policyMutation = Mutex()
+    private val biometricKeyMutex = Mutex()
+
+    /** Serialize operations on the shared biometric alias off Main, including a cancelled enrollment. */
+    suspend fun <T> withBiometricKey(operation: () -> T): T =
+        withContext(persistenceDispatcher) {
+            biometricKeyMutex.withLock { operation() }
+        }
+
     private var policyUnavailable = false
 
     var method by mutableStateOf(
@@ -161,7 +170,6 @@ internal class AppLockPasscodeController(
                     newBiometricEnabled = false,
                 )
             if (!committed) return@mutatePolicy false
-            deleteBiometricKey()
             credentialGeneration.incrementAndGet()
             method = AppLockMethod.Passcode
             biometricEnabled = false
@@ -172,6 +180,7 @@ internal class AppLockPasscodeController(
             storageUnavailable = false
             autoBiometricPromptedSessionId = null
             onCommitted()
+            withBiometricKey(deleteBiometricKey)
             true
         }
 
@@ -217,7 +226,7 @@ internal class AppLockPasscodeController(
             autoBiometricPromptedSessionId = null
             onCommitted()
             owner.clearPasscodeData()
-            deleteBiometricKey()
+            withBiometricKey(deleteBiometricKey)
             true
         }
 
@@ -245,7 +254,7 @@ internal class AppLockPasscodeController(
             autoBiometricPromptedSessionId = null
             onCommitted()
             owner.clearPasscodeData()
-            deleteBiometricKey()
+            withBiometricKey(deleteBiometricKey)
             true
         }
 
@@ -266,7 +275,7 @@ internal class AppLockPasscodeController(
             if (enabled) {
                 biometricInvalidated = false
             } else {
-                deleteBiometricKey()
+                withBiometricKey(deleteBiometricKey)
             }
             true
         }

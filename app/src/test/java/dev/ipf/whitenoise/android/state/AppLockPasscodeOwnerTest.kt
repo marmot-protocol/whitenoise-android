@@ -2,13 +2,16 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.hardware.biometrics.BiometricPrompt
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.PinnedConversationNavigation
 import dev.ipf.whitenoise.android.notifications.PinnedConversationTokens
 import dev.ipf.whitenoise.android.notifications.PinnedShortcutTapGate
 import dev.ipf.whitenoise.android.notifications.setPinnedConversationTestKey
+import dev.ipf.whitenoise.android.ui.common.PasscodeBiometricFrameworkOutcome
 import dev.ipf.whitenoise.android.ui.common.PasscodeChallengeHostState
+import dev.ipf.whitenoise.android.ui.common.passcodeBiometricErrorOutcome
 import dev.ipf.whitenoise.android.ui.devices.CredentialOutcome
 import dev.ipf.whitenoise.android.ui.devices.DeviceLinkCredentialPrompt
 import dev.ipf.whitenoise.android.ui.devices.requestConsentCredential
@@ -39,7 +42,7 @@ class AppLockPasscodeOwnerTest {
     private val encryptionKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
     private val hmac = TestHmacProvider()
     private var now = 90_000L
-    private var boot = 1
+    private var boot: Int? = 1
 
     /** Only elapsed time from a known boot may reduce the stored retry wait. */
     @Test
@@ -54,7 +57,7 @@ class AppLockPasscodeOwnerTest {
             now += 10_000L
             assertEquals(PasscodeVerifyOutcome.LockedOut(20_000L), owner().verifyAttempt("615029"))
             subject.checkpointLockoutOnBackground()
-            boot++
+            boot = 2
             now = 5_000L
             val afterReboot = owner()
             assertEquals(PasscodeVerifyOutcome.LockedOut(20_000L), afterReboot.verifyAttempt("615029"))
@@ -106,7 +109,7 @@ class AppLockPasscodeOwnerTest {
                     .putString(methodKey, "passcode")
                     .commit(),
             )
-            val preferences = FailFirstCommit(backing)
+            val preferences = FailingCommits(backing)
             var covered = false
             val controller =
                 AppLockPasscodeController(
@@ -123,6 +126,78 @@ class AppLockPasscodeOwnerTest {
             assertEquals("passcode", backing.getString(methodKey, null))
             assertEquals(PasscodeVerifyOutcome.Verified, subject.verifyAttempt("615029"))
         }
+
+    /** Failed checkpoint and reservation writes preserve the live countdown without a boot count. */
+    @Test
+    fun failedThrottleWritesNeverRestartTheWait() =
+        runBlocking {
+            boot = null
+            val prefs = FailingCommits(context.getSharedPreferences("no-boot", Context.MODE_PRIVATE))
+            prefs.failuresLeft = 0
+            val subject = owner(prefs)
+            assertTrue(subject.saveNewPasscode("615029", AppLockPasscodeKind.Pin))
+            repeat(5) { assertTrue(subject.verifyAttempt("102938") is PasscodeVerifyOutcome.Incorrect) }
+            now += 10_000L
+            prefs.failuresLeft = 1
+            subject.checkpointLockoutOnBackground()
+            assertEquals(PasscodeVerifyOutcome.LockedOut(20_000L), subject.verifyAttempt("615029"))
+            now += 20_000L
+            prefs.failuresLeft = 1
+            assertEquals(PasscodeVerifyOutcome.StorageUnavailable, subject.verifyAttempt("615029"))
+            assertEquals(PasscodeVerifyOutcome.Verified, subject.verifyAttempt("615029"))
+        }
+
+    /** Two failed commits leave an uncertain policy. A new process must verify the persisted policy. */
+    @Test
+    fun uncertainPolicyStaysCoveredUntilRestartAndFreshVerification() =
+        runBlocking {
+            val prefs = FailingCommits(passcodePreferences()).apply { failuresLeft = 2 }
+            val lock = controller(prefs)
+            assertFalse(lock.disableAppLock())
+            assertTrue(lock.screenVisible)
+            assertTrue(lock.passcode.storageUnavailable)
+            assertEquals(AppLockMethod.Corrupt, lock.method)
+            assertFalse(lock.foregroundWorkAllowed)
+            assertFalse(lock.notificationActionsAllowed)
+            assertEquals(PasscodeVerifyOutcome.StorageUnavailable, lock.submitPasscodeUnlock("615029"))
+            val restarted = controller(prefs)
+            restarted.prewarmBaselineIfUnset(AppLockBaseline.Expired)
+            restarted.onAppForegrounded(now)
+            assertTrue(restarted.screenVisible)
+            assertEquals(PasscodeVerifyOutcome.Verified, restarted.submitPasscodeUnlock("615029"))
+            assertFalse(restarted.screenVisible)
+        }
+
+    /** Biometric preparation, verification and key cleanup share one worker dispatcher. */
+    @Test
+    fun biometricOperationsStayOffTheCallerThread() =
+        runBlocking {
+            val caller = Thread.currentThread()
+            var deletedOn: Thread? = null
+            val passcode =
+                AppLockPasscodeController(
+                    preferences = passcodePreferences(),
+                    scope = this,
+                    persistenceDispatcher = Dispatchers.IO,
+                    owner = owner(),
+                    initialRequired = true,
+                    deleteBiometricKey = { deletedOn = Thread.currentThread() },
+                )
+            assertTrue(passcode.withBiometricKey { Thread.currentThread() !== caller })
+            assertTrue(passcode.updateBiometricEnabled(false))
+            assertTrue(deletedOn != null && deletedOn !== caller)
+        }
+
+    /** Distinguish an intentional dismissal from an unusable biometric sensor. */
+    @Test
+    fun biometricFailuresAreVisibleUnlessDismissed() {
+        val unavailable = PasscodeBiometricFrameworkOutcome.Unavailable
+        val cancelled = PasscodeBiometricFrameworkOutcome.Cancelled
+        assertEquals(unavailable, passcodeBiometricErrorOutcome(BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT))
+        assertEquals(unavailable, passcodeBiometricErrorOutcome(BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE))
+        assertEquals(cancelled, passcodeBiometricErrorOutcome(BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED))
+        assertEquals(cancelled, passcodeBiometricErrorOutcome(BiometricPrompt.BIOMETRIC_ERROR_CANCELED))
+    }
 
     /** A valid Hangul phrase can exceed twice the normalized limit in UTF-16 code units. */
     @Test
@@ -215,10 +290,12 @@ class AppLockPasscodeOwnerTest {
     fun missingBootCounterUsesOneMonotonicCountdownPerProcess() {
         val throttle = AppLockPasscodeThrottle()
         val record = throttle.reserveAttempt(AppLockPasscodeThrottleState(failedAttempts = 4), now, null)
+        throttle.onThrottlePersisted(record)
         now += 10_000L
         assertEquals(20_000L, throttle.evaluate(record, now, null).remainingMillis)
         assertEquals(30_000L, AppLockPasscodeThrottle().evaluate(record, now, null).remainingMillis)
         val checkpoint = checkNotNull(throttle.checkpoint(record, now, null))
+        throttle.onThrottlePersisted(checkpoint)
         now += 20_000L
         assertEquals(0L, throttle.evaluate(checkpoint, now, null).remainingMillis)
         assertEquals(20_000L, AppLockPasscodeThrottle().evaluate(checkpoint, now, null).remainingMillis)
@@ -261,11 +338,32 @@ class AppLockPasscodeOwnerTest {
             assertFalse(lock.required)
             lock.onAppBackgrounded(now, now)
             lock.onAppForegrounded(now)
-            assertTrue(save.await())
+            save.cancel()
+            save.join()
+            assertTrue(save.isCancelled)
             assertTrue(lock.usesPasscodeCover)
             assertTrue(lock.screenVisible)
             assertFalse(lock.foregroundWorkAllowed)
             assertFalse(lock.notificationActionsAllowed)
+        }
+
+    /** The notification write gate must close at the exact grace boundary, before resuming the UI. */
+    @Test
+    fun backgroundPasscodeGraceExpiresWithoutAScreenTransition() =
+        runBlocking {
+            var foreground = true
+            val lock = controller(passcodePreferences(), foreground = { foreground })
+            assertTrue(lock.notificationContentHidden)
+            lock.prewarmBaselineIfUnset(AppLockBaseline(now, now))
+            lock.onAppForegrounded(now)
+            assertFalse(lock.notificationContentHidden)
+            foreground = false
+            lock.onAppBackgrounded(now, now)
+            now += AppLockDelay.FiveMinutes.delayMillis - 1L
+            assertFalse(lock.notificationContentHidden)
+            now++
+            assertFalse(lock.screenVisible)
+            assertTrue(lock.notificationContentHidden)
         }
 
     /** Preserve ongoing speech only through a valid, previously verified background grace period. */
@@ -304,6 +402,10 @@ class AppLockPasscodeOwnerTest {
             val host = PasscodeChallengeHostState(lock)
             val outcomes = mutableListOf<CredentialOutcome>()
             requestConsentCredential(DeviceLinkCredentialPrompt(null), lock, host, { true }) { outcomes.add(it) }
+            val superseded = checkNotNull(host.active)
+            host.cancel()
+            requestConsentCredential(DeviceLinkCredentialPrompt(null), lock, host, { true }) { outcomes.add(it) }
+            host.complete(superseded)
             assertTrue(outcomes.isEmpty())
             val request = checkNotNull(host.active)
             assertEquals(PasscodeVerifyOutcome.Verified, lock.passcode.verifyPasscode("615029"))
@@ -395,7 +497,7 @@ class AppLockPasscodeOwnerTest {
     )
 
     /** Reuse a test encryption key across simulated process restarts. */
-    private fun store() =
+    private fun store(prefs: SharedPreferences? = null) =
         KeystoreSecureStore(
             context = context,
             fileName = "passcode-owner-test",
@@ -403,13 +505,14 @@ class AppLockPasscodeOwnerTest {
                 object : SecureStoreKeyProvider {
                     override fun secretKey(): SecretKey = encryptionKey
                 },
+            backingPreferences = prefs,
             rollbackOnFailedCommit = true,
         )
 
     /** Create a fresh verifier owner over the same encrypted preferences and boot counter. */
-    private fun owner() =
+    private fun owner(prefs: SharedPreferences? = null) =
         AppLockPasscodeOwner(
-            store = store(),
+            store = store(prefs),
             hmacProvider = hmac,
             crypto = AppLockPasscodeCrypto(hmac, iterations = AppLockPasscodeCrypto.MIN_ITERATIONS),
             elapsedRealtime = { now },
@@ -417,10 +520,10 @@ class AppLockPasscodeOwnerTest {
             bootCount = { boot },
         )
 
-    private class FailFirstCommit(
+    private class FailingCommits(
         private val backing: SharedPreferences,
     ) : SharedPreferences by backing {
-        private var reportFailure = true
+        var failuresLeft = 1
 
         override fun edit(): SharedPreferences.Editor {
             val editor = backing.edit()
@@ -444,8 +547,8 @@ class AppLockPasscodeOwnerTest {
                 /** Model a preferences failure after the in-memory snapshot has already changed. */
                 override fun commit(): Boolean {
                     val committed = editor.commit()
-                    if (!reportFailure) return committed
-                    reportFailure = false
+                    if (failuresLeft == 0) return committed
+                    failuresLeft--
                     return false
                 }
             }

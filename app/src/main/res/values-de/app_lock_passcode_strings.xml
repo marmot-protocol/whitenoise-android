@@ -21,6 +21,7 @@
     <string name="app_lock_use_passcode">Passcode verwenden</string>
     <string name="app_lock_use_biometrics">Biometrie verwenden</string>
     <string name="app_lock_passcode_locked_body">Geben Sie Ihren White Noise-Passcode ein, um fortzufahren.</string>
+    <string name="app_lock_passcode_restart_required">White Noise kann deine App-Sperreinstellungen nicht bestätigen. Starte dein Smartphone neu und versuche es erneut.</string>
     <string name="app_lock_passcode_storage_unavailable">White Noise kann Ihren Passcode derzeit nicht prüfen.</string>
     <string name="app_lock_passcode_checking">Passcode wird geprüft…</string>
     <string name="app_lock_passcode_incorrect">Falscher Passcode. Bitte erneut versuchen.</string>

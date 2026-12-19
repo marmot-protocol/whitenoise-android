@@ -160,7 +160,12 @@ internal fun DeviceLinkConsentGate(
     val activity = context.findActivity()
     val device = remember(activity, prompt.promptId, comparing.code) { createPrompt(activity) }
     val passcodeHost = rememberPasscodeChallengeHost(appLock)
-    DisposableEffect(device) { onDispose(device::cancel) }
+    DisposableEffect(device, passcodeHost, prompt.promptId, comparing.code) {
+        onDispose {
+            device.cancel()
+            passcodeHost.cancel()
+        }
+    }
     var verified by remember(prompt.promptId, comparing.code) { mutableStateOf(false) }
     var error by remember(prompt.promptId, comparing.code) { mutableStateOf<Int?>(null) }
     val audio = context.getSystemService(AudioManager::class.java)

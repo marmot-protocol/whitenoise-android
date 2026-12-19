@@ -21,6 +21,7 @@
     <string name="app_lock_use_passcode">Käytä pääsykoodia</string>
     <string name="app_lock_use_biometrics">Käytä biometriikkaa</string>
     <string name="app_lock_passcode_locked_body">Jatka syöttämällä White Noise -pääsykoodisi.</string>
+    <string name="app_lock_passcode_restart_required">White Noise ei voi varmistaa sovelluksen lukitusasetuksia. Käynnistä puhelin uudelleen ja yritä uudestaan.</string>
     <string name="app_lock_passcode_storage_unavailable">White Noise ei voi tarkistaa pääsykoodiasi juuri nyt.</string>
     <string name="app_lock_passcode_checking">Tarkistetaan pääsykoodia…</string>
     <string name="app_lock_passcode_incorrect">Virheellinen pääsykoodi. Yritä uudelleen.</string>

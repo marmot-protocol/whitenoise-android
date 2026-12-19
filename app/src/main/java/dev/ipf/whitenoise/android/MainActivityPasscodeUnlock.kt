@@ -4,10 +4,12 @@ import android.content.Context
 import android.os.SystemClock
 import androidx.biometric.BiometricPrompt
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.lifecycleScope
 import dev.ipf.whitenoise.android.state.APP_LOCK_PASSCODE_BIOMETRIC_AUTHENTICATORS
 import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.state.AppLockMethod
 import dev.ipf.whitenoise.android.state.AppText
+import kotlinx.coroutines.launch
 import javax.crypto.Cipher
 
 /** Outcome of preparing the biometric-only prompt for a White Noise passcode unlock session. */
@@ -31,11 +33,11 @@ internal sealed interface PasscodeBiometricLaunchOutcome {
 internal fun launchPasscodeBiometricUnlockPrompt(
     context: Context,
     appLock: AppLockController,
-    gate: PasscodeBiometricCryptoGate,
+    cipherResult: PasscodeBiometricCipherResult,
     prompt: BiometricPrompt,
 ): PasscodeBiometricLaunchOutcome {
     val generation = appLock.passcode.credentialGeneration.get()
-    return when (val cipherResult = gate.createUnlockCipher()) {
+    return when (cipherResult) {
         is PasscodeBiometricCipherResult.Ready -> {
             val promptInfo =
                 BiometricPrompt.PromptInfo
@@ -60,7 +62,7 @@ internal fun launchPasscodeBiometricUnlockPrompt(
  * Verifies a `BIOMETRIC_STRONG`-only passcode unlock callback against current mode, biometric policy,
  * lockout state, credential generation, and exact expected Keystore cipher.
  */
-internal fun verifyPasscodeBiometricUnlock(
+internal suspend fun verifyPasscodeBiometricUnlock(
     appLock: AppLockController,
     gate: PasscodeBiometricCryptoGate,
     result: BiometricPrompt.AuthenticationResult,
@@ -74,7 +76,7 @@ internal fun verifyPasscodeBiometricUnlock(
         !appLock.passcode.storageUnavailable &&
         appLock.passcode.currentLockoutRemainingMillis() == 0L &&
         appLock.passcode.credentialGeneration.get() == expectedGeneration &&
-        gate.verifyAndroidX(result, expectedCipher)
+        appLock.passcode.withBiometricKey { gate.verifyAndroidX(result, expectedCipher) }
 
 /** True when the user dismissed the biometric shortcut to enter their passcode manually. */
 internal fun isPasscodeBiometricDismissError(errorCode: Int): Boolean =
@@ -108,17 +110,32 @@ internal fun MainActivity.launchPasscodeUnlock(
     onTerminated: () -> Unit,
     onTrace: (String) -> Unit,
 ) {
-    when (val outcome = launchPasscodeBiometricUnlockPrompt(this, appLock, gate, prompt)) {
-        is PasscodeBiometricLaunchOutcome.Launched -> {
-            hostState.expectedCipher = outcome.cipher
-            hostState.expectedCredentialGeneration = outcome.generation
-            onTrace("prompt-launched")
+    val generation = hostState.expectedCredentialGeneration
+    val foregroundGeneration = hostState.expectedForegroundGeneration
+    lifecycleScope.launch {
+        val prepared = appLock.passcode.withBiometricKey { gate.createUnlockCipher() }
+        if (!appLock.sessions.owns(sessionId, hostId)) return@launch
+        val current =
+            appLock.canCommitPasscodeUnlock() &&
+                foregroundGeneration == appLock.foregroundAccessGeneration &&
+                generation == appLock.passcode.credentialGeneration.get() &&
+                appLock.passcode.canOfferBiometricShortcut(strongBiometricAvailable = true)
+        if (!current || isFinishing || isDestroyed) {
+            if (appLock.sessions.terminate(sessionId, hostId)) onTerminated()
+            return@launch
         }
-        else -> {
-            if (appLock.sessions.terminate(sessionId = sessionId, hostId = hostId)) {
-                onTerminated()
-                handlePasscodeBiometricLaunchFailure(appLock, outcome)
-                onTrace("prompt-launch-error")
+        when (val outcome = launchPasscodeBiometricUnlockPrompt(this@launchPasscodeUnlock, appLock, prepared, prompt)) {
+            is PasscodeBiometricLaunchOutcome.Launched -> {
+                hostState.expectedCipher = outcome.cipher
+                hostState.expectedCredentialGeneration = outcome.generation
+                onTrace("prompt-launched")
+            }
+            else -> {
+                if (appLock.sessions.terminate(sessionId = sessionId, hostId = hostId)) {
+                    onTerminated()
+                    handlePasscodeBiometricLaunchFailure(appLock, outcome)
+                    onTrace("prompt-launch-error")
+                }
             }
         }
     }

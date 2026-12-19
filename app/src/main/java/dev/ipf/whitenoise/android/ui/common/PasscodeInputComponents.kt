@@ -48,7 +48,9 @@ import dev.ipf.whitenoise.android.state.AppLockPasscodeKind
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.formatPasscodeLockoutDuration
 import dev.ipf.whitenoise.android.ui.IncognitoKeyboardScope
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import javax.crypto.Cipher
 
 /**
@@ -114,13 +116,15 @@ internal data class AppLockPasscodeCoverState(
     val kind: AppLockPasscodeKind = AppLockPasscodeKind.Pin,
     val verifying: Boolean = false,
     val storageUnavailable: Boolean = false,
+    val restartRequired: Boolean = false,
     val biometricInvalidated: Boolean = false,
     val canOfferBiometrics: Boolean = false,
     val lockoutRemainingMillis: Long = 0L,
     val lockoutAnnouncement: String? = null,
     val error: AppText? = null,
 ) {
-    val inputEnabled: Boolean get() = !verifying && lockoutRemainingMillis == 0L && !storageUnavailable
+    val inputEnabled: Boolean
+        get() = !verifying && lockoutRemainingMillis == 0L && !storageUnavailable && !restartRequired
 }
 
 /** Shows verification progress and the countdown, announcing only the start and end of the wait. */
@@ -191,7 +195,7 @@ internal fun rememberPasscodeLockoutDisplay(appLock: AppLockController): Passcod
                     )
             }
             while (current > 0L) {
-                delay(LOCKOUT_TICK_MS)
+                delay((current - 1L) % LOCKOUT_SECOND_MS + 1L)
                 current = appLock.passcode.currentLockoutRemainingMillis()
                 liveRemaining = current
             }
@@ -215,97 +219,126 @@ internal enum class PasscodeBiometricFrameworkOutcome {
     Unavailable,
 }
 
-/**
- * Launches a framework `BIOMETRIC_STRONG`-only prompt bound to [PasscodeBiometricCryptoGate].
- * Never permits `DEVICE_CREDENTIAL`. Returns the [CancellationSignal] when launched, or null on immediate failure.
- */
+/** Starts a cancellable strong-biometric operation, including the time spent preparing its key. */
 internal fun launchPasscodeBiometricFrameworkPrompt(
     host: Activity,
+    appLock: AppLockController,
+    scope: CoroutineScope,
     @StringRes title: Int,
     @StringRes subtitle: Int,
     @StringRes negativeLabel: Int,
     enrollNewKey: Boolean,
-    gate: PasscodeBiometricCryptoGate = PasscodeBiometricCryptoGate(),
     onOutcome: (PasscodeBiometricFrameworkOutcome) -> Unit,
-): CancellationSignal? {
-    val cipher = prepareBiometricCipher(gate, enrollNewKey, onOutcome) ?: return null
-    val signal = CancellationSignal()
-    return runCatching {
-        BiometricPrompt
-            .Builder(host)
-            .setTitle(host.getString(title))
-            .setSubtitle(host.getString(subtitle))
-            .setAllowedAuthenticators(APP_LOCK_PASSCODE_BIOMETRIC_AUTHENTICATORS)
-            .setNegativeButton(host.getString(negativeLabel), host.mainExecutor) { _, _ ->
-                if (!signal.isCanceled) {
-                    signal.cancel()
-                    onOutcome(PasscodeBiometricFrameworkOutcome.Cancelled)
-                }
-            }.build()
-            .authenticate(
-                BiometricPrompt.CryptoObject(cipher),
-                signal,
-                host.mainExecutor,
-                object : BiometricPrompt.AuthenticationCallback() {
-                    /** Verify the returned CryptoObject before releasing this prompt's result. */
-                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                        if (signal.isCanceled) return
-                        val verified = gate.verifyFramework(result, cipher)
-                        signal.cancel()
-                        onOutcome(
-                            if (verified) {
-                                PasscodeBiometricFrameworkOutcome.Verified
-                            } else {
-                                PasscodeBiometricFrameworkOutcome.Cancelled
-                            },
-                        )
-                    }
+): CancellationSignal =
+    PasscodeBiometricOperation(host, appLock, scope, onOutcome)
+        .start(title, subtitle, negativeLabel, enrollNewKey)
 
-                    /** Report cancellation once and leave typed passcode entry available. */
-                    override fun onAuthenticationError(
-                        errorCode: Int,
-                        errString: CharSequence,
-                    ) {
-                        if (!signal.isCanceled) {
-                            signal.cancel()
-                            onOutcome(PasscodeBiometricFrameworkOutcome.Cancelled)
-                        }
-                    }
-                },
-            )
-        signal
-    }.onFailure {
+/** Keeps prompt preparation, the Android callback and cipher completion under one cancellation signal. */
+private class PasscodeBiometricOperation(
+    private val host: Activity,
+    private val appLock: AppLockController,
+    private val scope: CoroutineScope,
+    private val onOutcome: (PasscodeBiometricFrameworkOutcome) -> Unit,
+) {
+    private val gate = PasscodeBiometricCryptoGate()
+    private val signal = CancellationSignal()
+    private val generation = appLock.passcode.credentialGeneration.get()
+    private val foreground = appLock.foregroundAccessGeneration
+
+    /** Discard work from replaced prompts, credentials, activities or foreground sessions. */
+    private fun current(): Boolean {
+        val activeHost = !signal.isCanceled && !host.isFinishing && !host.isDestroyed
+        val sameSession = foreground == appLock.foregroundAccessGeneration && appLock.foregroundWorkAllowed
+        return activeHost && sameSession && generation == appLock.passcode.credentialGeneration.get()
+    }
+
+    /** Consume the signal before calling back, including on an immediate platform error. */
+    private fun finish(result: PasscodeBiometricFrameworkOutcome) {
+        if (!current()) return
         signal.cancel()
-        onOutcome(PasscodeBiometricFrameworkOutcome.Unavailable)
-    }.getOrNull()
-}
+        onOutcome(result)
+    }
 
-/** Distinguishes a revoked enrollment from a transient failure before showing the framework prompt. */
-private fun prepareBiometricCipher(
-    gate: PasscodeBiometricCryptoGate,
-    enrollNewKey: Boolean,
-    onOutcome: (PasscodeBiometricFrameworkOutcome) -> Unit,
-): Cipher? {
-    val prepared =
+    /** Wait for Keystore away from the UI thread, then present the prompt only to its original owner. */
+    fun start(
+        @StringRes title: Int,
+        @StringRes subtitle: Int,
+        @StringRes negativeLabel: Int,
+        enrollNewKey: Boolean,
+    ): CancellationSignal {
+        scope.launch {
+            if (!current()) return@launch
+            val prepared = appLock.passcode.withBiometricKey { prepare(enrollNewKey) }
+            if (!current()) return@launch
+            when (prepared) {
+                is PasscodeBiometricCipherResult.Ready ->
+                    runCatching {
+                        BiometricPrompt
+                            .Builder(host)
+                            .setTitle(host.getString(title))
+                            .setSubtitle(host.getString(subtitle))
+                            .setAllowedAuthenticators(APP_LOCK_PASSCODE_BIOMETRIC_AUTHENTICATORS)
+                            .setNegativeButton(host.getString(negativeLabel), host.mainExecutor) { _, _ ->
+                                finish(PasscodeBiometricFrameworkOutcome.Cancelled)
+                            }.build()
+                            .authenticate(
+                                BiometricPrompt.CryptoObject(prepared.cipher),
+                                signal,
+                                host.mainExecutor,
+                                callback(prepared.cipher),
+                            )
+                    }.onFailure { finish(PasscodeBiometricFrameworkOutcome.Unavailable) }
+                PasscodeBiometricCipherResult.InvalidatedByEnrollment,
+                PasscodeBiometricCipherResult.NotEnrolled,
+                -> finish(PasscodeBiometricFrameworkOutcome.InvalidatedByEnrollment)
+                PasscodeBiometricCipherResult.Unavailable -> finish(PasscodeBiometricFrameworkOutcome.Unavailable)
+            }
+        }
+        return signal
+    }
+
+    /** Only explicit enrollment may replace a key. */
+    private fun prepare(enrollNewKey: Boolean): PasscodeBiometricCipherResult =
         if (enrollNewKey) {
             runCatching { PasscodeBiometricCipherResult.Ready(gate.enrollAndCreateCipher()) }
                 .getOrElse { PasscodeBiometricCipherResult.Unavailable }
         } else {
             gate.createUnlockCipher()
         }
-    return when (prepared) {
-        is PasscodeBiometricCipherResult.Ready -> prepared.cipher
-        PasscodeBiometricCipherResult.InvalidatedByEnrollment,
-        PasscodeBiometricCipherResult.NotEnrolled,
-        -> {
-            onOutcome(PasscodeBiometricFrameworkOutcome.InvalidatedByEnrollment)
-            null
+
+    /** Require the exact authorized cipher. Only an explicit dismissal should be silent. */
+    private fun callback(cipher: Cipher) =
+        object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                scope.launch {
+                    if (!current()) return@launch
+                    val verified = appLock.passcode.withBiometricKey { gate.verifyFramework(result, cipher) }
+                    finish(
+                        if (verified) {
+                            PasscodeBiometricFrameworkOutcome.Verified
+                        } else {
+                            PasscodeBiometricFrameworkOutcome.Unavailable
+                        },
+                    )
+                }
+            }
+
+            override fun onAuthenticationError(
+                errorCode: Int,
+                errString: CharSequence,
+            ) {
+                finish(passcodeBiometricErrorOutcome(errorCode))
+            }
         }
-        PasscodeBiometricCipherResult.Unavailable -> {
-            onOutcome(PasscodeBiometricFrameworkOutcome.Unavailable)
-            null
-        }
-    }
 }
 
-private const val LOCKOUT_TICK_MS = 250L
+/** A lockout or hardware failure needs visible feedback even if Android never opened a sheet. */
+internal fun passcodeBiometricErrorOutcome(errorCode: Int): PasscodeBiometricFrameworkOutcome =
+    when (errorCode) {
+        BiometricPrompt.BIOMETRIC_ERROR_CANCELED,
+        BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED,
+        -> PasscodeBiometricFrameworkOutcome.Cancelled
+        else -> PasscodeBiometricFrameworkOutcome.Unavailable
+    }
+
+private const val LOCKOUT_SECOND_MS = 1_000L

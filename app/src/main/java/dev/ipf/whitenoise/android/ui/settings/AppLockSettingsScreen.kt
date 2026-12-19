@@ -42,6 +42,7 @@ import dev.ipf.whitenoise.android.ui.findActivity
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Selected App Lock mode shown on [AppLockSettingsScreen]. */
 private enum class AppLockSelectedOption {
@@ -83,6 +84,28 @@ private data class AppLockOptions(
     val passcodeMode: Boolean get() = selection == AppLockSelectedOption.WhiteNoisePasscode
 }
 
+/** Refresh enrollment after every visit to Android settings, even if the device PIN stayed the same. */
+@Composable
+private fun rememberBiometricAvailability(
+    appLock: AppLockController,
+    availableOverride: Boolean?,
+): Boolean {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var available by remember(context) { mutableStateOf(false) }
+    LifecycleResumeEffect(appLock, availableOverride) {
+        appLock.refreshCredentialAvailability()
+        val check =
+            scope.launch {
+                if (availableOverride == null) {
+                    available = withContext(appLock.persistenceDispatcher) { isStrongBiometricAvailable(context) }
+                }
+            }
+        onPauseOrDispose { check.cancel() }
+    }
+    return availableOverride ?: available
+}
+
 /** Offers one lock method at a time and requires fresh authorization before weakening it. */
 @Composable
 internal fun AppLockSettingsScreen(
@@ -95,13 +118,8 @@ internal fun AppLockSettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val appLock = appState.appLock
-    LifecycleResumeEffect(appState) {
-        appLock.refreshCredentialAvailability()
-        onPauseOrDispose { }
-    }
     val deviceSecure = deviceCredentialAvailableOverride ?: appLock.deviceCredentialAvailable
-    val strongBiometricAvailable =
-        strongBiometricAvailableOverride ?: remember(context, deviceSecure) { isStrongBiometricAvailable(context) }
+    val strongBiometricAvailable = rememberBiometricAvailability(appLock, strongBiometricAvailableOverride)
     val options = AppLockOptions(currentAppLockOption(appLock, deviceSecure), deviceSecure, strongBiometricAvailable)
     val defaultChallenge = rememberLockSettingsChallenge(appState)
     val challenge = appLockChallenge ?: defaultChallenge
@@ -295,6 +313,8 @@ private class AppLockSettingsActions(
         biometricEnrollSignal =
             launchPasscodeBiometricFrameworkPrompt(
                 host = host,
+                appLock = appLock,
+                scope = scope,
                 title = R.string.app_lock_biometric_enroll_title,
                 subtitle = R.string.app_lock_biometric_enroll_subtitle,
                 negativeLabel = R.string.cancel,
