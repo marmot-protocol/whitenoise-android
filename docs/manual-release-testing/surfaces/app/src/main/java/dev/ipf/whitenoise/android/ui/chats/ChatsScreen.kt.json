@@ -44,7 +44,7 @@
       {
         "surface": "Global message results",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
-        "anchor": "globalSearchResultItems(messageResultsContent)",
+        "anchor": "globalSearchResultItems(",
         "test_ids": [
           "FIND-003",
           "FIND-018"

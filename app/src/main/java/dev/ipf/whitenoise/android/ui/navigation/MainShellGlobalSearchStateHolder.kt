@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
@@ -58,6 +59,7 @@ internal data class MainShellGlobalSearchStateHolder(
     val beginConversationSearch: (String, GlobalSearchState, String?) -> Boolean,
     val finishConversationSearch: () -> ConversationSearchReturn?,
     val recents: GlobalSearchRecents,
+    val navigationRevision: () -> Long?,
 )
 
 /**
@@ -75,6 +77,16 @@ internal fun rememberMainShellGlobalSearchState(
     var globalSearchState by rememberSaveable(stateSaver = GlobalSearchStateSaver) {
         mutableStateOf(GlobalSearchState())
     }
+    var searchRevision by remember { mutableLongStateOf(0L) }
+    val presentedRevision = searchRevision
+
+    fun applySearchChange(next: GlobalSearchState) {
+        if (globalSearchState != next) {
+            searchRevision++
+            globalSearchState = next
+        }
+    }
+
     val globalSearchAccountScope =
         remember(accountRef, runtimeGeneration) {
             GlobalSearchAccountScope.from(accountRef, runtimeGeneration)
@@ -102,11 +114,12 @@ internal fun rememberMainShellGlobalSearchState(
         scopedState = scopedGlobalSearchState,
         viewport = viewport,
         recents = recents,
+        navigationRevision = { presentedRevision.takeIf { it == searchRevision } },
         conversationReturn = ownedReturn,
         beginConversationSearch = { groupId, request, folderId ->
             if (request.accountScopeToken == globalSearchAccountScope.encodeToken()) {
                 conversationReturn = ConversationSearchReturn(groupId, scopedGlobalSearchState, folderId)
-                globalSearchState = request.copy(isOpen = true, openFilterCategory = null)
+                applySearchChange(request.copy(isOpen = true, openFilterCategory = null))
                 true
             } else {
                 false
@@ -114,7 +127,7 @@ internal fun rememberMainShellGlobalSearchState(
         },
         finishConversationSearch = {
             conversationReturn = null
-            if (ownedReturn != null) globalSearchState = ownedReturn.previousSearch
+            if (ownedReturn != null) applySearchChange(ownedReturn.previousSearch)
             ownedReturn
         },
         update = { transform ->
@@ -123,7 +136,7 @@ internal fun rememberMainShellGlobalSearchState(
                     globalSearchState,
                     globalSearchAccountScope,
                 )
-            globalSearchState = transform(currentState)
+            applySearchChange(transform(currentState))
         },
     )
 }
