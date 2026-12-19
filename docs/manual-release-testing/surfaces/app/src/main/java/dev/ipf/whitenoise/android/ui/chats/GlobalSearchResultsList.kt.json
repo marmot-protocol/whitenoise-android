@@ -120,9 +120,10 @@
     "source_coverage": [
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchResultsList.kt",
-        "anchor": "state.showsCarried ->",
+        "anchor": "state.showsCarried || state.firstBodyMatches.isNotEmpty() ->",
         "test_ids": [
-          "FIND-018"
+          "FIND-018",
+          "FIND-026"
         ]
       }
     ]

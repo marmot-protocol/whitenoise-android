@@ -10,7 +10,7 @@ name: profile-restore-manual-name
 - scrollUntilVisible:
     element:
       id: profile.restore_name
-    direction: DOWN
+    direction: UP
 - assertVisible:
     id: profile.restore_name
 - assertVisible:
@@ -21,7 +21,7 @@ name: profile-restore-manual-name
 - scrollUntilVisible:
     element:
       id: profile.name_field
-    direction: UP
+    direction: DOWN
 - assertVisible:
     id: profile.name_field
 - assertVisible:

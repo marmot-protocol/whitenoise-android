@@ -54,7 +54,6 @@ import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.account.AccountSelectorSheet
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.Explanation
-import dev.ipf.whitenoise.android.ui.common.HoldClaim
 import dev.ipf.whitenoise.android.ui.common.LocalSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
 import dev.ipf.whitenoise.android.ui.common.SearchCollapse
@@ -416,7 +415,6 @@ internal data class SettingsHomeAccount(
     val seed: String,
     val pictureUrl: String?,
     val npub: String = "",
-    val quantumSafeReady: Boolean = false,
 )
 
 /** The Settings hub. */
@@ -782,7 +780,6 @@ private fun SettingsProfileRow(
     val avatarExplanation = stringResource(R.string.explanation_settings_profile_picture)
     val profileExplanation = stringResource(R.string.explanation_settings_profile_row)
     var keyExpanded by rememberSaveable(account.npub) { mutableStateOf(false) }
-    val badgeHold = remember { HoldClaim() }
     Surface(
         color = context.containerColor,
         shape = context.shapes.shape,
@@ -843,11 +840,11 @@ private fun SettingsProfileRow(
                         Box(Modifier.matchParentSize().shapedPressFeedback(avatarPress, CircleShape))
                     }
                 },
-                trailingContent = { SettingsProfileTrailing(account.quantumSafeReady, badgeHold) },
+                trailingContent = { SettingsProfileTrailing() },
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .explainOnLongPress(Explanation(account.title, profileExplanation), holdClaim = badgeHold)
+                        .explainOnLongPress(Explanation(account.title, profileExplanation))
                         .clickable(onClick = onClick)
                         .testTag("settings.active_profile")
                         .semantics {

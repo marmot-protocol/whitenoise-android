@@ -10,6 +10,15 @@
         "test_ids": [
           "MED-031"
         ]
+      },
+      {
+        "surface": "Public picture cache revision",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/core/ProfileImageCache.kt",
+        "anchor": "AvatarCacheChanges.publicPictureChanged(cacheKey)",
+        "test_ids": [
+          "SEC-024",
+          "SEC-028"
+        ]
       }
     ]
   },

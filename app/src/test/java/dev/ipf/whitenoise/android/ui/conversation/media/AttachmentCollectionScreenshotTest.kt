@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
@@ -70,6 +71,11 @@ class AttachmentCollectionScreenshotTest : ShotsComposeV2Test() {
     /** Keeps pending states and controls readable at doubled font scale in RTL. */
     @Test fun pendingCollectionAmoledLargeRtl() = capturePendingRows("amoled_large_rtl", dark = true, rtl = true)
 
+    /** Long German labels at doubled font scale wrap the row actions instead of squeezing Details out. */
+    @Config(qualifiers = "de-rDE-w360dp-h780dp-mdpi")
+    @Test
+    fun pendingCollectionGermanLarge() = capturePendingRows("de_large", fontScale = 2f)
+
     private fun render(
         dark: Boolean,
         rtl: Boolean,
@@ -90,6 +96,7 @@ class AttachmentCollectionScreenshotTest : ShotsComposeV2Test() {
         name: String,
         dark: Boolean = false,
         rtl: Boolean = false,
+        fontScale: Float = if (rtl) 2f else 1f,
     ) {
         val running = running()
         val blocked = blocked()
@@ -98,7 +105,7 @@ class AttachmentCollectionScreenshotTest : ShotsComposeV2Test() {
             collectionTimeline(listOf(running, blocked, paused), emptyList()).pendingRows.filter {
                 it.isHead || it.operation == running && it.chunk.itemIds.size == 1
             }
-        render(dark, rtl, fontScale = if (rtl) 2f else 1f, amoled = rtl) {
+        render(dark, rtl, fontScale, amoled = rtl) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -111,6 +118,8 @@ class AttachmentCollectionScreenshotTest : ShotsComposeV2Test() {
             }
         }
         composeRule.waitForIdle()
+        val details = composeRule.onAllNodesWithTag("conversation.attachment.collection.details")
+        repeat(details.fetchSemanticsNodes().size) { details[it].assertWidthIsAtLeast(48.dp) }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/attachment_collection_pending_$name.png")
     }
 

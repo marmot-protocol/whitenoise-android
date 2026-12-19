@@ -111,6 +111,8 @@ class EraseAllAppDataTest {
                     accounts
                 }
                 "signInAccount" -> Unit
+                "onboardingRecoveryRequired" -> false
+                "onboardingSnapshot" -> null
                 "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
                 "accountUnreadSummary", "chatList" -> emptyList<Any>()
                 "toString" -> "EraseAllAppDataMarmotFake"

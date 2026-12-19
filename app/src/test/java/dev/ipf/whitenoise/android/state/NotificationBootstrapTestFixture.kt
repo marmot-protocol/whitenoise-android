@@ -134,7 +134,9 @@ internal class NotificationBootstrapTestFixture(
     private val onSignInAccount: ((String) -> Unit)? = null,
     initialNotificationSettings: NotificationSettingsFfi? = null,
     private val onNip46Resume: ((String) -> Boolean)? = null,
-    private val onOnboardingSnapshot: (() -> OnboardingSnapshotFfi?)? = null,
+    private val onOnboardingSnapshot: ((String) -> OnboardingSnapshotFfi?)? = null,
+    private val onOnboardingRecoveryRequired: (String) -> Boolean = { false },
+    private val onRecoverOnboarding: ((String) -> String)? = null,
     private val onAuditLogSettings: (() -> Unit)? = null,
     private val onPrivacyRuntimeConfig: (() -> Unit)? = null,
     private val onUsageDiagnosticsRead: (() -> Unit)? = null,
@@ -301,8 +303,9 @@ internal class NotificationBootstrapTestFixture(
         ) { proxy, method, arguments ->
             // Value-class parameters mangle JVM names, so route on the source-level Marmot method name.
             when (method.name.substringBefore('-')) {
-                "onboardingRecoveryRequired" -> false
-                "onboardingSnapshot" -> onOnboardingSnapshot?.invoke()
+                "onboardingRecoveryRequired" -> onOnboardingRecoveryRequired(arguments.str(0))
+                "recoverOnboarding" -> onRecoverOnboarding?.invoke(arguments.str(0)) ?: unsupportedMarmot(method.name)
+                "onboardingSnapshot" -> onOnboardingSnapshot?.invoke(arguments.str(0))
                 "start" -> {
                     runtimeStartCalls.incrementAndGet()
                     runtimeStartGate.await()
