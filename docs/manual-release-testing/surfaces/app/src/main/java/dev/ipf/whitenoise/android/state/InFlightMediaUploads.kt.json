@@ -10,6 +10,14 @@
         "test_ids": [
           "MED-087"
         ]
+      },
+      {
+        "surface": "A media session reset cancels only the uploads of conversations it ends",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/InFlightMediaUploads.kt",
+        "anchor": "fun cancelWhere(",
+        "test_ids": [
+          "MED-095"
+        ]
       }
     ]
   },

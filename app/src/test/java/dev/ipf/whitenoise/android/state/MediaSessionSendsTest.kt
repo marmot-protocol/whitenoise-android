@@ -1,0 +1,71 @@
+package dev.ipf.whitenoise.android.state
+
+import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.ACCOUNT_REF
+import kotlinx.coroutines.Job
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Which media sends a media session reset carries across an account switch, sign-out or wipe (#5666). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "en")
+class MediaSessionSendsTest {
+    private val appState = mediaSendReconciliationAppState()
+
+    @Test
+    fun aSwitchKeepsComposerSendsAndEndsCollectionChunksAndIdleConversations() {
+        val composer = send("composer", RetainedDraftHandling.COMPOSER_SELECTION)
+        val chunk = send("collection", RetainedDraftHandling.COLLECTION_CHUNK)
+        appState.retainedConversationStates.optimisticMessages(ACCOUNT_REF, "idle")
+
+        appState.endMediaSessionSends(endedAccount = null)
+
+        assertFalse(composer.isCancelled)
+        assertTrue(chunk.isCancelled)
+        assertEquals(setOf(conversation("composer")), retained())
+    }
+
+    @Test
+    fun signingOutEndsThatAccountsSendsAndKeepsAnotherAccountsSends() {
+        val signedOut = send("composer", RetainedDraftHandling.COMPOSER_SELECTION)
+        val other = send("other", RetainedDraftHandling.LEGACY, account = "bob")
+
+        appState.endMediaSessionSends(endedAccount = ACCOUNT_REF)
+
+        assertTrue(signedOut.isCancelled)
+        assertFalse(other.isCancelled)
+        assertEquals(setOf(RetainedConversationStates.key("bob", "other")), retained())
+    }
+
+    @Test
+    fun aBackgroundWipeEndsOnlyTheWipedAccountsSends() {
+        val wiped = send("wiped", RetainedDraftHandling.COLLECTION_CHUNK, account = "bob")
+        val active = send("active", RetainedDraftHandling.COLLECTION_CHUNK)
+
+        appState.endAccountMediaSends("bob")
+
+        assertTrue(wiped.isCancelled)
+        assertFalse(active.isCancelled)
+        assertEquals(setOf(conversation("active")), retained())
+    }
+
+    private fun send(
+        groupIdHex: String,
+        handling: RetainedDraftHandling,
+        account: String = ACCOUNT_REF,
+    ): Job {
+        val upload = RetainedMediaUpload(emptyList(), null).apply { draftHandling = handling }
+        appState.retainedConversationStates.retainedMediaUploads(account, groupIdHex).put("upload", upload)
+        return Job().also {
+            appState.inFlightMediaUploads.track(RetainedConversationStates.key(account, groupIdHex), "upload", it)
+        }
+    }
+
+    private fun conversation(groupIdHex: String) = RetainedConversationStates.key(ACCOUNT_REF, groupIdHex)
+
+    private fun retained() = appState.retainedConversationStates.conversationsWhere { _, _ -> true }
+}

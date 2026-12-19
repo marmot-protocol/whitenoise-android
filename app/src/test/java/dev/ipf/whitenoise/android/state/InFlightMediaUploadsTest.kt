@@ -8,7 +8,7 @@ import org.junit.Test
 
 class InFlightMediaUploadsTest {
     @Test
-    fun cancelAllCancelsTrackedJobsAndClearsRegistry() {
+    fun cancelWhereCancelsTrackedJobsAndClearsRegistry() {
         val registry = InFlightMediaUploads()
         val first = Job()
         val second = Job()
@@ -16,21 +16,21 @@ class InFlightMediaUploadsTest {
         registry.track("acct-a\u0000group-1", "msg:first", first)
         registry.track("acct-a\u0000group-1", "msg:second", second)
 
-        assertEquals(2, registry.cancelAll())
+        assertEquals(2, registry.cancelWhere { true })
         assertTrue(first.isCancelled)
         assertTrue(second.isCancelled)
-        assertEquals(0, registry.cancelAll())
+        assertEquals(0, registry.cancelWhere { true })
     }
 
     @Test
-    fun cancelAllCancelsEachCoroutineOnlyOnceWhenSeveralUploadsShareAJob() {
+    fun cancelWhereCancelsEachCoroutineOnlyOnceWhenSeveralUploadsShareAJob() {
         val registry = InFlightMediaUploads()
         val batchJob = Job()
 
         registry.track("acct-a\u0000group-1", "msg:first", batchJob)
         registry.track("acct-a\u0000group-1", "msg:second", batchJob)
 
-        assertEquals(1, registry.cancelAll())
+        assertEquals(1, registry.cancelWhere { true })
         assertTrue(batchJob.isCancelled)
     }
 
@@ -44,8 +44,24 @@ class InFlightMediaUploadsTest {
         registry.track("acct-a\u0000group-1", "msg:slot", replacement)
         stale.complete()
 
-        assertEquals(1, registry.cancelAll())
+        assertEquals(1, registry.cancelWhere { true })
         assertFalse(stale.isCancelled)
         assertTrue(replacement.isCancelled)
+    }
+
+    @Test
+    fun cancelWhereEndsOnlyTheSelectedConversationsAndKeepsTrackingTheRest() {
+        val registry = InFlightMediaUploads()
+        val ended = Job()
+        val kept = Job()
+
+        registry.track("acct-a\u0000group-1", "msg:ended", ended)
+        registry.track("acct-a\u0000group-2", "msg:kept", kept)
+
+        assertEquals(1, registry.cancelWhere { it == "acct-a\u0000group-1" })
+        assertTrue(ended.isCancelled)
+        assertFalse(kept.isCancelled)
+        assertFalse(registry.hasUploads("acct-a\u0000group-1"))
+        assertTrue(registry.tracks("acct-a\u0000group-2", "msg:kept"))
     }
 }

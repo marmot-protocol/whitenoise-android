@@ -77,7 +77,7 @@ class RetainedConversationStatesTest {
         states.recordNativeComposerCleanup(ACCOUNT, "a")
         val revisionBeforeWipe = states.nativeComposerCleanupRevision(ACCOUNT, "a")
 
-        states.clearAll()
+        states.clearAllExcept(emptySet())
 
         listOf(first, second).forEach { held ->
             assertTrue(held.messages.isEmpty())
@@ -150,6 +150,30 @@ class RetainedConversationStatesTest {
         assertSame(promoted, states.projectedMessageIds(ACCOUNT, "a"))
         assertNotSame(older, states.projectedMessageIds(ACCOUNT, "b"))
         assertFalse(states.acceptedPendingTextOptimisticIds(ACCOUNT, "b").containsKey("event"))
+    }
+
+    @Test
+    fun aResetKeepsTheConversationsItSelectsByTheirMediaSends() {
+        val sending = fill("a")
+        val idle = states.optimisticMessages(ACCOUNT, "b").apply { putAll(sending.messages) }
+
+        val kept = states.conversationsWhere { _, mediaSends -> mediaSends.isNotEmpty() }
+        states.clearAllExcept(kept)
+
+        assertEquals(setOf(RetainedConversationStates.key(ACCOUNT, "a")), kept)
+        assertEquals(1, sending.uploads.size())
+        assertFalse(sending.messages.isEmpty())
+        assertFalse(sending.sourceReleased)
+        assertTrue(idle.isEmpty())
+        assertSame(sending.messages, states.optimisticMessages(ACCOUNT, "a"))
+    }
+
+    @Test
+    fun aConversationKeyBelongsOnlyToItsOwnAccount() {
+        val key = RetainedConversationStates.key("alice", "group")
+        assertTrue(RetainedConversationStates.isForAccount(key, "alice"))
+        assertFalse(RetainedConversationStates.isForAccount(key, "ali"))
+        assertFalse(RetainedConversationStates.isForAccount(key, "bob"))
     }
 
     @Test

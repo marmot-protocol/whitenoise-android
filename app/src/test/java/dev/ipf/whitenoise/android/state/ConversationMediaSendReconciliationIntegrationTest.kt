@@ -906,11 +906,11 @@ class ComposerUploadCommitLockTest {
         }
 
     /**
-     * Switching accounts while a voice note's bytes are on the network cancels the send, as the switch retires the
-     * media session: the late upload is admitted for neither account (#4900).
+     * Switching to another signed-in account while a voice note's bytes are on the network lets the send finish for
+     * the account that started it (#5666), without seeding that account's plaintext into the new session's caches.
      */
     @Test
-    fun anAccountSwitchDuringTheUploadAdmitsNothing() =
+    fun anAccountSwitchDuringTheUploadStillSendsForTheStartingAccount() =
         runTest {
             Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
             val fixture = parkedUploadFixture()
@@ -921,8 +921,9 @@ class ComposerUploadCommitLockTest {
                 upload.finish()
                 send.join()
 
-                assertTrue("the switch cancels the send", send.isCancelled)
-                assertFalse("nothing is admitted", "sendPreparedMediaWithClientToken" in fixture.calls)
+                assertFalse("the switch leaves the send running", send.isCancelled)
+                assertTrue("the upload is admitted", "sendPreparedMediaWithClientToken" in fixture.calls)
+                assertEquals(emptySet<String>(), fixture.appState.mediaMemoryCacheKeysSnapshot())
             } finally {
                 finishMediaFixture(fixture.controller, fixture.appState)
                 Dispatchers.resetMain()
