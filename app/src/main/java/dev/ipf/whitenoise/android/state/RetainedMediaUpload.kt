@@ -268,11 +268,15 @@ internal class RetainedMediaUpload(
         stagedReplyCanRollback = false
     }
 
-    /** Takes the staged reply once for pre-acceptance rollback, clearing it so later retries leave drafts alone. */
+    /** Takes the staged reply once for pre-acceptance rollback, clearing it only when rollback is permitted. */
     fun takeStagedReplyForRollback(): MediaReplyDraft? =
-        stagedReplyDraft.takeIf { stagedReplyCanRollback }.also {
-            stagedReplyDraft = null
-            stagedReplyCanRollback = false
+        if (!stagedReplyCanRollback) {
+            null
+        } else {
+            stagedReplyDraft.also {
+                stagedReplyDraft = null
+                stagedReplyCanRollback = false
+            }
         }
 
     /** Takes the staged reply draft once for post-acceptance cleanup after MDK confirms ownership. */

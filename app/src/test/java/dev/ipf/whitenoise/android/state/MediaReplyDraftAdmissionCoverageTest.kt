@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.LocalSendStatusFfi
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
@@ -32,6 +34,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -239,6 +242,88 @@ class MediaReplyDraftAdmissionCoverageTest {
         assertEquals("upload must start before cancel", 0L, latch.count)
     }
 
+    /** Declining rollback after uncertain admission must not clear the staged reply identity kept for acceptance. */
+    @Test
+    fun declinedRollbackPreservesStagedReplyForAcceptanceCleanup() {
+        val staged = MediaReplyDraft(ConversationMediaSendFixtures.mediaReplyRevisionStub(), null, listOf("doc-1"))
+        val retained =
+            RetainedMediaUpload(
+                attachments = listOf(PendingAttachment(byteArrayOf(1), "application/pdf", "a.pdf")),
+                caption = null,
+                replyTarget = "e8".repeat(32),
+                stagedReplyDraft = staged,
+            )
+        retained.retainStagedReplyForAcceptanceOnly()
+        assertNull(
+            "rollback must be declined after retainStagedReplyForAcceptanceOnly",
+            retained.takeStagedReplyForRollback(),
+        )
+        assertSame(
+            "declined rollback must keep staged reply identity for acceptance cleanup",
+            staged,
+            retained.takeStagedReplyForAcceptance(),
+        )
+        assertNull("acceptance take must be one-shot", retained.takeStagedReplyForAcceptance())
+    }
+
+    /**
+     * When an uncertain admission forgets uploaded references and a later Retry recovers the MDK-owned send inside
+     * uploadComposerSend (bypassing publishQueuedMedia), owned-send recovery still consumes matching sent draft rows.
+     */
+    @Test
+    fun ownedSendRecoveryOnRetryConsumesRetainedStagedReplyDraft() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val rawPdf = pdfFixture("ghostscript")
+            val pdfFile = File.createTempFile("reply-owned-recover", ".pdf").apply { writeBytes(rawPdf) }
+            val pdfUri = Uri.fromFile(pdfFile)
+            val target = "e9".repeat(32)
+            val boundary = ReplyDraftAdmissionBoundary(expectedTarget = target)
+            val state = replyAppState(context, dispatcher, boundary)
+            val controller = replyController(state)
+            try {
+                controller.retryMembers()
+                controller.replyingTo = replyRecord(target)
+                val docIds = mapOf(pdfUri.toString() to SHARED_DOC_ID)
+                val staged = stagedComposer(context, state, controller, backgroundScope, listOf(pdfUri, pdfUri), docIds)
+                val prepared = checkNotNull(staged.mediaDraftState.preparedDocumentAttachments()[pdfUri])
+                boundary.installDraft("review this", listOf(SHARED_DOC_ID to prepared))
+                boundary.onUploadStarted = {
+                    boundary.onUploadStarted = null
+                    state.messageDraftRepository.coordinated.acceptMutation(ACCOUNT_REF, GROUP_ID)
+                    boundary.saveConcurrentEdit(content = "next message")
+                }
+                boundary.onAdmitReply = {
+                    boundary.onAdmitReply = null
+                    boundary.localSendStatusHandler = { error("transient status probe failure") }
+                    throw MarmotKitException.MediaReferenceStaleEpoch(sourceEpoch = 3uL, currentEpoch = 4uL)
+                }
+
+                val firstAttempt = CompletableDeferred<Boolean>()
+                staged.confirmAndSend(ComposerAgentPrompt("review this"), firstAttempt::complete)
+                joinMutations(state)
+                assertFalse(firstAttempt.await())
+                assertEquals(2, boundary.currentDraft?.mediaAttachments?.size)
+
+                // Retry recovers MDK ownership inside uploadComposerSend without re-entering publishQueuedMedia.
+                boundary.localSendStatusHandler = {
+                    LocalSendStatusFfi.Completed(pendingLocalSend(listOf("confirmed-reply")))
+                }
+                boundary.onAdmitReply = { error("owned-send recovery must not re-admit via publishQueuedMedia") }
+                controller.retryFailedSend(controller.timeline.single())
+                joinMutations(state)
+
+                assertEquals("next message", boundary.currentDraft?.content)
+                assertNull(boundary.currentDraft?.replyToMessageIdHex)
+                assertEquals(0, boundary.currentDraft?.mediaAttachments?.size)
+            } finally {
+                pdfFile.delete()
+                finishMediaFixture(controller, state)
+                Dispatchers.resetMain()
+            }
+        }
+
     /** Pins raw-caption and captured route-guard threading across the composer, sender, and collection paths. */
     @Test
     fun attachmentReplyCaptionAndRouteThreadingStayWired() {
@@ -299,60 +384,29 @@ class MediaReplyDraftAdmissionCoverageTest {
         val seedingSource = appModuleSource("$CONVERSATION/ConversationAttachmentSeeding.kt")
         val settleBody = seedingSource.functionBody("settleStagedUpload")
         assertTrue("settleStagedUpload must gate late draft cleanup", "acceptAndShouldClearDraft()" in settleBody)
-        assertTrue(
-            "settleStagedUpload must roll back transformed reply drafts",
-            "rollbackPreAcceptanceReplies(" in settleBody,
-        )
+        assertTrue("settleStagedUpload must roll back reply drafts", "rollbackPreAcceptanceReplies(" in settleBody)
         val publishBody = appModuleSource("$STATE/AgentModelMediaSend.kt").functionBody("publishQueuedMedia")
+        assertTrue("publishQueuedMedia marks admissionDispatched", "retained.admissionDispatched = true" in publishBody)
+        assertTrue("publishQueuedMedia consumes accepted reply rows", "consumeAcceptedReplyDraft(" in publishBody)
+        val uploadBody = appModuleSource("$STATE/ComposerUploadCommitLock.kt").functionBody("uploadComposerSend")
         assertTrue(
-            "publishQueuedMedia must mark admissionDispatched",
-            "retained.admissionDispatched = true" in publishBody,
-        )
-        assertTrue(
-            "publishQueuedMedia must clean up still-matching staged reply rows after acceptance",
-            "consumeAcceptedReplyDraft(" in publishBody,
+            "uploadComposerSend owned-send recovery must consume staged reply cleanup",
+            "retained.takeStagedReplyForAcceptance()" in uploadBody && "consumeAcceptedReplyDraft(" in uploadBody,
         )
         val replyDraft = appModuleSource("$STATE/MediaReplyDraft.kt")
         val replyMatching = appModuleSource("$STATE/MediaReplyDraftMatching.kt")
         val replyReconciliation = appModuleSource("$STATE/MediaReplyDraftReconciliation.kt")
-        assertTrue(
-            "rollback and acceptance cleanup must notify reopened composers",
-            "recordNativeComposerCleanup(" in replyDraft,
-        )
-        assertTrue(
-            "rollback must restore rewritten bytes inline",
-            "MessageDraftAttachmentInputFfi::Inline" in replyDraft,
-        )
-        assertTrue(
-            "reconciliation must restore carried-over transformed caption under CAS",
-            "restoredContent(" in replyReconciliation,
-        )
-        assertTrue(
-            "reconciliation must restore carried-over reply target under CAS",
-            "restoredReplyTarget(" in replyReconciliation,
-        )
-        assertTrue(
-            "reconciliation must remove still-matching sent rows after acceptance",
-            "consumeAcceptedReplyDraftAttachments(" in replyReconciliation,
-        )
-        assertTrue(
-            "uncertain admission must retain cleanup identity without re-enabling rollback",
-            "retainStagedReplyForAcceptanceOnly()" in seedingSource,
-        )
-        assertTrue(
-            "MediaReplyDraftMatching must match remembered pre-scrub bytes",
-            "attachment.nativeDraftBody" in replyMatching,
-        )
-        assertTrue(
-            "MediaReplyDraftMatching must match legacy draft filenames",
-            "attachment.nativeDraftFileName" in replyMatching,
-        )
-        assertTrue(
-            "MediaReplyDraftMatching must check composer document prefix",
-            "isComposerDocumentAttachmentId()" in replyMatching,
-        )
+        assertTrue("rollback notifies reopened composers", "recordNativeComposerCleanup(" in replyDraft)
+        assertTrue("rollback restores rewritten bytes inline", "MessageDraftAttachmentInputFfi::Inline" in replyDraft)
+        assertTrue("reconciliation restores staged caption", "restoredContent(" in replyReconciliation)
+        assertTrue("reconciliation restores staged reply target", "restoredReplyTarget(" in replyReconciliation)
+        assertTrue("removes accepted rows", "consumeAcceptedReplyDraftAttachments(" in replyReconciliation)
+        assertTrue("uncertain admission keeps cleanup", "retainStagedReplyForAcceptanceOnly()" in seedingSource)
+        assertTrue("matching checks remembered pre-scrub bytes", "attachment.nativeDraftBody" in replyMatching)
+        assertTrue("matching checks legacy draft filenames", "attachment.nativeDraftFileName" in replyMatching)
+        assertTrue("matching checks document prefix", "isComposerDocumentAttachmentId()" in replyMatching)
         val safeNameBody = appModuleSource("$MEDIA/MediaPipeline.kt").functionBody("safeDisplayName")
-        assertTrue("safeDisplayName must clamp through clampSafeDisplayName", "clampSafeDisplayName(" in safeNameBody)
+        assertTrue("safeDisplayName clamps through clampSafeDisplayName", "clampSafeDisplayName(" in safeNameBody)
 
         assertStrictUtf8ClampingAcrossEntryPoints()
     }
