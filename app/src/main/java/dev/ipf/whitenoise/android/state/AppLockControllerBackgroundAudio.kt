@@ -3,10 +3,18 @@ package dev.ipf.whitenoise.android.state
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Keep an existing playback deadline while the covered foreground waits on credential storage. */
+internal fun AppLockController.preserveAudioDuringValidation(): Boolean {
+    if (pendingBackgroundBaseline == null && notificationBackgroundedAt == null) return false
+    scheduleTtsStopAtLockBoundary()
+    return true
+}
+
 /** Gates new audio work during validation and stops existing playback at lock expiry. */
 internal fun AppLockController.enforceBackgroundAudioLockBoundary(nowElapsed: Long = elapsedRealtime()): Boolean {
     if (!required || !credentialAvailable) return true
-    val pendingAt = pendingBackgroundBaseline?.elapsedRealtimeMillis
+    val validatingAt = notificationBackgroundedAt.takeIf { evaluationPending }
+    val pendingAt = pendingBackgroundBaseline?.elapsedRealtimeMillis ?: validatingAt
     val allowed = isNotificationActionsAllowedAt(nowElapsed)
     if (!allowed && !notificationBackgroundGraceAllows(pendingAt, nowElapsed, lockDelay)) {
         cancelTtsBoundary()
@@ -28,7 +36,7 @@ internal fun AppLockController.scheduleTtsStopAtLockBoundary(nowElapsedRealtime:
     ttsBoundaryJob =
         lockScope.launch {
             while (required && credentialAvailable) {
-                if (appInForeground() && pendingBackgroundBaseline == null) break
+                if (appInForeground() && pendingBackgroundBaseline == null && !evaluationPending) break
                 val remaining = deadlineElapsedRealtime - elapsedRealtime()
                 if (remaining <= 0L) {
                     stopPrivateAudio()

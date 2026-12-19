@@ -146,8 +146,8 @@ internal fun DeviceLinkConsentGate(
     stillCurrent: () -> Boolean,
     onClose: () -> Unit,
     onReport: () -> Unit,
+    appLock: AppLockController,
     createPrompt: (Activity?) -> DeviceLinkCredentialPrompt = ::DeviceLinkCredentialPrompt,
-    appLock: AppLockController? = null,
     content: @Composable (canApprove: () -> Boolean) -> Unit,
 ) {
     val comparing = prompt.state as? DeviceLinkPromptStateFfi.Comparing
@@ -159,7 +159,7 @@ internal fun DeviceLinkConsentGate(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val activity = context.findActivity()
     val device = remember(activity, prompt.promptId, comparing.code) { createPrompt(activity) }
-    val passcodeHost = appLock?.let { rememberPasscodeChallengeHost(it) }
+    val passcodeHost = rememberPasscodeChallengeHost(appLock)
     DisposableEffect(device) { onDispose(device::cancel) }
     var verified by remember(prompt.promptId, comparing.code) { mutableStateOf(false) }
     var error by remember(prompt.promptId, comparing.code) { mutableStateOf<Int?>(null) }
@@ -167,7 +167,7 @@ internal fun DeviceLinkConsentGate(
     var call by rememberLinkCallWarning(audio, lifecycle, verified, prompt.promptId)
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         device.cancel()
-        passcodeHost?.cancel()
+        passcodeHost.cancel()
         verified = false
         call = LinkCallWarning(onCall = false, warnedAt = 0L, canContinue = true)
     }

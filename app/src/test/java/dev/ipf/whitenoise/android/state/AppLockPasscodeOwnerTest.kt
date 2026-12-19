@@ -4,10 +4,22 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.notifications.PinnedConversationNavigation
+import dev.ipf.whitenoise.android.notifications.PinnedConversationTokens
+import dev.ipf.whitenoise.android.notifications.PinnedShortcutTapGate
+import dev.ipf.whitenoise.android.notifications.setPinnedConversationTestKey
 import dev.ipf.whitenoise.android.ui.common.PasscodeChallengeHostState
+import dev.ipf.whitenoise.android.ui.devices.CredentialOutcome
+import dev.ipf.whitenoise.android.ui.devices.DeviceLinkCredentialPrompt
+import dev.ipf.whitenoise.android.ui.devices.requestConsentCredential
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -203,12 +215,13 @@ class AppLockPasscodeOwnerTest {
     fun missingBootCounterUsesOneMonotonicCountdownPerProcess() {
         val throttle = AppLockPasscodeThrottle()
         val record = throttle.reserveAttempt(AppLockPasscodeThrottleState(failedAttempts = 4), now, null)
-        assertEquals(30_000L, throttle.evaluate(record, now, null).remainingMillis)
         now += 10_000L
         assertEquals(20_000L, throttle.evaluate(record, now, null).remainingMillis)
         assertEquals(30_000L, AppLockPasscodeThrottle().evaluate(record, now, null).remainingMillis)
+        val checkpoint = checkNotNull(throttle.checkpoint(record, now, null))
         now += 20_000L
-        assertEquals(0L, throttle.evaluate(record, now, null).remainingMillis)
+        assertEquals(0L, throttle.evaluate(checkpoint, now, null).remainingMillis)
+        assertEquals(20_000L, AppLockPasscodeThrottle().evaluate(checkpoint, now, null).remainingMillis)
     }
 
     /** A correct answer to an old request cannot authorize work after backgrounding, even during grace. */
@@ -234,6 +247,110 @@ class AppLockPasscodeOwnerTest {
             assertTrue(dismissed)
         }
 
+    /** A slow initial save must lock the new foreground even if it returned before the commit. */
+    @Test
+    fun leavingDuringSetupRequiresTheNewPasscodeOnReturn() =
+        runTest {
+            val prefs = context.getSharedPreferences("lock-setup", Context.MODE_PRIVATE)
+            val lock = controller(prefs, StandardTestDispatcher(testScheduler))
+            lock.onAppForegrounded(now)
+            val save =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    lock.enablePasscodeLock("615029", AppLockPasscodeKind.Pin)
+                }
+            assertFalse(lock.required)
+            lock.onAppBackgrounded(now, now)
+            lock.onAppForegrounded(now)
+            assertTrue(save.await())
+            assertTrue(lock.usesPasscodeCover)
+            assertTrue(lock.screenVisible)
+            assertFalse(lock.foregroundWorkAllowed)
+            assertFalse(lock.notificationActionsAllowed)
+        }
+
+    /** Preserve ongoing speech only through a valid, previously verified background grace period. */
+    @Test
+    fun returningDuringVerifiedGraceKeepsAudioUntilExpiry() =
+        runBlocking {
+            var foreground = true
+            var stops = 0
+            val lock = controller(passcodePreferences(), foreground = { foreground }, onStopSpeaking = { stops++ })
+            lock.prewarmBaselineIfUnset(AppLockBaseline(now, now))
+            lock.onAppForegrounded(now)
+            val before = stops
+            foreground = false
+            lock.onAppBackgrounded(now, now)
+            foreground = true
+            now += 1_000L
+            lock.onAppForegrounded(now)
+            assertEquals(before, stops)
+            assertTrue(lock.foregroundWorkAllowed)
+            foreground = false
+            lock.onAppBackgrounded(now, now)
+            foreground = true
+            now += 300_000L
+            lock.onAppForegrounded(now)
+            assertTrue(lock.screenVisible)
+            assertTrue(stops > before)
+        }
+
+    /** A device without a screen lock must still require the app passcode for incoming links. */
+    @Test
+    fun incomingDeviceLinkRequiresTheAppPasscode() =
+        runBlocking {
+            val lock = controller(passcodePreferences())
+            lock.prewarmBaselineIfUnset(AppLockBaseline(now, now))
+            lock.onAppForegrounded(now)
+            val host = PasscodeChallengeHostState(lock)
+            val outcomes = mutableListOf<CredentialOutcome>()
+            requestConsentCredential(DeviceLinkCredentialPrompt(null), lock, host, { true }) { outcomes.add(it) }
+            assertTrue(outcomes.isEmpty())
+            val request = checkNotNull(host.active)
+            assertEquals(PasscodeVerifyOutcome.Verified, lock.passcode.verifyPasscode("615029"))
+            host.complete(request)
+            assertEquals(listOf(CredentialOutcome.Verified), outcomes)
+        }
+
+    /** A held pin consumes the settled decision once, even though passcode reads always suspend. */
+    @Test
+    fun pinnedConversationReplaysOnceForGraceAndForExpiredLock() =
+        runTest {
+            setPinnedConversationTestKey(encryptionKey)
+            try {
+                val tokens = PinnedConversationTokens.create(context)
+                val token = checkNotNull(tokens.issue("account-a", "ab".repeat(16)))
+                val intent = PinnedConversationNavigation.intent(context, token)
+                val lock = controller(passcodePreferences(), StandardTestDispatcher(testScheduler))
+                lock.prewarmBaselineIfUnset(AppLockBaseline(now, now))
+                val gate =
+                    PinnedShortcutTapGate(
+                        lockDecision = { pinnedShortcutLockDecision(lock.screenVisible, lock.evaluationPending) },
+                        activeAccount = { "account-a" },
+                        evaluationPending = { lock.evaluationPending },
+                        evaluateForeground = { lock.maybeShowForForeground(now, now) },
+                        appContext = context,
+                    )
+                for (expired in listOf(false, true)) {
+                    assertTrue(gate.hold(intent))
+                    testScheduler.runCurrent()
+                    var deliveries = 0
+                    val job =
+                        gate.replayWhenDecided(this) { replay ->
+                            deliveries++
+                            assertFalse(gate.hold(replay))
+                            assertEquals(expired, lock.screenVisible)
+                        }
+                    testScheduler.runCurrent()
+                    job.cancel()
+                    assertEquals(1, deliveries)
+                    assertFalse(lock.evaluationPending)
+                    now += 300_001L
+                }
+            } finally {
+                setPinnedConversationTestKey(null)
+            }
+        }
+
     /** Seed a live verifier with biometric consent and a nonzero grace period. */
     private suspend fun passcodePreferences(): SharedPreferences {
         assertTrue(owner().saveNewPasscode("615029", AppLockPasscodeKind.Pin))
@@ -253,6 +370,9 @@ class AppLockPasscodeOwnerTest {
     /** Run probes synchronously with a fixed clock and no Android screen lock. */
     private fun controller(
         prefs: SharedPreferences,
+        persistence: CoroutineDispatcher = Dispatchers.Unconfined,
+        foreground: () -> Boolean = { true },
+        onStopSpeaking: () -> Unit = {},
         timestampWrite: (AppLockBaseline) -> Unit = {},
     ) = AppLockController(
         context = context,
@@ -260,9 +380,9 @@ class AppLockPasscodeOwnerTest {
         scope = CoroutineScope(Dispatchers.Unconfined),
         persistSetting = {},
         timestampWrite = timestampWrite,
-        persistenceDispatcher = Dispatchers.Unconfined,
-        appInForeground = { true },
-        stopSpeaking = {},
+        persistenceDispatcher = persistence,
+        appInForeground = foreground,
+        stopSpeaking = onStopSpeaking,
         presentNotice = {},
         resumeForegroundWork = {},
         resumeDeferredWork = {},

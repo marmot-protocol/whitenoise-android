@@ -255,14 +255,14 @@ internal fun rememberDeviceLinkActionAuth(
     ownerKey: Any?,
     stillCurrent: () -> Boolean,
     onUnavailable: () -> Unit,
-    appLock: AppLockController? = null,
+    appLock: AppLockController,
 ): DeviceLinkActionAuth {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val latestStillCurrent by rememberUpdatedState(stillCurrent)
     val latestOnUnavailable by rememberUpdatedState(onUnavailable)
     val activity = context.findActivity()
-    val passcodeHost = appLock?.let { rememberPasscodeChallengeHost(it) }
+    val passcodeHost = rememberPasscodeChallengeHost(appLock)
     val deviceGate =
         remember(activity, ownerKey, appLock) {
             DeviceLinkActionGate(
@@ -275,7 +275,7 @@ internal fun rememberDeviceLinkActionAuth(
                     )
                 },
                 canCommit = {
-                    appLock?.usesPasscodeCover != true &&
+                    !appLock.usesPasscodeCover &&
                         lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
                         latestStillCurrent()
                 },
@@ -290,7 +290,7 @@ internal fun rememberDeviceLinkActionAuth(
                     title: Int,
                     onVerified: () -> Unit,
                 ) {
-                    if (appLock?.usesPasscodeCover == true && passcodeHost != null) {
+                    if (appLock.usesPasscodeCover) {
                         val canCommit = {
                             lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && latestStillCurrent()
                         }
@@ -308,7 +308,7 @@ internal fun rememberDeviceLinkActionAuth(
 
                 /** Cancels both prompt types even if the configured method has changed. */
                 override fun cancel() {
-                    passcodeHost?.cancel()
+                    passcodeHost.cancel()
                     deviceGate.cancel()
                 }
             }
@@ -321,12 +321,12 @@ internal fun rememberDeviceLinkActionAuth(
 /** Delivers a result only if the comparison is current and the prompt matches the active credential. */
 internal fun requestConsentCredential(
     device: DeviceLinkCredentialPrompt,
-    appLock: AppLockController?,
-    passcodeHost: PasscodeChallengeHostState?,
+    appLock: AppLockController,
+    passcodeHost: PasscodeChallengeHostState,
     canReveal: () -> Boolean,
     onResult: (CredentialOutcome) -> Unit,
 ) {
-    if (appLock?.usesPasscodeCover == true && passcodeHost != null) {
+    if (appLock.usesPasscodeCover) {
         passcodeHost.request(
             titleRes = R.string.app_lock_passcode_auth_title,
             allowBiometricShortcut = true,
@@ -335,7 +335,7 @@ internal fun requestConsentCredential(
         }
     } else {
         device.request { outcome ->
-            if (canReveal() && appLock?.usesPasscodeCover != true) onResult(outcome)
+            if (canReveal() && !appLock.usesPasscodeCover) onResult(outcome)
         }
     }
 }

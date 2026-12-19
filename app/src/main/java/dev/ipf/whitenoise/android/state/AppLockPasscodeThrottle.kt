@@ -126,7 +126,6 @@ internal class AppLockPasscodeThrottle {
         nowElapsedRealtime: Long,
         currentBootCount: Int?,
     ): AppLockPasscodeThrottleState {
-        clearProcessFallbackAnchor()
         val nextFailures =
             if (current.failedAttempts >= Int.MAX_VALUE) Int.MAX_VALUE else current.failedAttempts + 1
         val nextWait = passcodeLockoutDurationMillis(nextFailures)
@@ -135,7 +134,7 @@ internal class AppLockPasscodeThrottle {
             lockoutRemainingMillis = nextWait,
             anchorElapsedRealtimeMillis = nowElapsedRealtime.coerceAtLeast(0L),
             anchorBootCount = currentBootCount,
-        )
+        ).also(::seedProcessFallbackAnchor)
     }
 
     /** Produces a checkpointed state on backgrounding so a legitimate reboot keeps actual remaining time. */
@@ -146,12 +145,21 @@ internal class AppLockPasscodeThrottle {
     ): AppLockPasscodeThrottleState? {
         val eval = evaluate(current, nowElapsedRealtime, currentBootCount)
         if (eval.remainingMillis >= current.lockoutRemainingMillis && !eval.needsReanchorPersistence) return null
+        return current
+            .copy(
+                lockoutRemainingMillis = eval.remainingMillis,
+                anchorElapsedRealtimeMillis = nowElapsedRealtime.coerceAtLeast(0L),
+                anchorBootCount = currentBootCount,
+            ).also(::seedProcessFallbackAnchor)
+    }
+
+    /** Count from the write even when the next read is delayed until the user retries. */
+    private fun seedProcessFallbackAnchor(state: AppLockPasscodeThrottleState) {
         clearProcessFallbackAnchor()
-        return current.copy(
-            lockoutRemainingMillis = eval.remainingMillis,
-            anchorElapsedRealtimeMillis = nowElapsedRealtime.coerceAtLeast(0L),
-            anchorBootCount = currentBootCount,
-        )
+        if (state.anchorBootCount == null && state.lockoutRemainingMillis > 0) {
+            missingBootAnchorKey = state.failedAttempts to state.lockoutRemainingMillis
+            missingBootAnchorElapsed = state.anchorElapsedRealtimeMillis
+        }
     }
 
     /** Clears process-local fallback state when lockout resets or re-anchors. */

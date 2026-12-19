@@ -15,25 +15,6 @@ internal fun SharedPreferences.appLockRequired(): Boolean =
             AppLockMethod.fromPreference(method, required = true) != AppLockMethod.DeviceCredential
     }.getOrDefault(true)
 
-/** Combines a device-credential probe with passcode store status when passcode mode is active. */
-internal suspend fun AppLockController.resolveProbedAvailability(device: AppLockCredentialAvailability): LockProbe {
-    val deviceAvailable = device != AppLockCredentialAvailability.ConfirmedUnavailable
-    if (!usesPasscodeCover) {
-        return LockProbe(device, deviceAvailable, passcodeStatus = null)
-    }
-    return LockProbe(
-        availability = AppLockCredentialAvailability.Available,
-        deviceAvailable = deviceAvailable,
-        passcodeStatus = passcode.readStatusOffMain(),
-    )
-}
-
-/** Applies off-main device and passcode probe metadata on Main without interrupting the active decision. */
-internal fun AppLockController.applyEffectiveProbeMetadata(result: LockProbe) {
-    updateLastDeviceCredentialAvailable(result.deviceAvailable)
-    result.passcodeStatus?.let(passcode::applyReadStatus)
-}
-
 /**
  * Transactionally enables or switches App Lock to White Noise passcode mode, cancelling any outstanding
  * device-credential probe and recording a fresh unlock baseline once committed.
@@ -42,9 +23,20 @@ internal suspend fun AppLockController.enablePasscodeLock(
     raw: String,
     kind: AppLockPasscodeKind,
 ): Boolean {
+    val foregroundGeneration = foregroundAccessGeneration
     cancelActiveProbe()
     return passcode.enablePasscode(raw, kind) {
+        publishLockMethod(foregroundGeneration)
+    }
+}
+
+/** Never let a slow policy write grant access to a later foreground session. */
+private fun AppLockController.publishLockMethod(startGeneration: Long) {
+    if (startGeneration == foregroundAccessGeneration && appInForeground()) {
+        cancelActiveProbe()
         commitPasscodePolicyState(newRequired = true, recordFreshBaseline = true, clearCover = false)
+    } else {
+        expireGraceAndRequireUnlock()
     }
 }
 
@@ -70,7 +62,7 @@ internal suspend fun AppLockController.switchToDeviceCredentialLock(): Boolean {
     if (!available || !foregroundWorkAllowed || !sameRequest) return false
     cancelActiveProbe()
     return passcode.switchToDeviceCredential {
-        commitPasscodePolicyState(newRequired = true, recordFreshBaseline = true, clearCover = false)
+        publishLockMethod(foregroundGeneration)
     }
 }
 

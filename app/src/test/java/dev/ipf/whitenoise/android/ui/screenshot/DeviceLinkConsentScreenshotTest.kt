@@ -18,6 +18,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.DeviceLinkPromptFfi
 import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.devices.DEVICE_LINK_DID_NOT_START_TAG
 import dev.ipf.whitenoise.android.ui.devices.DEVICE_LINK_SOMEONE_ASKED_TAG
 import dev.ipf.whitenoise.android.ui.devices.DEVICE_LINK_WITH_ME_TAG
@@ -43,9 +44,11 @@ class DeviceLinkConsentScreenshotTest : ShotsComposeTest() {
         Shadow.extract<ShadowKeyguardManager>(keyguardManager).setIsDeviceSecure(false)
         val biometricManager = app.getSystemService(BiometricManager::class.java)
         Shadow.extract<ShadowBiometricManager>(biometricManager).setCanAuthenticate(false)
+        val appLock = UiOtherFixtures.appState(app, null).appLock
         composeRule.setContent {
             WhiteNoiseTheme {
                 DeviceLinkConsentGate(
+                    appLock = appLock,
                     prompt =
                         DeviceLinkPromptFfi(
                             promptId = "request",

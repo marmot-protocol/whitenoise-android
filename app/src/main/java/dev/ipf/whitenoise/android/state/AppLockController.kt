@@ -271,8 +271,8 @@ internal class AppLockController(
 
     /** Evaluates the returning foreground session and keeps the audio deadline while grace is pending. */
     fun onAppForegrounded(nowMillis: Long = System.currentTimeMillis()) {
-        notificationBackgroundedAt = null
-        if (pendingBackgroundBaseline != null) scheduleTtsStopAtLockBoundary() else cancelTtsBoundary()
+        if (!usesPasscodeCover) notificationBackgroundedAt = null
+        if (pendingBackgroundBaseline == null && notificationBackgroundedAt == null) cancelTtsBoundary()
         maybeShowForForeground(nowMillis)
         foregroundEvaluated = true
     }
@@ -352,7 +352,6 @@ internal class AppLockController(
     ) {
         val foregroundNowMillis = pendingForegroundNowMillis
         if (evaluationPending && appInForeground() && foregroundNowMillis != null) {
-            cancelTtsBoundary()
             val verifiedBaseline = capturedBaseline.takeIf { availability == AppLockCredentialAvailability.Available }
             finishForegroundDecision(availability, lastUnlockBaseline, foregroundNowMillis, verifiedBaseline)
             return
@@ -424,7 +423,7 @@ internal class AppLockController(
         if (continueProbe || (evaluationPending && awaitingBackgroundProbe)) return
         pendingForegroundNowMillis = nowMillis
         evaluationPending = true
-        showScreen(stopAudio = !awaitingBackgroundProbe)
+        showScreen(stopAudio = !preserveAudioDuringValidation())
         if (awaitingBackgroundProbe) return
         foregroundEvaluationActive = true
         enableRequestPending = false
@@ -441,6 +440,8 @@ internal class AppLockController(
         verifiedBackground: AppLockBaseline? = null,
     ) {
         foregroundEvaluationActive = false
+        notificationBackgroundedAt = null
+        cancelTtsBoundary()
         initialCredentialProbePending = false
         credentialAvailable = availability != AppLockCredentialAvailability.ConfirmedUnavailable
         evaluationPending = false
@@ -573,8 +574,14 @@ internal class AppLockController(
 
     /** Revokes existing grace and locks private surfaces after a passcode storage error. */
     internal fun coverUnavailablePasscode() {
-        if (!usesPasscodeCover) return
+        if (usesPasscodeCover) expireGraceAndRequireUnlock()
+    }
+
+    /** Cover private surfaces and require fresh authentication with the current method. */
+    internal fun expireGraceAndRequireUnlock() {
         cancelActiveProbe()
+        sessions.clear()
+        notificationBackgroundedAt = null
         lastUnlockBaseline = AppLockBaseline.Expired
         persistTimestamp(AppLockBaseline.Expired)
         commitPasscodePolicyState(newRequired = true, recordFreshBaseline = false, clearCover = false)
@@ -582,8 +589,7 @@ internal class AppLockController(
         beginUnlockWithKnownCredential()
     }
 
-    internal val probeDeviceCredentialAvailability: () -> AppLockCredentialAvailability
-        get() = probeCredentialAvailability
+    internal val probeDeviceCredentialAvailability get() = probeCredentialAvailability
     internal val lockContext: Context get() = context
     internal val lockScope: CoroutineScope get() = scope
 

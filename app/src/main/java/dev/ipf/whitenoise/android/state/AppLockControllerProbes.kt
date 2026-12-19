@@ -88,3 +88,22 @@ private fun AppLockController.launchCredentialProbe(
         }
     replaceActiveProbe(job, generation)
 }
+
+/** Combines a device-credential probe with passcode store status when passcode mode is active. */
+internal suspend fun AppLockController.resolveProbedAvailability(device: AppLockCredentialAvailability): LockProbe {
+    val deviceAvailable = device != AppLockCredentialAvailability.ConfirmedUnavailable
+    if (!usesPasscodeCover) {
+        return LockProbe(device, deviceAvailable, passcodeStatus = null)
+    }
+    return LockProbe(
+        availability = AppLockCredentialAvailability.Available,
+        deviceAvailable = deviceAvailable,
+        passcodeStatus = passcode.readStatusOffMain(),
+    )
+}
+
+/** Applies off-main device and passcode probe metadata on Main without interrupting the active decision. */
+internal fun AppLockController.applyEffectiveProbeMetadata(result: LockProbe) {
+    updateLastDeviceCredentialAvailable(result.deviceAvailable)
+    result.passcodeStatus?.let(passcode::applyReadStatus)
+}
