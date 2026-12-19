@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
+import dev.ipf.marmotkit.ConversationOpenReadStateFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.filterNotNull
@@ -24,22 +25,33 @@ internal data class VisitStartRead(
             val messageId = row.lastReadMessageIdHex?.takeIf { it.isNotBlank() }
             return VisitStartRead(messageId, row.lastReadTimelineAt)
         }
+
+        /** The read cursor [readState] reports, with a blank message id treated as none. */
+        fun of(readState: ConversationOpenReadStateFfi): VisitStartRead {
+            val messageId = readState.lastReadMessageIdHex?.takeIf { it.isNotBlank() }
+            return VisitStartRead(messageId, readState.lastReadTimelineAt)
+        }
     }
 }
 
 /**
  * Fixes the visit-start read cursor once, from MDK's first answer when the chat opened without its row, such as an
- * invite fallback opening a joined chat from group details: the first authoritative row, or the chat's read state
- * (no row reads as no saved cursor). Visible reads wait for this cursor, so no answer can echo this visit's own read.
- * Rows already loaded may become due, so the timeline, deadline watchers and the foreground sweep re-check them.
+ * invite fallback opening a joined chat from group details: the first authoritative row, the opened window's
+ * initialized read state, or the chat's read-state reply (no row reads as no saved cursor). Visible reads wait for
+ * this cursor, so no answer can echo this visit's own read. Rows already loaded may become due, so the timeline,
+ * deadline watchers and the foreground sweep re-check them.
  */
-internal fun ConversationController.captureVisitStartRead(row: ChatListRowFfi?) {
+internal fun ConversationController.captureVisitStartRead(cursor: VisitStartRead) {
     if (visitStartRead.value != null) return
-    visitStartRead.value = row?.let(VisitStartRead::of) ?: VisitStartRead(null, null)
+    visitStartRead.value = cursor
     readAnchorRevision++
     signalForegroundSweepScheduleChanged()
     publishTimelineFromIndexes()
 }
+
+/** Fixes the visit-start read cursor from [row], treating a missing row as no saved cursor. */
+internal fun ConversationController.captureVisitStartRead(row: ChatListRowFfi?) =
+    captureVisitStartRead(row?.let(VisitStartRead::of) ?: VisitStartRead(null, null))
 
 /**
  * Establishes MDK's read state for this chat, and fixes the visit-start cursor from it if no row has arrived yet. A
@@ -49,23 +61,30 @@ internal suspend fun ConversationController.initializeReadState(account: String)
     runCatchingCancellable {
         appState.marmotIo { initializeChatReadState(account, group.groupIdHex) }
     }.onSuccess { row ->
-        captureVisitStartRead(row ?: latestChatListRow)
+        if (!controllerCleared && !isAccountTeardownRequested()) {
+            captureVisitStartRead(row ?: latestChatListRow)
+        }
     }.onFailure {
         if (BuildConfig.DEBUG) Log.w("DMConversation", "initialize read state failed", it)
     }
 }
 
 /**
- * The visit-start cursor, waiting up to [VISIT_START_WAIT_MILLIS] for MDK's first answer and then asking once more.
- * Null when MDK still cannot say, so the caller skips this read rather than guess, and a later visible read retries.
+ * The visit-start cursor, first awaiting any in-flight initial read-state initialization cancellably so a visible read
+ * on an uninitialized chat never creates a watermark before MDK establishes its baseline, then waiting up to
+ * [VISIT_START_WAIT_MILLIS] for MDK's first answer and retrying once if needed. Null when MDK still cannot say, so the
+ * caller skips this read rather than guess, and a later visible read retries.
  */
-private suspend fun ConversationController.awaitVisitStartRead(account: String): VisitStartRead? =
-    visitStartRead.value
+private suspend fun ConversationController.awaitVisitStartRead(account: String): VisitStartRead? {
+    timelineSession.awaitReadStateInitialization()
+    return visitStartRead.value
         ?: withTimeoutOrNull(VISIT_START_WAIT_MILLIS) { visitStartRead.filterNotNull().first() }
         ?: run {
-            initializeReadState(account)
+            timelineSession.awaitReadStateInitialization()
+            if (visitStartRead.value == null) initializeReadState(account)
             visitStartRead.value
         }
+}
 
 /**
  * What a visible read of [trimmed] starts from: the visit-start cursor, and whether the read consumes a manual unread
