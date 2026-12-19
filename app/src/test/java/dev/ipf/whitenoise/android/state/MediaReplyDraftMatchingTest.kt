@@ -13,7 +13,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Unit tests for scrubbed PDFs, agent-addressed captions, and duplicate composer document picks on replies (#5640). */
+/** Unit tests for scrubbed PDFs, transformed captions, duplicate picks, and legacy names on replies (#5640). */
 class MediaReplyDraftMatchingTest {
     /** A scrubbed PDF reply matches its remembered pre-scrub native draft body and rejects genuine changes. */
     @Test
@@ -28,26 +28,24 @@ class MediaReplyDraftMatchingTest {
                 .copy(plaintextBytes = scrubbedBytes)
 
         assertAdmission(listOf("document-pdf-1" to nativePdf), listOf(scrubbedPdf), listOf("document-pdf-1"))
-        // A later attempt after a failed send where the draft already holds scrubbed bytes also matches.
-        assertAdmission(
-            listOf("document-pdf-1" to nativePdf.copy(plaintextBytes = scrubbedBytes)),
-            listOf(scrubbedPdf),
-            listOf("document-pdf-1"),
-        )
-        // Genuine concurrent byte replacement in the native draft is still rejected.
         val replacedBytes = "completely-different-pdf-contents".encodeToByteArray()
         assertAdmission(
             listOf("document-pdf-1" to nativePdf.copy(plaintextBytes = replacedBytes)),
             listOf(scrubbedPdf),
             null,
         )
-        // Replacing the draft attachment under a different native ID is still rejected.
+        // Replacing the draft attachment under a different native ID is rejected even when bytes are identical.
         assertAdmission(listOf("document-pdf-other" to nativePdf), listOf(scrubbedPdf), null)
+        assertAdmission(
+            listOf("document-pdf-other" to nativePdf),
+            listOf(nativePdf.copy(nativeDraftAttachmentId = "document-pdf-1")),
+            null,
+        )
     }
 
-    /** Duplicate composer document picks share one native document ID and stage distinct IDs with clean rollback. */
+    /** Duplicate scrubbed document picks stage distinct IDs and rollback restores the exact original bytes inline. */
     @Test
-    fun duplicateComposerDocumentPicksStageDistinctDocumentIdsAndRollbackCleanly() {
+    fun duplicateScrubbedDocumentPicksStageDistinctIdsAndRollbackRestoresOriginalBytes() {
         val originalBytes = "original-pdf-with-author-metadata".encodeToByteArray()
         val scrubbedBytes = "original-pdf-with-               ".encodeToByteArray()
         val nativeDoc = PendingAttachment(originalBytes, "application/pdf", "report.pdf")
@@ -56,112 +54,128 @@ class MediaReplyDraftMatchingTest {
                 .copy(nativeDraftAttachmentId = "document-shared-1")
                 .rememberingNativeDraftBody()
                 .copy(plaintextBytes = scrubbedBytes)
-        val original = revision()
-        val saved = revision()
-        var submitted: List<MessageDraftAttachmentFfi>? = null
-        var rollbackInputs: List<MessageDraftAttachmentInputFfi>? = null
-        val previous = content("caption", listOf(descriptor("document-shared-1", nativeDoc)))
-        val engine =
-            nativeBoundary { method, args ->
-                when (method) {
-                    "selectedMessageDraft" -> SelectedMessageDraftFfi(original, previous)
-                    "messageDraftAttachmentIfRevision" -> {
-                        assertSame(original, args[1])
-                        assertEquals("document-shared-1", args[2])
-                        originalBytes
-                    }
-                    "saveMessageDraftIfRevision" -> {
-                        submitted = (args[4] as List<*>).map { it as MessageDraftAttachmentFfi }
-                        SelectedMessageDraftFfi(saved, null)
-                    }
-                    "saveMessageDraftInputsIfRevision" -> {
-                        @Suppress("UNCHECKED_CAST")
-                        rollbackInputs = args[4] as List<MessageDraftAttachmentInputFfi>
-                        SelectedMessageDraftFfi(revision(), previous)
-                    }
-                    else -> error(method)
-                }
-            }
+        val store = StatefulReplyDraftBoundary("caption", listOf("document-shared-1" to nativeDoc))
 
         val picks = listOf(scrubbedDoc, scrubbedDoc)
-        val staged = requireNotNull(engine.stageMediaReply("account", "group", "poll-original", "caption", picks))
-        assertSame(saved, staged.revision)
-        val savedAttachments = requireNotNull(submitted)
-        assertEquals(2, savedAttachments.size)
-        assertEquals("document-shared-1", savedAttachments[0].id)
-        assertTrue(savedAttachments[1].id.startsWith(DOCUMENT_ATTACHMENT_ID_PREFIX))
-        assertFalse(savedAttachments[0].id == savedAttachments[1].id)
-        assertTrue(savedAttachments.all { it.plaintext.contentEquals(scrubbedBytes) })
-
-        engine.rollbackStagedMediaReply("account", staged)
-        val expectedRollback =
-            listOf(
-                MessageDraftAttachmentInputFfi.Retained("document-shared-1"),
-                MessageDraftAttachmentInputFfi.Removed(savedAttachments[1].id),
+        val staged =
+            requireNotNull(
+                store.engine.stageMediaReply("account", "group", "poll-original", "caption", picks),
             )
-        assertEquals(expectedRollback, rollbackInputs)
+        assertTrue(staged.transformedPreviousDraft)
+        assertEquals(2, store.currentAttachments.size)
+        assertEquals("document-shared-1", store.currentAttachments[0].id)
+        assertTrue(store.currentAttachments[1].id.startsWith(DOCUMENT_ATTACHMENT_ID_PREFIX))
+        assertFalse(store.currentAttachments[0].id == store.currentAttachments[1].id)
+        assertTrue(store.currentAttachments.all { it.plaintext.contentEquals(scrubbedBytes) })
+
+        store.engine.rollbackStagedMediaReply("account", staged)
+        assertEquals(1, store.currentAttachments.size)
+        assertEquals("document-shared-1", store.currentAttachments.single().id)
+        assertTrue(
+            "rollback must restore original pre-scrub PDF bytes",
+            store.currentAttachments
+                .single()
+                .plaintext
+                .contentEquals(originalBytes),
+        )
+        assertEquals("caption", store.currentContent)
+        assertNull(store.currentReplyTarget)
     }
 
-    /** Non-document duplicate picks and drafts holding an extra unmatched document remain rejected. */
+    /** Bound IDs never fall back to content matching against distinct native attachments, even with identical bytes. */
     @Test
-    fun nonDocumentDuplicatePicksAndExtraNativeDocumentsStillConflict() {
-        val nativeDoc = PendingAttachment("pdf-bytes".encodeToByteArray(), "application/pdf", "report.pdf")
-        val docPick = nativeDoc.copy(nativeDraftAttachmentId = "document-shared-1")
+    fun boundIdsAndDuplicateExpansionCannotConsumeDistinctIdenticalNativeAttachments() {
+        val docBytes = "identical-pdf-bytes".encodeToByteArray()
+        val nativeDoc = PendingAttachment(docBytes, "application/pdf", "report.pdf")
+        val docA = nativeDoc.copy(nativeDraftAttachmentId = "document-A")
+        val docD =
+            PendingAttachment(
+                "doc-d".encodeToByteArray(),
+                "application/pdf",
+                "d.pdf",
+                nativeDraftAttachmentId = "document-D",
+            )
         val visualPick = PendingAttachment(byteArrayOf(1), "image/jpeg", "pick", nativeDraftAttachmentId = "photo-1")
-        val otherDoc = PendingAttachment(byteArrayOf(7, 8), "text/plain", "other.txt")
 
-        assertAdmission(listOf("photo-1" to visualPick), listOf(visualPick, visualPick), null)
+        // Mixed selection where another surface cleared A and re-picked the same bytes as B.
         assertAdmission(
-            listOf("document-shared-1" to nativeDoc, "document-other" to otherDoc),
-            listOf(docPick, docPick),
+            listOf("document-B" to nativeDoc, "document-D" to docD),
+            listOf(docA, docD, docD),
             null,
         )
+        // Stale shelf with three A occurrences against native A + distinct identical-byte B in either order.
+        assertAdmission(
+            listOf("document-A" to nativeDoc, "document-B" to nativeDoc),
+            listOf(docA, docA, docA),
+            null,
+        )
+        assertAdmission(
+            listOf("document-B" to nativeDoc, "document-A" to nativeDoc),
+            listOf(docA, docA, docA),
+            null,
+        )
+        // Non-document duplicate picks remain rejected.
+        assertAdmission(listOf("photo-1" to visualPick), listOf(visualPick, visualPick), null)
     }
 
-    /** Agent auto-addressed reply captions match the raw draft text while staging the addressed caption. */
+    /** Agent-addressed and translated reply captions match only the raw source draft and reject concurrent edits. */
     @Test
-    fun agentAddressedCaptionMatchesRawDraftTextAndRejectsGenuineEdits() {
-        val addressed = "@npub1agentaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa check this"
-        val pick = PendingAttachment(byteArrayOf(1), "image/jpeg", "pick")
-        for (savedText in listOf(" check this ", addressed)) {
-            val original = revision()
-            val saved = revision()
-            var stagedContent: String? = null
-            val engine =
-                nativeBoundary { method, args ->
-                    when (method) {
-                        "selectedMessageDraft" ->
-                            SelectedMessageDraftFfi(original, content(savedText, listOf(descriptor("id", pick))))
-                        "messageDraftAttachmentIfRevision" -> byteArrayOf(1)
-                        "saveMessageDraftIfRevision" -> {
-                            assertSame(original, args[1])
-                            stagedContent = args[2] as String
-                            assertEquals("poll-original", args[3])
-                            SelectedMessageDraftFfi(saved, null)
-                        }
-                        else -> error(method)
-                    }
-                }
-            val result =
-                engine.stageMediaReply("account", "group", "poll-original", addressed, listOf(pick), "check this")
-            assertSame(saved, result?.revision)
-            assertEquals(addressed, stagedContent)
-        }
+    fun transformedCaptionsMatchSourceDraftOnlyAndRollbackRestoresSourceText() {
+        val addressed = "@npub1agentaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bonjour"
+        val pick = PendingAttachment(byteArrayOf(1), "image/jpeg", "pick", nativeDraftAttachmentId = "photo-1")
+        val store = StatefulReplyDraftBoundary(" Hello ", listOf("photo-1" to pick))
 
-        val conflictEngine =
-            nativeBoundary { method, _ ->
-                when (method) {
-                    "selectedMessageDraft" ->
-                        SelectedMessageDraftFfi(
-                            revision(),
-                            content("edited concurrently", listOf(descriptor("id", pick))),
-                        )
-                    "messageDraftAttachmentIfRevision" -> byteArrayOf(1)
-                    else -> error("Conflicting draft must not be saved: $method")
-                }
-            }
+        val staged =
+            requireNotNull(
+                store.engine.stageMediaReply("account", "group", "poll-original", addressed, listOf(pick), "Hello"),
+            )
+        assertTrue(staged.transformedPreviousDraft)
+        assertEquals(addressed, store.currentContent)
+        assertEquals("poll-original", store.currentReplyTarget)
+
+        store.engine.rollbackStagedMediaReply("account", staged)
+        assertEquals(" Hello ", store.currentContent)
+        assertNull(store.currentReplyTarget)
+
+        // Concurrent edits — including one equal to the translated or addressed text — must fail closed.
+        for (concurrentText in listOf("Bonjour", addressed, "edited concurrently")) {
+            val conflict = StatefulReplyDraftBoundary(concurrentText, listOf("photo-1" to pick))
+            assertNull(
+                conflict.engine.stageMediaReply("account", "group", "poll-original", addressed, listOf(pick), "Hello"),
+            )
+            assertEquals(concurrentText, conflict.currentContent)
+        }
+    }
+
+    /** Restored drafts with >255 UTF-8 byte filenames match original names, stage clamped names, and roll back. */
+    @Test
+    fun legacyOverlongFilenameMatchesOriginalStagesClampedAndRollsBackOriginalName() {
+        val overlong = "報".repeat(100) + ".pdf"
+        val bytes = "legacy-pdf".encodeToByteArray()
+        val nativeDoc = PendingAttachment(bytes, "application/pdf", overlong)
+        val normalized = nativeDoc.copy(nativeDraftAttachmentId = "document-legacy-1").withSafeUploadFileName()
+        assertEquals("報".repeat(83) + ".pdf", normalized.fileName)
+        assertEquals(overlong, normalized.nativeDraftFileName)
+
+        val store = StatefulReplyDraftBoundary("caption", listOf("document-legacy-1" to nativeDoc))
+        val staged =
+            requireNotNull(
+                store.engine.stageMediaReply("account", "group", "poll-original", "caption", listOf(normalized)),
+            )
+        assertTrue(staged.transformedPreviousDraft)
+        assertEquals("報".repeat(83) + ".pdf", store.currentAttachments.single().fileName)
+
+        store.engine.rollbackStagedMediaReply("account", staged)
+        assertEquals(overlong, store.currentAttachments.single().fileName)
+
+        // A native filename edit still conflicts.
+        val editedStore =
+            StatefulReplyDraftBoundary(
+                "caption",
+                listOf("document-legacy-1" to nativeDoc.copy(fileName = "renamed.pdf")),
+            )
         assertNull(
-            conflictEngine.stageMediaReply("account", "group", "poll-original", addressed, listOf(pick), "check this"),
+            editedStore.engine.stageMediaReply("account", "group", "poll-original", "caption", listOf(normalized)),
         )
     }
 
@@ -171,63 +185,118 @@ class MediaReplyDraftMatchingTest {
         outgoing: List<PendingAttachment>,
         expectedIds: List<String>?,
     ) {
-        val original = revision()
-        val saved = revision()
-        var submitted: List<MessageDraftAttachmentFfi>? = null
-        val engine =
-            nativeBoundary { method, args ->
-                when (method) {
-                    "selectedMessageDraft" ->
-                        SelectedMessageDraftFfi(
-                            original,
-                            content(
-                                "caption",
-                                nativeAttachments.map { (id, pick) -> descriptor(id, pick) },
-                            ),
-                        )
-                    "messageDraftAttachmentIfRevision" -> {
-                        assertSame(original, args[1])
-                        nativeAttachments.single { it.first == args[2] }.second.plaintextBytes
-                    }
-                    "saveMessageDraftIfRevision" -> {
-                        submitted = (args[4] as List<*>).map { it as MessageDraftAttachmentFfi }
-                        SelectedMessageDraftFfi(saved, null)
-                    }
-                    else -> error(method)
-                }
-            }
-        val actual = engine.stageMediaReply("account", "group", "poll-original", "caption", outgoing)?.revision
-        assertSame(if (expectedIds == null) null else saved, actual)
-        assertEquals(expectedIds, submitted?.map { it.id })
-        submitted?.zip(outgoing)?.forEach { (native, pick) ->
+        val store = StatefulReplyDraftBoundary("caption", nativeAttachments)
+        val staged = store.engine.stageMediaReply("account", "group", "poll-original", "caption", outgoing)
+        if (expectedIds == null) {
+            assertNull(staged)
+            return
+        }
+        assertEquals(expectedIds, store.currentAttachments.map { it.id })
+        store.currentAttachments.zip(outgoing).forEach { (native, pick) ->
             assertTrue(native.plaintext.contentEquals(pick.plaintextBytes))
         }
     }
 
-    private fun descriptor(
-        id: String,
-        pick: PendingAttachment,
-    ) = SelectedMessageDraftAttachmentFfi(
-        id,
-        pick.fileName,
-        pick.mediaType,
-        pick.plaintextBytes.size.toULong(),
-        pick.dim,
-        pick.thumbhash,
-        null,
-        emptyList(),
-    )
+    /** Stateful in-memory native draft boundary that enforces revisions and applies Inline/Retained/Removed inputs. */
+    private class StatefulReplyDraftBoundary(
+        initialContent: String,
+        initialAttachments: List<Pair<String, PendingAttachment>>,
+    ) {
+        private var currentRevision: MessageDraftRevisionFfi = newRevision()
+        var currentContent: String = initialContent
+            private set
+        var currentReplyTarget: String? = null
+            private set
+        var currentAttachments: List<MessageDraftAttachmentFfi> =
+            initialAttachments.map { (id, pick) ->
+                MessageDraftAttachmentFfi(
+                    id = id,
+                    fileName = pick.fileName,
+                    mediaType = pick.mediaType,
+                    plaintext = pick.plaintextBytes.copyOf(),
+                    dim = pick.dim,
+                    thumbhash = pick.thumbhash,
+                    durationSeconds = null,
+                    waveformSamples = emptyList(),
+                )
+            }
+            private set
 
-    private fun content(
-        text: String,
-        attachments: List<SelectedMessageDraftAttachmentFfi>,
-    ) = SelectedMessageDraftContentFfi("group", text, null, attachments, 1L, 1L)
+        /** Builds the current descriptor-only snapshot matching [currentAttachments]. */
+        private fun snapshot(): SelectedMessageDraftFfi =
+            SelectedMessageDraftFfi(
+                currentRevision,
+                SelectedMessageDraftContentFfi(
+                    "group",
+                    currentContent,
+                    currentReplyTarget,
+                    currentAttachments.map { item ->
+                        SelectedMessageDraftAttachmentFfi(
+                            item.id,
+                            item.fileName,
+                            item.mediaType,
+                            item.plaintext.size.toULong(),
+                            item.dim,
+                            item.thumbhash,
+                            item.durationSeconds,
+                            item.waveformSamples,
+                        )
+                    },
+                    1L,
+                    1L,
+                ),
+            )
 
-    private fun revision(): MessageDraftRevisionFfi {
-        val unsafeClass = Class.forName("sun.misc.Unsafe")
-        val unsafe = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
-        return unsafeClass
-            .getMethod("allocateInstance", Class::class.java)
-            .invoke(unsafe, MessageDraftRevisionFfi::class.java) as MessageDraftRevisionFfi
+        val engine =
+            nativeBoundary { method, args ->
+                when (method) {
+                    "selectedMessageDraft" -> snapshot()
+                    "messageDraftAttachmentIfRevision" -> {
+                        assertSame(currentRevision, args[1])
+                        currentAttachments.singleOrNull { it.id == args[2] }?.plaintext?.copyOf()
+                    }
+                    "saveMessageDraftIfRevision" -> {
+                        assertSame(currentRevision, args[1])
+                        currentContent = args[2] as String
+                        currentReplyTarget = args[3] as String?
+                        @Suppress("UNCHECKED_CAST")
+                        val items = args[4] as List<MessageDraftAttachmentFfi>
+                        currentAttachments = items.map { it.copy(plaintext = it.plaintext.copyOf()) }
+                        currentRevision = newRevision()
+                        snapshot()
+                    }
+                    "saveMessageDraftInputsIfRevision" -> {
+                        assertSame(currentRevision, args[1])
+                        val existingById = currentAttachments.associateBy { it.id }
+
+                        @Suppress("UNCHECKED_CAST")
+                        val inputs = args[4] as List<MessageDraftAttachmentInputFfi>
+                        currentContent = args[2] as String
+                        currentReplyTarget = args[3] as String?
+                        currentAttachments =
+                            inputs.mapNotNull { input ->
+                                when (input) {
+                                    is MessageDraftAttachmentInputFfi.Inline ->
+                                        input.attachment.copy(plaintext = input.attachment.plaintext.copyOf())
+                                    is MessageDraftAttachmentInputFfi.Retained ->
+                                        requireNotNull(existingById[input.id]) { "Missing retained id ${input.id}" }
+                                    is MessageDraftAttachmentInputFfi.Removed -> null
+                                }
+                            }
+                        currentRevision = newRevision()
+                        snapshot()
+                    }
+                    else -> error(method)
+                }
+            }
+
+        /** Allocates an opaque revision token without calling the native constructor. */
+        private fun newRevision(): MessageDraftRevisionFfi {
+            val unsafeClass = Class.forName("sun.misc.Unsafe")
+            val unsafe = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
+            return unsafeClass
+                .getMethod("allocateInstance", Class::class.java)
+                .invoke(unsafe, MessageDraftRevisionFfi::class.java) as MessageDraftRevisionFfi
+        }
     }
 }

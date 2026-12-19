@@ -1755,10 +1755,7 @@ class ConversationController(
             ) ?: return null.also { outboundVisibleAttempt.cancel() }
         val retentionAtSendSeconds = rememberRetentionAtSend(tempId, retentionSnapshot)
         val optimisticOrder = nextOptimisticTimelineOrder()
-        retainedMediaUploads.put(
-            key,
-            RetainedMediaUpload(attachments, trimmedCaption, target, source.reply?.revision, replyVersion),
-        )
+        retainedMediaUploads.put(key, source.retainedUpload(attachments, trimmedCaption, target, replyVersion))
         // Mark this slot as "still needed by a pending send" so the screen
         // dispose hook's `clearRetainedUploads` won't wipe bytes for slots
         // queued behind the one currently uploading.

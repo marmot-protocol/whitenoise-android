@@ -12,23 +12,27 @@ private const val UTF8_4_BYTES = 4
 
 /**
  * Clamps a sanitized basename to both the UI character ceiling and MDK V2's 255 UTF-8 byte limit while
- * preserving its file extension and never splitting a Unicode code point or UTF-16 surrogate pair.
+ * stripping unpaired UTF-16 surrogates, preserving its file extension (up to 24 extension characters),
+ * and never splitting a Unicode code point or UTF-16 surrogate pair.
  */
 internal fun clampSafeDisplayName(
     name: String,
     fallback: String,
 ): String {
+    val clean = stripUnpairedSurrogates(name)
     val clamped =
-        if (name.length <= MAX_SAFE_DISPLAY_NAME_CHARS && utf8BoundBytes(name) <= MAX_SAFE_DISPLAY_NAME_BYTES) {
-            name
+        if (clean.length <= MAX_SAFE_DISPLAY_NAME_CHARS && utf8Bytes(clean) <= MAX_SAFE_DISPLAY_NAME_BYTES) {
+            clean
         } else {
-            clampDisplayNameParts(name)
+            clampDisplayNameParts(clean)
         }
-    return clamped
-        .trim()
-        .takeUnless { it.isBlank() || it == "." || it == ".." }
-        ?: takeWithinLimits(fallback, MAX_SAFE_DISPLAY_NAME_CHARS, MAX_SAFE_DISPLAY_NAME_BYTES)
-            .ifBlank { "file" }
+    return clamped.validDisplayNameOrNull()
+        ?: takeWithinLimits(
+            stripUnpairedSurrogates(fallback),
+            MAX_SAFE_DISPLAY_NAME_CHARS,
+            MAX_SAFE_DISPLAY_NAME_BYTES,
+        ).validDisplayNameOrNull()
+        ?: "file"
 }
 
 /** Splits a filename into stem and extension when present, clamping each part on code-point boundaries. */
@@ -44,9 +48,33 @@ private fun clampDisplayNameParts(name: String): String {
             MAX_SAFE_DISPLAY_NAME_BYTES - UTF8_4_BYTES,
         )
     val stemCharLimit = (MAX_SAFE_DISPLAY_NAME_CHARS - extension.length).coerceAtLeast(1)
-    val stemByteLimit = (MAX_SAFE_DISPLAY_NAME_BYTES - utf8BoundBytes(extension)).coerceAtLeast(1)
+    val stemByteLimit = (MAX_SAFE_DISPLAY_NAME_BYTES - utf8Bytes(extension)).coerceAtLeast(1)
     val stem = takeWithinLimits(name.substring(0, dot), stemCharLimit, stemByteLimit)
     return if (stem.isEmpty()) extension else stem + extension
+}
+
+/** Trims a candidate filename and rejects blank or directory-traversal dot names. */
+private fun String.validDisplayNameOrNull(): String? = trim().takeUnless { it.isBlank() || it == "." || it == ".." }
+
+/** Removes unpaired UTF-16 surrogates so strict UniFFI UTF-8 encoding never rejects the filename. */
+private fun stripUnpairedSurrogates(text: String): String {
+    if (text.none(Char::isSurrogate)) return text
+    val out = StringBuilder(text.length)
+    var index = 0
+    while (index < text.length) {
+        val current = text[index]
+        if (Character.isHighSurrogate(current) &&
+            index + 1 < text.length &&
+            Character.isLowSurrogate(text[index + 1])
+        ) {
+            out.append(current).append(text[index + 1])
+            index += 2
+        } else {
+            if (!Character.isSurrogate(current)) out.append(current)
+            index += 1
+        }
+    }
+    return out.toString()
 }
 
 /**
@@ -62,7 +90,7 @@ private fun takeWithinLimits(
     while (index < text.length) {
         val codePoint = Character.codePointAt(text, index)
         val charCount = Character.charCount(codePoint)
-        val byteCount = codePointUtf8BoundBytes(codePoint)
+        val byteCount = codePointUtf8Bytes(codePoint)
         if (index + charCount > maxChars || bytes + byteCount > maxBytes) break
         index += charCount
         bytes += byteCount
@@ -70,20 +98,20 @@ private fun takeWithinLimits(
     return text.substring(0, index)
 }
 
-/** Upper-bound UTF-8 byte count for [text], treating unpaired surrogates conservatively as 3-byte U+FFFD. */
-private fun utf8BoundBytes(text: String): Int {
+/** Exact UTF-8 byte count for a surrogate-validated [text]. */
+private fun utf8Bytes(text: String): Int {
     var index = 0
     var bytes = 0
     while (index < text.length) {
         val codePoint = Character.codePointAt(text, index)
-        bytes += codePointUtf8BoundBytes(codePoint)
+        bytes += codePointUtf8Bytes(codePoint)
         index += Character.charCount(codePoint)
     }
     return bytes
 }
 
-/** UTF-8 byte width of one Unicode code point, counting unpaired surrogates conservatively as 3-byte U+FFFD. */
-private fun codePointUtf8BoundBytes(codePoint: Int): Int =
+/** Exact UTF-8 byte width of one valid Unicode scalar value. */
+private fun codePointUtf8Bytes(codePoint: Int): Int =
     when {
         codePoint <= UTF8_1_BYTE_MAX -> 1
         codePoint <= UTF8_2_BYTE_MAX -> UTF8_2_BYTES

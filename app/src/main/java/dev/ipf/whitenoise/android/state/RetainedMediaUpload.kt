@@ -35,6 +35,7 @@ internal class RetainedMediaUpload(
     val replyTarget: String? = null,
     val replyRevision: MessageDraftRevisionFfi? = null,
     val replyVersion: Long = 0L,
+    private var stagedReplyRollback: MediaReplyDraft? = null,
 ) {
     /**
      * The send's items; in-memory ones move to private staged files when the retained-upload budget spills them.
@@ -253,8 +254,15 @@ internal class RetainedMediaUpload(
         return available
     }
 
-    /**
-     * Clears ownership before invoking cleanup, making removal and delayed acceptance releases idempotent.
+    /** Releases any pre-acceptance transformed-reply rollback metadata once the send settles. */
+    fun clearTransformedReplyRollback() {
+        stagedReplyRollback = null
+    }
+
+    /** Takes the transformed-reply rollback state once so pre-acceptance failure restores the original draft once. */
+    fun takeTransformedReplyRollback(): MediaReplyDraft? = stagedReplyRollback.also { stagedReplyRollback = null }
+
+    /** Clears ownership before invoking cleanup, making removal and delayed acceptance releases idempotent.
      * Private staged files of file-backed attachments end here too, through [closeStaged] so callers on
      * the main thread can delete them elsewhere; a native snapshot still reading one keeps it until its
      * own lease closes. An upload no message admitted gives back its MDK staging.

@@ -3,17 +3,21 @@ package dev.ipf.whitenoise.android.ui.conversation
 import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftSendClearToken
+import dev.ipf.whitenoise.android.state.RetainedMediaUpload
 import dev.ipf.whitenoise.android.state.clearDraftAfterSuccessfulSend
 import dev.ipf.whitenoise.android.state.isDraftStored
+import dev.ipf.whitenoise.android.state.optimisticSendIsMdkOwnedOrUnknown
+import dev.ipf.whitenoise.android.state.rollbackTransformedReplyDraft
 import dev.ipf.whitenoise.android.state.trackComposerAttachmentPrompt
 import dev.ipf.whitenoise.android.ui.conversation.share.VCARD_MIME_TYPE
 import dev.ipf.whitenoise.android.ui.conversation.share.attachedVCardContact
 import dev.ipf.whitenoise.android.ui.conversation.share.formatContactShareText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /** One reply owns one native draft/album; ordinary sends retain the existing document grouping. */
-@Suppress("LongParameterList") // Prepared media, outgoing/draft captions, reply target, timing, and model choices.
+@Suppress("LongParameterList") // Prepared media, caption, reply target, timing, model choices, and admission guard.
 internal suspend fun ConversationMediaSender.seedPreparedAttachments(
     prepared: ConversationMediaSender.PreparedStagedAttachments,
     caption: String?,
@@ -22,7 +26,7 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
     replyVersion: Long,
     presentationId: String? = null,
     releasedModelChoices: AgentModelPromptChoices? = null,
-    draftCaption: String? = caption,
+    admission: StagedSendAdmission = StagedSendAdmission(draftCaption = caption),
 ): List<ConversationController.QueuedAttachmentSend> {
     if (replyTarget != null) {
         return listOfNotNull(
@@ -30,11 +34,11 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
                 .queueAttachments(
                     attachments = prepared.images + prepared.documents.attachments,
                     caption = caption,
-                    canQueue = { controller.replySelectionVersion == replyVersion },
+                    canQueue = { controller.replySelectionVersion == replyVersion && admission.canQueue() },
                     outboundVisibleStartedAtElapsedMs = outboundVisibleStartedAtElapsedMs,
                     replyTarget = replyTarget,
                     replyVersion = replyVersion,
-                    draftCaption = draftCaption,
+                    draftCaption = admission.draftCaption ?: caption,
                 )?.trackComposerAttachmentPrompt(controller, releasedModelChoices = releasedModelChoices),
         )
     }
@@ -44,6 +48,7 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
             .queueAttachments(
                 attachments = prepared.images,
                 caption = caption,
+                canQueue = admission.canQueue,
                 replyTarget = null,
                 outboundVisibleStartedAtElapsedMs = outboundVisibleStartedAtElapsedMs,
                 presentationId = presentationId,
@@ -62,6 +67,7 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
             .queueAttachments(
                 attachments = listOf(itemAttachment),
                 caption = itemCaption,
+                canQueue = admission.canQueue,
                 replyTarget = null,
                 outboundVisibleStartedAtElapsedMs = outboundVisibleStartedAtElapsedMs,
                 presentationId = presentationId,
@@ -77,7 +83,7 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
     return seeded
 }
 
-/** A rejected attempt releases its UI claim while retry retains separate exact-shelf settlement. */
+/** A rejected attempt restores any transformed reply draft before unlocking the composer; Retry keeps its snapshot. */
 internal suspend fun ConversationMediaSender.settleStagedUpload(
     seeded: List<ConversationController.QueuedAttachmentSend>,
     releases: List<() -> Unit>?,
@@ -86,17 +92,39 @@ internal suspend fun ConversationMediaSender.settleStagedUpload(
     completion: StagedMediaSendCompletion,
 ) {
     var replyAccepted = false
-    val uploads = seeded.mapNotNull { controller.retainedMediaUploads.get(it.key) }
+    val tracked = seeded.map { it to controller.retainedMediaUploads.get(it.key) }
+    val uploads = tracked.mapNotNull { it.second }
     uploads.forEach { it.draftSendClearToken = pendingClear }
     val sendsStoredFiles = uploads.any { it.isDraftStored }
-    uploadStagedAttachments(seeded, releases) {
-        if (isReply) {
-            replyAccepted = true
-            completion.accept()
+    try {
+        uploadStagedAttachments(seeded, releases) {
+            if (isReply) {
+                replyAccepted = true
+                uploads.forEach { it.clearTransformedReplyRollback() }
+                completion.accept()
+            }
+            pendingClear?.let { appState.clearDraftAfterSuccessfulSend(it, textOnly = !isReply || sendsStoredFiles) }
         }
-        pendingClear?.let { appState.clearDraftAfterSuccessfulSend(it, textOnly = !isReply || sendsStoredFiles) }
+    } finally {
+        if (isReply && !replyAccepted) {
+            withContext(NonCancellable) { rollbackPreAcceptanceReplies(tracked) }
+            completion.reject()
+        }
     }
-    if (isReply && !replyAccepted) completion.reject()
+}
+
+/** Restores each transformed reply draft that definitely ended before MDK acceptance, then releases rollback state. */
+private suspend fun ConversationMediaSender.rollbackPreAcceptanceReplies(
+    tracked: List<Pair<ConversationController.QueuedAttachmentSend, RetainedMediaUpload?>>,
+) {
+    tracked.forEach { (queued, retained) ->
+        if (retained == null) return@forEach
+        if (controller.optimisticSendIsMdkOwnedOrUnknown(queued.key)) {
+            retained.clearTransformedReplyRollback()
+        } else {
+            controller.rollbackTransformedReplyDraft(queued.account, retained)
+        }
+    }
 }
 
 /** Uploads seeded sends in order; durable acceptance releases each source owner and clears the draft only once. */

@@ -675,7 +675,7 @@ internal fun ComposerBar(
         val recipientPreview = modelCheck.recipientPreview
         if (!recipientPreview.allowsSubmission(outgoing)) return@submit
         val prompt =
-            modelCheck.submissionFor(outgoing, released)?.copy(recipientPreviewIsCurrent = recipientPreview?.isCurrent)
+            modelCheck.submissionFor(outgoing, released, acceptanceToken.text, recipientPreview)
                 ?: return@submit
         if (hasPendingAttachments && editingMessageId == null) {
             if (!attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null) {
