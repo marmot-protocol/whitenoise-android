@@ -111,6 +111,99 @@ class ConversationOpenReadAndCardEdgeCasesTest {
         }
     }
 
+    /** Visible reads still wait for a canceled native init after a terminal reconnect timeout exits `runReadScope`. */
+    @Test
+    fun visibleReadWaitsForCanceledInitDuringTerminalReconnectShutdown() {
+        val initEntered = CountDownLatch(1)
+        val releaseInit = CountDownLatch(1)
+        val events = Collections.synchronizedList(mutableListOf<String>())
+        val openingRow = notificationChatListRow().copy(lastReadMessageIdHex = null, lastReadTimelineAt = null)
+        val page =
+            timelinePage(
+                timelineRecord(OLDER_ID, 100uL, plaintext = "older"),
+                timelineRecord(NEWER_ID, 200uL, plaintext = "newer"),
+            )
+        val subscription = scriptedWindowSubscription(page, "Uninit reconnect", uninitializedReadState())
+        val scripts = ScriptedConversationLiveSubscriptions(listOf(subscription), conversationTimelineTestGroup())
+        val executor = Executors.newFixedThreadPool(4)
+        val controller =
+            openForegroundReadOrderController(
+                liveSubscriptions = failSecondTimelineOpen(scripts),
+                runtimeId = "test-5641-shutdown-read",
+                openingRow = openingRow,
+                events = events,
+                initEntered = initEntered,
+                releaseInit = releaseInit,
+                executor = executor,
+            )
+        try {
+            awaitMainCondition { controller.hasPublishedAuthoritativeTimeline && !controller.isLoading }
+            assertTrue("background init must be running", initEntered.await(5, TimeUnit.SECONDS))
+            subscription.endWindows()
+            awaitMainCondition {
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(250L))
+                controller.terminalLoadFailure
+            }
+            var readFinished = false
+            mainScope.launch {
+                controller.markReadUpTo(OLDER_ID)
+                readFinished = true
+            }
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(PAST_VISIT_START_WAIT_MILLIS))
+            assertFalse("markReadUpTo must remain gated after canceled init shutdown", readFinished)
+            assertFalse("markTimelineMessageRead must not overtake canceled init", events.any { it.startsWith("mark") })
+            releaseInit.countDown()
+            awaitMainCondition { readFinished }
+            assertEquals(listOf("init-start", "init-done", "mark-read:$OLDER_ID"), events)
+        } finally {
+            releaseInit.countDown()
+            controller.onCleared()
+            awaitOpenedTimelineSubscriptionsClosed(scripts)
+            executor.shutdownNow()
+        }
+    }
+
+    /** Wraps [scripts] so the first timeline open succeeds and a reconnect attempt throws a terminal load timeout. */
+    private fun failSecondTimelineOpen(scripts: ScriptedConversationLiveSubscriptions): ConversationLiveSubscriptions {
+        val opens = AtomicInteger()
+        return ConversationLiveSubscriptions(
+            openTimeline = { acc, grp, lim ->
+                if (opens.incrementAndGet() == 1) {
+                    scripts.subscriptions.openTimeline(acc, grp, lim)
+                } else {
+                    throw ConversationInitialLoadTimeoutException()
+                }
+            },
+            openGroupState = scripts.subscriptions.openGroupState,
+        )
+    }
+
+    /** Opens a foreground controller wired to [orderCheckingReadRuntime] on [executor]. */
+    @Suppress("LongParameterList")
+    private fun openForegroundReadOrderController(
+        liveSubscriptions: ConversationLiveSubscriptions,
+        runtimeId: String,
+        openingRow: ChatListRowFfi,
+        events: MutableList<String>,
+        initEntered: CountDownLatch,
+        releaseInit: CountDownLatch,
+        executor: java.util.concurrent.ExecutorService,
+    ): ConversationController {
+        val runtime = orderCheckingReadRuntime(openingRow, events, initEntered, releaseInit)
+        val appState =
+            conversationTimelineTestAppState(
+                liveSubscriptions = liveSubscriptions,
+                marmotRuntime = AppMarmotRuntime(runtimeId, runtime),
+                marmotIoDispatcher = executor.asCoroutineDispatcher(),
+            )
+        appState.setAppInForeground(true, dismissRetainedVisibleConversation = false)
+        appState.setActiveConversationFromUi(
+            ConversationTimelineTestIds.ACCOUNT_REF,
+            ConversationTimelineTestIds.GROUP_ID,
+        )
+        return openTestController(appState, initialChatListRow = openingRow)
+    }
+
     /** Canonical MDK order is preserved under timestamp inversions for both `LATEST` tail and `MESSAGE` anchors. */
     @Test
     fun canonicalOrderWithTimestampInversionPreservesMdkTailAndAnchor() {
