@@ -22,6 +22,7 @@ import org.robolectric.annotation.Config
 
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class AppLockPasscodeScreenshotTest : ShotsComposeV2Test() {
+    /** A device without a screen lock must still offer White Noise setup. */
     @Test fun appLockChoicesAndSetupWithoutDeviceCredential() {
         val state =
             privacyAppState(
@@ -44,6 +45,7 @@ class AppLockPasscodeScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/app_lock_passcode_setup.png")
     }
 
+    /** Exercise the two confirmations and a declined Android reset without deleting test data. */
     @Test fun passcodeCoverAndLocalRecoveryAmoled() {
         var eraseRequests = 0
         composeRule.setContent {
@@ -69,6 +71,7 @@ class AppLockPasscodeScreenshotTest : ShotsComposeV2Test() {
         composeRule.runOnIdle { assertEquals(1, eraseRequests) }
     }
 
+    /** Keep the countdown legible with a narrow right-to-left layout and enlarged text. */
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w320dp-h780dp-mdpi")
     fun passphraseWaitAtTwoTimesFontScaleRtl() {
@@ -85,6 +88,8 @@ class AppLockPasscodeScreenshotTest : ShotsComposeV2Test() {
             }
         }
         composeRule.onNodeWithTag("app.unlock").assertIsNotEnabled()
-        composeRule.onNodeWithTag("app.lock").captureRoboImage("src/test/snapshots/app_lock_passcode_wait_rtl_large.png")
+        composeRule
+            .onNodeWithTag("app.lock")
+            .captureRoboImage("src/test/snapshots/app_lock_passcode_wait_rtl_large.png")
     }
 }

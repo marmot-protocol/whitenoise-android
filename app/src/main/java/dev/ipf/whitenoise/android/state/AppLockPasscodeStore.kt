@@ -186,7 +186,8 @@ internal class AppLockPasscodeOwner(
         withContext(ioDispatcher) {
             mutex.withLock {
                 val loaded = readRecord() as? ReadResult.Ok ?: return@withLock
-                val updated = throttle.checkpoint(loaded.record.throttle, elapsedRealtime(), bootCount()) ?: return@withLock
+                val updated =
+                    throttle.checkpoint(loaded.record.throttle, elapsedRealtime(), bootCount()) ?: return@withLock
                 persistRecord(loaded.record.copy(throttle = updated))
             }
         }
@@ -203,14 +204,19 @@ internal class AppLockPasscodeOwner(
             }
         }
 
+    /** Distinguish a missing record from a read failure or a missing device key. */
     private fun readRecord(): ReadResult {
-        val raw = runCatching { store.readAll(fresh = true) }.getOrNull() ?: return ReadResult.Error
-        if (raw.isEmpty()) return ReadResult.Empty
-        val record = parseStoredRecord(raw) ?: return ReadResult.Error
-        if (!crypto.isValidRecord(record.verifier) || !hmacProvider.hasKey()) return ReadResult.Error
-        return ReadResult.Ok(record)
+        val raw = runCatching { store.readAll(fresh = true) }.getOrNull()
+        if (raw != null && raw.isEmpty()) return ReadResult.Empty
+        val record = raw?.let(::parseStoredRecord)
+        return if (record != null && crypto.isValidRecord(record.verifier) && hmacProvider.hasKey()) {
+            ReadResult.Ok(record)
+        } else {
+            ReadResult.Error
+        }
     }
 
+    /** Commit the verifier and retry state together before releasing the attempt mutex. */
     private fun persistRecord(record: PasscodeStoredRecord): Boolean =
         runCatching {
             store.replaceAllDurably(record.toStorageMap())
@@ -267,6 +273,7 @@ internal class AppLockPasscodeOwner(
     }
 }
 
+/** Encode a complete record while preserving an unknown boot count as absent. */
 private fun PasscodeStoredRecord.toStorageMap(): Map<String, String> =
     buildMap {
         put(AppLockPasscodeOwner.KEY_VERSION, verifier.version.toString())
@@ -283,35 +290,45 @@ private fun PasscodeStoredRecord.toStorageMap(): Map<String, String> =
 
 /** Rejects malformed or incomplete verifier/throttle records rather than defaulting counters to zero. */
 private fun parseStoredRecord(map: Map<String, String>): PasscodeStoredRecord? {
-    val version = map[AppLockPasscodeOwner.KEY_VERSION]?.toIntOrNull() ?: return null
-    val kind = AppLockPasscodeKind.fromPreference(map[AppLockPasscodeOwner.KEY_KIND]) ?: return null
-    val salt = map[AppLockPasscodeOwner.KEY_SALT]?.takeIf(String::isNotBlank) ?: return null
-    val iterations = map[AppLockPasscodeOwner.KEY_ITERATIONS]?.toIntOrNull() ?: return null
-    val mac = map[AppLockPasscodeOwner.KEY_MAC]?.takeIf(String::isNotBlank) ?: return null
-    val failed = map[AppLockPasscodeOwner.KEY_FAILED_ATTEMPTS]?.toIntOrNull()?.takeIf { it >= 0 } ?: return null
-    val remaining = map[AppLockPasscodeOwner.KEY_LOCKOUT_REMAINING_MS]?.toLongOrNull()?.takeIf { it >= 0L } ?: return null
-    val anchorElapsed =
-        map[AppLockPasscodeOwner.KEY_LOCKOUT_ANCHOR_ELAPSED_MS]?.toLongOrNull()?.takeIf { it >= 0L } ?: return null
-    val bootRaw = map[AppLockPasscodeOwner.KEY_LOCKOUT_ANCHOR_BOOT]
-    val anchorBoot =
-        if (bootRaw == null) {
-            null
-        } else {
-            bootRaw.toIntOrNull()?.takeIf { it >= 0 } ?: return null
-        }
-    val bioInvalidated =
-        when (map[AppLockPasscodeOwner.KEY_BIOMETRIC_INVALIDATED]) {
-            "true" -> true
-            "false" -> false
-            else -> return null
-        }
-    return PasscodeStoredRecord(
-        verifier = AppLockPasscodeVerifierRecord(version, kind, salt, iterations, mac),
-        throttle = AppLockPasscodeThrottleState(failed, remaining, anchorElapsed, anchorBoot),
-        biometricInvalidated = bioInvalidated,
-    )
+    val verifier = parseVerifier(map)
+    val throttle = parseThrottle(map)
+    val invalidated = map[AppLockPasscodeOwner.KEY_BIOMETRIC_INVALIDATED]?.toBooleanStrictOrNull()
+    if (verifier == null || throttle == null || invalidated == null) return null
+    return PasscodeStoredRecord(verifier, throttle, invalidated)
 }
 
+/** A missing version or credential kind cannot select a default verification algorithm. */
+private fun parseVerifier(map: Map<String, String>): AppLockPasscodeVerifierRecord? {
+    val version = map[AppLockPasscodeOwner.KEY_VERSION]?.toIntOrNull()
+    val kind = AppLockPasscodeKind.fromPreference(map[AppLockPasscodeOwner.KEY_KIND])
+    val salt = map[AppLockPasscodeOwner.KEY_SALT]?.takeIf(String::isNotBlank)
+    val iterations = map[AppLockPasscodeOwner.KEY_ITERATIONS]?.toIntOrNull()
+    val mac = map[AppLockPasscodeOwner.KEY_MAC]?.takeIf(String::isNotBlank)
+    if (version == null || kind == null || iterations == null) return null
+    return if (salt != null && mac != null) {
+        AppLockPasscodeVerifierRecord(version, kind, salt, iterations, mac)
+    } else {
+        null
+    }
+}
+
+/** The boot counter may be absent on some devices. A malformed counter must still block admission. */
+private fun parseThrottle(map: Map<String, String>): AppLockPasscodeThrottleState? {
+    val failed = map[AppLockPasscodeOwner.KEY_FAILED_ATTEMPTS]?.toIntOrNull()?.takeIf { it >= 0 }
+    val remaining = map[AppLockPasscodeOwner.KEY_LOCKOUT_REMAINING_MS]?.toLongOrNull()?.takeIf { it >= 0L }
+    val elapsed = map[AppLockPasscodeOwner.KEY_LOCKOUT_ANCHOR_ELAPSED_MS]?.toLongOrNull()?.takeIf { it >= 0L }
+    val bootRaw = map[AppLockPasscodeOwner.KEY_LOCKOUT_ANCHOR_BOOT]
+    val boot = bootRaw?.toIntOrNull()?.takeIf { it >= 0 }
+    val validBoot = bootRaw == null || boot != null
+    if (!validBoot) return null
+    return if (failed != null && remaining != null && elapsed != null) {
+        AppLockPasscodeThrottleState(failed, remaining, elapsed, boot)
+    } else {
+        null
+    }
+}
+
+/** Use the process-local fallback if the platform boot counter cannot be read. */
 private fun currentPasscodeBootCount(context: Context): Int? =
     runCatching {
         Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)

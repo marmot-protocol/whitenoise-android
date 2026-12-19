@@ -97,16 +97,11 @@ internal class AppLockPasscodeController(
         strongBiometricAvailable: Boolean,
     ): Boolean {
         if (!canOfferBiometricShortcut(strongBiometricAvailable)) return false
-        if (explicitBiometricPromptSessionId == sessionId) {
-            explicitBiometricPromptSessionId = null
-            autoBiometricPromptedSessionId = sessionId
-            return true
-        }
-        if (autoBiometricPromptedSessionId != sessionId) {
-            autoBiometricPromptedSessionId = sessionId
-            return true
-        }
-        return false
+        val explicit = explicitBiometricPromptSessionId == sessionId
+        if (explicit) explicitBiometricPromptSessionId = null
+        val launch = explicit || autoBiometricPromptedSessionId != sessionId
+        if (launch) autoBiometricPromptedSessionId = sessionId
+        return launch
     }
 
     /** Computes live remaining lockout milliseconds without hitting storage on every countdown tick. */
@@ -286,33 +281,50 @@ internal class AppLockPasscodeController(
         onError(AppText.Resource(R.string.app_lock_biometric_invalidated))
         scope.launch {
             mutatePolicy {
-                if (method != AppLockMethod.Passcode || credentialGeneration.get() != generation) return@mutatePolicy false
+                if (method != AppLockMethod.Passcode || credentialGeneration.get() != generation) {
+                    return@mutatePolicy false
+                }
                 val saved = owner.markBiometricInvalidated()
-                commitPolicySync(required = true, newMethod = AppLockMethod.Passcode, newBiometricEnabled = false) && saved
+                val committed =
+                    commitPolicySync(
+                        required = true,
+                        newMethod = AppLockMethod.Passcode,
+                        newBiometricEnabled = false,
+                    )
+                committed && saved
             }
         }
     }
 
     /** Rechecks durable verifier readiness and lockout before accepting a biometric success. */
     suspend fun permitsBiometricSuccess(generation: Long): Boolean {
-        if (!biometricEnabled || credentialGeneration.get() != generation || policyMutation.isLocked || verifying) return false
+        if (!ownsBiometricRequest(generation)) return false
         val status = readStatusOffMain()
-        if (credentialGeneration.get() != generation || policyMutation.isLocked || verifying) return false
-        applyReadStatus(status)
-        if (storageUnavailable) onVerificationStorageUnavailable()
-        return status is PasscodeStoreStatus.Ready &&
-            !status.biometricInvalidated &&
-            status.lockoutRemainingMillis == 0L &&
-            method == AppLockMethod.Passcode &&
-            biometricEnabled &&
-            credentialGeneration.get() == generation &&
-            !policyMutation.isLocked &&
-            !verifying
+        return if (ownsBiometricRequest(generation)) {
+            applyReadStatus(status)
+            if (storageUnavailable) onVerificationStorageUnavailable()
+            status is PasscodeStoreStatus.Ready &&
+                !status.biometricInvalidated &&
+                status.lockoutRemainingMillis == 0L &&
+                ownsBiometricRequest(generation)
+        } else {
+            false
+        }
+    }
+
+    /** Rejects a callback if a policy edit or a concurrent passcode attempt took ownership. */
+    private fun ownsBiometricRequest(generation: Long): Boolean =
+        biometricEnabled && !biometricInvalidated && credentialGeneration.get() == generation && canVerifyPasscode()
+
+    /** All challenges must share one available verifier and one in-flight attempt. */
+    private fun canVerifyPasscode(): Boolean {
+        val configured = method == AppLockMethod.Passcode && !policyUnavailable
+        return configured && !policyMutation.isLocked && !verifying
     }
 
     /** Serialized verification entry point shared by AppLockScreen and all sensitive-action challenges. */
     suspend fun verifyPasscode(candidate: String): PasscodeVerifyOutcome {
-        if (method != AppLockMethod.Passcode || policyUnavailable || policyMutation.isLocked || verifying) {
+        if (!canVerifyPasscode()) {
             return PasscodeVerifyOutcome.StorageUnavailable
         }
         verifying = true
@@ -357,6 +369,7 @@ internal class AppLockPasscodeController(
         explicitBiometricPromptSessionId = null
     }
 
+    /** Treat an absent verifier as unavailable while passcode mode is selected. */
     private fun applyStatus(status: PasscodeStoreStatus) {
         when (status) {
             is PasscodeStoreStatus.Ready -> {
@@ -373,6 +386,7 @@ internal class AppLockPasscodeController(
         }
     }
 
+    /** Anchor the displayed wait to elapsed time without writing on every tick. */
     private fun updateLockout(remainingMillis: Long) {
         lockoutRemainingMillis = remainingMillis.coerceAtLeast(0L)
         lockoutAnchorElapsedRealtime = if (remainingMillis > 0L) elapsedRealtime() else 0L
@@ -388,6 +402,7 @@ internal class AppLockPasscodeController(
         }
     }
 
+    /** Restore the previous snapshot on a failed commit and cover the app if restoration fails. */
     private suspend fun commitPolicySync(
         required: Boolean,
         newMethod: AppLockMethod,
@@ -417,6 +432,7 @@ internal class AppLockPasscodeController(
         return result.first
     }
 
+    /** Commit all three admission settings through one editor before signaling success. */
     private fun writePolicy(
         required: Boolean,
         method: String?,

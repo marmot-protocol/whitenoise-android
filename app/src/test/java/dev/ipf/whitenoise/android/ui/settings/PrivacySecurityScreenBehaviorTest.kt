@@ -133,6 +133,7 @@ class PrivacySecurityScreenBehaviorTest {
         }
     }
 
+    /** Check the diagnostics summary separately from the App lock status. */
     @Test fun declinedReceiptSummarisesAsOff() {
         val state = privacyState(UsageDiagnosticsDecisionFfi.DECLINED, "privacy-behaviour-declined")
         show(state, secure = false)

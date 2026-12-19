@@ -54,6 +54,7 @@ internal fun AppLockController.launchCredentialProbeWithBaseline(
     )
 }
 
+/** Binds the credential and optional baseline to the same generation before making an admission decision. */
 private fun AppLockController.launchCredentialProbe(
     loadBaseline: (() -> AppLockBaseline?)?,
     onResult: (AppLockCredentialAvailability, AppLockBaseline?) -> Unit,
@@ -67,13 +68,21 @@ private fun AppLockController.launchCredentialProbe(
                     withContext(persistenceDispatcher) {
                         val result = resolveProbedAvailability(probeDeviceCredentialAvailability())
                         val baseline =
-                            if (result.availability != AppLockCredentialAvailability.ConfirmedUnavailable) loadBaseline?.invoke() else null
+                            if (result.availability != AppLockCredentialAvailability.ConfirmedUnavailable) {
+                                loadBaseline?.invoke()
+                            } else {
+                                null
+                            }
                         result to baseline
                     }
                 if (generation != probeGeneration.get()) return@launch
                 if (credentialGeneration != passcode.credentialGeneration.get()) continue
                 applyEffectiveProbeMetadata(probed)
-                onResult(probed.availability, baseline)
+                if (usesPasscodeCover && passcode.storageUnavailable) {
+                    coverUnavailablePasscode()
+                } else {
+                    onResult(probed.availability, baseline)
+                }
                 return@launch
             }
         }

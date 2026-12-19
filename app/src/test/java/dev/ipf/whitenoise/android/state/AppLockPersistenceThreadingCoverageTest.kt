@@ -11,7 +11,8 @@ import org.junit.Test
 class AppLockPersistenceThreadingCoverageTest {
     private val appState = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt")
     private val controller = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppLockController.kt")
-    private val credentialProbes = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppLockControllerProbes.kt")
+    private val credentialProbes =
+        appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppLockControllerProbes.kt")
     private val settings = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppLockSettings.kt")
     private val preferences = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppLockPreferences.kt")
 
@@ -49,7 +50,8 @@ class AppLockPersistenceThreadingCoverageTest {
         }
         assertTrue(
             "maybeShowForForeground must defer when credentials are unavailable or probe is pending",
-            "if (required && (needsDeferredForegroundEvaluation || usesPasscodeCover))" in controller.functionBody("maybeShowForForeground"),
+            "if (required && (needsDeferredForegroundEvaluation || usesPasscodeCover))" in
+                controller.functionBody("maybeShowForForeground"),
         )
         val deferredPredicate =
             controller

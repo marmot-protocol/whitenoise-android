@@ -99,7 +99,8 @@ internal class AppLockController(
 
     /** Re-evaluates App Lock admission against an explicit monotonic [nowElapsedRealtime] reading. */
     internal fun isNotificationActionsAllowedAt(nowElapsedRealtime: Long = elapsedRealtime()): Boolean {
-        if (screenVisible || evaluationPending || (usesPasscodeCover && passcode.storageUnavailable)) return false
+        val unavailable = usesPasscodeCover && passcode.storageUnavailable
+        if (screenVisible || evaluationPending || unavailable) return false
         val allowed =
             notificationActionsAllowed(
                 appLockScreenVisible = screenVisible,
@@ -187,9 +188,9 @@ internal class AppLockController(
             required = false
             persistSetting { putBoolean(REQUIRE_APP_UNLOCK_KEY, false) }
             clearLock()
-            return
+        } else {
+            launchEnableProbe()
         }
-        launchEnableProbe()
     }
 
     /** Probes credentials off-main before enabling App Lock; refuses unconfirmed or unavailable credentials. */
@@ -349,10 +350,6 @@ internal class AppLockController(
         availability: AppLockCredentialAvailability,
         capturedBaseline: AppLockBaseline,
     ) {
-        if (usesPasscodeCover && passcode.storageUnavailable) {
-            coverUnavailablePasscode()
-            return
-        }
         val foregroundNowMillis = pendingForegroundNowMillis
         if (evaluationPending && appInForeground() && foregroundNowMillis != null) {
             cancelTtsBoundary()
@@ -401,12 +398,21 @@ internal class AppLockController(
         stopVoiceRecording()
     }
 
+    /** Check the grace period against both clocks using one captured baseline. */
     private fun shouldShowAt(
         lastUnlock: AppLockBaseline,
         nowMillis: Long,
         nowElapsedRealtime: Long,
     ): Boolean =
-        shouldShowAppLock(required, credentialAvailable, lastUnlock.wallMillis, nowMillis, lockDelay, lastUnlock.elapsedRealtimeMillis, nowElapsedRealtime)
+        shouldShowAppLock(
+            required,
+            credentialAvailable,
+            lastUnlock.wallMillis,
+            nowMillis,
+            lockDelay,
+            lastUnlock.elapsedRealtimeMillis,
+            nowElapsedRealtime,
+        )
 
     /** Keeps the screen covered while the current probe or a new foreground read resolves grace. */
     private fun deferForegroundDecision(
@@ -440,10 +446,6 @@ internal class AppLockController(
         evaluationPending = false
         if (!credentialAvailable) {
             expireBaselineForMissingCredential()
-            return
-        }
-        if (usesPasscodeCover && passcode.storageUnavailable) {
-            coverUnavailablePasscode()
             return
         }
         val lastUnlock = verifiedBackground ?: lastUnlockBaseline ?: loaded ?: AppLockBaseline.Expired
@@ -495,9 +497,7 @@ internal class AppLockController(
     private fun applyRecoveredCredentialAvailability() {
         val recovered = !credentialAvailable
         credentialAvailable = true
-        if (usesPasscodeCover && passcode.storageUnavailable) {
-            coverUnavailablePasscode()
-        } else if (required && appInForeground() && recovered) {
+        if (required && appInForeground() && recovered) {
             evaluateForegroundWithKnownCredential(currentTimeMillis(), elapsedRealtime())
         }
     }
@@ -513,6 +513,7 @@ internal class AppLockController(
         }
     }
 
+    /** Release deferred work only after clearing the prompt and the cover together. */
     internal fun clearLock() {
         sessions.clear()
         passcode.onUnlockSucceeded()
@@ -522,6 +523,7 @@ internal class AppLockController(
         resumeDeferredWork()
     }
 
+    /** Apply a persisted method change and invalidate pending decisions from the previous method. */
     internal fun commitPasscodePolicyState(
         newRequired: Boolean,
         recordFreshBaseline: Boolean,
@@ -542,20 +544,26 @@ internal class AppLockController(
         if (clearCover) clearLock()
     }
 
+    /** Keep a newer unlock or expiry if the background read finishes late. */
     internal fun prewarmBaselineIfUnset(warmed: AppLockBaseline) {
         if (lastUnlockBaseline == null) lastUnlockBaseline = warmed
     }
 
+    /** Track the alternative device method independently of passcode availability. */
     internal fun updateLastDeviceCredentialAvailable(available: Boolean) {
         lastDeviceCredentialAvailable = available
     }
 
+    /** Clear the previous attempt message when the countdown takes over. */
     internal fun clearUnlockError() {
         unlockError = null
     }
 
     /** Rejects an unlock result after the app leaves the foreground or begins a new lock evaluation. */
-    internal fun canCommitPasscodeUnlock(): Boolean = appInForeground() && screenVisible && !evaluationPending && usesPasscodeCover
+    internal fun canCommitPasscodeUnlock(): Boolean {
+        val awaitingPasscode = screenVisible && !evaluationPending && usesPasscodeCover
+        return appInForeground() && awaitingPasscode
+    }
 
     /** Keeps the cover active if a policy edit could not be reconciled with persistent storage. */
     private fun coverUncertainPolicy() {
@@ -564,7 +572,7 @@ internal class AppLockController(
     }
 
     /** Revokes existing grace and locks private surfaces after a passcode storage error. */
-    private fun coverUnavailablePasscode() {
+    internal fun coverUnavailablePasscode() {
         if (!usesPasscodeCover) return
         cancelActiveProbe()
         lastUnlockBaseline = AppLockBaseline.Expired
@@ -574,7 +582,8 @@ internal class AppLockController(
         beginUnlockWithKnownCredential()
     }
 
-    internal val probeDeviceCredentialAvailability: () -> AppLockCredentialAvailability get() = probeCredentialAvailability
+    internal val probeDeviceCredentialAvailability: () -> AppLockCredentialAvailability
+        get() = probeCredentialAvailability
     internal val lockContext: Context get() = context
     internal val lockScope: CoroutineScope get() = scope
 

@@ -1,22 +1,27 @@
 package dev.ipf.whitenoise.android.state
 
+import android.content.SharedPreferences
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.withContext
 
-/** Result of one off-main credential probe across both device-credential and White Noise passcode modes. */
-internal data class EffectiveCredentialProbeResult(
-    val availability: AppLockCredentialAvailability,
-    val deviceAvailable: Boolean,
-    val passcodeStatus: PasscodeStoreStatus?,
-)
+/**
+ * Legacy device-lock writes update only the Boolean and may finish after a switch to passcode.
+ * Only an explicit switch back to device credentials may clear the passcode requirement.
+ */
+internal fun SharedPreferences.appLockRequired(): Boolean =
+    runCatching {
+        val method = getString(AppLockPasscodeController.APP_LOCK_METHOD_KEY, null)
+        getBoolean(AppLockController.REQUIRE_APP_UNLOCK_KEY, false) ||
+            AppLockMethod.fromPreference(method, required = true) != AppLockMethod.DeviceCredential
+    }.getOrDefault(true)
 
 /** Combines a device-credential probe with passcode store status when passcode mode is active. */
-internal suspend fun AppLockController.resolveProbedAvailability(deviceAvailability: AppLockCredentialAvailability): EffectiveCredentialProbeResult {
-    val deviceAvailable = deviceAvailability != AppLockCredentialAvailability.ConfirmedUnavailable
+internal suspend fun AppLockController.resolveProbedAvailability(device: AppLockCredentialAvailability): LockProbe {
+    val deviceAvailable = device != AppLockCredentialAvailability.ConfirmedUnavailable
     if (!usesPasscodeCover) {
-        return EffectiveCredentialProbeResult(deviceAvailability, deviceAvailable, passcodeStatus = null)
+        return LockProbe(device, deviceAvailable, passcodeStatus = null)
     }
-    return EffectiveCredentialProbeResult(
+    return LockProbe(
         availability = AppLockCredentialAvailability.Available,
         deviceAvailable = deviceAvailable,
         passcodeStatus = passcode.readStatusOffMain(),
@@ -24,7 +29,7 @@ internal suspend fun AppLockController.resolveProbedAvailability(deviceAvailabil
 }
 
 /** Applies off-main device and passcode probe metadata on Main without interrupting the active decision. */
-internal fun AppLockController.applyEffectiveProbeMetadata(result: EffectiveCredentialProbeResult) {
+internal fun AppLockController.applyEffectiveProbeMetadata(result: LockProbe) {
     updateLastDeviceCredentialAvailable(result.deviceAvailable)
     result.passcodeStatus?.let(passcode::applyReadStatus)
 }
@@ -59,13 +64,10 @@ internal suspend fun AppLockController.switchToDeviceCredentialLock(): Boolean {
     val availability = withContext(persistenceDispatcher) { probeDeviceCredentialAvailability() }
     val available = availability == AppLockCredentialAvailability.Available
     updateLastDeviceCredentialAvailable(availability != AppLockCredentialAvailability.ConfirmedUnavailable)
-    if (!available ||
-        !foregroundWorkAllowed ||
-        foregroundGeneration != foregroundAccessGeneration ||
-        credentialGeneration != passcode.credentialGeneration.get()
-    ) {
-        return false
-    }
+    val sameRequest =
+        foregroundGeneration == foregroundAccessGeneration &&
+            credentialGeneration == passcode.credentialGeneration.get()
+    if (!available || !foregroundWorkAllowed || !sameRequest) return false
     cancelActiveProbe()
     return passcode.switchToDeviceCredential {
         commitPasscodePolicyState(newRequired = true, recordFreshBaseline = true, clearCover = false)
@@ -99,12 +101,20 @@ internal suspend fun AppLockController.submitPasscodeUnlock(
     val generation = passcode.credentialGeneration.get()
     val foregroundGeneration = foregroundAccessGeneration
     val outcome = passcode.verifyPasscode(candidate)
-    if (!canCommitPasscodeUnlock() ||
-        passcode.credentialGeneration.get() != generation ||
-        foregroundAccessGeneration != foregroundGeneration
+    if (canCommitPasscodeUnlock() &&
+        passcode.credentialGeneration.get() == generation &&
+        foregroundAccessGeneration == foregroundGeneration
     ) {
-        return outcome
+        applyPasscodeOutcome(outcome, dismissRetainedVisibleConversation)
     }
+    return outcome
+}
+
+/** Publishes a result only after the caller has checked ownership of the lock screen. */
+private fun AppLockController.applyPasscodeOutcome(
+    outcome: PasscodeVerifyOutcome,
+    dismissRetainedVisibleConversation: Boolean,
+) {
     when (outcome) {
         PasscodeVerifyOutcome.Verified -> {
             sessions.clear()
@@ -124,7 +134,6 @@ internal suspend fun AppLockController.submitPasscodeUnlock(
             markUnlockFailed(AppText.Resource(R.string.app_lock_passcode_storage_unavailable))
         }
     }
-    return outcome
 }
 
 /** Starts a fresh unlock session for a user-initiated biometric shortcut tap on the passcode lock screen. */

@@ -54,11 +54,10 @@ internal class PasscodeBiometricCryptoGate(
      * invalidated key.
      */
     fun createUnlockCipher(): PasscodeBiometricCipherResult {
-        val key =
-            runCatching { loadKeystore().getKey(keyAlias, null) as? SecretKey }
-                .getOrElse { return PasscodeBiometricCipherResult.Unavailable }
-                ?: return PasscodeBiometricCipherResult.NotEnrolled
         return try {
+            val key =
+                loadKeystore().getKey(keyAlias, null) as? SecretKey
+                    ?: return PasscodeBiometricCipherResult.NotEnrolled
             val cipher =
                 Cipher.getInstance(TRANSFORMATION).apply {
                     init(Cipher.ENCRYPT_MODE, key)
@@ -72,7 +71,7 @@ internal class PasscodeBiometricCryptoGate(
         }
     }
 
-    /** Verifies AndroidX [BiometricPrompt.AuthenticationResult] carried biometric auth and finalized [expectedCipher]. */
+    /** Checks the AndroidX biometric result and finalizes only the cipher used for this prompt. */
     fun verifyAndroidX(
         result: BiometricPrompt.AuthenticationResult,
         expectedCipher: Cipher?,
@@ -96,6 +95,7 @@ internal class PasscodeBiometricCryptoGate(
         }
     }
 
+    /** Each use needs a strong biometric. Enrollment changes invalidate this shortcut. */
     private fun generateKey(): SecretKey =
         KeyGenerator
             .getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
@@ -112,6 +112,7 @@ internal class PasscodeBiometricCryptoGate(
                 )
             }.generateKey()
 
+    /** Open the Android Keystore without creating or replacing the shortcut key. */
     private fun loadKeystore(): KeyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
 
     companion object {

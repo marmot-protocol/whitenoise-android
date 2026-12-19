@@ -180,12 +180,18 @@ internal fun AppLockController.finishPromptAuthentication(
     dismissRetainedConversation: Boolean,
 ): AppUnlockPromptResult {
     if (!verified) {
-        if (!sessions.terminate(sessionId, hostId)) return AppUnlockPromptResult.Stale
-        markUnlockFailed(AppText.Resource(R.string.app_lock_auth_failed))
-        return AppUnlockPromptResult.Rejected
+        return if (sessions.terminate(sessionId, hostId)) {
+            markUnlockFailed(AppText.Resource(R.string.app_lock_auth_failed))
+            AppUnlockPromptResult.Rejected
+        } else {
+            AppUnlockPromptResult.Stale
+        }
     }
     val expiry = foregroundReturnExpiryElapsedRealtime(SystemClock.elapsedRealtime(), hostResumed)
-    if (!sessions.complete(sessionId, hostId, expiry)) return AppUnlockPromptResult.Stale
-    markUnlockSucceeded(dismissRetainedVisibleConversation = dismissRetainedConversation)
-    return AppUnlockPromptResult.Accepted
+    return if (sessions.complete(sessionId, hostId, expiry)) {
+        markUnlockSucceeded(dismissRetainedVisibleConversation = dismissRetainedConversation)
+        AppUnlockPromptResult.Accepted
+    } else {
+        AppUnlockPromptResult.Stale
+    }
 }

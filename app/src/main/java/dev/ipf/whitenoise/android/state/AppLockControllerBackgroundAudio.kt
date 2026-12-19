@@ -4,11 +4,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Gates new audio work during validation and stops existing playback at lock expiry. */
-internal fun AppLockController.enforceBackgroundAudioLockBoundary(nowElapsedRealtime: Long = elapsedRealtime()): Boolean {
+internal fun AppLockController.enforceBackgroundAudioLockBoundary(nowElapsed: Long = elapsedRealtime()): Boolean {
     if (!required || !credentialAvailable) return true
     val pendingAt = pendingBackgroundBaseline?.elapsedRealtimeMillis
-    val allowed = isNotificationActionsAllowedAt(nowElapsedRealtime)
-    if (!allowed && !notificationBackgroundGraceAllows(pendingAt, nowElapsedRealtime, lockDelay)) {
+    val allowed = isNotificationActionsAllowedAt(nowElapsed)
+    if (!allowed && !notificationBackgroundGraceAllows(pendingAt, nowElapsed, lockDelay)) {
         cancelTtsBoundary()
         stopPrivateAudio()
     }

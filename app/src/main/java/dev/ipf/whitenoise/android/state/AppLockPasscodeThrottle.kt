@@ -20,20 +20,15 @@ internal data class PasscodeThrottleEvaluation(
     val reanchoredState: AppLockPasscodeThrottleState,
 )
 
-/**
- * Exponential lockout schedule after 5 failed passcode attempts, capped at 60 minutes per attempt.
- * No automatic wipe is ever triggered.
- */
-internal fun passcodeLockoutDurationMillis(failedAttempts: Int): Long =
-    when {
-        failedAttempts < AppLockPasscodeThrottle.LOCKOUT_THRESHOLD_ATTEMPTS -> 0L
-        failedAttempts == 5 -> 30_000L
-        failedAttempts == 6 -> 60_000L
-        failedAttempts == 7 -> 5L * 60_000L
-        failedAttempts == 8 -> 15L * 60_000L
-        failedAttempts == 9 -> 30L * 60_000L
-        else -> 60L * 60_000L
-    }
+/** Delays for the fifth and subsequent failures, capped at one hour without erasing any data. */
+private val retryDelaysMillis = longArrayOf(30_000L, 60_000L, 300_000L, 900_000L, 1_800_000L)
+
+/** Map a reserved attempt to a wait without indexing beyond the one-hour cap. */
+internal fun passcodeLockoutDurationMillis(failedAttempts: Int): Long {
+    if (failedAttempts < AppLockPasscodeThrottle.LOCKOUT_THRESHOLD_ATTEMPTS) return 0L
+    val index = failedAttempts - AppLockPasscodeThrottle.LOCKOUT_THRESHOLD_ATTEMPTS
+    return retryDelaysMillis.getOrElse(index) { AppLockPasscodeThrottle.MAX_LOCKOUT_MILLIS }
+}
 
 /**
  * Computes remaining passcode lockout duration across same-boot elapsed time, reboots, and missing boot counts.
@@ -60,41 +55,61 @@ internal class AppLockPasscodeThrottle {
             )
         }
         val storedRemaining = state.lockoutRemainingMillis.coerceAtMost(MAX_LOCKOUT_MILLIS)
-        if (currentBootCount != null) {
-            clearProcessFallbackAnchor()
-            val sameBoot =
-                state.anchorBootCount == currentBootCount &&
-                    state.anchorElapsedRealtimeMillis >= 0L &&
-                    nowElapsedRealtime >= state.anchorElapsedRealtimeMillis
-            if (sameBoot) {
-                val elapsed = (nowElapsedRealtime - state.anchorElapsedRealtimeMillis).coerceAtLeast(0L)
-                val remaining = (storedRemaining - elapsed).coerceAtLeast(0L)
-                return PasscodeThrottleEvaluation(
-                    remainingMillis = remaining,
-                    needsReanchorPersistence = false,
-                    reanchoredState = state,
-                )
-            }
-            val reanchored =
-                state.copy(
-                    lockoutRemainingMillis = storedRemaining,
-                    anchorElapsedRealtimeMillis = nowElapsedRealtime.coerceAtLeast(0L),
-                    anchorBootCount = currentBootCount,
-                )
+        return if (currentBootCount != null) {
+            evaluateKnownBoot(state, nowElapsedRealtime, currentBootCount, storedRemaining)
+        } else {
+            evaluateUnknownBoot(state, nowElapsedRealtime, storedRemaining)
+        }
+    }
+
+    /** Only credit time that demonstrably elapsed on the same boot. */
+    private fun evaluateKnownBoot(
+        state: AppLockPasscodeThrottleState,
+        nowElapsedRealtime: Long,
+        currentBootCount: Int,
+        storedRemaining: Long,
+    ): PasscodeThrottleEvaluation {
+        clearProcessFallbackAnchor()
+        val sameBoot =
+            state.anchorBootCount == currentBootCount &&
+                state.anchorElapsedRealtimeMillis >= 0L &&
+                nowElapsedRealtime >= state.anchorElapsedRealtimeMillis
+        if (sameBoot) {
+            val elapsed = (nowElapsedRealtime - state.anchorElapsedRealtimeMillis).coerceAtLeast(0L)
+            val remaining = (storedRemaining - elapsed).coerceAtLeast(0L)
             return PasscodeThrottleEvaluation(
-                remainingMillis = storedRemaining,
-                needsReanchorPersistence = true,
-                reanchoredState = reanchored,
+                remainingMillis = remaining,
+                needsReanchorPersistence = false,
+                reanchoredState = state,
             )
         }
+        val reanchored =
+            state.copy(
+                lockoutRemainingMillis = storedRemaining,
+                anchorElapsedRealtimeMillis = nowElapsedRealtime.coerceAtLeast(0L),
+                anchorBootCount = currentBootCount,
+            )
+        return PasscodeThrottleEvaluation(
+            remainingMillis = storedRemaining,
+            needsReanchorPersistence = true,
+            reanchoredState = reanchored,
+        )
+    }
+
+    /** Keep one process-local countdown when Android cannot supply a boot number. */
+    private fun evaluateUnknownBoot(
+        state: AppLockPasscodeThrottleState,
+        nowElapsedRealtime: Long,
+        storedRemaining: Long,
+    ): PasscodeThrottleEvaluation {
         val key = state.failedAttempts to storedRemaining
+        val previous = missingBootAnchorElapsed
         val anchor =
-            if (missingBootAnchorKey == key && missingBootAnchorElapsed != null && nowElapsedRealtime >= missingBootAnchorElapsed!!) {
-                missingBootAnchorElapsed!!
+            if (missingBootAnchorKey == key && previous != null && nowElapsedRealtime >= previous) {
+                previous
             } else {
                 missingBootAnchorKey = key
-                missingBootAnchorElapsed = nowElapsedRealtime.coerceAtLeast(0L)
-                missingBootAnchorElapsed!!
+                nowElapsedRealtime.coerceAtLeast(0L).also { missingBootAnchorElapsed = it }
             }
         val elapsed = (nowElapsedRealtime - anchor).coerceAtLeast(0L)
         val remaining = (storedRemaining - elapsed).coerceAtLeast(0L)
@@ -129,7 +144,6 @@ internal class AppLockPasscodeThrottle {
         nowElapsedRealtime: Long,
         currentBootCount: Int?,
     ): AppLockPasscodeThrottleState? {
-        if (current.lockoutRemainingMillis <= 0L) return null
         val eval = evaluate(current, nowElapsedRealtime, currentBootCount)
         if (eval.remainingMillis >= current.lockoutRemainingMillis && !eval.needsReanchorPersistence) return null
         clearProcessFallbackAnchor()

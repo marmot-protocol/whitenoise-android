@@ -25,6 +25,7 @@ enum class AppLockPasscodeKind(
     ;
 
     companion object {
+        /** Reject an unknown credential kind instead of guessing how to normalize its input. */
         fun fromPreference(value: String?): AppLockPasscodeKind? = entries.firstOrNull { it.preferenceValue == value }
     }
 }
@@ -89,6 +90,7 @@ internal class AndroidKeystorePasscodeHmacProvider(
 
     override fun hasKey(): Boolean = runCatching { loadKey(createIfMissing = false) }.isSuccess
 
+    /** Only setup can create a missing key. Unlock must use the original key. */
     private fun loadKey(createIfMissing: Boolean): SecretKey {
         val keystore = loadKeystore()
         if (keystore.containsAlias(alias)) {
@@ -99,6 +101,7 @@ internal class AndroidKeystorePasscodeHmacProvider(
         return generateKey()
     }
 
+    /** Prefer StrongBox when supported and otherwise use the platform Keystore. */
     private fun generateKey(): SecretKey {
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256, ANDROID_KEYSTORE)
         val strongBoxKey =
@@ -115,6 +118,7 @@ internal class AndroidKeystorePasscodeHmacProvider(
         return generator.generateKey()
     }
 
+    /** Constrain the verifier key to signing with SHA-256. */
     private fun buildKeySpec(strongBox: Boolean): KeyGenParameterSpec =
         KeyGenParameterSpec
             .Builder(alias, KeyProperties.PURPOSE_SIGN)
@@ -124,6 +128,7 @@ internal class AndroidKeystorePasscodeHmacProvider(
             .apply { if (strongBox) setIsStrongBoxBacked(true) }
             .build()
 
+    /** Load the app’s Keystore namespace on the worker thread. */
     private fun loadKeystore(): KeyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
 
     companion object {
@@ -211,15 +216,16 @@ internal class AppLockPasscodeCrypto(
             decodeFixedLength(record.saltBase64, SALT_BYTES) != null &&
             decodeFixedLength(record.macBase64, MAC_BYTES) != null
 
-    /** Verifies [candidate] against [record] in constant time; returns false on any malformed record. */
+    /** Checks the record and input format before comparing the two fixed-length MACs in constant time. */
     fun verify(
         candidate: String,
         record: AppLockPasscodeVerifierRecord,
     ): Boolean {
-        if (validatePasscodeInput(candidate, record.kind) != null) return false
-        if (record.version != VERIFIER_VERSION || record.iterations !in MIN_ITERATIONS..MAX_ITERATIONS) return false
-        val salt = decodeFixedLength(record.saltBase64, SALT_BYTES) ?: return false
-        val expectedMac = decodeFixedLength(record.macBase64, MAC_BYTES) ?: return false
+        val salt = decodeFixedLength(record.saltBase64, SALT_BYTES)
+        val expectedMac = decodeFixedLength(record.macBase64, MAC_BYTES)
+        val supported = record.version == VERIFIER_VERSION && record.iterations in MIN_ITERATIONS..MAX_ITERATIONS
+        val valid = supported && validatePasscodeInput(candidate, record.kind) == null
+        if (!valid || salt == null || expectedMac == null) return false
         val actualMac = computeVerifierMac(candidate, record.kind, salt, record.iterations, createKeyIfMissing = false)
         return try {
             actualMac.size == MAC_BYTES && MessageDigest.isEqual(actualMac, expectedMac)
@@ -229,6 +235,7 @@ internal class AppLockPasscodeCrypto(
         }
     }
 
+    /** Derive the verifier from normalized input and release temporary byte arrays after use. */
     private fun computeVerifierMac(
         raw: String,
         kind: AppLockPasscodeKind,
@@ -256,6 +263,7 @@ internal class AppLockPasscodeCrypto(
         }
     }
 
+    /** Prepare a fixed-length input before adapting the passphrase to the JCE character API. */
     private fun hmacSha256(
         key: ByteArray,
         prefix: ByteArray,
@@ -267,6 +275,7 @@ internal class AppLockPasscodeCrypto(
         return mac.doFinal(payload)
     }
 
+    /** Bind the verifier to the credential kind, iteration count and salt. */
     private fun buildMacInput(
         kind: AppLockPasscodeKind,
         iterationCount: Int,
@@ -283,6 +292,7 @@ internal class AppLockPasscodeCrypto(
         }
     }
 
+    /** Reject malformed or truncated fields before asking the Keystore to verify a candidate. */
     private fun decodeFixedLength(
         encoded: String,
         expectedBytes: Int,
@@ -291,17 +301,19 @@ internal class AppLockPasscodeCrypto(
             .getOrNull()
             ?.takeIf { it.size == expectedBytes }
 
+    /** Use ASCII for consistent PBKDF2 input across Android and JVM providers. */
     private fun toLowerHexChars(bytes: ByteArray): CharArray {
         val out = CharArray(bytes.size * 2)
         for (index in bytes.indices) {
             val value = bytes[index].toInt() and 0xFF
-            out[index * 2] = HEX_DIGITS[value ushr 4]
+            out[index * 2] = HEX_DIGITS[value ushr BITS_PER_HEX_DIGIT]
             out[index * 2 + 1] = HEX_DIGITS[value and 0x0F]
         }
         return out
     }
 
     companion object {
+        private const val BITS_PER_HEX_DIGIT = 4
         const val VERIFIER_VERSION = 1
         const val DEFAULT_PBKDF2_ITERATIONS = 600_000
         const val MIN_ITERATIONS = 1_000
