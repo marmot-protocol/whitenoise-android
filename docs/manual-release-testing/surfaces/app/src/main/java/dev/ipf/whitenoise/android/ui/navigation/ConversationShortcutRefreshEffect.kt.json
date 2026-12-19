@@ -10,6 +10,15 @@
         "test_ids": [
           "SYS-012"
         ]
+      },
+      {
+        "surface": "ChatListShortcutRefreshEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/ConversationShortcutRefreshEffect.kt",
+        "anchor": "fun ChatListShortcutRefreshEffect(",
+        "test_ids": [
+          "SYS-011",
+          "SYS-012"
+        ]
       }
     ]
   },

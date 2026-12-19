@@ -95,7 +95,7 @@ class MainShellShareRoutingCoverageTest {
         val shareStageSection =
             source
                 .substringAfter("val stageShareToChats:", missingDelimiterValue = "")
-                .substringBefore("    ConversationShortcutRefreshEffect(", missingDelimiterValue = "")
+                .substringBefore("    ChatListShortcutRefreshEffect(", missingDelimiterValue = "")
         val stagedOpen = shell.parentFile.resolve("StagedShareChatOpen.kt").readText()
         val opener = stagedOpen.substringAfter("fun MainShellStateHolder.openAfterStagedShare(", "")
         val pendingOpenEffect =
