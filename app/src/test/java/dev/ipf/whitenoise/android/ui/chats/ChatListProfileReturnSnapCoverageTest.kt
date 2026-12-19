@@ -71,7 +71,7 @@ class ChatListProfileReturnSnapCoverageTest {
         assertTrue("chat opens read the head through that shared function", sharedHeadRead in openHolder)
         assertTrue("the New Message head reads it through the same function", sharedHeadRead in newChatFlowHolder)
         val openHolderKeys =
-            "remember(SameInstanceKey(visibleItems), showArchived, advancedFolder, appState, onOpenGroup)"
+            "remember(SameInstanceKey(visibleItems), showArchived, advancedFolder, onOpenGroup)"
         val newChatFlowHolderKeys =
             "remember(newChatFlowOriginHeadState, SameInstanceKey(visibleItems), showArchived, advancedFolder)"
         assertTrue(
