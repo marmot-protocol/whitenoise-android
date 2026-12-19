@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.ui.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import dev.ipf.whitenoise.android.ui.conversation.ConversationSurfaceState
 import dev.ipf.whitenoise.android.ui.group.ChatDetailsDestination
 import dev.ipf.whitenoise.android.ui.group.ChatDetailsSubScreens
 
@@ -55,15 +54,15 @@ internal class ShellChatDetailsSubScreens(
 @Composable
 internal fun rememberShellChatDetailsSubScreens(
     holder: MainShellStateHolder,
-    accountRef: String,
-    groupIdHex: String,
-    surfaceState: ConversationSurfaceState?,
+    content: ConversationTransitionContent,
 ): ShellChatDetailsSubScreens {
+    val accountRef = content.accountRef
+    val groupIdHex = content.chat.group.groupIdHex
     val subScreens =
         remember(holder, accountRef, groupIdHex) {
             ShellChatDetailsSubScreens(holder = holder, accountRef = accountRef, groupIdHex = groupIdHex)
         }
-    val detailsOpen = surfaceState?.showDetails?.value ?: true
+    val detailsOpen = content.surfaceState?.showDetails?.value ?: true
     val hasScreen = subScreens.ownsRoot && holder.shellNavigator.stack.last() is ShellRoute.ChatDetailsScreen
     LaunchedEffect(subScreens, detailsOpen, hasScreen) {
         if (!detailsOpen && hasScreen && subScreens.ownsRoot) {
