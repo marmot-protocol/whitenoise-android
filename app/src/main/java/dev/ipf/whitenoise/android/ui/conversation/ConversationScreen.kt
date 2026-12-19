@@ -101,7 +101,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewer
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewerSessionHost
 import dev.ipf.whitenoise.android.ui.conversation.media.conversationImagePriorityEffect
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberConversationCameraCapture
-import dev.ipf.whitenoise.android.ui.conversation.media.rememberConversationMediaViewerSessionState
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberDocumentSaveFallback
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerChromeIconProvider
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerForwardActions
@@ -142,6 +141,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
+import dev.ipf.whitenoise.android.ui.conversation.media.rememberConversationMediaViewerSessionState as rememberViewerSession
 
 /** Renders one account-owned conversation and coordinates its route-stable presentation. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -2079,7 +2079,7 @@ internal fun ConversationScreen(
 
     val mediaViewerForwardActions = rememberMediaViewerForwardActions(controller, appState)
     val mediaViewerSessionState =
-        rememberConversationMediaViewerSessionState(controller, conversationAccountRef, appState.runtimeGeneration)
+        rememberViewerSession(controller, conversationAccountRef, attachmentRuntime, presentationState::onMediaOpened)
     val mediaViewerOpen = mediaViewerSessionState.active != null
     DisposableEffect(mediaViewerSessionState, mediaViewerOpen) {
         mediaViewerCoversTranscript = mediaViewerOpen

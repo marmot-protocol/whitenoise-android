@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -75,6 +76,25 @@ class GlobalSearchRecentStripTest {
         assertEquals(listOf(ACTION_TARGET), opened)
         assertEquals(GlobalSearchRecent.Chat(ACTION_TARGET), recents.entries.first())
         assertFalse("reading a recent must not grow the window", model.controller.containsGroup(ACTION_TARGET))
+    }
+
+    /** A newly retained chat cannot turn an older recent into a missing destination while it is opening. */
+    @Test fun anUnrelatedChatArrivalDoesNotDropAPendingRecent() {
+        val (model, recents) = mount()
+        awaitProgress { tileExists(ACTION_TARGET) }
+        val entered = CompletableDeferred<Unit>().also { model.lookupEntered = it }
+        val reply = CompletableDeferred<Unit>().also { model.releaseLookup = it }
+        rule.onNodeWithTag(tag(ACTION_TARGET)).performClick()
+        awaitProgress { entered.isCompleted }
+        rule.runOnIdle {
+            val revision = model.controller.materializedGroupsRevision
+            model.controller.applyChatListRow(chatRow("d5".repeat(16)))
+            assertTrue(model.controller.materializedGroupsRevision > revision)
+        }
+        reply.complete(Unit)
+        awaitProgress { opened.isNotEmpty() }
+        assertEquals(listOf(ACTION_TARGET), opened)
+        assertEquals(GlobalSearchRecent.Chat(ACTION_TARGET), recents.entries.first())
     }
 
     /** A chat that can no longer be read is left out, and the others still show. */

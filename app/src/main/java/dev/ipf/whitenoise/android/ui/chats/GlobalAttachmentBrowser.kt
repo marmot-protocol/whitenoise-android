@@ -349,7 +349,7 @@ private fun LibraryFooter(
     }
 }
 
-/** The grid's real clickable card owns selection and its single-use return focus. */
+/** Restores focus to a selected attachment when the user returns to the grid. */
 @Composable
 private fun GlobalAttachmentGridCard(
     item: GlobalAttachmentItem,
@@ -369,23 +369,9 @@ private fun GlobalAttachmentGridCard(
                 layout.state.layoutInfo.visibleItemsInfo
                     .any { it.key == globalLibraryItemTag(item) }
         }
-    val markSelected = {
-        layout.selectionOwner?.selected =
-            GlobalSearchSelectedResult(item.groupIdHex, item.messageIdHex, item.attachmentIndex)
-    }
     GlobalAttachmentCard(
         item = item,
-        actions =
-            actions.copy(
-                onOpen = {
-                    markSelected()
-                    actions.onOpen(it)
-                },
-                onViewInChat = {
-                    markSelected()
-                    actions.onViewInChat(it)
-                },
-            ),
+        actions = actions,
         selected = returnedRow,
         modifier = returnFocus,
     )
