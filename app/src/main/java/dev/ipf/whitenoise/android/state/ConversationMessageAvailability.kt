@@ -84,6 +84,34 @@ suspend fun ConversationController.loadUntilMessageAvailable(
     maxOlderPages: Int = ReplyNavigation.MaxOlderPages,
 ): Boolean = loadMessageAvailability(messageIdHex, maxOlderPages) == MessageAvailability.AVAILABLE
 
+/**
+ * Brings the exact chat-list first-unread boundary into the entry window. Unlike interactive reply navigation, entry
+ * positioning must not substitute a newer row after an arbitrary page cap (#2575). One exact window jump installs the
+ * row, instead of paging older 50 rows at a time while the transcript stays hidden. Older pages remain the fallback
+ * when the jump does not install it; their no-progress and exhaustion guards bound that traversal.
+ *
+ * The jumped window is centered on the row. A [readAnchorMessageId] newer than that window can still prove the id
+ * stale (#3942), so newer pages load until the anchor or the newest row is in, as the tail-first pages did.
+ */
+internal suspend fun ConversationController.loadConversationEntryUnreadMessageAvailable(
+    messageIdHex: String,
+    readAnchorMessageId: String? = null,
+): Boolean {
+    if (
+        !timelineRecords.containsKey(messageIdHex) &&
+        jumpWindowToMessage(messageIdHex) { true } == ConversationWindowJumpResult.AVAILABLE &&
+        readAnchorMessageId != null
+    ) {
+        while (!timelineRecords.containsKey(readAnchorMessageId) && hasMoreAfter) {
+            if (!loadNewerPage()) break
+        }
+    }
+    while (!timelineRecords.containsKey(messageIdHex) && hasMoreBefore) {
+        if (!loadOlderPage()) break
+    }
+    return timelineRecords.containsKey(messageIdHex)
+}
+
 /** Recenters the active window while preserving retryable, missing and unsupported outcomes. */
 private suspend fun ConversationController.jumpWindowToMessage(
     messageIdHex: String,
