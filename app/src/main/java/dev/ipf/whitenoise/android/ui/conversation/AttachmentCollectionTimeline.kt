@@ -174,9 +174,9 @@ internal fun PendingCollectionTimelineRow(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 PendingCollectionTiles(row)
-                Row(
+                FlowRow(
                     modifier = Modifier.heightIn(min = 32.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     PendingCollectionStatusLine(status, Modifier.padding(end = 4.dp))
                     if (row.isHead) {
