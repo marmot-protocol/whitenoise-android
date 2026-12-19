@@ -56,6 +56,44 @@ inputs, not release candidates. Pull requests do not publish the verified artifa
 The unsigned artifact is same-run comparison evidence for the workflow run (90-day
 artifact retention); it is not a durable release distribution asset.
 
+## Inputs for the distributed APK
+
+A passing two-build check establishes that the sanitized APK can be built
+twice. It does not establish that a user downloaded those bytes. Before
+comparing a rebuild with the direct APK, account for the following inputs
+([#2915](https://github.com/marmot-protocol/whitenoise-android/issues/2915)).
+
+Compare the [production workflow](../.github/workflows/android-production-release.yml)
+and [release preparation](../scripts/prepare-production-release.sh) with the
+[isolated build](../scripts/repro-verify.sh) at the **same commit**. The
+[app build](../app/build.gradle.kts) checks `local.properties` before the
+environment for each runtime property. Start with a clean checkout and no
+local overrides. Record effective inputs by name, including empty values and
+defaults, without dumping the runner environment.
+
+| Input | Production arm64 direct APK | Isolated build |
+| --- | --- | --- |
+| Source and identity | Record the release tag, full commit, application ID, version name and code. The generated app revision embeds the short and full SHA. | Sets `GITHUB_SHA` to the verified commit. Match `productionZapstoreRelease`, `arm64-v8a` and `testOnly=false`. The date in the output filename is not a version. |
+| Firebase | The Google Services plugin generates resources from the matching Android client in `app/google-services.json`. The release checks require `google_app_id` and `gcm_defaultSenderId`. | Removes the file, so the plugin and its generated resources are absent. Those two required IDs alone do not describe every generated resource. |
+| Push | `WHITENOISE_PRODUCTION_PUSH_SERVER_PUBKEY_HEX` (fallback `WHITENOISE_PUSH_SERVER_PUBKEY_HEX`) and `WHITENOISE_PUSH_RELAY_HINT` identify the public server and relay. | Empty server key and the relay default from Gradle. |
+| Metrics and audit | `WHITENOISE_OTLP_ENDPOINT`, `WHITENOISE_AUDIT_OTLP_ENDPOINT` and the corresponding `WHITENOISE_OTLP_AUTH_TOKEN` and `WHITENOISE_AUDIT_OTLP_AUTH_TOKEN`. | Default endpoints and empty tokens. Changing runtime consent does not change compiled values. |
+| Product analytics | `WHITENOISE_PRODUCTION_PRODUCT_EVENTS_ENDPOINT`, `WHITENOISE_PRODUCTION_PRODUCT_APP_KEY` and `WHITENOISE_PRODUCTION_PRODUCT_OPERATOR`. | Empty build fields. |
+| GIF search | `GIPHY_API_KEY_WN_ANDROID` supplies a client API key. | Empty build field. |
+| Build inputs | Match the Gradle wrapper, resolved dependencies, JDK, SDK, build tools, NDK, baseline profiles, ABI-specific [media decoder](../scripts/prepare_media_decoder.py) and [MarmotKit archive](../app/src/main/marmotkit/MARMOT_VERSION). | Compare recorded toolchain inputs and archive hashes. The limits on those records are listed below. |
+| Signing | The direct APK uses the app signing certificate. The Play upload certificate belongs to a different artifact. | `WHITENOISE_ALLOW_UNSIGNED_RELEASE=true` permits an unsigned verification build. |
+
+This inventory grants no permission to publish credentials. A public input
+manifest needs an explicit list of client resources and settings. Review
+client keys and ingestion tokens for scope and server-side abuse controls
+before including any values. Keep private credentials out of the app and
+manifest. Never export the whole Firebase file, signing material, service
+account JSON or CI credentials.
+
+A future comparison must preserve all DEX, resources, native libraries and
+ZIP layout, verify the published APK against the expected app certificate
+and account for signing separately. The current check performs no such
+comparison. Play splits and other ABIs need separate evidence.
+
 ## What is not verified
 
 - **Signed APKs** — signing keys and v2/v3 signature blocks are not stable
