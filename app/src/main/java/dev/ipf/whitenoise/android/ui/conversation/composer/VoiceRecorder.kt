@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -21,6 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -91,13 +95,7 @@ internal fun MicHoldButton(
                             if (hiddenPress(down.uptimeMillis)) return@awaitEachGesture
                             if (!latestCanStart()) return@awaitEachGesture
                             latestHoldStart()
-                            val started = controller.start()
-                            if (!started) return@awaitEachGesture
-                            // Consume the down so the FAB's internal clickable
-                            // doesn't ALSO interpret this press as a tap and fire
-                            // its accessibility onClick after our hold gesture
-                            // already handled stop/review/cancel.
-                            down.consume()
+                            if (!startOrConsumeDeclined(down, controller)) return@awaitEachGesture
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             var displacement = Offset.Zero
                             var moved = false
@@ -169,6 +167,17 @@ internal fun MicHoldButton(
             }
         }
     }
+}
+
+/** Starts recording or consumes the declined release on [PointerEventPass.Initial] so onClick cannot double-fire. */
+private suspend fun AwaitPointerEventScope.startOrConsumeDeclined(
+    down: PointerInputChange,
+    controller: dev.ipf.whitenoise.android.audio.VoiceRecordingController,
+): Boolean {
+    val started = controller.start()
+    down.consume()
+    if (!started) waitForUpOrCancellation(PointerEventPass.Initial)?.consume()
+    return started
 }
 
 /** Cancel lies across the composer from the microphone, in either layout direction. */
