@@ -44,9 +44,20 @@ private const val TIMELINE_JUMP_LAYOUT_TIMEOUT_MILLIS = 750L
 internal suspend fun ConversationTimelineViewport.awaitTimelineLayout(timeline: () -> List<TimelineMessage>): Boolean {
     if (hasMeasuredTimeline(timeline())) return true
     return withTimeoutOrNull(TIMELINE_JUMP_LAYOUT_TIMEOUT_MILLIS) {
-        while (!hasMeasuredTimeline(timeline())) withFrameNanos { }
-        true
+        awaitTimelineLayoutWhile(timeline) { true }
     } ?: false
+}
+
+/** Waits for the current publication until the caller's row or navigation intent is gone. */
+internal suspend fun ConversationTimelineViewport.awaitTimelineLayoutWhile(
+    timeline: () -> List<TimelineMessage>,
+    stillWanted: () -> Boolean,
+): Boolean {
+    while (!hasMeasuredTimeline(timeline())) {
+        if (!stillWanted()) return false
+        withFrameNanos { }
+    }
+    return stillWanted()
 }
 
 /** Checks the reversed row's content against the reading viewport, excluding its decorative sender gap. */
