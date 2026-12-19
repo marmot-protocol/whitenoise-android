@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
+import dev.ipf.whitenoise.android.state.SettingLevel
 import dev.ipf.whitenoise.android.state.settingChatParent
 import dev.ipf.whitenoise.android.state.settingForChat
 import dev.ipf.whitenoise.android.state.updateSettingInChat
@@ -28,12 +29,13 @@ import dev.ipf.whitenoise.android.translation.LocalConversationTranslation
 import dev.ipf.whitenoise.android.translation.MessageTranslationNotice
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggle
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggleSlotWidth
+import dev.ipf.whitenoise.android.translation.ScopedTranslationSettingsPage
 import dev.ipf.whitenoise.android.translation.TRANSLATION_ENABLED
+import dev.ipf.whitenoise.android.translation.TRANSLATION_TARGET
 import dev.ipf.whitenoise.android.translation.TranslationEngine
 import dev.ipf.whitenoise.android.translation.TranslationEngineIdentity
 import dev.ipf.whitenoise.android.translation.TranslationTrust
 import dev.ipf.whitenoise.android.translation.recoveryNotice
-import dev.ipf.whitenoise.android.ui.settings.ScopedSettingPicker
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
 
@@ -83,8 +85,8 @@ private fun MaestroMessageTranslationPresentation(fixture: MaestroPresentationFi
 }
 
 /**
- * The chat's Automatic translation picker as Chat settings opens it: the shared scoped-settings dialog, saving for the
- * fixture chat of the active account. The chosen option must reach exactly that chat's own choice; the inherit case
+ * The scoped Translation page saves for the fixture chat of the active account and stays open until Back.
+ * The chosen option must reach exactly that chat's own choice. The inherit case
  * first saves On for the chat so Default has a choice to clear.
  */
 @Composable
@@ -127,14 +129,27 @@ private fun MaestroChatTranslationPresentation(fixture: MaestroPresentationFixtu
         }
         return
     }
-    ScopedSettingPicker(
-        TRANSLATION_ENABLED,
-        ScopedSettingEditRequest(
-            explicit = appState.settingForChat(key, group, account).explicitValue,
-            parent = appState.settingChatParent(key, account),
-            onDismiss = { dismissed = true },
-            onSelect = { appState.updateSettingInChat(key, group, it, account) },
-        ),
+    val target = TRANSLATION_TARGET.key
+    val onDismiss = { dismissed = true }
+    ScopedTranslationSettingsPage(
+        mode =
+            ScopedSettingEditRequest(
+                level = SettingLevel.Chat,
+                explicit = appState.settingForChat(key, group, account).explicitValue,
+                parent = appState.settingChatParent(key, account),
+                onDismiss = onDismiss,
+                onSelect = { appState.updateSettingInChat(key, group, it, account) },
+            ),
+        language =
+            ScopedSettingEditRequest(
+                level = SettingLevel.Chat,
+                explicit = appState.settingForChat(target, group, account).explicitValue,
+                parent = appState.settingChatParent(target, account),
+                onDismiss = onDismiss,
+                onSelect = { appState.updateSettingInChat(target, group, it, account) },
+            ),
+        languageTag = "translation.target",
+        onDismiss = onDismiss,
     )
 }
 
