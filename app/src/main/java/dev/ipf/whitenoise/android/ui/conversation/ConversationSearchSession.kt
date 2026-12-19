@@ -70,11 +70,26 @@ internal fun ConversationNavigationState.closeSearchSession(
         }
 }
 
+/** Restores a retained bookmark first, then recovers it if a page already under way evicts it. */
+internal suspend fun returnToSearchBookmark(
+    isAnchorLoaded: () -> Boolean,
+    isLoadingPage: () -> Boolean,
+    stillWanted: () -> Boolean,
+    loadMatch: suspend () -> Boolean,
+    restore: suspend () -> Boolean,
+) {
+    if (!stillWanted()) return
+    val restored = isAnchorLoaded() && restore()
+    if (restored && stillWanted() && isLoadingPage()) snapshotFlow(isLoadingPage).first { !it }
+    if (!stillWanted() || isAnchorLoaded()) return
+    pageBackForSearchReturn(isLoadingPage, stillWanted) { isAnchorLoaded() || loadMatch() }
+    if (stillWanted() && isAnchorLoaded()) restore()
+}
+
 /**
- * Pages the window back to the saved position for a search return. A page already in flight, such as an automatic
- * prefetch, makes [loadMatch] report no progress, so the return waits for that page to end and tries again. A
- * message that is really gone still ends after one attempt, because nothing is loading when it fails. Once
- * [stillWanted] turns false, because the reader scrolled while the return waited, no further page is requested.
+ * Pages back when the saved row is absent. If a prefetch already holds the pager, wait for it before calling
+ * [loadMatch]. A missing row with an idle pager ends after one failed attempt. Once [stillWanted] turns false,
+ * no further page is requested.
  */
 internal suspend fun pageBackForSearchReturn(
     isLoadingPage: () -> Boolean,

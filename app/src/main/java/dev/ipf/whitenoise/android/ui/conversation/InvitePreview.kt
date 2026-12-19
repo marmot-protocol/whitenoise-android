@@ -150,6 +150,7 @@ internal fun ConversationInviteActions(
                     candidateHex = inviterAccount,
                     candidateLabels = listOfNotNull(inviterPublishedName, inviterName),
                     candidateNip05 = inviterNip05,
+                    candidatePictureUrl = inviterProfile?.picture,
                 ),
             )
         }

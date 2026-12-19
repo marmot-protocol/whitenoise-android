@@ -18,9 +18,11 @@ import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.ui.autolinkFixture
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.StoreReader
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.controller
+import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.isAttachmentCandidateRead
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.record
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.searchAttachment
 import dev.ipf.whitenoise.android.ui.linkFixture
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -101,8 +103,19 @@ class SearchSharedContentCoverageTest {
                 record("g1", "filename", 5uL, text = "")
                     .copy(media = listOf(searchAttachment("report.pdf", "application/pdf")))
             val store = StoreReader(noise + filename + record("g1", "body", 1uL, text = "report"))
-            val search = controller(store)
-            search.search(GlobalSearchResultsQuery("report"))
+            val (reader, filenameRead) = holdFilenameReads(store)
+            val search = controller(reader)
+            val query = GlobalSearchResultsQuery("report")
+            search.search(query)
+            advanceUntilIdle()
+
+            assertEquals(1, store.filenameCandidateQueries.size)
+            assertEquals(listOf("body"), search.shownState(query)?.results?.map { it.messageIdHex })
+            assertEquals(0, search.state.batches)
+            assertEquals(null, search.state.nextCursor)
+            assertTrue(search.state.seenKeys.isEmpty())
+
+            filenameRead.complete(Unit)
             advanceUntilIdle()
 
             assertEquals(listOf("body"), search.state.results.map { it.messageIdHex })
@@ -115,6 +128,82 @@ class SearchSharedContentCoverageTest {
             assertTrue(search.state.endReached)
             assertEquals(listOf("filename", "body"), search.state.results.map { it.messageIdHex })
         }
+
+    @Test
+    fun dropsEarlyBodyMatchesOnWithdrawalAndReadsThemAgainAfterReturn() =
+        runTest {
+            val store = StoreReader(listOf(record("g1", "body", 1uL, text = "report")))
+            val (reader, filenameRead) = holdFilenameReads(store)
+            val search = controller(reader)
+            val query = GlobalSearchResultsQuery("report")
+            search.search(query)
+            advanceUntilIdle()
+            assertEquals(listOf("g1:body"), search.shownState(query)?.results?.map { it.key })
+
+            search.reportChanged(GlobalSearchKeyChanges(removed = setOf("g1:body")))
+            search.revoke()
+            assertEquals(emptyList<String>(), search.shownState(query)?.results?.map { it.key })
+
+            search.detach()
+            assertEquals(null, search.shownState(query))
+            search.reportChanged(GlobalSearchKeyChanges(restored = setOf("g1:body")))
+            search.search(query)
+            advanceUntilIdle()
+            assertEquals(2, store.queries.size)
+            assertEquals(listOf("g1:body"), search.shownState(query)?.results?.map { it.key })
+
+            filenameRead.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf("g1:body"), search.state.results.map { it.key })
+        }
+
+    @Test
+    fun keepsTheReturnedAnchorGuardedThroughFirstFilenameFailureAndRetry() =
+        runTest {
+            val store = StoreReader(listOf(record("g1", "body", 1uL, text = "report")))
+            val filenameRead = CompletableDeferred<Unit>()
+            var holdFilenameRead = true
+            val reader =
+                GlobalSearchTimelineReader { pageQuery ->
+                    store.page(pageQuery).also {
+                        if (holdFilenameRead && pageQuery.isAttachmentCandidateRead()) filenameRead.await()
+                    }
+                }
+            val search = controller(reader)
+            val query = GlobalSearchResultsQuery("report")
+            search.search(query)
+            advanceUntilIdle()
+            search.detach()
+            search.search(query)
+            advanceUntilIdle()
+
+            assertEquals(listOf("g1:body"), search.shownState(query)?.results?.map { it.key })
+            assertTrue(search.state.awaitingFirstBatch)
+            filenameRead.completeExceptionally(IllegalStateException("Filename scan failed"))
+            advanceUntilIdle()
+
+            assertTrue(search.state.failed)
+            assertTrue(search.state.awaitingFirstBatch)
+            assertEquals(null, search.state.nextCursor)
+            assertTrue(search.state.seenKeys.isEmpty())
+
+            holdFilenameRead = false
+            search.retry()
+            advanceUntilIdle()
+            assertEquals(1, search.state.batches)
+            assertEquals(listOf("g1:body"), search.state.results.map { it.key })
+            assertTrue(!search.state.awaitingFirstBatch)
+        }
+
+    /** Holds candidates after the store read and before the result page can merge. */
+    private fun holdFilenameReads(store: StoreReader): Pair<GlobalSearchTimelineReader, CompletableDeferred<Unit>> {
+        val gate = CompletableDeferred<Unit>()
+        val reader =
+            GlobalSearchTimelineReader { query ->
+                store.page(query).also { if (query.isAttachmentCandidateRead()) gate.await() }
+            }
+        return reader to gate
+    }
 
     /** A canonical www query finds the link but excludes identical text inside a code span. */
     @Test

@@ -6453,22 +6453,23 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",
-      "symbol": "OnboardingSavedAccountActions",
+      "symbol": "SavedAccountConsentDialog",
       "bindings": [
         {
           "case": "presentation-modal-retained-recovery",
           "selector": {
-            "text": "Recover sign-in setup\\?"
+            "text": "Can’t open this profile"
           },
           "scope": "Actual retained-account recovery consent, Cancel/Back/reopen and exact retained identity callback; busy and disabled guards separate, no sign-in.",
           "entry_assertion": {
-            "text": "Recover sign-in setup\\?"
+            "text": "Can’t open this profile"
           },
           "opened_by": {
             "id": "onboarding-saved-account"
           }
         }
-      ]
+      ],
+      "remaining": "Open recovery from the profile switcher and change account copies while its consent is pending."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",

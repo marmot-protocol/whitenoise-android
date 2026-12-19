@@ -36,6 +36,13 @@ class GlobalSearchResultsScreenshotTest : ShotsComposeV2Test() {
     /** The first batch is still reading. */
     @Test fun loadingLight() = capture("loading_light", loading(), rows = emptyList())
 
+    /** The first body matches are visible while the filename read is still in flight. */
+    @Test
+    fun firstBodyMatchesLight() {
+        val rows = sampleRows().take(2)
+        capture("first_body_matches_light", loading().copy(firstBodyMatches = rows.map { it.result }), rows = rows)
+    }
+
     /** A later batch failed: loaded rows stay and the boundary offers a retry. */
     @Test fun failureDark() = capture("failure_dark", failed(), dark = true)
 

@@ -400,33 +400,46 @@ internal class ConversationMessageNavigator(
                     GlobalSearchTransitions.closeSearch(presentationState.searchState.value)
             },
         ) { anchor, isCurrent ->
-            // A deep search jump can evict the original viewport from the capped
-            // window. Page back to its durable local message before asking the
-            // coordinator to restore the logical anchor and exact offset.
-            val match = anchor.match
-            if (match != null &&
-                pageBackForSearchReturn({ controller.isLoadingPage }, isCurrent) {
-                    controller.loadSearchResultMessageAvailable(match, isCurrent)
-                }
-            ) {
-                withFrameNanos { }
-            }
-            if (!isCurrent()) return@closeSearchSession
-            // A saved message that could not be paged back stays the reader's search position, rather than
-            // landing on whatever row now sits at its old list index.
             val saved = anchor.bookmark.anchor
-            if (saved.messageId != null && resolveScrollAnchorIndex(saved) == null) return@closeSearchSession
-            scrollCoordinator.restoreBookmark(
-                anchor.bookmark,
-                expectedIntent = expectedRestoreIntent,
-                resolveAnchorIndex = { saved ->
-                    resolveScrollAnchorIndex(saved)
-                        ?: saved.listIndex.coerceIn(
-                            0,
-                            (timelineViewport.readingLayoutInfo().totalItemsCount - 1).coerceAtLeast(0),
-                        )
-                },
-            )
+            var restoreIntent = expectedRestoreIntent
+
+            /** A reader gesture or a newer target cancels any remaining bookmark work. */
+            fun stillWanted() = isCurrent() && scrollCoordinator.intentToken.revision == restoreIntent.revision
+
+            /** A logical message must still exist in the measured list before restoring its offset. */
+            suspend fun restore(): Boolean {
+                val layoutReady =
+                    saved.messageId == null ||
+                        timelineViewport.awaitTimelineLayoutWhile({ controller.timeline }) {
+                            stillWanted() && resolveScrollAnchorIndex(saved) != null
+                        }
+                if (!layoutReady || !stillWanted()) return false
+                val restored =
+                    scrollCoordinator.restoreBookmark(
+                        anchor.bookmark,
+                        expectedIntent = restoreIntent,
+                        resolveAnchorIndex = {
+                            val lastIndex = (timelineViewport.readingLayoutInfo().totalItemsCount - 1).coerceAtLeast(0)
+                            resolveScrollAnchorIndex(it)
+                                ?: it.listIndex.coerceIn(0, lastIndex)
+                        },
+                    )
+                if (restored) restoreIntent = scrollCoordinator.intentToken
+                return restored
+            }
+
+            val match = anchor.match
+            if (match == null) {
+                restore()
+            } else {
+                returnToSearchBookmark(
+                    isAnchorLoaded = { resolveScrollAnchorIndex(saved) != null },
+                    isLoadingPage = { controller.isLoadingPage },
+                    stillWanted = ::stillWanted,
+                    loadMatch = { controller.loadSearchResultMessageAvailable(match, ::stillWanted) },
+                    restore = ::restore,
+                )
+            }
         }
     }
 }

@@ -65,7 +65,7 @@ class ConversationShortcutLifecycleCoverageTest {
                 "private suspend fun startBootstrapRuntimeLocked",
             )
         assertTrue("bootstrap open/start/failure close must share lifetime", "withAccountLifetime" in bootstrap)
-        val route = appStateSection("private suspend fun routePendingAccountSetup", "suspend fun setActiveAccount")
+        val route = mainSourceFile("state/AppStateAccountSetup.kt").readText().functionBody("routePendingAccountSetup")
         assertTrue(
             "pending route null publication must retain original selection identity",
             "accountSwitchHandoff.isCurrent(selectionGeneration)" in route,

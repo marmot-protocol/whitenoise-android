@@ -52,7 +52,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
  * Layer 1 chat details overview aligned with Regular Settings: hero identity, quick actions, and
- * three unheaded cards (People & content, Settings hubs, and isolated bottom Danger).
+ * cards for content, settings and destructive actions, with confirmed encryption status below them.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,6 +62,7 @@ internal fun GroupDetailsOverview(
     actions: GroupDetailsActions,
 ) {
     val isDm = inputs.sheets.isDm
+    val encryptionStatus = rememberChatEncryptionStatus(inputs.sheets.appState, inputs.sheets.controller)
     var headerBottom by inputs.headerBottomState
     val showHeaderIdentity by inputs.showHeaderIdentityState
     WhiteNoiseScaffold(
@@ -88,7 +89,9 @@ internal fun GroupDetailsOverview(
                         .padding(bottom = 24.dp),
                 ) {
                     GroupDetailsHeroSection(inputs)
-                    GroupDetailsEncryptionStatusSection(inputs)
+                    if (encryptionStatus != ChatEncryptionStatus.QUANTUM_SAFE) {
+                        ChatEncryptionStatusSection(encryptionStatus)
+                    }
                     GroupDetailsNoticesSection(inputs, actions)
                     if (isDm) {
                         DmContentAndGroupsHub(inputs)
@@ -96,6 +99,9 @@ internal fun GroupDetailsOverview(
                         GroupPeopleAndContentGroup(inputs)
                     }
                     GroupDetailsOverviewLifecycle(inputs, actions)
+                    if (encryptionStatus == ChatEncryptionStatus.QUANTUM_SAFE) {
+                        ChatEncryptionStatusSection(encryptionStatus)
+                    }
                 }
             }
         }

@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.core.LookalikeCandidate
 import dev.ipf.whitenoise.android.core.LookalikeReason
 import dev.ipf.whitenoise.android.core.LookalikeSeverity
 import dev.ipf.whitenoise.android.core.OfficialAccounts
+import dev.ipf.whitenoise.android.core.ProfilePictureFingerprint
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -102,6 +103,27 @@ class AppStateImpersonationTest {
         val match = ImpersonationDetector.detect(near, index.references, index.accountIds)
         assertEquals("White Noise", match?.matchedDisplayLabel)
         assertEquals(LookalikeReason.NearMatch, match?.reason)
+    }
+
+    /** A trusted contact without a name still affects whether a picture match is unique. */
+    @Test
+    fun unnamedFollowSuppressesAttributionOfASharedPicture() {
+        val picture = ProfilePictureFingerprint(0xBDBDBD, 0xAEAEAE, 0x1B1B1B, 0x2E2E2E)
+        val profiles =
+            mapOf(
+                aliceHex to CachedPeerProfile(displayName = "Alice", pictureFingerprint = picture),
+                bobHex to CachedPeerProfile(pictureFingerprint = picture),
+            )
+        val candidate = LookalikeCandidate(carolHex, emptyList(), pictureFingerprint = picture)
+
+        fun match(follows: Set<String>): LookalikeReason? {
+            val index = buildTrustedContactIndex(setOf(ownHex), emptyMap(), emptySet(), follows, profiles::get)
+            return ImpersonationDetector.detect(candidate, index.references, index.accountIds)?.reason
+        }
+
+        assertEquals(LookalikeReason.ProfilePictureLookalike, match(setOf(aliceHex)))
+        assertNull(match(setOf(bobHex)))
+        assertNull(match(setOf(aliceHex, bobHex)))
     }
 
     /** A local alias adds a comparison label while preserving one reference per official key. */
