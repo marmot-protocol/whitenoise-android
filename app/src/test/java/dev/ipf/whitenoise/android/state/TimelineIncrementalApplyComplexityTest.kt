@@ -100,7 +100,8 @@ class TimelineIncrementalApplyComplexityTest {
         val m50 = measure(50)
         val m200 = measure(200)
         assertEquals("repeated hashCode must not re-hash elements", 0, m200[0])
-        assertTrue("withReplaced hash work must stay O(1), got ${m200[1]}", m200[1] <= 2 && m50[1] == m200[1])
+        assertEquals("withReplaced must hash only the new element (N=50)", 1, m50[1])
+        assertEquals("withReplaced must hash only the new element (N=200)", 1, m200[1])
         assertEquals("append hash work must touch only the appended element", 1, m200[2])
         assertTrue("shared-subtree equals must touch <= 32 leaf items at 200 rows, got ${m200[3]}", m200[3] <= 32)
         assertTrue("tail mismatch must exit without scanning list, got ${m200[4]}", m200[4] <= 1)
@@ -328,6 +329,42 @@ class TimelineIncrementalApplyComplexityTest {
                     differentInstance.map { it.presentationId to it.record.messageIdHex },
                     keys,
                 )
+            }
+        }
+
+    /**
+     * Exact-id optimistic reconciliation preserves the confirmed message's live read anchor and
+     * retention hint, while distinct temp-id reconciliation and retry settlement remove the retired
+     * temporary anchors.
+     */
+    @Test
+    fun reconcilePreservesExactIdAnchorsAndClearsTempIdAnchors() =
+        runBlocking {
+            val confirmedId = hexId(10)
+            val tempId = "optimistic-temp-10"
+            val retryTempId = "optimistic-retry-11"
+            val retryConfirmedRecord = hydratedRecord(hexId(11), 30uL, "retried")
+            withSeededController(listOf(hydratedRecord(hexId(1), 10uL, "seed"))) { controller ->
+                controller.group = controller.group.copy(disappearingMessageSecs = 45uL)
+
+                controller.readAnchoredAtSeconds[confirmedId] = 100uL
+                controller.retentionAtSendByMessageId[confirmedId] = 30uL
+                controller.retireReconciledOptimistic("msg:$confirmedId", confirmedId, confirmedId)
+                assertEquals(100uL, controller.readAnchoredAtSeconds[confirmedId])
+                assertEquals(30uL, controller.retentionAtSendByMessageId[confirmedId])
+
+                controller.readAnchoredAtSeconds[tempId] = 101uL
+                controller.retentionAtSendByMessageId[tempId] = 30uL
+                controller.retireReconciledOptimistic("msg:$tempId", tempId, confirmedId)
+                assertFalse(controller.readAnchoredAtSeconds.containsKey(tempId))
+                assertFalse(controller.retentionAtSendByMessageId.containsKey(tempId))
+
+                controller.readAnchoredAtSeconds[retryTempId] = 102uL
+                controller.retentionAtSendByMessageId[retryTempId] = 45uL
+                controller.settleRetryFromCommittedProjection("msg:$retryTempId", retryTempId, retryConfirmedRecord)
+                assertFalse(controller.readAnchoredAtSeconds.containsKey(retryTempId))
+                assertFalse(controller.retentionAtSendByMessageId.containsKey(retryTempId))
+                assertEquals(45uL, controller.retentionAtSendByMessageId[retryConfirmedRecord.messageIdHex])
             }
         }
 

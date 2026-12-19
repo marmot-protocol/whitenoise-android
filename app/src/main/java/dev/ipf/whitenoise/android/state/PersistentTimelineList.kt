@@ -78,13 +78,16 @@ internal class PersistentTimelineList<T> private constructor(
             else -> super.equals(other)
         }
 
-    /** Exact [List.hashCode] computed in O(1) from the cached root polynomial hash. */
-    override fun hashCode(): Int = pow31(size) + root.polyHash
+    private val cachedHashCode: Int = pow31(root.elementCount) + root.polyHash
+
+    /** Exact [List.hashCode] returned in O(1) from the cached root polynomial hash. */
+    override fun hashCode(): Int = cachedHashCode
 
     private class TreeNode(
         val items: Array<Any?>,
         val elementCount: Int,
         val polyHash: Int,
+        val leafHashes: IntArray? = null,
     )
 
     companion object {
@@ -120,13 +123,16 @@ internal class PersistentTimelineList<T> private constructor(
             return result
         }
 
-        /** Builds a leaf [TreeNode] caching its element count and polynomial hash. */
+        /** Builds a leaf [TreeNode] caching its element count, per-slot hashes, and polynomial hash. */
         private fun leafNode(items: Array<Any?>): TreeNode {
+            val hashes = IntArray(items.size)
             var hash = 0
             for (index in items.indices) {
-                hash = HASH_PRIME * hash + (items[index]?.hashCode() ?: 0)
+                val elementHash = items[index]?.hashCode() ?: 0
+                hashes[index] = elementHash
+                hash = HASH_PRIME * hash + elementHash
             }
-            return TreeNode(items, items.size, hash)
+            return TreeNode(items, items.size, hash, hashes)
         }
 
         /** Builds an internal [TreeNode] combining its child counts and polynomial hashes in O(branch). */
@@ -198,8 +204,11 @@ internal class PersistentTimelineList<T> private constructor(
             if (level == 0) {
                 val copy = node.items.copyOf(node.items.size + 1)
                 copy[slot] = element
-                val nextHash = HASH_PRIME * node.polyHash + (element?.hashCode() ?: 0)
-                return TreeNode(copy, node.elementCount + 1, nextHash)
+                val elementHash = element?.hashCode() ?: 0
+                val nextHashes = checkNotNull(node.leafHashes).copyOf(node.items.size + 1)
+                nextHashes[slot] = elementHash
+                val nextHash = HASH_PRIME * node.polyHash + elementHash
+                return TreeNode(copy, node.elementCount + 1, nextHash, nextHashes)
             }
             val copy =
                 if (slot < node.items.size) {
@@ -250,12 +259,14 @@ internal class PersistentTimelineList<T> private constructor(
             val slot = (index ushr level) and MASK
             val copy = node.items.copyOf()
             if (level == 0) {
-                val previousHash = copy[slot]?.hashCode() ?: 0
+                val nextHashes = checkNotNull(node.leafHashes).copyOf()
+                val previousHash = nextHashes[slot]
                 val nextHash = element?.hashCode() ?: 0
                 copy[slot] = element
+                nextHashes[slot] = nextHash
                 val tailWeight = pow31(copy.lastIndex - slot)
                 val updatedPolyHash = node.polyHash + (nextHash - previousHash) * tailWeight
-                return TreeNode(copy, node.elementCount, updatedPolyHash)
+                return TreeNode(copy, node.elementCount, updatedPolyHash, nextHashes)
             }
             copy[slot] = replaceAt(node.items[slot] as TreeNode, level - BITS, index, element)
             return internalNode(copy)
