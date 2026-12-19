@@ -44,20 +44,41 @@ internal fun ConversationDictationController.prepareAndStartTarget(
         runCatching {
             platform.prepareProviderSelectionAsync(::complete)
         }.getOrElse { failure ->
-            if (failure !is RuntimeException) throw failure
+            if (failure !is RuntimeException || settled) throw failure
             complete(false)
             ConversationDictationTimeoutHandle {}
         }
     if (!settled) {
         asyncPending = true
-        beginProviderCheck(sessionId, target)
-        armSessionTimeout(sessionId, PROVIDER_READINESS_TIMEOUT_MILLIS, "provider_selection") {
-            complete(false)
+        armProviderSelectionTimeout(sessionId, target, handle) {
+            if (!settled) {
+                settled = true
+                true
+            } else {
+                false
+            }
         }
-        readinessHandle = handle
     } else {
         handle.cancel()
     }
+}
+
+/** Enters CheckingProvider and fails with TimedOut if off-main provider discovery does not settle in time. */
+private fun ConversationDictationController.armProviderSelectionTimeout(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+    handle: ConversationDictationTimeoutHandle,
+    claimTimeout: () -> Boolean,
+) {
+    beginProviderCheck(sessionId, target)
+    armSessionTimeout(sessionId, PROVIDER_READINESS_TIMEOUT_MILLIS, "provider_selection") {
+        val checking = state as? ConversationDictationState.CheckingProvider
+        if (checking?.sessionId == sessionId && claimTimeout()) {
+            emitReadiness(ConversationDictationReadinessPhase.TimedOut)
+            fail(sessionId, target, ConversationDictationFailure.TimedOut)
+        }
+    }
+    readinessHandle = handle
 }
 
 /** Routes a captured target to either app-owned recognition or provider compatibility UI. */

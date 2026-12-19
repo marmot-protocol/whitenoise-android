@@ -56,3 +56,9 @@ internal class VoiceDurationCache {
         if (durationMs > 0) entries.put(file.absolutePath, durationMs)
     }
 }
+
+/** Returns this player's reported duration when positive, otherwise keeps [fallbackMs]. */
+internal fun VoicePlaybackPlayer.positiveDurationOr(fallbackMs: Int): Int {
+    val reported = runCatching { duration }.getOrNull()
+    return reported?.takeIf { it > 0 } ?: fallbackMs
+}

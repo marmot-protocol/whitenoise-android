@@ -294,8 +294,8 @@ object VoicePlaybackController {
             val activePlayer = player ?: return PlaybackStartResult.StartFailed
             if (!startCurrentPlayer(activePlayer)) return PlaybackStartResult.StartFailed
             currentOwnerKey = ownerKey
-            _state.value =
-                _state.value.copy(key = key, isPlaying = true, durationMs = activePlayer.duration, source = source)
+            val durationMs = activePlayer.positiveDurationOr(_state.value.durationMs)
+            _state.value = _state.value.copy(key = key, isPlaying = true, durationMs = durationMs, source = source)
             startTicker()
             return PlaybackStartResult.Resumed
         }
@@ -493,7 +493,7 @@ object VoicePlaybackController {
         _state.value =
             _state.value.copy(
                 isPlaying = true,
-                durationMs = runCatching { mp.duration }.getOrDefault(_state.value.durationMs),
+                durationMs = mp.positiveDurationOr(_state.value.durationMs),
             )
         startTicker()
     }
@@ -554,11 +554,10 @@ object VoicePlaybackController {
         if (resumeOnAudioFocusGain) abandonFocus()
         clearAudioFocusInterruption(restoreVolume = true)
         if (!requestFocus() || !startCurrentPlayer(active)) return false
-        val reportedDuration = runCatching { active.duration }.getOrDefault(0)
         _state.value =
             _state.value.copy(
                 isPlaying = true,
-                durationMs = reportedDuration.takeIf { it > 0 } ?: _state.value.durationMs,
+                durationMs = active.positiveDurationOr(_state.value.durationMs),
             )
         startTicker()
         return true
@@ -676,7 +675,7 @@ object VoicePlaybackController {
                 _state.value =
                     pausedState.copy(
                         isPlaying = true,
-                        durationMs = runCatching { activePlayer.duration }.getOrDefault(pausedState.durationMs),
+                        durationMs = activePlayer.positiveDurationOr(pausedState.durationMs),
                     )
                 startTicker()
                 true
@@ -699,8 +698,7 @@ object VoicePlaybackController {
         // and likewise when a ready codec reports a non-positive duration. With
         // no known length there is no bound to clamp to, so the seek is skipped
         // rather than restarting the clip from zero.
-        val duration =
-            runCatching { mp.duration }.getOrNull()?.takeIf { it > 0 } ?: _state.value.durationMs
+        val duration = mp.positiveDurationOr(_state.value.durationMs)
         // A player in an invalid state rejects the seek; only an accepted seek moves the published playhead.
         val clamped = positionMs.coerceIn(0, duration.coerceAtLeast(0))
         val seeked = duration > 0 && runCatching { mp.seekTo(clamped) }.isSuccess

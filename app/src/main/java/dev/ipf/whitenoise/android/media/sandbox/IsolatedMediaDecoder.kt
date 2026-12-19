@@ -182,6 +182,13 @@ internal object IsolatedMediaDecoder {
         oriented: Boolean = false,
     ): Bitmap? = safely { it.decode(bytes, edge, oriented, MediaDecodePolicy.DECODE) }
 
+    /** Decodes a still image alongside optional validated original source metadata in one worker IPC. */
+    fun decodeWithInspection(
+        bytes: ByteArray,
+        edge: Int,
+        oriented: Boolean = false,
+    ): DecodedImage? = safely { it.decodeWithInspection(bytes, edge, oriented) }
+
     /**
      * A decoder for the app's own still-image files, each lent to the worker read-only rather than read into this
      * heap, honouring the same output bounds as [decode]. It is bound to the image lane's session as it is now, so a

@@ -6,6 +6,7 @@ import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.FutureTask
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Dedicated off-main single-thread executors for raw audio retirement:
@@ -23,6 +24,21 @@ internal object RawAudioTeardown {
         Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "raw-audio-cleanup").apply { isDaemon = true }
         }
+
+    private val lastAudioControlTeardown = AtomicReference<Future<*>?>(null)
+
+    /** Submits a hardware teardown task onto [audioControlExecutor] and records it as the FIFO tail fence. */
+    internal fun submitAudioControl(task: FutureTask<Unit>) {
+        synchronized(this) {
+            lastAudioControlTeardown.set(task)
+            audioControlExecutor.execute(task)
+        }
+    }
+
+    /** Awaits the latest hardware teardown submitted to [audioControlExecutor] across all render sessions. */
+    internal fun awaitPendingControl() {
+        awaitFutureQuietly(lastAudioControlTeardown.get())
+    }
 
     /** Runs [action] on [executor] when called on the Main thread, otherwise inline. */
     fun runOffMainIfMain(
@@ -52,9 +68,20 @@ internal fun hardwarePcmTeardownTask(
 
 /**
  * Awaits a retiring hardware [AudioTrack] teardown off Main before starting replacement output so
- * buffered pre-seek audio cannot overlap the seek target.
+ * buffered pre-seek or previous-source audio cannot overlap the new playback output.
  */
-internal fun awaitPendingPcmTeardown(pending: Future<*>?) {
+internal fun awaitPendingPcmTeardown(
+    pending: Future<*>?,
+    audioControlExecutor: Executor? = null,
+) {
+    awaitFutureQuietly(pending)
+    if (audioControlExecutor === RawAudioTeardown.audioControlExecutor) {
+        RawAudioTeardown.awaitPendingControl()
+    }
+}
+
+/** Joins [pending] off Main, restoring interrupt status and absorbing already-handled sink errors. */
+private fun awaitFutureQuietly(pending: Future<*>?) {
     if (pending == null || pending.isDone) return
     try {
         pending.get()
@@ -80,7 +107,12 @@ internal fun teardownPcmSink(
     when {
         sink == null -> null
         sink.offMainTeardown -> {
-            audioControlExecutor.execute(hardwareTask ?: hardwarePcmTeardownTask(sink, pauseFirst))
+            val task = hardwareTask ?: hardwarePcmTeardownTask(sink, pauseFirst)
+            if (audioControlExecutor === RawAudioTeardown.audioControlExecutor) {
+                RawAudioTeardown.submitAudioControl(task)
+            } else {
+                audioControlExecutor.execute(task)
+            }
             null
         }
         !pauseFirst ->

@@ -20,7 +20,7 @@ import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import dev.ipf.whitenoise.android.state.MediaQuality
-import java.io.OutputStream
+import java.io.Closeable
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -29,6 +29,18 @@ import java.util.concurrent.TimeUnit
 internal enum class CameraMode {
     Photo,
     Video,
+}
+
+/** Terminal outcome of a camera video recording delivered to [ConversationCameraController.startRecording]. */
+internal enum class CameraRecordingOutcome {
+    /** Recording finalized with a usable video clip. */
+    Usable,
+
+    /** User stopped recording before capture began; no clip was written and no error occurred. */
+    Cancelled,
+
+    /** Recording failed to open, start, or finalize a usable clip. */
+    Failed,
 }
 
 /**
@@ -65,6 +77,8 @@ internal class ConversationCameraController(
         onUnavailable: () -> Unit,
     ) {
         val generation = ++bindGeneration
+        imageCapture = null
+        videoCapture = null
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener(
             {
@@ -112,16 +126,20 @@ internal class ConversationCameraController(
         val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
         val capture =
             when (mode) {
-                CameraMode.Photo ->
+                CameraMode.Photo -> {
+                    videoCapture = null
                     ImageCapture
                         .Builder()
                         .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                         .build()
                         .also { imageCapture = it }
-                CameraMode.Video ->
+                }
+                CameraMode.Video -> {
+                    imageCapture = null
                     VideoCapture
                         .withOutput(buildCameraVideoRecorder(videoQuality ?: MediaQuality.DEFAULT))
                         .also { videoCapture = it }
+                }
             }
         val selector = if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
         runCatching {
@@ -151,7 +169,7 @@ internal class ConversationCameraController(
             val stream = runCatching { context.contentResolver.openOutputStream(outputs.photo, "wt") }.getOrNull()
             mainExecutor.execute {
                 if (released || imageCapture !== capture || stream == null) {
-                    stream?.let { closeStreamOffMain(it) }
+                    stream?.let { closeOffMain(it) }
                     if (!released) onError()
                     return@execute
                 }
@@ -162,12 +180,12 @@ internal class ConversationCameraController(
                     object : ImageCapture.OnImageSavedCallback {
                         /** Closes the photo output stream off Main before signaling capture success. */
                         override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                            closeStreamOffMain(stream) { if (!released) onSaved() }
+                            closeOffMain(stream) { if (!released) onSaved() }
                         }
 
                         /** Closes the photo output stream off Main before signaling capture failure. */
                         override fun onError(exception: ImageCaptureException) {
-                            closeStreamOffMain(stream) { if (!released) onError() }
+                            closeOffMain(stream) { if (!released) onError() }
                         }
                     },
                 )
@@ -182,9 +200,9 @@ internal class ConversationCameraController(
     fun startRecording(
         rotation: Int,
         onSeconds: (Long) -> Unit,
-        onFinished: (Boolean) -> Unit,
+        onFinished: (CameraRecordingOutcome) -> Unit,
     ): Boolean {
-        val capture = videoCapture?.takeIf { canStartRecording() } ?: return false
+        val capture = videoCapture?.takeIf { recording == null && !startingRecording && !released } ?: return false
         startingRecording = true
         discardRecording = false
         ioExecutor.execute {
@@ -197,54 +215,93 @@ internal class ConversationCameraController(
         return true
     }
 
-    /** True when no recording is active or starting and the controller has not been released. */
-    private fun canStartRecording(): Boolean = recording == null && !startingRecording && !released
-
     /** Starts CameraX recording for [output] if still current, else closes [output] off Main. */
-    @SuppressLint("MissingPermission") // Sound is enabled only after the RECORD_AUDIO check below.
     private fun beginPreparedRecording(
         capture: VideoCapture<Recorder>,
         output: ParcelFileDescriptor?,
         rotation: Int,
         onSeconds: (Long) -> Unit,
-        onFinished: (Boolean) -> Unit,
+        onFinished: (CameraRecordingOutcome) -> Unit,
     ) {
-        val aborted = released || discardRecording || videoCapture !== capture
-        if (aborted || output == null) {
-            output?.let { closeDescriptorOffMain(it) }
-            if (!released && !discardRecording) onFinished(false)
+        if (released) {
+            output?.let { closeOffMain(it) }
             return
         }
-        capture.targetRotation = rotation
-        recordingOutput = output
-        val options = FileDescriptorOutputOptions.Builder(output).setFileSizeLimit(MAX_RECORDING_BYTES).build()
-        val pending = capture.output.prepareRecording(context, options)
-        if (hasMicrophoneAccess(context)) pending.withAudioEnabled()
-        recording =
-            pending.start(mainExecutor) { event ->
-                when (event) {
-                    is VideoRecordEvent.Status ->
-                        onSeconds(TimeUnit.NANOSECONDS.toSeconds(event.recordingStats.recordedDurationNanos))
-                    is VideoRecordEvent.Finalize -> finishRecording(event, onFinished)
-                    else -> Unit
-                }
-            }
+        val cancelledByUser = discardRecording
+        if (cancelledByUser) discardRecording = false
+        if (cancelledByUser || videoCapture !== capture || output == null) {
+            val outcome = if (cancelledByUser) CameraRecordingOutcome.Cancelled else CameraRecordingOutcome.Failed
+            finishUnstartedRecording(output, outcome, onFinished)
+            return
+        }
+        startPreparedRecording(capture, output, rotation, onSeconds, onFinished)
     }
 
-    /** Closes the finished recording's output off Main and reports usability once the FD closes. */
+    /** Reports an unstarted recording outcome, closing [output] off Main first when present. */
+    private fun finishUnstartedRecording(
+        output: ParcelFileDescriptor?,
+        outcome: CameraRecordingOutcome,
+        onFinished: (CameraRecordingOutcome) -> Unit,
+    ) {
+        if (output != null) {
+            closeOffMain(output) { if (!released) onFinished(outcome) }
+        } else {
+            onFinished(outcome)
+        }
+    }
+
+    /** Configures and starts CameraX recording into [output], closing [output] cleanly if startup throws. */
+    @SuppressLint("MissingPermission") // Sound is enabled only after the RECORD_AUDIO check below.
+    private fun startPreparedRecording(
+        capture: VideoCapture<Recorder>,
+        output: ParcelFileDescriptor,
+        rotation: Int,
+        onSeconds: (Long) -> Unit,
+        onFinished: (CameraRecordingOutcome) -> Unit,
+    ) {
+        capture.targetRotation = rotation
+        recordingOutput = output
+        val started =
+            runCatching {
+                val options = FileDescriptorOutputOptions.Builder(output).setFileSizeLimit(MAX_RECORDING_BYTES).build()
+                val pending = capture.output.prepareRecording(context, options)
+                if (hasMicrophoneAccess(context)) pending.withAudioEnabled()
+                pending.start(mainExecutor) { event ->
+                    when (event) {
+                        is VideoRecordEvent.Status ->
+                            onSeconds(TimeUnit.NANOSECONDS.toSeconds(event.recordingStats.recordedDurationNanos))
+                        is VideoRecordEvent.Finalize -> finishRecording(event, onFinished)
+                        else -> Unit
+                    }
+                }
+            }.getOrNull()
+        if (started == null) {
+            recordingOutput = null
+            closeOffMain(output) { if (!released) onFinished(CameraRecordingOutcome.Failed) }
+        } else {
+            recording = started
+        }
+    }
+
+    /** Closes the finished recording's output off Main and reports the outcome once the FD closes. */
     private fun finishRecording(
         event: VideoRecordEvent.Finalize,
-        onFinished: (Boolean) -> Unit,
+        onFinished: (CameraRecordingOutcome) -> Unit,
     ) {
         recording = null
         val output = recordingOutput
         recordingOutput = null
         val shouldNotify = !discardRecording && !released
-        val usable = finalizedRecordingIsUsable(event.error)
+        val outcome =
+            if (finalizedRecordingIsUsable(event.error)) {
+                CameraRecordingOutcome.Usable
+            } else {
+                CameraRecordingOutcome.Failed
+            }
         if (output != null) {
-            closeDescriptorOffMain(output) { if (shouldNotify && !released) onFinished(usable) }
+            closeOffMain(output) { if (shouldNotify && !released) onFinished(outcome) }
         } else if (shouldNotify) {
-            onFinished(usable)
+            onFinished(outcome)
         }
     }
 
@@ -267,24 +324,13 @@ internal class ConversationCameraController(
         videoCapture = null
     }
 
-    /** Closes [stream] on [ioExecutor] and optionally posts [onClosed] back to Main. */
-    private fun closeStreamOffMain(
-        stream: OutputStream,
+    /** Closes [resource] on [ioExecutor] and optionally posts [onClosed] back to Main. */
+    private fun closeOffMain(
+        resource: Closeable,
         onClosed: (() -> Unit)? = null,
     ) {
         ioExecutor.execute {
-            stream.closeQuietly()
-            onClosed?.let { callback -> mainExecutor.execute { callback() } }
-        }
-    }
-
-    /** Closes [descriptor] on [ioExecutor] and optionally posts [onClosed] back to Main. */
-    private fun closeDescriptorOffMain(
-        descriptor: ParcelFileDescriptor,
-        onClosed: (() -> Unit)? = null,
-    ) {
-        ioExecutor.execute {
-            descriptor.closeQuietly()
+            runCatching { resource.close() }
             onClosed?.let { callback -> mainExecutor.execute { callback() } }
         }
     }
@@ -314,13 +360,3 @@ internal fun finalizedRecordingIsUsable(error: Int): Boolean =
 /** Whether the app may record sound with a video. */
 internal fun hasMicrophoneAccess(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-
-/** Closes an output whose capture has finished or failed; a close failure leaves nothing more to clean up. */
-private fun OutputStream.closeQuietly() {
-    runCatching { close() }
-}
-
-/** Closes a recording output once its recording has finalized. */
-private fun ParcelFileDescriptor.closeQuietly() {
-    runCatching { close() }
-}

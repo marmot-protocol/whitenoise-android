@@ -13,6 +13,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.media.AudioAttributes
 import android.net.Uri
+import android.os.Bundle
 import android.os.Looper
 import android.speech.RecognitionService
 import androidx.compose.ui.geometry.Size
@@ -34,22 +35,31 @@ import dev.ipf.whitenoise.android.media.editor.PhotoEditGeometry
 import dev.ipf.whitenoise.android.media.editor.PhotoEditRecipe
 import dev.ipf.whitenoise.android.media.editor.PhotoStrokeMode
 import dev.ipf.whitenoise.android.media.sandbox.AvStreamFrame
+import dev.ipf.whitenoise.android.media.sandbox.DecodedImage
 import dev.ipf.whitenoise.android.media.sandbox.ImageInspection
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTransport
 import dev.ipf.whitenoise.android.media.sandbox.MediaProbe
+import dev.ipf.whitenoise.android.media.sandbox.RawAudioTeardown
 import dev.ipf.whitenoise.android.media.sandbox.RawAvPlaybackEngine
 import dev.ipf.whitenoise.android.media.sandbox.RawAvPlaybackIntent
 import dev.ipf.whitenoise.android.media.sandbox.RawAvRenderOwner
 import dev.ipf.whitenoise.android.media.sandbox.RawAvRenderSession
 import dev.ipf.whitenoise.android.media.sandbox.RawPcmSink
+import dev.ipf.whitenoise.android.media.sandbox.awaitPendingPcmTeardown
+import dev.ipf.whitenoise.android.media.sandbox.hardwarePcmTeardownTask
+import dev.ipf.whitenoise.android.media.sandbox.validatedDecodedSourceInspection
 import dev.ipf.whitenoise.android.ui.EmojiEntry
+import dev.ipf.whitenoise.android.ui.common.viewerOneToOneScale
 import dev.ipf.whitenoise.android.ui.conversation.composer.agentCommandHeaderKey
 import dev.ipf.whitenoise.android.ui.conversation.composer.agentCommandRowKey
+import dev.ipf.whitenoise.android.ui.conversation.media.IMAGE_VIEWER_MAX_SCALE
+import dev.ipf.whitenoise.android.ui.conversation.media.ViewerOriginalSourceState
 import dev.ipf.whitenoise.android.ui.conversation.media.ViewerPageLoadOutcome
 import dev.ipf.whitenoise.android.ui.conversation.media.editor.drawEditorPreview
 import dev.ipf.whitenoise.android.ui.conversation.media.isVerifiedRasterMagicBytes
 import dev.ipf.whitenoise.android.ui.conversation.media.loadViewerPageOutcome
+import dev.ipf.whitenoise.android.ui.conversation.media.viewerImageDimensions
 import dev.ipf.whitenoise.android.ui.emojiBrowseSectionsFromUnicode
 import dev.ipf.whitenoise.android.ui.emojiUnicodeSections
 import kotlinx.coroutines.runBlocking
@@ -108,6 +118,16 @@ class MediaAudioComposerPerfCoverageTest {
         assertTrue(
             "pinnedProviderAvailable must check pinned components",
             "isPinnedDictationChoiceRunnable(" in pinnedBody,
+        )
+        val computeBody = platformSource.functionBody("computePreparedProvider")
+        val applyBody = platformSource.functionBody("applyPreparedProvider")
+        assertFalse(
+            "computePreparedProvider must not mutate preferences off Main",
+            "reconcileSavedDictationProvider" in computeBody || "dictationPreferences" in computeBody,
+        )
+        assertTrue(
+            "applyPreparedProvider must reconcile saved preferences on Main",
+            "reconcileSavedDictationProvider(dictationPreferences, choices)" in applyBody,
         )
 
         val routingSource = source("audio/ConversationDictationControllerRouting.kt")
@@ -247,11 +267,42 @@ class MediaAudioComposerPerfCoverageTest {
         }
     }
 
+    /** (b3) Shared audioControlExecutor fences a new render session behind a prior session's hardware teardown. */
+    @Test
+    fun rawAudioTeardownFencesSharedExecutorAcrossSessions() {
+        val priorStarted = CountDownLatch(1)
+        val priorRelease = CountDownLatch(1)
+        val priorClosed = AtomicBoolean(false)
+        val priorSink =
+            object : RecordingOffMainSink() {
+                override fun close() {
+                    priorStarted.countDown()
+                    priorRelease.await(5, TimeUnit.SECONDS)
+                    priorClosed.set(true)
+                }
+            }
+        RawAudioTeardown.submitAudioControl(hardwarePcmTeardownTask(priorSink, pauseFirst = false))
+        assertTrue(priorStarted.await(2, TimeUnit.SECONDS))
+        val nextDone = CountDownLatch(1)
+        Thread {
+            awaitPendingPcmTeardown(null, RawAudioTeardown.audioControlExecutor)
+            nextDone.countDown()
+        }.start()
+        Thread.sleep(40)
+        assertFalse("new session must wait for prior shared hardware teardown", nextDone.count == 0L)
+        priorRelease.countDown()
+        assertTrue(nextDone.await(2, TimeUnit.SECONDS))
+        assertTrue(priorClosed.get())
+    }
+
     /** (c) PDF open requests render = true on initial inspect, seeds page 0 cache, and closes off Main. */
     @Test
     fun pdfOpenRendersFirstPageInInitialInspectAndClosesOffMain() {
         val pdfSource = source("ui/conversation/media/PdfDocumentPages.kt")
-        val initialFn = pdfSource.functionBody("inspectInitialPdfPage")
+        val initialFn =
+            pdfSource
+                .substringAfter("private suspend fun inspectInitialPdfPage")
+                .substringBefore("private val pdfTransportCloseScope")
         assertTrue(
             "initial inspect must pass render = true",
             "transport.pdf(file, domain, 0, PdfPagePolicy.MAX_EDGE, true)" in initialFn,
@@ -259,6 +310,14 @@ class MediaAudioComposerPerfCoverageTest {
         assertTrue(
             "initial inspect must promote page 0 to hardware bitmap",
             "DisplayBitmaps::toHardwareForDisplay" in initialFn,
+        )
+        assertTrue(
+            "initial inspect must strip software bitmap from PdfResult metadata",
+            "info.copy(bitmap = null)" in initialFn,
+        )
+        assertTrue(
+            "initial inspect must wrap page 0 decode in decodeOwnedMedia for cancellation safety",
+            "decodeOwnedMedia(" in initialFn,
         )
 
         val pagesFn = pdfSource.functionBody("PdfDocumentPages")
@@ -273,35 +332,74 @@ class MediaAudioComposerPerfCoverageTest {
         )
     }
 
-    /** (d1) Verified binary raster magic bytes skip eager inspectViewerSource on open. */
+    /** (d1) Large raster photo keeps original dimensions at 1x, 1:1 scale, zoom, and ReuseOriginal in 1 IPC. */
     @Test
-    fun rasterPhotoViewerSkipsEagerInspectForVerifiedRasterMagic() {
+    fun rasterPhotoViewerPreservesOriginalDimensionsInSingleDecodeIpcAndAcrossRevisit() {
         val jpegBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0x00, 0x10)
-        val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
-        val gifBytes = "GIF89a0000".toByteArray()
-        val webpBytes = "RIFF0000WEBP".toByteArray()
-        val heifBytes = byteArrayOf(0, 0, 0, 24) + "ftypheic".toByteArray()
-        assertTrue(isVerifiedRasterMagicBytes(jpegBytes))
-        assertTrue(isVerifiedRasterMagicBytes(pngBytes))
-        assertTrue(isVerifiedRasterMagicBytes(gifBytes))
-        assertTrue(isVerifiedRasterMagicBytes(webpBytes))
-        assertTrue(isVerifiedRasterMagicBytes(heifBytes))
+        val expectedInspection = ImageInspection(4000, 3000, "image/jpeg", 1)
+        val replyBundle =
+            Bundle().apply {
+                putInt("sourceWidth", 4000)
+                putInt("sourceHeight", 3000)
+                putString("mime", "image/jpeg")
+                putInt("orientation", 1)
+            }
+        assertEquals(expectedInspection, validatedDecodedSourceInspection(replyBundle))
 
         val inspectCalls = AtomicInteger()
         val decodeCalls = AtomicInteger()
-        installCountingTransport(inspectCalls, decodeCalls)
-        val outcome = runBlocking { loadTestViewerOutcome(jpegBytes, "image/jpeg") }
-        assertTrue("raster open should succeed directly via decode", outcome is ViewerPageLoadOutcome.Ready)
-        val ready = outcome as ViewerPageLoadOutcome.Ready
+        installCountingTransport(inspectCalls, decodeCalls, 2560, 1920, expectedInspection)
+        val ready = runBlocking { loadTestViewerOutcome(jpegBytes, "image/jpeg") } as ViewerPageLoadOutcome.Ready
         assertEquals("raster open must skip eager inspectViewerSource", 0, inspectCalls.get())
         assertEquals("raster open must perform one decode IPC", 1, decodeCalls.get())
-        assertNull(ready.inspection)
-        assertNotNull("static raster must retain deferred zoom inspection handle", ready.deferredRasterSource)
+        assertEquals(expectedInspection, ready.inspection)
+        assertNotNull("single-IPC decode must populate ViewerOriginalImage immediately", ready.original)
+        assertNull("no deferred inspection needed once decode IPC supplies metadata", ready.deferredRasterSource)
 
-        val viewerPage = source("ui/conversation/media/MediaViewerPage.kt")
+        val originalState = ViewerOriginalSourceState()
+        originalState.apply(ready.inspection, ready.original, ready.deferredRasterSource)
+        val (widthAt1x, heightAt1x) = viewerImageDimensions(originalState.inspection, ready.presentation)
+        assertEquals(4000 to 3000, widthAt1x to heightAt1x)
+        val oneToOneOriginal = viewerOneToOneScale(1080f, 1920f, widthAt1x, heightAt1x, IMAGE_VIEWER_MAX_SCALE)
+        val oneToOnePreview = viewerOneToOneScale(1080f, 1920f, 2560, 1920, IMAGE_VIEWER_MAX_SCALE)
+        assertTrue("1:1 scale must use original dimensions, not preview", oneToOneOriginal > oneToOnePreview)
+
+        // Swipe away releases bytes while keeping inspection; swipe back reuses without IPC.
+        originalState.clearSource()
+        assertNull(originalState.original)
+        val reuse =
+            runBlocking { loadTestViewerOutcome(jpegBytes, "image/jpeg", hasExistingPresentation = true) }
+                as ViewerPageLoadOutcome.ReuseOriginal
+        originalState.applyReuse(reuse.inspection, reuse.original, reuse.deferredRasterSource)
+        assertEquals(0, inspectCalls.get())
+        assertEquals(1, decodeCalls.get())
+        assertEquals(expectedInspection, originalState.inspection)
+        assertNotNull("revisit must rebuild ViewerOriginalImage from preserved inspection", originalState.original)
+        assertNull(originalState.deferredRaster)
+        assertEquals(4000 to 3000, viewerImageDimensions(originalState.inspection, ready.presentation))
+    }
+
+    /** (d1b) Verified raster magic detects binary formats; missing decode metadata stays retryable on zoom. */
+    @Test
+    fun rasterMagicDetectionAndDeferredFallbackStayRetryable() {
+        val jpegBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0x00, 0x10)
+        assertTrue(isVerifiedRasterMagicBytes(jpegBytes))
+        assertTrue(isVerifiedRasterMagicBytes(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)))
+        assertTrue(isVerifiedRasterMagicBytes("GIF89a0000".toByteArray()))
+        assertTrue(isVerifiedRasterMagicBytes("RIFF0000WEBP".toByteArray()))
+        assertTrue(isVerifiedRasterMagicBytes(byteArrayOf(0, 0, 0, 24) + "ftypheic".toByteArray()))
+
+        val inspectCalls = AtomicInteger()
+        val decodeCalls = AtomicInteger()
+        installCountingTransport(inspectCalls, decodeCalls, sourceInspection = null)
+        val fallback = runBlocking { loadTestViewerOutcome(jpegBytes, "image/jpeg") } as ViewerPageLoadOutcome.Ready
+        assertNull(fallback.inspection)
+        assertNotNull(fallback.deferredRasterSource)
+        val deferredEffectBody =
+            source("ui/conversation/media/MediaViewerPage.kt").functionBody("deferredRasterInspectionEffect")
         assertTrue(
-            "MediaViewerPage must defer raster inspection until scale > 1f",
-            "deferredRasterInspectionEffect(pageKey, detailCurrent && scale > 1f" in viewerPage,
+            "deferredRasterInspectionEffect must only apply non-null inspection so transient null stays retryable",
+            "if (inspected != null)" in deferredEffectBody,
         )
     }
 
@@ -431,10 +529,6 @@ class MediaAudioComposerPerfCoverageTest {
             "startRecording must open FD on ioExecutor",
             "ioExecutor.execute" in camera.functionBody("startRecording"),
         )
-        assertTrue(
-            "beginPreparedRecording must skip onFinished(false) on user discard",
-            "if (!released && !discardRecording) onFinished(false)" in camera.functionBody("beginPreparedRecording"),
-        )
 
         val reactions =
             source("ui/conversation/reactions/ReactionDetailsPopupPositionProvider.kt")
@@ -525,8 +619,10 @@ class MediaAudioComposerPerfCoverageTest {
     private fun installCountingTransport(
         inspectCalls: AtomicInteger,
         decodeCalls: AtomicInteger,
+        previewWidth: Int = 8,
+        previewHeight: Int = 8,
+        sourceInspection: ImageInspection? = ImageInspection(previewWidth, previewHeight, "image/jpeg", 1),
     ) {
-        val decodedBitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
         IsolatedMediaDecoder.installTestTransport(
             object : MediaDecodeTransport {
                 /** Counts raster decode IPC calls and returns a stub bitmap. */
@@ -537,13 +633,24 @@ class MediaAudioComposerPerfCoverageTest {
                     operation: Int,
                 ): Bitmap {
                     decodeCalls.incrementAndGet()
-                    return decodedBitmap
+                    return Bitmap.createBitmap(previewWidth, previewHeight, Bitmap.Config.ARGB_8888)
+                }
+
+                /** Counts decode IPC calls and pairs preview pixels with optional source inspection metadata. */
+                override fun decodeWithInspection(
+                    bytes: ByteArray,
+                    edge: Int,
+                    oriented: Boolean,
+                ): DecodedImage {
+                    decodeCalls.incrementAndGet()
+                    val bitmap = Bitmap.createBitmap(previewWidth, previewHeight, Bitmap.Config.ARGB_8888)
+                    return DecodedImage(bitmap, sourceInspection)
                 }
 
                 /** Counts metadata inspect IPC calls and returns a stub inspection. */
                 override fun inspect(bytes: ByteArray): ImageInspection {
                     inspectCalls.incrementAndGet()
-                    return ImageInspection(8, 8, "image/jpeg", 1)
+                    return sourceInspection ?: ImageInspection(previewWidth, previewHeight, "image/jpeg", 1)
                 }
             },
         )
@@ -553,6 +660,7 @@ class MediaAudioComposerPerfCoverageTest {
     private suspend fun loadTestViewerOutcome(
         bytes: ByteArray,
         mediaType: String,
+        hasExistingPresentation: Boolean = false,
     ): ViewerPageLoadOutcome {
         val ref =
             MediaAttachmentReferenceFfi(
@@ -571,7 +679,7 @@ class MediaAudioComposerPerfCoverageTest {
             data = bytes,
             reference = ref,
             domain = MediaTrustDomain.Unique,
-            hasExistingPresentation = false,
+            hasExistingPresentation = hasExistingPresentation,
             promoteAnimation = false,
             replaceTerminatedAnimation = false,
             animateCurrent = true,
@@ -619,118 +727,6 @@ class MediaAudioComposerPerfCoverageTest {
         )
     }
 
-    private class SaveLayerCountingCanvas(
-        bitmap: Bitmap,
-    ) : Canvas(bitmap) {
-        var saveLayerCount = 0
-
-        /** Counts offscreen layer allocations triggered during photo editor canvas draws. */
-        override fun saveLayer(
-            left: Float,
-            top: Float,
-            right: Float,
-            bottom: Float,
-            paint: Paint?,
-        ): Int {
-            saveLayerCount++
-            return super.saveLayer(left, top, right, bottom, paint)
-        }
-    }
-
-    private class RecordingOffMainSink : RawPcmSink {
-        override val sampleRate: Int = 48_000
-        override val channels: Int = 1
-        override val offMainTeardown: Boolean = true
-        val paused = AtomicBoolean(false)
-        val closed = AtomicBoolean(false)
-
-        /** Discards PCM bytes written during teardown tests. */
-        override fun write(
-            bytes: ByteArray,
-            offset: Int,
-        ): Int = 0
-
-        /** No-op start hook for teardown tests. */
-        override fun play() = Unit
-
-        /** Records whether [pause] was invoked by off-main teardown. */
-        override fun pause() {
-            paused.set(true)
-        }
-
-        /** No-op playback speed hook for teardown tests. */
-        override fun speed(value: Float) = Unit
-
-        /** No-op playback volume hook for teardown tests. */
-        override fun volume(value: Float) = Unit
-
-        /** Reports drained state for teardown tests. */
-        override fun drained(): Boolean = true
-
-        /** Reports zero written position for teardown tests. */
-        override fun writtenPositionUs(): Long = 0L
-
-        /** Reports zero playback position for teardown tests. */
-        override fun positionUs(): Long = 0L
-
-        /** Records whether [close] was invoked by off-main teardown. */
-        override fun close() {
-            closed.set(true)
-        }
-    }
-
-    private object ActiveRenderOwner : RawAvRenderOwner {
-        /** Returns a live playing intent for seek-fencing verification. */
-        override fun intent(): RawAvPlaybackIntent =
-            RawAvPlaybackIntent(
-                alive = true,
-                playing = true,
-                activation = 1L,
-                seek = 2L,
-                positionUs = 0L,
-                speed = 1f,
-                gain = 1f,
-                attributes = AudioAttributes.Builder().build(),
-            )
-
-        /** Unused preparation barrier stub. */
-        override fun awaitPrepared() = Unit
-
-        /** Unused stream open callback stub. */
-        override fun opened(
-            info: dev.ipf.whitenoise.android.media.sandbox.AvStreamInfo,
-            activation: Long,
-        ) = Unit
-
-        /** Unused seek callback stub. */
-        override fun seeked(
-            activation: Long,
-            seek: Long,
-        ) = Unit
-
-        /** Unused video frame callback stub. */
-        override fun frame(
-            bitmap: Bitmap,
-            rotation: Int,
-            activation: Long,
-            seek: Long,
-        ): Boolean = false
-
-        /** Unused end-of-stream callback stub. */
-        override fun ended(
-            activation: Long,
-            seek: Long,
-            endUs: Long,
-        ) = Unit
-
-        /** Unused failure callback stub. */
-        override fun failed(
-            activation: Long,
-            seek: Long?,
-            failure: IOException,
-        ) = Unit
-    }
-
     /** Reads a private field reflectively for white-box teardown verification. */
     private fun getPrivateField(
         target: Any,
@@ -752,4 +748,116 @@ class MediaAudioComposerPerfCoverageTest {
             it.set(target, value)
         }
     }
+}
+
+private class SaveLayerCountingCanvas(
+    bitmap: Bitmap,
+) : Canvas(bitmap) {
+    var saveLayerCount = 0
+
+    /** Counts offscreen layer allocations triggered during photo editor canvas draws. */
+    override fun saveLayer(
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        paint: Paint?,
+    ): Int {
+        saveLayerCount++
+        return super.saveLayer(left, top, right, bottom, paint)
+    }
+}
+
+private open class RecordingOffMainSink : RawPcmSink {
+    override val sampleRate: Int = 48_000
+    override val channels: Int = 1
+    override val offMainTeardown: Boolean = true
+    val paused = AtomicBoolean(false)
+    val closed = AtomicBoolean(false)
+
+    /** Discards PCM bytes written during teardown tests. */
+    override fun write(
+        bytes: ByteArray,
+        offset: Int,
+    ): Int = 0
+
+    /** No-op start hook for teardown tests. */
+    override fun play() = Unit
+
+    /** Records whether [pause] was invoked by off-main teardown. */
+    override fun pause() {
+        paused.set(true)
+    }
+
+    /** No-op playback speed hook for teardown tests. */
+    override fun speed(value: Float) = Unit
+
+    /** No-op playback volume hook for teardown tests. */
+    override fun volume(value: Float) = Unit
+
+    /** Reports drained state for teardown tests. */
+    override fun drained(): Boolean = true
+
+    /** Reports zero written position for teardown tests. */
+    override fun writtenPositionUs(): Long = 0L
+
+    /** Reports zero playback position for teardown tests. */
+    override fun positionUs(): Long = 0L
+
+    /** Records whether [close] was invoked by off-main teardown. */
+    override fun close() {
+        closed.set(true)
+    }
+}
+
+private object ActiveRenderOwner : RawAvRenderOwner {
+    /** Returns a live playing intent for seek-fencing verification. */
+    override fun intent(): RawAvPlaybackIntent =
+        RawAvPlaybackIntent(
+            alive = true,
+            playing = true,
+            activation = 1L,
+            seek = 2L,
+            positionUs = 0L,
+            speed = 1f,
+            gain = 1f,
+            attributes = AudioAttributes.Builder().build(),
+        )
+
+    /** Unused preparation barrier stub. */
+    override fun awaitPrepared() = Unit
+
+    /** Unused stream open callback stub. */
+    override fun opened(
+        info: dev.ipf.whitenoise.android.media.sandbox.AvStreamInfo,
+        activation: Long,
+    ) = Unit
+
+    /** Unused seek callback stub. */
+    override fun seeked(
+        activation: Long,
+        seek: Long,
+    ) = Unit
+
+    /** Unused video frame callback stub. */
+    override fun frame(
+        bitmap: Bitmap,
+        rotation: Int,
+        activation: Long,
+        seek: Long,
+    ): Boolean = false
+
+    /** Unused end-of-stream callback stub. */
+    override fun ended(
+        activation: Long,
+        seek: Long,
+        endUs: Long,
+    ) = Unit
+
+    /** Unused failure callback stub. */
+    override fun failed(
+        activation: Long,
+        seek: Long?,
+        failure: IOException,
+    ) = Unit
 }

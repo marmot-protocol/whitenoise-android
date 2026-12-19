@@ -174,21 +174,38 @@ internal class AndroidConversationDictationPlatform(
         return access
     }
 
-    /** Immutable snapshot of a resolved provider selection computed off Main or synchronously. */
+    /** Immutable discovery snapshot computed off Main before Main reconciles saved preferences. */
     private data class PreparedDictationProvider(
-        val provider: ConversationDictationProviderChoice?,
-        val canRecord: Boolean,
-        val supportsContinuous: Boolean,
+        val choices: List<ConversationDictationProviderChoice>,
+        val androidSelected: ComponentName?,
+        val canRecordByService: Map<ComponentName, Boolean>,
+        val continuousByService: Map<ComponentName, Boolean>,
     )
 
-    /** Resolves installed speech providers and computes the selected provider snapshot. */
+    /** Discovers installed speech providers and PackageManager capabilities without touching preferences. */
     private fun computePreparedProvider(): PreparedDictationProvider {
         val choices = discoverConversationDictationProviders(context).flatMap { it.choices }
+        val androidSelected = selectedRecognitionService()
+        val services = choices.mapNotNull { it.service }.distinct()
+        val canRecordByService = services.associateWith { providerCanRecord(it, androidSelected) }
+        val continuousByService =
+            choices
+                .asSequence()
+                .filter { it.verifiedOffline }
+                .mapNotNull { it.service }
+                .distinct()
+                .associateWith { context.packageManager.supportsContinuousCallerAudio(it) }
+        return PreparedDictationProvider(choices, androidSelected, canRecordByService, continuousByService)
+    }
+
+    /** Reconciles saved preferences on Main and pins the resolved provider snapshot for this session. */
+    private fun applyPreparedProvider(prepared: PreparedDictationProvider): Boolean {
+        val choices = prepared.choices
         val storedSelection = dictationPreferences.current().providerSelection
         // An update changes only the version, so the same component keeps the person's choice.
         val saved = reconcileSavedDictationProvider(dictationPreferences, choices)
         val stale = storedSelection != null && saved == null
-        val androidSelected = selectedRecognitionService()
+        val androidSelected = prepared.androidSelected
         val resolved =
             if (stale) {
                 // A removed explicit choice never falls back to an arbitrary provider; only the default
@@ -202,19 +219,12 @@ internal class AndroidConversationDictationPlatform(
                 resolveConversationDictationProvider(androidSelected, saved, choices)
             }
         val service = resolved?.service
-        val canRecord = providerCanRecord(service)
-        val supportsContinuous =
+        sessionProvider = resolved
+        sessionRecognitionService = service
+        sessionProviderCanRecord = service?.let { prepared.canRecordByService[it] } ?: false
+        sessionProviderSupportsContinuous =
             resolved?.verifiedOffline == true &&
-                service?.let(context.packageManager::supportsContinuousCallerAudio) == true
-        return PreparedDictationProvider(resolved, canRecord, supportsContinuous)
-    }
-
-    /** Commits a resolved provider snapshot into this platform's pinned session fields. */
-    private fun applyPreparedProvider(prepared: PreparedDictationProvider): Boolean {
-        sessionProvider = prepared.provider
-        sessionRecognitionService = prepared.provider?.service
-        sessionProviderCanRecord = prepared.canRecord
-        sessionProviderSupportsContinuous = prepared.supportsContinuous
+            service?.let { prepared.continuousByService[it] } == true
         providerPrepared = true
         return sessionProvider != null
     }
@@ -486,8 +496,11 @@ internal class AndroidConversationDictationPlatform(
     }
 
     /** Preinstalled recognizers also receive Android's microphone binding capability. */
-    private fun providerCanRecord(component: ComponentName?): Boolean {
-        if (component != null && selectedRecognitionService() == component) return true
+    private fun providerCanRecord(
+        component: ComponentName?,
+        androidSelected: ComponentName? = selectedRecognitionService(),
+    ): Boolean {
+        if (component != null && androidSelected == component) return true
         return component?.let {
             runCatching {
                 val application = context.packageManager.getApplicationInfo(it.packageName, 0)

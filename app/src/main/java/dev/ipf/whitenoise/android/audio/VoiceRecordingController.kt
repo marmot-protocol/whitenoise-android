@@ -427,11 +427,12 @@ class VoiceRecordingController internal constructor(
         } catch (t: Throwable) {
             onError(t)
         } finally {
-            // stop may have committed bytes on IO just as withContext cancels
-            // delivery to Main. The recorder no longer owns that completed file.
+            // stop may have committed bytes on IO just as delivery cancels; delete only if undelivered.
             try {
                 withContext(NonCancellable + recorderDispatcher) {
                     try {
+                        @Suppress("SuspendFunInFinallySection") // Already inside NonCancellable + recorderDispatcher.
+                        pendingControl?.join()
                         recording.cancel()
                     } finally {
                         if (!delivered) runCatching { finalized?.file?.delete() }

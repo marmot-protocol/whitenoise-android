@@ -162,7 +162,7 @@ internal fun ViewerPage(
             if (replaceTerminatedAnimation) animationRestartRequested = false
             when (outcome) {
                 is ViewerPageLoadOutcome.ReuseOriginal -> {
-                    originalState.apply(outcome.inspection, outcome.original, outcome.deferredRasterSource)
+                    originalState.applyReuse(outcome.inspection, outcome.original, outcome.deferredRasterSource)
                     sourcePrepared = true
                 }
                 is ViewerPageLoadOutcome.Ready -> {
@@ -310,7 +310,7 @@ private fun androidx.compose.foundation.layout.BoxScope.ViewerPagePresentationCo
 }
 
 /** Holds inspected and deferred-inspection source state for one visible viewer page. */
-private class ViewerOriginalSourceState {
+internal class ViewerOriginalSourceState {
     var original by mutableStateOf<ViewerOriginalImage?>(null)
     var deferredRaster by mutableStateOf<ViewerDeferredRasterSource?>(null)
     var inspection by mutableStateOf<dev.ipf.whitenoise.android.media.sandbox.ImageInspection?>(null)
@@ -321,7 +321,7 @@ private class ViewerOriginalSourceState {
         deferredRaster = null
     }
 
-    /** Adopts the inspection and original/deferred raster handles returned by [loadViewerPageOutcome]. */
+    /** Adopts the inspection and original/deferred raster handles returned by [ViewerPageLoadOutcome.Ready]. */
     fun apply(
         inspected: dev.ipf.whitenoise.android.media.sandbox.ImageInspection?,
         resolvedOriginal: ViewerOriginalImage?,
@@ -331,9 +331,32 @@ private class ViewerOriginalSourceState {
         original = resolvedOriginal
         deferredRaster = deferred
     }
+
+    /**
+     * Reattaches original/deferred source handles on [ViewerPageLoadOutcome.ReuseOriginal] without
+     * clobbering already-resolved [inspection], rebuilding [original] directly when metadata is known.
+     */
+    fun applyReuse(
+        inspected: dev.ipf.whitenoise.android.media.sandbox.ImageInspection?,
+        resolvedOriginal: ViewerOriginalImage?,
+        deferred: ViewerDeferredRasterSource?,
+    ) {
+        val resolvedInspection = inspected ?: inspection
+        inspection = resolvedInspection
+        if (resolvedOriginal != null) {
+            original = resolvedOriginal
+            deferredRaster = null
+        } else if (resolvedInspection != null && deferred != null) {
+            original = ViewerOriginalImage(deferred.bytes, resolvedInspection, deferred.domain)
+            deferredRaster = null
+        } else {
+            original = null
+            deferredRaster = deferred
+        }
+    }
 }
 
-/** Runs deferred raster [inspectViewerSource] only after the user zooms past 1x so photo open stays 1 IPC. */
+/** Runs fallback deferred [inspectViewerSource] on zoom when decode metadata was absent; retryable on null. */
 @Composable
 private fun deferredRasterInspectionEffect(
     pageKey: Any,
@@ -357,11 +380,14 @@ private fun deferredRasterInspectionEffect(
                     )?.image
                 }
             }
-        state.apply(inspected, inspected?.let { ViewerOriginalImage(deferred.bytes, it, deferred.domain) }, null)
+        // Keep deferredRaster intact when inspection transiently returns null so a later zoom retries.
+        if (inspected != null) {
+            state.apply(inspected, ViewerOriginalImage(deferred.bytes, inspected, deferred.domain), null)
+        }
     }
 }
 
-private fun viewerImageDimensions(
+internal fun viewerImageDimensions(
     originalInspection: dev.ipf.whitenoise.android.media.sandbox.ImageInspection?,
     presentation: DecodedAttachmentPresentation?,
 ): Pair<Int, Int> {

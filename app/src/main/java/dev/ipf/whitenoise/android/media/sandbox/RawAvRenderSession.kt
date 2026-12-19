@@ -647,7 +647,7 @@ internal class RawAvRenderSession(
         activation: Long,
     ): RawPcmSink? {
         val attributes = owner.intent().attributes
-        awaitPendingPcmTeardown(synchronized(clockLock) { pendingPcmTeardown })
+        awaitPendingPcmTeardown(synchronized(clockLock) { pendingPcmTeardown }, audioControlExecutor)
         var created: RawPcmSink? = null
         var adopted = false
         try {

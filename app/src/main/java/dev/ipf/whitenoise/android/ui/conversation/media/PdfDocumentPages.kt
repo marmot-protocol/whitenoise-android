@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
+import dev.ipf.whitenoise.android.media.decodeOwnedMedia
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaTransport
 import dev.ipf.whitenoise.android.media.sandbox.PdfPagePolicy
 import dev.ipf.whitenoise.android.media.sandbox.PdfResult
@@ -112,8 +113,7 @@ internal fun PdfDocumentPages(
                 runCatchingCancellable {
                     withPdfFile { selected ->
                         val (info, firstPage) =
-                            withContext(Dispatchers.IO) { inspectInitialPdfPage(transport, selected, domain) }
-                                ?: error("PDF unavailable")
+                            inspectInitialPdfPage(transport, selected, domain) ?: error("PDF unavailable")
                         if (active && actions.isCurrent()) {
                             firstPage?.let { cache.put(0, it) }
                             file = selected
@@ -184,16 +184,20 @@ internal fun PdfDocumentPages(
 
 private const val MIN_PAGE_RATIO = 0.25f
 
-/** Inspects a PDF and renders page 0 in one isolated worker IPC, promoting page 0 for display. */
-private fun inspectInitialPdfPage(
+/** Inspects a PDF and renders page 0 in one isolated worker IPC, recycling page 0 if cancelled before adoption. */
+private suspend fun inspectInitialPdfPage(
     transport: IsolatedMediaTransport,
     file: File,
     domain: MediaTrustDomain.DocumentSession,
-): Pair<PdfResult, Bitmap?>? {
-    val info = transport.pdf(file, domain, 0, PdfPagePolicy.MAX_EDGE, true) ?: return null
-    val firstPage = info.bitmap?.let(DisplayBitmaps::toHardwareForDisplay)
-    return info to firstPage
-}
+): Pair<PdfResult, Bitmap?>? =
+    decodeOwnedMedia(
+        decode = {
+            val info = transport.pdf(file, domain, 0, PdfPagePolicy.MAX_EDGE, true) ?: return@decodeOwnedMedia null
+            val firstPage = info.bitmap?.let(DisplayBitmaps::toHardwareForDisplay)
+            info.copy(bitmap = null) to firstPage
+        },
+        discard = { (_, firstPage) -> firstPage?.recycle() },
+    )
 
 private val pdfTransportCloseScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 

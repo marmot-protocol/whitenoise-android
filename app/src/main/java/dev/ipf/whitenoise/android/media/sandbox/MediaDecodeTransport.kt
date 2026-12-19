@@ -23,6 +23,13 @@ internal interface MediaDecodeTransport {
         operation: Int,
     ): Bitmap?
 
+    /** Decodes a still image alongside optional validated source metadata from the same worker IPC. */
+    fun decodeWithInspection(
+        bytes: ByteArray,
+        edge: Int,
+        oriented: Boolean,
+    ): DecodedImage? = decode(bytes, edge, oriented, MediaDecodePolicy.DECODE)?.let { DecodedImage(it, null) }
+
     fun exif(bytes: ByteArray): Int? = inspect(bytes)?.orientation
 
     fun inspect(bytes: ByteArray): ImageInspection?
@@ -121,6 +128,12 @@ internal data class MediaDecodeRequest(
     val svgRegion: ViewerSvgRegion? = null,
     val pdfPage: Int = 0,
     val playbackColors: Boolean = false,
+)
+
+/** Decoded still-image pixels paired with validated original source metadata from the same IPC. */
+internal data class DecodedImage(
+    val bitmap: Bitmap,
+    val inspection: ImageInspection?,
 )
 
 internal data class PdfResult(
