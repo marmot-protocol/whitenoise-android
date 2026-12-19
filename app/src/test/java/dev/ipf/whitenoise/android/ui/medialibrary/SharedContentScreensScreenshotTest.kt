@@ -160,6 +160,41 @@ class SharedContentScreensScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/shared_content_links_month_source_light.png")
     }
 
+    /** A full viewport of known links leaves history progress visible. */
+    @Test fun knownLinksKeepHistoryProgressVisible() {
+        MediaDownloadIntegrationFixture().use { fixture ->
+            val entries =
+                List(12) { index ->
+                    MediaInventory.UrlEntry(
+                        "link-$index",
+                        "alice",
+                        1_700_000_000uL - index.toULong(),
+                        "https://example.org/article-${index + 1}",
+                    )
+                }
+            val tiles =
+                emptyTiles().copy(
+                    urls = entries,
+                    urlSections = groupIntoMonthSections(entries.withIndex().toList()) { it.value.recordedAt },
+                    linkStatus = SharedLinkStatus(loading = true, retry = null),
+                )
+            composeRule.setFeatureShotContent(darkTheme = true, amoled = true) {
+                SharedContentScaffold(
+                    category = SharedContentCategory.Links,
+                    filter = SharedVisualFilter.All,
+                    onFilter = {},
+                    onBack = {},
+                    loading = false,
+                ) {
+                    UrlLibraryTab(tiles, rememberLazyListState(), fixture.state) {}
+                }
+            }
+            composeRule.onNodeWithText("https://example.org/article-1").assertIsDisplayed()
+            composeRule.onNodeWithText("Loading shared content…").assertIsDisplayed()
+            composeRule.onRoot().captureRoboImage("src/test/snapshots/shared_content_links_loading_amoled.png")
+        }
+    }
+
     /** A failed scan offers retry, and a completed scan with no links has its own empty state. */
     @Test fun linksHistoryFailureShowsRetry() {
         MediaDownloadIntegrationFixture().use { fixture ->

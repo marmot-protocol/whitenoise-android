@@ -5,10 +5,19 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
@@ -17,15 +26,21 @@ import dev.ipf.marmotkit.MarkdownLinkConfirmationReasonFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.marmotkit.MarkdownLinkDisplayHostFfi
 import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
+import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.mainKotlinFiles
 import dev.ipf.whitenoise.android.mainSource
 import dev.ipf.whitenoise.android.media.MediaInventory
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.projectedTimelineMessage
 import dev.ipf.whitenoise.android.state.timelineAppMessage
+import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.record
 import dev.ipf.whitenoise.android.ui.linkFixture
 import dev.ipf.whitenoise.android.ui.markdownSafeDisplayText
+import dev.ipf.whitenoise.android.ui.mdAutolink
+import dev.ipf.whitenoise.android.ui.mdParagraphDoc
 import dev.ipf.whitenoise.android.ui.parsedOpenableMarkdownLink
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.After
@@ -197,6 +212,63 @@ class MediaLibraryLinkOpenCoverageTest {
         composeRule.onNodeWithText("No links yet").assertDoesNotExist()
         composeRule.onNodeWithText("Retry").assertIsDisplayed().performClick()
         assertEquals(1, retries)
+    }
+
+    /** The Details probe's link is usable as soon as its library opens, while older history is still loading. */
+    @Test fun linksRemainUsableWhileTheFullHistoryReadAwaitsOlderPages() {
+        val group = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP)
+        val controller = ConversationController(fixture.state, group, startOnConstruction = false)
+        val newest = recentLinkPage(group.groupIdHex)
+        val older =
+            record(group.groupIdHex, "01", 10uL)
+                .copy(contentTokens = mdParagraphDoc(mdAutolink("https://old.example/page")))
+        val pages = SharedLinksHistoryFixture(newest, TimelinePageFfi(listOf(older), false, false))
+        val jumped = mutableListOf<String>()
+        fixture.onTimelineMessages = pages::page
+        try {
+            composeRule.setUiOtherContent {
+                SharedLinksTestRoute(controller, fixture.state) { jumped += it }
+            }
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("Shared in chat").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Shared in chat").performClick()
+            composeRule.waitUntil(5_000) { pages.fullReadStarted.count == 0L }
+            composeRule.onNodeWithText("new.example").assertIsDisplayed()
+            val loading = "Loading shared content…"
+            composeRule.onNodeWithText("recent-1.example").assertIsNotDisplayed()
+            composeRule
+                .onNodeWithText(loading)
+                .assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            pages.releaseFullRead.countDown()
+            composeRule.waitUntil(5_000) { pages.olderPageStarted.count == 0L }
+            composeRule.onNodeWithText("new.example").assertIsDisplayed()
+            composeRule.onAllNodesWithText("Go to message").onFirst().performClick()
+            assertEquals(listOf("03"), jumped)
+            pages.releaseOlderPage.countDown()
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText(loading).fetchSemanticsNodes().isEmpty()
+            }
+            composeRule.onNodeWithText("new.example").assertIsDisplayed()
+            composeRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("old.example"))
+            composeRule.onNodeWithText("old.example").assertIsDisplayed()
+        } finally {
+            pages.close()
+            controller.onCleared()
+        }
+    }
+
+    /** Fills more than one viewport while keeping the newest message easy to identify. */
+    private fun recentLinkPage(groupId: String): TimelinePageFfi {
+        val precedingLinks =
+            (1..16).map { index ->
+                record(groupId, (index + 3).toString(16).padStart(2, '0'), (index + 12).toULong())
+                    .copy(contentTokens = mdParagraphDoc(mdAutolink("https://recent-$index.example/page")))
+            }
+        val newest =
+            record(groupId, "03", 30uL).copy(contentTokens = mdParagraphDoc(mdAutolink("https://new.example/page")))
+        return TimelinePageFfi(precedingLinks + newest, hasMoreBefore = true, hasMoreAfter = false)
     }
 
     /** No library file may launch a message URL itself; the Links tab must use the shared opener. */
