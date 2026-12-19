@@ -62,6 +62,7 @@ class SettingsSearchNavigationTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private var capabilityCalls = 0
     private val nativeAccessCalls = AtomicInteger()
+    private val identityReads = AtomicInteger()
     private val profileNameReads = AtomicInteger()
 
     /** Opening Help from the last lesson preserves the tour and its position on system Back. */
@@ -229,14 +230,16 @@ class SettingsSearchNavigationTest {
         }
         composeRule.waitForIdle()
         val nativeBaseline = nativeAccessCalls.get()
+        val identityBaseline = identityReads.get()
         val profileBaseline = profileNameReads.get()
-        assertTrue("Cold identity path must be exercised before checking edits", nativeBaseline > 0)
+        assertTrue("Cold identity path must be exercised before checking edits", identityBaseline > 0)
         search("f")
         listOf("font", "font size", "font", "").forEach { query ->
             composeRule.onNodeWithTag("settings.search.field").performTextReplacement(query)
         }
         composeRule.runOnIdle {
             assertEquals(nativeBaseline, nativeAccessCalls.get())
+            assertEquals(identityBaseline, identityReads.get())
             assertEquals(profileBaseline, profileNameReads.get())
         }
     }
@@ -464,6 +467,11 @@ class SettingsSearchNavigationTest {
                 activeAccountRef = if (withAccount) "settings-search-account" else "no-such-account",
                 marmotAccessObserver = { nativeAccessCalls.incrementAndGet() },
                 marmotIoDispatcher = Dispatchers.Unconfined,
+                // Keep the identity cache cold so every redundant header lookup remains observable.
+                npubPresentationReader = {
+                    identityReads.incrementAndGet()
+                    null
+                },
                 profileReader = { null },
                 profileDisplayNameReader = {
                     profileNameReads.incrementAndGet()
