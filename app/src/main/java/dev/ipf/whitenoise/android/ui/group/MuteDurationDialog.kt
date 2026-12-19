@@ -28,6 +28,7 @@ import dev.ipf.whitenoise.android.ui.common.AnimatedDatePickerDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDialogChoiceRow
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.whiteNoiseDatePickerColors
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -268,7 +269,7 @@ private fun CustomMuteDateDialog(
             ) { Text(stringResource(R.string.cancel)) }
         },
     ) {
-        DatePicker(state = dateState)
+        DatePicker(state = dateState, colors = whiteNoiseDatePickerColors())
     }
 }
 

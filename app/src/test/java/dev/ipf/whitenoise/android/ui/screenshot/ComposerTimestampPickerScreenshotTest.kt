@@ -7,9 +7,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.DateTimeDisplay
+import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_TIMESTAMP_DATE_BUTTON_TAG
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTimestampPickerContent
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -27,6 +30,15 @@ class ComposerTimestampPickerScreenshotTest : ShotsComposeTest() {
     @Test fun timestampPickerAmoledRtl() {
         render(ShotsLook(darkTheme = true, amoled = true, rtl = true))
         capture("composer_timestamp_picker_amoled_rtl")
+    }
+
+    /** The native calendar uses the app's AMOLED selection tint. */
+    @Test fun expandedCalendarAmoled() {
+        render(ShotsLook.Amoled)
+        composeRule.onNodeWithTag(COMPOSER_TIMESTAMP_DATE_BUTTON_TAG).performClick()
+        capture("composer_timestamp_calendar_amoled")
+        composeRule.onNodeWithText("June 2026").performClick()
+        capture("composer_timestamp_calendar_year_amoled")
     }
 
     @Test fun timestampPickerLargeFont() {

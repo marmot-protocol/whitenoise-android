@@ -40,6 +40,7 @@ import dev.ipf.whitenoise.android.core.OutgoingSecretKind
 import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactButton
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 
@@ -269,7 +270,7 @@ internal fun ComposerSecretSendDialog(
         text = { Text(stringResource(bodyRes), Modifier.fadingVerticalScroll(rememberScrollState())) },
         confirmButton = {
             Column(horizontalAlignment = Alignment.End) {
-                Button(
+                WhiteNoiseCompactButton(
                     onClick = { close(onRemoveKey) },
                     enabled = acceptsInput,
                     modifier = Modifier.testTag(COMPOSER_SECRET_DIALOG_REMOVE_TAG),

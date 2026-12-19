@@ -4,10 +4,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerColors
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerFormatter
 import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,6 +24,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -34,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.search.civilDateFromPickerUtcMillis
 import dev.ipf.whitenoise.android.search.pickerUtcMillisForCivilDate
+import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import java.time.LocalDate
 
 /**
@@ -96,6 +100,7 @@ internal fun CivilDatePickerDialog(
                 DatePicker(
                     state = state,
                     dateFormatter = formatter,
+                    colors = whiteNoiseDatePickerColors(),
                     title = {
                         Text(
                             text = title,
@@ -134,5 +139,23 @@ private fun CivilDateHeadline(
                 liveRegion = LiveRegionMode.Polite
                 contentDescription = spoken
             },
+    )
+}
+
+/** Keeps the native day and year selections visible against AMOLED's black calendar. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun whiteNoiseDatePickerColors(): DatePickerColors {
+    val defaults = DatePickerDefaults.colors()
+    if (!isAmoledSurfaceTheme()) return defaults
+
+    val scheme = MaterialTheme.colorScheme
+    // Material has no selected-cell outline, so the fill itself needs contrast with nearby dates.
+    val selected = scheme.onSurface.copy(alpha = 0.40f).compositeOver(scheme.surface)
+    return defaults.copy(
+        selectedDayContainerColor = selected,
+        selectedDayContentColor = scheme.onSurface,
+        selectedYearContainerColor = selected,
+        selectedYearContentColor = scheme.onSurface,
     )
 }

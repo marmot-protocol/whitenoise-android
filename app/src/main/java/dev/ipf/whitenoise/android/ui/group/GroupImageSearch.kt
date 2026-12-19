@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -77,6 +76,7 @@ import dev.ipf.whitenoise.android.media.ImageSearchException
 import dev.ipf.whitenoise.android.media.ImageSearchResult
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.SheetTerminalMotion
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyVerticalGrid
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
@@ -578,7 +578,7 @@ internal fun ImageSearchSheet(
                 ) {
                     Text(stringResource(R.string.cancel))
                 }
-                Button(
+                WhiteNoiseCompactButton(
                     // Persist the SANITIZED URL so any normalization
                     // (schemeless `//host/path` upgrade, trim) survives
                     // through to storage — saving the raw draft would
@@ -600,7 +600,7 @@ internal fun ImageSearchSheet(
                         CircularProgressIndicator(
                             modifier = Modifier.size(WhiteNoiseSizes.ProgressInline),
                             strokeWidth = WhiteNoiseSizes.ProgressInlineStroke,
-                            color = MaterialTheme.colorScheme.onPrimary,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     } else {
                         Text(resolvedApplyImageLabel)
