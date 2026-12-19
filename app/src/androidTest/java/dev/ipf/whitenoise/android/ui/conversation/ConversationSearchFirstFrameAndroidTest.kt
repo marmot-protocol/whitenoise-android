@@ -104,7 +104,17 @@ class ConversationSearchFirstFrameAndroidTest {
             assertTrue("older profile target must be visible", "msg:${fixture.targetId}" in first.visibleItemKeys)
 
             val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-            assertTrue("system Back was dispatched", device.pressBack())
+            // UiDevice.pressBack() reports injection success, not the Back effect: retry only while it
+            // reports failure, then wait for the group-details surface the consumed Back must show.
+            var backDispatched = false
+            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) {
+                val shown =
+                    runCatching { composeRule.onNodeWithTag("chat_info.list").assertIsDisplayed() }.isSuccess
+                if (!shown && !backDispatched) {
+                    backDispatched = device.pressBack()
+                }
+                shown
+            }
             composeRule.onNodeWithTag("chat_info.list").assertIsDisplayed()
             composeRule.runOnIdle {
                 assertFalse(surface.returnToGroupDetailsOnBack.value)

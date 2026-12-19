@@ -72,7 +72,7 @@ internal fun rememberProfileLastMessageRefresh(
                 }
             }
         } finally {
-            withContext(NonCancellable + Dispatchers.IO) { runCatching { stream.destroy() } }
+            withContext(NonCancellable) { runCatching { stream.destroy() } }
         }
     }
 }
