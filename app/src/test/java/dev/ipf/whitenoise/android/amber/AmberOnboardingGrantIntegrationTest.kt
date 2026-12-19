@@ -22,6 +22,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -165,6 +166,72 @@ class AmberOnboardingGrantIntegrationTest {
         assertEquals(2, launcher.launchCount.get())
     }
 
+    /**
+     * Regression for #5639: login grants must include kind 490 so Amber answers v3 identity proofs over
+     * ContentResolver during background wakes without a foreground activity, while ungranted kinds still fail closed.
+     */
+    @Test
+    fun rememberedLoginGrantSignsKind490IdentityProofInBackgroundWithoutForegroundActivity() {
+        val pubkey = "ab".repeat(32)
+        val loginIntent = Nip55.buildGetPublicKeyIntent("bg-identity-proof-login")
+        val grantedSignEventKinds = grantedSignEventKindsFrom(loginIntent)
+        assertTrue("login grant must include kind 450", 450 in grantedSignEventKinds)
+        assertTrue("login grant must include kind 490", 490 in grantedSignEventKinds)
+
+        val expectedSignature = "ef".repeat(64)
+        val signEventProvider =
+            RememberedSignEventProvider(
+                expectedAccountPubkey = pubkey,
+                rememberedKinds = grantedSignEventKinds,
+                signature = expectedSignature,
+            )
+        ShadowContentResolver.registerProviderInternal(
+            "${Nip55.AMBER_PACKAGE}.${SignerOp.SignEvent.contentAuthoritySuffix}",
+            signEventProvider,
+        )
+        assertTrue(Nip55.saveSignerPackage(context, pubkey, Nip55.AMBER_PACKAGE))
+        AmberActivityCoordinator.detach(launcher)
+
+        val signer = AmberSignerController(context, approvalTimeoutMs = 5_000).buildSigner(pubkey)
+        val unsignedProof = identityProofV3Event(pubkey)
+        val signedProof = signer.signEvent(unsignedProof)
+        assertEquals(490, JSONObject(signedProof).getInt("kind"))
+        assertEquals(pubkey, JSONObject(signedProof).getString("pubkey"))
+        assertEquals(expectedSignature, JSONObject(signedProof).getString("sig"))
+        assertEquals(listOf(unsignedProof, "", pubkey), signEventProvider.lastQueryArgs.get())
+        assertEquals(0, launcher.launchCount.get())
+
+        assertThrows(MarmotKitException.ExternalSignerUnavailable::class.java) {
+            signer.signEvent(profileEvent(pubkey))
+        }
+        assertEquals(0, launcher.launchCount.get())
+    }
+
+    /** Parses the `sign_event` kinds attached to a NIP-55 `get_public_key` login intent. */
+    private fun grantedSignEventKindsFrom(loginIntent: Intent): Set<Int> {
+        val permissions = JSONArray(checkNotNull(loginIntent.getStringExtra(Nip55.EXTRA_PERMISSIONS)))
+        return buildSet {
+            repeat(permissions.length()) { index ->
+                val entry = permissions.getJSONObject(index)
+                if (entry.getString("type") == SignerOp.SignEvent.intentType && entry.has("kind")) {
+                    add(entry.getInt("kind"))
+                }
+            }
+        }
+    }
+
+    /** Builds a kind-490 v3 identity proof event requested by MDK during background account open. */
+    private fun identityProofV3Event(pubkey: String): String =
+        JSONObject()
+            .put("id", "identity-proof-v3")
+            .put("pubkey", pubkey)
+            .put("created_at", 1_700_000_000)
+            .put("kind", 490)
+            .put("tags", JSONArray())
+            .put("content", "")
+            .put("sig", "")
+            .toString()
+
     /** Builds a kind-0 request that is deliberately absent from the grouped login grants. */
     private fun profileEvent(pubkey: String): String =
         JSONObject()
@@ -187,6 +254,7 @@ class AmberOnboardingGrantIntegrationTest {
         return checkNotNull(launcher.launched.get())
     }
 
+    /** Installs Amber 6.4 with exported NIP-44 encrypt and `SIGN_EVENT` ContentProviders. */
     private fun installAmber64() {
         val appInfo =
             ApplicationInfo().apply {
@@ -203,6 +271,11 @@ class AmberOnboardingGrantIntegrationTest {
                         testProviderInfo(
                             packageName = Nip55.AMBER_PACKAGE,
                             authority = "${Nip55.AMBER_PACKAGE}.${SignerOp.Nip44Encrypt.contentAuthoritySuffix}",
+                            applicationInfo = appInfo,
+                        ),
+                        testProviderInfo(
+                            packageName = Nip55.AMBER_PACKAGE,
+                            authority = "${Nip55.AMBER_PACKAGE}.${SignerOp.SignEvent.contentAuthoritySuffix}",
                             applicationInfo = appInfo,
                         ),
                     )
@@ -280,6 +353,68 @@ class AmberOnboardingGrantIntegrationTest {
             selectionArgs: Array<out String>?,
         ): Int = 0
 
+        override fun update(
+            uri: Uri,
+            values: ContentValues?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+        ): Int = 0
+    }
+
+    /** Models Amber's remembered per-kind `SIGN_EVENT` ContentProvider grant table scoped to one account. */
+    private class RememberedSignEventProvider(
+        private val expectedAccountPubkey: String,
+        private val rememberedKinds: Set<Int>,
+        private val signature: String,
+    ) : ContentProvider() {
+        val lastQueryArgs = AtomicReference<List<String>>()
+
+        /** Marks the in-memory test provider ready. */
+        override fun onCreate(): Boolean = true
+
+        /** Returns a signed event row only when `[eventJson, "", expectedAccountPubkey]` matches [rememberedKinds]. */
+        override fun query(
+            uri: Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+            sortOrder: String?,
+        ): Cursor? {
+            val args = projection.orEmpty().toList()
+            lastQueryArgs.set(args)
+            val matchesGrant =
+                args.size >= 3 &&
+                    args[1].isEmpty() &&
+                    args[2] == expectedAccountPubkey &&
+                    JSONObject(args[0]).optInt("kind", -1) in rememberedKinds
+            return args
+                .firstOrNull()
+                ?.takeIf { matchesGrant }
+                ?.let { unsignedEvent ->
+                    val signed = JSONObject(unsignedEvent).put("sig", signature).toString()
+                    MatrixCursor(arrayOf(Nip55.COLUMN_EVENT)).apply {
+                        addRow(arrayOf(signed))
+                    }
+                }
+        }
+
+        /** Unused MIME lookup for the read-only NIP-55 test provider. */
+        override fun getType(uri: Uri): String? = null
+
+        /** Unused write hook for the read-only NIP-55 test provider. */
+        override fun insert(
+            uri: Uri,
+            values: ContentValues?,
+        ): Uri? = null
+
+        /** Unused delete hook for the read-only NIP-55 test provider. */
+        override fun delete(
+            uri: Uri,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+        ): Int = 0
+
+        /** Unused update hook for the read-only NIP-55 test provider. */
         override fun update(
             uri: Uri,
             values: ContentValues?,

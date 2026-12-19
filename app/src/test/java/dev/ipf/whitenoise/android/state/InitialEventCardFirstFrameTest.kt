@@ -1,8 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
 import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import dev.ipf.whitenoise.android.state.EventCardConversationFixture.Companion.COLD_CACHE_READ_MILLIS
 import dev.ipf.whitenoise.android.state.EventCardConversationFixture.Companion.EVENT_ID
 import dev.ipf.whitenoise.android.state.EventCardConversationFixture.Companion.LOADED
 import dev.ipf.whitenoise.android.state.EventCardConversationFixture.Companion.LOADING
@@ -30,11 +30,35 @@ class InitialEventCardFirstFrameTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /** A cold 400 ms cache read, slower than the usual open bound, still composes the card Loaded at first. */
+    /** A cold cache read settling just before the card budget (past the profile budget) composes Loaded at first. */
     @Test
     fun slowColdCacheReadComposesTheCardLoadedOnItsFirstFrame() {
-        cardConversation(cacheRead = { Thread.sleep(COLD_CACHE_READ_MILLIS) }).use { fixture ->
+        val startedAtMs = SystemClock.uptimeMillis()
+        val readEntered = CountDownLatch(1)
+        val releaseRead = CountDownLatch(1)
+        val fixture =
+            cardConversation(
+                cacheRead = {
+                    readEntered.countDown()
+                    releaseRead.await(READ_BLOCK_SECONDS, TimeUnit.SECONDS)
+                },
+            )
+        try {
             fixture.compose()
+            fixture.awaitIdleCondition {
+                fixture.controller.isHoldingInitialPageForEventCards && readEntered.count == 0L
+            }
+            val remainingBeforeBudget =
+                startedAtMs + INITIAL_PRESENTATION_EVENT_CARD_WARM_BUDGET_MILLIS - 1L - SystemClock.uptimeMillis()
+            assertTrue("budget must not expire before the test advances virtual time", remainingBeforeBudget > 0L)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(remainingBeforeBudget))
+            assertTrue(
+                "page must stay held right before the card budget",
+                fixture.controller.isHoldingInitialPageForEventCards,
+            )
+            assertFalse(fixture.controller.hasPublishedAuthoritativeTimeline)
+            assertTrue("nothing composes while the page is held", fixture.composed.isEmpty())
+            releaseRead.countDown()
             fixture.awaitIdleCondition(fixture::openedWithACard)
             assertTrue("the read settled the hold, not the budget", fixture.cacheReads.get() >= 1)
             assertTrue("the held page published with readiness", fixture.controller.hasPublishedAuthoritativeTimeline)
@@ -43,10 +67,13 @@ class InitialEventCardFirstFrameTest {
                 listOf("$LOADED $EVENT_ID"),
                 fixture.composed.map(::describe).distinct(),
             )
+        } finally {
+            releaseRead.countDown()
+            fixture.close()
         }
     }
 
-    /** A first page naming more cards than the old 32-reference cap has every card read: all compose Loaded. */
+    /** A first page naming 40 cards holds only viewport rows on frame 0 and warms all 40 without a 32-card cap. */
     @Test
     fun firstPageWithManyCardsHasEveryCardRead() {
         val cards =
@@ -54,13 +81,21 @@ class InitialEventCardFirstFrameTest {
                 val eventId = index.toString(16).padStart(64, '0')
                 timelineRecord(index.toString(16).padStart(64, 'c'), index.toULong(), "nostr:${noteBech32(eventId)}")
             }
+        val viewportIds =
+            cards.takeLast(INITIAL_PRESENTATION_EVENT_CARD_HOLD_WINDOW).mapTo(HashSet()) { it.messageIdHex }
+        val allEventIds = (1..MANY_CARDS).map { index -> "event:${index.toString(16).padStart(64, '0')}" }
         EventCardConversationFixture(
             composeRule = composeRule,
             snapshotPage = timelinePage(*cards.toTypedArray()),
             cacheRead = {},
         ).use { fixture ->
+            fixture.composesRow = { it in viewportIds }
             fixture.compose()
-            fixture.awaitIdleCondition { fixture.openedWithACard() && fixture.composed.size >= MANY_CARDS }
+            fixture.awaitIdleCondition { fixture.openedWithACard() && fixture.composed.size >= viewportIds.size }
+            assertFalse("no viewport card composes Loading", LOADING in fixture.composed.map(::describe))
+            fixture.awaitIdleCondition { allEventIds.all { fixture.controller.eventCardSnapshots[it] != null } }
+            fixture.composesRow = { true }
+            fixture.awaitIdleCondition { fixture.composed.size >= MANY_CARDS }
             val states = fixture.composed.map(::describe)
             assertFalse("no card composes Loading", LOADING in states)
             assertEquals(MANY_CARDS, states.toSet().size)

@@ -53,19 +53,23 @@ through the existing opt-in bounded session. Projection traces are capped at 32.
 ### First-page event cards
 
 `op=chat_open phase=event_card_cache_warm layer=storage` times the cache-only
-read that restores a conversation's previously resolved public event cards
-before its first page is shown (#2238). It is emitted only for a first page
-whose messages name `note`, `nevent` or `naddr` references. `duration_ms` covers
-the wait for that page's Markdown hydration plus the batched MDK cache read, and
-`count` is the number of references read. While it runs, the page stays
-unpublished, so every open path (chat list, notification, share or a restored
-chat) first composes those rows with their cards complete, and a chat-list tap
-waits up to the card budget beyond its usual 300 ms. Pages without card
-references publish at once and keep the 300 ms open bound. `result=dropped`
-means the read did not settle, either because a newer page superseded it or
-because it exceeded the one-second card budget, after which the page published
-and each card resolved itself. A cold-start value near the budget is the
-encrypted-cache open, not the network.
+read that restores a conversation's previously resolved public event cards near
+the initial viewport before its first page is shown (#2238, #5641). It is
+emitted only when the viewport-near rows (up to 16 rows around the opening
+anchor or canonical tail) name `note`, `nevent` or `naddr` references.
+`duration_ms` covers the wait for those viewport-near cards' Markdown hydration
+plus their batched MDK cache read, and `count` is the number of references
+read. While it runs, the page stays unpublished, so every open path (chat list,
+notification, share or a restored chat) first composes those rows with their
+cards complete. Pages whose event-card references are strictly off-screen
+publish at once and warm those off-screen cards asynchronously in the
+background; mixed pages hold only for viewport-near cards and warm remaining
+off-screen cards in the background. `result=dropped` means the read did not
+settle, either because a newer page superseded it or because it exceeded the
+200 ms initial card hold budget, after which the page published and each card
+resolved itself. A cold-start value near the budget is the encrypted-cache
+open, not the network. Later pages keep the existing transcript visible (no
+blank screen) and retain the one-second card warm budget.
 
 Every later page — older or newer history, a jump, a return to the latest
 messages, a visible-row report, a refresh or a live window — reads the cached
