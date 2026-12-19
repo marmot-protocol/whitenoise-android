@@ -83,6 +83,7 @@ class MessageBubbleActionsConfirmedTargetTest {
             assertEquals(PENDING_ID, controller.editingMessageId)
         }
 
+    /** Keeps the original pending row action alive while its canonical id settles. */
     private fun pendingHolder(
         state: WhiteNoiseAppState,
         controller: ConversationController,
@@ -100,6 +101,7 @@ class MessageBubbleActionsConfirmedTargetTest {
                         isPollRecord = false,
                         deleted = false,
                         actionsReadOnly = false,
+                        localActionsRestricted = false,
                         deleteCapability = MessageDeleteCapability(canDeleteForMe = true, canDeleteForEveryone = true),
                         resolveForwardPayload = { null },
                         visibleTranslation = null,

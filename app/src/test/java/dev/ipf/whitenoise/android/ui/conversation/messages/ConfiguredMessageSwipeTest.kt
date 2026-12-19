@@ -28,6 +28,7 @@ class ConfiguredMessageSwipeTest {
     private lateinit var surface: SwipeTestSurface
     private val readOnly = mutableStateOf(false)
     private val selecting = mutableStateOf(false)
+    private var allowLocalActions = false
 
     @Before fun reset() {
         context
@@ -199,7 +200,18 @@ class ConfiguredMessageSwipeTest {
         assertNull(surface.controller.replyingTo)
     }
 
-    /** Read-only rows reject all action recognition, including non-reply choices. */
+    /** Leaving a group preserves a configured Forward gesture while Reply stays disabled. */
+    @Test fun retainedHistoryCanSwipeToForwardButCannotReply() {
+        readOnly.value = true
+        allowLocalActions = true
+        render(SwipeAction.Forward, SwipeAction.Reply)
+        drag(100f)
+        assertNull(surface.controller.replyingTo)
+        drag(-100f)
+        rule.onNodeWithTag(FORWARD_CHAT_PICKER_SCREEN_TEST_TAG).assertExists()
+    }
+
+    /** Blocked or invite previews keep Forward and React gestures disabled. */
     @Test fun readOnlyRowsDoNotRevealTheReactionPicker() {
         readOnly.value = true
         render(SwipeAction.React, SwipeAction.Forward)
@@ -239,7 +251,13 @@ class ConfiguredMessageSwipeTest {
         surface.appState.swipePreferences.set(SwipeBinding.MessageLeft, left)
         surface.appState.swipePreferences.set(SwipeBinding.MessageRight, right)
         rule.setContent {
-            SwipeTestBubbleHost(surface, rtl = rtl, readOnly = readOnly.value, selecting = selecting.value)
+            SwipeTestBubbleHost(
+                surface,
+                rtl = rtl,
+                readOnly = readOnly.value,
+                restrictLocalActions = readOnly.value && !allowLocalActions,
+                selecting = selecting.value,
+            )
         }
         rule.waitForIdle()
     }

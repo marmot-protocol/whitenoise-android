@@ -17,6 +17,14 @@ import org.junit.Test
 
 /** Pins the conversation bottom-bar membership-display gate (issues #545, #623, #802). */
 class ConversationComposerGateTest {
+    /** Each composer state supplies the default policy for transcript actions. */
+    @Test fun onlyBlockedDmsAndPendingInvitesRestrictLocalMessageActions() {
+        assertEquals(
+            setOf(ComposerGate.BLOCKED, ComposerGate.INVITE),
+            ComposerGate.entries.filter(ComposerGate::restrictsLocalMessageActions).toSet(),
+        )
+    }
+
     /** Native refusal retires Join without flashing member or removed chrome before roster authority. */
     @Test fun unresolvedInviteAcceptanceWaitsForAuthoritativeMembership() {
         assertEquals(
