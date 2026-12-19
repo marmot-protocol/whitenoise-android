@@ -278,6 +278,7 @@ internal fun ConversationBottomBar(
                                                 appState.sendTypedTextWithPresentation(controller, prompt, onAccepted)
                                             },
                                         agentModelGate = agentChrome.modelGate,
+                                        agentRecipientPreview = agentChrome.recipientPreview,
                                         initialDraft = initialDraft,
                                         onDraftChange = onDraftChange,
                                         draftKey = draftKey,
@@ -335,12 +336,7 @@ internal fun ConversationBottomBar(
                                         onKeyboardRestoreFromCustomInputFailed = onKeyboardRestoreFromCustomInputFailed,
                                         recentEmojis = recentEmojis,
                                         onEmojiUsed = onEmojiUsed,
-                                        topInteractionClearance =
-                                            if (compactHeight) {
-                                                compactTopClearanceFor(LocalDensity.current.fontScale)
-                                            } else {
-                                                ConversationTopInteractionClearance
-                                            },
+                                        topInteractionClearance = composerTopInteractionClearance(compactHeight),
                                     )
                                 }
                             }
@@ -349,6 +345,11 @@ internal fun ConversationBottomBar(
         }
     }
 }
+
+/** Matches the full-screen composer's top clearance to the conversation header. */
+@Composable
+private fun composerTopInteractionClearance(compactHeight: Boolean) =
+    if (compactHeight) compactTopClearanceFor(LocalDensity.current.fontScale) else ConversationTopInteractionClearance
 
 /** Renders the pending-group bottom slot (invite resolution, blocked leave, or reserved clearance). */
 @Composable

@@ -45,7 +45,7 @@ internal fun ConversationTopBarSlot(
                     onSearchQueryChange = {
                         search.navigationState.searchJob?.cancel()
                         search.navigationState.searchJob = null
-                        search.navigationState.navigateReplyJob?.cancel()
+                        search.navigationState.transcriptNavigationJob?.cancel()
                         search.navigationState.targetNavigation.cancel()
                         search.navigationState.targetHighlight.clear()
                         actions.updateSearch { state -> GlobalSearchTransitions.setQuery(state, it) }
@@ -54,7 +54,7 @@ internal fun ConversationTopBarSlot(
                     onClearSearch = {
                         search.navigationState.searchJob?.cancel()
                         search.navigationState.searchJob = null
-                        search.navigationState.navigateReplyJob?.cancel()
+                        search.navigationState.transcriptNavigationJob?.cancel()
                         search.navigationState.targetNavigation.cancel()
                         search.navigationState.targetHighlight.clear()
                         actions.updateSearch { state -> GlobalSearchTransitions.setQuery(state, "") }

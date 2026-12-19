@@ -61,7 +61,6 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
-import dev.ipf.whitenoise.android.state.ConversationUnreadJumpState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
@@ -326,12 +325,6 @@ internal fun ConversationScreen(
     val timelineViewport = remember(listState) { ConversationTimelineViewport(listState) }
     val scrollEvidenceSink = LocalConversationScrollEvidenceSink.current
     val ttsQuickTransportViewportLock = rememberTtsQuickTransportViewportLock(listState)
-    // Written from callbacks and reconciled by ConversationUnreadTracking, never read while composing this screen.
-    val unreadJump =
-        remember(controller, chat.id, conversationAccountRef, appState.runtimeGeneration) {
-            mutableStateOf(ConversationUnreadJumpState())
-        }
-    var unreadJumpState by unreadJump
     val scrollCoordinator =
         remember(
             controller,
@@ -352,9 +345,6 @@ internal fun ConversationScreen(
                     } else {
                         ConversationScrollMode.FollowingTail
                     },
-                onExplicitNavigation = {
-                    unreadJumpState = unreadJumpState.suppressCurrentStack()
-                },
             )
         }
 
@@ -589,7 +579,7 @@ internal fun ConversationScreen(
     // `searchPinnedMatchId` keeps the active match anchored to a concrete
     // message id so the N/M cursor follows that message as older pages load
     // and the match set grows. `searchJob` serializes scroll-jump coroutines
-    // the same way `navigateReplyJob` does for reply navigation.
+    // the same way `transcriptNavigationJob` does for reply navigation.
     // The durable local message position lets close-search move the bounded
     // subscription window back before the coordinator restores the exact
     // logical bookmark and viewport offset.
@@ -950,11 +940,9 @@ internal fun ConversationScreen(
         timelineViewport = timelineViewport,
         trailingRowCount = trailingRowCount,
         initialTimelineAnchored = initialTimelineAnchored,
-        nearBottomState = nearBottomState,
         projectionUnread = projectionUnread,
         readAnchor = readAnchor,
         badge = unreadBadge,
-        unreadJump = unreadJump,
     )
     // Read only by the jump control, which recomposes when the number shown changes rather than whenever the badge
     // follows a moved read anchor.
@@ -1326,9 +1314,6 @@ internal fun ConversationScreen(
             cachedItemHeightPx = navigationState.timelineItemHeightsPx[targetMessageId],
         )
 
-    /** True when the row at [index] begins at the top of the clear reading viewport. */
-    fun isTopAligned(index: Int) = isConversationItemTopAligned(listState, index, timelineViewport = timelineViewport)
-
     val unreadMentionJump =
         rememberConversationUnreadMentionJump(
             appState = appState,
@@ -1669,9 +1654,6 @@ internal fun ConversationScreen(
                     notification =
                         ConversationNotificationLandingCallbacks(
                             beginNavigation = navigationState.targetNavigation::begin,
-                            onLanded = { backlogId ->
-                                unreadJumpState = unreadJumpState.seedBacklogAfterLanding(backlogId)
-                            },
                             onUnavailable = { availability ->
                                 appState.present(notificationLandingFeedback(availability))
                             },
@@ -1914,7 +1896,7 @@ internal fun ConversationScreen(
                 )
 
             var focus = latestFocusMessageId() ?: return@LaunchedEffect
-            val navigationRequest = navigationState.targetNavigation.begin()
+            val navigationRequest = navigationState.beginRouteFocus()
             if (landsAsSearchResult(focusMessageId, focusFromSearch, ttsFocusSessionId)) {
                 messageNavigator.landSearchFocus(focus, navigationRequest, seededTailState.initialTimelineAnchored)
                 return@LaunchedEffect
@@ -2372,15 +2354,6 @@ internal fun ConversationScreen(
                 override fun clearSelectedText() = clearTextSelection()
 
                 override fun saveQuickReactions(choices: List<String>) = saveQuickReactionEmojis(choices)
-
-                override fun timelineListIndex(messageId: String) = currentTimelineListIndex(messageId)
-
-                override fun rowTopAligned(index: Int) = isTopAligned(index)
-
-                override fun mentionLayout(
-                    targetMessageId: String,
-                    index: Int,
-                ) = mentionJumpLayout(targetMessageId, index)
             },
         )
     val rows =
@@ -2465,7 +2438,6 @@ internal fun ConversationScreen(
                     nearBottomState = nearBottomState,
                     viewportRestorationOwner = viewportRestorationOwner,
                     unreadIncomingCountState = unreadIncomingCountState,
-                    unreadJump = unreadJump,
                     currentTailIndexState = currentTailIndexState,
                     scrollCoordinator = scrollCoordinator,
                     acceptedSendRouteReady = acceptedSendRouteReady,

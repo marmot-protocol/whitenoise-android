@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -35,6 +36,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import kotlinx.coroutines.withTimeoutOrNull
+
+private const val TIMELINE_JUMP_LAYOUT_TIMEOUT_MILLIS = 750L
+
+/** Waits for new rows to measure before a jump uses their indices. A measured timeline returns immediately. */
+internal suspend fun ConversationTimelineViewport.awaitTimelineLayout(timeline: () -> List<TimelineMessage>): Boolean {
+    if (hasMeasuredTimeline(timeline())) return true
+    return withTimeoutOrNull(TIMELINE_JUMP_LAYOUT_TIMEOUT_MILLIS) {
+        while (!hasMeasuredTimeline(timeline())) withFrameNanos { }
+        true
+    } ?: false
+}
 
 /** Checks the reversed row's content against the reading viewport, excluding its decorative sender gap. */
 internal fun LazyListLayoutInfo.isItemFullyVisible(

@@ -228,8 +228,10 @@ internal data class ComposerAgentPrompt(
     val text: String,
     val released: HeldAgentModelPrompt? = null,
     val onHeld: ((AgentModelPromptChoices) -> Unit)? = null,
+    val recipientPreviewIsCurrent: (() -> Boolean)? = null,
 ) {
-    fun isCurrent(): Boolean = released?.isCurrent?.invoke() != false
+    /** Checks the route and any model choice from the original Send. */
+    fun isCurrent(): Boolean = released?.isCurrent?.invoke() != false && recipientPreviewIsCurrent?.invoke() != false
 
     fun matches(choices: AgentModelPromptChoices): Boolean = released?.choices?.matches(choices) != false
 }

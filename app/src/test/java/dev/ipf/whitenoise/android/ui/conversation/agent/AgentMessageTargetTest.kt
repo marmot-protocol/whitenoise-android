@@ -12,28 +12,28 @@ class AgentMessageTargetTest {
     @Test
     fun pickingTogglesAndMovesBetweenAgents() {
         val target = AgentMessageTarget()
-        target.toggle(AGENT, "npub1agent")
+        target.toggle(AGENT)
         assertTrue(target.targets(AGENT.uppercase()))
-        target.toggle(OTHER, "npub1other")
-        assertEquals(TargetAgent(OTHER, "npub1other"), target.agent)
+        target.toggle(OTHER)
+        assertEquals(OTHER, target.pubkeyHex)
         assertFalse(target.targets(AGENT))
-        target.toggle(OTHER, "npub1other")
-        assertNull(target.agent)
+        target.toggle(OTHER)
+        assertNull(target.pubkeyHex)
     }
 
-    /** An agent without a usable npub cannot be picked, since no mention could be written for it. */
+    /** A malformed account key cannot replace a saved agent. */
     @Test
-    fun blankNpubIsNotPicked() {
-        val target = AgentMessageTarget()
-        target.toggle(AGENT, "")
-        assertNull(target.agent)
+    fun malformedKeyDoesNotChangeTheTarget() {
+        val target = AgentMessageTarget(AGENT)
+        target.toggle("")
+        assertEquals(AGENT, target.pubkeyHex)
     }
 
     /** A history jump where only B posted keeps A in the menu, so a picked A can still be seen and cleared. */
     @Test
     fun historyJumpKeepsEarlierAgentsKnown() {
         val target = AgentMessageTarget()
-        target.toggle(AGENT, "npub1agent")
+        target.toggle(AGENT)
         val seen = seenAgents(seenAgents(emptyList(), listOf(AGENT, OTHER)), listOf(OTHER))
         assertEquals(listOf(AGENT, OTHER), seen)
         assertTrue(seen.any { target.targets(it) })
@@ -42,21 +42,21 @@ class AgentMessageTargetTest {
     /** Restoring an initial target keeps it active across changes and notifies on toggle, switch and clear. */
     @Test
     fun persistsChangesAndRestoresInitialTarget() {
-        val changes = mutableListOf<TargetAgent?>()
-        val initial = TargetAgent(AGENT, "npub1agent")
+        val changes = mutableListOf<String?>()
+        val initial = AGENT
         val target = AgentMessageTarget(initial = initial, onChange = changes::add)
-        assertEquals(initial, target.agent)
+        assertEquals(initial, target.pubkeyHex)
         assertTrue(changes.isEmpty())
 
-        target.toggle(OTHER, "npub1other")
-        target.toggle(OTHER, "npub1other")
+        target.toggle(OTHER)
+        target.toggle(OTHER)
         target.clear() // already null: no duplicate write
-        assertEquals(listOf(TargetAgent(OTHER, "npub1other"), null), changes)
+        assertEquals(listOf(OTHER, null), changes)
 
         target.restore(initial)
-        assertEquals(initial, target.agent)
-        target.reset()
-        assertNull(target.agent)
+        assertEquals(initial, target.pubkeyHex)
+        target.restore(null)
+        assertNull(target.pubkeyHex)
         assertEquals(2, changes.size)
     }
 

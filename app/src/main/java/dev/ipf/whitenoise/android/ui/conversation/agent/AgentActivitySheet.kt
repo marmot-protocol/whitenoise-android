@@ -68,7 +68,7 @@ internal fun rememberConversationAgentActivity(
     val rosterAgents = rememberUpdatedState(rememberRosterAgents(controller))
     val sessions =
         rememberAgentSessionsOwner(controller) {
-            seenAgents(shownAgents.value, rosterAgents.value + listOfNotNull(target.agent?.pubkeyHex))
+            seenAgents(shownAgents.value, rosterAgents.value + listOfNotNull(target.pubkeyHex))
         }
     val open = remember(controller) { mutableStateOf(false) }
     val logOpen = remember(controller) { mutableStateOf(false) }
@@ -126,7 +126,7 @@ internal class ConversationAgentActivity(
      * target.
      */
     val knownAgents: List<String>
-        get() = seenAgents(agents.value, rosterAgents.value + listOfNotNull(messageTarget.agent?.pubkeyHex))
+        get() = seenAgents(agents.value, rosterAgents.value + listOfNotNull(messageTarget.pubkeyHex))
 
     /**
      * Chat details is a stable entry point even before the viewport finds agent items. Opens on the overview, or on

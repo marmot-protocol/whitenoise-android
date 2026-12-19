@@ -54,7 +54,7 @@ class AgentChatMotionDeviceTest {
     private val back = By.desc(context.getString(R.string.back))
     private val model = By.textContains("Model")
     private val deep = By.text("Deep")
-    private val atlasOpen = By.desc(context.getString(R.string.agent_selector_description_unknown, "Atlas"))
+    private val atlasOpen = By.textContains("Atlas")
 
     /** Drill in and out through both headers, then revoke the setting synchronously on selection. */
     @Test
@@ -218,15 +218,24 @@ class AgentChatMotionDeviceTest {
             node(groupButton)
         }
 
-    /** Target the second agent and clear it from the multi-agent list, preserving the composer anchor. */
+    /** Switch between agents in the first menu and check the composer anchor follows the mention selection. */
     @Test
-    fun targetAndClearTheMentionRing() =
+    fun switchAndClearMentionInTheFirstMenu() =
         record("agent_target") { fixture, mark ->
             val initial = node(groupButton).visibleBounds
-            val mentionLine = By.textContains(context.getString(R.string.agent_selector_target))
+            val atlasMention =
+                By.desc(context.getString(R.string.agent_selector_mention_agent, "Atlas")).checkable(true)
+            val riverMention =
+                By.desc(context.getString(R.string.agent_selector_mention_agent, "River")).checkable(true)
             tap(groupButton, "open", mark)
-            tap(By.textContains("River"), "target", mark)
-            node(mentionLine)
+            assertFalse(node(atlasMention).isChecked)
+            assertFalse(node(riverMention).isChecked)
+            tap(atlasMention, "target_first", mark)
+            scenario.scenario.onActivity { assertEquals(listOf("Atlas"), fixture.targets) }
+            assertTrue(node(atlasMention).isChecked)
+            tap(riverMention, "switch_to_second", mark)
+            assertTrue(node(riverMention).isChecked)
+            assertFalse(node(atlasMention).isChecked)
             mark("dismiss_targeted")
             device.pressBack()
             gone(details)
@@ -234,14 +243,14 @@ class AgentChatMotionDeviceTest {
             val targeted = By.desc(context.getString(R.string.agent_selector_description_with_target, ready, "River"))
             assertEquals(initial, node(targeted).visibleBounds)
             tap(targeted, "targeted_menu", mark)
-            node(mentionLine)
-            tap(By.textContains("River"), "clear", mark)
-            gone(mentionLine)
+            assertTrue(node(riverMention).isChecked)
+            tap(riverMention, "clear", mark)
+            assertFalse(node(riverMention).isChecked)
             mark("dismiss_cleared")
             device.pressBack()
             gone(details)
             assertEquals(initial, node(groupButton).visibleBounds)
-            scenario.scenario.onActivity { assertEquals(listOf("River", "River"), fixture.targets) }
+            scenario.scenario.onActivity { assertEquals(listOf("Atlas", "River", "River"), fixture.targets) }
         }
 
     /** The selected chip must scroll farther into view as the detail title changes. */

@@ -26,6 +26,7 @@ class ComposerModelHeldSendTest {
     private val draft = mutableStateOf("hello")
     private val allowed = mutableStateOf(false)
     private val previewReady = mutableStateOf(true)
+    private val recipientsReady = mutableStateOf(true)
     private val sent = mutableListOf<String>()
     private val composer = Any()
     private val firstChoice =
@@ -59,6 +60,22 @@ class ComposerModelHeldSendTest {
         release()
         assertEquals(listOf("hello"), sent)
         assertEquals(1L, held.releases)
+    }
+
+    /** Holds the released prompt until the recipient preview is current. */
+    @Test
+    fun aReleasedDraftWaitsForItsRecipientPreview() {
+        showComposer()
+        composeRule.runOnIdle {
+            assertNull(check().submission("hello"))
+            recipientsReady.value = false
+        }
+        release()
+        assertEquals(emptyList<String>(), sent)
+
+        composeRule.runOnIdle { recipientsReady.value = true }
+        composeRule.waitForIdle()
+        assertEquals(listOf("hello"), sent)
     }
 
     /** A draft edited after Send was held is not the held draft, so it stays for the person to send. */
@@ -225,7 +242,7 @@ class ComposerModelHeldSendTest {
     private fun showComposer() {
         composeRule.setContent {
             val check = check()
-            check.SendReleasedDraft { released ->
+            check.SendReleasedDraft({ recipientsReady.value }) { released ->
                 check.submission(released.outgoing, released)?.let { sent += it.text }
             }
         }

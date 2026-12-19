@@ -58,7 +58,7 @@ internal fun ConversationNavigationState.closeSearchSession(
     searchPinnedMatchId = null
     val previousSearchJob = searchJob
     previousSearchJob?.cancel()
-    navigateReplyJob?.cancel()
+    transcriptNavigationJob?.cancel()
     val returnRequest = targetNavigation.begin()
     targetHighlight.clear()
     val anchor = preSearchScrollAnchor ?: return
