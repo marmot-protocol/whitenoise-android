@@ -59,6 +59,34 @@ internal suspend fun WhiteNoiseAppState.findNativeAttachment(
     }
 
 /**
+ * Resolves multiple attachment requests in one stable native history scan, stopping early once every request matches.
+ * Returns null when history kept changing past [restartBudget].
+ */
+internal suspend fun WhiteNoiseAppState.findNativeAttachments(
+    accountRef: String,
+    groupIdHex: String,
+    requests: List<AttachmentTransferRequest>,
+    restartBudget: Int = 1,
+): Map<AttachmentTransferRequest, NativeAttachmentHistoryMatch>? {
+    if (requests.isEmpty()) return emptyMap()
+    val distinct = requests.distinct()
+    var found = linkedMapOf<AttachmentTransferRequest, NativeAttachmentHistoryMatch>()
+    return scanNativeAttachmentHistory(accountRef, groupIdHex, restartBudget, finish = { found.toMap() }) {
+        found = linkedMapOf()
+        val visit: (List<AttachmentEntryFfi>) -> Map<AttachmentTransferRequest, NativeAttachmentHistoryMatch>? =
+            { entries ->
+                for (request in distinct) {
+                    if (request !in found) {
+                        entries.firstNotNullOfOrNull { it.matchingAttachment(request) }?.let { found[request] = it }
+                    }
+                }
+                found.toMap().takeIf { it.size == distinct.size }
+            }
+        visit
+    }
+}
+
+/**
  * Shared attachment categories present anywhere in MDK's local index for one chat, independent of the loaded window.
  * Stops once every category is found; null when history kept changing and no stable answer exists.
  */

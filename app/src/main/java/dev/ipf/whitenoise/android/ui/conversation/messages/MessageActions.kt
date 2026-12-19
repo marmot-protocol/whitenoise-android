@@ -467,6 +467,7 @@ internal fun ForwardMessageSheet(
     newRequestId: String? = null,
     confirmEnabled: Boolean = true,
     canSubmit: () -> Boolean = { true },
+    verifySubmit: (suspend () -> Boolean)? = null,
 ) {
     // Plain remember on purpose: the encrypted store owns recreation, and no request IDs enter saved-state Bundle.
     val requestId =
@@ -479,11 +480,17 @@ internal fun ForwardMessageSheet(
         onDispose { if (restoredRequest == null) openPickers.remove(requestId) }
     }
     var pickerTitles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    val dismissAndDiscard = {
-        appState.forwardRequestPersistence.discard(requestId)
-        onDismiss()
-    }
-    ForwardConfirmGate(confirmEnabled) {
+    val submitCoordinator =
+        rememberForwardSheetSubmitCoordinator(
+            appState = appState,
+            requestId = requestId,
+            sourceAccountRef = sourceAccountRef,
+            payloads = payloads,
+            canSubmit = canSubmit,
+            verifySubmit = verifySubmit,
+            onDismiss = onDismiss,
+        )
+    ForwardConfirmGate(confirmEnabled && !submitCoordinator.verifying) {
         ForwardMessagePickerFullScreen(
             origin = origin,
             appState = appState,
@@ -494,20 +501,9 @@ internal fun ForwardMessageSheet(
                 },
             originGroupIdHex = originGroupIdHex,
             sourceAccountRef = sourceAccountRef,
-            onDismiss = dismissAndDiscard,
+            onDismiss = submitCoordinator::onPickerDismiss,
             onForward = { destinationAccountRef, targetGroupIds ->
-                val started =
-                    sourceAccountRef != null &&
-                        canSubmit() &&
-                        appState.forwarding.start(
-                            targetGroupIds = targetGroupIds,
-                            messages = payloads,
-                            sourceAccountRef = sourceAccountRef,
-                            destinationAccountRef = destinationAccountRef,
-                            targetTitles = pickerTitles,
-                        )
-                if (started) appState.forwardRequestPersistence.discard(requestId)
-                started
+                submitCoordinator.onForward(destinationAccountRef, targetGroupIds, pickerTitles)
             },
             initialDestinationAccountRef = restoredRequest?.destinationAccountRef,
             initialSelectedGroupIds = restoredRequest?.selectedGroupIds.orEmpty(),

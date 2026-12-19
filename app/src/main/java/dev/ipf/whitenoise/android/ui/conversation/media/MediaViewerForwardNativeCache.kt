@@ -7,12 +7,16 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.FORWARD_INDETERMINATE_RETRY_BASE_DELAY_MS
+import dev.ipf.whitenoise.android.state.FORWARD_INDETERMINATE_RETRY_LIMIT
 import dev.ipf.whitenoise.android.state.PendingForwardRequest
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.forwardLocalCandidateIndices
 import dev.ipf.whitenoise.android.state.resolveLocalForwardAttachmentIndicesWithStatus
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
+import dev.ipf.whitenoise.android.ui.conversation.messages.LocalForwardNativeFreshnessIntervalMs
+import kotlinx.coroutines.delay
 
 /** Remembers a viewer-scoped native-retained forward availability cache bound to [controller]. */
 @Composable
@@ -79,12 +83,12 @@ internal class MediaViewerForwardNativeCache(
                 null
             } else {
                 val key = NativeProbeKey(accountRef, runtimeGeneration, revision, missing)
-                resolvedByMessage[messageIdHex]?.takeIf { it.key == key }
+                resolvedByMessage[messageIdHex]?.takeIf { it.key == key && it.authoritative }
             }
         return if (probed != null) hostCached + probed.available else hostCached
     }
 
-    /** True while [item] has host-missing locator-less slots whose probe for the exact key has not settled. */
+    /** True while [item] has host-missing locator-less slots whose probe is in flight or indeterminate. */
     fun isProbePending(
         item: TimelineMessage?,
         accountRef: String?,
@@ -94,13 +98,43 @@ internal class MediaViewerForwardNativeCache(
         val missing = if (item != null && accountRef != null) missingHostIndicesFor(item) else emptyList()
         if (missing.isEmpty()) return false
         val key = NativeProbeKey(accountRef, runtimeGeneration, revision, missing)
-        return resolvedByMessage[requireNotNull(item).record.messageIdHex]?.key != key
+        val entry = resolvedByMessage[requireNotNull(item).record.messageIdHex]
+        return entry == null || entry.key != key || (!entry.authoritative && !entry.available.containsAll(missing))
+    }
+
+    /** Re-verifies native-only slots off-main right before forward submission, revoking cached verdicts if evicted. */
+    suspend fun verifyFreshForSubmit(
+        item: TimelineMessage?,
+        accountRef: String?,
+        runtimeGeneration: Int,
+    ): Boolean {
+        val missing = if (item != null && accountRef != null) missingHostIndicesFor(item) else null
+        return when {
+            missing == null -> false
+            missing.isEmpty() -> true
+            else -> {
+                val messageIdHex = requireNotNull(item).record.messageIdHex
+                val revision = controller.appState.mediaCacheRevision.value
+                val key = NativeProbeKey(accountRef, runtimeGeneration, revision, missing)
+                val outcome = controller.resolveLocalForwardAttachmentIndicesWithStatus(messageIdHex, missing)
+                val sameContext =
+                    controller.appState.activeAccountRef == accountRef &&
+                        controller.appState.runtimeGeneration == runtimeGeneration &&
+                        controller.appState.mediaCacheRevision.value == revision
+                if (sameContext) {
+                    resolvedByMessage[messageIdHex] = NativeProbeEntry(key, outcome.available, outcome.authoritative)
+                    outcome.authoritative && outcome.available.containsAll(missing)
+                } else {
+                    false
+                }
+            }
+        }
     }
 
     /**
-     * Runs one lifecycle-bound off-main native probe for [item] while any viewer or forward surface is observing
-     * [item]. When all surfaces for [item] leave composition, its cached entry is dropped so reopening after
-     * native-only acquisition, hourly Keep media eviction, or a transient failure always re-probes fresh.
+     * Runs lifecycle-bound off-main native probing for [item] with bounded retry on indeterminate errors and
+     * periodic freshness re-checks while mounted so hourly Keep media eviction revokes eligibility without
+     * unmounting or bumping Android's host cache revision.
      */
     @Composable
     @Suppress("FunctionNaming")
@@ -111,6 +145,7 @@ internal class MediaViewerForwardNativeCache(
         revision: Long,
     ) {
         if (item == null || accountRef == null) return
+        val freshnessIntervalMs = LocalForwardNativeFreshnessIntervalMs.current
         val messageIdHex = item.record.messageIdHex
         DisposableEffect(messageIdHex) {
             activeMountCounts[messageIdHex] = (activeMountCounts[messageIdHex] ?: 0) + 1
@@ -127,24 +162,59 @@ internal class MediaViewerForwardNativeCache(
         val missing = missingHostIndicesFor(item)
         if (missing.isEmpty()) return
         val key = NativeProbeKey(accountRef, runtimeGeneration, revision, missing)
-        LaunchedEffect(messageIdHex, key) {
-            val existing = resolvedByMessage[messageIdHex]
-            val completeHit =
-                existing != null &&
-                    existing.key == key &&
-                    existing.authoritative &&
-                    existing.available.containsAll(key.missing)
-            if (completeHit) return@LaunchedEffect
-            val outcome = controller.resolveLocalForwardAttachmentIndicesWithStatus(messageIdHex, key.missing)
-            val sameContext =
-                controller.appState.activeAccountRef == accountRef &&
-                    controller.appState.runtimeGeneration == runtimeGeneration &&
-                    controller.appState.mediaCacheRevision.value == revision
-            if (sameContext) {
-                resolvedByMessage[messageIdHex] =
-                    NativeProbeEntry(key, outcome.available, outcome.authoritative)
+        LaunchedEffect(messageIdHex, key, freshnessIntervalMs) {
+            runViewerProbeLifecycle(messageIdHex, key, freshnessIntervalMs)
+        }
+    }
+
+    private suspend fun runViewerProbeLifecycle(
+        messageIdHex: String,
+        key: NativeProbeKey,
+        freshnessIntervalMs: Long,
+    ) {
+        val sameContext = {
+            controller.appState.activeAccountRef == key.accountRef &&
+                controller.appState.runtimeGeneration == key.runtimeGeneration &&
+                controller.appState.mediaCacheRevision.value == key.revision
+        }
+        var outcome = probeWithRetry(messageIdHex, key, sameContext)
+        if (!sameContext()) return
+        resolvedByMessage[messageIdHex] = NativeProbeEntry(key, outcome.available, outcome.authoritative)
+        var keepRefreshing = outcome.authoritative && outcome.available.isNotEmpty() && freshnessIntervalMs > 0L
+        while (keepRefreshing) {
+            delay(freshnessIntervalMs)
+            if (sameContext()) {
+                outcome = probeWithRetry(messageIdHex, key, sameContext)
+                if (sameContext()) {
+                    resolvedByMessage[messageIdHex] = NativeProbeEntry(key, outcome.available, outcome.authoritative)
+                    keepRefreshing = outcome.authoritative && outcome.available.isNotEmpty()
+                } else {
+                    keepRefreshing = false
+                }
+            } else {
+                keepRefreshing = false
             }
         }
+    }
+
+    private suspend fun probeWithRetry(
+        messageIdHex: String,
+        key: NativeProbeKey,
+        sameContext: () -> Boolean,
+    ): dev.ipf.whitenoise.android.state.ForwardLocalProbeOutcome {
+        var outcome = controller.resolveLocalForwardAttachmentIndicesWithStatus(messageIdHex, key.missing)
+        var attempt = 0
+        while (
+            !outcome.authoritative &&
+            !outcome.available.containsAll(key.missing) &&
+            attempt < FORWARD_INDETERMINATE_RETRY_LIMIT
+        ) {
+            delay(FORWARD_INDETERMINATE_RETRY_BASE_DELAY_MS * (attempt + 1))
+            if (!sameContext()) break
+            outcome = controller.resolveLocalForwardAttachmentIndicesWithStatus(messageIdHex, key.missing)
+            attempt++
+        }
+        return outcome
     }
 
     /** Clears settled probe verdicts when the viewer's controller leaves composition. */
@@ -192,6 +262,12 @@ internal fun MediaViewerForwardRequestHost(
         }
     }
     if (requestValid) {
+        val verifySubmit: (suspend () -> Boolean)? =
+            if (requestedItem != null && nativeCache.missingHostIndicesFor(requestedItem).isNotEmpty()) {
+                { nativeCache.verifyFreshForSubmit(requestedItem, account, generation) }
+            } else {
+                null
+            }
         ForwardMessageSheet(
             appState = appState,
             payloads = activeRequest.payloads,
@@ -200,6 +276,7 @@ internal fun MediaViewerForwardRequestHost(
             newRequestId = activeRequest.requestId,
             confirmEnabled = !awaitingProbe,
             canSubmit = canSubmit,
+            verifySubmit = verifySubmit,
             onDismiss = onDiscard,
         )
     }

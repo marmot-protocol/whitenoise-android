@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -21,12 +22,15 @@ import dev.ipf.whitenoise.android.state.ForwardMediaSourceState
 import dev.ipf.whitenoise.android.state.ForwardNativeSlotVerdict
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.localForwardSlots
+import dev.ipf.whitenoise.android.state.matchesForwardMediaPayload
+import dev.ipf.whitenoise.android.state.resolveLocalForwardAttachmentSlotsWithStatus
 import dev.ipf.whitenoise.android.state.validateLiveMediaForwardPayload
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback
 import dev.ipf.whitenoise.android.ui.conversation.messages.BatchMessageDeleteConfirmation
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
+import dev.ipf.whitenoise.android.ui.conversation.messages.payloadsNeedNativeSubmitVerification
 import java.util.UUID
 
 internal data class ConversationBatchSelectionUiState(
@@ -176,7 +180,24 @@ internal class ConversationBatchActionStates {
             verdict.authoritative
     }
 
-    /** Syncs probe owner and retained media candidates; returns true when owner continuity holds. */
+    /** True when any host-missing locator-less slot in [payloads] has an unsettled or indeterminate native verdict. */
+    fun hasUnsettledNativeSlot(
+        payloads: List<ForwardMessagePayload>,
+        controller: ConversationController,
+        accountRef: String?,
+        runtimeGeneration: Int,
+        revision: Long,
+    ): Boolean =
+        payloads.any { payload ->
+            (payload as? ForwardMessagePayload.Media)
+                ?.localForwardSlots()
+                ?.any { slot ->
+                    !controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex) &&
+                        !hasSettledNativeSlot(slot, accountRef, runtimeGeneration, revision)
+                } == true
+        }
+
+    /** Syncs probe owner and prunes deselected retained media and settled slot verdicts. */
     fun syncProbeOwner(
         selectedIds: Set<String>,
         selectedMessages: Map<String, BatchMessageSelection>,
@@ -194,6 +215,7 @@ internal class ConversationBatchActionStates {
             lastForwardProbeOwner = currentOwner
         }
         retainedOffWindowMediaByMessage.keys.retainAll(selectedIds)
+        settledNativeSlots.keys.retainAll { it.messageIdHex in selectedIds }
         selectedIds.forEach { id ->
             val media = selectedMessages[id]?.action?.forwardPayload as? ForwardMessagePayload.Media
             if (media != null) retainedOffWindowMediaByMessage[id] = media
@@ -261,8 +283,23 @@ internal fun BatchForwardSheetHost(
         }
     }
     if (payloads == null || !liveValid) return
+    val mediaCacheRevision by appState.mediaCacheRevision.collectAsState()
     val requestId = remember(payloads) { UUID.randomUUID().toString() }
     LaunchedEffect(requestId) { actionStates.forwardRequestId.value = requestId }
+    val awaitingNative =
+        actionStates.hasUnsettledNativeSlot(
+            payloads = payloads,
+            controller = controller,
+            accountRef = controller.boundAccountRef,
+            runtimeGeneration = appState.runtimeGeneration,
+            revision = mediaCacheRevision,
+        )
+    val verifySubmit: (suspend () -> Boolean)? =
+        if (payloadsNeedNativeSubmitVerification(payloads, controller)) {
+            { verifyBatchNativeSlotsForSubmit(payloads, controller, appState, actionStates) }
+        } else {
+            null
+        }
     ForwardMessageSheet(
         origin = actionStates.forwardOrigin.value,
         appState = appState,
@@ -270,13 +307,60 @@ internal fun BatchForwardSheetHost(
         sourceAccountRef = controller.boundAccountRef,
         originGroupIdHex = controller.group.groupIdHex,
         newRequestId = requestId,
-        confirmEnabled = !actionStates.forwardProbeInFlight.value && !hasPendingMedia,
+        confirmEnabled = !actionStates.forwardProbeInFlight.value && !hasPendingMedia && !awaitingNative,
         canSubmit = { canSubmitBatchForward(payloads, controller, actionStates) },
+        verifySubmit = verifySubmit,
         onDismiss = {
             actionStates.forwardRequestId.value = null
             onDismiss()
         },
     )
+}
+
+/** Re-verifies native-only batch slots off-main right before forward submission, retiring if evicted. */
+private suspend fun verifyBatchNativeSlotsForSubmit(
+    payloads: List<ForwardMessagePayload>,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    actionStates: ConversationBatchActionStates,
+): Boolean {
+    val account = controller.boundAccountRef ?: return false
+    val generation = appState.runtimeGeneration
+    val revision = appState.mediaCacheRevision.value
+    val missing =
+        payloads
+            .filterIsInstance<ForwardMessagePayload.Media>()
+            .flatMap { it.localForwardSlots() }
+            .distinct()
+            .filterNot { controller.hasCachedAttachment(it.messageIdHex, it.attachmentIndex) }
+    val outcome = if (missing.isEmpty()) null else controller.resolveLocalForwardAttachmentSlotsWithStatus(missing)
+    val sameContext =
+        appState.activeAccountRef == account &&
+            appState.runtimeGeneration == generation &&
+            appState.mediaCacheRevision.value == revision
+    return when {
+        missing.isEmpty() -> sameContext
+        !sameContext || outcome == null -> false
+        else -> {
+            missing.forEach { slot ->
+                actionStates.settledNativeSlots[slot] =
+                    ForwardNativeSlotVerdict(
+                        account,
+                        generation,
+                        revision,
+                        slot in outcome.available,
+                        outcome.authoritative,
+                    )
+            }
+            val allAvailable = outcome.authoritative && outcome.available.containsAll(missing)
+            if (!allAvailable && outcome.authoritative) {
+                actionStates.forwardRequestId.value?.let(appState.forwardRequestPersistence::discard)
+                actionStates.forwardRequestId.value = null
+                actionStates.forwardSnapshot.value = null
+            }
+            allAvailable
+        }
+    }
 }
 
 /** Revalidates live owner, per-slot probe settlement and non-cache media state when confirming a batch forward. */
@@ -298,9 +382,15 @@ internal fun canSubmitBatchForward(
         if (payload !is ForwardMessagePayload.Media) {
             true
         } else {
-            val sourceValid =
-                controller.validateLiveMediaForwardPayload(payload, allowOffWindowRetained = true) ==
+            val visibleLive =
+                controller.validateLiveMediaForwardPayload(payload, allowOffWindowRetained = false)
+            val retainedOffWindow =
+                visibleLive == ForwardMediaSourceState.Pending &&
+                    actionStates.retainedOffWindowMediaByMessage[payload.sourceMessageIdHex]
+                        ?.let { matchesForwardMediaPayload(it, payload) } == true &&
+                    controller.validateLiveMediaForwardPayload(payload, allowOffWindowRetained = true) ==
                     ForwardMediaSourceState.Valid
+            val sourceValid = visibleLive == ForwardMediaSourceState.Valid || retainedOffWindow
             sourceValid &&
                 payload.localForwardSlots().all { slot ->
                     controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex) ||

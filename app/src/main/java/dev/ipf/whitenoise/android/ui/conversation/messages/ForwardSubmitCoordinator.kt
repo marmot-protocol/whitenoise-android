@@ -1,0 +1,164 @@
+package dev.ipf.whitenoise.android.ui.conversation.messages
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import dev.ipf.whitenoise.android.core.ForwardMessagePayload
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.FORWARD_NATIVE_FRESHNESS_INTERVAL_MS
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.localForwardSlots
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+/** Freshness re-probe interval for mounted native-only forward verdicts (e.g. MDK hourly Keep media cleanup). */
+internal val LocalForwardNativeFreshnessIntervalMs = compositionLocalOf { FORWARD_NATIVE_FRESHNESS_INTERVAL_MS }
+
+/** True when any payload in [payloads] currently relies on native-retained bytes absent from host caches. */
+internal fun payloadsNeedNativeSubmitVerification(
+    payloads: List<ForwardMessagePayload>,
+    controller: ConversationController,
+): Boolean =
+    payloads.any { payload ->
+        (payload as? ForwardMessagePayload.Media)
+            ?.localForwardSlots()
+            ?.any { slot -> !controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex) } == true
+    }
+
+/**
+ * Coordinates forward confirmation for [ForwardMessageSheet]. Text, locator-backed and host-cached forwards stay
+ * synchronous; native-only locator-less forwards verify live availability off-main before starting transport.
+ */
+internal class ForwardSheetSubmitCoordinator(
+    private val scope: CoroutineScope,
+    private val appState: WhiteNoiseAppState,
+    private val requestId: String,
+    private val sourceAccountRef: String?,
+    private val payloads: List<ForwardMessagePayload>,
+    private val canSubmit: () -> Boolean,
+    private val verifySubmit: (suspend () -> Boolean)?,
+    private val onDismiss: () -> Unit,
+) {
+    var verifying by mutableStateOf(false)
+        private set
+
+    private var suppressConfirmDismiss = false
+    private var verifyJob: Job? = null
+
+    /** Starts forwarding immediately when no off-main verification is required, or verifies native bytes first. */
+    fun onForward(
+        destinationAccountRef: String,
+        targetGroupIds: List<String>,
+        targetTitles: Map<String, String>,
+    ): Boolean {
+        val verifier = verifySubmit
+        return when {
+            verifying || sourceAccountRef == null || !canSubmit() -> false
+            verifier == null ->
+                startForward(destinationAccountRef, targetGroupIds, targetTitles).also { started ->
+                    if (started) appState.forwardRequestPersistence.discard(requestId)
+                }
+            else -> {
+                launchVerifiedForward(verifier, destinationAccountRef, targetGroupIds, targetTitles)
+                true
+            }
+        }
+    }
+
+    private fun launchVerifiedForward(
+        verifier: suspend () -> Boolean,
+        destinationAccountRef: String,
+        targetGroupIds: List<String>,
+        targetTitles: Map<String, String>,
+    ) {
+        suppressConfirmDismiss = true
+        verifying = true
+        verifyJob?.cancel()
+        verifyJob =
+            scope.launch {
+                try {
+                    val verified = runCatchingCancellable { verifier() }.getOrDefault(false)
+                    if (verified && canSubmit()) {
+                        val started = startForward(destinationAccountRef, targetGroupIds, targetTitles)
+                        if (started) {
+                            appState.forwardRequestPersistence.discard(requestId)
+                            onDismiss()
+                        }
+                    }
+                } finally {
+                    verifying = false
+                }
+            }
+    }
+
+    /** Suppresses the synchronous confirm-dismiss while async verification owns dismissal; Back/Close still cancel. */
+    fun onPickerDismiss() {
+        if (suppressConfirmDismiss) {
+            suppressConfirmDismiss = false
+            return
+        }
+        cancel()
+        appState.forwardRequestPersistence.discard(requestId)
+        onDismiss()
+    }
+
+    /** Cancels any in-flight pre-submit native verification when the sheet leaves composition. */
+    fun cancel() {
+        verifyJob?.cancel()
+        verifyJob = null
+    }
+
+    private fun startForward(
+        destinationAccountRef: String,
+        targetGroupIds: List<String>,
+        targetTitles: Map<String, String>,
+    ): Boolean {
+        val source = sourceAccountRef ?: return false
+        return appState.forwarding.start(
+            targetGroupIds = targetGroupIds,
+            messages = payloads,
+            sourceAccountRef = source,
+            destinationAccountRef = destinationAccountRef,
+            targetTitles = targetTitles,
+        )
+    }
+}
+
+/** Remembers a [ForwardSheetSubmitCoordinator] bound to the sheet's composition scope and cancels on dispose. */
+@Composable
+@Suppress("LongParameterList")
+internal fun rememberForwardSheetSubmitCoordinator(
+    appState: WhiteNoiseAppState,
+    requestId: String,
+    sourceAccountRef: String?,
+    payloads: List<ForwardMessagePayload>,
+    canSubmit: () -> Boolean,
+    verifySubmit: (suspend () -> Boolean)?,
+    onDismiss: () -> Unit,
+): ForwardSheetSubmitCoordinator {
+    val scope = rememberCoroutineScope()
+    val coordinator =
+        remember(scope, appState, requestId, sourceAccountRef, payloads, canSubmit, verifySubmit, onDismiss) {
+            ForwardSheetSubmitCoordinator(
+                scope = scope,
+                appState = appState,
+                requestId = requestId,
+                sourceAccountRef = sourceAccountRef,
+                payloads = payloads,
+                canSubmit = canSubmit,
+                verifySubmit = verifySubmit,
+                onDismiss = onDismiss,
+            )
+        }
+    DisposableEffect(coordinator) {
+        onDispose { coordinator.cancel() }
+    }
+    return coordinator
+}

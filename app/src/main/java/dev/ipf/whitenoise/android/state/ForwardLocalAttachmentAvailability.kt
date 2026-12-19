@@ -35,11 +35,9 @@ internal data class ForwardLocalSlotProbeOutcome(
     val authoritative: Boolean,
 )
 
-/** Resolved native target paired with its originating forward slot for one batched FFI query. */
-private data class ResolvedForwardNativeSlot(
-    val slot: ForwardLocalAttachmentSlot,
-    val target: NativeAttachmentTarget,
-)
+internal const val FORWARD_INDETERMINATE_RETRY_LIMIT = 2
+internal const val FORWARD_INDETERMINATE_RETRY_BASE_DELAY_MS = 250L
+internal const val FORWARD_NATIVE_FRESHNESS_INTERVAL_MS = 60_000L
 
 /** Local-bytes attachment slots on a media forward payload whose availability must be confirmed locally. */
 internal fun ForwardMessagePayload.Media.localForwardSlots(): List<ForwardLocalAttachmentSlot> =
@@ -217,7 +215,7 @@ internal suspend fun ConversationController.resolveLocalForwardAttachmentSlotsWi
 }
 
 /** True while this controller still represents the same active account, runtime generation and group. */
-private fun ConversationController.ownsForwardProbe(
+internal fun ConversationController.ownsForwardProbe(
     account: String,
     generation: Int,
     groupIdHex: String,
@@ -255,7 +253,8 @@ private suspend fun ConversationController.probeHydratedHostSlots(
  * Queries MarmotKit's retained attachment metadata in bounded batches without starting downloads or returning
  * plaintext bytes to Kotlin. Presence requires a non-null verification verdict (matching
  * `NativeAttachmentLocalAccess`); `AppStateForwardTransport` enforces `requireForwardable()` on the forward
- * path just like locator-backed attachments. Returns false if any target lookup or native chunk failed.
+ * path just like locator-backed attachments. Off-window targets are resolved in one native history scan rather
+ * than scanning history per attachment. Returns false if any history scan or native chunk failed transiently.
  */
 @Suppress("ReturnCount") // Early exits fail closed on owner loss without starting further FFI work.
 private suspend fun ConversationController.probeNativeRetainedSlots(
@@ -265,28 +264,9 @@ private suspend fun ConversationController.probeNativeRetainedSlots(
     slots: List<ForwardLocalAttachmentSlot>,
     available: MutableSet<ForwardLocalAttachmentSlot>,
 ): Boolean {
-    var allSucceeded = true
-    val resolved =
-        slots.mapNotNull { slot ->
-            if (!ownsForwardProbe(account, generation, groupIdHex)) return false
-            val request =
-                AttachmentTransferRequest(
-                    accountRef = account,
-                    groupIdHex = groupIdHex,
-                    messageIdHex = slot.messageIdHex,
-                    attachmentIndex = slot.attachmentIndex,
-                    sourceMessageIdHex = nativeAttachmentSourceId(slot.messageIdHex),
-                )
-            val target =
-                runCatchingCancellable { appState.resolveNativeAttachmentTarget(request) }.getOrNull()
-            if (target == null) {
-                allSucceeded = false
-                null
-            } else {
-                ResolvedForwardNativeSlot(slot, target)
-            }
-        }
-    resolved.chunked(NATIVE_ATTACHMENT_TARGET_LIMIT).forEach { chunk ->
+    val resolved = resolveForwardNativeTargets(account, generation, groupIdHex, slots) ?: return false
+    var allSucceeded = resolved.authoritative
+    resolved.targets.chunked(NATIVE_ATTACHMENT_TARGET_LIMIT).forEach { chunk ->
         if (!ownsForwardProbe(account, generation, groupIdHex)) return false
         val assets =
             runCatchingCancellable {

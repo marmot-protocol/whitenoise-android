@@ -3,28 +3,18 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.usesPersistedFailurePresentation
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.ForwardLocalAttachmentSlot
-import dev.ipf.whitenoise.android.state.ForwardMediaSourceState
 import dev.ipf.whitenoise.android.state.PendingForwardRequest
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.localForwardSlots
 import dev.ipf.whitenoise.android.state.matchesForwardMediaPayload
 import dev.ipf.whitenoise.android.state.mediaReferencesFor
-import dev.ipf.whitenoise.android.state.resolveLocalForwardAttachmentSlotsWithStatus
-import dev.ipf.whitenoise.android.state.validateLiveMediaForwardPayload
 
 /** Whether the active forward picker may confirm submission right now; false while a local re-probe is pending. */
 internal val LocalForwardConfirmEnabled = compositionLocalOf { true }
@@ -188,101 +178,10 @@ internal fun persistForwardSheetState(
     )
 }
 
-/** Settled native availability verdict for one restored forward request under an exact owner and revision. */
-private data class RestoredProbeVerdict(
-    val accountRef: String?,
-    val runtimeGeneration: Int,
-    val revision: Long,
-    val queriedSlots: List<ForwardLocalAttachmentSlot>,
-    val available: Set<ForwardLocalAttachmentSlot>,
-    val authoritative: Boolean,
-) {
-    /** True when this verdict matches the active owner, cache revision and slot list. */
-    fun matches(
-        account: String?,
-        generation: Int,
-        currentRevision: Long,
-        slots: List<ForwardLocalAttachmentSlot>,
-    ): Boolean =
-        accountRef == account &&
-            runtimeGeneration == generation &&
-            revision == currentRevision &&
-            queriedSlots == slots
-
-    /** True when every slot in [slots] settled authoritatively as available. */
-    fun satisfies(slots: List<ForwardLocalAttachmentSlot>): Boolean = authoritative && available.containsAll(slots)
-
-    /** True when [slot] settled authoritatively as available for the active owner and revision. */
-    fun authorizes(
-        account: String?,
-        generation: Int,
-        currentRevision: Long,
-        slot: ForwardLocalAttachmentSlot,
-    ): Boolean =
-        accountRef == account &&
-            runtimeGeneration == generation &&
-            revision == currentRevision &&
-            authoritative &&
-            slot in available
-
-    companion object {
-        /** Runs one restored-request native probe if no authoritative verdict already covers [missingSlots]. */
-        @Suppress("LongParameterList")
-        suspend fun probe(
-            appState: WhiteNoiseAppState,
-            controller: ConversationController,
-            account: String?,
-            generation: Int,
-            queriedRevision: Long,
-            missingSlots: List<ForwardLocalAttachmentSlot>,
-            existing: RestoredProbeVerdict?,
-        ): RestoredProbeVerdict? {
-            val alreadyAuthoritative =
-                existing != null &&
-                    existing.matches(account, generation, queriedRevision, missingSlots) &&
-                    existing.authoritative
-            if (alreadyAuthoritative) return existing
-            val outcome = controller.resolveLocalForwardAttachmentSlotsWithStatus(missingSlots)
-            val sameContext =
-                appState.activeAccountRef == account &&
-                    appState.runtimeGeneration == generation &&
-                    appState.mediaCacheRevision.value == queriedRevision
-            return if (sameContext) {
-                RestoredProbeVerdict(
-                    account,
-                    generation,
-                    queriedRevision,
-                    missingSlots,
-                    outcome.available,
-                    outcome.authoritative,
-                )
-            } else {
-                existing
-            }
-        }
-    }
-}
-
-/** Aggregates tri-state live validation across restored media payloads (Invalid > Pending > Valid). */
-private fun restoredMediaSourceState(
-    controller: ConversationController,
-    mediaPayloads: List<ForwardMessagePayload.Media>,
-): ForwardMediaSourceState {
-    var anyPending = false
-    for (media in mediaPayloads) {
-        when (controller.validateLiveMediaForwardPayload(media, allowOffWindowRetained = false)) {
-            ForwardMediaSourceState.Invalid -> return ForwardMediaSourceState.Invalid
-            ForwardMediaSourceState.Pending -> anyPending = true
-            ForwardMediaSourceState.Valid -> Unit
-        }
-    }
-    return if (anyPending) ForwardMediaSourceState.Pending else ForwardMediaSourceState.Valid
-}
-
 /**
- * Validates restored media forward requests against authoritative controller state and off-main native availability
- * before allowing confirmation, preserving the request while timeline loading or transient probe errors remain
- * pending and discarding only on authoritative invalidity or absence.
+ * Validates restored media forward requests against authoritative controller state, off-window MDK lookup for
+ * unloaded rows, and off-main native availability before allowing confirmation. Preserves requests through
+ * transient errors with bounded retry and discards only on authoritative invalidity or absence.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -292,44 +191,15 @@ internal fun RestoredForwardMediaSheetHost(
     request: PendingForwardRequest,
     restoration: ForwardPickerRestoration,
 ) {
-    val mediaPayloads = remember(request) { request.payloads.filterIsInstance<ForwardMessagePayload.Media>() }
-    val mediaCacheRevision by appState.mediaCacheRevision.collectAsState()
-    val account = appState.activeAccountRef
-    val generation = appState.runtimeGeneration
-    val sourceState = restoredMediaSourceState(controller, mediaPayloads)
-    val missingSlots =
-        mediaPayloads
-            .flatMap { it.localForwardSlots() }
-            .distinct()
-            .filterNot { controller.hasCachedAttachment(it.messageIdHex, it.attachmentIndex) }
-    var probeVerdict by remember(request.requestId) { mutableStateOf<RestoredProbeVerdict?>(null) }
-    val queriedRevision = mediaCacheRevision
-    LaunchedEffect(request.requestId, account, generation, queriedRevision, missingSlots, sourceState) {
-        if (missingSlots.isNotEmpty() && sourceState != ForwardMediaSourceState.Invalid) {
-            probeVerdict =
-                RestoredProbeVerdict.probe(
-                    appState,
-                    controller,
-                    account,
-                    generation,
-                    queriedRevision,
-                    missingSlots,
-                    probeVerdict,
-                )
-        }
-    }
-    val settled = probeVerdict?.takeIf { it.matches(account, generation, queriedRevision, missingSlots) }
-    val settledMiss = settled != null && settled.authoritative && !settled.satisfies(missingSlots)
-    val awaitingProbe = missingSlots.isNotEmpty() && settled?.satisfies(missingSlots) != true
-    val shouldDiscard = sourceState == ForwardMediaSourceState.Invalid || settledMiss
-    LaunchedEffect(request.requestId, shouldDiscard) {
-        if (shouldDiscard) {
+    val validation = rememberRestoredForwardValidation(appState, controller, request)
+    LaunchedEffect(request.requestId, validation.gate.shouldDiscard) {
+        if (validation.gate.shouldDiscard) {
             restoration.dismiss()
             appState.forwardRequestPersistence.discard(request.requestId)
             appState.presentTransient(R.string.forward_restore_discarded)
         }
     }
-    if (!shouldDiscard) {
+    if (!validation.gate.shouldDiscard) {
         ForwardMessageSheet(
             appState = appState,
             payloads = request.payloads,
@@ -337,31 +207,9 @@ internal fun RestoredForwardMediaSheetHost(
             originGroupIdHex = request.originGroupIdHex,
             onDismiss = restoration::dismiss,
             restoredRequest = request,
-            confirmEnabled = sourceState == ForwardMediaSourceState.Valid && !awaitingProbe,
-            canSubmit = { canSubmitRestoredForward(appState, controller, request, mediaPayloads, probeVerdict) },
+            confirmEnabled = validation.gate.confirmEnabled,
+            canSubmit = validation.canSubmit,
+            verifySubmit = validation.verifySubmit,
         )
     }
-}
-
-/** Revalidates live owner, authoritative media state and settled local bytes when confirming a restored picker. */
-private fun canSubmitRestoredForward(
-    appState: WhiteNoiseAppState,
-    controller: ConversationController,
-    request: PendingForwardRequest,
-    mediaPayloads: List<ForwardMessagePayload.Media>,
-    probeVerdict: RestoredProbeVerdict?,
-): Boolean {
-    val account = appState.activeAccountRef
-    val ownerMatches = account != null && account == request.sourceAccountRef
-    val generation = appState.runtimeGeneration
-    val liveRevision = appState.mediaCacheRevision.value
-    val sourceValid = restoredMediaSourceState(controller, mediaPayloads) == ForwardMediaSourceState.Valid
-    return ownerMatches &&
-        sourceValid &&
-        mediaPayloads.all { media ->
-            media.localForwardSlots().all { slot ->
-                controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex) ||
-                    probeVerdict?.authorizes(account, generation, liveRevision, slot) == true
-            }
-        }
 }

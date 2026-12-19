@@ -23,7 +23,6 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.resolveLocalForwardAttachmentIndices
 import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.collectLatest
@@ -109,14 +108,6 @@ internal class BubbleLocalForwardCacheState(
     val readCurrent: () -> Set<Int>,
 )
 
-/** Settled native probe verdict scoped to one account, runtime generation and media cache revision. */
-private data class BubbleNativeProbeVerdict(
-    val accountRef: String?,
-    val runtimeGeneration: Int,
-    val revision: Long,
-    val available: Set<Int>,
-)
-
 /** Observes host and native retained availability only for locator-less attachments on [messageId]. */
 @Composable
 private fun rememberBubbleLocalForwardCacheState(
@@ -125,6 +116,7 @@ private fun rememberBubbleLocalForwardCacheState(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
 ): BubbleLocalForwardCacheState {
+    val freshnessIntervalMs = LocalForwardNativeFreshnessIntervalMs.current
     val readHostCache =
         remember(messageId, cacheOnlyIndices, controller) {
             { cacheOnlyIndices.filterTo(mutableSetOf()) { controller.hasCachedAttachment(messageId, it) } }
@@ -133,12 +125,13 @@ private fun rememberBubbleLocalForwardCacheState(
     val probedNative = remember(readHostCache) { mutableStateOf<BubbleNativeProbeVerdict?>(null) }
     val isProbing = remember(readHostCache) { mutableStateOf(false) }
     if (cacheOnlyIndices.isNotEmpty()) {
-        LaunchedEffect(readHostCache, appState) {
+        LaunchedEffect(readHostCache, appState, freshnessIntervalMs) {
             appState.mediaCacheRevision.collectLatest { revision ->
                 probeBubbleLocalForwardRevision(
                     messageId,
                     cacheOnlyIndices,
                     revision,
+                    freshnessIntervalMs,
                     controller,
                     appState,
                     readHostCache,
@@ -162,61 +155,13 @@ private fun rememberBubbleLocalForwardCacheState(
                         ?.takeIf {
                             it.accountRef == account &&
                                 it.runtimeGeneration == generation &&
-                                it.revision == revision
+                                it.revision == revision &&
+                                it.authoritative
                         }?.available
                         .orEmpty()
                 readHostCache() + native
             },
         )
-    }
-}
-
-/** Probes one cache revision for a bubble's locator-less attachments while keeping [isProbing] accurate. */
-@Suppress("LongParameterList")
-private suspend fun probeBubbleLocalForwardRevision(
-    messageId: String,
-    cacheOnlyIndices: List<Int>,
-    revision: Long,
-    controller: ConversationController,
-    appState: WhiteNoiseAppState,
-    readHostCache: () -> Set<Int>,
-    cachedSources: androidx.compose.runtime.MutableState<Set<Int>>,
-    probedNative: androidx.compose.runtime.MutableState<BubbleNativeProbeVerdict?>,
-    isProbing: androidx.compose.runtime.MutableState<Boolean>,
-) {
-    val account = appState.activeAccountRef
-    val generation = appState.runtimeGeneration
-    val hostCached = readHostCache()
-    val missing = cacheOnlyIndices.filterNot(hostCached::contains)
-    if (missing.isEmpty()) {
-        isProbing.value = false
-        probedNative.value = BubbleNativeProbeVerdict(account, generation, revision, emptySet())
-        cachedSources.value = hostCached
-        return
-    }
-    val previous = probedNative.value
-    val sameOwnerAsPrevious =
-        (previous != null && previous.accountRef == account && previous.runtimeGeneration == generation) ||
-            (previous == null && cachedSources.value.isNotEmpty() && controller.boundAccountRef == account)
-    if (!sameOwnerAsPrevious) {
-        cachedSources.value = hostCached
-    } else if (hostCached.isNotEmpty()) {
-        cachedSources.value = cachedSources.value + hostCached
-    }
-    isProbing.value = true
-    val nativeCached =
-        try {
-            controller.resolveLocalForwardAttachmentIndices(messageId, missing)
-        } finally {
-            isProbing.value = false
-        }
-    val stillSameOwner = appState.activeAccountRef == account && appState.runtimeGeneration == generation
-    if (stillSameOwner) {
-        probedNative.value = BubbleNativeProbeVerdict(account, generation, revision, nativeCached)
-        cachedSources.value = readHostCache() + nativeCached
-    } else {
-        probedNative.value = null
-        cachedSources.value = emptySet()
     }
 }
 

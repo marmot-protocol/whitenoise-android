@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.NonRestartableComposable
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.media.attachmentLabel
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -13,7 +14,9 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.authoritativeEditHistory
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.dismissReports
+import dev.ipf.whitenoise.android.state.localForwardSlots
 import dev.ipf.whitenoise.android.state.reportsFor
+import dev.ipf.whitenoise.android.state.resolveLocalForwardAttachmentSlotsWithStatus
 import dev.ipf.whitenoise.android.state.teamReportingAvailable
 import dev.ipf.whitenoise.android.ui.common.allowedAvatarSource
 import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerPurpose
@@ -181,15 +184,36 @@ private fun MessageBubbleForwardSheetHost(
     openForwardPayload: dev.ipf.whitenoise.android.core.ForwardMessagePayload,
 ) {
     val onActionMenuOpenChange = actionInputs.onActionMenuOpenChange
+    val payloads = listOf(openForwardPayload)
+    val verifySubmit: (suspend () -> Boolean)? =
+        if (payloadsNeedNativeSubmitVerification(payloads, controller)) {
+            {
+                val slots = (openForwardPayload as? ForwardMessagePayload.Media)?.localForwardSlots().orEmpty()
+                val missing = slots.filterNot { controller.hasCachedAttachment(it.messageIdHex, it.attachmentIndex) }
+                if (missing.isEmpty()) {
+                    true
+                } else {
+                    val outcome = controller.resolveLocalForwardAttachmentSlotsWithStatus(missing)
+                    val available = outcome.authoritative && outcome.available.containsAll(missing)
+                    if (!available && outcome.authoritative) {
+                        retireInvalidBubbleForward(appState, surfaces, onActionMenuOpenChange)
+                    }
+                    available
+                }
+            }
+        } else {
+            null
+        }
     ForwardMessageSheet(
         origin = surfaces.forwardOrigin,
         appState = appState,
-        payloads = listOf(openForwardPayload),
+        payloads = payloads,
         sourceAccountRef = controller.boundAccountRef,
         originGroupIdHex = actionInputs.item.record.groupIdHex,
         newRequestId = surfaces.forwardRequestId,
         confirmEnabled = inputs.forwardConfirmEnabled,
         canSubmit = inputs.canConfirmForward,
+        verifySubmit = verifySubmit,
         onDismiss = {
             surfaces.forwardRequestId = null
             surfaces.forwardSheetOpen = false

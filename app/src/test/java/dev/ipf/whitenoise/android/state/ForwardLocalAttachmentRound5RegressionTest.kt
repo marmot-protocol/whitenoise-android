@@ -281,10 +281,11 @@ class ForwardLocalAttachmentRound5RegressionTest {
         val mode = AtomicReference("fail")
         val conversation =
             createForwardLocalProbeController(controllers) { targets ->
-                val call = callCount.incrementAndGet()
-                if (call == 2) {
+                callCount.incrementAndGet()
+                val pause = firstGate.getAndSet(null)
+                if (pause != null) {
                     firstStarted.get()?.complete(Unit)
-                    firstGate.get()?.let { withTimeout(5_000) { it.await() } }
+                    withTimeout(5_000) { pause.await() }
                     return@createForwardLocalProbeController targets.map { localAssetFixture("stale-hit", 512uL) }
                 }
                 when (mode.get()) {
@@ -300,23 +301,22 @@ class ForwardLocalAttachmentRound5RegressionTest {
         composeRule.setContent {
             RestoredForwardRequestHost(appState = conversation.appState, controller = conversation)
         }
-        composeRule.waitUntil(5_000) { callCount.get() >= 1 }
+        composeRule.waitUntil(5_000) { callCount.get() >= 1 + FORWARD_INDETERMINATE_RETRY_LIMIT }
         composeRule.waitForIdle()
         assertNotNull("transient native error must preserve restored request", store.load())
         composeRule.onNodeWithTag("forward.confirm").assertIsNotEnabled()
 
-        // Start call #2 (returns hit), then bump revision to rev 2 where native is missing -> must discard.
+        // Start a fresh probe that returns a hit, then bump revision where native is missing -> must discard.
         val pause = CompletableDeferred<Unit>()
         val started = CompletableDeferred<Unit>()
-        firstGate.set(pause)
         firstStarted.set(started)
+        firstGate.set(pause)
         composeRule.runOnIdle { conversation.appState.bumpMediaCacheRevision() }
         composeRule.waitUntil(5_000) { started.isCompleted }
         composeRule.runOnIdle {
             mode.set("miss")
             conversation.appState.bumpMediaCacheRevision()
         }
-        firstGate.set(null)
         pause.complete(Unit)
         composeRule.waitUntil(5_000) { store.load() == null }
     }

@@ -8,12 +8,18 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import dev.ipf.marmotkit.AttachmentHistoryChangeFfi
+import dev.ipf.marmotkit.AttachmentHistoryVersion
 import dev.ipf.marmotkit.AttachmentLocalAssetFfi
 import dev.ipf.marmotkit.AttachmentLocalTargetFfi
+import dev.ipf.marmotkit.AttachmentPageReadFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.marmotkit.NoPointer
 import dev.ipf.marmotkit.ProductRecordResultFfi
+import dev.ipf.marmotkit.TimelineMessageQueryFfi
+import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.media.DiskByteCache
@@ -34,6 +40,23 @@ import java.lang.reflect.Proxy
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.crypto.spec.SecretKeySpec
+
+/** Unchanged native attachment history version stub for unit tests. */
+internal class ForwardTestAttachmentVersion : AttachmentHistoryVersion(NoPointer) {
+    override fun changeSince(previous: AttachmentHistoryVersion) = AttachmentHistoryChangeFfi.UNCHANGED
+
+    override fun close() = Unit
+}
+
+/** Allocates a [ForwardTestAttachmentVersion] without running UniFFI's native cleaner constructor. */
+@Suppress("UNCHECKED_CAST")
+internal fun allocateForwardTestAttachmentVersion(): AttachmentHistoryVersion {
+    val unsafeClass = Class.forName("sun.misc.Unsafe")
+    val field = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }
+    return unsafeClass
+        .getMethod("allocateInstance", Class::class.java)
+        .invoke(field.get(null), ForwardTestAttachmentVersion::class.java) as AttachmentHistoryVersion
+}
 
 internal val FORWARD_TEST_MEDIA_ID = "b4".repeat(32)
 internal val FORWARD_TEST_SOURCE_MEDIA_ID = "c5".repeat(32)
@@ -120,11 +143,14 @@ internal fun ComposeContentTestRule.mountForwardFixture(conversation: Conversati
 }
 
 /** Creates a conversation controller backed by a clean disk cache and a proxy MarmotInterface. */
+@Suppress("LongParameterList")
 internal fun createForwardLocalProbeController(
     controllers: MutableList<ConversationController>,
     allMethods: CopyOnWriteArrayList<String> = CopyOnWriteArrayList(),
     sourceMessageIdHex: String? = null,
     extraRecords: List<dev.ipf.marmotkit.TimelineMessageRecordFfi> = emptyList(),
+    onTimelineMessages: ((TimelineMessageQueryFfi) -> TimelinePageFfi)? = null,
+    onAttachmentHistoryPage: (() -> AttachmentPageReadFfi)? = null,
     onLocalAssets: suspend (List<AttachmentLocalTargetFfi>) -> List<AttachmentLocalAssetFfi>,
 ): ConversationController {
     val group = conversationTimelineTestGroup()
@@ -150,23 +176,7 @@ internal fun createForwardLocalProbeController(
         .apply { isAccessible = true }
         .set(appState, disk)
     val boundary =
-        Proxy.newProxyInstance(
-            MarmotInterface::class.java.classLoader,
-            arrayOf(MarmotInterface::class.java),
-        ) { _, method, args ->
-            val name = method.name.substringBefore('-')
-            allMethods += name
-            when (name) {
-                "displayName" -> "Fixture"
-                "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
-                "attachmentLocalAssets" -> {
-                    @Suppress("UNCHECKED_CAST")
-                    val targets = args[2] as List<AttachmentLocalTargetFfi>
-                    runBlocking { onLocalAssets(targets) }
-                }
-                else -> error("Unexpected native call: $name")
-            }
-        } as MarmotInterface
+        buildForwardProbeMarmotBoundary(allMethods, onTimelineMessages, onAttachmentHistoryPage, onLocalAssets)
     WhiteNoiseAppState::class.java
         .getDeclaredField("marmotRuntime")
         .apply { isAccessible = true }
@@ -183,6 +193,36 @@ internal fun createForwardLocalProbeController(
     awaitConversationCondition { created.timeline.size == allRecords.size }
     return created
 }
+
+private fun buildForwardProbeMarmotBoundary(
+    allMethods: CopyOnWriteArrayList<String>,
+    onTimelineMessages: ((TimelineMessageQueryFfi) -> TimelinePageFfi)?,
+    onAttachmentHistoryPage: (() -> AttachmentPageReadFfi)?,
+    onLocalAssets: suspend (List<AttachmentLocalTargetFfi>) -> List<AttachmentLocalAssetFfi>,
+): MarmotInterface =
+    Proxy.newProxyInstance(
+        MarmotInterface::class.java.classLoader,
+        arrayOf(MarmotInterface::class.java),
+    ) { _, method, args ->
+        val name = method.name.substringBefore('-')
+        allMethods += name
+        when (name) {
+            "displayName" -> "Fixture"
+            "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
+            "attachmentHistoryVersion" -> allocateForwardTestAttachmentVersion()
+            "attachmentHistoryPage" ->
+                onAttachmentHistoryPage?.invoke() ?: error("Unexpected attachmentHistoryPage")
+            "timelineMessages" ->
+                onTimelineMessages?.invoke(args[1] as TimelineMessageQueryFfi)
+                    ?: error("Unexpected timelineMessages")
+            "attachmentLocalAssets" -> {
+                @Suppress("UNCHECKED_CAST")
+                val targets = args[2] as List<AttachmentLocalTargetFfi>
+                runBlocking { onLocalAssets(targets) }
+            }
+            else -> error("Unexpected native call: $name")
+        }
+    } as MarmotInterface
 
 /** Advances [appState]'s runtime generation counter as occurs when the Marmot runtime is replaced. */
 internal fun bumpForwardTestRuntimeGeneration(appState: WhiteNoiseAppState) {
