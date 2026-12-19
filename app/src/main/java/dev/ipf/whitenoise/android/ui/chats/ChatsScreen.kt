@@ -181,6 +181,7 @@ internal fun ChatsScreen(
     onWelcome: ((WelcomeAction) -> Unit)? = null,
     onSavePrivateKey: (() -> Unit)? = null,
     chatsActive: () -> Boolean = { true },
+    searchNavigationOwner: () -> SearchNavigationOwner? = { SearchNavigationOwner(0L, 0, 0L) },
 ) {
     recordInboxObservationEffect(appState)
     val groupTitleCopy = rememberGroupTitleCopy()
@@ -774,7 +775,6 @@ internal fun ChatsScreen(
             visibleItems = visibleItems,
             showArchived = showArchived,
             advancedFolder = advancedFolder,
-            appState = appState,
             onOpenGroup = onOpenGroup,
         )
     val newChatFlowHead =
@@ -1209,64 +1209,66 @@ internal fun ChatsScreen(
 
     fun listUnobstructed() = !showNewChatFlow && !otherSheetOpen() && !globalSearchPresentationState.filterSheetOpen
     if (listUnobstructed()) diagnosticsPrompt() // Consent belongs to the unobstructed list after account setup.
-    val returnedSearchSelection = rememberReturnedSearchSelection(searchViewport?.selection)
-    globalSearchReturnFocusExpiryEffect(
-        owner = searchViewport?.selection,
-        ready =
-            searchActive &&
-                !browsingAttachments &&
-                !messageResultsPending &&
-                messageResultsState?.failed != true,
-    ) {
-        val selected = returnedSearchSelection?.takeIf { it == searchViewport?.selection?.selected }
-        val result =
-            messageResultsState?.results?.firstOrNull { selected?.matches(it.groupIdHex, it.messageIdHex) == true }
-        !selectionMode &&
-            result != null &&
-            !chatListState.isScrollInProgress &&
-            chatListState.layoutInfo.visibleItemsInfo.any { it.key == globalSearchResultItemKey(result) }
+    val searchSourceNavigation =
+        rememberSearchMessageNavigation(
+            controller = controller,
+            appState = appState,
+            dataset = chatListDatasetKey,
+            resultQuery =
+                when {
+                    !searchOpen || scopeUnresolved || selectionMode -> null
+                    browsingAttachments -> libraryQuery
+                    messageResultsMode -> messageResultsQuery
+                    else -> null
+                },
+            routeOwner = searchNavigationOwner,
+        )
+    val sourceChats by rememberUpdatedState(if (browsingAttachments) libraryChats else messageResultChats)
+    val currentChatNavigation by rememberUpdatedState(chatNavigation)
+    val sourceSelection by rememberUpdatedState(searchViewport?.selection)
+    val hasCurrentSource by rememberUpdatedState<(GlobalSearchSelectedResult) -> Boolean> { source ->
+        when {
+            !searchOpen || scopeUnresolved || selectionMode -> false
+            browsingAttachments ->
+                libraryItems.any { source.matches(it.groupIdHex, it.messageIdHex, it.attachmentIndex) }
+            messageResultsMode ->
+                messageResultsState?.results.orEmpty().any { source.matches(it.groupIdHex, it.messageIdHex) }
+            else -> false
+        }
     }
-    val openMessageResult by rememberUpdatedState<(GlobalSearchResult) -> Unit> { result ->
-        searchViewport?.selection?.selected = GlobalSearchSelectedResult(result.groupIdHex, result.messageIdHex)
-        chatNavigation.openSearchMessage(result.groupIdHex, result.messageIdHex, messageResultChats)
+
+    fun openSearchSource(source: GlobalSearchSelectedResult) {
+        searchSourceNavigation.open(
+            groupId = source.groupId,
+            resultIsCurrent = { hasCurrentSource(source) },
+            cachedChat = { id -> sourceChats.firstOrNull { canonicalChatListGroupId(it.group.groupIdHex) == id } },
+            onOpen = { item ->
+                sourceSelection?.selected = source
+                currentChatNavigation.openGroupFromVisibleList(item, source.messageId, false)
+            },
+        )
     }
     val messageResultsActions =
-        remember(messageResults, scopeFailed, completeScopeState) {
+        remember(messageResults, scopeFailed, completeScopeState, searchSourceNavigation) {
             GlobalSearchResultsActions(
-                onOpen = { openMessageResult(it) },
+                onOpen = { openSearchSource(GlobalSearchSelectedResult(it.groupIdHex, it.messageIdHex)) },
                 onLoadMore = { messageResults?.loadMore() },
                 onRetry = { if (scopeFailed) completeScopeState.retry() else messageResults?.retry() },
             )
         }
-    val messageResultSelected =
-        remember(returnedSearchSelection, searchViewport?.selection?.selected) {
-            { result: GlobalSearchResult ->
-                returnedSearchSelection == searchViewport?.selection?.selected &&
-                    returnedSearchSelection?.matches(result.groupIdHex, result.messageIdHex) == true
-            }
-        }
-    val messageResultsContent =
-        globalSearchResultsContent(
+    val messageList =
+        globalSearchMessagePresentation(
             appState = appState,
             state = messageResultsState,
             chats = messageResultChats,
             titleCopy = groupTitleCopy,
             filterCount = if (filtersActive) GlobalSearchActiveChips.from(globalSearchState).count else 0,
-            selected = messageResultSelected,
             actions = messageResultsActions,
+            owner = searchViewport?.selection,
+            listState = chatListState,
+            selectionMode = selectionMode,
+            returnPending = !searchActive || browsingAttachments || messageResultsPending,
         )
-
-    /** One focus attempt for the result row a return from its chat lands on, never a scroll. */
-    @Composable
-    fun messageResultReturnFocus(result: GlobalSearchResult): Modifier =
-        globalSearchReturnFocusModifier(
-            restoredSelection = !selectionMode && messageResultsContent.selected(result),
-            returnGeneration = searchViewport?.selection?.returnGeneration ?: 0L,
-            consumeReturn = { searchViewport?.selection?.let { it.consumeReturnFocus(it.returnGeneration) } == true },
-        ) {
-            !chatListState.isScrollInProgress &&
-                chatListState.layoutInfo.visibleItemsInfo.any { it.key == globalSearchResultItemKey(result) }
-        }
     // The rows and bars read the screen's state through these holders where they use it.
     val actions =
         rememberLatestChatsScreenActions(
@@ -1472,6 +1474,7 @@ internal fun ChatsScreen(
                 visible = globalSearchRecentsVisible(globalSearchState) && !selectionMode,
                 controller = controller,
                 appState = appState,
+                navigationOwner = searchNavigationOwner,
                 onOpenChat = { chat -> chatNavigation.openGroupFromVisibleList(chat, null, false) },
                 onOpenProfile = ::presentProfileFromVisibleList,
             )
@@ -1597,9 +1600,7 @@ internal fun ChatsScreen(
                                             content = chatRowContent,
                                         )
                                         if (messageResultsMode) {
-                                            globalSearchResultItems(messageResultsContent) { result ->
-                                                messageResultReturnFocus(result)
-                                            }
+                                            globalSearchResultItems(messageList.content, messageList.returnFocus)
                                         }
                                     } else {
                                         chatListRowsWithPinnedBoundary(
@@ -1621,9 +1622,8 @@ internal fun ChatsScreen(
                                     chats = libraryChats,
                                     library = libraryContent,
                                     viewport = searchViewport,
-                                    onOpenMessage = { group, message ->
-                                        chatNavigation.openSearchMessage(group, message, libraryChats)
-                                    },
+                                    onOpenMessage = ::openSearchSource,
+                                    onPreviewAttachment = searchSourceNavigation::cancelPending,
                                 )
                             failedUnreadSnapshot && listEmpty ->
                                 Column(Modifier.fillMaxSize().padding(16.dp)) {
@@ -1647,7 +1647,7 @@ internal fun ChatsScreen(
                             // returns the reader to where they were once the rows are confirmed (#1945).
                             messageResults?.recheckFailed == true && preservePendingSearchAnchor ->
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    GlobalSearchResultsFooter(messageResultsContent)
+                                    GlobalSearchResultsFooter(messageList.content)
                                 }
                             blockLocalSearchRows(
                                 loading = messageResultsPending,

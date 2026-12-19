@@ -1,13 +1,16 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.structuralEqualityPolicy
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
 import dev.ipf.whitenoise.android.ui.chats.decodeGlobalSearchState
@@ -27,8 +30,12 @@ internal class ConversationSurfaceState(
     searchInitially: GlobalSearchState = GlobalSearchState(),
     showComposerSettingsInitially: Boolean = false,
 ) {
-    val showDetails = mutableStateOf(showDetailsInitially)
-    val showComposerSettings = mutableStateOf(showComposerSettingsInitially)
+    /** Changes synchronously when the conversation enters or leaves either settings overlay. */
+    var settingsRevision by mutableLongStateOf(0L)
+        private set
+
+    val showDetails = settingsVisibility(showDetailsInitially)
+    val showComposerSettings = settingsVisibility(showComposerSettingsInitially)
     val searchOpen = mutableStateOf(searchInitially.isOpen)
     val searchState = mutableStateOf(searchInitially)
     val initialTimelineBackfillNoProgress = mutableStateOf(false)
@@ -36,6 +43,24 @@ internal class ConversationSurfaceState(
 
     /** Selection mode changes only when the first item is selected or the last item is cleared. */
     val hasSelectedMessages by derivedStateOf(structuralEqualityPolicy()) { selectedMessages.isNotEmpty() }
+
+    /** Preserves the shared state binding while recording each explicit settings transition. */
+    private fun settingsVisibility(initial: Boolean): MutableState<Boolean> =
+        object : MutableState<Boolean> {
+            private val visible = mutableStateOf(initial)
+
+            override var value: Boolean
+                get() = visible.value
+                set(value) {
+                    if (visible.value == value) return
+                    settingsRevision++
+                    visible.value = value
+                }
+
+            override fun component1(): Boolean = value
+
+            override fun component2(): (Boolean) -> Unit = { value = it }
+        }
 }
 
 /**

@@ -123,19 +123,20 @@ internal class GlobalAttachmentOpener(
     /** True while [item] is actively downloading or materializing after a tap. */
     fun isLoading(item: GlobalAttachmentItem): Boolean = globalAttachmentLoadingKey(item) in loadingKeys
 
-    /** Routes one tap by presentation; an item whose chat or reference is gone opens its message instead. */
-    fun open(item: GlobalAttachmentItem) {
+    /** Returns true for a media open and false when the tap is handed to the source message action. */
+    fun open(item: GlobalAttachmentItem): Boolean {
         val reference = item.reference
         val controller = controllerFor(item.groupIdHex)
         if (reference == null || controller == null) {
             onViewInChat(item)
-            return
+            return false
         }
         when (globalAttachmentPresentation(item.mediaType)) {
             GlobalAttachmentPresentation.VISUAL -> showViewer(item, controller)
             GlobalAttachmentPresentation.FILE -> launchItemAction(item) { openDocument(item, controller) }
             GlobalAttachmentPresentation.AUDIO -> launchItemAction(item) { playAudio(item, controller) }
         }
+        return true
     }
 
     private fun launchItemAction(
@@ -351,7 +352,7 @@ internal fun GlobalAttachmentViewerHost(
     appState: WhiteNoiseAppState,
     items: List<GlobalAttachmentItem>,
     loading: Boolean,
-    onGoToMessage: ((groupIdHex: String, messageIdHex: String) -> Unit)?,
+    onGoToMessage: ((GlobalSearchSelectedResult) -> Unit)?,
 ) {
     val request = opener.viewer ?: return
     // The last settled pages, kept while the library rereads; a plain holder, since it never drives recomposition.
@@ -374,7 +375,13 @@ internal fun GlobalAttachmentViewerHost(
             onGoToMessage?.let { goTo ->
                 { page ->
                     opener.dismissViewer()
-                    goTo(page.groupIdHex ?: request.controller.group.groupIdHex, page.messageIdHex)
+                    goTo(
+                        GlobalSearchSelectedResult(
+                            page.groupIdHex ?: request.controller.group.groupIdHex,
+                            page.messageIdHex,
+                            page.attachmentIndex,
+                        ),
+                    )
                 }
             },
         pageController = { page -> opener.pageController(page, request.controller) },

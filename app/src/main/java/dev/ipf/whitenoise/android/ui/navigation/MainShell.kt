@@ -474,16 +474,12 @@ internal fun MainShell(
     // The effect may start after activeAccountRef changes but before the next composition. Keep its
     // account and defer decision from the same frame so an old effect cannot bind the arriving account.
     val chatListBindAccountRef = appState.activeAccountRef
-    val chatListRuntimeGeneration = appState.runtimeGeneration
+    val listRuntime = appState.runtimeGeneration
     val deferNotificationChatListBind =
         shouldDeferNotificationChatListBind(notificationFirstFrameGate, chatListBindAccountRef)
 
-    /** Rejects a list callback whose account, runtime or section changed after the row was composed. */
-    fun ownsChatListRoute(): Boolean =
-        chatListBindAccountRef != null &&
-            chatListBindAccountRef == appState.activeAccountRef &&
-            chatListRuntimeGeneration == appState.runtimeGeneration &&
-            shellStateHolder.sectionState.sectionName == MainSection.Chats.name
+    /** Captures the current list route generation for a source message open that may suspend. */
+    fun chatListOwner() = shellStateHolder.chatListOwner(appState, shellNavState, chatListBindAccountRef, listRuntime)
 
     LaunchedEffect(globalSearch.conversationReturn, scopedGlobalSearchState.isOpen, selectedChat, sectionName) {
         val origin = globalSearch.conversationReturn ?: return@LaunchedEffect
@@ -493,7 +489,7 @@ internal fun MainShell(
             selectedChatListFolderId = origin.previousFolderId
             val inboundRoutePending = routingNotification || routingShare || routingAppUpdate
             val routeOccupied = inboundRoutePending || inboundChatLinkPending || appState.pendingProfileNpub != null
-            if (inChats && ownsChatListRoute() && !routeOccupied) {
+            if (inChats && chatListOwner() != null && !routeOccupied) {
                 chatsController.chatItemForGroup(origin.groupId)?.let { openChatFromList(it) }
             }
         }
@@ -1212,6 +1208,9 @@ internal fun MainShell(
             chatId = controllerChatId,
             runtimeGeneration = appState.runtimeGeneration,
         )
+    val searchNavigationOwner = {
+        shellStateHolder.shellNavigator.searchOwner(chatListOwner(), globalSearch, selectedConversationSurfaceState)
+    }
     val conversationTimelineVisibility = remember { ConversationTimelineVisibilityOwner<ConversationController>() }
     val currentConversationTimelineOwner by rememberUpdatedState(selectedConversationController)
     val currentConversationTimelineRequestId by
@@ -1647,6 +1646,7 @@ internal fun MainShell(
                                             onConversationReturnHeadHandled(chatListReturnHeadSnap)
                                     },
                                     chatsActive = chatsActive,
+                                    searchNavigationOwner = searchNavigationOwner,
                                     onWelcome = { action -> welcomeDetail(action)?.let(openSettingsAt) },
                                     onSavePrivateKey = { openSettingsAt(SettingsDetail.AccountKeys) },
                                     onOpenSettings = {
@@ -1662,7 +1662,7 @@ internal fun MainShell(
                                             twoPane &&
                                                 selectedChat?.id == item.id &&
                                                 conversationAccountRef == chatListBindAccountRef
-                                        if (ownsChatListRoute() && (!sameConversation || focusMessageId != null)) {
+                                        if (chatListOwner() != null && (!sameConversation || focusMessageId != null)) {
                                             if (sameConversation) {
                                                 // Reveal the transcript while keeping the open chat's read ownership.
                                                 selectedConversationSurfaceState.showDetails.value = false

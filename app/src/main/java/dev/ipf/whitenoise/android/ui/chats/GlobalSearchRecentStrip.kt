@@ -25,6 +25,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,32 +78,21 @@ internal fun GlobalSearchRecentStrip(
     appState: WhiteNoiseAppState,
     onOpenChat: (ChatListItem) -> Unit,
     onOpenProfile: (String) -> Unit,
+    navigationOwner: () -> SearchNavigationOwner? = { SearchNavigationOwner(0L, 0, 0L) },
 ) {
     val entries = if (visible) recents?.entries.orEmpty() else emptyList()
+    val openChat = rememberRecentChatOpen(recents, scopeToken, visible, controller, navigationOwner, onOpenChat)
     val chats = rememberGlobalSearchRecentChats(controller, entries)
     val destinations = rememberGlobalSearchRecentDestinations(entries, chats, appState)
     if (recents == null || destinations.isEmpty()) return
     val accountRef = controller.boundAccountRef
     val groupTitleCopy = rememberGroupTitleCopy()
     val byKey = destinations.associateBy { it.entry.key }
-    val openScope = rememberCoroutineScope()
     GlobalSearchRecentSection(
         entries = destinations.map { it.entry },
         onOpen = { entry ->
             when (val destination = byKey[entry.key]) {
-                is GlobalSearchRecentDestination.Chat ->
-                    openScope.launch {
-                        // The shown row can be stale; a chat that is no longer readable leaves the list instead.
-                        val owner = controller.captureChatListActionOwner() ?: return@launch
-                        val item = controller.resolveChatListActionItem(destination.entry.groupIdHex, owner)
-                        // Remove or Clear during the read wins: the entry is neither restored nor opened.
-                        val stillListed = recents.entries.any { it.key == entry.key }
-                        if (item == null) {
-                            recents.remove(entry)
-                        } else if (stillListed && recents.record(scopeToken, entry)) {
-                            onOpenChat(item)
-                        }
-                    }
+                is GlobalSearchRecentDestination.Chat -> openChat(destination.entry)
                 is GlobalSearchRecentDestination.Profile -> {
                     recents.record(scopeToken, entry)
                     onOpenProfile(destination.entry.npub)
@@ -134,6 +124,39 @@ internal fun GlobalSearchRecentStrip(
                 GlobalSearchRecentTitle(name)
             }
             null -> Unit
+        }
+    }
+}
+
+/** Opens a recent chat while its entry and the shell search still own the tap. */
+@Composable
+private fun rememberRecentChatOpen(
+    recents: GlobalSearchRecents?,
+    scopeToken: String,
+    visible: Boolean,
+    controller: ChatsController,
+    navigationOwner: () -> SearchNavigationOwner?,
+    onOpenChat: (ChatListItem) -> Unit,
+): (GlobalSearchRecent.Chat) -> Unit {
+    val currentRecents by rememberUpdatedState(recents?.takeIf { visible && it.accountScopeToken == scopeToken })
+    val currentNavigationOwner by rememberUpdatedState(navigationOwner)
+    val onCurrentOpen by rememberUpdatedState(onOpenChat)
+    val openScope = rememberCoroutineScope()
+    return open@{ entry ->
+        val list = recents ?: return@open
+        val route = currentNavigationOwner() ?: return@open
+        val owner =
+            controller.captureChatListActionOwner {
+                currentNavigationOwner() == route && currentRecents === list && list.entries.any { it.key == entry.key }
+            } ?: return@open
+        openScope.launch {
+            val item = controller.resolveChatForNavigation(entry.groupIdHex, owner)
+            if (!controller.chatListActionIsCurrent(owner)) return@launch
+            if (item == null) {
+                list.remove(entry)
+            } else if (list.record(scopeToken, entry)) {
+                onCurrentOpen(item)
+            }
         }
     }
 }

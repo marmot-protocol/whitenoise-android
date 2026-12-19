@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
+import dev.ipf.whitenoise.android.ui.chats.SearchNavigationOwner
 import dev.ipf.whitenoise.android.ui.conversation.ConversationSurfaceState
 import dev.ipf.whitenoise.android.ui.conversation.NotificationLandingTarget
 import dev.ipf.whitenoise.android.ui.settings.SettingsContour
@@ -57,6 +58,32 @@ internal fun mainShellAccountContentOwned(
     previousAccountRef: String?,
     activeAccountRef: String?,
 ): Boolean = previousAccountRef == activeAccountRef
+
+/** Supplies the route generation while the captured account and runtime still own the Chats section. */
+internal fun MainShellStateHolder.chatListOwner(
+    appState: WhiteNoiseAppState,
+    navigation: ShellNavigationState,
+    accountRef: String?,
+    runtime: Int,
+): Long? =
+    navigation.navigationGeneration.takeIf {
+        accountRef != null &&
+            accountRef == appState.activeAccountRef &&
+            runtime == appState.runtimeGeneration &&
+            sectionState.sectionName == MainSection.Chats.name
+    }
+
+/** Captures the live destination and the search presentation that still owns it. */
+internal fun ShellNavigator.searchOwner(
+    shellGeneration: Long?,
+    globalSearch: MainShellGlobalSearchStateHolder,
+    surface: ConversationSurfaceState,
+): SearchNavigationOwner? {
+    val searchRevision = globalSearch.navigationRevision() ?: return null
+    return shellGeneration?.let {
+        SearchNavigationOwner(it, destinationRevision, searchRevision, surface.settingsRevision)
+    }
+}
 
 internal data class ConversationTransitionContent(
     val chat: ChatListItem,
