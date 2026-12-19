@@ -76,6 +76,7 @@ import dev.ipf.whitenoise.android.ui.common.rememberRetainedGroupAvatarPreparati
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScope
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScreen
 import dev.ipf.whitenoise.android.ui.conversation.LocalConversationOwnsShortcuts
+import dev.ipf.whitenoise.android.ui.conversation.LocalConversationSurfaceState
 import dev.ipf.whitenoise.android.ui.conversation.canonicalMessageId
 import dev.ipf.whitenoise.android.ui.conversation.conversationScrollKey
 import dev.ipf.whitenoise.android.ui.conversation.hasVisibleComposer
@@ -1803,21 +1804,16 @@ internal fun MainShell(
                                 committer = notificationReadThroughCommitter,
                                 onCommit = commitNotificationReadThrough,
                             )
-                            // Banners scoped to this conversation render only in slots inside it, including the
-                            // group details and modals it opens (#3312).
+                            // Scope the conversation's banners, details and modals to this route (#3312).
                             ConversationScope(
                                 appState,
                                 content.accountRef,
                                 chat.group.groupIdHex,
                                 LocalRetainedGroupAvatarPixels provides retainedAvatarPreparation,
                                 LocalConversationOwnsShortcuts provides (selectedChat?.id == chat.id),
+                                LocalConversationSurfaceState provides content.surfaceState,
                                 LocalChatDetailsSubScreens provides
-                                    rememberShellChatDetailsSubScreens(
-                                        shellStateHolder,
-                                        content.accountRef,
-                                        chat.group.groupIdHex,
-                                        content.surfaceState,
-                                    ),
+                                    rememberShellChatDetailsSubScreens(shellStateHolder, content),
                             ) {
                                 ConversationScreen(
                                     appState = appState,

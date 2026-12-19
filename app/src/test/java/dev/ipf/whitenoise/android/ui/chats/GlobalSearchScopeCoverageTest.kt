@@ -11,12 +11,14 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.marmotkit.AccountAttachmentCursor
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListSubscriptionUpdateFfi
@@ -31,8 +33,12 @@ import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.ConversationSurfaceState
+import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewerOpenRequest
+import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewerOwner
+import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewerSessionState
 import dev.ipf.whitenoise.android.ui.group.ChatDetailsDestination
 import dev.ipf.whitenoise.android.ui.medialibrary.AccountAttachmentFixture
+import dev.ipf.whitenoise.android.ui.medialibrary.AccountAttachmentReader
 import dev.ipf.whitenoise.android.ui.medialibrary.accountEntry
 import dev.ipf.whitenoise.android.ui.navigation.ConversationOpenContext
 import dev.ipf.whitenoise.android.ui.navigation.MainShellGlobalSearchStateHolder
@@ -436,6 +442,60 @@ class GlobalSearchScopeCoverageTest {
         assertNull(model.state.toast)
     }
 
+    /** The visible photo stays open until the reread can verify the exact slot named by the tap. */
+    @Test fun viewerKeepsTheSourceTapWhileItsGroupedLibraryRefreshes() {
+        val model = prepared(trackSourceNavigation = true)
+        val entry = accountEntry(1, group = ACTION_SURVIVOR, index = 3u)
+        val reader = AccountAttachmentFixture(listOf(entry))
+        val refresh = CompletableDeferred<Unit>()
+        val entered = CompletableDeferred<Unit>()
+        model.attachmentReader =
+            object : AccountAttachmentReader by reader {
+                override suspend fun page(cursor: AccountAttachmentCursor?) =
+                    if (model.attachmentQueries
+                            .last()
+                            .groups
+                            .orEmpty()
+                            .contains(ARRIVED_CHAT)
+                    ) {
+                        entered.complete(Unit)
+                        refresh.await()
+                        reader.page(cursor)
+                    } else {
+                        reader.page(cursor)
+                    }
+            }
+        openSearch(
+            GlobalSearchState(
+                isOpen = true,
+                chatTypeFilters = setOf(GlobalSearchChatType.GROUPS),
+                contentFilterSelection =
+                    GlobalSearchContentFilterSelection(setOf(GlobalSearchContentKind.IMAGES_VIDEO)),
+            ),
+        )
+        val cardTag = "global.library.item.$ACTION_SURVIVOR.message-1#3"
+        val card = rule.onNodeWithTag(cardTag)
+        awaitReads { rule.onAllNodesWithTag(cardTag).fetchSemanticsNodes().isNotEmpty() }
+        card.assertIsDisplayed().performClick()
+        val more = rule.onNodeWithContentDescription(rule.activity.getString(R.string.more_options))
+        more.assertIsDisplayed()
+        try {
+            rule.runOnIdle { model.controller.applyChatListRow(chatRow(ARRIVED_CHAT)) }
+            awaitReads { entered.isCompleted }
+            card.assertDoesNotExist()
+            more.performClick()
+            rule.onNodeWithText(rule.activity.getString(R.string.shared_content_go_to_message)).performClick()
+            more.assertIsDisplayed()
+            assertTrue(sourceOpens.isEmpty())
+        } finally {
+            refresh.complete(Unit)
+        }
+        awaitReads { sourceOpens.isNotEmpty() }
+        assertEquals(listOf(ACTION_SURVIVOR to "message-1"), sourceOpens)
+        assertEquals(GlobalSearchSelectedResult(ACTION_SURVIVOR, "message-1", 3), sourceSelection?.selected)
+        assertNull(model.state.toast)
+    }
+
     /** A newer result in a retained chat opens while the older lookup is still held. */
     @Test fun aNewerCachedResultSupersedesThePendingSource() {
         val model = prepared(trackSourceNavigation = true)
@@ -505,6 +565,39 @@ class GlobalSearchScopeCoverageTest {
     /** Opening and closing composer settings takes ownership without changing the route stack. */
     @Test fun aComposerSettingsOverlaySupersedesThePendingSource() {
         assertOverlaySupersedesPendingSource(conversationSurface.showComposerSettings)
+    }
+
+    /** A new viewer in the right pane supersedes a held search tap immediately. */
+    @Test fun aConversationPhotoSupersedesThePendingSource() {
+        val model = prepared(trackSourceNavigation = true)
+        rule.runOnIdle { openOtherConversation(model) }
+        val reply = holdOffWindowMessage(model)
+        tapHeldMessage(model)
+        val viewer =
+            ConversationMediaViewerSessionState(
+                ConversationMediaViewerOwner(ACTION_ACCOUNT, ACTION_SURVIVOR, model.state.runtimeGeneration),
+                conversationSurface::onMediaOpened,
+            )
+        val item = checkNotNull(accountEntry(1, group = ACTION_SURVIVOR).toLibraryItem { it })
+        rule.runOnIdle {
+            assertTrue(
+                viewer.open(
+                    ConversationMediaViewerOpenRequest(
+                        item.messageIdHex,
+                        listOf(IndexedValue(item.attachmentIndex, checkNotNull(item.reference))),
+                        item.attachmentIndex,
+                        item.sender,
+                        item.timelineAt,
+                        false,
+                    ),
+                ),
+            )
+            reply.complete(Unit)
+        }
+        settle()
+        assertEquals(item.messageIdHex, viewer.active?.selectedAttachment?.messageIdHex)
+        assertTrue(sourceOpens.isEmpty())
+        assertNull(model.state.toast)
     }
 
     /** Holds a real source tap while the other conversation handles a pane-local settings route. */

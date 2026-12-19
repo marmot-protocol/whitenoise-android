@@ -569,11 +569,10 @@ internal fun ChatsScreen(
                 messageResultsState?.results.orEmpty().mapTo(HashSet()) { it.groupIdHex }
             },
         )
-    val libraryAccount = controller.boundAccountRef
     val libraryPager =
         rememberGlobalAttachmentPager(
             appState,
-            libraryAccount,
+            controller.boundAccountRef,
             libraryQuery,
             browsingAttachments && !scopeUnresolved,
             searchViewport?.libraryExtent,
@@ -1622,7 +1621,7 @@ internal fun ChatsScreen(
                                     chats = libraryChats,
                                     library = libraryContent,
                                     viewport = searchViewport,
-                                    onOpenMessage = ::openSearchSource,
+                                    navigation = LibraryViewerNavigation(searchNavigationOwner, ::openSearchSource),
                                     onPreviewAttachment = searchSourceNavigation::cancelPending,
                                 )
                             failedUnreadSnapshot && listEmpty ->

@@ -80,7 +80,7 @@ class ChatsScreenSelectionActionsCoverageTest {
         assertTrue(
             "the library names and opens archived and off-window chats, which the account index includes",
             "rememberLibraryChats(controller, libraryEntries)" in source &&
-                "onOpenMessage = ::openSearchSource" in source &&
+                "LibraryViewerNavigation(searchNavigationOwner, ::openSearchSource)" in source &&
                 "controller.items + controller.archivedItems" in session &&
                 "controller.resolveChatListActionItem(group, owner)" in session,
         )

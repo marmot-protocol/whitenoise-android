@@ -11,10 +11,14 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.structuralEqualityPolicy
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
 import dev.ipf.whitenoise.android.ui.chats.decodeGlobalSearchState
 import dev.ipf.whitenoise.android.ui.chats.encodeGlobalSearchState
+
+/** The shell-owned conversation surface for row-local viewers. */
+internal val LocalConversationSurfaceState = staticCompositionLocalOf<ConversationSurfaceState?> { null }
 
 private const val SAVED_SEARCH_STATE_INDEX = 6
 private const val SAVED_COMPOSER_SETTINGS_INDEX = 7
@@ -30,8 +34,8 @@ internal class ConversationSurfaceState(
     searchInitially: GlobalSearchState = GlobalSearchState(),
     showComposerSettingsInitially: Boolean = false,
 ) {
-    /** Changes synchronously when the conversation enters or leaves either settings overlay. */
-    var settingsRevision by mutableLongStateOf(0L)
+    /** Changes synchronously when a new viewer or a settings transition takes ownership. */
+    var navigationRevision by mutableLongStateOf(0L)
         private set
 
     val showDetails = settingsVisibility(showDetailsInitially)
@@ -44,6 +48,11 @@ internal class ConversationSurfaceState(
     /** Selection mode changes only when the first item is selected or the last item is cleared. */
     val hasSelectedMessages by derivedStateOf(structuralEqualityPolicy()) { selectedMessages.isNotEmpty() }
 
+    /** A newly opened viewer supersedes deferred actions in the other pane. */
+    fun onMediaOpened() {
+        navigationRevision++
+    }
+
     /** Preserves the shared state binding while recording each explicit settings transition. */
     private fun settingsVisibility(initial: Boolean): MutableState<Boolean> =
         object : MutableState<Boolean> {
@@ -53,7 +62,7 @@ internal class ConversationSurfaceState(
                 get() = visible.value
                 set(value) {
                     if (visible.value == value) return
-                    settingsRevision++
+                    navigationRevision++
                     visible.value = value
                 }
 

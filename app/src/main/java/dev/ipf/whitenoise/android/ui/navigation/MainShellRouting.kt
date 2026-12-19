@@ -81,7 +81,7 @@ internal fun ShellNavigator.searchOwner(
 ): SearchNavigationOwner? {
     val searchRevision = globalSearch.navigationRevision() ?: return null
     return shellGeneration?.let {
-        SearchNavigationOwner(it, destinationRevision, searchRevision, surface.settingsRevision)
+        SearchNavigationOwner(it, destinationRevision, searchRevision, surface.navigationRevision)
     }
 }
 

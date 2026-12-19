@@ -79,7 +79,7 @@ internal data class SearchNavigationOwner(
     val shellGeneration: Long,
     val destinationRevision: Int,
     val searchRevision: Long,
-    val conversationSettingsRevision: Long = 0L,
+    val conversationNavigationRevision: Long = 0L,
 )
 
 /** Resolves the latest source tap even when its chat title is still loading. */

@@ -78,7 +78,7 @@ private fun GlobalAttachmentItem.slotKey(): String = "$groupIdHex/$messageIdHex/
  * One open full-screen viewer: every listed photo and video the library can open, across chats, and where
  * to start. [controller] is the tapped item's chat, which owns the viewer's actions.
  */
-internal data class GlobalAttachmentViewerRequest(
+internal class GlobalAttachmentViewerRequest(
     val controller: ConversationController,
     val pages: List<MediaViewerPage>,
     val startIndex: Int,
@@ -352,7 +352,7 @@ internal fun GlobalAttachmentViewerHost(
     appState: WhiteNoiseAppState,
     items: List<GlobalAttachmentItem>,
     loading: Boolean,
-    onGoToMessage: ((GlobalSearchSelectedResult) -> Unit)?,
+    navigation: LibraryViewerNavigation?,
 ) {
     val request = opener.viewer ?: return
     // The last settled pages, kept while the library rereads; a plain holder, since it never drives recomposition.
@@ -360,8 +360,10 @@ internal fun GlobalAttachmentViewerHost(
     val pages = if (loading) retained[0] else libraryViewerLivePages(request.pages, items).also { retained[0] = it }
     if (pages.isEmpty()) {
         LaunchedEffect(request) {
-            appState.present(R.string.toast_original_message_unavailable)
-            opener.dismissViewer()
+            if (opener.viewer === request) {
+                appState.present(R.string.toast_original_message_unavailable)
+                opener.dismissViewer()
+            }
         }
         return
     }
@@ -372,18 +374,70 @@ internal fun GlobalAttachmentViewerHost(
         startIndex = request.startIndex.coerceAtMost(pages.lastIndex),
         onDismiss = opener::dismissViewer,
         onGoToMessage =
-            onGoToMessage?.let { goTo ->
-                { page ->
-                    opener.dismissViewer()
-                    goTo(
-                        GlobalSearchSelectedResult(
-                            page.groupIdHex ?: request.controller.group.groupIdHex,
-                            page.messageIdHex,
-                            page.attachmentIndex,
-                        ),
-                    )
-                }
-            },
+            navigation?.let { opener.rememberLibraryViewerSourceAction(request, appState, items, loading, it) },
         pageController = { page -> opener.pageController(page, request.controller) },
     )
+}
+
+/** Opens a source only while its search presentation owns navigation. */
+internal class LibraryViewerNavigation(
+    val currentOwner: () -> SearchNavigationOwner?,
+    val open: (GlobalSearchSelectedResult) -> Unit,
+)
+
+private data class LibraryViewerSourceTap(
+    val result: GlobalSearchSelectedResult,
+    val owner: SearchNavigationOwner,
+)
+
+/** Retains a tap against the visible viewer until a refreshing library can verify that exact slot. */
+@Composable
+private fun GlobalAttachmentOpener.rememberLibraryViewerSourceAction(
+    request: GlobalAttachmentViewerRequest,
+    appState: WhiteNoiseAppState,
+    items: List<GlobalAttachmentItem>,
+    loading: Boolean,
+    navigation: LibraryViewerNavigation,
+): (MediaViewerPage) -> Unit {
+    var pending by remember(request) { mutableStateOf<LibraryViewerSourceTap?>(null) }
+
+    fun isListed(result: GlobalSearchSelectedResult): Boolean = items.any { result.matches(it.groupIdHex, it.messageIdHex, it.attachmentIndex) }
+
+    fun dispatch(
+        tap: LibraryViewerSourceTap,
+        listed: Boolean,
+    ) {
+        if (viewer !== request || navigation.currentOwner() != tap.owner) return
+        if (listed) {
+            dismissViewer()
+            navigation.open(tap.result)
+        } else {
+            appState.present(R.string.toast_original_message_unavailable)
+        }
+    }
+
+    val queued = pending
+    if (queued != null) {
+        val listed = isListed(queued.result)
+        LaunchedEffect(queued, loading, listed) {
+            if (pending == queued && (listed || !loading)) {
+                pending = null
+                dispatch(queued, listed)
+            }
+        }
+    }
+    return { page ->
+        navigation.currentOwner()?.let { owner ->
+            val result =
+                GlobalSearchSelectedResult(
+                    page.groupIdHex ?: request.controller.group.groupIdHex,
+                    page.messageIdHex,
+                    page.attachmentIndex,
+                )
+            val tap = LibraryViewerSourceTap(result, owner)
+            val listed = isListed(result)
+            pending = tap.takeIf { loading && !listed }
+            if (pending == null) dispatch(tap, listed)
+        }
+    }
 }

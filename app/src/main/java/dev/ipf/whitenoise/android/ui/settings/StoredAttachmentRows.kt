@@ -328,7 +328,7 @@ internal fun rememberStoredAttachmentPreview(appState: WhiteNoiseAppState): (Sto
     val opener = rememberGlobalAttachmentOpener(appState, account, chats, shown, unavailable)
     // A copy removed between the check below and the open is reported, never downloaded again.
     opener?.onMissingFile = unavailable
-    opener?.let { GlobalAttachmentViewerHost(it, appState, shown, loading = false, onGoToMessage = null) }
+    opener?.let { GlobalAttachmentViewerHost(it, appState, shown, loading = false, navigation = null) }
     val scope = rememberCoroutineScope()
     val pending = remember(account) { arrayOfNulls<Job>(1) }
     return remember(opener, account) {

@@ -56,6 +56,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.ui.common.rememberTransientNoticeOf
+import dev.ipf.whitenoise.android.ui.conversation.LocalConversationSurfaceState
 import dev.ipf.whitenoise.android.ui.conversation.approveSessionGiphyIfOwned
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMediaTileShape
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMetrics
@@ -184,7 +185,7 @@ internal fun RemoteGiphyMediaBubble(
     var failed by remember(identity) { mutableStateOf(false) }
     var manualRequest by remember(identity) { mutableStateOf(false) }
     var retryToken by remember(identity) { mutableIntStateOf(0) }
-    var viewerOpen by remember(identity) { mutableStateOf(false) }
+    val (viewerOpen, setViewerOpen) = rememberGiphyViewer(identity)
     val imageRequest = remember(identity) { media.imageRequest() }
     val cachedBytes = remember(imageRequest?.url, retryToken) { imageRequest?.url?.let(giphyByteCache::get) }
     val automaticAllowed = rememberRemoteGiphyAutoLoadAllowed(appState, controller, media.url)
@@ -247,15 +248,26 @@ internal fun RemoteGiphyMediaBubble(
             retryToken++
         },
         onLongPress = onLongPress,
-        onOpenViewer = { viewerOpen = true },
+        onOpenViewer = { if (imageRequest != null) setViewerOpen(true) },
     )
     if (viewerOpen && imageRequest != null) {
         RemoteGiphyViewerDialog(
             title = media.attributionLabel(),
             sourceKey = identity,
             load = remember(identity) { giphyViewerLoader(controller, imageRequest) },
-            onDismiss = { viewerOpen = false },
+            onDismiss = { setViewerOpen(false) },
         )
+    }
+}
+
+/** Updates the shared pane owner before the local dialog composes. */
+@Composable
+private fun rememberGiphyViewer(identity: Any): Pair<Boolean, (Boolean) -> Unit> {
+    val surface = LocalConversationSurfaceState.current
+    var open by remember(identity) { mutableStateOf(false) }
+    return open to { visible ->
+        if (visible && !open) surface?.onMediaOpened()
+        open = visible
     }
 }
 
