@@ -20,7 +20,7 @@ class ChatsScreenSelectionActionsCoverageTest {
         assertTrue("the viewport uses the staged loading fence", "blockLocalSearchRows(" in source)
         assertTrue(
             "the fence receives the restoration owner",
-            "preservePendingAnchor = preservePendingSearchAnchor" in source,
+            "preservePendingAnchor = holdSearchAnchor" in source,
         )
         assertTrue(
             "the fence receives available local rows",

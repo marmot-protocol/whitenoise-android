@@ -365,7 +365,7 @@ internal fun MediaLibraryRoute(
         val loading = nativeTiles.isLoading || (state.loading && !state.initialized)
         val displayedTiles =
             if (isLinks) {
-                tiles.copy(isLoading = tiles.linkStatus?.loading ?: tiles.isLoading)
+                tiles.copy(isLoading = tiles.urlSections.isEmpty() && (tiles.linkStatus?.loading ?: tiles.isLoading))
             } else {
                 nativeTiles.copy(isLoading = loading)
             }

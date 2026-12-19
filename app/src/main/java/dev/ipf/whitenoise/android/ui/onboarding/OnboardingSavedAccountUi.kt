@@ -34,6 +34,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTerminalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
+import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 
 data class OnboardingSavedAccountUi(
@@ -116,23 +117,15 @@ internal fun OnboardingSavedAccountActions(
     val currentRecoveryAccount by rememberUpdatedState(recoveryAccount)
     val currentOnRecover by rememberUpdatedState(onRecover)
     if (recoveryAccount != null && recoveryEnabled) {
-        WhiteNoiseAlertDialog(
-            onDismissRequest = { recoveryAccountLabel = null },
+        SavedAccountConsentDialog(
             ownerKey = recoveryAccount,
-            title = { Text(stringResource(savedAccountConsentTitle(recoveryAccount))) },
-            text = { Text(stringResource(savedAccountConsentDetail(recoveryAccount))) },
-            confirmButton = {
-                TextButton(onClick = {
-                    close {
-                        if (recoveryEnabled && currentRecoveryAccount == recoveryAccount) {
-                            recoveryAccountLabel = null
-                            currentOnRecover(recoveryAccount.label)
-                        }
-                    }
-                }) { Text(stringResource(savedAccountConsentConfirm(recoveryAccount))) }
-            },
-            dismissButton = {
-                TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) }
+            unlinked = recoveryAccount.unlinked,
+            onDismiss = { recoveryAccountLabel = null },
+            onConfirm = {
+                if (recoveryEnabled && currentRecoveryAccount == recoveryAccount) {
+                    recoveryAccountLabel = null
+                    currentOnRecover(recoveryAccount.label)
+                }
             },
         )
     }
@@ -204,14 +197,30 @@ private fun onboardingSavedAccountActionLabel(account: OnboardingSavedAccountUi)
         stringResource(R.string.onboarding_continue_as, account.displayName)
     }
 
-/** The consent title: an unlinked device is named as such, anything else is setup recovery. */
-private fun savedAccountConsentTitle(account: OnboardingSavedAccountUi): Int =
-    if (account.unlinked) R.string.device_unlinked_title else R.string.onboarding_recover_setup_title
-
-/** What the user agrees to: removing an unlinked account from this device, or recovering its setup. */
-private fun savedAccountConsentDetail(account: OnboardingSavedAccountUi): Int =
-    if (account.unlinked) R.string.unlinked_account_remove_detail else R.string.onboarding_recover_setup_explanation
-
-/** The confirming action, which names the removal for an unlinked account. */
-private fun savedAccountConsentConfirm(account: OnboardingSavedAccountUi): Int =
-    if (account.unlinked) R.string.unlinked_account_remove_confirm else R.string.onboarding_recover_setup_confirm
+/** Both profile pickers use the same explicit account recovery consent. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun SavedAccountConsentDialog(
+    ownerKey: Any,
+    unlinked: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val title = if (unlinked) R.string.device_unlinked_title else R.string.onboarding_recover_setup_title
+    val detail =
+        if (unlinked) R.string.unlinked_account_remove_detail else R.string.onboarding_recover_setup_explanation
+    val confirm =
+        if (unlinked) R.string.unlinked_account_remove_confirm else R.string.onboarding_recover_setup_confirm
+    WhiteNoiseAlertDialog(
+        onDismissRequest = onDismiss,
+        ownerKey = ownerKey,
+        title = { Text(stringResource(title)) },
+        text = { Text(stringResource(detail), Modifier.fadingVerticalScroll()) },
+        confirmButton = {
+            TextButton(onClick = { close(onConfirm) }) { Text(stringResource(confirm)) }
+        },
+        dismissButton = {
+            TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}

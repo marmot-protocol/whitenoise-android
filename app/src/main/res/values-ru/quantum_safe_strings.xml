@@ -13,7 +13,6 @@
     <string name="key_package_d_tag">d-тег</string>
     <string name="key_package_quantum_safe_key">Квантово-безопасный ключ</string>
     <string name="chat_encryption_quantum_safe_title">Квантово-безопасное шифрование</string>
-    <string name="chat_encryption_quantum_safe_subtitle">Обновлено до квантово-безопасного шифрования.</string>
     <string name="chat_encryption_upgrading_title">Переход на квантовую защиту…</string>
     <string name="chat_encryption_upgrading_subtitle">Ожидание обновлённого чата.</string>
     <string name="chat_encryption_unavailable_title">Квантово-безопасное обновление недоступно</string>

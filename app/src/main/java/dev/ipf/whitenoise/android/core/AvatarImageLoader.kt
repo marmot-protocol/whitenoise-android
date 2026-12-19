@@ -16,8 +16,6 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @Suppress("TooManyFunctions") // Cohesive process-wide avatar cache, fetch, and lifecycle boundary.
 object AvatarImageLoader {
-    private const val MAX_AVATAR_DIMENSION = PROFILE_AVATAR_MAX_DIMENSION
-
     // Partitioned byte-budgeted caches (#2762): 16MB avatars and 8MB banners.
     private const val AVATAR_CACHE_SIZE_BYTES = 16 * 1024 * 1024
     private const val BANNER_CACHE_SIZE_BYTES = 8 * 1024 * 1024
@@ -101,11 +99,7 @@ object AvatarImageLoader {
             .declared() ?: MediaTrustDomain.Unique
 
     /** Test-only lifecycle boundary for the process-global MDK fetch adapter. */
-    internal fun resetProfileImageFetcherForTests() {
-        synchronized(lock) {
-            profileImageFetcher = null
-        }
-    }
+    internal fun resetProfileImageFetcherForTests() = synchronized(lock) { profileImageFetcher = null }
 
     /** Test-only stand-in for the 60-second failure cooldown elapsing, without a recovery event. */
     internal fun expireFailureCooldownForTests() {
@@ -471,6 +465,9 @@ object AvatarImageLoader {
     /** Android-bitmap view of [peek], for non-Compose consumers (notification icons). */
     fun peekBitmap(url: String?): android.graphics.Bitmap? = peek(url)?.asAndroidBitmap()
 
+    /** Reads a decoded public avatar for comparison without promoting it in the display cache. */
+    internal fun peekPublicProfileAvatar(url: String): ImageBitmap? = synchronized(lock) { cache.peekPublicAvatar(url) }
+
     /** Android-bitmap view of [load], using capacity reserved for notification icons, decoded in [domain]. */
     suspend fun loadBitmap(
         url: String,
@@ -645,7 +642,7 @@ object AvatarImageLoader {
                 AvatarFetchStep.StoredReadAndDecode(
                     { AvatarCacheDiagnostics.fetch(AvatarCacheKind.PROFILE).let { readBytes() } },
                 ) { bytes ->
-                    decode(bytes, ProfileImageVariant.AVATAR, MAX_AVATAR_DIMENSION, domain)
+                    decode(bytes, ProfileImageVariant.AVATAR, PROFILE_AVATAR_MAX_DIMENSION, domain)
                         ?.asImageBitmap()
                         ?.let { AvatarImageFetchResult.Success(it, profileAvatarAnimationSource(bytes)) }
                         ?: AvatarImageFetchResult.Unavailable
@@ -666,7 +663,8 @@ object AvatarImageLoader {
         domain: MediaTrustDomain = MediaTrustDomain.Unique,
     ): ImageBitmap? {
         val image =
-            decode(bytes, ProfileImageVariant.AVATAR, MAX_AVATAR_DIMENSION, domain)?.asImageBitmap() ?: return null
+            decode(bytes, ProfileImageVariant.AVATAR, PROFILE_AVATAR_MAX_DIMENSION, domain)?.asImageBitmap()
+                ?: return null
         val published =
             synchronized(lock) {
                 cacheLifetime.isCurrent(lifetime).also { current ->

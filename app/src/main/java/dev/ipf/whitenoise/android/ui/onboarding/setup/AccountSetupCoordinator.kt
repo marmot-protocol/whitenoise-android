@@ -136,6 +136,7 @@ internal class AccountSetupCoordinator(
      */
     suspend fun routeIfPending(
         account: String,
+        openPendingSetup: Boolean = true,
         mayRoute: () -> Boolean = { true },
     ): Boolean {
         if (!mayRoute() || needsRecovery(account)) return true
@@ -185,7 +186,11 @@ internal class AccountSetupCoordinator(
                     }
 
                     snapshot?.requiresSetup() == true -> {
-                        commands.open(snapshot, owner, mayRoute)
+                        if (openPendingSetup) {
+                            commands.open(snapshot, owner, mayRoute)
+                        } else {
+                            eligibilityState.markPending(account)
+                        }
                         true
                     }
 
@@ -199,15 +204,18 @@ internal class AccountSetupCoordinator(
     }
 
     /** Replaces an unreadable checkpoint only after the onboarding UI's explicit acknowledgement. */
-    suspend fun recover(account: String): Boolean {
+    suspend fun recover(
+        account: String,
+        mayRecover: () -> Boolean = { true },
+    ): Boolean {
         val owner = app.setupRuntimeOwner()
         val required = withContext(Dispatchers.IO) { owner.runtime.onboardingRecoveryRequired(account) }
         app.requireSetupOwner(owner)
-        if (!required) return false
+        if (!required || !mayRecover()) return false
         val token = commands.drain()
         app.withAccountLifetime {
             app.requireSetupOwner(owner)
-            if (generation != token) throw CancellationException("Setup route was replaced")
+            requireSetupAction(generation == token && mayRecover(), "Setup recovery was replaced")
             withContext(Dispatchers.IO) {
                 owner.runtime.recoverOnboarding(account, acknowledgeLatestOnlyEvidence = true)
             }

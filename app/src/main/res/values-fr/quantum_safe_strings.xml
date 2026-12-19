@@ -13,7 +13,6 @@
     <string name="key_package_d_tag">Balise d</string>
     <string name="key_package_quantum_safe_key">Clé à sécurité quantique</string>
     <string name="chat_encryption_quantum_safe_title">Chiffrement à sécurité quantique</string>
-    <string name="chat_encryption_quantum_safe_subtitle">Mis à niveau vers le chiffrement à sécurité quantique.</string>
     <string name="chat_encryption_upgrading_title">Mise à niveau vers la sécurité quantique…</string>
     <string name="chat_encryption_upgrading_subtitle">En attente de la discussion mise à niveau.</string>
     <string name="chat_encryption_unavailable_title">Mise à niveau de sécurité quantique indisponible</string>

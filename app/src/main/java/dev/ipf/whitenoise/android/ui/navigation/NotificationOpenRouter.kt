@@ -184,6 +184,7 @@ internal class NotificationOpenRouter(
             target = target,
             knownAccountRefs =
                 appState.accounts
+                    .filter(appState.accountSetup::eligible)
                     .filter { (target.replyDraft == null && target.shortcutCapability == null) || !it.signedOut }
                     .mapTo(mutableSetOf()) { it.label },
             activeAccountRef = appState.activeAccountRef,

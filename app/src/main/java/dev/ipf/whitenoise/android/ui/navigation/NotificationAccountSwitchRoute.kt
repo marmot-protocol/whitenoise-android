@@ -133,6 +133,7 @@ internal class NotificationAccountSwitchRoute(
                                 AccountSwitchPreloadPolicy.FULL_LOCAL_SNAPSHOT
                             },
                         awaitPostActivationWork = { ownedGate?.awaitRelease() },
+                        openPendingSetup = false,
                         onActivated = {
                             NotificationRouteTrace.endPhase(requestId, NotificationRouteTraceSection.ACCOUNT_ACTIVATION)
                             onLocalReady()
