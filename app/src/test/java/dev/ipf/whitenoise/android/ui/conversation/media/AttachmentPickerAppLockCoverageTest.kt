@@ -56,19 +56,25 @@ class AttachmentPickerAppLockCoverageTest {
             "ConversationScreen must bind exactly ${launchers.size} guarded launchers with direct recovery notices",
             allGuardedLaunchersHaveRecovery(source, launchers),
         )
-        val blankedScreen = blankCommentsAndStrings(source)
         val expectedRouteBindings =
-            listOf(
+            mapOf(
                 "imagePicker" to "imagePickerLauncher",
                 "cameraPermission" to "cameraPermissionLauncher",
                 "documentPicker" to "documentPickerLauncher",
                 "contactPicker" to "contactPickerLauncher",
                 "locationPermission" to "locationPermissionLauncher",
             )
-        expectedRouteBindings.forEach { (field, launcherName) ->
-            assertTrue(
-                "ConversationComposerRoutes must wire $field directly to $launcherName",
-                Regex("""(?m)^\s*$field\s*=\s*$launcherName\s*,?\s*$""").containsMatchIn(blankedScreen),
+        assertTrue(
+            "ConversationComposerRoutes must wire every picker field directly with no copy/chain override",
+            composerRoutesWireLaunchersDirectly(source, expectedRouteBindings),
+        )
+        ROUTE_BYPASS_FIXTURES.forEach { badRouteSource ->
+            assertFalse(
+                "negative route fixture must reject chained or copied route override: $badRouteSource",
+                composerRoutesWireLaunchersDirectly(
+                    badRouteSource,
+                    mapOf("documentPicker" to "documentPickerLauncher"),
+                ),
             )
         }
         SILENT_HANDLER_FIXTURES.forEach { badSource ->
@@ -156,11 +162,47 @@ class AttachmentPickerAppLockCoverageTest {
 private val GUARDED_LAUNCHER_TOKEN = Regex("""(?<!@)rememberOriginGuardedResultLauncher""")
 private val RAW_LAUNCHER_TOKEN = Regex("""\bOriginGuardedResultLauncher\b""")
 private val ALIASED_LAUNCHER_IMPORT =
-    Regex("""(?m)^\s*import\b[^\n]*(?:OriginGuardedResultLauncher|rememberOriginGuardedResultLauncher)[^\n]*\bas\b""")
+    Regex("""\b(?:OriginGuardedResultLauncher|rememberOriginGuardedResultLauncher)\s+as\b""")
+private val COMPOSER_ROUTES_CALL = Regex("""\bConversationComposerRoutes\s*\(""")
 private val LAUNCHER_PROPERTY_DECL_LINE =
     Regex("""^\s*val\s+[A-Za-z_]\w*\s*:\s*OriginGuardedResultLauncher<[^={}]*>,?\s*$""")
 private val VAL_OR_VAR_TOKEN = Regex("""\b(?:val|var)\b""")
 private val CHAIN_AFTER_LAUNCHER = Regex("""^(?:\.|\?\.|\?:|!!|\bas\b)""")
+
+/** Verifies every [ConversationComposerRoutes] constructor call wires [expectedBindings] directly without chaining. */
+private fun composerRoutesWireLaunchersDirectly(
+    source: String,
+    expectedBindings: Map<String, String>,
+): Boolean {
+    val blanked = blankCommentsAndStrings(source)
+    val calls =
+        COMPOSER_ROUTES_CALL
+            .findAll(blanked)
+            .filterNot { match -> blanked.substring(0, match.range.first).trimEnd().endsWith("class") }
+            .toList()
+    return calls.isNotEmpty() &&
+        calls.all { match ->
+            val openParen = match.range.last
+            val closeParen = skipBalancedParens(blanked, openParen)
+            val innerArgs = blanked.substring(openParen + 1, (closeParen - 1).coerceAtLeast(openParen + 1))
+            val parsedArgs = topLevelNamedArguments(innerArgs)
+            val nextTokenIndex = skipWhitespace(blanked, closeParen)
+            val trailing = if (nextTokenIndex < blanked.length) blanked.substring(nextTokenIndex) else ""
+            !CHAIN_AFTER_LAUNCHER.containsMatchIn(trailing) &&
+                expectedBindings.all { (field, launcherName) -> parsedArgs[field]?.trim() == launcherName }
+        }
+}
+
+private val ROUTE_BYPASS_FIXTURES =
+    listOf(
+        "val routes = ConversationComposerRoutes(\n" +
+            "    documentPicker = documentPickerLauncher\n" +
+            "        .let { locationPermissionLauncher },\n" +
+            ")",
+        "val routes = ConversationComposerRoutes(\n" +
+            "    documentPicker = documentPickerLauncher,\n" +
+            ").copy(documentPicker = locationPermissionLauncher)",
+    )
 
 /** Verifies every expected launcher is bound once via [rememberOriginGuardedResultLauncher] with recovery. */
 private fun allGuardedLaunchersHaveRecovery(
@@ -379,6 +421,11 @@ private val SILENT_HANDLER_FIXTURES =
             "a, b, c, onLaunchUnavailable = { appState.present(R.string.contact_picker_unavailable) }) {}\n" +
             "val routed = Raw<Unit> { }",
         "import dev.ipf.whitenoise.android.ui.conversation.media./*picker*/OriginGuardedResultLauncher as Raw\n" +
+            "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+            "a, b, c, onLaunchUnavailable = { appState.present(R.string.contact_picker_unavailable) }) {}\n" +
+            "val routed = Raw<Unit> { }",
+        "import dev.ipf.whitenoise.android.ui.conversation.media.OriginGuardedResultLauncher /* picker\n" +
+            "*/ as Raw\n" +
             "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
             "a, b, c, onLaunchUnavailable = { appState.present(R.string.contact_picker_unavailable) }) {}\n" +
             "val routed = Raw<Unit> { }",
