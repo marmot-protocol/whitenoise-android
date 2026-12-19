@@ -17,10 +17,15 @@ class StoredAttachmentsFiguresTest {
         assertEquals(12L to 12L, chatFigures(storage, list, "g"))
     }
 
-    /** A fully loaded list is summed when the overview has not loaded the chat. */
-    @Test fun completeListIsSummedWithoutAnOverviewRow() {
-        val list = StoredAttachmentsUiState(items = listOf(attachment("a", 10), attachment("b", 5)), complete = true)
-        assertEquals(2L to 15L, chatFigures(ManageStorageUiState(chats = listOf(chat("other", 40))), list, "g"))
+    /** A refresh reloads page one. The two slots in a later chat can still refer to just one file. */
+    @Test fun laterChatLosesItsSubtotalWhenAnActionRefreshesTheOverview() {
+        val slot = attachment("message", 10)
+        val list = StoredAttachmentsUiState(items = listOf(slot, slot.copy(attachmentIndex = 1)), complete = true)
+        val firstPage = ManageStorageUiState(chats = listOf(chat("other", 40)), chatsComplete = false)
+        val loaded = firstPage.copy(chats = firstPage.chats + chat("g", 10).copy(attachmentCount = 2))
+
+        assertEquals(2L to 10L, chatFigures(loaded, list, "g"))
+        assertNull(chatFigures(firstPage, list, "g"))
     }
 
     /** While the list still pages, the overview's row answers. */
