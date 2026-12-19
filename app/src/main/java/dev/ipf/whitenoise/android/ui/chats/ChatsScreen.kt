@@ -1504,10 +1504,9 @@ internal fun ChatsScreen(
                     !otherScope && chatsActive() && !showNewChatFlow && !folderManagerOpen && !otherSheetOpen()
                 }
                 FirstRunTapEffect(appState, onWelcome, canRunWelcome, openNewMessageFlow) { newChatFlowLaunch = it }
-                key(appState.activeAccountRef, appState.runtimeGeneration) {
+                key(appState.activeAccountRef, appState.runtimeGeneration, selectedFolderId, searchOpen) {
                     val listEmpty = visibleItems.isEmpty()
-                    val emptyPageScroll =
-                        key(listEmpty, showArchived, unreadOnly, selectedFolderId, searchOpen) { rememberScrollState() }
+                    val emptyPageScroll = key(listEmpty, showArchived, unreadOnly) { rememberScrollState() }
                     val unreadRefreshPending = unreadOnly && completeUnreadSnapshot == null
                     val failedUnreadSnapshot = unreadOnly && unreadFilter.snapshot.readFailed
                     val loadingSource = controller.isLoading && sourceList.isEmpty()
@@ -1528,7 +1527,6 @@ internal fun ChatsScreen(
                             chatListState.unreadPullArmed(unreadOnly, listEmpty, hasEarlierChats, activeEmptyPageScroll)
                         },
                         onUnreadOnlyChange = { setUnreadOnly(it) },
-                        resetKey = selectedFolderId to searchOpen,
                         status = {
                             if (!failedUnreadSnapshot && unreadRefreshPending && !listEmpty) {
                                 CircularProgressIndicator(Modifier.size(16.dp).testTag("chats.unread_refresh"))

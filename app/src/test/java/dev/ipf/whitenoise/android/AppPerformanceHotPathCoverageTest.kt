@@ -417,8 +417,12 @@ class AppPerformanceHotPathCoverageTest {
     @Test
     fun chatListAndShellHotPathInvariantsHold() {
         val chatsScreen = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt")
-        assertFalse(
-            "ChatsScreen must not tear down the whole LazyColumn on folder or search switches",
+        assertTrue(
+            "ChatsScreen must skip mapping folder search options while global search is closed",
+            "val searchFolders = if (globalSearchState.isOpen) accountFolders else emptyList()" in chatsScreen,
+        )
+        assertTrue(
+            "ChatsScreen must keep folder/search keying so departing GraphicsLayer snapshots do not alias RenderNodes",
             "key(appState.activeAccountRef, appState.runtimeGeneration, selectedFolderId, searchOpen)" in chatsScreen,
         )
 
@@ -544,12 +548,6 @@ class AppPerformanceHotPathCoverageTest {
             "ChatFolderArrival must run syncFolder before computing drawEnabled",
             arrival.indexOf("state.syncFolder(") in 0 until arrival.indexOf("state.drawEnabled ="),
         )
-
-        val pull =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListUnreadPullSurface.kt")
-                .functionBody("ChatListUnreadPullSurface")
-        assertTrue("Pull surface must key state synchronously on resetKey", "remember(resetKey)" in pull)
-        assertTrue("Pull gesture must scope pointer input on unreadOnly to resetKey", "unreadOnly to resetKey" in pull)
 
         val selectionStrip =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowLayout.kt")
