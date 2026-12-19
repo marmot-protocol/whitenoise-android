@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.state.DeviceLinkController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isAppLockCredentialAvailable
 import dev.ipf.whitenoise.android.state.start
+import dev.ipf.whitenoise.android.ui.common.PasscodeChallengeHostState
 import dev.ipf.whitenoise.android.ui.common.rememberPasscodeChallengeHost
 import dev.ipf.whitenoise.android.ui.findActivity
 import dev.ipf.whitenoise.android.verifyExpectedAuthCipher
@@ -274,7 +275,9 @@ internal fun rememberDeviceLinkActionAuth(
                     )
                 },
                 canCommit = {
-                    appLock?.usesPasscodeCover != true && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && latestStillCurrent()
+                    appLock?.usesPasscodeCover != true &&
+                        lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
+                        latestStillCurrent()
                 },
                 onUnavailable = { latestOnUnavailable() },
             )
@@ -282,12 +285,15 @@ internal fun rememberDeviceLinkActionAuth(
     val gate =
         remember(deviceGate, appLock, passcodeHost) {
             object : DeviceLinkActionAuth {
+                /** Authorizes a link only while its account and lifecycle are still current. */
                 override fun authorize(
                     title: Int,
                     onVerified: () -> Unit,
                 ) {
                     if (appLock?.usesPasscodeCover == true && passcodeHost != null) {
-                        val canCommit = { lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && latestStillCurrent() }
+                        val canCommit = {
+                            lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && latestStillCurrent()
+                        }
                         if (!canCommit()) return
                         passcodeHost.request(
                             titleRes = title,
@@ -300,6 +306,7 @@ internal fun rememberDeviceLinkActionAuth(
                     }
                 }
 
+                /** Cancels both prompt types even if the configured method has changed. */
                 override fun cancel() {
                     passcodeHost?.cancel()
                     deviceGate.cancel()
@@ -309,6 +316,28 @@ internal fun rememberDeviceLinkActionAuth(
     DisposableEffect(gate) { onDispose(gate::cancel) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { gate.cancel() }
     return gate
+}
+
+/** Delivers a result only if the comparison is current and the prompt matches the active credential. */
+internal fun requestConsentCredential(
+    device: DeviceLinkCredentialPrompt,
+    appLock: AppLockController?,
+    passcodeHost: PasscodeChallengeHostState?,
+    canReveal: () -> Boolean,
+    onResult: (CredentialOutcome) -> Unit,
+) {
+    if (appLock?.usesPasscodeCover == true && passcodeHost != null) {
+        passcodeHost.request(
+            titleRes = R.string.app_lock_passcode_auth_title,
+            allowBiometricShortcut = true,
+        ) {
+            if (canReveal()) onResult(CredentialOutcome.Verified)
+        }
+    } else {
+        device.request { outcome ->
+            if (canReveal() && appLock?.usesPasscodeCover != true) onResult(outcome)
+        }
+    }
 }
 
 /** Remembers the active account's device-linking auth gate for Settings -> Devices. */

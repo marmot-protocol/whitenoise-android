@@ -6,12 +6,17 @@ import android.app.Activity
 import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,12 +25,18 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.ipf.whitenoise.android.PasscodeBiometricCipherResult
@@ -34,6 +45,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.APP_LOCK_PASSCODE_BIOMETRIC_AUTHENTICATORS
 import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.state.AppLockPasscodeKind
+import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.formatPasscodeLockoutDuration
 import dev.ipf.whitenoise.android.ui.IncognitoKeyboardScope
 import kotlinx.coroutines.delay
@@ -48,7 +60,14 @@ import javax.crypto.Cipher
 internal fun PasscodeSecureInputField(
     state: TextFieldState,
     kind: AppLockPasscodeKind,
-    label: String,
+    label: String =
+        stringResource(
+            if (kind == AppLockPasscodeKind.Pin) {
+                R.string.app_lock_pin_field_label
+            } else {
+                R.string.app_lock_passphrase_field_label
+            },
+        ),
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     errorMessage: String? = null,
@@ -77,7 +96,8 @@ internal fun PasscodeSecureInputField(
             trailingIcon = {
                 IconButton(onClick = { visible = !visible }, enabled = enabled) {
                     Icon(
-                        painter = painterResource(if (visible) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
+                        painter =
+                            painterResource(if (visible) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
                         contentDescription =
                             stringResource(
                                 if (visible) R.string.app_lock_hide_passcode else R.string.app_lock_show_passcode,
@@ -85,6 +105,54 @@ internal fun PasscodeSecureInputField(
                     )
                 }
             },
+        )
+    }
+}
+
+/** Renderable snapshot of passcode-mode [AppLockScreen] state, decoupled for UI and screenshot tests. */
+internal data class AppLockPasscodeCoverState(
+    val kind: AppLockPasscodeKind = AppLockPasscodeKind.Pin,
+    val verifying: Boolean = false,
+    val storageUnavailable: Boolean = false,
+    val biometricInvalidated: Boolean = false,
+    val canOfferBiometrics: Boolean = false,
+    val lockoutRemainingMillis: Long = 0L,
+    val lockoutAnnouncement: String? = null,
+    val error: AppText? = null,
+) {
+    val inputEnabled: Boolean get() = !verifying && lockoutRemainingMillis == 0L && !storageUnavailable
+}
+
+/** Shows verification progress and the countdown, announcing only the start and end of the wait. */
+@Composable
+internal fun PasscodeVerificationStatus(
+    verifying: Boolean,
+    remainingMillis: Long,
+    announcement: String?,
+    countdown: @Composable (String) -> Unit,
+) {
+    if (verifying) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        ) {
+            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+            Text(stringResource(R.string.app_lock_passcode_checking), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    if (remainingMillis > 0L) {
+        val duration = formatPasscodeLockoutDuration(remainingMillis)
+        countdown(stringResource(R.string.app_lock_passcode_lockout_wait, duration))
+    }
+    announcement?.let { announced ->
+        Text(
+            text = "",
+            modifier =
+                Modifier.size(0.dp).semantics {
+                    contentDescription = announced
+                    liveRegion = LiveRegionMode.Polite
+                },
         )
     }
 }
@@ -160,29 +228,9 @@ internal fun launchPasscodeBiometricFrameworkPrompt(
     gate: PasscodeBiometricCryptoGate = PasscodeBiometricCryptoGate(),
     onOutcome: (PasscodeBiometricFrameworkOutcome) -> Unit,
 ): CancellationSignal? {
-    val cipher: Cipher =
-        if (enrollNewKey) {
-            runCatching { gate.enrollAndCreateCipher() }.getOrElse {
-                onOutcome(PasscodeBiometricFrameworkOutcome.Unavailable)
-                return null
-            }
-        } else {
-            when (val prepared = gate.createUnlockCipher()) {
-                is PasscodeBiometricCipherResult.Ready -> prepared.cipher
-                PasscodeBiometricCipherResult.InvalidatedByEnrollment,
-                PasscodeBiometricCipherResult.NotEnrolled,
-                -> {
-                    onOutcome(PasscodeBiometricFrameworkOutcome.InvalidatedByEnrollment)
-                    return null
-                }
-                PasscodeBiometricCipherResult.Unavailable -> {
-                    onOutcome(PasscodeBiometricFrameworkOutcome.Unavailable)
-                    return null
-                }
-            }
-        }
+    val cipher = prepareBiometricCipher(gate, enrollNewKey, onOutcome) ?: return null
     val signal = CancellationSignal()
-    runCatching {
+    return runCatching {
         BiometricPrompt
             .Builder(host)
             .setTitle(host.getString(title))
@@ -199,6 +247,7 @@ internal fun launchPasscodeBiometricFrameworkPrompt(
                 signal,
                 host.mainExecutor,
                 object : BiometricPrompt.AuthenticationCallback() {
+                    /** Verify the returned CryptoObject before releasing this prompt's result. */
                     override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                         if (signal.isCanceled) return
                         val verified = gate.verifyFramework(result, cipher)
@@ -212,6 +261,7 @@ internal fun launchPasscodeBiometricFrameworkPrompt(
                         )
                     }
 
+                    /** Report cancellation once and leave typed passcode entry available. */
                     override fun onAuthenticationError(
                         errorCode: Int,
                         errString: CharSequence,
@@ -223,12 +273,39 @@ internal fun launchPasscodeBiometricFrameworkPrompt(
                     }
                 },
             )
+        signal
     }.onFailure {
         signal.cancel()
         onOutcome(PasscodeBiometricFrameworkOutcome.Unavailable)
-        return null
+    }.getOrNull()
+}
+
+/** Distinguishes a revoked enrollment from a transient failure before showing the framework prompt. */
+private fun prepareBiometricCipher(
+    gate: PasscodeBiometricCryptoGate,
+    enrollNewKey: Boolean,
+    onOutcome: (PasscodeBiometricFrameworkOutcome) -> Unit,
+): Cipher? {
+    val prepared =
+        if (enrollNewKey) {
+            runCatching { PasscodeBiometricCipherResult.Ready(gate.enrollAndCreateCipher()) }
+                .getOrElse { PasscodeBiometricCipherResult.Unavailable }
+        } else {
+            gate.createUnlockCipher()
+        }
+    return when (prepared) {
+        is PasscodeBiometricCipherResult.Ready -> prepared.cipher
+        PasscodeBiometricCipherResult.InvalidatedByEnrollment,
+        PasscodeBiometricCipherResult.NotEnrolled,
+        -> {
+            onOutcome(PasscodeBiometricFrameworkOutcome.InvalidatedByEnrollment)
+            null
+        }
+        PasscodeBiometricCipherResult.Unavailable -> {
+            onOutcome(PasscodeBiometricFrameworkOutcome.Unavailable)
+            null
+        }
     }
-    return signal
 }
 
 private const val LOCKOUT_TICK_MS = 250L

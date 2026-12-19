@@ -85,6 +85,7 @@ internal data class DeviceLinkConsentProfile(
     val avatarUrl: String?,
 )
 
+/** Protects the inbound link prompt and keeps repeated requests ineligible for approval. */
 @Suppress("LongParameterList")
 @Composable
 internal fun DeviceLinkConsentDialog(
@@ -133,9 +134,9 @@ internal fun DeviceLinkConsentDialog(
 }
 
 /**
- * Presents the anti-scam consent step before revealing the emoji comparison, requiring fresh biometric-or-PIN
- * verification when a screen lock is configured (failing closed on prompt/Keystore errors and re-locking on `ON_STOP`),
- * while allowing phones without a screen lock to proceed.
+ * Reveals the emoji comparison after the call warning and the configured credential check.
+ * A phone without a screen lock still requires the White Noise passcode when enabled.
+ * Leaving the screen cancels pending prompts and clears the approval.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -186,30 +187,9 @@ internal fun DeviceLinkConsentGate(
                 val currentCall = linkCallWarning(audio, call)
                 call = currentCall
                 if (currentCall.canContinue && canReveal()) {
-                    if (appLock?.usesPasscodeCover == true && passcodeHost != null) {
-                        passcodeHost.request(
-                            titleRes = R.string.app_lock_passcode_auth_title,
-                            allowBiometricShortcut = true,
-                        ) {
-                            if (canReveal()) {
-                                verified = true
-                                error = null
-                            }
-                        }
-                    } else {
-                        device.request { outcome ->
-                            if (canReveal() && appLock?.usesPasscodeCover != true) {
-                                verified = outcome.allowsAction
-                                error =
-                                    when (outcome) {
-                                        CredentialOutcome.Unavailable -> R.string.link_device_action_failed
-                                        CredentialOutcome.Verified,
-                                        CredentialOutcome.NoCredentialConfigured,
-                                        CredentialOutcome.Cancelled,
-                                        -> null
-                                    }
-                            }
-                        }
+                    requestConsentCredential(device, appLock, passcodeHost, canReveal) { outcome ->
+                        verified = outcome.allowsAction
+                        error = R.string.link_device_action_failed.takeIf { outcome == CredentialOutcome.Unavailable }
                     }
                 }
             },

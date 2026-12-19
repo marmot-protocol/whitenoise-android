@@ -2,17 +2,15 @@
 
 package dev.ipf.whitenoise.android.ui.common
 
+import android.content.Context
 import android.os.CancellationSignal
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -25,15 +23,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
@@ -42,11 +35,10 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppLockController
-import dev.ipf.whitenoise.android.state.AppLockPasscodeKind
 import dev.ipf.whitenoise.android.state.PasscodeVerifyOutcome
-import dev.ipf.whitenoise.android.state.formatPasscodeLockoutDuration
 import dev.ipf.whitenoise.android.state.isStrongBiometricAvailable
 import dev.ipf.whitenoise.android.ui.findActivity
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /** One pending passcode verification request bound to a single sensitive action. */
@@ -66,6 +58,7 @@ internal class PasscodeChallengeHostState(
     var active by mutableStateOf<PasscodeChallengeRequest?>(null)
         private set
 
+    /** Starts one request bound to this credential and foreground session. */
     fun request(
         @StringRes titleRes: Int,
         allowBiometricShortcut: Boolean,
@@ -84,20 +77,21 @@ internal class PasscodeChallengeHostState(
             )
     }
 
+    /** Dismisses the pending action once, without authorizing it. */
     fun cancel() {
         val current = active ?: return
         active = null
         current.onDismiss()
     }
 
+    /** Delivers success only to the same action, foreground session, and configured credential. */
     internal fun complete(request: PasscodeChallengeRequest) {
         if (active !== request) return
         active = null
-        if (appLock.usesPasscodeCover &&
-            appLock.foregroundWorkAllowed &&
+        val sameSession =
             appLock.foregroundAccessGeneration == request.foregroundGeneration &&
-            appLock.passcode.credentialGeneration.get() == request.generation
-        ) {
+                appLock.passcode.credentialGeneration.get() == request.generation
+        if (appLock.usesPasscodeCover && appLock.foregroundWorkAllowed && sameSession) {
             request.onVerified()
         } else {
             request.onDismiss()
@@ -137,11 +131,92 @@ internal fun rememberPasscodeChallengeHost(appLock: AppLockController): Passcode
     return host
 }
 
-/**
- * Modal secure dialog verifying the user's White Noise passcode (or optional `BIOMETRIC_STRONG`-only shortcut)
- * for one sensitive action. Shares the durable lockout throttle and never unlocks the global app cover.
- */
-@Suppress("LongMethod")
+/** Holds transient input and a single cancellable framework prompt for the active dialog. */
+private class PasscodeChallengeInput {
+    val input = TextFieldState()
+    var errorMessage by mutableStateOf<String?>(null)
+        private set
+    private var biometricSignal: CancellationSignal? = null
+
+    /** Discards unsubmitted text and stops any outstanding biometric request. */
+    fun clear() {
+        biometricSignal?.cancel()
+        biometricSignal = null
+        input.clearSecretText()
+    }
+
+    /** Verifies the typed credential and ignores completion after the configured passcode changes. */
+    fun submit(
+        context: Context,
+        appLock: AppLockController,
+        scope: CoroutineScope,
+        onVerified: () -> Unit,
+    ) {
+        val candidate = input.text.toString()
+        if (candidate.isEmpty()) return
+        input.clearSecretText()
+        errorMessage = null
+        val generation = appLock.passcode.credentialGeneration.get()
+        scope.launch {
+            val outcome = appLock.passcode.verifyPasscode(candidate)
+            if (appLock.passcode.credentialGeneration.get() != generation) return@launch
+            when (outcome) {
+                PasscodeVerifyOutcome.Verified -> onVerified()
+                is PasscodeVerifyOutcome.Incorrect -> {
+                    if (outcome.lockoutRemainingMillis == 0L) {
+                        errorMessage = context.getString(R.string.app_lock_passcode_incorrect)
+                    }
+                }
+                is PasscodeVerifyOutcome.LockedOut -> Unit
+                PasscodeVerifyOutcome.StorageUnavailable,
+                PasscodeVerifyOutcome.NotConfigured,
+                -> errorMessage = context.getString(R.string.app_lock_passcode_storage_unavailable)
+            }
+        }
+    }
+
+    /** A revoked enrollment disables the shortcut while keeping typed entry available for this action. */
+    fun launchBiometrics(
+        context: Context,
+        appLock: AppLockController,
+        scope: CoroutineScope,
+        @StringRes titleRes: Int,
+        onVerified: () -> Unit,
+    ) {
+        val host = context.findActivity() ?: return
+        val generation = appLock.passcode.credentialGeneration.get()
+        biometricSignal?.cancel()
+        biometricSignal =
+            launchPasscodeBiometricFrameworkPrompt(
+                host = host,
+                title = titleRes,
+                subtitle = R.string.app_lock_biometric_prompt_subtitle,
+                negativeLabel = R.string.app_lock_use_passcode,
+                enrollNewKey = false,
+            ) { outcome ->
+                biometricSignal = null
+                when (outcome) {
+                    PasscodeBiometricFrameworkOutcome.Verified -> {
+                        scope.launch {
+                            if (appLock.passcode.permitsBiometricSuccess(generation)) {
+                                input.clearSecretText()
+                                onVerified()
+                            }
+                        }
+                    }
+                    PasscodeBiometricFrameworkOutcome.InvalidatedByEnrollment -> {
+                        appLock.passcode.handleBiometricInvalidated { errorMessage = it.resolve(context) }
+                    }
+                    PasscodeBiometricFrameworkOutcome.Unavailable -> {
+                        errorMessage = context.getString(R.string.app_lock_auth_unavailable)
+                    }
+                    PasscodeBiometricFrameworkOutcome.Cancelled -> Unit
+                }
+            }
+    }
+}
+
+/** Verifies one protected action with the shared lockout policy, independently of the global lock cover. */
 @Composable
 internal fun PasscodeChallengeDialog(
     @StringRes titleRes: Int,
@@ -153,104 +228,35 @@ internal fun PasscodeChallengeDialog(
     WindowSecureFlag()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val input = remember { TextFieldState() }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    var biometricSignal by remember { mutableStateOf<CancellationSignal?>(null) }
+    val entry = remember { PasscodeChallengeInput() }
     val lockout = rememberPasscodeLockoutDisplay(appLock)
     val strongBioAvailable = remember(context) { isStrongBiometricAvailable(context) }
     val canOfferBiometrics =
         allowBiometricShortcut &&
             appLock.passcode.canOfferBiometricShortcut(strongBioAvailable) &&
             lockout.remainingMillis == 0L
-    val verifying = appLock.passcode.verifying
-    val storageUnavailable = appLock.passcode.storageUnavailable
-    val kind = appLock.passcode.kind
-
+    val inputEnabled =
+        !appLock.passcode.verifying && lockout.remainingMillis == 0L && !appLock.passcode.storageUnavailable
+    val dismiss: () -> Unit = {
+        entry.clear()
+        onDismiss()
+    }
     LaunchedEffect(appLock) {
         if (appLock.usesPasscodeCover) appLock.passcode.refreshStatus()
     }
-    DisposableEffect(Unit) {
-        onDispose {
-            biometricSignal?.cancel()
-            biometricSignal = null
-            input.clearSecretText()
-        }
-    }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        biometricSignal?.cancel()
-        biometricSignal = null
-        input.clearSecretText()
-        onDismiss()
-    }
+    DisposableEffect(Unit) { onDispose(entry::clear) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { dismiss() }
 
     val submit: () -> Unit = {
-        val candidate = input.text.toString()
-        if (candidate.isNotEmpty() && !verifying && lockout.remainingMillis == 0L && !storageUnavailable) {
-            input.clearSecretText()
-            errorMessage = null
-            val generation = appLock.passcode.credentialGeneration.get()
-            scope.launch {
-                val outcome = appLock.passcode.verifyPasscode(candidate)
-                if (appLock.passcode.credentialGeneration.get() != generation) return@launch
-                when (outcome) {
-                    PasscodeVerifyOutcome.Verified -> onVerified()
-                    is PasscodeVerifyOutcome.Incorrect -> {
-                        if (outcome.lockoutRemainingMillis == 0L) {
-                            errorMessage = context.getString(R.string.app_lock_passcode_incorrect)
-                        }
-                    }
-                    is PasscodeVerifyOutcome.LockedOut -> Unit
-                    PasscodeVerifyOutcome.StorageUnavailable,
-                    PasscodeVerifyOutcome.NotConfigured,
-                    -> errorMessage = context.getString(R.string.app_lock_passcode_storage_unavailable)
-                }
-            }
-        }
+        if (inputEnabled) entry.submit(context, appLock, scope, onVerified)
     }
-
     val launchBiometrics: () -> Unit = {
-        val host = context.findActivity()
-        if (host != null && canOfferBiometrics && !verifying) {
-            val generation = appLock.passcode.credentialGeneration.get()
-            biometricSignal?.cancel()
-            biometricSignal =
-                launchPasscodeBiometricFrameworkPrompt(
-                    host = host,
-                    title = titleRes,
-                    subtitle = R.string.app_lock_biometric_prompt_subtitle,
-                    negativeLabel = R.string.app_lock_use_passcode,
-                    enrollNewKey = false,
-                ) { outcome ->
-                    biometricSignal = null
-                    when (outcome) {
-                        PasscodeBiometricFrameworkOutcome.Verified -> {
-                            scope.launch {
-                                if (appLock.passcode.permitsBiometricSuccess(generation)) {
-                                    input.clearSecretText()
-                                    onVerified()
-                                }
-                            }
-                        }
-                        PasscodeBiometricFrameworkOutcome.InvalidatedByEnrollment -> {
-                            appLock.passcode.handleBiometricInvalidated {
-                                errorMessage = it.resolve(context)
-                            }
-                        }
-                        PasscodeBiometricFrameworkOutcome.Unavailable -> {
-                            errorMessage = context.getString(R.string.app_lock_auth_unavailable)
-                        }
-                        PasscodeBiometricFrameworkOutcome.Cancelled -> Unit
-                    }
-                }
+        if (canOfferBiometrics && !appLock.passcode.verifying) {
+            entry.launchBiometrics(context, appLock, scope, titleRes, onVerified)
         }
     }
-
     WhiteNoiseAlertDialog(
-        onDismissRequest = {
-            biometricSignal?.cancel()
-            input.clearSecretText()
-            onDismiss()
-        },
+        onDismissRequest = dismiss,
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn, decorFitsSystemWindows = false),
         modifier = Modifier.systemBarsPadding().imePadding(),
         text = {
@@ -259,58 +265,39 @@ internal fun PasscodeChallengeDialog(
                     WhiteNoiseSnackbarHost(snackbar)
                     PasscodeChallengeDialogBody(
                         title = stringResource(titleRes),
-                        input = input,
-                        kind = kind,
-                        verifying = verifying,
-                        storageUnavailable = storageUnavailable,
+                        entry = entry,
+                        appLock = appLock,
                         lockout = lockout,
-                        errorMessage = errorMessage,
-                        biometricInvalidated = appLock.passcode.biometricInvalidated,
-                        canOfferBiometrics = canOfferBiometrics,
                         onSubmit = submit,
-                        onLaunchBiometrics = launchBiometrics,
+                        onLaunchBiometrics = launchBiometrics.takeIf { canOfferBiometrics },
                     )
                 }
             }
         },
-        dismissButton = {
-            TextButton(
-                onClick = {
-                    biometricSignal?.cancel()
-                    input.clearSecretText()
-                    onDismiss()
-                },
-            ) { Text(stringResource(R.string.cancel)) }
-        },
+        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } },
         confirmButton = {
             WhiteNoiseButton(
                 onClick = submit,
-                enabled =
-                    input.text.isNotEmpty() &&
-                        !verifying &&
-                        lockout.remainingMillis == 0L &&
-                        !storageUnavailable,
+                enabled = entry.input.text.isNotEmpty() && inputEnabled,
                 modifier = Modifier.testTag("passcode.challenge.confirm"),
             ) { Text(stringResource(R.string.app_lock_passcode_continue)) }
         },
     )
 }
 
+/** Displays authentication feedback and the permitted credential controls for a single action. */
 @Suppress("LongParameterList")
 @Composable
 private fun PasscodeChallengeDialogBody(
     title: String,
-    input: TextFieldState,
-    kind: AppLockPasscodeKind,
-    verifying: Boolean,
-    storageUnavailable: Boolean,
+    entry: PasscodeChallengeInput,
+    appLock: AppLockController,
     lockout: PasscodeLockoutDisplay,
-    errorMessage: String?,
-    biometricInvalidated: Boolean,
-    canOfferBiometrics: Boolean,
     onSubmit: () -> Unit,
-    onLaunchBiometrics: () -> Unit,
+    onLaunchBiometrics: (() -> Unit)?,
 ) {
+    val storageUnavailable = appLock.passcode.storageUnavailable
+    val verifying = appLock.passcode.verifying
     Column(
         modifier = Modifier.fillMaxWidth().whiteNoiseVerticalScroll().testTag("passcode.challenge.dialog"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -333,62 +320,30 @@ private fun PasscodeChallengeDialogBody(
         )
         if (!storageUnavailable) {
             PasscodeSecureInputField(
-                state = input,
-                kind = kind,
-                label =
-                    stringResource(
-                        if (kind == AppLockPasscodeKind.Pin) {
-                            R.string.app_lock_pin_field_label
-                        } else {
-                            R.string.app_lock_passphrase_field_label
-                        },
-                    ),
+                state = entry.input,
+                kind = appLock.passcode.kind,
                 modifier = Modifier.fillMaxWidth().testTag("passcode.challenge.input"),
                 enabled = !verifying && lockout.remainingMillis == 0L,
-                errorMessage = errorMessage.takeIf { lockout.remainingMillis == 0L },
+                errorMessage = entry.errorMessage.takeIf { lockout.remainingMillis == 0L },
                 onKeyboardAction = { onSubmit() },
             )
         }
-        if (verifying) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            ) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                Text(stringResource(R.string.app_lock_passcode_checking), style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        if (lockout.remainingMillis > 0L) {
+        PasscodeVerificationStatus(verifying, lockout.remainingMillis, lockout.announcement) { countdown ->
             Text(
-                text =
-                    stringResource(
-                        R.string.app_lock_passcode_lockout_wait,
-                        formatPasscodeLockoutDuration(lockout.remainingMillis),
-                    ),
+                text = countdown,
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.testTag("passcode.challenge.lockout"),
             )
         }
-        lockout.announcement?.let { announced ->
-            Text(
-                text = "",
-                modifier =
-                    Modifier.size(0.dp).semantics {
-                        contentDescription = announced
-                        liveRegion = LiveRegionMode.Polite
-                    },
-            )
-        }
-        if (biometricInvalidated && !storageUnavailable) {
+        if (appLock.passcode.biometricInvalidated && !storageUnavailable) {
             Text(
                 text = stringResource(R.string.app_lock_biometric_invalidated),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        if (canOfferBiometrics) {
+        if (onLaunchBiometrics != null) {
             OutlinedButton(
                 onClick = onLaunchBiometrics,
                 enabled = !verifying,

@@ -21,6 +21,8 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.state.AppText
 
+/** Binds the secure lock cover and retry action to the current App Lock decision. */
+@Suppress("FunctionNaming") // Compose screens use PascalCase.
 @Composable
 internal fun AppLockScreen(appLock: AppLockController) {
     AppLockScreen(

@@ -29,6 +29,8 @@ import kotlinx.coroutines.launch
 
 internal const val WIPE_WHEN_UNLINKED_TAG = "privacy.wipe_when_unlinked"
 
+/** Connects Privacy & security rows to their settings destinations. */
+@Suppress("FunctionNaming") // Compose screens use PascalCase.
 @Composable
 internal fun DevicePrivacyRoute(
     appState: WhiteNoiseAppState,

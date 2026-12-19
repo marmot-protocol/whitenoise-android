@@ -34,6 +34,46 @@
         "test_ids": [
           "SEC-033"
         ]
+      },
+      {
+        "surface": "ConfirmLocalEraseButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/AppLockPasscodeCover.kt",
+        "anchor": "fun ConfirmLocalEraseButton(",
+        "test_ids": [
+          "SEC-033"
+        ]
+      },
+      {
+        "surface": "ForgotPasscodeConfirmation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/AppLockPasscodeCover.kt",
+        "anchor": "fun ForgotPasscodeConfirmation(",
+        "test_ids": [
+          "SEC-033"
+        ]
+      },
+      {
+        "surface": "ForgotPasscodeWarning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/AppLockPasscodeCover.kt",
+        "anchor": "fun ForgotPasscodeWarning(",
+        "test_ids": [
+          "SEC-033"
+        ]
+      },
+      {
+        "surface": "PasscodeCoverHeader",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/AppLockPasscodeCover.kt",
+        "anchor": "fun PasscodeCoverHeader(",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "PasscodeCoverSurface",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/AppLockPasscodeCover.kt",
+        "anchor": "fun PasscodeCoverSurface(",
+        "test_ids": [
+          "SEC-029"
+        ]
       }
     ],
     "source_coverage": [
@@ -118,14 +158,6 @@
         ]
       },
       {
-        "surface": "string:app_lock_passcode_checking",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/AppLockPasscodeCover.kt",
-        "anchor": "R.string.app_lock_passcode_checking",
-        "test_ids": [
-          "SEC-029"
-        ]
-      },
-      {
         "surface": "string:app_lock_passcode_locked_body",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/AppLockPasscodeCover.kt",
         "anchor": "R.string.app_lock_passcode_locked_body",
@@ -134,35 +166,11 @@
         ]
       },
       {
-        "surface": "string:app_lock_passcode_lockout_wait",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/AppLockPasscodeCover.kt",
-        "anchor": "R.string.app_lock_passcode_lockout_wait",
-        "test_ids": [
-          "SEC-030"
-        ]
-      },
-      {
         "surface": "string:app_lock_passcode_storage_unavailable",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/AppLockPasscodeCover.kt",
         "anchor": "R.string.app_lock_passcode_storage_unavailable",
         "test_ids": [
           "SEC-030"
-        ]
-      },
-      {
-        "surface": "string:app_lock_passphrase_field_label",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/AppLockPasscodeCover.kt",
-        "anchor": "R.string.app_lock_passphrase_field_label",
-        "test_ids": [
-          "SEC-029"
-        ]
-      },
-      {
-        "surface": "string:app_lock_pin_field_label",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/AppLockPasscodeCover.kt",
-        "anchor": "R.string.app_lock_pin_field_label",
-        "test_ids": [
-          "SEC-029"
         ]
       },
       {

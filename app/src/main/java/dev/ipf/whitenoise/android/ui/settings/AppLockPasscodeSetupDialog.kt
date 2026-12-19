@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.settings
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,15 +50,81 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSnackbarHost
 import dev.ipf.whitenoise.android.ui.common.WindowSecureFlag
 import dev.ipf.whitenoise.android.ui.common.clearSecretText
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/**
- * Secure modal dialog for setting or changing the White Noise passcode (6+ digit PIN or 6+ char passphrase).
- *
- * Commits only after confirmation matches, validation passes, and [onSave] confirms durable persistence.
- * Clears secret input buffers on submit, dismiss, `ON_STOP`, and disposal.
- */
-@Suppress("LongMethod")
+/** Holds both transient entries and their validation feedback for one setup dialog. */
+private class PasscodeSetupFields(
+    initialKind: AppLockPasscodeKind,
+) {
+    var kind by mutableStateOf(initialKind)
+        private set
+    val first = TextFieldState()
+    val confirm = TextFieldState()
+    var firstError by mutableStateOf<String?>(null)
+        private set
+    var confirmError by mutableStateOf<String?>(null)
+        private set
+    var saveError by mutableStateOf<String?>(null)
+        private set
+    var saving by mutableStateOf(false)
+        private set
+
+    /** Discards both copies of the credential when leaving the dialog or switching input type. */
+    fun clear() {
+        first.clearSecretText()
+        confirm.clearSecretText()
+    }
+
+    /** Starts with empty fields when changing between PIN and passphrase. */
+    fun select(next: AppLockPasscodeKind) {
+        if (saving || kind == next) return
+        kind = next
+        clear()
+        firstError = null
+        confirmError = null
+        saveError = null
+    }
+
+    /** Persists a matching pair once and keeps the dialog open if the durable write fails. */
+    fun submit(
+        context: Context,
+        scope: CoroutineScope,
+        onSave: suspend (String, AppLockPasscodeKind) -> Boolean,
+        onDismiss: () -> Unit,
+    ) {
+        if (saving) return
+        val raw = first.text.toString()
+        val repeated = confirm.text.toString()
+        val validation = validatePasscodeInput(raw, kind)
+        firstError = validation?.let { context.getString(passcodeValidationErrorRes(it, kind)) }
+        confirmError =
+            if (validation == null && raw != repeated) {
+                context.getString(R.string.app_lock_setup_error_mismatch)
+            } else {
+                null
+            }
+        saveError = null
+        if (validation != null || raw != repeated) return
+        saving = true
+        scope.launch {
+            val saved =
+                try {
+                    onSave(raw, kind)
+                } finally {
+                    saving = false
+                }
+            if (saved) {
+                clear()
+                onDismiss()
+            } else {
+                saveError = context.getString(R.string.app_lock_setup_save_failed)
+            }
+        }
+    }
+}
+
+/** Collects and confirms a new app credential, clearing both fields on stop, dismissal, or disposal. */
 @Composable
 internal fun AppLockPasscodeSetupDialog(
     changing: Boolean,
@@ -68,65 +135,23 @@ internal fun AppLockPasscodeSetupDialog(
     WindowSecureFlag()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var kind by remember { mutableStateOf(initialKind) }
-    val first = remember { TextFieldState() }
-    val confirm = remember { TextFieldState() }
-    var firstError by remember { mutableStateOf<String?>(null) }
-    var confirmError by remember { mutableStateOf<String?>(null) }
-    var saveError by remember { mutableStateOf<String?>(null) }
-    var saving by remember { mutableStateOf(false) }
-
-    val clearAll: () -> Unit = {
-        first.clearSecretText()
-        confirm.clearSecretText()
-    }
-    DisposableEffect(Unit) { onDispose(clearAll) }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        clearAll()
-        if (!saving) onDismiss()
-    }
-
-    val attemptSave: () -> Unit = {
-        if (!saving) {
-            val raw = first.text.toString()
-            val repeated = confirm.text.toString()
-            val validation = validatePasscodeInput(raw, kind)
-            firstError = validation?.let { context.getString(passcodeValidationErrorRes(it, kind)) }
-            confirmError =
-                if (validation == null && raw != repeated) {
-                    context.getString(R.string.app_lock_setup_error_mismatch)
-                } else {
-                    null
-                }
-            saveError = null
-            if (validation == null && raw == repeated) {
-                saving = true
-                scope.launch {
-                    val saved =
-                        try {
-                            onSave(raw, kind)
-                        } finally {
-                            saving = false
-                        }
-                    if (saved) {
-                        clearAll()
-                        onDismiss()
-                    } else {
-                        saveError = context.getString(R.string.app_lock_setup_save_failed)
-                    }
-                }
-            }
+    val fields = remember { PasscodeSetupFields(initialKind) }
+    val dismiss: () -> Unit = {
+        if (!fields.saving) {
+            fields.clear()
+            onDismiss()
         }
     }
+    DisposableEffect(Unit) { onDispose(fields::clear) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        fields.clear()
+        if (!fields.saving) onDismiss()
+    }
 
+    val attemptSave = { fields.submit(context, scope, onSave, onDismiss) }
     WhiteNoiseAlertDialog(
-        onDismissRequest = {
-            if (!saving) {
-                clearAll()
-                onDismiss()
-            }
-        },
-        dismissEnabled = { !saving },
+        onDismissRequest = dismiss,
+        dismissEnabled = { !fields.saving },
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn, decorFitsSystemWindows = false),
         modifier = Modifier.systemBarsPadding().imePadding(),
         text = {
@@ -138,67 +163,66 @@ internal fun AppLockPasscodeSetupDialog(
                             stringResource(
                                 if (changing) R.string.app_lock_change_title else R.string.app_lock_setup_title,
                             ),
-                        kind = kind,
-                        onKindChange = { next ->
-                            if (!saving && next != kind) {
-                                kind = next
-                                clearAll()
-                                firstError = null
-                                confirmError = null
-                                saveError = null
-                            }
-                        },
-                        first = first,
-                        confirm = confirm,
-                        firstError = firstError,
-                        confirmError = confirmError,
-                        saveError = saveError,
-                        saving = saving,
+                        fields = fields,
                         onSubmit = attemptSave,
                     )
                 }
             }
         },
         dismissButton = {
-            TextButton(
-                onClick = {
-                    clearAll()
-                    onDismiss()
-                },
-                enabled = !saving,
-            ) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = dismiss, enabled = !fields.saving) { Text(stringResource(R.string.cancel)) }
         },
         confirmButton = {
             WhiteNoiseButton(
                 onClick = attemptSave,
-                enabled = !saving && first.text.isNotEmpty() && confirm.text.isNotEmpty(),
+                enabled = !fields.saving && fields.first.text.isNotEmpty() && fields.confirm.text.isNotEmpty(),
                 modifier = Modifier.testTag("passcode.setup.save"),
             ) { Text(stringResource(R.string.app_lock_setup_save)) }
         },
     )
 }
 
+/** Offers PIN or passphrase entry while both fields are editable. */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("LongParameterList", "LongMethod")
+@Composable
+private fun PasscodeKindPicker(fields: PasscodeSetupFields) {
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        val kinds = AppLockPasscodeKind.entries
+        kinds.forEachIndexed { index, option ->
+            SegmentedButton(
+                selected = fields.kind == option,
+                onClick = { fields.select(option) },
+                enabled = !fields.saving,
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = kinds.size),
+                modifier = Modifier.testTag("passcode.setup.kind.${option.preferenceValue}"),
+            ) {
+                Text(
+                    stringResource(
+                        if (option == AppLockPasscodeKind.Pin) {
+                            R.string.app_lock_kind_pin
+                        } else {
+                            R.string.app_lock_kind_passphrase
+                        },
+                    ),
+                )
+            }
+        }
+    }
+}
+
+/** Shows the paired masked fields, loss-of-access warning and any persistence error. */
 @Composable
 private fun AppLockPasscodeSetupBody(
     title: String,
-    kind: AppLockPasscodeKind,
-    onKindChange: (AppLockPasscodeKind) -> Unit,
-    first: TextFieldState,
-    confirm: TextFieldState,
-    firstError: String?,
-    confirmError: String?,
-    saveError: String?,
-    saving: Boolean,
+    fields: PasscodeSetupFields,
     onSubmit: () -> Unit,
 ) {
+    val kind = fields.kind
+    val isPin = kind == AppLockPasscodeKind.Pin
+    val firstLabel = if (isPin) R.string.app_lock_new_pin_label else R.string.app_lock_new_passphrase_label
+    val confirmLabel = if (isPin) R.string.app_lock_confirm_pin_label else R.string.app_lock_confirm_passphrase_label
     Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .whiteNoiseVerticalScroll()
-                .testTag("passcode.setup.dialog"),
+        modifier = Modifier.fillMaxWidth().whiteNoiseVerticalScroll().testTag("passcode.setup.dialog"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
@@ -206,58 +230,23 @@ private fun AppLockPasscodeSetupBody(
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurface,
         )
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            val kinds = AppLockPasscodeKind.entries
-            kinds.forEachIndexed { index, option ->
-                SegmentedButton(
-                    selected = kind == option,
-                    onClick = { onKindChange(option) },
-                    enabled = !saving,
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = kinds.size),
-                    modifier = Modifier.testTag("passcode.setup.kind.${option.preferenceValue}"),
-                ) {
-                    Text(
-                        stringResource(
-                            if (option == AppLockPasscodeKind.Pin) {
-                                R.string.app_lock_kind_pin
-                            } else {
-                                R.string.app_lock_kind_passphrase
-                            },
-                        ),
-                    )
-                }
-            }
-        }
+        PasscodeKindPicker(fields)
         PasscodeSecureInputField(
-            state = first,
+            state = fields.first,
             kind = kind,
-            label =
-                stringResource(
-                    if (kind == AppLockPasscodeKind.Pin) {
-                        R.string.app_lock_new_pin_label
-                    } else {
-                        R.string.app_lock_new_passphrase_label
-                    },
-                ),
+            label = stringResource(firstLabel),
             modifier = Modifier.fillMaxWidth().testTag("passcode.setup.first"),
-            enabled = !saving,
-            errorMessage = firstError,
+            enabled = !fields.saving,
+            errorMessage = fields.firstError,
             imeAction = ImeAction.Next,
         )
         PasscodeSecureInputField(
-            state = confirm,
+            state = fields.confirm,
             kind = kind,
-            label =
-                stringResource(
-                    if (kind == AppLockPasscodeKind.Pin) {
-                        R.string.app_lock_confirm_pin_label
-                    } else {
-                        R.string.app_lock_confirm_passphrase_label
-                    },
-                ),
+            label = stringResource(confirmLabel),
             modifier = Modifier.fillMaxWidth().testTag("passcode.setup.confirm"),
-            enabled = !saving,
-            errorMessage = confirmError,
+            enabled = !fields.saving,
+            errorMessage = fields.confirmError,
             imeAction = ImeAction.Done,
             onKeyboardAction = { onSubmit() },
         )
@@ -265,7 +254,7 @@ private fun AppLockPasscodeSetupBody(
             text = stringResource(R.string.app_lock_setup_warning),
             icon = R.drawable.ic_warning,
         )
-        if (saving) {
+        if (fields.saving) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -274,7 +263,7 @@ private fun AppLockPasscodeSetupBody(
                 Text(stringResource(R.string.app_lock_passcode_checking), style = MaterialTheme.typography.bodySmall)
             }
         }
-        saveError?.let {
+        fields.saveError?.let {
             WhiteNoiseCallout(
                 text = it,
                 icon = R.drawable.ic_error,
@@ -284,6 +273,7 @@ private fun AppLockPasscodeSetupBody(
     }
 }
 
+/** Selects the validation message for the kind and length bounds of this credential. */
 private fun passcodeValidationErrorRes(
     error: PasscodeValidationError,
     kind: AppLockPasscodeKind,

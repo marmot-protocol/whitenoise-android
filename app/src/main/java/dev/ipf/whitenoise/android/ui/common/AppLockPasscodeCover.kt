@@ -39,7 +39,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -50,26 +49,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppLockController
-import dev.ipf.whitenoise.android.state.AppLockPasscodeKind
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.clearAndroidAppData
-import dev.ipf.whitenoise.android.state.formatPasscodeLockoutDuration
 import dev.ipf.whitenoise.android.state.isStrongBiometricAvailable
 import dev.ipf.whitenoise.android.state.requestBiometricShortcutUnlock
 import dev.ipf.whitenoise.android.state.submitPasscodeUnlock
 import kotlinx.coroutines.launch
-
-/** Renderable snapshot of passcode-mode [AppLockScreen] state, decoupled for UI and screenshot tests. */
-internal data class AppLockPasscodeCoverState(
-    val kind: AppLockPasscodeKind = AppLockPasscodeKind.Pin,
-    val verifying: Boolean = false,
-    val storageUnavailable: Boolean = false,
-    val biometricInvalidated: Boolean = false,
-    val canOfferBiometrics: Boolean = false,
-    val lockoutRemainingMillis: Long = 0L,
-    val lockoutAnnouncement: String? = null,
-    val error: AppText? = null,
-)
 
 /** Live controller adapter that feeds [AppLockPasscodeCover] from [AppLockController]. */
 @Composable
@@ -113,7 +98,7 @@ internal fun AppLockPasscodeLiveCover(
  * Keeps the protected shell uncomposed, protects input with [WindowSecureFlag], avoids live-region countdown
  * chatter, and bounds forgotten-passcode recovery strictly to local device-data clearing.
  */
-@Suppress("LongMethod", "LongParameterList")
+@Suppress("LongParameterList")
 @Composable
 internal fun AppLockPasscodeCover(
     state: AppLockPasscodeCoverState,
@@ -143,12 +128,51 @@ internal fun AppLockPasscodeCover(
 
     val submit: () -> Unit = {
         val candidate = input.text.toString()
-        if (candidate.isNotEmpty() && !state.verifying && state.lockoutRemainingMillis == 0L && !state.storageUnavailable) {
+        if (candidate.isNotEmpty() && state.inputEnabled) {
             input.clearSecretText()
             onSubmitPasscode(candidate)
         }
     }
 
+    PasscodeCoverSurface(state.storageUnavailable, evaluating) {
+        AppLockPasscodeInputSection(
+            state = state,
+            input = input,
+            context = context,
+            onSubmit = submit,
+            onUseBiometrics = onUseBiometrics,
+            onRetryStorage = onRetryStorage,
+        )
+        TextButton(
+            onClick = { forgotStep = ForgotPasscodeStep.Explain },
+            enabled = !state.verifying,
+            modifier = Modifier.testTag("app.lock.forgot"),
+        ) { Text(stringResource(R.string.app_lock_forgot_passcode)) }
+    }
+
+    ForgotPasscodeLocalEraseDialogs(
+        step = forgotStep,
+        keywordInput = eraseKeywordInput,
+        onStepChange = { next ->
+            if (next == ForgotPasscodeStep.None) eraseKeywordInput.clearSecretText()
+            forgotStep = next
+        },
+        onConfirmErase = {
+            eraseKeywordInput.clearSecretText()
+            val cleared = runCatching(onConfirmLocalErase).getOrDefault(false)
+            forgotStep = if (cleared) ForgotPasscodeStep.None else ForgotPasscodeStep.ClearFailed
+        },
+        onOpenAppSettings = { openAppDetailsSettings(context) },
+    )
+}
+
+/** Draws the opaque cover and keeps passcode actions hidden while a foreground check is pending. */
+@Composable
+private fun PasscodeCoverSurface(
+    storageUnavailable: Boolean,
+    evaluating: Boolean,
+    actions: @Composable () -> Unit,
+) {
     ProtectDialogInput { snackbar ->
         Surface(
             modifier = Modifier.fillMaxSize().testTag("app.lock"),
@@ -169,30 +193,7 @@ internal fun AppLockPasscodeCover(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_lock),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(48.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.app_locked_title),
-                        style = MaterialTheme.typography.headlineSmall,
-                        textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        text =
-                            stringResource(
-                                if (state.storageUnavailable) {
-                                    R.string.app_lock_passcode_storage_unavailable
-                                } else {
-                                    R.string.app_lock_passcode_locked_body
-                                },
-                            ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
+                    PasscodeCoverHeader(storageUnavailable)
                     if (evaluating) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -205,43 +206,46 @@ internal fun AppLockPasscodeCover(
                             )
                         }
                     } else {
-                        AppLockPasscodeInputSection(
-                            state = state,
-                            input = input,
-                            context = context,
-                            onSubmit = submit,
-                            onUseBiometrics = onUseBiometrics,
-                            onRetryStorage = onRetryStorage,
-                        )
-                        TextButton(
-                            onClick = { forgotStep = ForgotPasscodeStep.Explain },
-                            enabled = !state.verifying,
-                            modifier = Modifier.testTag("app.lock.forgot"),
-                        ) { Text(stringResource(R.string.app_lock_forgot_passcode)) }
+                        actions()
                     }
                 }
                 WhiteNoiseSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
             }
         }
     }
+}
 
-    ForgotPasscodeLocalEraseDialogs(
-        step = forgotStep,
-        keywordInput = eraseKeywordInput,
-        onStepChange = { next ->
-            if (next == ForgotPasscodeStep.None) eraseKeywordInput.clearSecretText()
-            forgotStep = next
-        },
-        onConfirmErase = {
-            eraseKeywordInput.clearSecretText()
-            val cleared = runCatching(onConfirmLocalErase).getOrDefault(false)
-            forgotStep = if (cleared) ForgotPasscodeStep.None else ForgotPasscodeStep.ClearFailed
-        },
-        onOpenAppSettings = { openAppDetailsSettings(context) },
+/** Identifies the locked surface and explains when its credential store cannot be read. */
+@Composable
+private fun PasscodeCoverHeader(storageUnavailable: Boolean) {
+    Icon(
+        painter = painterResource(R.drawable.ic_lock),
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.size(48.dp),
+    )
+    Text(
+        text = stringResource(R.string.app_locked_title),
+        style = MaterialTheme.typography.headlineSmall,
+        textAlign = TextAlign.Center,
+    )
+    Text(
+        text =
+            stringResource(
+                if (storageUnavailable) {
+                    R.string.app_lock_passcode_storage_unavailable
+                } else {
+                    R.string.app_lock_passcode_locked_body
+                },
+            ),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
     )
 }
 
-@Suppress("LongParameterList", "LongMethod")
+/** Shows current verification feedback, storage retry, and the available unlock controls. */
+@Suppress("LongParameterList")
 @Composable
 private fun AppLockPasscodeInputSection(
     state: AppLockPasscodeCoverState,
@@ -255,49 +259,17 @@ private fun AppLockPasscodeInputSection(
         PasscodeSecureInputField(
             state = input,
             kind = state.kind,
-            label =
-                stringResource(
-                    if (state.kind == AppLockPasscodeKind.Pin) {
-                        R.string.app_lock_pin_field_label
-                    } else {
-                        R.string.app_lock_passphrase_field_label
-                    },
-                ),
             modifier = Modifier.fillMaxWidth().testTag("app.lock.passcode.input"),
-            enabled = !state.verifying && state.lockoutRemainingMillis == 0L,
+            enabled = state.inputEnabled,
             onKeyboardAction = { onSubmit() },
         )
     }
-    if (state.verifying) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        ) {
-            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-            Text(stringResource(R.string.app_lock_passcode_checking), style = MaterialTheme.typography.bodySmall)
-        }
-    }
-    if (state.lockoutRemainingMillis > 0L) {
+    PasscodeVerificationStatus(state.verifying, state.lockoutRemainingMillis, state.lockoutAnnouncement) { countdown ->
         Text(
-            text =
-                stringResource(
-                    R.string.app_lock_passcode_lockout_wait,
-                    formatPasscodeLockoutDuration(state.lockoutRemainingMillis),
-                ),
+            text = countdown,
             color = MaterialTheme.colorScheme.error,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().testTag("app.lock.lockout"),
-        )
-    }
-    state.lockoutAnnouncement?.let { announced ->
-        Text(
-            text = "",
-            modifier =
-                Modifier.size(0.dp).semantics {
-                    contentDescription = announced
-                    liveRegion = LiveRegionMode.Polite
-                },
         )
     }
     if (state.biometricInvalidated && !state.storageUnavailable) {
@@ -329,7 +301,7 @@ private fun AppLockPasscodeInputSection(
     } else {
         WhiteNoiseButton(
             onClick = onSubmit,
-            enabled = input.text.isNotEmpty() && !state.verifying && state.lockoutRemainingMillis == 0L,
+            enabled = input.text.isNotEmpty() && state.inputEnabled,
             modifier = Modifier.fillMaxWidth().testTag("app.unlock"),
         ) { Text(stringResource(R.string.app_unlock)) }
         if (state.canOfferBiometrics) {
@@ -349,7 +321,7 @@ private enum class ForgotPasscodeStep {
     ClearFailed,
 }
 
-@Suppress("LongMethod")
+/** Routes local recovery between the warning, typed confirmation, and Android settings fallback. */
 @Composable
 private fun ForgotPasscodeLocalEraseDialogs(
     step: ForgotPasscodeStep,
@@ -359,31 +331,20 @@ private fun ForgotPasscodeLocalEraseDialogs(
     onOpenAppSettings: () -> Unit,
 ) {
     val secureProperties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn, decorFitsSystemWindows = false)
+    val dismiss = { onStepChange(ForgotPasscodeStep.None) }
+    val cancel: @Composable () -> Unit = {
+        TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) }
+    }
     when (step) {
         ForgotPasscodeStep.None -> Unit
-        ForgotPasscodeStep.Explain -> {
+        ForgotPasscodeStep.Explain ->
             WhiteNoiseAlertDialog(
-                onDismissRequest = { onStepChange(ForgotPasscodeStep.None) },
+                onDismissRequest = dismiss,
                 properties = secureProperties,
                 modifier = Modifier.systemBarsPadding().imePadding(),
                 title = { ProtectedDialogTitle { Text(stringResource(R.string.app_lock_forgot_title)) } },
-                text = {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().whiteNoiseVerticalScroll(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text(stringResource(R.string.app_lock_forgot_body), style = MaterialTheme.typography.bodyMedium)
-                        WhiteNoiseCallout(
-                            text = stringResource(R.string.app_lock_forgot_recovery_note),
-                            icon = R.drawable.ic_warning,
-                        )
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { onStepChange(ForgotPasscodeStep.None) }) {
-                        Text(stringResource(R.string.cancel))
-                    }
-                },
+                text = { ForgotPasscodeWarning() },
+                dismissButton = { cancel() },
                 confirmButton = {
                     TextButton(
                         onClick = {
@@ -392,14 +353,10 @@ private fun ForgotPasscodeLocalEraseDialogs(
                         },
                         modifier = Modifier.testTag("app.lock.forgot.continue"),
                     ) {
-                        Text(
-                            text = stringResource(R.string.erase_all_app_data),
-                            color = MaterialTheme.colorScheme.error,
-                        )
+                        Text(stringResource(R.string.erase_all_app_data), color = MaterialTheme.colorScheme.error)
                     }
                 },
             )
-        }
         ForgotPasscodeStep.Confirm -> {
             val keyword = stringResource(R.string.erase_all_app_data_confirm_keyword)
             val confirmed =
@@ -408,71 +365,92 @@ private fun ForgotPasscodeLocalEraseDialogs(
                     .trim()
                     .equals(keyword, ignoreCase = true)
             WhiteNoiseAlertDialog(
-                onDismissRequest = { onStepChange(ForgotPasscodeStep.None) },
+                onDismissRequest = dismiss,
                 properties = secureProperties,
                 modifier = Modifier.systemBarsPadding().imePadding(),
                 title = { ProtectedDialogTitle { Text(stringResource(R.string.app_lock_forgot_confirm_title)) } },
-                text = {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().whiteNoiseVerticalScroll(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.app_lock_forgot_confirm_body, keyword),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        WhiteNoiseTextField(
-                            state = keywordInput,
-                            modifier = Modifier.fillMaxWidth().testTag("app.lock.forgot.keyword"),
-                            placeholder = { Text(keyword) },
-                        )
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { onStepChange(ForgotPasscodeStep.None) }) {
-                        Text(stringResource(R.string.cancel))
-                    }
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = onConfirmErase,
-                        enabled = confirmed,
-                        modifier = Modifier.testTag("app.lock.forgot.confirm"),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.erase),
-                            color =
-                                if (confirmed) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                                },
-                        )
-                    }
-                },
+                text = { ForgotPasscodeConfirmation(keyword, keywordInput) },
+                dismissButton = { cancel() },
+                confirmButton = { ConfirmLocalEraseButton(confirmed, onConfirmErase) },
             )
         }
-        ForgotPasscodeStep.ClearFailed -> {
+        ForgotPasscodeStep.ClearFailed ->
             WhiteNoiseAlertDialog(
-                onDismissRequest = { onStepChange(ForgotPasscodeStep.None) },
+                onDismissRequest = dismiss,
                 properties = secureProperties,
                 title = { Text(stringResource(R.string.app_lock_forgot_clear_failed_title)) },
                 text = { Text(stringResource(R.string.app_lock_forgot_clear_failed_body)) },
-                dismissButton = {
-                    TextButton(onClick = { onStepChange(ForgotPasscodeStep.None) }) {
-                        Text(stringResource(R.string.cancel))
-                    }
-                },
+                dismissButton = { cancel() },
                 confirmButton = {
                     WhiteNoiseButton(onClick = onOpenAppSettings) {
                         Text(stringResource(R.string.app_lock_open_app_settings))
                     }
                 },
             )
-        }
     }
 }
 
+/** Explains which local data will be lost before offering the separate confirmation. */
+@Composable
+private fun ForgotPasscodeWarning() {
+    Column(
+        modifier = Modifier.fillMaxWidth().whiteNoiseVerticalScroll(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(stringResource(R.string.app_lock_forgot_body), style = MaterialTheme.typography.bodyMedium)
+        WhiteNoiseCallout(
+            text = stringResource(R.string.app_lock_forgot_recovery_note),
+            icon = R.drawable.ic_warning,
+        )
+    }
+}
+
+/** Prompts for the exact confirmation keyword before the local data-clear request. */
+@Composable
+private fun ForgotPasscodeConfirmation(
+    keyword: String,
+    keywordInput: TextFieldState,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().whiteNoiseVerticalScroll(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.app_lock_forgot_confirm_body, keyword),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        WhiteNoiseTextField(
+            state = keywordInput,
+            modifier = Modifier.fillMaxWidth().testTag("app.lock.forgot.keyword"),
+            placeholder = { Text(keyword) },
+        )
+    }
+}
+
+/** Enables the irreversible action only after the user enters the displayed confirmation keyword. */
+@Composable
+private fun ConfirmLocalEraseButton(
+    confirmed: Boolean,
+    onConfirmErase: () -> Unit,
+) {
+    TextButton(
+        onClick = onConfirmErase,
+        enabled = confirmed,
+        modifier = Modifier.testTag("app.lock.forgot.confirm"),
+    ) {
+        Text(
+            text = stringResource(R.string.erase),
+            color =
+                if (confirmed) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                },
+        )
+    }
+}
+
+/** Opens this installation’s settings if Android declined the data-clear request. */
 private fun openAppDetailsSettings(context: Context) {
     val intent =
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {

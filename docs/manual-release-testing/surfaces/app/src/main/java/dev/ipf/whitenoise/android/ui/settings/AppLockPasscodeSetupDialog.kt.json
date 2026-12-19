@@ -18,6 +18,14 @@
         "test_ids": [
           "SEC-029"
         ]
+      },
+      {
+        "surface": "PasscodeKindPicker",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+        "anchor": "fun PasscodeKindPicker(",
+        "test_ids": [
+          "SEC-029"
+        ]
       }
     ],
     "settings_controls": [
