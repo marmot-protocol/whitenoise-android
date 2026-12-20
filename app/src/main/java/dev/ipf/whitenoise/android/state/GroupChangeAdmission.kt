@@ -16,6 +16,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 
 /** Why MDK refused a group change in a way the user may override for one attempt (#3289). */
 internal enum class GroupChangeCaution {
@@ -24,6 +26,13 @@ internal enum class GroupChangeCaution {
 
     /** The group's last change has not reached every group relay, so members on those relays may not follow. */
     Undelivered,
+}
+
+/** Marks the retry that follows recorded acknowledgements and binds it to their runtime. */
+internal class AdmittedGroupChange(
+    val runtime: MarmotInterface?,
+) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<AdmittedGroupChange>
 }
 
 /** The caution MDK's refusal carries, or null when this is not an overridable group-change refusal. */

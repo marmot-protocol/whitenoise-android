@@ -5,15 +5,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.AbstractCoroutineContextElement
-import kotlin.coroutines.CoroutineContext
-
-/** Marks the retry that follows recorded acknowledgements and binds it to their runtime. */
-internal class AdmittedGroupChange(
-    val runtime: MarmotInterface?,
-) : AbstractCoroutineContextElement(AdmittedGroupChangeKey)
-
-private object AdmittedGroupChangeKey : CoroutineContext.Key<AdmittedGroupChange>
 
 /**
  * True inside the retry of a change whose acknowledgements MDK has just recorded. That retry must reach its native
@@ -21,11 +12,11 @@ private object AdmittedGroupChangeKey : CoroutineContext.Key<AdmittedGroupChange
  * guard here would leave the user's consent for some later, different change. Whether the change still applies was
  * settled before acknowledging.
  */
-internal suspend fun isAdmittedGroupChange(): Boolean = currentCoroutineContext()[AdmittedGroupChangeKey] != null
+internal suspend fun isAdmittedGroupChange(): Boolean = currentCoroutineContext()[AdmittedGroupChange] != null
 
 /** An acknowledged retry must use the runtime that recorded its acknowledgements. */
 internal suspend fun MarmotInterface.requireAdmittedGroupChangeRuntime(): MarmotInterface {
-    val expected = currentCoroutineContext()[AdmittedGroupChangeKey]?.runtime
+    val expected = currentCoroutineContext()[AdmittedGroupChange]?.runtime
     if (expected != null && this !== expected) throw CancellationException("Group change runtime was replaced")
     return this
 }
