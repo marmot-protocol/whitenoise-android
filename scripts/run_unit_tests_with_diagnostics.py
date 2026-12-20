@@ -7,9 +7,110 @@ import json
 import math
 import os
 from pathlib import Path
+import re
+import selectors
 import signal
 import subprocess
+import sys
 import time
+
+TASK_HEADER_RE = re.compile(r'^> Task (:[^\s]+)(?:\s+(.*))?$')
+
+
+class TaskTimingRecorder:
+    """Incrementally persist Gradle task start and elapsed timings as stdout streams."""
+
+    def __init__(self, directory):
+        """Create a recorder that persists task timings inside [directory]."""
+        self.path = directory / 'task-timings.json'
+        self.tasks = []
+        self.pending = b''
+
+    def feed(self, chunk, now=None):
+        """Consume raw stdout bytes and persist any completed Gradle task header lines."""
+        timestamp = time.monotonic() if now is None else now
+        self.pending += chunk
+        updated = False
+        while b'\n' in self.pending:
+            raw_line, self.pending = self.pending.split(b'\n', 1)
+            if self.observe_line(raw_line.decode('utf-8', errors='replace').rstrip('\r'), timestamp):
+                updated = True
+        if updated:
+            try:
+                self.write(timestamp, completed=False)
+            except OSError:
+                pass
+
+    def observe_line(self, line, now):
+        """Record one Gradle task header line if [line] marks a task transition."""
+        match = TASK_HEADER_RE.match(line)
+        if match is None:
+            return False
+        if self.tasks and self.tasks[-1]['finished_monotonic'] is None:
+            previous = self.tasks[-1]
+            previous['finished_monotonic'] = now
+            previous['elapsed_seconds'] = round(max(0.0, now - previous['started_monotonic']), 3)
+        outcome = (match.group(2) or '').strip() or None
+        self.tasks.append({
+            'task': match.group(1),
+            'outcome': outcome,
+            'started_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+            'started_monotonic': now,
+            'finished_monotonic': None,
+            'elapsed_seconds': 0.0,
+        })
+        return True
+
+    def finish(self, now=None, completed=False):
+        """Flush any trailing partial line and persist final elapsed timings to disk."""
+        timestamp = time.monotonic() if now is None else now
+        if self.pending:
+            self.observe_line(self.pending.decode('utf-8', errors='replace').rstrip('\r'), timestamp)
+            self.pending = b''
+        if self.tasks and self.tasks[-1]['finished_monotonic'] is None:
+            current = self.tasks[-1]
+            current['elapsed_seconds'] = round(max(0.0, timestamp - current['started_monotonic']), 3)
+            if completed:
+                current['finished_monotonic'] = timestamp
+        self.write(timestamp, completed=completed)
+
+    def write(self, now, completed=False):
+        """Atomically write the current task timing summary to `task-timings.json`."""
+        active = None
+        if not completed and self.tasks and self.tasks[-1]['finished_monotonic'] is None:
+            active = self.tasks[-1]['task']
+        payload = {
+            'updated_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+            'updated_monotonic': now,
+            'completed': completed,
+            'active_task': active,
+            'tasks': self.tasks,
+        }
+        tmp = self.path.with_suffix('.json.tmp')
+        tmp.write_text(json.dumps(payload, indent=2) + '\n')
+        tmp.replace(self.path)
+
+
+def drain_stdout(stream, recorder, deadline=None):
+    """Forward available non-blocking stdout bytes to sys.stdout and update [recorder]."""
+    if stream is None:
+        return True
+    fd = stream.fileno()
+    chunks = 0
+    while deadline is None or (time.monotonic() < deadline and chunks < 16):
+        try:
+            chunk = os.read(fd, 65536)
+        except BlockingIOError:
+            return False
+        except OSError:
+            return True
+        if not chunk:
+            return True
+        sys.stdout.buffer.write(chunk)
+        sys.stdout.buffer.flush()
+        recorder.feed(chunk)
+        chunks += 1
+    return False
 
 
 def process_snapshot():
@@ -169,6 +270,10 @@ def supervise(command, deadline, directory, diagnostic_budget=30, cleanup_grace=
     previous_subreaper = ctypes.c_int()
     subreaper_set = False
     previous_handlers = {}
+    recorder = None
+    child_stdout = None
+    selector = None
+    completed_cleanly = False
 
     def interrupted_by(signum, _frame):
         interrupted.append(signum)
@@ -190,7 +295,13 @@ def supervise(command, deadline, directory, diagnostic_budget=30, cleanup_grace=
         subreaper_set = True
         for signum in (signal.SIGINT, signal.SIGTERM):
             previous_handlers[signum] = signal.signal(signum, interrupted_by)
-        child = subprocess.Popen(command, start_new_session=True)
+        recorder = TaskTimingRecorder(directory)
+        child = subprocess.Popen(command, start_new_session=True, stdout=subprocess.PIPE)
+        child_stdout = child.stdout
+        os.set_blocking(child_stdout.fileno(), False)
+        selector = selectors.DefaultSelector()
+        selector.register(child_stdout, selectors.EVENT_READ)
+        stdout_eof = False
         invocation = InvocationProcesses(child)
 
         def finish_cleanup():
@@ -203,13 +314,28 @@ def supervise(command, deadline, directory, diagnostic_budget=30, cleanup_grace=
         metadata['session'] = child.pid
         while child.poll() is None and time.monotonic() < deadline and not interrupted:
             invocation.processes()
-            time.sleep(min(0.1, max(0, deadline - time.monotonic())))
+            wait_seconds = min(0.1, max(0, deadline - time.monotonic()))
+            if not stdout_eof:
+                try:
+                    events = selector.select(timeout=wait_seconds)
+                except InterruptedError:
+                    events = []
+                if events and drain_stdout(child_stdout, recorder, deadline):
+                    stdout_eof = True
+                    selector.unregister(child_stdout)
+            else:
+                time.sleep(wait_seconds)
+        if not stdout_eof:
+            stdout_eof = drain_stdout(child_stdout, recorder, deadline)
         result = child.poll()
         if result is not None and not interrupted:
             metadata['result'] = 'completed'
             metadata['child_exit'] = result
+            completed_cleanly = True
             # Also clean invocation-owned children if a wrapper exits before them.
             finish_cleanup()
+            if not stdout_eof:
+                drain_stdout(child_stdout, recorder)
             return result if result >= 0 else 128 - result
         metadata['result'] = 'interrupted' if interrupted else 'deadline_expired'
         try:
@@ -218,8 +344,19 @@ def supervise(command, deadline, directory, diagnostic_budget=30, cleanup_grace=
             metadata['diagnostic_error'] = str(error)
         finally:
             finish_cleanup()
+            if not stdout_eof:
+                drain_stdout(child_stdout, recorder)
         return 128 + interrupted[0] if interrupted else 124
     finally:
+        if selector is not None:
+            selector.close()
+        if child_stdout is not None:
+            child_stdout.close()
+        if recorder is not None:
+            try:
+                recorder.finish(completed=completed_cleanly)
+            except OSError as error:
+                metadata.setdefault('diagnostic_error', str(error))
         if subreaper_set:
             libc.prctl(36, previous_subreaper.value, 0, 0, 0)
         for signum, handler in previous_handlers.items():
