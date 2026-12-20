@@ -173,8 +173,8 @@ class SettingsMotionCaptureAndRegistrationTest {
         }
     }
 
-    /** Verifies a layout geometry update followed by Back with no intervening settled draw drops the stale picture. */
-    @Test fun amoledGeometryUpdateThenBackWithoutInterveningDrawDropsStalePicture() {
+    /** Verifies a geometry update marks the cache for recapture while keeping an unredrawn frame. */
+    @Test fun amoledGeometryUpdateInvalidatesNextCaptureWhilePreservingPresentedFrame() {
         val morph = SettingsCardMorph(fullScreen = true)
         val page = requireNotNull(morph.page)
         val colors = SettingsMorphColors(Color.Black, Color.Black, Color.White)
@@ -182,9 +182,19 @@ class SettingsMotionCaptureAndRegistrationTest {
             Box(Modifier.fillMaxSize().settingsCardMorphHost(morph, colors).background(Color.Red))
         }
         rule.onRoot().captureToImage()
-        rule.runOnIdle { assertTrue("Settled Red frame recorded", page.hasSettledPicture) }
-        rule.mainClock.autoAdvance = false
-        rule.runOnUiThread {
+        rule.runOnIdle {
+            val settled = requireNotNull(page.settledCapture.settled)
+            assertFalse(
+                "Unchanged settled frame skips re-recording",
+                page.settledCapture.needsCapture(
+                    settled.width,
+                    settled.height,
+                    settled.host,
+                    settled.inputs,
+                    settled.bodyTop,
+                    settled.contours,
+                ),
+            )
             val updatedBounds = Rect(16f, 120f, 344f, 320f)
             val endpoint =
                 SettingsRouteEndpoint(
@@ -198,9 +208,20 @@ class SettingsMotionCaptureAndRegistrationTest {
                     true,
                 )
             page.reportDestination("row", endpoint)
+            assertTrue(
+                "Geometry update requires recapture on the next settled draw",
+                page.settledCapture.needsCapture(
+                    settled.width,
+                    settled.height,
+                    settled.host,
+                    settled.inputs,
+                    settled.bodyTop,
+                    settled.contours,
+                ),
+            )
             page.pendingOrigin = Rect(16f, 100f, 344f, 160f)
             assertTrue(morph.beginPage("home", forward = false, animate = true))
-            assertEquals("Geometry change before Back must fall back to pictureless", 0, morph.keptPictures)
+            assertEquals("Navigation before next draw freezes the presented picture", 1, morph.keptPictures)
         }
     }
 

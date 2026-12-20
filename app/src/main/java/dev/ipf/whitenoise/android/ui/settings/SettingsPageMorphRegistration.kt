@@ -34,7 +34,7 @@ import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import kotlin.math.ceil
 
 /** Whether native surfaces in borderless themes should still measure card bounds for a landing bubble. */
-internal val LocalSettingsMeasureBubbleCards = staticCompositionLocalOf { false }
+internal val LocalSettingsMeasureBubbleCards = staticCompositionLocalOf { true }
 
 /** Retains the rectangle reported by a launcher without an outlined row. */
 @Composable

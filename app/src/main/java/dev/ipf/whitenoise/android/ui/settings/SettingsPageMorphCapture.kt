@@ -107,20 +107,13 @@ internal fun SettingsPageMorph.peekCaptureInputs(): Any? = Snapshot.withoutReadO
  */
 internal fun SettingsPageMorph.capturesAtRest(inputs: Any?) = captureInputs == null || restingCaptureInputs == inputs
 
-/** Returns whether any retained picture is stale for [inputs], [host], layout geometry, or content freshness. */
+/** Returns whether any retained picture is stale for [inputs], [host], or draw-read content freshness. */
 internal fun SettingsPageMorph.isStalePicture(
     inputs: Any?,
     host: Rect = Rect.Zero,
 ): Boolean {
     val retained = settledCapture.settled ?: leaving ?: return false
-    val settled = settledCapture.settled
-    val settledStale =
-        retained === settled &&
-            (
-                settled.bodyTop != bodyTop ||
-                    settled.nativeFrameVersion != settledCapture.nativeFrameVersion ||
-                    settledCapture.isDrawDirty
-            )
+    val settledStale = retained === settledCapture.settled && settledCapture.isDrawDirty
     return retained.inputs != inputs || (host != Rect.Zero && retained.host != host) || settledStale
 }
 
