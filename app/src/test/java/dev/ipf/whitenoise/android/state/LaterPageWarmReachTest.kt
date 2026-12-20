@@ -125,6 +125,81 @@ class LaterPageWarmReachTest {
         }
     }
 
+    /** Explicit returnToLatest skips pre-commit card warming so Jump to newest commits immediately (#5763). */
+    @Test
+    fun explicitReturnToLatestCommitsWithoutWaitingOnSlowEventCardWarm() {
+        val stuck = CountDownLatch(1)
+        val newestCard = cardRows(10..10).single()
+        val opening = timelinePage(timelineRecord(OLDER_ID, 1uL, plaintext = "older unread")).copy(hasMoreAfter = true)
+        val latestPage = timelinePage(newestCard)
+        val fixture =
+            EventCardConversationFixture(
+                composeRule = composeRule,
+                snapshotPage = opening,
+                cacheRead = { stuck.await(NEVER_SECONDS, TimeUnit.SECONDS) },
+            )
+        try {
+            fixture.compose()
+            fixture.awaitIdleCondition { fixture.controller.hasPreparedInitialPresentation }
+            val latestFrame = MarmotWindowTestFakes.conversationFrame("Timeline group")
+            fixture.timelineScript.latestReplies += InstalledConversationWindow(latestPage, latestFrame)
+
+            var returned: Boolean? = null
+            navigationScope.launch { returned = fixture.controller.returnToLatestWindow(warmEventCards = false) }
+            // Do not advance main looper past LATER_PAGE_EVENT_CARD_WARM_BUDGET_MILLIS; commit must not block on it.
+            fixture.awaitIdleCondition { returned == true }
+            assertEquals(listOf(newestCard.messageIdHex), fixture.controller.timeline.map { it.record.messageIdHex })
+        } finally {
+            stuck.countDown()
+            fixture.close()
+        }
+    }
+
+    /** An unloaded Jump to newest commits its latest window while an earlier page is still held warming cards. */
+    @Test
+    fun explicitReturnToLatestCommitsWhileAnEarlierPageIsHeldInPostCommandCardWarm() {
+        val stuck = CountDownLatch(1)
+        val olderCard = cardRows(1..1).single()
+        val newest = timelineRecord(NEWEST_ID, NEWEST_AT, plaintext = "plain newest")
+        val opening =
+            timelinePage(timelineRecord(OLDER_ID, 5uL, plaintext = "older unread"))
+                .copy(hasMoreBefore = true, hasMoreAfter = true)
+        val fixture =
+            EventCardConversationFixture(
+                composeRule = composeRule,
+                snapshotPage = opening,
+                backwardsPage = timelinePage(olderCard, timelineRecord(OLDER_ID, 5uL, plaintext = "older unread")),
+                cacheRead = { stuck.await(NEVER_SECONDS, TimeUnit.SECONDS) },
+            )
+        try {
+            fixture.compose()
+            fixture.awaitIdleCondition { fixture.controller.hasPreparedInitialPresentation }
+            val latestPage = timelinePage(newest)
+            val latestFrame = MarmotWindowTestFakes.conversationFrame("Timeline group")
+            fixture.timelineScript.latestReplies += InstalledConversationWindow(latestPage, latestFrame)
+
+            var olderFinished = false
+            navigationScope.launch {
+                fixture.controller.loadOlderTimelinePage()
+                olderFinished = true
+            }
+            // Wait until the older page released the active-call mutex and entered post-command event-card warming.
+            fixture.awaitIdleCondition { fixture.cacheReads.get() >= 1 && fixture.controller.isLoadingPage }
+            var returned: Boolean? = null
+            navigationScope.launch { returned = fixture.controller.returnToLatestWindow(warmEventCards = false) }
+            fixture.awaitIdleCondition { returned == true }
+            assertEquals(listOf(newest.messageIdHex), fixture.controller.timeline.map { it.record.messageIdHex })
+            assertEquals(false, olderFinished)
+            stuck.countDown()
+            fixture.awaitIdleCondition { olderFinished }
+            assertEquals(listOf(newest.messageIdHex), fixture.controller.timeline.map { it.record.messageIdHex })
+            assertFalse(fixture.controller.hasMoreAfterTimeline)
+        } finally {
+            stuck.countDown()
+            fixture.close()
+        }
+    }
+
     /** Rows at the times in [times], the row at time `i` naming the card of event [eventIdOf] `i`. */
     private fun cardRows(times: IntRange): List<TimelineMessageRecordFfi> =
         times.map { index ->

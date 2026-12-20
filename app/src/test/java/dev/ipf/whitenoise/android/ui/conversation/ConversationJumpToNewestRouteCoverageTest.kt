@@ -289,6 +289,69 @@ class ConversationJumpToNewestRouteCoverageTest {
         }
     }
 
+    /** Tapping Jump to newest with newer rows unloaded pauses automatic prefetch and lands on the latest window. */
+    @Test
+    fun tappingNewestWithUnloadedTailSkipsAutomaticPrefetchAndLandsDirectly() {
+        val context = mountAtLiveTail(opening = ConversationAnchorKindFfi.LATEST, historyRows = 60)
+        val scripted = checkNotNull(timeline)
+        val conversation = checkNotNull(controller)
+        parkInHistory(scripted)
+        val parked = checkNotNull(scripted.installedWindow)
+        val unloaded = parked.page.copy(hasMoreBefore = true, hasMoreAfter = true)
+        val unloadedFrame = parked.frame.next(parked.frame.anchor.kind)
+        scripted.installedWindow = InstalledConversationWindow(unloaded, unloadedFrame)
+        scripted.emitWindow(unloaded)
+        awaitConversationCondition {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
+            conversation.hasMoreAfterTimeline
+        }
+        val forwardsBeforeTap = scripted.forwardsCallCount
+        val backwardsBeforeTap = scripted.backwardsCallCount
+
+        val newest = routeRecord("d7".repeat(32), 500uL, "Newest message outside loaded window")
+        val latestPage = timelinePage(*(history.drop(1) + newest).toTypedArray())
+        val returnStarted = CompletableDeferred<Unit>()
+        val releaseReturn = CompletableDeferred<Unit>()
+        scripted.latestReplies.clear()
+        scripted.latestReplies +=
+            InstalledConversationWindow(latestPage, unloadedFrame.next(ConversationAnchorKindFfi.LATEST))
+        scripted.beforeLatestReply = {
+            returnStarted.complete(Unit)
+            releaseReturn.await()
+        }
+        try {
+            val label = context.getString(R.string.jump_to_newest)
+            composeRule.onNode(hasContentDescription(label, substring = true)).performClick()
+            awaitConversationCondition {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
+                returnStarted.isCompleted
+            }
+            settle(5)
+            assertEquals(
+                "automatic newer prefetch must pause during Jump to newest",
+                forwardsBeforeTap,
+                scripted.forwardsCallCount,
+            )
+            assertEquals(
+                "automatic older prefetch must pause during Jump to newest",
+                backwardsBeforeTap,
+                scripted.backwardsCallCount,
+            )
+            releaseReturn.complete(Unit)
+            awaitConversationCondition {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
+                !conversation.hasMoreAfterTimeline && conversation.window.followsLatest
+            }
+            settle(15)
+            assertTailShows(newest)
+            assertEquals(1, scripted.returnToLatestCallCount)
+            assertEquals(forwardsBeforeTap, scripted.forwardsCallCount)
+            assertEquals(backwardsBeforeTap, scripted.backwardsCallCount)
+        } finally {
+            releaseReturn.complete(Unit)
+        }
+    }
+
     /** The real @ button opens the older of two unread mentions before a second frame can scroll. */
     @Test
     fun tappingMentionShowsTheOldestUnreadMentionOnTheNextFrame() {

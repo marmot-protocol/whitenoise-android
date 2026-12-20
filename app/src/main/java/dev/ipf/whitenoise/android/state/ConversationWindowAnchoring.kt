@@ -2,7 +2,9 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.ConversationAnchorKindFfi
 import dev.ipf.marmotkit.ConversationWindowRevisionFfi
+import dev.ipf.marmotkit.TimelinePageFfi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
@@ -21,7 +23,7 @@ internal suspend fun ConversationController.returnParkedWindowToLatest(
     timelineSubscriptionActiveCallMutex.withLock {
         val handle = window.readySubscription ?: return@withLock false
         val stillSeen = seen != null && handle.latestInstalledWindow()?.frame?.revision == seen
-        stillSeen && ownsTimelineHandle(handle) && stillWanted() && returnToLatestOn(handle)
+        stillSeen && ownsTimelineHandle(handle) && stillWanted() && returnToLatestOn(handle, stillWanted)
     }
 
 /**
@@ -29,10 +31,11 @@ internal suspend fun ConversationController.returnParkedWindowToLatest(
  * finishes first. Once the guard is held, only a parked window needs a native return. True when the window follows
  * the latest, or when there is no window to prepare.
  */
-internal suspend fun ConversationController.ensureWindowFollowsLatest(): Boolean {
+internal suspend fun ConversationController.ensureWindowFollowsLatest(warmEventCards: Boolean = true): Boolean {
     val subscription = timelineSubscription ?: return true
     return timelineSubscriptionActiveCallMutex.withLock {
-        window.followsLatest || (returnToLatestOn(subscription) && window.followsLatest)
+        window.followsLatest ||
+            (returnToLatestOn(subscription, warmEventCards = warmEventCards) && window.followsLatest)
     }
 }
 
@@ -40,17 +43,17 @@ internal suspend fun ConversationController.ensureWindowFollowsLatest(): Boolean
  * Returns [handle]'s window to the latest and installs the page; callers hold the active-call guard. Teardown
  * closes a handle under that same guard, so a caller that captured it before waiting checks here that it is still
  * this controller's, before the native call and again before installing the page. True when the page was installed.
+ *
+ * Explicit Jump to newest passes [warmEventCards] = false so the tail commits and scrolls immediately without waiting
+ * up to [LATER_PAGE_EVENT_CARD_WARM_BUDGET_MILLIS] while post-publish hydration warms cards asynchronously (#5763).
  */
-internal suspend fun ConversationController.returnToLatestOn(handle: ConversationTimelineSubscriptionHandle): Boolean {
-    val latest =
-        if (ownsTimelineSeam(handle)) {
-            tracedPagingSection(ConversationPagingTraceSection.WINDOW) {
-                withContext(Dispatchers.IO) { handle.returnToLatest() }
-            }
-        } else {
-            null
-        }
-    val page = latest?.let { warmLaterPageEventCards(it) } ?: return false
+internal suspend fun ConversationController.returnToLatestOn(
+    handle: ConversationTimelineSubscriptionHandle,
+    stillWanted: () -> Boolean = { true },
+    warmEventCards: Boolean = true,
+): Boolean {
+    val latest = returnToLatestWithRetryBudget(handle, stillWanted) ?: return false
+    val page = if (warmEventCards) warmLaterPageEventCards(latest) else latest
     return withContext(Dispatchers.Main.immediate) {
         ownsTimelineSeam(handle).also { owned ->
             if (owned) {
@@ -65,6 +68,54 @@ internal suspend fun ConversationController.returnToLatestOn(handle: Conversatio
             }
         }
     }
+}
+
+/**
+ * Runs `returnToLatest` with the same bounded `NOT_READY` and `SUPERSEDED` retry budget paging uses, so one
+ * transient race does not degrade Jump to newest into sequential 50-row forward paging (#5763).
+ */
+private suspend fun ConversationController.returnToLatestWithRetryBudget(
+    handle: ConversationTimelineSubscriptionHandle,
+    stillWanted: () -> Boolean,
+): TimelinePageFfi? {
+    var outcome: TimelinePageOutcome? =
+        if (ownsTimelineSeam(handle) && stillWanted()) {
+            tracedPagingSection(ConversationPagingTraceSection.WINDOW) {
+                withContext(Dispatchers.IO) { handle.returnToLatest() }
+            }
+        } else {
+            null
+        }
+    var notReadyAttempts = 0
+    var supersededAttempts = 0
+    while (ownsTimelineSeam(handle) && stillWanted() && outcome is TimelinePageOutcome.Unchanged) {
+        val retryDelayMs =
+            when (outcome.reason) {
+                ConversationWindowUnchangedReason.NOT_READY -> {
+                    notReadyAttempts += 1
+                    CONVERSATION_WINDOW_NOT_READY_RETRY_MS.takeIf {
+                        notReadyAttempts < CONVERSATION_PAGE_NOT_READY_ATTEMPTS
+                    }
+                }
+                ConversationWindowUnchangedReason.SUPERSEDED -> {
+                    supersededAttempts += 1
+                    CONVERSATION_WINDOW_SUPERSEDED_RETRY_MS.takeIf {
+                        supersededAttempts < CONVERSATION_PAGE_SUPERSEDED_ATTEMPTS
+                    }
+                }
+                else -> null
+            } ?: break
+        delay(retryDelayMs)
+        outcome =
+            if (ownsTimelineSeam(handle) && stillWanted()) {
+                tracedPagingSection(ConversationPagingTraceSection.WINDOW) {
+                    withContext(Dispatchers.IO) { handle.returnToLatest() }
+                }
+            } else {
+                null
+            }
+    }
+    return (outcome as? TimelinePageOutcome.Advanced)?.page?.takeIf { ownsTimelineSeam(handle) }
 }
 
 /** Whether [subscription] is still this controller's live timeline seam, ready for a window or not. */
