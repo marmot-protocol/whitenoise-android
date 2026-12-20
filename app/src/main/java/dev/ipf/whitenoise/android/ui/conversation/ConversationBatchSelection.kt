@@ -374,10 +374,9 @@ internal class ConversationBatchActionStates {
     fun isSelectionValid(
         payloads: List<ForwardMessagePayload>?,
         liveForwardPayloads: (() -> List<ForwardMessagePayload>)?,
-    ): Boolean {
-        val live = liveForwardPayloads?.invoke() ?: return true
-        return batchForwardSnapshotFor(payloads, live) != null
-    }
+    ): Boolean =
+        payloads != null &&
+            (liveForwardPayloads == null || batchForwardSnapshotFor(payloads, liveForwardPayloads()) != null)
 }
 
 /** Hosts the batch forward picker while gating confirmation on live probe settlement and payload validity. */

@@ -212,15 +212,10 @@ class ForwardLocalAttachmentRound11RegressionTest {
     @Test
     fun suspendedConfirmHitCannotOverwriteNewerObserverAuthoritativeMiss() {
         val albumId = "f6".repeat(32)
-        val ref1 =
-            FORWARD_TEST_LOCATORLESS_PHOTO.copy(
-                ciphertextSha256 = "f7".repeat(32),
-                plaintextSha256 = "f8".repeat(32),
-                fileName = "album-1.png",
-            )
+        val ref1 = FORWARD_TEST_LOCATORLESS_PHOTO.copy(ciphertextSha256 = "f7".repeat(32), fileName = "album-1.png")
         val albumRecord = ForwardTestPendingStore.albumRecord(albumId, FORWARD_TEST_LOCATORLESS_PHOTO, ref1)
-        val (confirmPaused, slot1Evicted) = AtomicBoolean(false) to AtomicBoolean(false)
-        val pauseConfirm = AtomicBoolean(false)
+        val (confirmPaused, slot1Evicted, pauseConfirm) =
+            Triple(AtomicBoolean(false), AtomicBoolean(false), AtomicBoolean(false))
         val releaseConfirm = CountDownLatch(1)
         val conversation =
             createForwardLocalProbeController(controllers, extraRecords = listOf(albumRecord)) { targets ->
@@ -239,20 +234,26 @@ class ForwardLocalAttachmentRound11RegressionTest {
         conversation.appState.accountListLoaded = true
         val selected = mutableStateMapOf<String, BatchMessageSelection>()
         val actionStates = ConversationBatchActionStates()
-        val freshness = mutableStateOf(60_000L)
+        val (freshness, rows) = mutableStateOf(60_000L) to mutableStateOf(conversation.timeline)
         val scopeRef = AtomicReference<CoroutineScope>()
-        val rows = mutableStateOf(conversation.timeline)
         mountFullBatchHost(conversation, selected, actionStates, rows, freshness, scopeRef)
         val payloads = selectBatchMediaRows(conversation, selected, actionStates, listOf(albumId))
-        composeRule.runOnIdle { actionStates.forwardSnapshot.value = payloads }
+        composeRule.runOnIdle {
+            actionStates.forwardSnapshot.value = payloads
+            Snapshot.sendApplyNotifications()
+        }
         pauseConfirm.set(true)
         val confirmResult =
             launchBatchSubmitVerification(scopeRef.get(), payloads, conversation, selected, actionStates)
         try {
             composeRule.waitUntil(timeoutMillis = 5_000) { confirmPaused.get() }
             slot1Evicted.set(true)
-            composeRule.runOnIdle { freshness.value = 40L }
+            composeRule.runOnIdle {
+                freshness.value = 40L
+                Snapshot.sendApplyNotifications()
+            }
             composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.mainClock.advanceTimeBy(50L)
                 actionStates.observerMissEpoch > 0L && selected[albumId]?.action?.forwardPayload == null
             }
             releaseConfirm.countDown()
