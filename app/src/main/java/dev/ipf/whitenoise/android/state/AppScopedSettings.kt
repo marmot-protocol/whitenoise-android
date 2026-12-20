@@ -48,7 +48,8 @@ private fun <T : Any> WhiteNoiseAppState.legacyValue(
     view: ScopedSettingsView,
 ): T? {
     val importedAt = if (scope is SettingScope.Chat) scope.parent else scope
-    if (scope is SettingScope.Account || view.migrated(migration, importedAt)) return null
+    if (scope is SettingScope.Account || scope.level !in migration.legacyLevels) return null
+    if (view.migrated(migration, importedAt)) return null
     val import =
         when (scope) {
             is SettingScope.Chat -> view.ownerImport(migration, scope.owner, scopedSettingOwners())

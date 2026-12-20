@@ -30,4 +30,5 @@
         <item quantity="many">%1$d папок</item>
         <item quantity="other">%1$d папки</item>
     </plurals>
+    <string name="quick_reactions">Быстрые реакции</string>
 </resources>

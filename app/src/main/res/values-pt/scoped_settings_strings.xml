@@ -26,4 +26,5 @@
         <item quantity="one">%1$d pasta</item>
         <item quantity="other">%1$d pastas</item>
     </plurals>
+    <string name="quick_reactions">Reações rápidas</string>
 </resources>

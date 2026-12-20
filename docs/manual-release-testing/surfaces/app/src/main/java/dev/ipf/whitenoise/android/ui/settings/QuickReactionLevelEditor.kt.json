@@ -1,0 +1,50 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/QuickReactionLevelEditor.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "DeviceQuickReactionEditor",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/QuickReactionLevelEditor.kt",
+        "anchor": "fun DeviceQuickReactionEditor(",
+        "test_ids": [
+          "MSG-005",
+          "SET-042"
+        ]
+      },
+      {
+        "surface": "ChatQuickReactionEditor",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/QuickReactionLevelEditor.kt",
+        "anchor": "fun ChatQuickReactionEditor(",
+        "test_ids": [
+          "MSG-005"
+        ]
+      },
+      {
+        "surface": "QuickReactionEditor",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/QuickReactionLevelEditor.kt",
+        "anchor": "fun QuickReactionEditor(",
+        "test_ids": [
+          "MSG-005"
+        ]
+      },
+      {
+        "surface": "QuickReactionSlots",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/QuickReactionLevelEditor.kt",
+        "anchor": "fun QuickReactionSlots(",
+        "test_ids": [
+          "MSG-005"
+        ]
+      },
+      {
+        "surface": "Editor",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/QuickReactionLevelEditor.kt",
+        "anchor": "fun Editor(",
+        "test_ids": [
+          "MSG-005"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

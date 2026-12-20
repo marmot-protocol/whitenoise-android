@@ -220,7 +220,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
     ) {
         val application = appContext as? WhiteNoiseApplication ?: return
         val actionStartedAtMs = System.currentTimeMillis()
-        val reaction = notificationReactionChoice(intent, notificationQuickReactionChoices(appContext)) ?: return
+        val choices = withContext(Dispatchers.IO) { notificationActionQuickReactions(application, action) }
+        val reaction = notificationReactionChoice(intent, choices) ?: return
         val outcome =
             withContext(Dispatchers.IO) {
                 submitNotificationReaction(

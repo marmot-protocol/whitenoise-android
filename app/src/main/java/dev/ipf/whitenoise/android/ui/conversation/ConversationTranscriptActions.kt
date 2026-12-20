@@ -8,8 +8,6 @@ import androidx.compose.runtime.rememberUpdatedState
 /** The screen's own operations that the transcript rows and jump controls call from their event handlers. */
 internal interface ConversationTranscriptActions {
     fun clearSelectedText()
-
-    fun saveQuickReactions(choices: List<String>)
 }
 
 /**
@@ -27,6 +25,4 @@ private class LatestConversationTranscriptActions(
     private val current: State<ConversationTranscriptActions>,
 ) : ConversationTranscriptActions {
     override fun clearSelectedText() = current.value.clearSelectedText()
-
-    override fun saveQuickReactions(choices: List<String>) = current.value.saveQuickReactions(choices)
 }

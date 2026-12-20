@@ -18,12 +18,13 @@ import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
 import dev.ipf.whitenoise.android.state.ScopedSettingSpec
 import dev.ipf.whitenoise.android.state.SettingLevel
 import dev.ipf.whitenoise.android.state.SettingOwner
+import dev.ipf.whitenoise.android.state.SettingScope
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.overrideCount
 import dev.ipf.whitenoise.android.state.settingForAccount
 import dev.ipf.whitenoise.android.state.settingForDevice
 import dev.ipf.whitenoise.android.state.settingOwner
-import dev.ipf.whitenoise.android.state.updateSettingForAccount
+import dev.ipf.whitenoise.android.state.updateSetting
 import dev.ipf.whitenoise.android.translation.ScopedTranslationSettingsLink
 import dev.ipf.whitenoise.android.translation.ScopedTranslationSettingsPage
 import dev.ipf.whitenoise.android.translation.TRANSLATION_ENABLED
@@ -80,7 +81,7 @@ private fun ChatDefaultsGroup(appState: WhiteNoiseAppState) {
     val accountRef = appState.activeAccountRef
     val owner = appState.settingOwner(accountRef) ?: return
     // Keyed on the account so a switch closes the picker instead of saving the choice to the new account.
-    var editing by rememberSaveable(accountRef) { mutableStateOf<String?>(null) }
+    var editing by rememberSaveable(accountRef, owner.accountIdHex) { mutableStateOf<String?>(null) }
     Column(
         modifier = Modifier.testTag("settings.chat_defaults.group"),
         verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
@@ -181,7 +182,7 @@ private fun <T : Any> accountEditRequest(
         explicit = resolved.explicitValue,
         parent = appState.settingForDevice(spec.key),
         onDismiss = onDismiss,
-        onSelect = { appState.updateSettingForAccount(spec.key, it, accountRef) },
+        onSelect = { appState.updateSetting(spec.key, SettingScope.Account(owner), it) },
         level = SettingLevel.Account,
         appState = appState,
         customizedChats = appState.scopedSettings.overrideCount(owner, setOf(spec.key)),

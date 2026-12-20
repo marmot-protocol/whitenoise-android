@@ -13,11 +13,13 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.EnterKeyBehavior
 import dev.ipf.whitenoise.android.state.HEADER_SHORTCUTS
 import dev.ipf.whitenoise.android.state.LONG_MESSAGE_COLLAPSE
+import dev.ipf.whitenoise.android.state.QUICK_REACTION_SETTING
 import dev.ipf.whitenoise.android.state.SignInAlertTier
 import dev.ipf.whitenoise.android.state.WIDE_GROUP_MESSAGES
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.headerShortcutsForDevice
 import dev.ipf.whitenoise.android.state.quickAccountSwitching
+import dev.ipf.whitenoise.android.state.settingForDevice
 import dev.ipf.whitenoise.android.state.settingOwner
 import dev.ipf.whitenoise.android.state.updateQuickAccountSwitching
 import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
@@ -188,6 +190,8 @@ internal fun ChatsScreen(
             },
         )
     }
+    var reactionsOpen by rememberSaveable { mutableStateOf(false) }
+    if (reactionsOpen) DeviceQuickReactionEditor(appState) { reactionsOpen = false }
     SettingsScaffold(title = stringResource(R.string.chats), onBack = onBack) {
         SettingsList {
             item(key = "search.Chats.1") {
@@ -218,16 +222,12 @@ internal fun ChatsScreen(
                     }
                     composerRow { onOpenDetail(SettingsDetail.Composer) }
                     chatHeaderRow(appState) { onOpenDetail(SettingsDetail.ChatHeader) }
-                    row("enter_behavior") { context ->
-                        SettingsLink(
-                            context = context,
-                            title = stringResource(R.string.enter_key_behavior_title),
-                            explanation = stringResource(R.string.explanation_organize_hub_enter_behavior),
-                            value = enterLabels.getValue(appState.enterKeyBehavior),
-                            onClick = { enterOpen = true },
-                            leading = { SettingsLeadingIcon(R.drawable.ic_keyboard_return) },
-                        )
-                    }
+                    chatInputRows(
+                        appState = appState,
+                        enterLabel = enterLabels.getValue(appState.enterKeyBehavior),
+                        onOpenEnter = { enterOpen = true },
+                        onOpenReactions = { reactionsOpen = true },
+                    )
                     row("custom_emoji") { context ->
                         SettingsLink(
                             context = context,
@@ -243,6 +243,36 @@ internal fun ChatsScreen(
                 }
             }
         }
+    }
+}
+
+/** Shows the device's current Enter-key behavior and quick reaction shortcuts. */
+private fun SettingsGroupScope.chatInputRows(
+    appState: WhiteNoiseAppState,
+    enterLabel: String,
+    onOpenEnter: () -> Unit,
+    onOpenReactions: () -> Unit,
+) {
+    row("enter_behavior") { context ->
+        SettingsLink(
+            context = context,
+            title = stringResource(R.string.enter_key_behavior_title),
+            explanation = stringResource(R.string.explanation_organize_hub_enter_behavior),
+            value = enterLabel,
+            onClick = onOpenEnter,
+            leading = { SettingsLeadingIcon(R.drawable.ic_keyboard_return) },
+        )
+    }
+    row("quick_reactions") { context ->
+        val quickReactions = appState.settingForDevice(QUICK_REACTION_SETTING).value
+        SettingsLink(
+            context = context,
+            title = stringResource(R.string.quick_reactions),
+            value = QuickReactionLevelEditor.label(quickReactions),
+            onClick = onOpenReactions,
+            modifier = Modifier.testTag("settings.chats.quick_reactions"),
+            leading = { SettingsLeadingIcon(R.drawable.ic_add_reaction) },
+        )
     }
 }
 

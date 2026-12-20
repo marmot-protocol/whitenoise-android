@@ -26,4 +26,5 @@
         <item quantity="one">%1$d klasör</item>
         <item quantity="other">%1$d klasör</item>
     </plurals>
+    <string name="quick_reactions">Hızlı tepkiler</string>
 </resources>
