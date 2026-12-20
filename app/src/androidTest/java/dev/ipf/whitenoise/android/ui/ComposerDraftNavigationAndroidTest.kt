@@ -220,6 +220,10 @@ class ComposerDraftNavigationAndroidTest {
             }
         }
         val field = composeRule.onNode(hasSetTextAction())
+        // A cold launch can compose the field before Android will accept the first IME request.
+        composeRule.waitUntil(KEYBOARD_TIMEOUT_MS) {
+            composeRule.runOnUiThread { composeRule.activity.hasWindowFocus() }
+        }
         field.performClick().performTextInputSelection(TextRange(value.text.length))
         composeRule.waitUntil(KEYBOARD_TIMEOUT_MS) { imeGeometrySettled(show = true) }
         composeRule.waitForIdle()
