@@ -259,18 +259,22 @@ class ConversationMentionJumpReturnCoverageTest {
         val visit = jump.functionBody("jumpToNextUnreadMention")
         val lookup = jump.substringAfter("private fun mentionLookup(").substringBefore("\n\n")
 
+        val searchOneLine = search.lineSequence().joinToString(" ") { it.trim() }
+        val prepareOneLine = prepare.lineSequence().joinToString(" ") { it.trim() }
         assertTrue(
             "the read-boundary load is a lookup load",
-            "loadMessage = { lookup.load { controller.loadUntilMessageAvailable(it) } }" in search,
+            "loadMessage = { lookup.load { controller.loadUntilMessageAvailable(it, isCurrent = isCurrent) } }" in
+                searchOneLine,
         )
         assertTrue(
             "every newer page is a lookup load",
-            "isCurrent() && lookup.load { controller.loadNewerTimelinePage() }" in search,
+            "isCurrent() && lookup.load { controller.loadNewerPageInternal(" in searchOneLine,
         )
         assertTrue(
             "an unloaded target is fetched through the lookup",
-            "prepareMention(targetMessageId, lookup)" in visit &&
-                "loaded || lookup.load { controller.loadUntilMessageAvailable(targetMessageId) }" in prepare,
+            "prepareMention(resolved, lookup, navigationRequest::isCurrent)" in visit &&
+                "lookup.load { controller.loadUntilMessageAvailable(targetMessageId, isCurrent = isCurrent) }" in
+                prepareOneLine,
         )
         assertTrue("a failed search goes through the lookup", "lookup.failed()" in search)
         assertTrue(

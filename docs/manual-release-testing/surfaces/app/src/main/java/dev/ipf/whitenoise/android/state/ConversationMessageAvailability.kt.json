@@ -10,6 +10,14 @@
         "test_ids": [
           "CON-002"
         ]
+      },
+      {
+        "surface": "In-chat search and timestamped timeline jumps try one exact window jump before falling back to paging",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationMessageAvailability.kt",
+        "anchor": "internal suspend fun ConversationController.loadSearchResultMessageAvailable(",
+        "test_ids": [
+          "FIND-011"
+        ]
       }
     ]
   },

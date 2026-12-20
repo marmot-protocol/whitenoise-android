@@ -82,7 +82,8 @@ private fun ConversationController.isMessagePublished(id: String) = timeline.any
 suspend fun ConversationController.loadUntilMessageAvailable(
     messageIdHex: String,
     maxOlderPages: Int = ReplyNavigation.MaxOlderPages,
-): Boolean = loadMessageAvailability(messageIdHex, maxOlderPages) == MessageAvailability.AVAILABLE
+    isCurrent: () -> Boolean = { true },
+): Boolean = loadMessageAvailability(messageIdHex, maxOlderPages, isCurrent) == MessageAvailability.AVAILABLE
 
 /**
  * Brings the exact chat-list first-unread boundary into the entry window. Unlike interactive reply navigation, entry
@@ -164,18 +165,25 @@ private suspend fun ConversationController.jumpIfSubscriptionActive(
     }
 
 /**
- * Move the subscription-owned bounded window toward [match] until that
- * exhaustive local-search result is present or the relevant side of local
- * history is exhausted. Timestamp + id let traversal page in either
- * direction after an earlier jump shifted the capped window.
- *
- * [isCurrent] is checked before every page, so a navigation the reader superseded mid-traversal, such as a search
- * return interrupted by a drag, requests no further page (#4224).
+ * Brings [match] into the subscription-owned bounded window using one exact native window jump
+ * when supported (#5784), falling back to timestamp-directed paging when the seam reports
+ * `UNSUPPORTED`. Stops immediately on `MISSING` or `RETRYABLE`, and re-checks [isCurrent] before
+ * each step so a reader gesture or newer tap cancels traversal (#4224).
  */
+@Suppress("ReturnCount")
 internal suspend fun ConversationController.loadSearchResultMessageAvailable(
     match: ConversationSearchMatch,
     isCurrent: () -> Boolean = { true },
 ): Boolean {
+    if (timelineRecords.containsKey(match.messageIdHex)) return true
+    if (!isCurrent()) return false
+    when (jumpWindowToMessage(match.messageIdHex, isCurrent)) {
+        ConversationWindowJumpResult.AVAILABLE -> return true
+        ConversationWindowJumpResult.MISSING,
+        ConversationWindowJumpResult.RETRYABLE,
+        -> return false
+        ConversationWindowJumpResult.UNSUPPORTED -> Unit
+    }
     var progressing = true
     while (progressing && !timelineRecords.containsKey(match.messageIdHex) && isCurrent()) {
         progressing = pageTowardSearchMatch(match)
