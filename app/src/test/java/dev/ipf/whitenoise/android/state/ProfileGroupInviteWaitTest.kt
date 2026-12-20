@@ -489,17 +489,7 @@ class ProfileGroupInviteWaitTest {
             when (val name = method.name.substringBefore('-')) {
                 "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
                 "groupCommitDelivery" -> null
-                "acknowledgeGroupCatchingUp" -> {
-                    check(groupBAcknowledged.compareAndSet(false, true))
-                    if (acknowledgement == null) {
-                        Unit
-                    } else {
-                        @Suppress("UNCHECKED_CAST")
-                        val continuation = arguments?.last() as Continuation<Unit>
-                        check(acknowledgement.complete(continuation.intercepted()))
-                        COROUTINE_SUSPENDED
-                    }
-                }
+                "acknowledgeGroupCatchingUp" -> acknowledgeGroupB(acknowledgement, arguments)
                 "inviteMembersDetailed", "inviteMembersDetailedWithInitialAdmins" -> {
                     val args = checkNotNull(arguments)
                     val group = args[1] as String
@@ -532,6 +522,19 @@ class ProfileGroupInviteWaitTest {
                 else -> error("Unexpected native call: $name")
             }
         } as MarmotInterface
+
+    /** Records a one-attempt acknowledgement and optionally pauses until the test switches accounts or cancels. */
+    private fun acknowledgeGroupB(
+        acknowledgement: CompletableDeferred<Continuation<Unit>>?,
+        arguments: Array<out Any?>?,
+    ): Any {
+        check(groupBAcknowledged.compareAndSet(false, true))
+        if (acknowledgement == null) return Unit
+        @Suppress("UNCHECKED_CAST")
+        val continuation = arguments?.last() as Continuation<Unit>
+        check(acknowledgement.complete(continuation.intercepted()))
+        return COROUTINE_SUSPENDED
+    }
 
     private companion object {
         val INVITEE = "e3".repeat(32)

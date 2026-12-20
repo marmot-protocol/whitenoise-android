@@ -12,13 +12,10 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.coroutines.AbstractCoroutineContextElement
-import kotlin.coroutines.CoroutineContext
 
 /** Why MDK refused a group change in a way the user may override for one attempt (#3289). */
 internal enum class GroupChangeCaution {
@@ -27,29 +24,6 @@ internal enum class GroupChangeCaution {
 
     /** The group's last change has not reached every group relay, so members on those relays may not follow. */
     Undelivered,
-}
-
-/** Marks the retry that follows recorded acknowledgements, see [isAdmittedGroupChange]. */
-private class AdmittedGroupChange(
-    val runtime: MarmotInterface?,
-) : AbstractCoroutineContextElement(AdmittedGroupChangeKey)
-
-/** The context key of [AdmittedGroupChange]. */
-private object AdmittedGroupChangeKey : CoroutineContext.Key<AdmittedGroupChange>
-
-/**
- * True inside the retry of a change whose acknowledgements MDK has just recorded. That retry must reach its native
- * command: MDK keeps an acknowledgement until an attempt spends it, so a change that bailed out on its own ownership
- * guard here would leave the user's consent for some later, different change. Whether the change still applies was
- * settled before acknowledging.
- */
-internal suspend fun isAdmittedGroupChange(): Boolean = currentCoroutineContext()[AdmittedGroupChangeKey] != null
-
-/** An acknowledged retry must use the runtime that recorded its acknowledgements. */
-internal suspend fun MarmotInterface.requireAdmittedGroupChangeRuntime(): MarmotInterface {
-    val expected = currentCoroutineContext()[AdmittedGroupChangeKey]?.runtime
-    if (expected != null && this !== expected) throw CancellationException("Group change runtime was replaced")
-    return this
 }
 
 /** The caution MDK's refusal carries, or null when this is not an overridable group-change refusal. */
@@ -208,16 +182,7 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
                 }
             },
             acknowledge = { cautions ->
-                wanted() && marmotIo {
-                    if (this !== runtime || !wanted()) return@marmotIo false
-                    for (caution in cautions) {
-                        when (caution) {
-                            GroupChangeCaution.CatchingUp -> acknowledgeGroupCatchingUp(accountRef, groupIdHex)
-                            GroupChangeCaution.Undelivered -> acknowledgeGroupCommitUndelivered(accountRef, groupIdHex)
-                        }
-                    }
-                    true
-                }
+                acknowledgeGroupChange(cautions, runtime, wanted, accountRef, groupIdHex)
             },
             // MDK checks catching up first, so an owed commit's refusal hides behind it until the retry. A read that
             // fails counts as owed: asking once too often costs a question, asking too rarely leaves consent behind.
@@ -228,6 +193,25 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
         )
     }
 }
+
+/** Checks consent on IO, then sends all acknowledgements through the same runtime. */
+private suspend fun WhiteNoiseAppState.acknowledgeGroupChange(
+    cautions: List<GroupChangeCaution>,
+    runtime: MarmotInterface?,
+    wanted: () -> Boolean,
+    accountRef: String,
+    groupIdHex: String,
+): Boolean =
+    marmotIo {
+        if (this !== runtime || !wanted()) return@marmotIo false
+        for (caution in cautions) {
+            when (caution) {
+                GroupChangeCaution.CatchingUp -> acknowledgeGroupCatchingUp(accountRef, groupIdHex)
+                GroupChangeCaution.Undelivered -> acknowledgeGroupCommitUndelivered(accountRef, groupIdHex)
+            }
+        }
+        true
+    }
 
 /** Normalizes a reviewed group-change member reference to lowercase hex off Main when needed. */
 private suspend fun WhiteNoiseAppState.resolveReviewedMemberRef(reference: String): String =
@@ -311,10 +295,9 @@ internal suspend fun <T> admitGroupChange(
         val caution = refusal.groupChangeCaution()
         if (caution == null || !asked.add(caution)) throw refusal
         val consented = consentToEvery(listOf(caution), refusal, asked, ask, hiddenBehind)
-        if (!stillWanted()) throw GroupChangeDeclinedException(refusal)
         attempt = {
             withContext(NonCancellable) {
-                if (!acknowledge(consented)) throw GroupChangeDeclinedException(refusal)
+                if (!stillWanted() || !acknowledge(consented)) throw GroupChangeDeclinedException(refusal)
                 withContext(AdmittedGroupChange(runtime)) { change() }
             }
         }

@@ -168,7 +168,7 @@ class GroupChangeAdmissionTest {
     fun anAcknowledgedRetryRequiresTheOriginalRuntime() =
         runTest {
             val runtime = ConversationActionFixtures.native { _, _ -> error("Unexpected call on original runtime") }
-            val replacement = ConversationActionFixtures.native { _, _ -> error("Unexpected call on replacement runtime") }
+            val replacement = ConversationActionFixtures.native { _, _ -> error("Unexpected call on replacement") }
             val refusal = MarmotKitException.GroupCatchingUp(GROUP)
             val failure =
                 runCatching {
