@@ -395,6 +395,15 @@ internal fun WhiteNoiseAppState.createContactPictureStore(): ContactPictureStore
         appContext.noBackupFilesDir.resolve("contact-pictures"),
     )
 
+/** Attaches process-wide avatar and startup policy hooks without performing disk I/O on Main. */
+internal fun WhiteNoiseAppState.attachProcessStoreHooks(store: ContactPictureStore) {
+    dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
+        .attach(store) { activeAccountRef }
+    dev.ipf.whitenoise.android.core.AvatarImageLoader
+        .attachActiveAccount { activeAccountRef }
+    EnforcedAttachmentPolicyAccounts.attachPreferences { preferences }
+}
+
 internal fun ContactPictureStore.clearAccount(account: String): Boolean {
     val revoked = synchronized(ContactPictureStore.lock) { revokeAccountLocked(account) }
     if (revoked) removeAccountBytes(account)
