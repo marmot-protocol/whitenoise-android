@@ -1,6 +1,9 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -9,9 +12,14 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.boundingRect
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hideFromAccessibility
 import dev.ipf.whitenoise.android.ui.common.SURFACE_MORPH_OUTLINE_HANDOVER_START
 import dev.ipf.whitenoise.android.ui.common.SurfaceMorphGeometry
 import dev.ipf.whitenoise.android.ui.common.SurfaceMorphResume
@@ -20,6 +28,21 @@ import dev.ipf.whitenoise.android.ui.common.surfaceMorphCardAlpha
 import dev.ipf.whitenoise.android.ui.common.surfaceMorphInk
 import dev.ipf.whitenoise.android.ui.common.surfaceMorphShape
 import dev.ipf.whitenoise.android.ui.common.visibleIn
+
+/** Hides clipped transition controls from TalkBack and non-Back keyboard events without blocking touch. */
+@Composable
+internal fun Modifier.settingsTransitionAccessibilityGate(
+    key1: Any?,
+    key2: Any? = null,
+    key3: Any? = null,
+    key4: Any? = null,
+    blocked: () -> Boolean,
+): Modifier {
+    val active by remember(key1, key2, key3, key4) { derivedStateOf(blocked) }
+    if (!active) return this
+    return clearAndSetSemantics { hideFromAccessibility() }
+        .onPreviewKeyEvent { it.key != Key.Back && it.key != Key.Escape }
+}
 
 /**
  * Consumes pointer events starting on or hitting regions whose drawn opacity is still zero, keeping
@@ -94,13 +117,55 @@ private fun bubbleCoversUnderlay(
 }
 
 /** Exact hit test against a uniform-radius [RoundRect] without allocating a Path. */
-private fun RoundRect.containsUniformRoundRectPoint(point: Offset): Boolean {
+internal fun RoundRect.containsUniformRoundRectPoint(point: Offset): Boolean {
     if (!boundingRect.contains(point)) return false
     val rx = topLeftCornerRadius.x
     val ry = topLeftCornerRadius.y
     if (rx <= 0f || ry <= 0f) return true
     val dx = maxOf(0f, maxOf((left + rx) - point.x, point.x - (right - rx))) / rx
     val dy = maxOf(0f, maxOf((top + ry) - point.y, point.y - (bottom - ry))) / ry
+    return dx * dx + dy * dy <= 1f
+}
+
+/** Exact hit test against [this] rectangle clipped by the corner radii of [corners] without allocating a Path. */
+internal fun Rect.containsRoundRectPoint(
+    point: Offset,
+    corners: RoundRect,
+): Boolean {
+    if (!contains(point)) return false
+    val radius =
+        when {
+            point.x < left + corners.topLeftCornerRadius.x && point.y < top + corners.topLeftCornerRadius.y ->
+                Triple(
+                    left + corners.topLeftCornerRadius.x,
+                    top + corners.topLeftCornerRadius.y,
+                    corners.topLeftCornerRadius,
+                )
+            point.x > right - corners.topRightCornerRadius.x && point.y < top + corners.topRightCornerRadius.y ->
+                Triple(
+                    right - corners.topRightCornerRadius.x,
+                    top + corners.topRightCornerRadius.y,
+                    corners.topRightCornerRadius,
+                )
+            point.x < left + corners.bottomLeftCornerRadius.x && point.y > bottom - corners.bottomLeftCornerRadius.y ->
+                Triple(
+                    left + corners.bottomLeftCornerRadius.x,
+                    bottom - corners.bottomLeftCornerRadius.y,
+                    corners.bottomLeftCornerRadius,
+                )
+            point.x > right - corners.bottomRightCornerRadius.x &&
+                point.y > bottom - corners.bottomRightCornerRadius.y ->
+                Triple(
+                    right - corners.bottomRightCornerRadius.x,
+                    bottom - corners.bottomRightCornerRadius.y,
+                    corners.bottomRightCornerRadius,
+                )
+            else -> return true
+        }
+    val (cx, cy, corner) = radius
+    if (corner.x <= 0f || corner.y <= 0f) return true
+    val dx = (point.x - cx) / corner.x
+    val dy = (point.y - cy) / corner.y
     return dx * dx + dy * dy <= 1f
 }
 

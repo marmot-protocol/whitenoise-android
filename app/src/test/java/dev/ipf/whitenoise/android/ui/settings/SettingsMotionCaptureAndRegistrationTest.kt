@@ -144,6 +144,86 @@ class SettingsMotionCaptureAndRegistrationTest {
         }
     }
 
+    /** Verifies a setting update followed by Back with no intervening settled draw drops the stale picture. */
+    @Test fun amoledSettingUpdateThenBackWithoutInterveningDrawDropsStalePicture() {
+        val morph = SettingsCardMorph(fullScreen = true)
+        val page = requireNotNull(morph.page)
+        var drawColor by mutableStateOf(Color.Red)
+        var settingToggle by mutableStateOf(false)
+        var route by mutableStateOf("detail")
+        val colors = SettingsMorphColors(Color.Black, Color.Black, Color.White)
+        rule.setUiOtherContent(darkTheme = true, amoled = true) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .settingsCardMorphHost(morph, colors)
+                    .drawWithContent {
+                        drawRect(drawColor)
+                        drawContent()
+                    },
+            )
+        }
+        rule.onRoot().captureToImage()
+        rule.runOnIdle { assertTrue("Settled Red frame recorded", page.hasSettledPicture) }
+        rule.mainClock.autoAdvance = false
+        // Case 1: Draw-phase setting state changes in the same commit as Back -> immediately dropped.
+        rule.runOnUiThread {
+            drawColor = Color.Blue
+            Snapshot.sendApplyNotifications()
+            page.pendingOrigin = Rect(16f, 100f, 344f, 160f)
+            assertTrue(morph.beginPage("home", forward = false, animate = true))
+            assertEquals("Stale picture after draw-read change must fall back to pictureless", 0, morph.keptPictures)
+            morph.finish()
+        }
+        rule.mainClock.autoAdvance = true
+        rule.onRoot().captureToImage()
+        rule.runOnIdle { assertTrue("Refreshed Blue frame recorded", page.hasSettledPicture) }
+        rule.mainClock.autoAdvance = false
+        // Case 2: Composition setting commit followed by Back commit with no settled draw -> dropped.
+        rule.runOnUiThread {
+            settingToggle = true
+            Snapshot.sendApplyNotifications()
+            assertTrue(settingToggle)
+            route = "home"
+            Snapshot.sendApplyNotifications()
+            assertEquals("home", route)
+            page.pendingOrigin = Rect(16f, 100f, 344f, 160f)
+            assertTrue(morph.beginPage("home", forward = false, animate = true))
+            assertEquals("Update then Back without settled draw must not replay stale picture", 0, morph.keptPictures)
+        }
+    }
+
+    /** Verifies a layout geometry update followed by Back with no intervening settled draw drops the stale picture. */
+    @Test fun amoledGeometryUpdateThenBackWithoutInterveningDrawDropsStalePicture() {
+        val morph = SettingsCardMorph(fullScreen = true)
+        val page = requireNotNull(morph.page)
+        val colors = SettingsMorphColors(Color.Black, Color.Black, Color.White)
+        rule.setUiOtherContent(darkTheme = true, amoled = true) {
+            Box(Modifier.fillMaxSize().settingsCardMorphHost(morph, colors).background(Color.Red))
+        }
+        rule.onRoot().captureToImage()
+        rule.runOnIdle { assertTrue("Settled Red frame recorded", page.hasSettledPicture) }
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread {
+            val updatedBounds = Rect(16f, 120f, 344f, 320f)
+            val endpoint =
+                SettingsRouteEndpoint(
+                    "row",
+                    "child",
+                    updatedBounds,
+                    RoundRect(Rect.Zero),
+                    Color.Black,
+                    Color.White,
+                    true,
+                    true,
+                )
+            page.reportDestination("row", endpoint)
+            page.pendingOrigin = Rect(16f, 100f, 344f, 160f)
+            assertTrue(morph.beginPage("home", forward = false, animate = true))
+            assertEquals("Geometry change before Back must fall back to pictureless", 0, morph.keptPictures)
+        }
+    }
+
     /** Verifies null native contours during an active morph cancel cleanly and draw live content. */
     @Test fun amoledNullNativeDuringActiveMorphDrawsLiveContent() {
         val morph = SettingsCardMorph(fullScreen = true)

@@ -52,6 +52,7 @@ internal data class PresentedFrame(
     val height: Int = 0,
     val nativeFrameVersion: Int = 0,
     val snapshotGeneration: Long = 0L,
+    val drawReads: Set<Any> = emptySet(),
 )
 
 // Derived only from reports and route context; child animation is sampled separately.
@@ -207,6 +208,25 @@ internal fun DrawScope.drawContinuousContour(
         // One coverage owner for coincident native-weight structural edges and the exterior.
         drawPath(chrome, contour.color, style = Stroke(width))
     }
+}
+
+/** Returns whether [point] in screen coordinates falls inside this contour's visible viewport and rounded bounds. */
+internal fun SettingsContour.containsClippedPoint(point: Offset): Boolean {
+    val inViewport = viewport.contains(point)
+    return inViewport && bounds.containsRoundRectPoint(point, corners)
+}
+
+/**
+ * Returns whether [screenPoint] falls inside an entering outlined group whose moving contour at [time]
+ * does not yet uncover that point. Points outside outlined groups follow [SettingsPageMorph.incomingBodyVisible].
+ */
+internal fun SettingsPageMorph.isOutlinedBodyPointClipped(
+    screenPoint: Offset,
+    time: Float,
+): Boolean {
+    val targets = targetContours ?: return true
+    if (targets.none { it.containsClippedPoint(screenPoint) }) return false
+    return renderedContours(time).none { it.containsClippedPoint(screenPoint) }
 }
 
 internal fun Rect.validIn(host: Rect): Boolean =

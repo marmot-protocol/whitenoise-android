@@ -109,13 +109,13 @@ class SettingsRouteMotionScreenshotTest : ShotsRobolectricTest() {
             entry.performClick()
             rule.mainClock.advanceTimeByFrame()
             org.junit.Assert.assertEquals(destination, stack.value.last().detail)
-            // Entering Settings routes keep the visible top-bar Back control interactive immediately (#5693).
+            // Capture the production draw path while its real destination controls are inert.
             val early = rule.onRoot().captureToImage()
             assertTrue(early.width > 0 && early.height > 0)
             if (destination == SettingsDetail.Notifications || destination == SettingsDetail.Account) {
                 assertOpaqueNativeSides(early.asAndroidBitmap())
             }
-            rule.onNodeWithContentDescription(app.getString(R.string.back)).assertExists()
+            rule.onNodeWithContentDescription(app.getString(R.string.back)).assertDoesNotExist()
             if (interruptedProbe && cycle == (if (captureFrames) 3 else 0)) {
                 // System Back remains available while the actual route's pointer controls are inert.
                 rule.mainClock.advanceTimeBy(80L)

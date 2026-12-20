@@ -28,6 +28,16 @@
         "test_ids": [
           "SET-070"
         ]
+      },
+      {
+        "surface": "Modifier.settingsTransitionAccessibilityGate",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsRoutePointerGate.kt",
+        "anchor": "fun Modifier.settingsTransitionAccessibilityGate(",
+        "test_ids": [
+          "SET-069",
+          "SET-070"
+        ],
+        "behavior": "Keeps clipped entering transition controls hidden from TalkBack semantic clicks and non-Back keyboard input until settled while keeping visible touch input live."
       }
     ]
   },

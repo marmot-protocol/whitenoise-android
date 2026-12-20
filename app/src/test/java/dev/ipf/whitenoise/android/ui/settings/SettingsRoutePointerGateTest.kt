@@ -15,6 +15,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -22,6 +23,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -297,6 +299,147 @@ class SettingsRoutePointerGateTest {
         }
         rule.onNodeWithTag("body").performClick()
         rule.runOnIdle { assertEquals("Visible body inside container accepts taps", 1, bodyTaps) }
+    }
+
+    /** Verifies a tall AMOLED outlined group blocks taps on lower rows until the moving contour reaches them. */
+    @Test
+    @Suppress("LongMethod")
+    fun amoledOutlinedBodyBlocksLowerRowOutsideMovingContourAfterHandoff() {
+        val morph = SettingsCardMorph(fullScreen = true)
+        val page = requireNotNull(morph.page)
+        var time by mutableStateOf(1f)
+        var headerTaps = 0
+        var upperTaps = 0
+        var lowerTaps = 0
+        morph.time = { time }
+        val colors = SettingsMorphColors(Color.Black, Color.Black, Color.White)
+        rule.setUiOtherContent(darkTheme = true, amoled = true) {
+            Box(Modifier.fillMaxSize().settingsCardMorphHost(morph, colors)) {
+                Column(Modifier.fillMaxSize()) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(80.dp)
+                            .testTag("header")
+                            .clickable { headerTaps++ },
+                    )
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(120.dp)
+                            .testTag("upper")
+                            .clickable { upperTaps++ },
+                    )
+                    Box(Modifier.fillMaxWidth().height(360.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(120.dp)
+                            .testTag("lower")
+                            .clickable { lowerTaps++ },
+                    )
+                }
+            }
+        }
+        rule.onRoot().captureToImage()
+        rule.runOnIdle {
+            val top = morph.hostBounds.top
+            reportAmoledGroupRect(page, morph.hostBounds, "src", Rect(16f, top + 80f, 344f, top + 200f))
+        }
+        rule.onRoot().captureToImage()
+        rule.runOnIdle {
+            val top = morph.hostBounds.top
+            page.pendingOrigin = Rect(16f, top + 80f, 344f, top + 200f)
+            assertTrue(morph.beginPage("child", forward = true, animate = true))
+            page.removeDestination("src")
+            reportAmoledGroupRect(page, morph.hostBounds, "tall", Rect(16f, top + 80f, 344f, top + 680f))
+            assertTrue(page.admitDestination())
+            // Right after handoff, incoming body is visible but the moving contour has not reached the lower row yet.
+            time = 0.28f
+            assertTrue("Incoming body must be visible right after handoff", page.incomingBodyVisible(time))
+        }
+        rule.onNodeWithTag("header").performClick()
+        rule.onNodeWithTag("upper").performClick()
+        rule.onNodeWithTag("lower").performClick()
+        rule.runOnIdle {
+            assertEquals("Header stays actionable right after handoff", 1, headerTaps)
+            assertEquals("Upper row inside moving contour accepts taps", 1, upperTaps)
+            assertEquals("Lower row outside moving contour stays blocked until uncovered", 0, lowerTaps)
+            time = 1f
+        }
+        rule.onNodeWithTag("lower").performClick()
+        rule.runOnIdle { assertEquals("Settled lower row accepts taps", 1, lowerTaps) }
+    }
+
+    /** Verifies entering routes hide clipped controls from TalkBack semantics while keeping visible touch live. */
+    @Test fun enteringTransitionsGateTalkBackSemanticsUntilControlsSettle() {
+        val morph = SettingsCardMorph(fullScreen = true)
+        var target by mutableStateOf("parent")
+        var headerTaps = 0
+        var bodyTaps = 0
+        rule.setUiOtherContent(darkTheme = false) {
+            CompositionLocalProvider(LocalSettingsCardMorph provides morph) {
+                val (_, host) = rememberSettingsCardMorphHost(morph, target, Unit, motion = true, forward = true)
+                Box(Modifier.fillMaxSize().then(host)) {
+                    Column(Modifier.fillMaxSize()) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(80.dp)
+                                .testTag("header")
+                                .clickable { headerTaps++ },
+                        )
+                        SettingsNativeViewport { vp ->
+                            Box(Modifier.fillMaxSize().then(vp)) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(120.dp)
+                                        .testTag("body")
+                                        .clickable { bodyTaps++ },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        rule.mainClock.autoAdvance = false
+        rule.runOnIdle {
+            val top = morph.hostBounds.top
+            requireNotNull(morph.page).pendingOrigin = Rect(16f, top + 100f, 344f, top + 160f)
+            target = "child"
+            Snapshot.sendApplyNotifications()
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeBy(16L)
+        // Clipped controls are hidden from TalkBack semantic clicks during entry.
+        rule.onNodeWithTag("body").assertDoesNotExist()
+        // Physical touch on the visible header remains actionable during entry.
+        rule.onRoot().performTouchInput { click(Offset(40f, 40f)) }
+        rule.runOnIdle {
+            assertEquals("Visible header accepts touch while semantics are gated", 1, headerTaps)
+            assertEquals("Clipped body cannot activate during entry", 0, bodyTaps)
+        }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        rule.onNodeWithTag("body").performClick()
+        rule.runOnIdle { assertEquals("Settled body restores semantics and accepts click", 1, bodyTaps) }
+    }
+
+    /** Reports one outlined AMOLED group with explicit [groupBounds] and a full body viewport. */
+    private fun reportAmoledGroupRect(
+        page: SettingsPageMorph,
+        host: Rect,
+        token: String,
+        groupBounds: Rect,
+    ) {
+        val roundRect = RoundRect(Rect(0f, 0f, groupBounds.width, groupBounds.height), 20f, 20f)
+        page.reportDestination(
+            token,
+            SettingsRouteEndpoint(token, "child", groupBounds, roundRect, Color.Black, Color.White, true, true),
+        )
+        page.reportViewport("v1", Rect(0f, host.top + 80f, host.right, host.bottom))
     }
 
     /** Builds one top-level bubble landing geometry for pointer visibility tests. */

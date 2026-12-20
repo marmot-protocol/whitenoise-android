@@ -38,6 +38,9 @@ internal class SettingsPageSettledCapture {
     private val snapshotGenerationCounter = AtomicLong(0L)
     val snapshotGeneration: Long get() = snapshotGenerationCounter.get()
 
+    @Volatile
+    private var drawDirty: Boolean = false
+
     /** Increments the layout geometry version when destinations, rows, or viewports change. */
     fun bumpNativeFrameVersion() {
         nativeFrameVersion++
@@ -48,8 +51,28 @@ internal class SettingsPageSettledCapture {
         snapshotGenerationCounter.incrementAndGet()
     }
 
+    /** Records a committed Compose snapshot and marks the cached picture draw-dirty if any draw read changed. */
+    fun onSnapshotApplied(changed: Set<Any>) {
+        val reads = settled?.drawReads
+        if (!reads.isNullOrEmpty() && changed.any { it in reads }) drawDirty = true
+        snapshotGenerationCounter.incrementAndGet()
+    }
+
+    /** Stores [frame] as the current settled capture and clears draw-dirty tracking. */
+    fun markRecorded(frame: PresentedFrame) {
+        drawDirty = false
+        settled = frame
+    }
+
+    /** Returns whether committed snapshot state makes [frame] uncertain or stale for an outgoing navigation replay. */
+    fun isSnapshotStaleForNavigation(frame: PresentedFrame): Boolean {
+        val advancedBeyondNav = snapshotGeneration > frame.snapshotGeneration + 1L
+        return drawDirty || advancedBeyondNav
+    }
+
     /** Clears any retained settled picture. */
     fun reset() {
+        drawDirty = false
         settled = null
     }
 
@@ -86,10 +109,21 @@ internal fun SettingsPageMorph.peekCaptureInputs(): Any? = Snapshot.withoutReadO
  */
 internal fun SettingsPageMorph.capturesAtRest(inputs: Any?) = captureInputs == null || restingCaptureInputs == inputs
 
-/** Returns whether any retained picture is stale for the current viewport [inputs]. */
-internal fun SettingsPageMorph.isStalePicture(inputs: Any?): Boolean {
-    val retained = settledCapture.settled ?: leaving
-    return retained?.inputs != inputs
+/** Returns whether any retained picture is stale for [inputs], [host], layout geometry, or content freshness. */
+internal fun SettingsPageMorph.isStalePicture(
+    inputs: Any?,
+    host: Rect = Rect.Zero,
+): Boolean {
+    val retained = settledCapture.settled ?: leaving ?: return false
+    val settled = settledCapture.settled
+    val settledStale =
+        retained === settled &&
+            (
+                settled.bodyTop != bodyTop ||
+                    settled.nativeFrameVersion != settledCapture.nativeFrameVersion ||
+                    settledCapture.isSnapshotStaleForNavigation(settled)
+            )
+    return retained.inputs != inputs || (host != Rect.Zero && retained.host != host) || settledStale
 }
 
 /** Draws a settled frame without recording and drops any outgoing frame reference. */
@@ -131,8 +165,11 @@ internal fun ContentDrawScope.drawSettledPageFrame(
     val picture = state.settled?.picture ?: Picture()
     val generation = state.snapshotGeneration
     val frameVersion = state.nativeFrameVersion
-    drawAndRecord(picture)
-    state.settled =
+    val drawReads = HashSet<Any>()
+    Snapshot.observe(readObserver = { drawReads.add(it) }) {
+        drawAndRecord(picture)
+    }
+    state.markRecorded(
         PresentedFrame(
             picture = picture,
             contours = contours,
@@ -144,7 +181,9 @@ internal fun ContentDrawScope.drawSettledPageFrame(
             height = height,
             nativeFrameVersion = frameVersion,
             snapshotGeneration = generation,
-        )
+            drawReads = drawReads,
+        ),
+    )
 }
 
 /**
@@ -215,7 +254,10 @@ private class SettingsPageCaptureAtRestNode(
             coroutineScope.launch {
                 snapshotFlow(capturingPage).distinctUntilChanged().collectLatest { active ->
                     if (!active) return@collectLatest
-                    val handle = Snapshot.registerApplyObserver { _, _ -> page.settledCapture.bumpSnapshotGeneration() }
+                    val handle =
+                        Snapshot.registerApplyObserver { changed, _ ->
+                            page.settledCapture.onSnapshotApplied(changed)
+                        }
                     page.settledCapture.bumpSnapshotGeneration()
                     try {
                         awaitCancellation()

@@ -9,7 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -124,11 +123,15 @@ internal class SettingsCardMorph(
     val animating: Boolean get() = (page?.active == true && time() < 1f) || running
 
     /** Returns whether [position] in host coordinates lands on a covered or undrawn region of this route. */
+    @Suppress("ReturnCount")
     internal fun isPointerHiddenAt(position: Offset): Boolean {
         if (coversRoute) return true
-        val activePage = page?.takeIf { it.active && it.opening && time() < 1f } ?: return false
+        val t = time()
+        val activePage = page?.takeIf { it.active && it.opening && t < 1f } ?: return false
         val bodyTop = (activePage.bodyTop - host.top).coerceAtLeast(0f)
-        return position.y >= bodyTop && !activePage.incomingBodyVisible(time())
+        if (position.y < bodyTop) return false
+        if (!activePage.incomingBodyVisible(t)) return true
+        return activePage.isOutlinedBodyPointClipped(Offset(position.x + host.left, position.y + host.top), t)
     }
 
     /** Only the mounted child supplies its presented chrome to an ancestor recording its pixels. */
@@ -537,14 +540,14 @@ internal fun <T> rememberSettingsCardMorphHost(
         } else {
             Modifier
         }
-    val blocksSemantics by remember(morph, morphProgress) { derivedStateOf { morph.coversRoute } }
     return morphing to
         Modifier
             .settingsCardMorphHost(morph, colors, view)
             // Only the hidden region of a growing or shrinking container consumes taps; visible headers stay live.
             .settingsBorderlessPointerGate(morph, borderlessOrigin, { borderlessProgress.value }, resume)
-            .then(if (blocksSemantics) Modifier.clearAndSetSemantics {} else Modifier)
-            .then(borderlessMotion)
+            .settingsTransitionAccessibilityGate(morph, morphProgress, borderlessProgress, borderlessOrigin) {
+                morph.coversRoute || morph.animating || (borderlessOrigin != null && borderlessProgress.value < 1f)
+            }.then(borderlessMotion)
 }
 
 private object NoRouteTarget
@@ -559,7 +562,7 @@ internal fun Modifier.settingsCardMorphHost(
     view: android.view.View? = null,
 ): Modifier =
     onGloballyPositioned { morph.placeHost(if (view != null) it.motionBoundsOnScreen(view) else it.boundsInWindow()) }
-        .onPreviewKeyEvent { morph.coversRoute && it.key != Key.Back && it.key != Key.Escape }
+        .onPreviewKeyEvent { (morph.coversRoute || morph.animating) && it.key != Key.Back && it.key != Key.Escape }
         .settingsHiddenRegionPointerGate(morph) { morph.isPointerHiddenAt(it) }
         .drawWithContent { with(morph) { drawMorph(colors) } }
         .settingsPageCaptureAtRest(morph)

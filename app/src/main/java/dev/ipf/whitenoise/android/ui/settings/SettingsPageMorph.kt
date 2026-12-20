@@ -34,7 +34,8 @@ internal class SettingsPageMorph {
     private var correspondenceKey: Int? = null
     private var targetAnchorKey: Int? = null
     internal var sourceContours: List<SettingsContour> = emptyList()
-    private var targetContours: List<SettingsContour>? = null
+    internal var targetContours: List<SettingsContour>? = null
+        private set
     private var correspondence: List<SettingsContourPair>? = null
     private var externalSource: SettingsContour? = null
     private var externalPairs: List<SettingsContourPair>? = null
@@ -246,7 +247,7 @@ internal class SettingsPageMorph {
     ): Boolean {
         val changedHost = transitionHost != Rect.Zero && transitionHost != host
         if (changedHost || !animate) returnTargets.clear()
-        if (changedHost || isStalePicture(peekCaptureInputs())) clearPictures()
+        if (changedHost || isStalePicture(peekCaptureInputs(), host)) clearPictures()
         val oldExit = outgoingPresence(currentTime)
         val oldEntry = incomingPresence(currentTime)
         val interrupted = active && currentTime < 1f && host == transitionHost
