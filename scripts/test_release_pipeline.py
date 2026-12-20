@@ -1589,6 +1589,7 @@ class WorkflowBoundaryTests(unittest.TestCase):
             root = Path(directory)
 
             def git(*args):
+                """Run Git in the isolated fixture without relying on local signing settings."""
                 return subprocess.check_output([
                     'git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
                     '-c', 'commit.gpgSign=false', '-c', 'tag.gpgSign=false', *args,
