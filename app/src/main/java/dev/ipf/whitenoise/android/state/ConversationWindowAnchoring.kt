@@ -238,6 +238,19 @@ internal fun ConversationController.ownsTimelineHandle(handle: ConversationTimel
         !accountTeardownRequested && timelineSubscription === handle && window.readySubscription === handle
     }
 
+/** True when [other] keeps the same anchor kind, forward availability, and message slice as this window (#5784). */
+internal fun InstalledConversationWindow.sameWindowPosition(other: InstalledConversationWindow?): Boolean {
+    if (other == null) return false
+    val sameAnchor =
+        frame.anchor.kind == other.frame.anchor.kind &&
+            page.hasMoreAfter == other.page.hasMoreAfter
+    return sameAnchor &&
+        page.messages.size == other.page.messages.size &&
+        page.messages.indices.all { index ->
+            page.messages[index].messageIdHex == other.page.messages[index].messageIdHex
+        }
+}
+
 /**
  * Warms event cards for an already-executed native window command outside `timelineSubscriptionActiveCallMutex`, then
  * commits on the main thread unless the handle retired or a newer window command superseded it (#5784).

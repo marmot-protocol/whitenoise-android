@@ -279,7 +279,7 @@ private suspend fun ConversationController.applyNewerPage(
     // except explicit jump walks that commit immediately and warm asynchronously post-commit (#5784).
     val newerPage = if (warmEventCards) warmLaterPageEventCards(page) else page
     val currentInstalled = timelineSubscription?.latestInstalledWindow()
-    if (installedAfterPage != null && currentInstalled !== installedAfterPage) {
+    if (installedAfterPage != null && !installedAfterPage.sameWindowPosition(currentInstalled)) {
         return ConversationPageLoad.INACTIVE
     }
     val appliedAtMs = SystemClock.elapsedRealtime()
@@ -394,7 +394,7 @@ private suspend fun ConversationController.pageNewerIfActive(
             timelineSubscriptionActiveCallMutex.withLock {
                 if (!retainsSubscription(handle)) return@withLock null
                 val currentInstalled = handle.latestInstalledWindow()
-                val replacedWindow = initialInstalled != null && currentInstalled !== initialInstalled
+                val replacedWindow = initialInstalled?.sameWindowPosition(currentInstalled) == false
                 val pausedAutomatic =
                     origin == PagingOrigin.AUTOMATIC && automaticPaging.pausedForExplicitNavigation
                 if (attempted && (replacedWindow || pausedAutomatic)) return@withLock null

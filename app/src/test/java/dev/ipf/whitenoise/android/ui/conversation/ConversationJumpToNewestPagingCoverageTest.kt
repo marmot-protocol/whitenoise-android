@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import android.os.Looper
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.marmotkit.ConversationAnchorKindFfi
@@ -46,11 +47,14 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -278,6 +282,66 @@ class ConversationJumpToNewestPagingCoverageTest {
         assertEquals(1, subscription.jumpCallCount)
         assertEquals(0, subscription.backwardsCallCount)
         assertEquals(0, subscription.forwardsCallCount)
+    }
+
+    /** Cancelling a search jump while awaiting the active-call guard issues no jump or fallback page (#5784). */
+    @Test
+    fun searchResultCancelledWhileWaitingOnActiveCallMutexIssuesNoJumpOrPage() {
+        val matchId = "ed".repeat(32)
+        val matchPage = timelinePage(timelineRecord(matchId, 500uL))
+        val (conversation, subscription) =
+            parkedConversation(
+                jumpOutcomes =
+                    mutableListOf(
+                        ConversationJumpOutcome.Window(TimelinePageOutcome.Advanced(matchPage)),
+                    ),
+            )
+        val current = AtomicBoolean(true)
+        val guard = conversation.timelineSubscriptionActiveCallMutex
+        runBlocking { guard.lock() }
+        val search =
+            scope.async(Dispatchers.Main, start = UNDISPATCHED) {
+                conversation.loadSearchResultMessageAvailable(
+                    ConversationSearchMatch(matchId, 500uL),
+                    isCurrent = current::get,
+                )
+            }
+        current.set(false)
+        guard.unlock()
+        awaitConversationCondition { search.isCompleted }
+        assertFalse(search.result())
+        assertEquals(0, subscription.jumpCallCount)
+        assertEquals(0, subscription.backwardsCallCount)
+        assertEquals(0, subscription.forwardsCallCount)
+    }
+
+    /** Refreshing the same parked position during forward NOT_READY backoff preserves the bounded retry (#5784). */
+    @Test
+    fun newerPageNotReadyBackoffContinuesWhenSameParkedPositionRefreshes() {
+        val newerId = "f1".repeat(32)
+        val forwards = mutableListOf<TimelinePageOutcome>()
+        val (conversation, subscription) = parkedConversation(forwardsOutcomes = forwards)
+        val parked = checkNotNull(subscription.installedWindow)
+        val refreshed = parked.copy(frame = frame(ConversationAnchorKindFfi.RETAINED, sequence = 2uL))
+        val advancedPage =
+            timelinePage(*(parked.page.messages + timelineRecord(newerId, 10uL)).toTypedArray())
+                .copy(hasMoreBefore = true, hasMoreAfter = false)
+        forwards += TimelinePageOutcome.Unchanged(ConversationWindowUnchangedReason.NOT_READY, parked.page)
+        forwards += TimelinePageOutcome.Advanced(advancedPage)
+
+        val paging =
+            scope.async(Dispatchers.Main) {
+                conversation.loadNewerPageInternal(ConversationPagingOrigin.EXPLICIT, warmEventCards = false)
+            }
+        awaitConversationCondition { subscription.forwardsCallCount >= 1 }
+        // Passive visible-read anchor installs a fresh revision of the same parked rows during backoff.
+        subscription.installedWindow = refreshed
+        awaitConversationCondition {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
+            paging.isCompleted
+        }
+        assertNotEquals(ConversationPageLoad.INACTIVE, runBlocking { paging.await() })
+        assertEquals(2, subscription.forwardsCallCount)
     }
 
     /** Forward-paging NOT_READY backoff unlocks the guard and stops once returnToLatest supersedes it (#5784). */

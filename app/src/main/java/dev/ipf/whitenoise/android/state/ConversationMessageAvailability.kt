@@ -177,12 +177,7 @@ internal suspend fun ConversationController.loadSearchResultMessageAvailable(
 ): Boolean {
     if (timelineRecords.containsKey(match.messageIdHex)) return true
     if (!isCurrent()) return false
-    var jumpChecks = 0
-    val jumpResult =
-        jumpWindowToMessage(match.messageIdHex) {
-            if (jumpChecks++ < INITIAL_JUMP_CURRENT_CHECKS) true else isCurrent()
-        }
-    when (jumpResult) {
+    when (jumpWindowToMessage(match.messageIdHex, isCurrent)) {
         ConversationWindowJumpResult.AVAILABLE -> return true
         ConversationWindowJumpResult.MISSING,
         ConversationWindowJumpResult.RETRYABLE,
@@ -190,17 +185,11 @@ internal suspend fun ConversationController.loadSearchResultMessageAvailable(
         ConversationWindowJumpResult.UNSUPPORTED -> Unit
     }
     var progressing = true
-    var firstPage = true
-    while (progressing && !timelineRecords.containsKey(match.messageIdHex)) {
-        val current = firstPage || isCurrent()
-        firstPage = false
-        progressing = current && pageTowardSearchMatch(match)
+    while (progressing && !timelineRecords.containsKey(match.messageIdHex) && isCurrent()) {
+        progressing = pageTowardSearchMatch(match)
     }
     return timelineRecords.containsKey(match.messageIdHex)
 }
-
-/** `retryConversationWindowJump` checks `isCurrent` on entry and under the active-call guard before attempt 0. */
-private const val INITIAL_JUMP_CURRENT_CHECKS = 2
 
 /** Pages the window once toward [match]; false when it is empty, has no history left that way, or made no progress. */
 private suspend fun ConversationController.pageTowardSearchMatch(match: ConversationSearchMatch): Boolean {
