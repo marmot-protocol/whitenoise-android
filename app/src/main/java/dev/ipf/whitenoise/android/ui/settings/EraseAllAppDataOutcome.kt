@@ -54,7 +54,7 @@ internal fun EraseAllAppDataChrome(
     // instead of being dropped when the user then sets up an account.
     val windowFocused = LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(appState.phase, erase.running, erase.outcome, windowFocused) {
-        if (erase.running || erase.outcome != null || !windowFocused) return@LaunchedEffect
+        if (erase.running || erase.outcome != null) return@LaunchedEffect
         resumeEraseAllAppData(appState, onlyWhenIdle = true, finish = finish)
     }
     val outcome = erase.outcome ?: return

@@ -96,6 +96,7 @@ class EraseCleanupRecoveryDeviceTest {
             val dialogOpen = mutableStateOf(true)
             val showEraseChrome = mutableStateOf(false)
             val dialogFocused = AtomicBoolean()
+            val deferred = AtomicBoolean()
             val requests = AtomicInteger()
             assertTrue(state.markEraseAllFinishing())
             state.savePendingEraseCleanup(EraseAllOutcome(accounts = emptyList(), accountsRemain = false))
@@ -104,8 +105,13 @@ class EraseCleanupRecoveryDeviceTest {
                 WhiteNoiseTheme {
                     if (showEraseChrome.value) {
                         EraseAllAppDataChrome(state, finish = {
-                            requests.incrementAndGet()
-                            DeviceEraseResult.Requested
+                            if (compose.activity.hasWindowFocus()) {
+                                requests.incrementAndGet()
+                                DeviceEraseResult.Requested
+                            } else {
+                                deferred.set(true)
+                                DeviceEraseResult.AwaitingWindow
+                            }
                         })
                     }
                     if (dialogOpen.value) {
@@ -123,6 +129,7 @@ class EraseCleanupRecoveryDeviceTest {
                 assertTrue(hasFocusedEraseWindow())
                 showEraseChrome.value = true
             }
+            compose.waitUntil(5_000) { deferred.get() }
             compose.runOnIdle {
                 assertEquals(0, requests.get())
                 assertTrue(state.eraseAllFinishing)
