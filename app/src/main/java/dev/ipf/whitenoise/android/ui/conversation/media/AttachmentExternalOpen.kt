@@ -118,6 +118,7 @@ internal suspend fun materializeDocumentAttachmentSource(
     attachmentIndex: Int,
     reference: dev.ipf.marmotkit.MediaAttachmentReferenceFfi,
     requireVerification: Boolean = false,
+    resolveVerification: (suspend () -> dev.ipf.marmotkit.AttachmentLocalAssetFfi?)? = null,
     resolveSource: suspend () -> AttachmentPlaintext,
 ): java.io.File {
     val writeGeneration = captureSharedPlaintextWrite(accountRef)
@@ -130,18 +131,19 @@ internal suspend fun materializeDocumentAttachmentSource(
     val flightKey = documentMaterializationFlightKey(file, requireVerification)
     return documentMaterializations.run(flightKey) {
         withContext(Dispatchers.IO) {
+            val permit =
+                AttachmentCachePublication.capturePermit(attachmentKey, reference.ciphertextSha256)
+                    ?: throw java.io.IOException("attachment cache publication unavailable")
+            val metadata = if (requireVerification) resolveVerification?.invoke() else null
             val existing =
-                if (requireVerification) {
-                    null
-                } else {
-                    withSharedPlaintextWrite(writeGeneration) {
-                        validatedAttachmentCacheFile(file)?.also { scheduleSharedFileCleanup(context) }
+                withSharedPlaintextWrite(writeGeneration) {
+                    val candidate = if (requireVerification) file.verifiedViewer(metadata) else file
+                    validatedAttachmentCacheFile(candidate)?.also {
+                        ensureViewerCurrent(attachmentKey, permit)
+                        scheduleSharedFileCleanup(context)
                     }
                 }
             existing ?: run {
-                val permit =
-                    AttachmentCachePublication.capturePermit(attachmentKey, reference.ciphertextSha256)
-                        ?: throw java.io.IOException("attachment cache publication unavailable")
                 resolveSource().use { source ->
                     val artifact = file.forVerifiedDocument(source.requireDocumentVerification(requireVerification))
                     withSharedPlaintextWrite(writeGeneration) {
@@ -149,7 +151,10 @@ internal suspend fun materializeDocumentAttachmentSource(
                         // Arm under the publication lock so the worker cannot miss this file, even
                         // during a long copy, and a failed enqueue cannot leave new plaintext.
                         scheduleSharedFileCleanup(context)
-                        validatedAttachmentCacheFile(artifact)?.let { return@withSharedPlaintextWrite it }
+                        ensureViewerCurrent(attachmentKey, permit)
+                        validatedAttachmentCacheFile(artifact)?.takeIf { it.length() == source.size }?.let {
+                            return@withSharedPlaintextWrite it
+                        }
                         val published =
                             AttachmentCachePublication.publishSourceWithPermit(
                                 attachmentKey,
@@ -175,11 +180,6 @@ internal suspend fun materializeDocumentAttachmentSource(
         }
     }
 }
-
-private fun documentMaterializationFlightKey(
-    file: java.io.File,
-    requireVerification: Boolean,
-): String = if (requireVerification) "${file.absolutePath}#verified" else file.absolutePath
 
 private fun AttachmentPlaintext.requireDocumentVerification(requireVerification: Boolean) =
     if (requireVerification && verification == null) {

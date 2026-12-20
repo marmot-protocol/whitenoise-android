@@ -2,8 +2,10 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 
 import dev.ipf.marmotkit.AttachmentDeclaredMatchFfi
 import dev.ipf.marmotkit.AttachmentKindFfi
+import dev.ipf.marmotkit.AttachmentLocalAssetFfi
 import dev.ipf.marmotkit.AttachmentOpenClassFfi
 import dev.ipf.marmotkit.AttachmentVerificationFfi
+import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.verifiedMime
 import java.io.File
 
@@ -39,3 +41,33 @@ internal fun AttachmentVerificationFfi.canOpenDocument(requestedInstaller: Boole
         kind == AttachmentKindFfi.UNKNOWN || kind == AttachmentKindFfi.EXECUTABLE -> false
         else -> openClass == AttachmentOpenClassFfi.MEDIA || openClass == AttachmentOpenClassFfi.DOCUMENT
     }
+
+/** Never let a verified request join an unverified publication for this file. */
+internal fun documentMaterializationFlightKey(
+    file: java.io.File,
+    requireVerification: Boolean,
+): String = if (requireVerification) "${file.absolutePath}#verified" else file.absolutePath
+
+/** Attach only a fresh, usable verdict to a complete viewer file. Installers still take the source path. */
+internal fun File.verifiedViewer(asset: AttachmentLocalAssetFfi?): File? {
+    val verdict = asset?.verification ?: return null
+    return forVerifiedDocument(verdict).takeIf {
+        asset.reference != null && verdict.canOpenDocument(requestedInstaller = false) &&
+            it.length().toULong() == asset.byteCount
+    }
+}
+
+/** A removal or invalidation during a native lookup must also prevent reusing the old file. */
+internal fun ensureViewerCurrent(
+    key: String,
+    permit: AttachmentCachePublication.Permit,
+) {
+    val current = AttachmentCachePublication.capturePermit(key, permit.ciphertextSha256)
+    val messageId = key.substringBefore('#')
+    if (current?.wipeGeneration != permit.wipeGeneration ||
+        current.stripeGeneration != permit.stripeGeneration ||
+        !AttachmentCachePublication.isMessageFenceCurrent(permit.messageGeneration, messageId, permit.ciphertextSha256)
+    ) {
+        throw java.io.IOException("document viewer file invalidated")
+    }
+}

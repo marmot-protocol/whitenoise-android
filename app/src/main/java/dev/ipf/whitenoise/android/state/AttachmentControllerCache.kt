@@ -103,6 +103,19 @@ internal suspend fun ConversationController.retainedAttachmentVerification(
     return appState.retainedAsset(request)?.verification
 }
 
+/** Read only the current asset descriptor, rejecting a controller replaced during the native call. */
+internal suspend fun ConversationController.retainedDocumentAsset(
+    messageIdHex: String,
+    attachmentIndex: Int,
+): dev.ipf.marmotkit.AttachmentLocalAssetFfi? {
+    check(ownsRetainedForegroundPresentation)
+    val request = attachmentSourceRequest(checkNotNull(boundAccountRef), messageIdHex, attachmentIndex)
+    val asset = appState.retainedAsset(request)
+    check(ownsRetainedForegroundPresentation)
+    check(request == attachmentSourceRequest(request.accountRef, messageIdHex, attachmentIndex))
+    return asset
+}
+
 /** Checks only Android's memory and hydrated disk upload caches without consulting MDK retention. */
 internal suspend fun ConversationController.hasHostCachedAttachmentAfterHydration(
     messageIdHex: String,

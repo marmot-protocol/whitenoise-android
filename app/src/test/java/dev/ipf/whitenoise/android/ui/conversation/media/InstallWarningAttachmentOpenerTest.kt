@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AttachmentDeclaredMatchFfi
 import dev.ipf.marmotkit.AttachmentKindFfi
+import dev.ipf.marmotkit.AttachmentLocalAssetFfi
 import dev.ipf.marmotkit.AttachmentOpenClassFfi
 import dev.ipf.marmotkit.AttachmentVerificationFfi
 import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
@@ -307,7 +308,11 @@ class InstallWarningAttachmentOpenerTest {
                     val leaseFile = folder.newFile("lease1.pdf").apply { writeBytes(byteArrayOf(5, 6, 7, 8)) }
                     AttachmentPlaintext.Lease(DiskByteCacheLease(leaseFile), pdfVerdict)
                 }
-            val second =
+            val refreshed = pdfVerdict.copy(fileName = "current.pdf")
+            var lookups = 0
+            var sources = 0
+
+            suspend fun reopen(verdict: AttachmentVerificationFfi?) =
                 materializeDocumentAttachmentSource(
                     context = context,
                     accountRef = "acct-verify-hit",
@@ -315,13 +320,28 @@ class InstallWarningAttachmentOpenerTest {
                     attachmentIndex = 0,
                     reference = reference,
                     requireVerification = true,
+                    resolveVerification = {
+                        lookups++
+                        AttachmentLocalAssetFfi("fresh", 4uL, verdict)
+                    },
                 ) {
-                    val leaseFile = folder.newFile("lease2.pdf").apply { writeBytes(byteArrayOf(5, 6, 7, 8)) }
-                    AttachmentPlaintext.Lease(DiskByteCacheLease(leaseFile), pdfVerdict)
+                    sources++
+                    AttachmentPlaintext.Bytes(byteArrayOf(5, 6, 7, 8), verdict)
                 }
+
+            val second = reopen(refreshed)
             assertEquals("application/pdf", first.documentVerification?.verifiedMime)
-            assertEquals("application/pdf", second.documentVerification?.verifiedMime)
+            assertEquals(refreshed, second.documentVerification)
             assertEquals(first.path, second.path)
+            assertEquals(1, lookups)
+            assertEquals("No body reads or source leases on a warm open", 0, sources)
+
+            assertTrue(runCatching { reopen(null) }.exceptionOrNull() is java.io.IOException)
+            assertEquals(1, sources)
+            assertTrue(first.delete())
+            assertEquals(first.path, reopen(refreshed).path)
+            assertEquals(2, sources)
+            assertTrue(first.isFile)
         }
 
     @Test fun hostCacheHitResolvesNativeVerdictForExternalOpenAndLetsSaveExportLocalCopy() =

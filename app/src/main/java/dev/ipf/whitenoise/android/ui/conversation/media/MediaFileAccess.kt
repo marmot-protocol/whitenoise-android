@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.state.AttachmentOpenTrace
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.downloadAttachmentSource
 import dev.ipf.whitenoise.android.state.enqueueInteractiveAttachmentDownload
+import dev.ipf.whitenoise.android.state.retainedDocumentAsset
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -92,6 +93,7 @@ internal suspend fun materializeDocumentFile(
         attachmentIndex = attachmentIndex,
         reference = reference,
         requireVerification = requireVerification,
+        resolveVerification = { controller.retainedDocumentAsset(messageIdHex, attachmentIndex) },
         resolveSource = {
             if (retained != null) {
                 AttachmentPlaintext.Bytes(
