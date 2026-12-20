@@ -75,14 +75,23 @@ class ConversationInboundVisibilityDeviceTest {
                 surface,
                 initialRecord,
             )
-            for (route in listOf(surface.showDetails, surface.showComposerSettings)) {
+            for ((index, route) in listOf(surface.showDetails, surface.showComposerSettings).withIndex()) {
                 checkSettingsReturn(route, controller, records)
+                compose.waitUntil(5_000) { samples.size > index }
+                assertEquals(HostPerformanceOutcomeFfi.CANCELLED, samples[index])
             }
             val receivedAt = nextReceiptTime()
             appendInbound(controller, records, receivedAt..receivedAt)
-            compose.waitUntil(5_000) { samples.isNotEmpty() }
+            compose.waitUntil(5_000) { samples.size >= 3 }
 
-            assertEquals(listOf(HostPerformanceOutcomeFfi.SUCCESS), samples.toList())
+            assertEquals(
+                listOf(
+                    HostPerformanceOutcomeFfi.CANCELLED,
+                    HostPerformanceOutcomeFfi.CANCELLED,
+                    HostPerformanceOutcomeFfi.SUCCESS,
+                ),
+                samples.toList(),
+            )
         } finally {
             compose.runOnIdle {
                 controller.onCleared()
@@ -91,16 +100,16 @@ class ConversationInboundVisibilityDeviceTest {
         }
     }
 
-    /** Steps the real closing animation and commits a distinct inbound window before it settles. */
+    /** Interrupts an eligible attempt, then exercises arrivals while settings is open and closing. */
     private fun checkSettingsReturn(
         route: MutableState<Boolean>,
         controller: ConversationController,
         records: MutableList<TimelineMessageRecordFfi>,
     ) {
-        compose.runOnIdle { route.value = true }
+        val interruptedGeneration = openSettingsBeforePresentation(route, controller, records)
         val coveredReceipt = SystemClock.elapsedRealtime()
         appendInbound(controller, records, coveredReceipt..coveredReceipt)
-        compose.runOnIdle { assertEquals(0L, controller.inboundMessageVisibility.generation) }
+        compose.runOnIdle { assertEquals(interruptedGeneration, controller.inboundMessageVisibility.generation) }
 
         compose.mainClock.autoAdvance = false
         try {
@@ -108,7 +117,7 @@ class ConversationInboundVisibilityDeviceTest {
             repeat(2) { compose.mainClock.advanceTimeByFrame() }
             val returningReceipt = nextReceiptTime()
             appendInbound(controller, records, returningReceipt..returningReceipt)
-            compose.runOnIdle { assertEquals(0L, controller.inboundMessageVisibility.generation) }
+            compose.runOnIdle { assertEquals(interruptedGeneration, controller.inboundMessageVisibility.generation) }
         } finally {
             compose.mainClock.autoAdvance = true
         }
@@ -116,7 +125,28 @@ class ConversationInboundVisibilityDeviceTest {
 
         val afterReturn = nextReceiptTime()
         appendInbound(controller, records, coveredReceipt..afterReturn)
-        compose.runOnIdle { assertEquals(0L, controller.inboundMessageVisibility.generation) }
+        compose.runOnIdle { assertEquals(interruptedGeneration, controller.inboundMessageVisibility.generation) }
+    }
+
+    /** Opens the committed route after admission without advancing through the reporting frames. */
+    private fun openSettingsBeforePresentation(
+        route: MutableState<Boolean>,
+        controller: ConversationController,
+        records: MutableList<TimelineMessageRecordFfi>,
+    ): Long {
+        val expectedGeneration = compose.runOnIdle { controller.inboundMessageVisibility.generation + 1 }
+        compose.mainClock.autoAdvance = false
+        try {
+            val receipt = nextReceiptTime()
+            appendInbound(controller, records, receipt..receipt)
+            compose.runOnIdle {
+                assertEquals(expectedGeneration, controller.inboundMessageVisibility.generation)
+                route.value = true
+            }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        return expectedGeneration
     }
 
     /** Keeps synthetic arrivals strictly after the previous commit's millisecond. */
@@ -172,7 +202,7 @@ class ConversationInboundVisibilityDeviceTest {
         received: LongRange,
     ) {
         val sequence = records.size + 1
-        val record = timelineRecord(sequence.toString().repeat(64), sequence.toULong())
+        val record = timelineRecord(sequence.toString(16).padStart(64, '0'), sequence.toULong())
         records += record
         compose.waitForIdle()
         runBlocking(Dispatchers.Main.immediate) {
