@@ -161,6 +161,21 @@ internal class FirstRunChats(
         createdName = name
     }
 
+    /** Forget the wiped profile and its welcome tap without reopening install-only setup. */
+    fun forgetWipedAccount(account: String) {
+        if (createdAccount != account) return
+        preferences
+            .edit()
+            .remove(CREATED)
+            .remove(CREATED_NAME)
+            .remove(PENDING_ACTION)
+            .remove(PENDING_PROFILE)
+            .apply()
+        createdAccount = null
+        createdName = null
+        queue(null)
+    }
+
     /**
      * An existing or newly activated profile ends install-only entry. Only the account that created the queued tap
      * can replay it, including when a cold start restores [account] before setup could finish.

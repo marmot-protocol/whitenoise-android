@@ -36,6 +36,34 @@ class FirstRunChatsTest {
         preferences.edit().clear().commit()
     }
 
+    /** A wipe also removes durable welcome destinations while keeping install-only entry complete. */
+    @Test
+    fun onlyTheWipedProfileLosesItsSnapshotAndQueuedTapAfterRestart() =
+        runTest {
+            val first = FirstRunChats(preferences)
+            first.recordCreated(createdAccount, "Linden")
+            first.complete(createdAccount)
+            preferences
+                .edit()
+                .putString(FirstRunChats.PENDING_ACTION, "ShareProfile")
+                .putString(FirstRunChats.PENDING_PROFILE, "npub1friend")
+                .commit()
+            val active = FirstRunChats(preferences)
+            active.forgetWipedAccount("other")
+            assertEquals("ShareProfile", active.pendingAction)
+            assertEquals("npub1friend", FirstRunChats(preferences).pendingProfile)
+
+            active.forgetWipedAccount(createdAccount)
+            for (snapshot in listOf(active, FirstRunChats(preferences))) {
+                assertNull(snapshot.createdAccount)
+                assertNull(snapshot.createdName)
+                assertNull(snapshot.pendingAction)
+                assertNull(snapshot.pendingProfile)
+                snapshot.prepare(freshInstall = true) { error("must stay complete") }
+                assertNull(snapshot.nickname)
+            }
+        }
+
     @Test
     fun freshInstallKeepsItsSuggestedNameAcrossRestartAndUpdate() =
         runTest {

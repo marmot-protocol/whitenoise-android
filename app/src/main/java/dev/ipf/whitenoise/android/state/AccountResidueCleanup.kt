@@ -55,6 +55,7 @@ internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
 ): WipeFailureItem? {
     ImageSearchCache.shared.clear()
     attemptResidueCleanup("clipboard") { clearOwnedSensitiveClipboard(appContext) }
+    firstRunChats.forgetWipedAccount(wipedRef)
     val editorCleanup = purgeWipedAccountSources(wipedRef, wipedShareAccount)
     val departing = AccountResidueMatch.departing(wipedRef, wipedShareAccount)
     val wipingLastAccount = accounts.none { !departing.label(it.label) }
