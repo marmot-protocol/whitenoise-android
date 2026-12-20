@@ -27,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -260,8 +261,8 @@ private fun IdentityImageCropActions(onRotate: () -> Unit) {
 
 /**
  * Fullscreen windows without a valid launch control fade; they never invent a popup-sized origin.
- * Touches are accepted as soon as opening rows/controls become visible (`presence > 0`), while the invisible first
- * frame and closing exits remain guarded.
+ * A fading window takes touches once its rows are visible (`presence > 0`). A window that grows out of its source
+ * hides rows outside the growing shape, so it waits until it settles. Closing exits stay guarded.
  */
 @Composable
 internal fun fullScreenSurfaceMotion(
@@ -269,7 +270,12 @@ internal fun fullScreenSurfaceMotion(
     fade: () -> Boolean = { true },
 ): Modifier {
     DialogWindowMotion(surface.presence, dimAmount = 0f)
-    val acceptsInput = surface.acceptsInput
+    val fades = rememberUpdatedState(fade)
+    // Composition changes only when a morph settles; the fade's invisible first frame is left to the pointer guard.
+    val revealed by remember(surface.presence) {
+        derivedStateOf { fades.value() || surface.presence.value >= 1f }
+    }
+    val acceptsInput = surface.acceptsInput && revealed
     return Modifier
         .graphicsLayer { alpha = if (fade()) surface.presence.value else 1f }
         .then(if (acceptsInput) Modifier else Modifier.clearAndSetSemantics {})
@@ -278,13 +284,19 @@ internal fun fullScreenSurfaceMotion(
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
-                    if (!surface.acceptsInput || surface.presence.value <= 0f) {
+                    if (!surface.acceptsInput || !fullScreenRowsVisible(surface.presence.value, fades.value())) {
                         event.changes.forEach { it.consume() }
                     }
                 }
             }
         }
 }
+
+/** A fading window shows every row once [presence] > 0; a window growing from its source shows them all at 1. */
+internal fun fullScreenRowsVisible(
+    presence: Float,
+    fades: Boolean,
+): Boolean = if (fades) presence > 0f else presence >= 1f
 
 /**
  * Puts a crop between picking a picture and publishing it as an identity image.

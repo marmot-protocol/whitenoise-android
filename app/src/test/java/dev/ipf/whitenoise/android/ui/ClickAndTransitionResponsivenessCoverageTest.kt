@@ -54,6 +54,7 @@ import dev.ipf.whitenoise.android.ui.common.SearchCollapse
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseChoicePage
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoisePageChoice
+import dev.ipf.whitenoise.android.ui.common.fullScreenRowsVisible
 import dev.ipf.whitenoise.android.ui.common.rememberSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.common.searchCollapseHost
@@ -177,6 +178,15 @@ class ClickAndTransitionResponsivenessCoverageTest {
             assertEquals("Exit must not alter the chosen option", "beta", selected)
             assertEquals("Exit must not double-dismiss", 1, dismissals)
         }
+    }
+
+    /** Fading full-screen windows take taps once visible; windows growing from a source wait until they settle. */
+    @Test
+    fun fullScreenRowsTakeTapsOnlyWhereVisible() {
+        assertFalse(fullScreenRowsVisible(presence = 0f, fades = true))
+        assertTrue(fullScreenRowsVisible(presence = 0.1f, fades = true))
+        assertFalse(fullScreenRowsVisible(presence = 0.9f, fades = false))
+        assertTrue(fullScreenRowsVisible(presence = 1f, fades = false))
     }
 
     /** ConfirmDialog and SheetTerminalMotion dispatch user actions immediately on tap and reject duplicate taps. */
