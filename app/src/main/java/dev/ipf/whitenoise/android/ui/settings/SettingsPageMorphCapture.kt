@@ -1,19 +1,27 @@
 package dev.ipf.whitenoise.android.ui.settings
 
+import android.graphics.Picture
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.ceil
 
 /*
  * The settled page frame is recorded only once its viewport inputs (scroll offsets, collapsing top bar) have
- * come to rest. The draw reads those inputs without observing them, so a scroll never invalidates the host draw
- * — a host-side collector watches them instead and asks for one redraw, and one recording, after they hold still.
+ * come to rest, and only when size, layout geometry, or committed snapshot state has changed since the last
+ * capture. The draw reads viewport inputs without observing them, so a scroll never invalidates the host draw —
+ * a host-side collector watches them instead and asks for one redraw, and one recording, after they hold still.
  */
 
 /**
@@ -21,6 +29,52 @@ import kotlinx.coroutines.launch
  * inputs records. Every later publish redraws the host once, even with equal inputs, so it can record that frame.
  */
 internal val NoRestingCaptureInputs = Any()
+
+/** Holds the settled AMOLED picture and staleness counters for one page morph. */
+internal class SettingsPageSettledCapture {
+    var settled: PresentedFrame? = null
+    var nativeFrameVersion: Int = 0
+        private set
+    private val snapshotGenerationCounter = AtomicLong(0L)
+    val snapshotGeneration: Long get() = snapshotGenerationCounter.get()
+
+    /** Increments the layout geometry version when destinations, rows, or viewports change. */
+    fun bumpNativeFrameVersion() {
+        nativeFrameVersion++
+    }
+
+    /** Increments the committed Compose snapshot generation observed while AMOLED capture is active. */
+    fun bumpSnapshotGeneration() {
+        snapshotGenerationCounter.incrementAndGet()
+    }
+
+    /** Clears any retained settled picture. */
+    fun reset() {
+        settled = null
+    }
+
+    /** Returns whether the cached picture must be refreshed for the current size, geometry, and snapshot state. */
+    @Suppress("LongParameterList")
+    fun needsCapture(
+        width: Int,
+        height: Int,
+        host: Rect,
+        inputs: Any?,
+        bodyTop: Float,
+        contours: List<SettingsContour>,
+    ): Boolean {
+        if (width <= 0 || height <= 0) return false
+        val current = settled ?: return true
+        return current.width != width ||
+            current.height != height ||
+            current.host != host ||
+            current.inputs != inputs ||
+            current.bodyTop != bodyTop ||
+            current.nativeFrameVersion != nativeFrameVersion ||
+            current.snapshotGeneration != snapshotGeneration ||
+            (current.contours !== contours && current.contours != contours)
+    }
+}
 
 /** The page's current capture inputs, read without subscribing the caller's draw to every scroll delta. */
 internal fun SettingsPageMorph.peekCaptureInputs(): Any? = Snapshot.withoutReadObservation { captureInputs?.invoke() }
@@ -31,6 +85,67 @@ internal fun SettingsPageMorph.peekCaptureInputs(): Any? = Snapshot.withoutReadO
  * per settle rather than once per scroll frame.
  */
 internal fun SettingsPageMorph.capturesAtRest(inputs: Any?) = captureInputs == null || restingCaptureInputs == inputs
+
+/** Returns whether any retained picture is stale for the current viewport [inputs]. */
+internal fun SettingsPageMorph.isStalePicture(inputs: Any?): Boolean {
+    val retained = settledCapture.settled ?: leaving
+    return retained?.inputs != inputs
+}
+
+/** Draws a settled frame without recording and drops any outgoing frame reference. */
+internal fun ContentDrawScope.drawUnrecordedSettledPage(page: SettingsPageMorph) {
+    page.leaving = null
+    drawContent()
+}
+
+/** Cancels active morph state, clears cached pictures, and draws the live page directly. */
+internal fun ContentDrawScope.drawCancelledUnrecordedPage(page: SettingsPageMorph) {
+    page.finish()
+    page.clearPictures()
+    drawUnrecordedSettledPage(page)
+}
+
+/**
+ * Draws a settled AMOLED page once when the cached [PresentedFrame] is still fresh, and records a
+ * refreshed [Picture] only when size, geometry, inputs, or committed snapshot state changed.
+ */
+internal fun ContentDrawScope.drawSettledPageFrame(
+    page: SettingsPageMorph,
+    native: List<SettingsContour>?,
+    host: Rect,
+    capture: Boolean,
+    inputs: Any?,
+) {
+    if (!capture) {
+        drawContent()
+        return
+    }
+    val state = page.settledCapture
+    val width = ceil(size.width).toInt()
+    val height = ceil(size.height).toInt()
+    val contours = native.orEmpty()
+    if (!state.needsCapture(width, height, host, inputs, page.bodyTop, contours)) {
+        drawContent()
+        return
+    }
+    val picture = state.settled?.picture ?: Picture()
+    val generation = state.snapshotGeneration
+    val frameVersion = state.nativeFrameVersion
+    drawAndRecord(picture)
+    state.settled =
+        PresentedFrame(
+            picture = picture,
+            contours = contours,
+            body = page.activeNativeBody(contours, host),
+            bodyTop = page.bodyTop,
+            host = host,
+            inputs = inputs,
+            width = width,
+            height = height,
+            nativeFrameVersion = frameVersion,
+            snapshotGeneration = generation,
+        )
+}
 
 /**
  * Publishes the capture inputs to [SettingsPageMorph.restingCaptureInputs] each time they hold still for one
@@ -48,7 +163,7 @@ internal suspend fun SettingsPageMorph.publishRestingCaptureInputs(capturing: ()
     }
 }
 
-/** Runs [publishRestingCaptureInputs] for [morph]'s page while this host is attached. */
+/** Runs [publishRestingCaptureInputs] and snapshot staleness observation for [morph]'s page while attached. */
 internal fun Modifier.settingsPageCaptureAtRest(morph: SettingsCardMorph): Modifier =
     if (morph.page == null) this else this then SettingsPageCaptureAtRestElement(morph)
 
@@ -72,21 +187,51 @@ private data class SettingsPageCaptureAtRestElement(
     }
 }
 
-/** Collects the page's capture inputs on the host's frame clock for as long as the host is attached. */
+/** Collects capture inputs and tracks committed snapshots only while AMOLED capture is active. */
 private class SettingsPageCaptureAtRestNode(
     var morph: SettingsCardMorph,
 ) : Modifier.Node() {
-    private var job: Job? = null
+    private var restingJob: Job? = null
+    private var observerJob: Job? = null
+    private var attachedPage: SettingsPageMorph? = null
 
     /** Starts collecting when the host joins the composition. */
     override fun onAttach() = restart()
 
+    /** Releases observers and coroutines when the host leaves composition. */
+    override fun onDetach() = clearActiveWork()
+
     /** Replaces any running collection with one for the current [morph]. */
     fun restart() {
-        job?.cancel()
+        clearActiveWork()
         val page = morph.page ?: return
+        if (!isAttached) return
         val owner = morph
-        val capturing = { (owner.captureContent || owner.recordRouteSnapshot) && owner.recording }
-        if (isAttached) job = coroutineScope.launch { page.publishRestingCaptureInputs(capturing) }
+        val capturingInputs = { (owner.captureContent || owner.recordRouteSnapshot) && owner.recording }
+        val capturingPage = { owner.captureContent && owner.recording }
+        attachedPage = page
+        restingJob = coroutineScope.launch { page.publishRestingCaptureInputs(capturingInputs) }
+        observerJob =
+            coroutineScope.launch {
+                snapshotFlow(capturingPage).distinctUntilChanged().collectLatest { active ->
+                    if (!active) return@collectLatest
+                    val handle = Snapshot.registerApplyObserver { _, _ -> page.settledCapture.bumpSnapshotGeneration() }
+                    page.settledCapture.bumpSnapshotGeneration()
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        handle.dispose()
+                    }
+                }
+            }
+    }
+
+    /** Cancels active jobs when the host detaches or switches morph instances. */
+    private fun clearActiveWork() {
+        restingJob?.cancel()
+        restingJob = null
+        observerJob?.cancel()
+        observerJob = null
+        attachedPage = null
     }
 }

@@ -120,7 +120,16 @@ internal class SettingsCardMorph(
     /** Whether leaving cards are folding over the live route, which must not take input until they are gone. */
     val coversRoute: Boolean get() = (page?.active == true && !page.opening && time() < 1f) || (running && folding)
 
-    val blocksPointerInput: Boolean get() = coversRoute || (page?.active == true && time() < 1f)
+    /** Whether a full-screen contour or legacy card transition is currently running. */
+    val animating: Boolean get() = (page?.active == true && time() < 1f) || running
+
+    /** Returns whether [position] in host coordinates lands on a covered or undrawn region of this route. */
+    internal fun isPointerHiddenAt(position: Offset): Boolean {
+        if (coversRoute) return true
+        val activePage = page?.takeIf { it.active && it.opening && time() < 1f } ?: return false
+        val bodyTop = (activePage.bodyTop - host.top).coerceAtLeast(0f)
+        return position.y >= bodyTop && !activePage.incomingBodyVisible(time())
+    }
 
     /** Only the mounted child supplies its presented chrome to an ancestor recording its pixels. */
     internal fun observeChildContours(): () -> Unit {
@@ -351,14 +360,14 @@ internal val LocalSettingsCardMorph = compositionLocalOf<SettingsCardMorph?> { n
 @Composable
 internal fun Modifier.settingsCardMorph(anchor: SettingsMorphAnchor? = null): Modifier {
     val morph = LocalSettingsCardMorph.current
-    if (morph == null) return this
+    if (morph == null || (anchor == null && morph.page != null)) return this
     val view = LocalView.current
     val token = remember(morph, anchor) { anchor ?: Any() }
     DisposableEffect(morph, token) { onDispose { morph.remove(token) } }
     // Reported outside the card's own layer, so the bounds stay the settled ones while it travels.
     val positioned = onGloballyPositioned { morph.report(token, it.motionBoundsOnScreen(view)) }
     // An anchor only marks where routes grow from; it neither travels nor is recorded.
-    return if (anchor != null || morph.page != null) {
+    return if (anchor != null) {
         positioned
     } else {
         positioned
@@ -528,13 +537,12 @@ internal fun <T> rememberSettingsCardMorphHost(
         } else {
             Modifier
         }
-    val containerMoving by remember(borderlessProgress) { derivedStateOf { borderlessProgress.value < 1f } }
-    val blocksSemantics by remember(morph, morphProgress) { derivedStateOf { morph.blocksPointerInput } }
+    val blocksSemantics by remember(morph, morphProgress) { derivedStateOf { morph.coversRoute } }
     return morphing to
         Modifier
             .settingsCardMorphHost(morph, colors, view)
-            // Only a growing container clips live controls; a slide keeps them whole and usable.
-            .settingsTransitionInputGate(borderlessOrigin != null && containerMoving)
+            // Only the hidden region of a growing or shrinking container consumes taps; visible headers stay live.
+            .settingsBorderlessPointerGate(morph, borderlessOrigin, { borderlessProgress.value }, resume)
             .then(if (blocksSemantics) Modifier.clearAndSetSemantics {} else Modifier)
             .then(borderlessMotion)
 }
@@ -551,15 +559,9 @@ internal fun Modifier.settingsCardMorphHost(
     view: android.view.View? = null,
 ): Modifier =
     onGloballyPositioned { morph.placeHost(if (view != null) it.motionBoundsOnScreen(view) else it.boundsInWindow()) }
-        .onPreviewKeyEvent { morph.blocksPointerInput && it.key != Key.Back && it.key != Key.Escape }
-        .pointerInput(morph) {
-            awaitPointerEventScope {
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    if (morph.blocksPointerInput) event.changes.forEach { it.consume() }
-                }
-            }
-        }.drawWithContent { with(morph) { drawMorph(colors) } }
+        .onPreviewKeyEvent { morph.coversRoute && it.key != Key.Back && it.key != Key.Escape }
+        .settingsHiddenRegionPointerGate(morph) { morph.isPointerHiddenAt(it) }
+        .drawWithContent { with(morph) { drawMorph(colors) } }
         .settingsPageCaptureAtRest(morph)
         // Full-screen pages already transform during draw and always have unit page alpha.
         // An extra retained layer here can hide nested redraws from an ancestor's recorder.

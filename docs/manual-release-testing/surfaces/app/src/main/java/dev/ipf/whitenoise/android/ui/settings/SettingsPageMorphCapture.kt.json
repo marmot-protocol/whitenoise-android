@@ -10,7 +10,7 @@
         "test_ids": [
           "SET-070"
         ],
-        "behavior": "Scrolling never redraws or re-records the page. Once the scroll position and top bar hold still for a frame, the page is recorded once, so a later AMOLED leave replays it where it was left."
+        "behavior": "Scrolling never redraws or re-records the page, and settled AMOLED pages draw once at rest. When viewport inputs, layout geometry, or committed state changes, the settled picture is refreshed on the next settled draw and stale pictures are refused before drawing, so a later AMOLED leave replays the latest state without double-drawing at rest."
       }
     ]
   },

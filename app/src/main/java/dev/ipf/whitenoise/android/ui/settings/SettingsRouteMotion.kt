@@ -15,7 +15,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -172,20 +171,30 @@ internal fun <T> SettingsRouteMotion(
             ),
         )
     if (!topLevelBubble) {
-        Box(hostModifier) {
-            CompositionLocalProvider(LocalSettingsCardMorph provides morph) {
-                content(target)
-            }
-        }
+        SettingsNestedRouteLayer(hostModifier, morph, depth) { content(target) }
         return
     }
-    SettingsTopLevelRouteLayers(
-        target = target,
-        underlay = underlay?.takeUnless { opened.value },
-        hostModifier = hostModifier,
-        morph = morph,
-        content = content,
-    )
+    SettingsTopLevelRouteLayers(target, underlay?.takeUnless { opened.value }, hostModifier, morph, depth == 1, content)
+}
+
+/** Provides card-morph ownership and clears bubble-card measurement on nested detail routes. */
+@Composable
+@Suppress("FunctionNaming")
+private fun SettingsNestedRouteLayer(
+    hostModifier: Modifier,
+    morph: SettingsCardMorph?,
+    depth: Int,
+    content: @Composable () -> Unit,
+) {
+    val measureBubbleCards = if (depth == 0) LocalSettingsMeasureBubbleCards.current else false
+    Box(hostModifier) {
+        CompositionLocalProvider(
+            LocalSettingsCardMorph provides morph,
+            LocalSettingsMeasureBubbleCards provides measureBubbleCards,
+        ) {
+            content()
+        }
+    }
 }
 
 /**
@@ -195,12 +204,13 @@ internal fun <T> SettingsRouteMotion(
  * cannot enter it, and its handlers see an inert dispatcher until it is the [target] again.
  */
 @Composable
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongParameterList")
 private fun <T> SettingsTopLevelRouteLayers(
     target: T,
     underlay: T?,
     hostModifier: Modifier,
     morph: SettingsCardMorph?,
+    measureBubbleCards: Boolean,
     content: @Composable (T) -> Unit,
 ) {
     val back = LocalOnBackPressedDispatcherOwner.current
@@ -226,6 +236,7 @@ private fun <T> SettingsTopLevelRouteLayers(
                 Box(layerModifier.settingsRouteFocusLayer(live) { focused.value = it }) {
                     CompositionLocalProvider(
                         LocalSettingsCardMorph provides morph,
+                        LocalSettingsMeasureBubbleCards provides (live && measureBubbleCards),
                         LocalSettingsRouteLayerLive provides live,
                         LocalOnBackPressedDispatcherOwner provides (back?.takeIf { live } ?: inertBack),
                     ) {
@@ -248,7 +259,7 @@ private fun ObserveSettingsChildBusy(
     if (parent == null) return
     val currentDepth = rememberUpdatedState(depth)
     DisposableEffect(parent, morph) {
-        val read = { currentDepth.value > 0 || morph?.blocksPointerInput == true }
+        val read = { currentDepth.value > 0 || morph?.animating == true }
         parent.childBusy = read
         onDispose { if (parent.childBusy === read) parent.childBusy = null }
     }
@@ -271,7 +282,7 @@ private fun settingsSnapshotPolicy(
 ): SettingsSnapshotPolicy =
     SettingsSnapshotPolicy(
         recording = recording,
-        busy = { morph?.childBusy?.invoke() == true || morph?.blocksPointerInput == true },
+        busy = { morph?.childBusy?.invoke() == true || morph?.animating == true },
         peekInputs = { morph?.page?.peekCaptureInputs() },
         atRest = { inputs -> morph?.page?.capturesAtRest(inputs) != false },
     )
@@ -362,9 +373,8 @@ internal fun <T> rememberRouteMotionModifier(
         SideEffect {
             hooks.handoff?.hidePen = { motion && progress.value < 1f && landing() != null }
         }
-        val running by remember(progress) { derivedStateOf { progress.value < 1f } }
         return trackHost
-            .settingsTransitionInputGate(opening && motion && running)
+            .settingsBubbleArrivalPointerGate(opening, motion, { progress.value }, landing, resume)
             .settingsBubbleMotion(
                 opening = opening,
                 progress = { progress.value },

@@ -48,6 +48,10 @@ internal data class PresentedFrame(
     val bodyTop: Float,
     val host: Rect,
     val inputs: Any?,
+    val width: Int = 0,
+    val height: Int = 0,
+    val nativeFrameVersion: Int = 0,
+    val snapshotGeneration: Long = 0L,
 )
 
 // Derived only from reports and route context; child animation is sampled separately.
