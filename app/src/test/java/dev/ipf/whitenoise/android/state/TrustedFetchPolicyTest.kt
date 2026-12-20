@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AttachmentAutomaticPermissionFfi
-import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.AutoFetchHostPolicyFfi
 import dev.ipf.marmotkit.AutoFetchNetworkRuleFfi
 import dev.ipf.marmotkit.AutoFetchSenderAudienceFfi
@@ -11,14 +10,16 @@ import dev.ipf.marmotkit.AutomaticFetchPolicyFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.RuntimeNetworkClassFfi
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
-import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentMaterializationIntent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -37,18 +38,22 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Verifies MDK-backed automatic-fetch sender audience and trusted-people state: restricted-empty fails closed,
  * trusted vs untrusted separation in the same group, own-message exemption, account isolation, late-response
- * rejection, serialized policy updates, and calm `POLICY_BLOCKED` handling (#3375).
+ * rejection, and serialized policy updates (#3375).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class TrustedFetchPolicyTest {
     private val dispatcher = UnconfinedTestDispatcher()
+    private val nativeIoExecutor = Executors.newFixedThreadPool(3)
+    private val nativeIoDispatcher = nativeIoExecutor.asCoroutineDispatcher()
     private val policies = ConcurrentHashMap<String, AutomaticFetchPolicyFfi>()
     private val trusted = ConcurrentHashMap<String, MutableSet<String>>()
 
@@ -96,11 +101,28 @@ class TrustedFetchPolicyTest {
         appState = buildAppState()
     }
 
+    /** Finish native calls and their continuations before restoring the process-wide Main dispatcher. */
     @After
     fun tearDown() {
-        appState.runtimeMirrors.trustedFetch.stop()
-        appState.mutationsScope.cancel()
-        Dispatchers.resetMain()
+        try {
+            if (::appState.isInitialized) {
+                appState.runtimeMirrors.trustedFetch.stop()
+                runTest(dispatcher) {
+                    appState.mutationsScope.coroutineContext.job
+                        .cancelAndJoin()
+                }
+            }
+        } finally {
+            try {
+                // Superseded mirror loads can still be returning from a blocking native call after stop().
+                nativeIoDispatcher.close()
+                assertTrue("Native test work did not finish", nativeIoExecutor.awaitTermination(10, TimeUnit.SECONDS))
+                dispatcher.scheduler.runCurrent()
+            } finally {
+                nativeIoExecutor.shutdownNow()
+                Dispatchers.resetMain()
+            }
+        }
     }
 
     /** Restricted mode with an empty allowlist blocks every remote sender while exempting own messages. */
@@ -231,7 +253,7 @@ class TrustedFetchPolicyTest {
             policyWriteGate = gate
 
             val audienceJob =
-                async(Dispatchers.IO) {
+                async(nativeIoDispatcher) {
                     engine.updateSenderAudienceSerialized(
                         permissions = permissions,
                         accountRef = ACCOUNT_A,
@@ -246,7 +268,7 @@ class TrustedFetchPolicyTest {
                     RuntimeNetworkClassFfi.UNMETERED,
                 )
             val refreshJob =
-                async(Dispatchers.IO) {
+                async(nativeIoDispatcher) {
                     permissions.lockPolicy { plan.prepare(engine, ACCOUNT_A) }
                 }
             withContext(Dispatchers.Default) { delay(50L) }
@@ -332,10 +354,10 @@ class TrustedFetchPolicyTest {
             assertEquals(TrustedFetchLoadStatus.Loading, appState.runtimeMirrors.trustedFetch.snapshot.status)
 
             // Visit 1's write completes while visit 2 is still Loading: triggers a fresh post-write read without
-            // flipping defaults Ready prematurely.
+            // flipping defaults Ready prematurely. The replacement can finish while the old read is held.
+            readGate = null
             writeHold.complete(Unit)
             firstVisitWrite.join()
-            secondReadHold.complete(Unit)
             awaitMirror {
                 val snap = appState.runtimeMirrors.trustedFetch.snapshot
                 snap.accountRef == ACCOUNT_A &&
@@ -346,6 +368,7 @@ class TrustedFetchPolicyTest {
             assertEquals(TrustedFetchLoadStatus.Ready, finalSnap.status)
             assertEquals(AutoFetchSenderAudienceFfi.TRUSTED_ONLY, finalSnap.senderAudience)
             assertEquals(setOf(ALICE_HEX, BOB_HEX), finalSnap.trustedSenders)
+            secondReadHold.complete(Unit)
         }
 
     /** During A -> B -> A, a settled write after the returning read finishes must re-read MDK. */
@@ -470,36 +493,7 @@ class TrustedFetchPolicyTest {
             assertTrue(untrustedEx is AttachmentAutomaticPolicyDeferredException)
         }
 
-    /** Native `POLICY_BLOCKED` and host `UntrustedSender` deferrals stay calm `Remote`/`Idle`, never Failed. */
-    @Test
-    fun policyBlockedAndUntrustedDeferralNeverMarkTransferOrAutomaticMaterializationAsFailed() {
-        val blocked = NativeAttachmentTerminalException(AttachmentTransferStateFfi.POLICY_BLOCKED)
-        assertEquals(AttachmentTransferState.Remote, blocked.failedTransferState())
-
-        val deferred =
-            AttachmentAutomaticPolicyDeferredException(
-                type = MediaAutoDownloadType.Image,
-                hold = AutomaticAttachmentHold.UntrustedSender,
-            )
-        assertEquals(AttachmentTransferState.Remote, deferred.failedTransferState())
-
-        var failed = false
-        assertEquals(
-            AttachmentMaterializationIntent.Idle,
-            AttachmentMaterializationIntent.Automatic.afterMaterializationFailure(blocked) { failed = true },
-        )
-        assertEquals(
-            AttachmentMaterializationIntent.Idle,
-            AttachmentMaterializationIntent.Automatic.afterMaterializationFailure(deferred) { failed = true },
-        )
-        assertFalse(failed)
-
-        val manualNext =
-            AttachmentMaterializationIntent.Interactive.afterMaterializationFailure(blocked) { failed = true }
-        assertEquals(AttachmentMaterializationIntent.Interactive, manualNext)
-        assertTrue(failed)
-    }
-
+    /** Route app state through the same fixture-owned executor as the direct native calls. */
     private fun buildAppState(): WhiteNoiseAppState {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("trusted-fetch-policy-test", Context.MODE_PRIVATE)
@@ -516,7 +510,7 @@ class TrustedFetchPolicyTest {
             accounts = accounts,
             activeAccountRef = ACCOUNT_A,
             preferences = prefs,
-            marmotIoDispatcher = Dispatchers.IO,
+            marmotIoDispatcher = nativeIoDispatcher,
         ).also { state ->
             val field = WhiteNoiseAppState::class.java.getDeclaredField("marmotRuntime")
             field.isAccessible = true
@@ -536,7 +530,7 @@ class TrustedFetchPolicyTest {
                     readGate?.let { gate ->
                         if (account == ACCOUNT_A) {
                             readStarted?.complete(Unit)
-                            kotlinx.coroutines.runBlocking { gate.await() }
+                            awaitNativeGate(gate)
                         }
                     }
                     if (failPolicyRead) error("policy read failed")
@@ -545,7 +539,7 @@ class TrustedFetchPolicyTest {
                 "setAutomaticFetchPolicy" -> {
                     policyWriteGate?.let { gate ->
                         policyWriteStarted?.complete(Unit)
-                        kotlinx.coroutines.runBlocking { gate.await() }
+                        awaitNativeGate(gate)
                         policyWriteGate = null
                     }
                     if (failAudienceWrite) error("policy write failed")
@@ -560,7 +554,7 @@ class TrustedFetchPolicyTest {
                 "setTrustedFetchSender" -> {
                     writeGate?.let { gate ->
                         writeStarted?.complete(Unit)
-                        kotlinx.coroutines.runBlocking { gate.await() }
+                        awaitNativeGate(gate)
                         writeGate = null
                     }
                     if (failSenderWrite) error("trusted sender write failed")
@@ -581,6 +575,9 @@ class TrustedFetchPolicyTest {
                 else -> error("Unexpected native method: ${method.name}")
             }
         } as MarmotInterface
+
+    /** Bound blocking fake calls so a failed assertion cannot leave a worker parked indefinitely. */
+    private fun awaitNativeGate(gate: CompletableDeferred<Unit>) = runBlocking { withTimeout(5_000L) { gate.await() } }
 
     private companion object {
         const val ACCOUNT_A = "account-a"

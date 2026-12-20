@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +50,13 @@ internal fun MessageBubbleActionMenuHost(
     focused: MessageBubbleFocusedContent,
     reportAudience: ReportAudience?,
 ) {
+    val isActionMenuOpen = inputs.menuOpen
+    val selectionMode = inputs.selectionMode
+    val textSelectionMode = inputs.textSelectionMode
+    val menuExpanded = isActionMenuOpen && !selectionMode && !textSelectionMode
+    val mounted = remember(actionInputs.item.presentationId) { booleanArrayOf(menuExpanded) }
+    if (menuExpanded) mounted[0] = true
+    if (!mounted[0]) return
     val item = actionInputs.item
     val record = item.record
     val isPollRecord = actionInputs.isPollRecord
@@ -59,9 +67,6 @@ internal fun MessageBubbleActionMenuHost(
     val messageTextCopy = actionInputs.messageTextCopy
     val localReactionMotion = actionInputs.localReactionMotion
     val onActionMenuOpenChange = actionInputs.onActionMenuOpenChange
-    val isActionMenuOpen = inputs.menuOpen
-    val selectionMode = inputs.selectionMode
-    val textSelectionMode = inputs.textSelectionMode
     val batchSelectable = inputs.batchSelectable
     val mine = inputs.mine
     val persistedFailure = inputs.persistedFailure
@@ -82,15 +87,11 @@ internal fun MessageBubbleActionMenuHost(
     val keptMessages = inputs.keptMessages
     val keptMessageKey = inputs.keptMessageKey
     val mediaReferences = inputs.mediaReferences
-    val quickReactionEmojis = inputs.quickReactionEmojis
-    val onEmojiUsed = inputs.onEmojiUsed
-    val onToggleSelection = inputs.onToggleSelection
     val bodyTextToRender = focused.bodyTextToRender
     val displayedMarkdownDocument = focused.displayedMarkdownDocument
     val showOutgoingStatus = focused.showOutgoingStatus
     val editPreviewCapture = rememberComposerEditPreviewCapture()
     val editHandoff = rememberMessageEditHandoff(editPreviewCapture, record.messageIdHex, displayedBody, messageActions)
-    val menuExpanded = isActionMenuOpen && !selectionMode && !textSelectionMode
     MessageActionMenu(
         // A placeholder offers local removal and selection. Batch or partial
         // text selection still owns the row interaction completely.
@@ -162,12 +163,12 @@ internal fun MessageBubbleActionMenuHost(
         canSave = !deleted && !item.isInitialSeed && mediaReferences.isNotEmpty() && !surfaces.attachmentSaveInFlight,
         canInfo = !deleted,
         canReport = reportAudience != null,
-        quickReactionEmojis = quickReactionEmojis,
+        quickReactionEmojis = inputs.quickReactionEmojis,
         onDismissRequest = { if (!forwardPickerVisible) onActionMenuOpenChange(false) },
         onReactionOrigin = localReactionMotion::choose,
         onReact = { emoji ->
             if (!deleted && !actionsReadOnly) {
-                onEmojiUsed(emoji)
+                inputs.onEmojiUsed(emoji)
                 messageActions.reactWithEmoji(emoji)
             }
         },
@@ -201,7 +202,7 @@ internal fun MessageBubbleActionMenuHost(
         onSelect = {
             if (batchSelectable && !localActionsRestricted) {
                 onActionMenuOpenChange(false)
-                onToggleSelection()
+                inputs.onToggleSelection()
             }
         },
         onInfo = messageActions::openInfoSheet,

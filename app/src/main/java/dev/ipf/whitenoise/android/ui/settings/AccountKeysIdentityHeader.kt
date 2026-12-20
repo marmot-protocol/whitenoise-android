@@ -80,7 +80,7 @@ internal fun accountKeysConnectionLabel(appState: WhiteNoiseAppState): Int {
     val connection = appState.activeAccountRef?.let(appState::boundChats)?.connectionState ?: ChatListConnectionState()
     return when (
         connectivityBannerTarget(
-            signals.hasValidatedInternet,
+            signals,
             appState.activeAccountRef,
             appState.runtimeGeneration,
             connection,
@@ -88,6 +88,7 @@ internal fun accountKeysConnectionLabel(appState: WhiteNoiseAppState): Int {
     ) {
         ConnectivityBannerTarget.Offline -> R.string.connectivity_offline
         ConnectivityBannerTarget.Connecting -> R.string.connecting
+        ConnectivityBannerTarget.Updating -> R.string.connectivity_catching_up
         ConnectivityBannerTarget.Connected -> R.string.connected
         ConnectivityBannerTarget.NoAttempt -> R.string.disconnected
     }

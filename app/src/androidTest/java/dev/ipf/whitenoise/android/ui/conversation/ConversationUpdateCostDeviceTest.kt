@@ -15,6 +15,8 @@ import androidx.activity.compose.setContent
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.ipf.marmotkit.AgentItemFfi
+import dev.ipf.marmotkit.AgentItemStateFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
@@ -24,8 +26,10 @@ import dev.ipf.marmotkit.TimelineReactionEmojiFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.ManualDeviceFixture
+import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.state.reservesTranscriptSenderAvatarSlot
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -104,6 +108,83 @@ class ConversationUpdateCostDeviceTest {
     /** Leave time for a cold launch when recording the same arrivals in a bounded device session. */
     @Test
     fun arrivalMotionSample() = measureArrivals(8, "arrival_motion")
+
+    /** The production conversation only decodes an item whose presentation input changed. */
+    @Test
+    fun agentStatusDecodeCost() {
+        for (size in listOf(50, 200)) {
+            withConversation(size) { fixture, _ ->
+                val turn = fixture.records[size - 3].agentItem("turn", AgentItemStateFfi.RUNNING)
+                val approval = fixture.records[size - 2].agentItem("approval", AgentItemStateFfi.WAITING)
+                val decodes = ConcurrentLinkedQueue<String>()
+                val fixtures = setOf(turn.messageIdHex, approval.messageIdHex)
+                val previous = AgentItemReader.onDecodeForTest
+                AgentItemReader.onDecodeForTest = { id -> if (id in fixtures) decodes.add(id) }
+                try {
+                    val seeded = fixture.records.dropLast(3) + listOf(turn, approval, fixture.records.last())
+                    fixture.subscription.emit(TimelinePageFfi(seeded, false, false))
+                    awaitDecode { decodes.containsAll(listOf(turn.messageIdHex, approval.messageIdHex)) }
+                    instrumentation.waitForIdleSync()
+                    decodes.clear()
+
+                    val arrival = plainReply(fixture, 0, "Ordinary arrival")
+                    val arrived = (seeded + arrival).takeLast(size)
+                    fixture.subscription.emit(TimelinePageFfi(arrived, false, false))
+                    awaitDecode {
+                        val published = fixture.controller.timeline.lastOrNull()
+                        published?.record?.messageIdHex == arrival.messageIdHex
+                    }
+                    SystemClock.sleep(SETTLE_MS)
+                    instrumentation.waitForIdleSync()
+                    val ordinaryCalls = decodes.size
+                    assertEquals("ordinary arrival in a $size-row window", 0, ordinaryCalls)
+
+                    val done = turn.agentItem?.copy(version = 2uL, state = AgentItemStateFfi.DONE)
+                    val settled = turn.copy(agentItem = done)
+                    val changed = arrived.map { if (it.messageIdHex == settled.messageIdHex) settled else it }
+                    fixture.subscription.emit(TimelinePageFfi(changed, false, false))
+                    awaitDecode { decodes.contains(turn.messageIdHex) }
+                    instrumentation.waitForIdleSync()
+                    assertEquals("changed item in a $size-row window", listOf(turn.messageIdHex), decodes.toList())
+                    report("agent_decode_$size", "rows=$size ordinary=$ordinaryCalls changed=${decodes.size}")
+                } finally {
+                    AgentItemReader.onDecodeForTest = previous
+                }
+            }
+        }
+    }
+
+    /** Creates a projected item so the production decoder and status surfaces run in this fixture. */
+    private fun TimelineMessageRecordFfi.agentItem(
+        type: String,
+        state: AgentItemStateFfi,
+    ): TimelineMessageRecordFfi =
+        copy(
+            kind = AgentItemReader.ITEM_KIND,
+            agentItem =
+                AgentItemFfi(
+                    version = 1uL,
+                    state = state,
+                    title = type,
+                    harness = "codex",
+                    itemId = type,
+                    seq = 1uL,
+                    itemType = type,
+                    fieldsJson = """{"type":"$type","body":{}}""",
+                    session = "session-1",
+                    turn = "turn-1",
+                    startedByMessageIdHex = null,
+                    settles = emptyList(),
+                    alerts = false,
+                ),
+        )
+
+    /** Waits for the fixture's live update to reach the transcript and its consumers. */
+    private fun awaitDecode(condition: () -> Boolean) {
+        val deadline = SystemClock.uptimeMillis() + TIMEOUT_MS
+        while (!condition() && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(POLL_MS)
+        assertTrue("agent decode or timeline publication did not finish", condition())
+    }
 
     /** Record a reacted tail, a plain reply and a second reply interrupting the first handoff. */
     @Test
@@ -240,12 +321,15 @@ class ConversationUpdateCostDeviceTest {
         }
 
     /** Mount the production conversation on the Android frame clock and expose its window for optional tracing. */
-    private fun withConversation(test: (InstrumentedConversationFixture, ActivityScenario<ComponentActivity>) -> Unit) {
+    private fun withConversation(
+        size: Int = messageCount,
+        test: (InstrumentedConversationFixture, ActivityScenario<ComponentActivity>) -> Unit,
+    ) {
         val fixture =
             instrumentedConversationFixture(
                 voiceIndices = emptySet(),
                 idOffset = ID_OFFSET,
-                messageCount = messageCount,
+                messageCount = size,
                 textFor = ::richText,
                 tokensFor = ::tokens,
                 messageIdFor = ::hashedMessageId,

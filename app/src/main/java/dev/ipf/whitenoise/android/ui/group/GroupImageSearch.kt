@@ -509,19 +509,16 @@ internal fun ImageSearchSheet(
                     )
                 }
                 if (results.isNotEmpty()) {
+                    val uniqueResults = remember(results) { results.distinctBy { it.imageUrl } }
                     // Bounded height so the grid scrolls inside the sheet rather
                     // than fighting the sheet's own gesture for vertical scrolling.
                     WhiteNoiseLazyVerticalGrid(
                         columns = GridCells.Adaptive(minSize = 100.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 360.dp)
-                                .testTag(IMAGE_SEARCH_RESULTS_TAG),
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).testTag(IMAGE_SEARCH_RESULTS_TAG),
                     ) {
-                        items(results.distinctBy { it.imageUrl }, key = { it.imageUrl }) { hit ->
+                        items(uniqueResults, key = { it.imageUrl }) { hit ->
                             GroupImageSearchTile(
                                 hit = hit,
                                 isSelected = hit.imageUrl == trimmedUrl,

@@ -37,7 +37,6 @@ import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -182,10 +181,10 @@ internal fun ChatsScreen(
     onSavePrivateKey: (() -> Unit)? = null,
     chatsActive: () -> Boolean = { true },
     searchNavigationOwner: () -> SearchNavigationOwner? = { SearchNavigationOwner(0L, 0, 0L) },
+    dismissBlockingDialogsSignal: Long = 0L,
 ) {
     recordInboxObservationEffect(appState)
     val groupTitleCopy = rememberGroupTitleCopy()
-    var showNewChatFlow by rememberSaveable { mutableStateOf(false) }
     val accountSheets = remember(appState.runtimeGeneration) { ChatListAccountSheets() }
     SideEffect { accountSheets.onAccountActivated = onPickerAccountActivated }
     // The list head when New Message opened, the row its keyed scroll anchor holds while the
@@ -203,10 +202,6 @@ internal fun ChatsScreen(
     val folderHandoff = rememberFolderHandoff(appState.activeAccountRef)
     val folderRouteAccount = appState.activeAccountRef
     val folderManagerRuntime = appState.runtimeGeneration
-    var folderManagerOpen by remember(folderRouteAccount, folderManagerRuntime) { mutableStateOf(false) }
-    LaunchedEffect(appState.signOutInProgress, appState.wipeInProgress) {
-        if (appState.signOutInProgress || appState.wipeInProgress) folderManagerOpen = false
-    }
     val selectedChatIds = remember { mutableStateSetOf<String>() }
     // #2925: a Select all bound to MDK's complete view; null for loaded-window selections.
     val completeSelectionState =
@@ -431,11 +426,7 @@ internal fun ChatsScreen(
         }
     val scopedSourceList =
         remember(sourceList, globalSearchState.chatTypeFilters, globalSearchState.chatFilters, effectiveFolderChatIds) {
-            globalSearchScopedChats(
-                sourceList,
-                globalSearchState,
-                effectiveFolderChatIds,
-            )
+            globalSearchScopedChats(sourceList, globalSearchState, effectiveFolderChatIds)
         }
     val messageSearchConstraints =
         remember(
@@ -445,7 +436,8 @@ internal fun ChatsScreen(
         ) {
             messageSearchConstraintsFor(globalSearchState)
         }
-    val globalSearchFolderOptions = accountFolders.map { GlobalSearchFolderOption(it.id, chatFolderDisplayName(it)) }
+    val searchFolders = if (globalSearchState.isOpen) accountFolders else emptyList()
+    val globalSearchFolderOptions = searchFolders.map { GlobalSearchFolderOption(it.id, chatFolderDisplayName(it)) }
     val globalSearchFolderNames =
         remember(globalSearchFolderOptions) { globalSearchFolderOptions.associate { it.id to it.name } }
     val selfLabel = stringResource(R.string.you)
@@ -784,24 +776,27 @@ internal fun ChatsScreen(
 
     /** Presents a profile from the visible list, remembering the list head for the return scroll. */
     fun presentProfileFromVisibleList(npub: String) {
-        val visibleHead =
-            if (showArchived || advancedFolder) null else chatListReturnHead(visibleItems)
+        val visibleHead = if (showArchived || advancedFolder) null else chatListReturnHead(visibleItems)
         onPresentProfile(npub, visibleHead)
     }
 
     // Capture the visible list before the new chat appears (#3529).
-    var newChatFlowLaunch by remember(appState.activeAccountRef, appState.runtimeGeneration) {
-        mutableStateOf<NewMessageFlowLaunch?>(null)
-    }
+    val blockingDialogs =
+        rememberChatListBlockingDialogs(
+            appState = appState,
+            visibleChatIds = visibleChatIds,
+            actionSheetChatId = actionSheetChatIdState,
+            signal = dismissBlockingDialogsSignal,
+        )
+    var showNewChatFlow by blockingDialogs.showNewChatFlow
+    var folderManagerOpen by blockingDialogs.folderManagerOpen
+    var newChatFlowLaunch by blockingDialogs.newChatFlowLaunch
     val openNewMessageFlow = {
         newChatFlowHead.captureNewChatFlowOriginHead()
         showNewChatFlow = true
     }
 
     stateBatch.SelectionRevalidationEffect(visibleChatIds, selectionMode)
-    LaunchedEffect(visibleChatIds, actionSheetChatId) {
-        if (actionSheetChatId != null && actionSheetChatId !in visibleChatIds) actionSheetChatId = null
-    }
     val selectedVisibleItems =
         remember(visibleItems, searchActive, selectedChatIds.size) {
             visibleItems.filter { visibleRowId(it) in selectedChatIds }

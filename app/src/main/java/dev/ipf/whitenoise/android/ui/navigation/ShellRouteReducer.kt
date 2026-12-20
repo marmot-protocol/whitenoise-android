@@ -31,7 +31,7 @@ private fun reduceConversationEvent(
         is ShellNavEvent.OpenConversation -> sectionOf(stack) + opened(stack, event.conversation)
         is ShellNavEvent.RestoreSavedConversation -> sectionOf(stack) + opened(stack, event.conversation)
         is ShellNavEvent.JumpToConversation -> CHATS_ROOT + opened(stack, event.conversation)
-        is ShellNavEvent.CommitNotificationRoute -> CHATS_ROOT + opened(stack, event.conversation)
+        is ShellNavEvent.CommitNotificationRoute -> CHATS_ROOT + listOf(event.conversation)
         is ShellNavEvent.ConversationRowReconciled ->
             conversationRoot(stack)?.takeIf { it.isSameChat(event.accountRef, event.groupIdHex) }?.let { root ->
                 sectionOf(stack) + root.copy(item = event.item ?: root.item) + conversationSegment(stack).drop(1)

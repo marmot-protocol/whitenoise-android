@@ -6,8 +6,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
-import dev.ipf.marmotkit.RelayHealthFfi
 import dev.ipf.whitenoise.android.core.AvatarLoadRecovery
 import dev.ipf.whitenoise.android.ui.chats.relaysConnectedFromHealth
 import kotlinx.coroutines.CoroutineScope
@@ -26,27 +26,6 @@ import kotlinx.coroutines.launch
 private const val USABLE_INTERNET_SETTLE_MILLIS = 750L
 
 /**
- * Callbacks [AppNetworkConnectivity] needs from the process-wide app state.
- * Permission and recovery callbacks run under the snapshot lock and must enqueue work without blocking.
- */
-internal interface AppNetworkConnectivityHost {
-    val appInForeground: Boolean
-
-    /** Reads the engine's relay-health snapshot; throws when the engine is unavailable. */
-    suspend fun readRelayHealth(): RelayHealthFfi
-
-    fun schedulePendingPushWakeCatchUpDrain()
-
-    fun requestNetworkPermissionRefresh()
-
-    /** Runs first on a usable-internet restored edge, before the recovery generation advances. */
-    fun onUsableInternetRestoring()
-
-    /** Runs last on a usable-internet restored edge with the newly advanced recovery [generation]. */
-    fun onUsableInternetRestored(generation: Long)
-}
-
-/**
  * Owns the callback-maintained device-network snapshots, connectivity signals
  * and usable-internet recovery edge that [WhiteNoiseAppState] used to hold inline.
  */
@@ -57,6 +36,7 @@ internal class AppNetworkConnectivity(
     private val recoveryScope: CoroutineScope =
         CoroutineScope(SupervisorJob() + Dispatchers.Default + appStateScopeExceptionHandler()),
     private val reportHistoryBackupConditions: () -> Unit = HistoryBackupConditions::report,
+    private val monotonicClock: () -> Long = SystemClock::elapsedRealtime,
 ) {
     /**
      * True when the device currently has an active network connection. Used to
@@ -130,9 +110,16 @@ internal class AppNetworkConnectivity(
 
     internal val activeDefaultNetwork = ActiveDefaultNetworkTracker()
     internal val validatedInternetNetworks = ValidatedInternetNetworkTracker()
+    internal val physicalInternetNetworks = ValidatedInternetNetworkTracker()
     internal val usableValidatedInternetRecovery = UsableValidatedInternetRecoveryTracker()
     internal val validatedConnectivityRecoveryGenerationMutable = MutableStateFlow(0L)
     private var pendingRecovery: Job? = null
+    private var physicalInternetTracked = false
+    private val defaultCapabilities = DefaultNetworkCapabilityTracker()
+    private val foregroundRelayWakeLimiter = ForegroundRelayWakeLimiter(monotonicClock)
+    private val relayRefreshLock = Any()
+    private var relayRefreshInFlight = false
+    private var relayRefreshPending = false
 
     /** Monotonic usable-internet recovery edge consumed by pending foreground sends. */
     internal val validatedConnectivityRecoveryGeneration: StateFlow<Long> =
@@ -145,43 +132,122 @@ internal class AppNetworkConnectivity(
      * OS validation probes fail. Active-account attempt and
      * application-readiness phases live in [ChatsController]; neither a local
      * subscription nor this device-wide relay count can mark that account
-     * ready. The pool count is retained only to trigger an active-account
-     * re-check when no relay is currently available.
+     * ready.
      */
     internal val connectivitySignalOwner = ConnectivitySignalOwner()
     internal val connectivitySignals = connectivitySignalOwner.signals
 
+    @Suppress("LongParameterList")
     private fun updateConnectivitySignals(
         hasValidatedInternet: Boolean? = null,
         relaysConnected: Boolean? = null,
         hasActiveNetwork: Boolean? = null,
-    ) = connectivitySignalOwner.update(hasValidatedInternet, relaysConnected, hasActiveNetwork)
+        defaultNetworkIsVpn: Boolean? = null,
+        hasPhysicalInternetNetwork: Boolean? = null,
+        activeNetworkHasCaptivePortal: Boolean? = null,
+        validationLostOnActiveNetwork: Boolean? = null,
+    ) = connectivitySignalOwner.update(
+        hasValidatedInternet = hasValidatedInternet,
+        relaysConnected = relaysConnected,
+        hasActiveNetwork = hasActiveNetwork,
+        defaultNetworkIsVpn = defaultNetworkIsVpn,
+        hasPhysicalInternetNetwork = hasPhysicalInternetNetwork,
+        activeNetworkHasCaptivePortal = activeNetworkHasCaptivePortal,
+        validationLostOnActiveNetwork = validationLostOnActiveNetwork,
+    )
+
+    /** Invalidates cached relay-health evidence across runtime replacements, wipes, and backgrounding. */
+    internal fun invalidateRelayHealth() = connectivitySignalOwner.invalidateRelayHealth()
+
+    /** Captures the current network/runtime generation for catch-up and live-stream session fencing. */
+    internal fun captureNetworkGeneration(): Long = connectivitySignalOwner.captureNetworkGeneration()
+
+    /**
+     * Rate-limited foreground relay wake used on real route edges (restore, handle handoff, or
+     * foreground entry while relays read disconnected). Never called from steady polling.
+     */
+    internal fun requestForegroundRelayWake() {
+        val shouldWake =
+            synchronized(this) {
+                hasActiveNetworkSnapshot &&
+                    connectivitySignals.value.hasUsableRoute &&
+                    foregroundRelayWakeLimiter.tryClaim()
+            }
+        if (shouldWake) host.wakeDisconnectedRelaysForForegroundConnectivity()
+    }
 
     /**
      * Refresh [connectivitySignals] from the engine's relay-health snapshot.
-     * No-op while backgrounded or without an active default route; OS internet
-     * validation is not required. A failed read keeps the previous value rather
-     * than flashing a guess, and a snapshot that straddled a
-     * network transition is discarded via [connectivityNetworkGeneration].
-     * The banner only changes state on evidence from the current network.
+     * No-op while backgrounded or without a usable route; OS internet validation
+     * is not required. Concurrent callers coalesce into one in-flight read plus
+     * at most one immediate follow-up read when another trigger lands mid-read.
      */
     internal suspend fun refreshRelayConnectivity() {
-        // No active default route needs no sample: the write clamp already pinned
+        // No usable route needs no sample: the write clamp already pinned
         // the signal false, and pool counts read without a route are stale.
-        if (!host.appInForeground || !connectivitySignals.value.hasAppNetwork) return
-        val generation = connectivitySignalOwner.captureNetworkGeneration()
-        val health = runCatchingCancellable { host.readRelayHealth() }.getOrNull()
-        // A snapshot that straddled a network transition describes the wrong
-        // network; drop it — the next poll is ≤2s out.
-        if (health == null || !connectivitySignalOwner.isNetworkGenerationCurrent(generation)) return
-        updateConnectivitySignals(
+        if (!host.appInForeground || !connectivitySignals.value.hasUsableRoute) return
+        val acquired =
+            synchronized(relayRefreshLock) {
+                if (relayRefreshInFlight) {
+                    relayRefreshPending = true
+                    false
+                } else {
+                    relayRefreshInFlight = true
+                    relayRefreshPending = false
+                    true
+                }
+            }
+        if (!acquired) return
+        var stillClaimed = true
+        try {
+            var runNext = true
+            while (runNext && canRefreshRelays()) {
+                sampleRelayConnectivityOnce()
+                runNext = consumePendingRelayRefreshOrRelease()
+                if (!runNext) stillClaimed = false
+            }
+        } finally {
+            if (stillClaimed) {
+                synchronized(relayRefreshLock) {
+                    relayRefreshInFlight = false
+                    relayRefreshPending = false
+                }
+            }
+        }
+    }
+
+    /** True when the app is in foreground with a usable route for relay sampling. */
+    private fun canRefreshRelays(): Boolean = host.appInForeground && connectivitySignals.value.hasUsableRoute
+
+    /** Performs one relay-health read and commits it atomically if the relay-probe fence is still current. */
+    private suspend fun sampleRelayConnectivityOnce() {
+        val generation = connectivitySignalOwner.captureRelayHealthGeneration()
+        val health = runCatchingCancellable { host.readRelayHealth() }.getOrNull() ?: return
+        val connected = health.connected.toInt()
+        val total = health.totalRelays.toInt()
+        connectivitySignalOwner.updateRelayHealth(
+            connectedRelays = connected,
+            totalRelays = total,
             relaysConnected =
                 relaysConnectedFromHealth(
-                    connectedRelays = health.connected.toInt(),
-                    totalRelays = health.totalRelays.toInt(),
+                    connectedRelays = connected,
+                    totalRelays = total,
                 ),
+            expectedGeneration = generation,
         )
     }
+
+    /** Atomically consumes a pending refresh or releases [relayRefreshInFlight] so no wakeup is lost. */
+    private fun consumePendingRelayRefreshOrRelease(): Boolean =
+        synchronized(relayRefreshLock) {
+            if (relayRefreshPending) {
+                relayRefreshPending = false
+                true
+            } else {
+                relayRefreshInFlight = false
+                false
+            }
+        }
 
     /**
      * Register the process-lifetime default-network callback that keeps
@@ -194,32 +260,11 @@ internal class AppNetworkConnectivity(
         val cm =
             context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
                 ?: return
-        // Seed before registering so the first composition doesn't read an
-        // empty snapshot while the callback's initial dispatch is in flight;
-        // that dispatch then overwrites the seed with the same current state.
-        runCatchingCancellable {
-            val network = cm.activeNetwork
-            hasActiveNetworkSnapshot = activeDefaultNetwork.seed(network?.networkHandle)
-            updateConnectivitySignals(
-                hasValidatedInternet = hasValidatedInternet(),
-                hasActiveNetwork = hasActiveNetworkSnapshot,
-            )
-            activeNetworkTypesSnapshot =
-                network?.let { cm.getNetworkCapabilities(it) }?.let(::networkTypesFor) ?: emptySet()
-            seedSystemSaverSnapshot()
-            if (network != null) host.schedulePendingPushWakeCatchUpDrain()
-        }.onFailure {
-            // Restricted profiles can throw from the connectivity queries; the
-            // empty snapshots are the same conservative offline default the
-            // callback path falls back to.
-            appStateDebug(it) { "network snapshot seed failed: ${it.readableMessage()}" }
-        }
+        seedInitialDefaultNetwork(cm)
         runCatchingCancellable {
             cm.registerDefaultNetworkCallback(
                 object : android.net.ConnectivityManager.NetworkCallback() {
                     override fun onAvailable(network: android.net.Network) {
-                        // A new identity waits conservatively for capabilities. A duplicate announcement
-                        // preserves capabilities already known for this same default network.
                         val update = activeDefaultNetwork.available(network.networkHandle)
                         noteActiveNetworkSnapshot(
                             isOnline = true,
@@ -237,6 +282,7 @@ internal class AppNetworkConnectivity(
                         noteActiveNetworkSnapshot(
                             isOnline = true,
                             networkTypes = networkTypesFor(networkCapabilities),
+                            defaultCapabilities = defaultNetworkCapabilitiesFor(networkCapabilities),
                         )
                     }
 
@@ -256,12 +302,32 @@ internal class AppNetworkConnectivity(
                 },
             )
         }.onFailure {
-            // Too many callbacks / SecurityException: keep the seeded snapshot
-            // rather than crash; it just won't track later connectivity changes.
             appStateDebug(it) { "default network callback registration failed: ${it.readableMessage()}" }
         }
         registerValidatedInternetListener(cm)
         registerSystemSaverListener()
+    }
+
+    /** Seeds the default-network snapshot before registering callbacks so the first composition sees live state. */
+    private fun seedInitialDefaultNetwork(cm: ConnectivityManager) {
+        runCatchingCancellable {
+            val network = cm.activeNetwork
+            val caps = network?.let { cm.getNetworkCapabilities(it) }
+            hasActiveNetworkSnapshot = activeDefaultNetwork.seed(network?.networkHandle)
+            defaultCapabilities.seed(caps?.let(::defaultNetworkCapabilitiesFor) ?: DefaultNetworkCapabilities())
+            updateConnectivitySignals(
+                hasValidatedInternet = hasValidatedInternet(),
+                hasActiveNetwork = hasActiveNetworkSnapshot,
+                defaultNetworkIsVpn = defaultCapabilities.capabilities.isVpn,
+                activeNetworkHasCaptivePortal = defaultCapabilities.capabilities.hasCaptivePortal,
+                validationLostOnActiveNetwork = false,
+            )
+            activeNetworkTypesSnapshot = caps?.let(::networkTypesFor) ?: emptySet()
+            seedSystemSaverSnapshot()
+            if (network != null) host.schedulePendingPushWakeCatchUpDrain()
+        }.onFailure {
+            appStateDebug(it) { "network snapshot seed failed: ${it.readableMessage()}" }
+        }
     }
 
     /** Seeds the startup Battery Saver, low-battery, and metered Data Saver snapshots off Main. */
@@ -366,27 +432,51 @@ internal class AppNetworkConnectivity(
                 .build()
         val callback =
             object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    val caps = runCatching { cm.getNetworkCapabilities(network) }.getOrNull()
+                    notePhysicalNetwork(
+                        handle = network.networkHandle,
+                        physicalAvailable = caps?.providesPhysicalInternet() ?: true,
+                        validatedAvailable = caps?.providesValidatedNonVpnInternet() == true,
+                    )
+                }
+
                 override fun onCapabilitiesChanged(
                     network: android.net.Network,
                     networkCapabilities: android.net.NetworkCapabilities,
                 ) {
-                    notePhysicalNetwork(network.networkHandle, networkCapabilities.providesValidatedNonVpnInternet())
+                    notePhysicalNetwork(
+                        handle = network.networkHandle,
+                        physicalAvailable = networkCapabilities.providesPhysicalInternet(),
+                        validatedAvailable = networkCapabilities.providesValidatedNonVpnInternet(),
+                    )
                 }
 
                 override fun onLost(network: android.net.Network) {
-                    notePhysicalNetwork(network.networkHandle, available = false)
+                    notePhysicalNetwork(
+                        handle = network.networkHandle,
+                        physicalAvailable = false,
+                        validatedAvailable = false,
+                    )
                 }
             }
         runCatchingCancellable {
             synchronized(this) {
+                val initialCaps = mutableMapOf<Long, Pair<Boolean, Boolean>>()
                 validatedInternetNetworks.seedAtomically {
                     // Callbacks apply after both the initial membership and recovery baseline are ready.
                     cm.registerNetworkCallback(request, callback)
-                    cm.allNetworks.associate { network ->
-                        network.networkHandle to
-                            (cm.getNetworkCapabilities(network)?.providesValidatedNonVpnInternet() == true)
+                    cm.allNetworks.forEach { network ->
+                        val caps = cm.getNetworkCapabilities(network)
+                        initialCaps[network.networkHandle] =
+                            (caps?.providesPhysicalInternet() == true) to
+                            (caps?.providesValidatedNonVpnInternet() == true)
                     }
+                    initialCaps.mapValues { it.value.second }
                 }
+                physicalInternetNetworks.seedAtomically { initialCaps.mapValues { it.value.first } }
+                physicalInternetTracked = true
+                syncVpnPhysicalValidation(hasActiveNetworkSnapshot)
                 usableValidatedInternetRecovery.seed(
                     hasActiveDefaultNetwork = hasActiveNetworkSnapshot,
                     hasValidatedPhysicalNetwork = validatedInternetNetworks.hasValidatedInternet(),
@@ -400,36 +490,64 @@ internal class AppNetworkConnectivity(
         }
     }
 
-    /** Apply only changed route identity or transport policy. Unrelated capability ticks end here. */
+    /** Apply only changed route identity, capabilities, or transport policy. Unrelated ticks end here. */
     internal fun noteActiveNetworkSnapshot(
         isOnline: Boolean,
         networkTypes: Set<MediaAutoDownloadNetwork>? = null,
         identityChanged: Boolean = false,
+        defaultCapabilities: DefaultNetworkCapabilities? = null,
     ) {
+        var shouldWakeForegroundRelays = false
         val shouldDrain =
             synchronized(this) {
                 val wasOnline = hasActiveNetworkSnapshot
                 val previousTypes = activeNetworkTypesSnapshot
                 val types = if (isOnline) networkTypes.orEmpty() else emptySet()
-                if (!identityChanged && wasOnline == isOnline && previousTypes == types) return
+                val capsChanged =
+                    this.defaultCapabilities.update(
+                        isOnline = isOnline,
+                        identityChanged = identityChanged,
+                        incoming = defaultCapabilities,
+                    )
+                val snapshotSame = wasOnline == isOnline && previousTypes == types
+                if (!identityChanged && !capsChanged && snapshotSame) return
+                syncVpnPhysicalValidation(isOnline)
                 if (identityChanged) connectivitySignalOwner.noteNetworkIdentityChange()
                 hasActiveNetworkSnapshot = isOnline
                 activeNetworkTypesSnapshot = types
                 if (backupNetworkInputsChanged(previousTypes, types)) reportHistoryBackupConditions()
                 noteUsableValidatedInternetSnapshot()
                 // A reachable route can drain pending pushes even if it never remains OS-validated.
-                isOnline && (!wasOnline || identityChanged)
+                val routeRestoredOrChanged = isOnline && (!wasOnline || identityChanged)
+                shouldWakeForegroundRelays = routeRestoredOrChanged && host.appInForeground
+                routeRestoredOrChanged
             }
+        if (shouldWakeForegroundRelays) requestForegroundRelayWake()
         if (shouldDrain) host.schedulePendingPushWakeCatchUpDrain()
     }
 
-    /** Retain physical identities for permission snapshots even when another upstream stays validated. */
+    /** Retain physical identities for permission snapshots and VPN-upstream offline detection. */
     @Synchronized
-    private fun notePhysicalNetwork(
+    internal fun notePhysicalNetwork(
         handle: Long,
-        available: Boolean,
+        physicalAvailable: Boolean,
+        validatedAvailable: Boolean,
     ) {
-        if (validatedInternetNetworks.update(handle, available)) noteUsableValidatedInternetSnapshot()
+        val trackedChanged = !physicalInternetTracked
+        physicalInternetTracked = true
+        val physicalChanged = physicalInternetNetworks.update(handle, physicalAvailable)
+        val validatedChanged = validatedInternetNetworks.update(handle, validatedAvailable)
+        syncVpnPhysicalValidation(hasActiveNetworkSnapshot)
+        if (trackedChanged || physicalChanged || validatedChanged) noteUsableValidatedInternetSnapshot()
+    }
+
+    /** Keeps VPN upstream validation state aligned with live physical-network trackers. */
+    private fun syncVpnPhysicalValidation(isOnline: Boolean) {
+        defaultCapabilities.onPhysicalValidationChanged(
+            isOnline = isOnline,
+            hasPhysicalInternet = physicalInternetNetworks.hasValidatedInternet(),
+            hasValidatedPhysical = validatedInternetNetworks.hasValidatedInternet(),
+        )
     }
 
     /** Publish reachability immediately and delay only the expensive offline-to-online wake. */
@@ -440,9 +558,15 @@ internal class AppNetworkConnectivity(
                 hasActiveDefaultNetwork = hasActiveNetworkSnapshot,
                 hasValidatedPhysicalNetwork = validatedInternetNetworks.hasValidatedInternet(),
             )
+        val hasPhysicalInternet =
+            if (physicalInternetTracked) physicalInternetNetworks.hasValidatedInternet() else true
         updateConnectivitySignals(
             hasValidatedInternet = recovery.hasUsableInternet,
             hasActiveNetwork = hasActiveNetworkSnapshot,
+            defaultNetworkIsVpn = defaultCapabilities.capabilities.isVpn,
+            hasPhysicalInternetNetwork = hasPhysicalInternet,
+            activeNetworkHasCaptivePortal = defaultCapabilities.capabilities.hasCaptivePortal,
+            validationLostOnActiveNetwork = defaultCapabilities.validationLost,
         )
         host.requestNetworkPermissionRefresh()
         if (!recovery.hasUsableInternet) {
@@ -472,11 +596,3 @@ internal class AppNetworkConnectivity(
         }
     }
 }
-
-/** Charging needs to be read again only if the default route's Wi-Fi or metering fact changed. */
-private fun backupNetworkInputsChanged(
-    previous: Set<MediaAutoDownloadNetwork>,
-    current: Set<MediaAutoDownloadNetwork>,
-): Boolean =
-    (MediaAutoDownloadNetwork.WiFi in previous) != (MediaAutoDownloadNetwork.WiFi in current) ||
-        (MediaAutoDownloadNetwork.Metered in previous) != (MediaAutoDownloadNetwork.Metered in current)
