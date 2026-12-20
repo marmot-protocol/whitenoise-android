@@ -912,30 +912,29 @@ class IncomingAttachmentAutoDownloadTest {
     private fun receivedChatMessage(
         message: String = MESSAGE,
         tags: List<MessageTagFfi> = listOf(MessageTagFfi(listOf("imeta", "m image/jpeg"))),
-    ) =
-        MarmotEventFfi.MessageReceived(
-            RuntimeMessageReceivedFfi(
-                accountIdHex = ACCOUNT_A,
-                accountLabel = ACCOUNT_A,
-                message =
-                    ReceivedMessageFfi(
-                        messageIdHex = message,
-                        groupIdHex = GROUP,
-                        sender = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-                        senderDisplayName = null,
-                        plaintext = "",
-                        contentTokens = MarkdownDocumentFfi(emptyList(), false, ByteArray(0)),
-                        kind = 9uL,
-                        tags = tags,
-                        sourceEpoch = 1uL,
-                        retentionSeconds = null,
-                        retentionExpiresAt = null,
-                        recordedAt = System.currentTimeMillis().toULong() / 1_000uL,
-                        receivedAt = System.currentTimeMillis().toULong() / 1_000uL,
-                        sticker = null,
-                    ),
-            ),
-        )
+    ) = MarmotEventFfi.MessageReceived(
+        RuntimeMessageReceivedFfi(
+            accountIdHex = ACCOUNT_A,
+            accountLabel = ACCOUNT_A,
+            message =
+                ReceivedMessageFfi(
+                    messageIdHex = message,
+                    groupIdHex = GROUP,
+                    sender = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                    senderDisplayName = null,
+                    plaintext = "",
+                    contentTokens = MarkdownDocumentFfi(emptyList(), false, ByteArray(0)),
+                    kind = 9uL,
+                    tags = tags,
+                    sourceEpoch = 1uL,
+                    retentionSeconds = null,
+                    retentionExpiresAt = null,
+                    recordedAt = System.currentTimeMillis().toULong() / 1_000uL,
+                    receivedAt = System.currentTimeMillis().toULong() / 1_000uL,
+                    sticker = null,
+                ),
+        ),
+    )
 
     private suspend fun awaitCount(
         counter: AtomicInteger,
