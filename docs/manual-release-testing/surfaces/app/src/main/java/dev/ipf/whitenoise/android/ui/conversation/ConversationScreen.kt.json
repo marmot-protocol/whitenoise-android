@@ -4,6 +4,14 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "Retained settings motion covers inbound visibility timing until return settles",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "anchor": "coveredBySettings = transcriptRoutedAway || settingsMotion.route != null",
+        "test_ids": [
+          "CON-002"
+        ]
+      },
+      {
         "surface": "Jump-to-newest badge count owner",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
         "anchor": "rememberConversationUnreadBadge(",

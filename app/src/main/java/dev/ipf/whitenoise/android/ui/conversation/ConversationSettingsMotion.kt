@@ -169,6 +169,17 @@ internal class ConversationSettingsMotion(
         )
 }
 
+/** Selects the active settings route, giving Chat Details priority if both flags are set. */
+internal fun conversationSettingsRoute(
+    showDetails: Boolean,
+    showComposerSettings: Boolean,
+): ConversationSettingsRoute? =
+    when {
+        showDetails -> ConversationSettingsRoute.Details
+        showComposerSettings -> ConversationSettingsRoute.Composer
+        else -> null
+    }
+
 @Composable
 internal fun rememberConversationSettingsMotion(
     target: ConversationSettingsRoute?,

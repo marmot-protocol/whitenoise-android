@@ -989,9 +989,8 @@ class ConversationController(
             runtimeEventStreamOpener = runtimeEventStreamOpener,
         )
 
-    internal val inboundVisibleHostAttempt = HostPerformanceAttemptSlot()
-    internal var inboundVisibleHostGeneration by mutableLongStateOf(0L)
-        internal set
+    /** Times inbound rows only while the conversation transcript is presented. */
+    internal val inboundMessageVisibility = InboundMessageVisibilityTiming(SystemClock::elapsedRealtime)
     internal val outboundVisibleHostAttempts = HostPerformanceAttemptRegistry()
     internal val conversationHostStarted = kotlinx.coroutines.flow.MutableStateFlow(ConversationHostStartState())
     internal val foregroundSweepScheduleSignals = Channel<Unit>(Channel.CONFLATED)
@@ -1349,7 +1348,7 @@ class ConversationController(
             timelineWindowGeneration.advance()
         }
         windowPresentationTiming.cancel()
-        inboundVisibleHostAttempt.cancel()
+        inboundMessageVisibility.cancel()
         outboundVisibleHostAttempts.cancelAll()
         inviteStreamScope.cancel()
         attachmentPresentation.dispose()
@@ -1444,19 +1443,18 @@ class ConversationController(
                 // loop reconnect, where a crash would take the whole app down (#2616 device reports).
                 try {
                     while (isActive) {
-                        val received =
+                        val (page, receivedAtElapsedMs, acknowledgement) =
                             runCatchingCancellable {
-                                withContext(Dispatchers.IO) {
-                                    feed.nextWindow()?.let { page -> page to handoff.received() }
-                                }
+                                withContext(Dispatchers.IO) { handoff.receiveWindow(feed) }
                             }.getOrNull() ?: break
                         timelineWindows.send(
                             RecoveryStampedTimelineWindow(
-                                page = received.first,
+                                page = page,
                                 recoveryGeneration = appState.recoveryDiagnostics.recordTimelineSubscriptionReceived(),
-                                receivedAtElapsedMs = SystemClock.elapsedRealtime(),
+                                receivedAtElapsedMs = receivedAtElapsedMs,
+                                resumedAtElapsedMs = SystemClock.elapsedRealtime(),
                                 productObservationTicket = appState.productObservationTicket(),
-                                foregroundHandoff = received.second,
+                                foregroundHandoff = acknowledgement,
                             ),
                         )
                     }
@@ -1498,10 +1496,10 @@ class ConversationController(
                 val newest = batch.last()
                 appState.recordHostPerformanceSince(
                     HostPerformanceOperationFfi.TIMELINE_HANDOFF,
-                    newest.receivedAtElapsedMs,
+                    newest.resumedAtElapsedMs,
                 )
                 windowPresentationTiming.begin(
-                    receivedAtElapsedMs = batch.first().receivedAtElapsedMs,
+                    receivedAtElapsedMs = batch.first().resumedAtElapsedMs,
                     ticket = batch.first().productObservationTicket,
                 )
                 var batchCommitted = false
@@ -1513,7 +1511,7 @@ class ConversationController(
                         replaceWindow = false,
                         updatePagination = true,
                         reconcileNewExtendedRecords = true,
-                        inboundAttemptStartedAtElapsedMs = newest.receivedAtElapsedMs,
+                        inboundVisibilityReceipts = batch.first().receivedAtElapsedMs..newest.receivedAtElapsedMs,
                         onCommitted = {
                             batchCommitted = true
                             handoff.settled(batch.map { it.foregroundHandoff }, applied = true)
@@ -2702,7 +2700,7 @@ class ConversationController(
         replaceWindow: Boolean,
         updatePagination: Boolean,
         reconcileNewExtendedRecords: Boolean = false,
-        inboundAttemptStartedAtElapsedMs: Long? = null,
+        inboundVisibilityReceipts: LongRange? = null,
         onCommitted: (() -> Unit)? = null,
     ) {
         val preparationGeneration = timelineWindowGeneration.advance()
@@ -2727,7 +2725,7 @@ class ConversationController(
         if (!timelineWindowGeneration.isCurrent(preparationGeneration)) return
         assertMainThread { "applyTimelinePage commit" }
         val commitStartedAt = windowApplyNanoTime()
-        recordInboundVisibleAttemptIfNeeded(inboundAttemptStartedAtElapsedMs, prepared)
+        recordInboundVisibleAttemptIfNeeded(inboundVisibilityReceipts, prepared)
         val fastExtend = canUseFastExtendCommit(snapshot, prepared)
         val commitPlan =
             prepared.planCommit(
