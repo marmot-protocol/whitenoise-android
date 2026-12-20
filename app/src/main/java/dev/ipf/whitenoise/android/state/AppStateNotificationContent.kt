@@ -930,8 +930,7 @@ internal suspend fun WhiteNoiseAppState.runMutedChatReceiptLoop(
                         checkCaptureEvictionOnRuntimeEvent(event, marmot, scope = this)
                         presentEventNotices(event, marmot, scope = this, streamScope = streamNotices)
                         val received = (event as? MarmotEventFfi.MessageReceived)?.received
-                        // Only the cheap kind and sender check runs here; the suppression reads run with the
-                        // lookup, as a child of this loop, so they never delay the next event.
+                        // Keep suppression reads off this loop so they never delay the next event.
                         if (received != null && received.mayCarryIncomingAttachments()) {
                             // A supervised child whose failure is logged, so one receipt can never cancel the
                             // loop or, through it, the notification listener.
@@ -998,8 +997,9 @@ private suspend fun WhiteNoiseAppState.reconcileConversationNotificationCards(
     if (cards.isNotEmpty()) reconcileConversationCards(accountRef, groupIdHex, cards, marmot)
 }
 
-/** Whether [this] is a chat message whose attachments this device may still have to fetch. */
-private fun RuntimeMessageReceivedFfi.mayCarryIncomingAttachments(): Boolean = message.kind == MARMOT_CHAT_EVENT_KIND
+/** Only imeta marks potential media. Native history still decides which attachments exist. */
+private fun RuntimeMessageReceivedFfi.mayCarryIncomingAttachments(): Boolean =
+    message.kind == MARMOT_CHAT_EVENT_KIND && message.tags.any { it.values.firstOrNull() == "imeta" }
 
 /**
  * Schedules one received chat message's media from the runtime event stream, whatever its notification did. The
