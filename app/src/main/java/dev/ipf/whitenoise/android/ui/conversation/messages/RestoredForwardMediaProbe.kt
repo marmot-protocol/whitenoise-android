@@ -372,9 +372,14 @@ internal fun rememberRestoredForwardValidation(
             timelineVersion,
         ) ?: liveSourceState
     val missingSlots = missingRestoredForwardSlots(controller, mediaPayloads)
-    val probeKey = listOf(request.requestId, account, generation, revision, missingSlots, sourceState, freshnessMs)
+    val settledForContext = trackers.probeVerdict.value?.matches(account, generation, revision, missingSlots) == true
+    val probeActive =
+        missingSlots.isNotEmpty() &&
+            sourceState != ForwardMediaSourceState.Invalid &&
+            (sourceState == ForwardMediaSourceState.Valid || settledForContext)
+    val probeKey = listOf(request.requestId, account, generation, revision, missingSlots, probeActive, freshnessMs)
     LaunchedEffect(probeKey, trackers.probeRecoveryEpoch.intValue) {
-        if (missingSlots.isNotEmpty() && sourceState == ForwardMediaSourceState.Valid) {
+        if (probeActive) {
             trackers.observeProbe(account, generation, revision, missingSlots, freshnessMs)
         }
     }
