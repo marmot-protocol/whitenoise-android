@@ -4,6 +4,7 @@ import android.os.Looper
 import dev.ipf.whitenoise.android.media.EphemeralPlaybackEntry
 import dev.ipf.whitenoise.android.media.EphemeralPlaybackSlot
 import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
+import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +30,7 @@ import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingDeque
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
 
 /** Ownership of a prepared voice player when its caller is cancelled before adoption (#370). */
@@ -403,6 +405,59 @@ class VoicePlaybackControllerCancellationTest {
             entry.file.delete()
         }
     }
+
+    /** A manual tap while autoplay is suspended in IO file validation supersedes autoplay before playLocked. */
+    @Test
+    fun manualTapDuringAutoplayFileValidationSupersedesAutoplayBeforePlayLocked() =
+        runBlocking {
+            attachWithNoisyRoutes()
+            val manualPlayer = PreparedProbePlayer()
+            val autoplayPrepareCalls = AtomicInteger(0)
+            val cacheRoot = RuntimeEnvironment.getApplication().cacheDir
+            val autoplayEntry = publishVoiceEntry(cacheRoot, 'd', 4uL)
+            try {
+                withHeldVoiceTrimLock { releaseValidation ->
+                    setControllerField(
+                        "playerFactory",
+                        VoicePlaybackPlayer.Factory { _, file ->
+                            if (file.name == autoplayEntry.file.name) {
+                                autoplayPrepareCalls.incrementAndGet()
+                                PreparedProbePlayer()
+                            } else {
+                                manualPlayer
+                            }
+                        },
+                    )
+                    val initialGen = VoicePlaybackController.currentPlaybackGeneration()
+                    val autoplayRequest =
+                        async(Dispatchers.Default) {
+                            VoicePlaybackController.play(
+                                key = "autoplay-note",
+                                file = autoplayEntry.file,
+                                expectedGeneration = initialGen,
+                            )
+                        }
+                    awaitCondition("autoplay must hold playSerializer during IO validation") { serializerLocked() }
+                    val manualRequest =
+                        async(Dispatchers.Default) {
+                            VoicePlaybackController.play("manual-note", File("manual.amr"))
+                        }
+                    awaitGenerationChange(initialGen, "manual tap must claim a newer generation")
+                    assertEquals(0, autoplayPrepareCalls.get())
+                    releaseValidation()
+
+                    assertEquals(VoicePlaybackController.PlaybackStartResult.Superseded, autoplayRequest.await())
+                    assertEquals(0, autoplayPrepareCalls.get())
+                    assertEquals(VoicePlaybackController.PlaybackStartResult.Started, manualRequest.await())
+                    assertEquals(1, manualPlayer.startCount)
+                    assertEquals("manual-note", VoicePlaybackController.state.value.key)
+                }
+            } finally {
+                VoicePlaybackController.stop()
+                EphemeralPlaybackStore.forgetUnder(cacheRoot)
+                autoplayEntry.file.delete()
+            }
+        }
 }
 
 /** Publishes one non-empty committed ephemeral voice file under [cacheRoot] for test playback. */
@@ -411,12 +466,41 @@ private fun publishVoiceEntry(
     hexChar: Char,
     epoch: ULong,
 ): EphemeralPlaybackEntry {
-    val slot = EphemeralPlaybackSlot(cacheRoot, "voice_notes", hexChar.toString().repeat(64), 0, epoch)
+    val slot = EphemeralPlaybackSlot(cacheRoot, MediaCacheDirs.VOICE, hexChar.toString().repeat(64), 0, epoch)
     val entry = EphemeralPlaybackStore.beginPublication(slot)
     entry.file.parentFile?.mkdirs()
     entry.file.writeBytes(byteArrayOf(9, 8, 7, 6))
     assertTrue(EphemeralPlaybackStore.commitPublication(entry))
     return entry
+}
+
+/** Holds the voice plaintext-cache trim lock on a background thread until [block] releases it. */
+private inline fun withHeldVoiceTrimLock(block: (release: () -> Unit) -> Unit) {
+    val field =
+        Class
+            .forName("dev.ipf.whitenoise.android.media.AttachmentPlaintextCacheKt")
+            .getDeclaredField("voiceTrimLock")
+            .apply { isAccessible = true }
+    val trimLock = checkNotNull(field.get(null))
+    val lockHeld = CountDownLatch(1)
+    val releaseValidation = CountDownLatch(1)
+    val holder =
+        Thread {
+            synchronized(trimLock) {
+                lockHeld.countDown()
+                releaseValidation.await(5, TimeUnit.SECONDS)
+            }
+        }.apply { start() }
+    try {
+        lockHeld.awaitSignal("voice trim lock was never acquired")
+        block {
+            releaseValidation.countDown()
+            holder.join(5_000)
+        }
+    } finally {
+        releaseValidation.countDown()
+        holder.join(5_000)
+    }
 }
 
 /** Spins briefly until [VoicePlaybackController.currentPlaybackGeneration] advances past [previous]. */
