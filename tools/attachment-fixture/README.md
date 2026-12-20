@@ -292,10 +292,14 @@ See the [baseline report](../../docs/performance-data/attachment-fixture-baselin
 The runner still defaults to disposable emulators. Physical testing requires both
 `--serial SERIAL --physical-fixture-serial SERIAL` and
 `--budget-profile pixel-api37-arm64`; a mismatched serial, device type or API/ABI
-fails. Update only the isolated `dev.ipf.whitenoise.android.medialatency` app/test
-identities in place after a readable private backup and installed/candidate
-signature verification. Invoke `am instrument` directly; never uninstall or clear
-an app. The runner only manages its own generated sessions and adb reverses.
+fails. For `device_runner.py`, provision only the isolated
+`dev.ipf.whitenoise.android.medialatency` app and test APKs. Pass
+`--android-user USER_ID` when they are installed in a secondary test user. The
+dedicated single-user setup still defaults to Owner. The selected user must be
+foreground and have both APKs installed. Instrumentation and fixture process
+restart use that same user. The runner manages only its generated sessions and
+adb reverses. Use the on-device loopback check below when the device lane does
+not allow ADB reverse.
 
 The Pixel profile applies the existing 1500 ms cold / 150 ms retained-read /
 32 MiB Java / 128 MiB native regression ceilings without relaxing them. It is a
@@ -304,7 +308,28 @@ controller, held-cancellation and process-restart modes work with this explicit
 opt-in. A passing physical fixture does not qualify manual UI flows, real platform
 job lifetime or representative large-file performance.
 
-#### Exact ARM64 app and test APKs
+#### Large-file recovery on a managed test device
+
+Dispatch **Android Instrumented Tests** on the reviewed PR branch with
+`document_provider_matrix=true`. Verify the successful run and
+`android-instrumented-apks-HEAD` artifact match the full head SHA. Use the
+isolated `dev.ipf.whitenoise.android.preview.pr900000` app and instrumentation
+pair from that artifact under the foreground secondary test user. Run these
+methods in `dev.ipf.whitenoise.android.media.AttachmentRecoveryDeviceTest`
+separately through the device lane:
+
+- `interruptedLargeDownloadResumesAndSavesOneFile` drops the first response while
+  a user-initiated download is behind Home, then checks the HTTP range retry.
+- `cancelledLargeDownloadWaitsForRetryAndSavesOneFile` cancels a held response,
+  verifies native cancellation and that the connection closes, then checks that no
+  download starts for 30 seconds. An explicit Retry must finish before Save runs.
+
+Each method sends a fresh 31 MiB attachment between generated accounts. The relay
+and blob service both run on the device. One conversation Save must produce one
+published Downloads file with the original size and SHA-256. The test removes
+that entry.
+
+#### Exact ARM64 APKs for the legacy measurement fixture
 
 If an exact-source pair is unavailable, dispatch **Android Instrumented Tests**
 on the reviewed internal ref with its full source SHA. The build-only job uses

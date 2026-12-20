@@ -67,6 +67,14 @@ def adb_command(adb, serial, *args, timeout=180):
     return subprocess.run([adb, "-s", serial, *args], check=True, capture_output=True, text=True, timeout=timeout).stdout
 
 
+def device_environment(adb, serial):
+    """Read the Android version and ABI required by the selected fixture profile."""
+    return {
+        "api": adb_command(adb, serial, "shell", "getprop", "ro.build.version.sdk").strip(),
+        "abi": adb_command(adb, serial, "shell", "getprop", "ro.product.cpu.abi").strip(),
+    }
+
+
 def bind_reverse_port(adb, serial, host_port, receipt=None, reserved=()):
     """Reserve one of four explicit device ports outside [reserved]; advance only on confirmed address-in-use failures.
 
@@ -238,19 +246,33 @@ def wait_for_phase_completion(ledger, start):
         time.sleep(min(0.01, remaining))
 
 
-def run(adb, serial, root, output, private_debug=False, budget_profile="reference-api30-arm64", android_send_controller=False, held_cancellation=False, process_restart=False, physical_fixture_serial=None, transport_resume=None, unknown_length=False, platform_background=False, platform_lock=False, automatic_resume=False, native_phases=False):
+def run(adb, serial, root, output, private_debug=False, budget_profile="reference-api30-arm64", android_send_controller=False, held_cancellation=False, process_restart=False, physical_fixture_serial=None, transport_resume=None, unknown_length=False, platform_background=False, platform_lock=False, automatic_resume=False, native_phases=False, *, android_user=None):
     """Count genuine uploaded ciphertext and received bodies without resetting failed attempts."""
     physical = physical_fixture_serial is not None
     if physical:
         if serial != physical_fixture_serial or serial.startswith("emulator-") or budget_profile != "pixel-api37-arm64":
             raise ValueError("physical fixture requires an explicit matching serial and Pixel profile")
+        if android_user is not None and (type(android_user) is not int or android_user <= 0):
+            raise ValueError("physical fixture requires an explicit non-Owner Android user")
     elif not serial.startswith("emulator-") or budget_profile == "pixel-api37-arm64":
         raise ValueError("fixture runner requires a disposable emulator unless physical testing is explicitly selected")
+    elif android_user is not None:
+        raise ValueError("explicit Android user is only supported for a physical fixture")
+    fixture_user = str(android_user if android_user is not None else 0)
+    user_args = ("--user", fixture_user) if physical else ()
     emulated = adb_command(adb, serial, "shell", "getprop", "ro.kernel.qemu").strip() == "1"
     if emulated == physical:
         raise ValueError("device type does not match the explicit fixture selection")
-    if f"package:{APP}" not in adb_command(adb, serial, "shell", "pm", "list", "packages", APP).splitlines():
-        raise ValueError("install the isolated measurement APK in place before running")
+    if physical:
+        active_user = adb_command(adb, serial, "shell", "am", "get-current-user").strip()
+        if active_user != fixture_user:
+            raise ValueError("physical fixture user must be foreground")
+        if device_environment(adb, serial) != PROFILES[budget_profile]:
+            raise ValueError("physical device API/ABI does not match the fixture profile")
+    packages = adb_command(adb, serial, "shell", "pm", "list", "packages", *user_args, APP).splitlines()
+    required_packages = (APP, APP + ".test") if physical else (APP,)
+    if any(f"package:{package}" not in packages for package in required_packages):
+        raise ValueError("install the isolated measurement APKs in the fixture user before running")
     if budget_profile not in PROFILES:
         raise ValueError("unknown attachment budget profile")
     if held_cancellation and not android_send_controller:
@@ -307,7 +329,7 @@ def run(adb, serial, root, output, private_debug=False, budget_profile="referenc
             adb, serial, device_ports, (server.server_port, relay.port))
         stage = "instrumentation"
         result = adb_command(
-            adb, serial, "shell", "am", "instrument", "-w", "-r",
+            adb, serial, "shell", "am", "instrument", "-w", "-r", *user_args,
             "-e", "class", ("dev.ipf.whitenoise.android.media.UnknownLengthAttachmentDeviceTest#nativeUnknownLengthProgressHasAccessibleByteOnlyControl" if unknown_length else PROBE),
             "-e", "allowControlledAttachmentProbe", "true",
             "-e", "fixtureBlobPort", str(blob_port),
@@ -325,10 +347,10 @@ def run(adb, serial, root, output, private_debug=False, budget_profile="referenc
         results = [result]
         if process_restart and "OK (1 test)" in result and "FAILURES!!!" not in result:
             stage = "restart-stop"
-            adb_command(adb, serial, "shell", "am", "force-stop", APP)
+            adb_command(adb, serial, "shell", "am", "force-stop", *user_args, APP)
             stage = "restart-instrumentation"
             results.append(adb_command(
-                adb, serial, "shell", "am", "instrument", "-w", "-r",
+                adb, serial, "shell", "am", "instrument", "-w", "-r", *user_args,
                 "-e", "class", PROBE, "-e", "allowControlledAttachmentProbe", "true",
                 "-e", "fixtureBlobPort", str(blob_port),
                 "-e", "fixtureRelayPort", str(relay_port),
@@ -349,10 +371,7 @@ def run(adb, serial, root, output, private_debug=False, budget_profile="referenc
         if process_restart:
             report["instrumentation_passed"] = report["instrumentation_passed"] and len(results) == 2
         stage = "device-environment"
-        report["environment"] = {
-            "api": adb_command(adb, serial, "shell", "getprop", "ro.build.version.sdk").strip(),
-            "abi": adb_command(adb, serial, "shell", "getprop", "ro.product.cpu.abi").strip(),
-        }
+        report["environment"] = device_environment(adb, serial)
     except (subprocess.SubprocessError, OSError, ValueError) as error:
         failure = error
         report["failure_class"] = type(error).__name__
@@ -517,6 +536,7 @@ def main():
     parser.add_argument("--held-cancellation", action="store_true", help="Require bounded native cancel, server disconnect and quiet interval")
     parser.add_argument("--process-restart", action="store_true", help="Force-stop the isolated fixture between retained-read processes")
     parser.add_argument("--physical-fixture-serial", help="Explicitly opt into the matching physical serial with the Pixel profile; install only the isolated fixture in place after a private backup")
+    parser.add_argument("--android-user", type=int, help="Foreground non-Owner user with both physical fixture APKs installed; the dedicated single-user setup defaults to Owner")
     parser.add_argument("--transport-resume", choices=("compatible", "changed-validator"), help="Qualify native retry after a held 4 MiB body is interrupted; Android scheduler lifetime stays deferred")
     parser.add_argument("--unknown-length", action="store_true", help="Require native byte-only progress without Content-Length")
     parser.add_argument("--platform-background", action="store_true", help="Require thirty seconds behind Home with a real elevated Android scheduler")
@@ -524,7 +544,7 @@ def main():
     parser.add_argument("--platform-lock", action="store_true", help="Require the emulator keyguard and screen-off during sustained background transfer")
     parser.add_argument("--native-phases", action="store_true", help="Observe a paced known-length transfer and a permanent-miss recovery through the production progress feed")
     args = parser.parse_args()
-    run(args.adb, args.serial, args.root, args.output, args.private_debug, args.budget_profile, args.android_send_controller, args.held_cancellation, args.process_restart, args.physical_fixture_serial, args.transport_resume, args.unknown_length, args.platform_background, args.platform_lock, args.automatic_resume, args.native_phases)
+    run(args.adb, args.serial, args.root, args.output, args.private_debug, args.budget_profile, args.android_send_controller, args.held_cancellation, args.process_restart, args.physical_fixture_serial, args.transport_resume, args.unknown_length, args.platform_background, args.platform_lock, args.automatic_resume, args.native_phases, android_user=args.android_user)
 
 
 if __name__ == "__main__":

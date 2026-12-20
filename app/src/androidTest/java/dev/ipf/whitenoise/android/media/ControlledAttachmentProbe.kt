@@ -486,7 +486,7 @@ internal object ControlledAttachmentProbe {
     }
 
     /** Native history supplies each account's canonical identity without borrowing a peer's receipt. */
-    private suspend fun projectedRequest(
+    internal suspend fun projectedRequest(
         marmot: Marmot,
         account: String,
         group: String,
