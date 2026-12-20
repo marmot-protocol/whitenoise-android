@@ -4,6 +4,8 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaFileTransferControlFfi
 import dev.ipf.marmotkit.MediaUploadResultFfi
 import dev.ipf.marmotkit.SendSummaryFfi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /**
  * Runs one composer upload with its network transfer outside the chat's group commit lock (#4900), so a slow or
@@ -42,16 +44,28 @@ internal suspend fun ConversationController.uploadComposerSend(
     retained: RetainedMediaUpload,
     startedAtMs: Long,
     upload: suspend () -> DurableComposerMediaUpload,
-): MediaUploadResultFfi =
-    uploadOutsideCommitLock(
-        account,
-        key,
-        recover = { ownedComposerUpload(account, group.groupIdHex, tempId) },
-        onOwned = { recordOptimisticSendAcceptance(key, it) },
-        upload = upload,
-    ).also { outcome ->
-        outcome.captureForRetry(retained, appState.pendingSendDiagnostics, tempId, startedAtMs)
-    }.upload
+): MediaUploadResultFfi {
+    var acceptedStagedReply: MediaReplyDraft? = null
+    val outcome =
+        try {
+            uploadOutsideCommitLock(
+                account,
+                key,
+                recover = { ownedComposerUpload(account, group.groupIdHex, tempId) },
+                onOwned = { summary ->
+                    acceptedStagedReply = retained.takeStagedReplyForAcceptance()
+                    recordOptimisticSendAcceptance(key, summary)
+                },
+                upload = upload,
+            )
+        } finally {
+            acceptedStagedReply?.let { staged ->
+                withContext(NonCancellable) { consumeAcceptedReplyDraft(account, staged) }
+            }
+        }
+    outcome.captureForRetry(retained, appState.pendingSendDiagnostics, tempId, startedAtMs)
+    return outcome.upload
+}
 
 /**
  * Runs one file transfer of this send with a native control: the user's Cancel reaches it through

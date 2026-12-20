@@ -104,8 +104,8 @@ fun WhiteNoiseModalBottomSheet(
 
 /**
  * [WhiteNoiseModalBottomSheet] wired with a skip-partially-expanded [SheetState] and [SheetTerminalMotion].
- * Dismissing runs [onDismiss] after the hide transition; [content] receives the [SheetTerminalMotion] so
- * buttons inside the sheet can close cleanly too.
+ * Dismissing dispatches [onDismiss] immediately while guarding against double-invocation; [content] receives
+ * the [SheetTerminalMotion] so buttons inside the sheet dispatch immediately and close cleanly too.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("FunctionNaming", "LongParameterList")

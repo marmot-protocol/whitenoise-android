@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,20 +41,22 @@ import org.robolectric.annotation.GraphicsMode
 class SpeechChoicePageTransitionTest {
     @get:Rule val rule = createComposeRule()
 
-    /** Samples both fade curves every millisecond to catch even a brief overlap. */
+    /** Entering pages start fading in immediately without an artificial entry delay. */
     @Test
-    fun pageHeadingsNeverDrawOverEachOther() {
+    fun pageEntryFadeStartsWithoutEntryDelay() {
+        assertEquals("PageEntryFade must not delay entering pages", 0, PageEntryFade.delay)
         val leaving = TargetBasedAnimation(PageExitFade, Float.VectorConverter, 1f, 0f)
         val entering = TargetBasedAnimation(PageEntryFade, Float.VectorConverter, 0f, 1f)
-        for (millis in 0..APP_MOTION_OPEN_MILLIS) {
-            val nanos = millis * 1_000_000L
-            val overlap = leaving.getValueFromNanos(nanos) * entering.getValueFromNanos(nanos)
-            assertEquals("Headings overlap at $millis ms", 0f, overlap, 0.001f)
-        }
         assertEquals(1f, leaving.getValueFromNanos(0L), 0.001f)
+        assertEquals(0f, entering.getValueFromNanos(0L), 0.001f)
+        assertTrue(
+            "Entering page must begin fading in immediately",
+            entering.getValueFromNanos(16_000_000L) > 0f,
+        )
         assertEquals(1f, entering.getValueFromNanos(APP_MOTION_OPEN_MILLIS * 1_000_000L), 0.001f)
     }
 
+    /** Departing pages clear semantics and ignore clicks while the entering page becomes usable at once. */
     @Test
     fun outgoingChoiceListAndEditorPagesIgnoreClicksAndClearSemantics() {
         val showingEditor = mutableStateOf(false)
@@ -84,7 +87,7 @@ class SpeechChoicePageTransitionTest {
                 firstTransitionPixels[sampleX, selectedY],
             )
             rule.mainClock.advanceTimeBy(48)
-            rule.onNodeWithTag("speech.editor.body").assertDoesNotExist()
+            rule.onNodeWithTag("speech.editor.body").assertIsDisplayed()
             rule.onNodeWithTag("speech.choice.0").assertDoesNotExist()
             rule.onNodeWithTag("speech.choice.list").assertDoesNotExist()
             rule.onNode(hasScrollAction()).assertDoesNotExist()
@@ -98,8 +101,8 @@ class SpeechChoicePageTransitionTest {
             rule.onNodeWithTag("speech.editor.back").performClick()
             rule.mainClock.advanceTimeBy(48)
             rule.onNodeWithTag("speech.editor.body").assertDoesNotExist()
-            rule.onNodeWithTag("speech.choice.0").assertDoesNotExist()
-            rule.onNode(hasScrollAction()).assertDoesNotExist()
+            rule.onNodeWithTag("speech.choice.0").assertIsDisplayed()
+            rule.onNode(hasScrollAction()).assertExists()
             rule.mainClock.advanceTimeBy(320)
             rule.waitForIdle()
             rule.onNodeWithTag("speech.choice.0").assertIsDisplayed()

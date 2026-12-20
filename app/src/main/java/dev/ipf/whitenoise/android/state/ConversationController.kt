@@ -1697,19 +1697,10 @@ class ConversationController(
         beforeQueue: () -> Boolean = { true },
         stageReplyInDraft: Boolean = true,
         presentationId: String? = null,
+        draftCaption: String? = caption,
     ): QueuedAttachmentSend? {
         if (!canQueue()) return null
-        val account =
-            conversationAccountRef
-                ?.takeIf {
-                    shouldAcceptMediaUploadForAccount(
-                        it,
-                        mediaUploadSessionEpoch,
-                        appState.activeAccountRef,
-                        appState.mediaUploadSessionEpoch(),
-                    )
-                }
-                ?: return null
+        val account = conversationAccountRef?.takeIf(::mediaUploadSessionStillCurrent) ?: return null
         val target = replyTargetForSend(replyTarget).getOrElse { return null }
         if (!canQueueAttachmentBytes(attachments, target)) return null
         val tempId = UUID.randomUUID().toString()
@@ -1722,6 +1713,7 @@ class ConversationController(
         val now = nowSeconds()
         val retentionSnapshot = group.disappearingMessageSecs
         val trimmedCaption = caption?.trim()?.takeIf { it.isNotBlank() }
+        val trimmedDraftCaption = draftCaption?.trim()?.takeIf { it.isNotBlank() }
         val optimistic =
             try {
                 appState.measureHostPerformance(HostPerformanceOperationFfi.MEDIA_PREPARE) {
@@ -1743,14 +1735,19 @@ class ConversationController(
             return null
         }
         val source =
-            admitMediaSource(account, target, trimmedCaption, attachments, canQueue, beforeQueue, stageReplyInDraft)
-                ?: return null.also { outboundVisibleAttempt.cancel() }
+            admitMediaSource(
+                account,
+                target,
+                trimmedCaption,
+                attachments,
+                canQueue,
+                beforeQueue,
+                stageReplyInDraft,
+                trimmedDraftCaption,
+            ) ?: return null.also { outboundVisibleAttempt.cancel() }
         val retentionAtSendSeconds = rememberRetentionAtSend(tempId, retentionSnapshot)
         val optimisticOrder = nextOptimisticTimelineOrder()
-        retainedMediaUploads.put(
-            key,
-            RetainedMediaUpload(attachments, trimmedCaption, target, source.reply?.revision, replyVersion),
-        )
+        retainedMediaUploads.put(key, source.retainedUpload(attachments, trimmedCaption, target, replyVersion))
         // Mark this slot as "still needed by a pending send" so the screen
         // dispose hook's `clearRetainedUploads` won't wipe bytes for slots
         // queued behind the one currently uploading.

@@ -138,6 +138,10 @@ private fun deviceMoveSiblingReminder(label: String): String =
         stringResource(R.string.device_move_old_sibling, label)
     }
 
+/** Sign-in review must point here only while Devices offers the local linking row. */
+internal fun LinkedDeviceRosterState.showsLinkThisDevice(newDevice: NewDeviceLinkStateFfi?): Boolean =
+    newDevice.inProgress() || roster?.hasOtherDevices == false
+
 /**
  * The linking section. Link this device shows once the roster is read and lists no sibling, or while this device's
  * link is under way, and the steps for adding another device follow.
@@ -147,11 +151,14 @@ internal fun LazyListScope.linkedDevicesLinking(
     linking: LinkedDevicesLinking,
     onLinkThisDevice: () -> Unit,
 ) {
-    val underWay = linking.newDevice.inProgress()
-    // Nothing is offered before the roster is read, except the way back into a link already under way.
-    val unlinked = state.roster?.hasOtherDevices == false
-    if (underWay || unlinked) {
-        val detail = if (underWay) R.string.link_device_in_progress else R.string.link_device_this_detail
+    if (state.showsLinkThisDevice(linking.newDevice)) {
+        val detail =
+            when {
+                linking.newDevice == NewDeviceLinkStateFfi.WaitingForAnswer -> R.string.link_device_waiting_other_title
+                linking.newDevice is NewDeviceLinkStateFfi.Comparing -> R.string.link_device_compare_title
+                linking.newDevice.inProgress() -> R.string.link_device_in_progress
+                else -> R.string.link_device_this_detail
+            }
         item(key = "link-this-device") {
             LinkThisDeviceRow(R.string.link_device_this_title, detail, !linking.busy, onLinkThisDevice)
         }
