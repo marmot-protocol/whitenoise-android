@@ -778,6 +778,9 @@ class ConversationController(
     internal var publishedTimelineMayHaveRetentionExpiries: Boolean = hadInitialTimelineSeed
     internal var publishedTimelineAnchorKeys: PersistentTimelineList<Pair<String, String>> =
         PersistentTimelineList.from(initialTimeline.map { it.presentationId to it.record.messageIdHex })
+
+    /** Index revision represented by a complete authoritative publication without optimistic overlays. */
+    internal var publishedTimelineIndexRevision: Long? = null
     internal var lastTimelinePublishMode: TimelinePublishMode = TimelinePublishMode.FULL
     internal var cachedWindowIndexSnapshot: ImmutableWindowIndexSnapshot? = null
 
@@ -2739,6 +2742,7 @@ class ConversationController(
             )
         val hadOptimisticMessages = optimisticMessages.isNotEmpty()
         val tailAppendBaseCount = captureTailAppendEligibility(prepared, commitPlan, fastExtend)
+        val rowReplacementBase = captureRowReplacementBase(prepared, commitPlan, fastExtend)
         commitPlan.departedIds.forEach(::removeProjectedRecord)
         if (prepared.mode == WindowApplyMode.REPLACE) trimStateForWindowReplacement()
         installAuthoritativeOrder(prepared, fastExtend = fastExtend)
@@ -2765,7 +2769,9 @@ class ConversationController(
                 warmEventCards = !preparingInitialPresentation,
                 precomputedPending = prepared.recordsNeedingMarkdownHydration,
                 publish = {
-                    if (!tryPublishTailAppend(commitPlan.projectIds, tailAppendBaseCount)) {
+                    if (!tryPublishTailAppend(commitPlan.projectIds, tailAppendBaseCount) &&
+                        !tryPublishWindowRowReplacements(commitPlan.projectIds, rowReplacementBase)
+                    ) {
                         publishTimelineFromIndexes()
                     }
                 },
