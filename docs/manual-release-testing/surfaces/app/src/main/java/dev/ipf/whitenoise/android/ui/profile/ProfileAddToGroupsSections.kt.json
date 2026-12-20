@@ -45,6 +45,14 @@
         "test_ids": [
           "CHL-017"
         ]
+      },
+      {
+        "surface": "Stored group-avatar surface: R.string.forward_search_chats",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileAddToGroupsSections.kt",
+        "anchor": "R.string.forward_search_chats",
+        "test_ids": [
+          "CHL-017"
+        ]
       }
     ]
   },

@@ -998,6 +998,7 @@ internal fun ConversationScreen(
             suppressRestore = suppressMenuImeRestore,
         )
     val scope = rememberCoroutineScope()
+
     // Closed by DisposableEffect inside rememberConversationEventCardResolver.
     @Suppress("MissingUseCall")
     val eventCardResolver =
@@ -1071,7 +1072,7 @@ internal fun ConversationScreen(
             revealSentMessage()
         }
     val exits =
-        rememberConversationExits(chat.id, { imeIsOpen }, onBack, onReturnToChats, presentationState, scrollCoordinator, staged) {
+        rememberExits(chat.id, { imeIsOpen }, onBack, onReturnToChats, presentationState, scrollCoordinator, staged) {
             composerDismissInProgressState.value = true
             keyboardController?.hide()
         }

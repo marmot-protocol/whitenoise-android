@@ -227,6 +227,13 @@ private fun WhiteNoiseAppState.presentProfileGroupInvite(
     }
 }
 
+/** An admitted retry still belongs to the original dispatch even when the caller has stopped waiting. */
+private suspend fun canDispatchProfileInvite(
+    attempted: Boolean,
+    stillWanted: () -> Boolean,
+    stillOwned: () -> Boolean,
+): Boolean = (attempted || stillWanted()) && (isAdmittedGroupChange() || stillOwned())
+
 /**
  * Invites [ref] to one group of a profile fan-out. Returns null when the user chose to wait on that group's
  * change question, so only that group stays uninvited; cancellation still propagates and stops the fan-out.
@@ -260,7 +267,7 @@ private suspend fun WhiteNoiseAppState.inviteProfileToGroup(
                     affectedMemberIds = members,
                     initialAdminIds = admins.toSet(),
                 ) {
-                    if (!(attempted || stillWanted()) || !(isAdmittedGroupChange() || stillOwned())) return@runGroupChange null
+                    if (!canDispatchProfileInvite(attempted, stillWanted, stillOwned)) return@runGroupChange null
                     attempted = true
                     val result =
                         marmotIo(MarmotTraceSection.INVITE_MEMBERS) {

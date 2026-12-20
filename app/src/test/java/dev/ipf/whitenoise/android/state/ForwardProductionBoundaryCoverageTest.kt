@@ -158,10 +158,8 @@ class ForwardProductionBoundaryCoverageTest {
         assertTrue(
             "internal val forwarding = createAppForwarding(mutationsScope)" in appStateSource().readText(),
         )
-        assertTrue(
-            Regex("""AppForwarding\(\s*scope\s*=\s*scope,""")
-                .containsMatchIn(appForwardingSource().readText().substringAfter("fun WhiteNoiseAppState.createAppForwarding(")),
-        )
+        val factory = appForwardingSource().readText().substringAfter("fun WhiteNoiseAppState.createAppForwarding(")
+        assertTrue(Regex("""AppForwarding\(\s*scope\s*=\s*scope,""").containsMatchIn(factory))
         assertTrue("scope.launch" in owner)
         assertTrue("candidate.state.first { !it.isActive }" in owner)
         assertTrue("candidate.retryFailed()" in retry)

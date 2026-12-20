@@ -103,7 +103,7 @@ internal data class ConversationExits(
 /** Shares conversation cleanup while keeping the Back and return-to-Chats destinations distinct. */
 @Composable
 @Suppress("LongParameterList")
-internal fun rememberConversationExits(
+internal fun rememberExits(
     identity: Any,
     imeIsOpen: () -> Boolean,
     onBack: () -> Unit,
