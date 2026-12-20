@@ -1,9 +1,9 @@
 package dev.ipf.whitenoise.android.state
 
 import android.util.Log
+import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
-import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
@@ -51,17 +51,6 @@ private sealed interface NotificationReplyPreparation {
     data class Settled(
         val outcome: NotificationReplySendOutcome,
     ) : NotificationReplyPreparation
-}
-
-/** Result of the short per-group locked native admission step for one notification reply. */
-private sealed interface ReplyAdmission {
-    data class Accepted(
-        val summary: SendSummaryFfi,
-    ) : ReplyAdmission
-
-    data object BlockedByAppLock : ReplyAdmission
-
-    data object Rejected : ReplyAdmission
 }
 
 /** Whether a notification reply names an account, a group and a well-formed message ID. */
@@ -119,18 +108,26 @@ internal suspend fun WhiteNoiseAppState.sendNotificationReply(
                     try {
                         withGroupCommitLock(account, group) {
                             marmotIo(MarmotTraceSection.TEXT_SEND) {
-                                if (!appLock.notificationActionsAllowed) return@marmotIo ReplyAdmission.BlockedByAppLock
+                                if (!appLock.notificationActionsAllowed) {
+                                    return@marmotIo NotificationReplyAdmission.BlockedByAppLock
+                                }
                                 val acceptance = sendTextWithClientToken(account, group, body, clientToken)
                                 check(acceptance.clientToken == clientToken) {
                                     "local acceptance changed the caller token"
                                 }
-                                ReplyAdmission.Accepted(pendingLocalSend(listOf(acceptance.messageIdHex)))
+                                NotificationReplyAdmission.Admitted
                             }
                         }
                     } catch (failure: MarmotKitException) {
                         bridge.recoverAmbiguous(this, account, group, clientToken, failure)
                     }
-                bridge.finalizeAdmission(target.key, clientToken, admission, completionStore)
+                val settled =
+                    if (admission == NotificationReplyAdmission.Admitted) {
+                        awaitNotificationReplyEngineOwnership(account, group, clientToken)
+                    } else {
+                        admission
+                    }
+                bridge.finalizeAdmission(target.key, clientToken, settled, completionStore)
             }.onFailure {
                 appStateDebug(it) {
                     "notification reply failed for group=${group.take(REPLY_LOG_GROUP_LENGTH)}: ${it.readableMessage()}"
@@ -214,17 +211,19 @@ private object NotificationReplyRecoveryBridge {
     suspend fun finalizeAdmission(
         completionKey: String,
         clientToken: String,
-        admission: ReplyAdmission,
+        admission: NotificationReplyAdmission,
         completionStore: NotificationReplyCompletionStore,
     ): NotificationReplySendOutcome {
         val summary =
             when (admission) {
-                ReplyAdmission.BlockedByAppLock -> {
+                NotificationReplyAdmission.BlockedByAppLock -> {
                     withContext(Dispatchers.IO) { completionStore.retireUnsentTokenAttempt(completionKey, clientToken) }
                     return NotificationReplySendOutcome.BlockedByAppLock
                 }
-                ReplyAdmission.Rejected -> return NotificationReplySendOutcome.NonRetryableFailure
-                is ReplyAdmission.Accepted -> admission.summary
+                NotificationReplyAdmission.Admitted, NotificationReplyAdmission.Indeterminate ->
+                    return NotificationReplySendOutcome.RetryableFailure
+                NotificationReplyAdmission.Rejected -> return NotificationReplySendOutcome.NonRetryableFailure
+                is NotificationReplyAdmission.Accepted -> admission.summary
             }
         val committedMessageId =
             summary.messageIds.firstOrNull()?.takeIf(ConversationController.HEX_MESSAGE_ID::matches)
@@ -320,8 +319,8 @@ private object NotificationReplyRecoveryBridge {
         }
     }
 
-    /** Queries MDK's local-send ledger off-lock for a token-keyed retry and persists any recovered canonical id. */
-    @Suppress("LongParameterList")
+    /** Queries MDK's local-send ledger off-lock for a token-keyed retry and awaits engine handoff if still queued. */
+    @Suppress("LongParameterList", "ReturnCount")
     suspend fun probeTokenStatus(
         appState: WhiteNoiseAppState,
         account: String,
@@ -330,52 +329,52 @@ private object NotificationReplyRecoveryBridge {
         completionStore: NotificationReplyCompletionStore,
         completionKey: String,
     ): NotificationReplySendOutcome? {
-        val probe =
-            runCatchingCancellable {
-                appState.marmotIo { localSendStatus(account, group, clientToken) }
-            }.onFailure {
-                appStateDebug(it) {
-                    "notification reply token probe failed for group=${group.take(REPLY_LOG_GROUP_LENGTH)}: " +
-                        it.readableMessage()
-                }
-            }
+        val probe = appState.readLocalSendStatus(account, group, clientToken)
+        if (probe.isFailure) return NotificationReplySendOutcome.RetryableFailure
         val status = probe.getOrNull()
-        val recovered = status.acceptedLocalSendSummary()
-        return when {
-            probe.isFailure -> NotificationReplySendOutcome.RetryableFailure
-            status.isTerminalLocalSendFailure -> NotificationReplySendOutcome.NonRetryableFailure
-            recovered != null -> {
+        val settled =
+            when {
+                status.isTerminalLocalSendFailure -> NotificationReplyAdmission.Rejected
+                status is LocalSendStatusFfi.Queued ->
+                    appState.awaitNotificationReplyEngineOwnership(account, group, clientToken)
+                else -> status.engineOwnedLocalSendSummary()?.let(NotificationReplyAdmission::Accepted) ?: return null
+            }
+        return when (settled) {
+            is NotificationReplyAdmission.Accepted -> {
                 val committedId =
-                    recovered.messageIds.firstOrNull()?.takeIf(ConversationController.HEX_MESSAGE_ID::matches)
+                    settled.summary.messageIds
+                        .firstOrNull()
+                        ?.takeIf(ConversationController.HEX_MESSAGE_ID::matches)
                 if (committedId != null) {
                     withContext(Dispatchers.IO) { completionStore.markCommittedMessage(completionKey, committedId) }
                 }
                 NotificationReplySendOutcome.AlreadyCommitted
             }
-            else -> null
+            NotificationReplyAdmission.Rejected -> NotificationReplySendOutcome.NonRetryableFailure
+            NotificationReplyAdmission.Admitted,
+            NotificationReplyAdmission.Indeterminate,
+            NotificationReplyAdmission.BlockedByAppLock,
+            -> NotificationReplySendOutcome.RetryableFailure
         }
     }
 
     /** Resolves an ambiguous [MarmotKitException] off the group commit lock via MDK's local-send status ledger. */
+    @Suppress("ReturnCount")
     suspend fun recoverAmbiguous(
         appState: WhiteNoiseAppState,
         account: String,
         group: String,
         clientToken: String,
         failure: MarmotKitException,
-    ): ReplyAdmission {
-        val status =
-            try {
-                appState.marmotIo { localSendStatus(account, group, clientToken) }
-            } catch (
-                @Suppress("TooGenericExceptionCaught") probeFailure: Exception,
-            ) {
-                if (probeFailure !== failure) failure.addSuppressed(probeFailure)
-                throw failure
-            }
-        if (status.isTerminalLocalSendFailure) return ReplyAdmission.Rejected
-        val recovered = status.acceptedLocalSendSummary() ?: throw failure
-        return ReplyAdmission.Accepted(recovered)
+    ): NotificationReplyAdmission {
+        val probe = appState.readLocalSendStatus(account, group, clientToken)
+        if (probe.isFailure) return NotificationReplyAdmission.Indeterminate
+        val status = probe.getOrNull()
+        return when {
+            status.isTerminalLocalSendFailure -> NotificationReplyAdmission.Rejected
+            status is LocalSendStatusFfi.Queued -> NotificationReplyAdmission.Admitted
+            else -> status.engineOwnedLocalSendSummary()?.let(NotificationReplyAdmission::Accepted) ?: throw failure
+        }
     }
 
     /** Checks whether a legacy pre-upgrade boundary reply already landed so a retry never sends twice. */

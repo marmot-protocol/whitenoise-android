@@ -12,16 +12,22 @@ import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.state.FORWARD_PUBLISH_ADMISSION_MILLIS
+import dev.ipf.whitenoise.android.state.FORWARD_PUBLISH_STATUS_POLL_MILLIS
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
+import dev.ipf.whitenoise.android.state.NotificationReplyHandoffTiming
 import dev.ipf.whitenoise.android.state.sendNotificationReply
 import dev.ipf.whitenoise.android.state.stateBTimelineRecord
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -32,6 +38,7 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Verifies deterministic MDK client-token recovery, per-group commit-lock narrowing, mixed-upgrade
@@ -63,6 +70,8 @@ class NotificationReplyClientTokenWorkerTest {
     fun setUp() {
         NotificationReplyDismissTiming.retryDelayMillis = 1L
         NotificationReplyDismissTiming.settleMillis = 1L
+        NotificationReplyHandoffTiming.pollMillis = 1L
+        NotificationReplyHandoffTiming.timeoutMillis = FORWARD_PUBLISH_ADMISSION_MILLIS
         realContext = ApplicationProvider.getApplicationContext()
         WorkManagerTestInitHelper.initializeTestWorkManager(realContext)
         cipher = seedNotificationReplyCipherForTests()
@@ -94,6 +103,8 @@ class NotificationReplyClientTokenWorkerTest {
     fun tearDown() {
         NotificationReplyDismissTiming.retryDelayMillis = REPLY_DISMISS_RETRY_DELAY_MS
         NotificationReplyDismissTiming.settleMillis = REPLY_DISMISS_SETTLE_MS
+        NotificationReplyHandoffTiming.pollMillis = FORWARD_PUBLISH_STATUS_POLL_MILLIS
+        NotificationReplyHandoffTiming.timeoutMillis = FORWARD_PUBLISH_ADMISSION_MILLIS
         if (::fixture.isInitialized) fixture.close()
         WorkManager.getInstance(realContext).cancelAllWork()
     }
@@ -131,10 +142,15 @@ class NotificationReplyClientTokenWorkerTest {
             val completionKey = NotificationReplyWorker.notificationReplyCompletionKey(workId)
             val token = notificationReplyClientToken(completionKey)
             val committedId = "ef".repeat(32)
+            val statusReads = AtomicInteger(0)
             onSendTextWithTokenOverride = { _, _, _, sentToken ->
                 assertEquals(token, sentToken)
                 onLocalSendStatusOverride = { _, _, queried ->
-                    if (queried == token) LocalSendStatusFfi.Queued(committedId) else null
+                    when {
+                        queried != token -> null
+                        statusReads.incrementAndGet() == 1 -> LocalSendStatusFfi.Queued(committedId)
+                        else -> LocalSendStatusFfi.EngineOwned(committedId)
+                    }
                 }
                 throw MarmotKitException.Publish("connection reset after admission")
             }
@@ -426,6 +442,114 @@ class NotificationReplyClientTokenWorkerTest {
             assertEquals(NotificationReplySendOutcome.AlreadyCommitted, outcome)
             assertEquals(0, fixture.sendTextCalls.get())
             assertEquals(0, fixture.localSendStatusCalls.get())
+        }
+
+    /** A reply that transitions Queued -> Rejected takes the notification failure path instead of succeeding. */
+    @Test
+    fun queuedReplyThatLaterRejectsTakesFailurePathWithoutMarkingCompleted() =
+        runTest {
+            fixture.bootstrap()
+            val workId = UUID.randomUUID()
+            val key = NotificationReplyWorker.notificationReplyCompletionKey(workId)
+            val token = notificationReplyClientToken(key)
+            val reads = AtomicInteger(0)
+            onLocalSendStatusOverride = { _, _, q ->
+                when {
+                    q != token -> null
+                    reads.incrementAndGet() == 1 -> LocalSendStatusFfi.Queued("ef".repeat(32))
+                    else -> LocalSendStatusFfi.Rejected
+                }
+            }
+            val result = pumpingMainLooper { buildWorker(encryptedInput(workId), workId).doWork() }
+            val store = NotificationReplyCompletionStore.create(realContext)
+            assertEquals(Result.failure(), result)
+            assertFalse(store.isCompleted(key))
+            assertEquals(NotificationReplyAbandonedOutcome.Failure, store.abandonedOutcome(key))
+            assertEquals(1, fixture.sendTextCalls.get())
+            assertEquals(0, fixture.markReadCalls.get())
+        }
+
+    /** A reply still Queued at handoff timeout retries with the same token and completes once engine-owned. */
+    @Test
+    fun queuedReplyPastHandoffDeadlineRetriesWithSameTokenAndCompletesOnEngineOwnership() =
+        runTest {
+            fixture.bootstrap()
+            NotificationReplyHandoffTiming.timeoutMillis = 20L
+            val workId = UUID.randomUUID()
+            val key = NotificationReplyWorker.notificationReplyCompletionKey(workId)
+            val token = notificationReplyClientToken(key)
+            val id = "ef".repeat(32)
+            onLocalSendStatusOverride = { _, _, q -> if (q == token) LocalSendStatusFfi.Queued(id) else null }
+            assertEquals(Result.retry(), pumpingMainLooper { buildWorker(encryptedInput(workId), workId).doWork() })
+            val store = NotificationReplyCompletionStore.create(realContext)
+            assertFalse(store.isCompleted(key))
+            assertNull(store.abandonedOutcome(key))
+            assertEquals(1, fixture.sendTextCalls.get())
+            onLocalSendStatusOverride = { _, _, q -> if (q == token) LocalSendStatusFfi.EngineOwned(id) else null }
+            assertEquals(Result.success(), pumpingMainLooper { buildWorker(encryptedInput(workId), workId).doWork() })
+            assertTrue(store.isCompleted(key))
+            assertEquals(1, fixture.sendTextCalls.get())
+        }
+
+    /** Cancelling during ambiguous recovery propagates CancellationException without abandoning the reply. */
+    @Test
+    fun cancellingDuringAmbiguousRecoveryPropagatesCancellationWithoutAbandoning() =
+        runTest {
+            fixture.bootstrap()
+            val action = replyAction()
+            val key = NotificationReplyWorker.notificationReplyCompletionKey(UUID.randomUUID())
+            val store = NotificationReplyCompletionStore.create(realContext)
+            val probeEntered = CountDownLatch(1)
+            val releaseProbe = CountDownLatch(1)
+            onSendTextWithTokenOverride = { _, _, _, _ -> throw MarmotKitException.Publish("reset after admission") }
+            onLocalSendStatusOverride = { _, _, _ ->
+                probeEntered.countDown()
+                releaseProbe.await(10, TimeUnit.SECONDS)
+                null
+            }
+            var caught: CancellationException? = null
+            pumpingMainLooper {
+                coroutineScope {
+                    val job =
+                        launch(Dispatchers.Default) {
+                            try {
+                                fixture.appState.sendNotificationReply(
+                                    action.target.accountRef,
+                                    action.target.groupIdHex,
+                                    action.target.messageIdHex.orEmpty(),
+                                    "hello",
+                                    store,
+                                    key,
+                                ) { null }
+                            } catch (cancelled: CancellationException) {
+                                caught = cancelled
+                                throw cancelled
+                            }
+                        }
+                    assertTrue(probeEntered.await(10, TimeUnit.SECONDS))
+                    job.cancel()
+                    releaseProbe.countDown()
+                    job.join()
+                }
+            }
+            assertTrue(caught != null)
+            assertNull(store.abandonedOutcome(key))
+            assertFalse(store.isCompleted(key))
+        }
+
+    /** An unreadable status probe during ambiguous recovery retries instead of abandoning a non-transient error. */
+    @Test
+    fun unreadableAmbiguousRecoveryProbeRetriesWithoutAbandoningNonTransientSendError() =
+        runTest {
+            fixture.bootstrap()
+            val workId = UUID.randomUUID()
+            val key = NotificationReplyWorker.notificationReplyCompletionKey(workId)
+            onSendTextWithTokenOverride = { _, _, _, _ -> throw MarmotKitException.Publish("reset after admission") }
+            onLocalSendStatusOverride = { _, _, _ -> error("local-send ledger busy") }
+            assertEquals(Result.retry(), pumpingMainLooper { buildWorker(encryptedInput(workId), workId).doWork() })
+            val store = NotificationReplyCompletionStore.create(realContext)
+            assertNull(store.abandonedOutcome(key))
+            assertFalse(store.isCompleted(key))
         }
 
     /** Returns the test inline-reply action targeting the fixture chat. */

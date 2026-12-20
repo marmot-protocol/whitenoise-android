@@ -76,6 +76,7 @@ class AppStateSendLockCoverageTest {
                 "prepareAdmission(" in lockedBlock ||
                 "probeTokenStatus(" in lockedBlock ||
                 "recoverAmbiguous(" in lockedBlock ||
+                "awaitNotificationReplyEngineOwnership(" in lockedBlock ||
                 "localSendStatus(" in lockedBlock ||
                 "recoverExisting(" in lockedBlock,
         )
@@ -167,6 +168,28 @@ class AppStateSendLockCoverageTest {
         listOf("pollCreateOpen", "stickerSheetOpen", "shareUserPickerOpen", "locationPickerOpen").forEach { flag ->
             assertTrue("if (composerGate == ComposerGate.COMPOSER && $flag)" in screen)
         }
+    }
+
+    /** Verifies ambiguous recovery propagates cancellation and never catches generic Exception/Throwable. */
+    @Test
+    fun recoverAmbiguousPropagatesCancellationAndRetriesUnreadableProbes() {
+        val source = notificationReplySource().motionOwnerSource()
+        val recoverBody = functionBodyIn(source, "recoverAmbiguous", includeDeclaration = true)
+        assertTrue(
+            "recoverAmbiguous must read status through readLocalSendStatus",
+            "readLocalSendStatus(" in recoverBody,
+        )
+        assertFalse(
+            "recoverAmbiguous must never catch generic Exception or Throwable around suspending probes",
+            Regex("""catch\s*\([^)]*:\s*(Exception|Throwable)\b""").containsMatchIn(recoverBody),
+        )
+        assertTrue(
+            "unreadable probes in recoverAmbiguous must stay indeterminate instead of rethrowing failure",
+            "if (probe.isFailure) return NotificationReplyAdmission.Indeterminate" in recoverBody,
+        )
+        val localSendSource = controllersSource().resolveSibling("LocalSendRecovery.kt").motionOwnerSource()
+        val readBody = functionBodyIn(localSendSource, "readLocalSendStatus", includeDeclaration = true)
+        assertTrue("readLocalSendStatus must use runCatchingCancellable", "runCatchingCancellable" in readBody)
     }
 
     /** Verifies canonical message IDs persist before an accepted-pending reply reports success. */

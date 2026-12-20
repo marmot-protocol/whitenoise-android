@@ -756,7 +756,7 @@ internal class NotificationBootstrapTestFixture(
         override fun close() = Unit
     }
 
-    @Suppress("ReturnCount")
+    @Suppress("ReturnCount", "LongMethod")
     private fun handleSendTextWithClientToken(arguments: Array<Any?>): Any {
         val account = arguments.str(0)
         val group = arguments.str(1)
@@ -766,13 +766,21 @@ internal class NotificationBootstrapTestFixture(
         val custom = onSendTextWithClientToken
         if (custom != null) {
             sendTextCalls.incrementAndGet()
-            return try {
-                custom(account, group, text, token)
-            } catch (
-                @Suppress("TooGenericExceptionCaught") failure: Exception,
-            ) {
-                failSuspendedNativeCall(arguments, failure)
+            val acceptance =
+                try {
+                    custom(account, group, text, token)
+                } catch (
+                    @Suppress("TooGenericExceptionCaught") failure: Exception,
+                ) {
+                    return failSuspendedNativeCall(arguments, failure)
+                }
+            if (acceptance.messageIdHex.isNotEmpty()) {
+                localSendStatuses.putIfAbsent(
+                    Triple(account, group, token),
+                    LocalSendStatusFfi.EngineOwned(acceptance.messageIdHex),
+                )
             }
+            return acceptance
         }
         val legacySend = onSendText ?: unsupportedMarmot("sendTextWithClientToken")
         val key = Triple(account, group, token)
@@ -803,7 +811,7 @@ internal class NotificationBootstrapTestFixture(
                 if (id.isNotEmpty()) {
                     localSendStatuses[key] =
                         if (summary.acceptDisposition == SendAcceptDispositionFfi.ACCEPTED_PENDING) {
-                            LocalSendStatusFfi.Queued(id)
+                            LocalSendStatusFfi.EngineOwned(id)
                         } else {
                             LocalSendStatusFfi.Completed(summary)
                         }
