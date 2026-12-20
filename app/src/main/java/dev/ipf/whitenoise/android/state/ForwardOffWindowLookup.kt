@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.ConversationOpenModeFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
@@ -11,6 +14,34 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlin.reflect.KProperty
+
+/** Compose state delegate with a monotonic [version] counter so repeated mutations cannot alias via ABA equality. */
+internal class VersionedState<T>(
+    initial: T,
+) {
+    private var state by mutableStateOf(initial)
+
+    @Volatile
+    var version: Long = 0L
+        private set
+
+    /** Reads the current Compose state value. */
+    operator fun getValue(
+        thisRef: Any?,
+        property: KProperty<*>,
+    ): T = state
+
+    /** Writes [value] and bumps [version] whenever the reference or value changes. */
+    operator fun setValue(
+        thisRef: Any?,
+        property: KProperty<*>,
+        value: T,
+    ) {
+        if (state !== value) version += 1L
+        state = value
+    }
+}
 
 /** Authoritative off-window validation outcome for one restored media forward source. */
 internal enum class ForwardOffWindowSourceOutcome {

@@ -16,7 +16,6 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.ChatListSubscriptionUpdateFfi
 import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
 import dev.ipf.marmotkit.TimelineEditSummaryFfi
@@ -41,9 +40,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.rememberForwardSheetS
 import dev.ipf.whitenoise.android.ui.conversation.observeBatchSelectionCache
 import dev.ipf.whitenoise.android.ui.conversation.projectSelectableMessages
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationBatchSelectionUiState
-import dev.ipf.whitenoise.android.ui.share.applyLocalDirectChat
 import dev.ipf.whitenoise.android.ui.share.chatRow
-import dev.ipf.whitenoise.android.ui.share.completeRetainedChatList
 import dev.ipf.whitenoise.android.ui.share.testAccount
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -256,34 +253,33 @@ class ForwardLocalAttachmentRound10RegressionTest {
     @Test
     fun lateStaleObserverProbeCannotResurrectConfirmRejectedAlbum() {
         val albumId = "e4".repeat(32)
-        val ref0 = FORWARD_TEST_LOCATORLESS_PHOTO
         val ref1 =
             FORWARD_TEST_LOCATORLESS_PHOTO.copy(
                 ciphertextSha256 = "e5".repeat(32),
                 plaintextSha256 = "e6".repeat(32),
-                fileName = "album-1.png",
             )
-        val albumRecord = ForwardTestPendingStore.albumRecord(albumId, ref0, ref1)
+        val albumRecord = ForwardTestPendingStore.albumRecord(albumId, FORWARD_TEST_LOCATORLESS_PHOTO, ref1)
         val probeCalls = AtomicInteger(0)
         val staleProbePaused = AtomicBoolean(false)
+        val staleLatchReleased = AtomicBoolean(false)
+        val staleProbeReturned = AtomicBoolean(false)
         val releaseStaleProbe = CountDownLatch(1)
+        val blockNextRefresh = CountDownLatch(1)
         val slot1Evicted = AtomicBoolean(false)
         val conversation =
             createForwardLocalProbeController(controllers, extraRecords = listOf(albumRecord)) { targets ->
-                val call = probeCalls.incrementAndGet()
-                if (call == 2) {
-                    val snapshotBeforeEviction = targets.map { localAssetFixture("stale-both", 64uL) }
-                    staleProbePaused.set(true)
-                    releaseStaleProbe.await(5, TimeUnit.SECONDS)
-                    snapshotBeforeEviction
-                } else {
-                    targets.map { target ->
-                        if (slot1Evicted.get() && target.attachmentIndex == 1u) {
-                            localAssetFixture(null, 0uL)
-                        } else {
-                            localAssetFixture("live-${target.attachmentIndex}", 64uL)
+                when (probeCalls.incrementAndGet()) {
+                    2 ->
+                        targets.map { localAssetFixture("stale-both", 64uL) }.also {
+                            staleProbePaused.set(true)
+                            staleLatchReleased.set(releaseStaleProbe.await(5, TimeUnit.SECONDS))
+                            staleProbeReturned.set(true)
                         }
+                    in 4..Int.MAX_VALUE -> {
+                        blockNextRefresh.await(5, TimeUnit.SECONDS)
+                        targets.map { localAssetFixture(null, 0uL) }
                     }
+                    else -> liveAlbumAssets(targets, slot1Evicted.get())
                 }
             }
         val store = ForwardTestPendingStore.install(conversation)
@@ -291,24 +287,41 @@ class ForwardLocalAttachmentRound10RegressionTest {
         conversation.appState.accountListLoaded = true
         val selected = mutableStateMapOf<String, BatchMessageSelection>()
         val actionStates = ConversationBatchActionStates()
-        val timelineState = mutableStateOf(conversation.timeline)
-        mountFullBatchHost(conversation, selected, actionStates, timelineState, freshnessIntervalMs = 40L)
+        mountFullBatchHost(conversation, selected, actionStates, mutableStateOf(conversation.timeline), 40L)
         val payloads = selectBatchMediaRows(conversation, selected, actionStates, listOf(albumId))
         openBatchSnapshotAndSelectDest(actionStates, payloads, "dest-a")
+        try {
+            composeRule.waitUntil(timeoutMillis = 5_000) { staleProbePaused.get() }
+            slot1Evicted.set(true)
+            composeRule.onNodeWithTag("forward.confirm").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) { actionStates.forwardSnapshot.value == null }
+            assertNull(selected[albumId]?.action?.forwardPayload)
+            assertNull(store.current)
+            releaseStaleProbe.countDown()
+            composeRule.waitUntil(timeoutMillis = 5_000) { staleProbeReturned.get() }
+            composeRule.waitForIdle()
+            assertTrue("stale probe latch must release before timeout", staleLatchReleased.get())
+            val slot1Verdict = actionStates.settledNativeSlots[ForwardLocalAttachmentSlot(albumId, 1)]
+            assertTrue("miss must stay authoritative", slot1Verdict?.authoritative == true && !slot1Verdict.available)
+            assertNull("stale observer must not restore album payload", selected[albumId]?.action?.forwardPayload)
+            assertFalse(canSubmitBatchForward(payloads, conversation, actionStates))
+            assertNull(conversation.appState.forwarding.state.value)
+        } finally {
+            releaseStaleProbe.countDown()
+            blockNextRefresh.countDown()
+        }
+    }
 
-        composeRule.waitUntil(timeoutMillis = 5_000) { staleProbePaused.get() }
-        slot1Evicted.set(true)
-        composeRule.onNodeWithTag("forward.confirm").performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) { actionStates.forwardSnapshot.value == null }
-        assertNull(selected[albumId]?.action?.forwardPayload)
-        assertNull(store.current)
-
-        releaseStaleProbe.countDown()
-        composeRule.mainClock.advanceTimeBy(150L)
-        composeRule.waitForIdle()
-        assertNull("stale observer must not restore rejected album payload", selected[albumId]?.action?.forwardPayload)
-        assertFalse(canSubmitBatchForward(payloads, conversation, actionStates))
-        assertNull(conversation.appState.forwarding.state.value)
+    /** Returns live album assets with slot 1 omitted when [slot1Evicted] is true. */
+    private fun liveAlbumAssets(
+        targets: List<dev.ipf.marmotkit.AttachmentLocalTargetFfi>,
+        slot1Evicted: Boolean,
+    ) = targets.map { target ->
+        if (slot1Evicted && target.attachmentIndex == 1u) {
+            localAssetFixture(null, 0uL)
+        } else {
+            localAssetFixture("live-${target.attachmentIndex}", 64uL)
+        }
     }
 
     /**
@@ -491,7 +504,7 @@ class ForwardLocalAttachmentRound10RegressionTest {
         record: TimelineMessageRecordFfi,
     ): TimelineMessageRecordFfi {
         started.set(true)
-        release.await(5, TimeUnit.SECONDS)
+        assertTrue("lookup gate timed out waiting for test release", release.await(5, TimeUnit.SECONDS))
         return record
     }
 
@@ -511,23 +524,13 @@ class ForwardLocalAttachmentRound10RegressionTest {
         conversation: ConversationController,
         groupIds: List<String>,
         isLoading: Boolean = false,
-    ): ChatsController {
-        val accountRef = requireNotNull(conversation.boundAccountRef)
-        conversation.appState.liveSubscriptionOverrides.chatList = completeRetainedChatList()
-        conversation.appState.runtimeMirrors.blocks.install(
-            BlockListSnapshotFfi(revision = 0uL, users = emptyList()),
-            accountRef,
+    ): ChatsController =
+        ForwardTestPendingStore.attachDestinationChats(
+            conversation = conversation,
+            chatsControllers = chatsControllers,
+            groupIds = groupIds,
+            isLoading = isLoading,
         )
-        val chats = ChatsController(conversation.appState, accountRef) { _, _ -> emptyList() }
-        chats.isLoading = isLoading
-        chats.updateChatListHostStarted(true)
-        groupIds.forEachIndexed { idx, groupId ->
-            chats.applyLocalDirectChat(groupId, ConversationTimelineTestIds.ACCOUNT_ID, "${22 + idx}".repeat(32))
-        }
-        conversation.appState.attachChatsController(chats)
-        chatsControllers += chats
-        return chats
-    }
 
     /** Mounts the real [ForwardConfirmGate] + [ForwardMessagePickerFullScreen] to observe pruning order. */
     @Suppress("LongParameterList")

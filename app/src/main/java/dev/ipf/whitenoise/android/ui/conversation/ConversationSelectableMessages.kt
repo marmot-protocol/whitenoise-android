@@ -100,6 +100,7 @@ internal suspend fun observeBatchSelectionCache(
             probeState.forwardProbeInFlight.value = false
             probeState.retainedOffWindowMediaByMessage.clear()
             probeState.settledNativeSlots.clear()
+            probeState.lastKnownAvailableNativeSlots.clear()
             return@collectLatest
         }
         val currentOwner = controller.appState.activeAccountRef to controller.appState.runtimeGeneration

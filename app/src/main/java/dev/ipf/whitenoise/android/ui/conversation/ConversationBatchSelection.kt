@@ -161,6 +161,7 @@ internal class ConversationBatchActionStates {
     val lastKnownAvailableNativeSlots = mutableSetOf<ForwardLocalAttachmentSlot>()
     val retainedOffWindowMediaByMessage = mutableMapOf<String, ForwardMessagePayload.Media>()
     var confirmProbeEpoch: Long = 0L
+    var observerMissEpoch: Long = 0L
     var lastForwardProbeOwner: Pair<String?, Int>? = null
     val infoOrigin = mutableStateOf<Rect?>(null)
     val attachmentSaveInFlight = mutableStateOf(false)
@@ -218,6 +219,23 @@ internal class ConversationBatchActionStates {
             verdict.authoritative &&
             !verdict.available
     }
+
+    /** True when [slots] still include a last-known native hit or an unsettled/indeterminate verdict. */
+    fun needsNativeRefresh(
+        slots: List<ForwardLocalAttachmentSlot>,
+        owner: Pair<String?, Int>,
+        revision: Long,
+    ): Boolean =
+        slots.any { slot ->
+            val verdict = settledNativeSlots[slot]
+            val settledAuthoritatively =
+                verdict != null &&
+                    verdict.accountRef == owner.first &&
+                    verdict.runtimeGeneration == owner.second &&
+                    verdict.revision == revision &&
+                    verdict.authoritative
+            slot in lastKnownAvailableNativeSlots || !settledAuthoritatively
+        }
 
     /** Syncs probe owner and prunes deselected retained media and settled slot verdicts. */
     fun syncProbeOwner(

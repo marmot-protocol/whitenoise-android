@@ -58,26 +58,70 @@ internal suspend fun verifyBatchForwardForSubmit(
             appState.runtimeGeneration == generation &&
             appState.mediaCacheRevision.value == revision
     }
-    val timelineBeforeProbe = controller.timeline
-    val outcome = if (missing.isEmpty()) null else probeBatchSlotsWithRetry(controller, missing, sameContext)
-    if (missing.isNotEmpty() && (!sameContext() || outcome == null)) return false
-    if (outcome != null) {
-        val slotsOk =
-            applyBatchSubmitNativeOutcome(
-                missing,
-                outcome,
-                account,
-                generation,
-                revision,
-                appState,
-                selectedMessages,
-                actionStates,
-            )
-        if (!slotsOk) return false
+    val timelineVersionBeforeProbe = controller.timelineVersioned.version
+    val slotsOk =
+        verifyBatchNativeSlotsForSubmit(
+            mediaPayloads,
+            missing,
+            controller,
+            appState,
+            account,
+            generation,
+            revision,
+            sameContext,
+            selectedMessages,
+            actionStates,
+        )
+    if (!slotsOk) return false
+    if (missing.isNotEmpty() && controller.timelineVersioned.version != timelineVersionBeforeProbe) {
+        verifiedOffWindow.clear()
     }
-    if (missing.isNotEmpty() && controller.timeline !== timelineBeforeProbe) verifiedOffWindow.clear()
     return sameContext() && verifyOffWindow()
 }
+
+/** Probes missing native-only batch slots off-main while fencing against newer observer authoritative misses. */
+@Suppress("LongParameterList", "ReturnCount")
+private suspend fun verifyBatchNativeSlotsForSubmit(
+    mediaPayloads: List<ForwardMessagePayload.Media>,
+    missing: List<ForwardLocalAttachmentSlot>,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    account: String,
+    generation: Int,
+    revision: Long,
+    sameContext: () -> Boolean,
+    selectedMessages: SnapshotStateMap<String, BatchMessageSelection>,
+    actionStates: ConversationBatchActionStates,
+): Boolean {
+    if (missing.isEmpty()) return true
+    val observerMissEpochBefore = actionStates.observerMissEpoch
+    val outcome = probeBatchSlotsWithRetry(controller, missing, sameContext)
+    if (!sameContext()) return false
+    if (observerInvalidatedBatchSelection(mediaPayloads, selectedMessages, actionStates, observerMissEpochBefore)) {
+        return false
+    }
+    return applyBatchSubmitNativeOutcome(
+        missing,
+        outcome,
+        account,
+        generation,
+        revision,
+        appState,
+        selectedMessages,
+        actionStates,
+    )
+}
+
+/** True when a newer mounted observer miss or selection dismissal invalidated the batch while Confirm probed. */
+private fun observerInvalidatedBatchSelection(
+    mediaPayloads: List<ForwardMessagePayload.Media>,
+    selectedMessages: SnapshotStateMap<String, BatchMessageSelection>,
+    actionStates: ConversationBatchActionStates,
+    observerMissEpochBefore: Long,
+): Boolean =
+    actionStates.observerMissEpoch != observerMissEpochBefore ||
+        actionStates.forwardSnapshot.value == null ||
+        mediaPayloads.any { selectedMessages[it.sourceMessageIdHex]?.action?.forwardPayload == null }
 
 /** Records confirm-time native slot outcomes and blocks/retires affected batch selections on authoritative misses. */
 @Suppress("LongParameterList")
@@ -153,6 +197,7 @@ private suspend fun verifyAllOffWindowBatchSources(
             return false
         }
         if (offWindowMedia.isEmpty()) return true
+        val timelineVersionBeforeLookup = controller.timelineVersioned.version
         val verdict =
             validatePendingRestoredSources(appState, controller, account, generation, offWindowMedia) ?: return false
         val invalidIds =
@@ -168,7 +213,11 @@ private suspend fun verifyAllOffWindowBatchSources(
                 verdict.outcomesByMessageId[it.sourceMessageIdHex] == ForwardOffWindowSourceOutcome.Valid
             }
         if (!allValid) return false
-        verifiedOffWindow += verdict.verifiedViaMdk
+        if (controller.timelineVersioned.version == timelineVersionBeforeLookup) {
+            verifiedOffWindow += verdict.verifiedViaMdk
+        } else {
+            verifiedOffWindow.clear()
+        }
     }
     return false
 }

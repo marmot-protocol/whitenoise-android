@@ -777,8 +777,8 @@ class ConversationController(
     /** True only until MDK's first authoritative page replaces the construction seed. */
     var initialTimelineSeedActive by mutableStateOf(hadInitialTimelineSeed)
         internal set
-
-    var timeline by mutableStateOf(initialTimeline)
+    internal val timelineVersioned = VersionedState(initialTimeline)
+    var timeline by timelineVersioned
         internal set
 
     /** Publication-coupled scan guards, detached anchor keys, and last publish mode updated with [timeline]. */

@@ -65,9 +65,10 @@ internal suspend fun reconcileBatchNativeSlotsOffMain(
             probeState,
         )
     }
+    val settledRevision = observedRevision ?: controller.appState.mediaCacheRevision.value
     val shouldStartRefresh =
         if (staleAgainstConfirm) {
-            probeState.lastKnownAvailableNativeSlots.any { it in liveMissingSlots }
+            probeState.needsNativeRefresh(liveMissingSlots, owner, settledRevision)
         } else {
             outcome.available.isNotEmpty() || !outcome.authoritative
         }
@@ -139,7 +140,8 @@ private suspend fun refreshMountedBatchNativeSlots(
                     )
                     keepRefreshing = outcome.available.isNotEmpty() || !outcome.authoritative
                 } else {
-                    keepRefreshing = probeState.lastKnownAvailableNativeSlots.any { it in currentMissing }
+                    val settledRevision = observedRevision ?: controller.appState.mediaCacheRevision.value
+                    keepRefreshing = probeState.needsNativeRefresh(currentMissing, owner, settledRevision)
                 }
             } else {
                 keepRefreshing = false
@@ -216,6 +218,7 @@ private fun applyBatchProbeOutcome(
     probeState: ConversationBatchActionStates,
 ) {
     val settledRevision = observedRevision ?: controller.appState.mediaCacheRevision.value
+    var recordedAuthoritativeMiss = false
     queriedSlots.forEach { slot ->
         val existingAuthoritativeMiss = probeState.isAuthoritativeMiss(slot, owner, settledRevision)
         if (outcome.authoritative || !existingAuthoritativeMiss) {
@@ -233,9 +236,11 @@ private fun applyBatchProbeOutcome(
                 probeState.lastKnownAvailableNativeSlots += slot
             } else {
                 probeState.lastKnownAvailableNativeSlots -= slot
+                recordedAuthoritativeMiss = true
             }
         }
     }
+    if (recordedAuthoritativeMiss) probeState.observerMissEpoch++
     val nativeByMessage =
         if (outcome.authoritative) {
             batchIndicesByMessage(outcome.available)

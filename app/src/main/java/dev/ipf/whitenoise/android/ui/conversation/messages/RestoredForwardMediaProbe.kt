@@ -16,13 +16,10 @@ import dev.ipf.whitenoise.android.state.FORWARD_INDETERMINATE_RETRY_BASE_DELAY_M
 import dev.ipf.whitenoise.android.state.FORWARD_INDETERMINATE_RETRY_LIMIT
 import dev.ipf.whitenoise.android.state.ForwardLocalAttachmentSlot
 import dev.ipf.whitenoise.android.state.ForwardMediaSourceState
-import dev.ipf.whitenoise.android.state.ForwardOffWindowSourceOutcome
 import dev.ipf.whitenoise.android.state.PendingForwardRequest
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.localForwardSlots
 import dev.ipf.whitenoise.android.state.resolveLocalForwardAttachmentSlotsWithStatus
-import dev.ipf.whitenoise.android.state.validateLiveMediaForwardPayload
-import dev.ipf.whitenoise.android.state.validateOffWindowMediaForwardPayload
 import kotlinx.coroutines.delay
 
 /** Settled native availability verdict for one restored forward request under an exact owner and revision. */
@@ -116,146 +113,6 @@ internal data class RestoredProbeVerdict(
         }
     }
 }
-
-/** Off-window source validation outcomes for restored media payloads, bound to one account and runtime generation. */
-internal data class RestoredSourceVerdict(
-    val accountRef: String?,
-    val runtimeGeneration: Int,
-    val outcomesByMessageId: Map<String, ForwardOffWindowSourceOutcome>,
-    val verifiedViaMdk: Set<String> = emptySet(),
-) {
-    /** Aggregates off-window outcomes with live controller state (Invalid > Pending > Valid). */
-    fun resolve(
-        liveState: ForwardMediaSourceState,
-        pendingPayloads: List<ForwardMessagePayload.Media>,
-        account: String?,
-        generation: Int,
-    ): ForwardMediaSourceState =
-        when {
-            liveState != ForwardMediaSourceState.Pending -> liveState
-            accountRef != account || runtimeGeneration != generation -> ForwardMediaSourceState.Pending
-            pendingPayloads.any {
-                outcomesByMessageId[it.sourceMessageIdHex] == ForwardOffWindowSourceOutcome.Invalid
-            } -> ForwardMediaSourceState.Invalid
-            pendingPayloads.all { outcomesByMessageId[it.sourceMessageIdHex] == ForwardOffWindowSourceOutcome.Valid } ->
-                ForwardMediaSourceState.Valid
-            else -> ForwardMediaSourceState.Pending
-        }
-
-    /** True when any pending payload settled transiently as indeterminate and should retry while mounted. */
-    fun hasIndeterminate(pendingPayloads: List<ForwardMessagePayload.Media>): Boolean =
-        pendingPayloads.any { payload ->
-            outcomesByMessageId[payload.sourceMessageIdHex] == ForwardOffWindowSourceOutcome.Indeterminate
-        }
-
-    companion object {
-        /** Validates one off-window payload with bounded retry, returning `(outcome, usedMdk)` or null if stale. */
-        suspend fun validateSingle(
-            controller: ConversationController,
-            payload: ForwardMessagePayload.Media,
-            isOwned: () -> Boolean,
-        ): Pair<ForwardOffWindowSourceOutcome, Boolean>? {
-            if (!isOwned()) return null
-            val isOffWindow = {
-                controller.validateLiveMediaForwardPayload(payload, allowOffWindowRetained = false) ==
-                    ForwardMediaSourceState.Pending
-            }
-            var usedMdk = isOffWindow()
-            var result = controller.validateOffWindowMediaForwardPayload(payload)
-            var attempt = 0
-            while (
-                result == ForwardOffWindowSourceOutcome.Indeterminate &&
-                attempt < FORWARD_INDETERMINATE_RETRY_LIMIT
-            ) {
-                delay(FORWARD_INDETERMINATE_RETRY_BASE_DELAY_MS * (attempt + 1))
-                if (!isOwned()) break
-                usedMdk = isOffWindow()
-                result = controller.validateOffWindowMediaForwardPayload(payload)
-                attempt++
-            }
-            return if (isOwned()) result to usedMdk else null
-        }
-    }
-}
-
-/** Validates off-window restored media sources and keeps retrying periodically while any verdict is indeterminate. */
-@Suppress("LongParameterList")
-private suspend fun observeRestoredSourceValidation(
-    appState: WhiteNoiseAppState,
-    controller: ConversationController,
-    account: String,
-    generation: Int,
-    pendingPayloads: List<ForwardMessagePayload.Media>,
-    freshnessIntervalMs: Long,
-    offWindowVerdictState: MutableState<RestoredSourceVerdict?>,
-) {
-    var verdict = validatePendingRestoredSources(appState, controller, account, generation, pendingPayloads)
-    if (verdict != null) offWindowVerdictState.value = verdict
-    var keepRetrying = verdict != null && verdict.hasIndeterminate(pendingPayloads) && freshnessIntervalMs > 0L
-    while (keepRetrying) {
-        delay(freshnessIntervalMs)
-        val sameOwner = appState.activeAccountRef == account && appState.runtimeGeneration == generation
-        if (sameOwner) {
-            verdict = validatePendingRestoredSources(appState, controller, account, generation, pendingPayloads)
-            if (verdict != null) offWindowVerdictState.value = verdict
-            keepRetrying = verdict != null && verdict.hasIndeterminate(pendingPayloads)
-        } else {
-            keepRetrying = false
-        }
-    }
-}
-
-/** Validates off-window restored media sources independently through MDK with bounded retry on transient errors. */
-internal suspend fun validatePendingRestoredSources(
-    appState: WhiteNoiseAppState,
-    controller: ConversationController,
-    account: String?,
-    generation: Int,
-    pendingPayloads: List<ForwardMessagePayload.Media>,
-): RestoredSourceVerdict? {
-    val outcomes = linkedMapOf<String, ForwardOffWindowSourceOutcome>()
-    val verifiedViaMdk = mutableSetOf<String>()
-    val isOwned = { appState.activeAccountRef == account && appState.runtimeGeneration == generation }
-    for (payload in pendingPayloads) {
-        val settled = RestoredSourceVerdict.validateSingle(controller, payload, isOwned) ?: return null
-        outcomes[payload.sourceMessageIdHex] = settled.first
-        if (settled.second && settled.first == ForwardOffWindowSourceOutcome.Valid) {
-            verifiedViaMdk += payload.sourceMessageIdHex
-        }
-    }
-    return RestoredSourceVerdict(account, generation, outcomes, verifiedViaMdk)
-}
-
-/** Aggregates tri-state live validation across restored media payloads (Invalid > Pending > Valid). */
-internal fun restoredMediaSourceState(
-    controller: ConversationController,
-    mediaPayloads: List<ForwardMessagePayload.Media>,
-): ForwardMediaSourceState {
-    var anyPending = false
-    for (media in mediaPayloads) {
-        when (controller.validateLiveMediaForwardPayload(media, allowOffWindowRetained = false)) {
-            ForwardMediaSourceState.Invalid -> return ForwardMediaSourceState.Invalid
-            ForwardMediaSourceState.Pending -> anyPending = true
-            ForwardMediaSourceState.Valid -> Unit
-        }
-    }
-    return if (anyPending) ForwardMediaSourceState.Pending else ForwardMediaSourceState.Valid
-}
-
-/** Returns only those restored media payloads whose live source state is still pending off-window validation. */
-internal fun pendingRestoredMediaPayloads(
-    controller: ConversationController,
-    mediaPayloads: List<ForwardMessagePayload.Media>,
-    liveSourceState: ForwardMediaSourceState,
-): List<ForwardMessagePayload.Media> =
-    if (liveSourceState == ForwardMediaSourceState.Pending) {
-        mediaPayloads.filter {
-            controller.validateLiveMediaForwardPayload(it, allowOffWindowRetained = false) ==
-                ForwardMediaSourceState.Pending
-        }
-    } else {
-        emptyList()
-    }
 
 /** Returns locator-less slots on [mediaPayloads] currently absent from Android's host caches. */
 internal fun missingRestoredForwardSlots(
@@ -405,27 +262,13 @@ internal suspend fun verifyRestoredForwardForSubmit(
     mediaPayloads: List<ForwardMessagePayload.Media>,
     trackers: RestoredForwardTrackers,
 ): Boolean {
-    val liveSourceState = restoredMediaSourceState(controller, mediaPayloads)
-    if (liveSourceState == ForwardMediaSourceState.Invalid) return false
-    val pendingPayloads = pendingRestoredMediaPayloads(controller, mediaPayloads, liveSourceState)
-    if (pendingPayloads.isNotEmpty()) {
-        if (account == null) return false
-        val freshSource =
-            validatePendingRestoredSources(appState, controller, account, generation, pendingPayloads)
-                ?: return false
-        trackers.offWindowVerdict.value = freshSource
-        if (freshSource.hasIndeterminate(pendingPayloads)) {
-            trackers.sourceRecoveryEpoch.intValue += 1
-        }
-        if (freshSource.resolve(liveSourceState, pendingPayloads, account, generation) !=
-            ForwardMediaSourceState.Valid
-        ) {
-            return false
-        }
+    if (!RestoredSourceVerdict.verifyAllOffWindow(appState, controller, account, generation, mediaPayloads, trackers)) {
+        return false
     }
     val liveRevision = appState.mediaCacheRevision.value
     val liveMissing = missingRestoredForwardSlots(controller, mediaPayloads)
     if (liveMissing.isEmpty()) return true
+    val timelineVersionBeforeProbe = controller.timelineVersioned.version
     val refreshed =
         RestoredProbeVerdict.probe(
             appState,
@@ -441,9 +284,13 @@ internal suspend fun verifyRestoredForwardForSubmit(
     if (refreshed != null && !refreshed.authoritative) {
         trackers.probeRecoveryEpoch.intValue += 1
     }
-    return refreshed != null &&
-        refreshed.matches(account, generation, liveRevision, liveMissing) &&
-        refreshed.satisfies(liveMissing)
+    val slotsOk =
+        refreshed != null &&
+            refreshed.matches(account, generation, liveRevision, liveMissing) &&
+            refreshed.satisfies(liveMissing)
+    if (!slotsOk) return false
+    return controller.timelineVersioned.version == timelineVersionBeforeProbe ||
+        RestoredSourceVerdict.verifyAllOffWindow(appState, controller, account, generation, mediaPayloads, trackers)
 }
 
 /** Snapshot of restored media validation, confirmation gating and pre-submit verification. */

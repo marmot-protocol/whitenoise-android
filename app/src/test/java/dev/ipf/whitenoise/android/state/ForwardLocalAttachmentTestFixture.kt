@@ -13,6 +13,7 @@ import dev.ipf.marmotkit.AttachmentHistoryVersion
 import dev.ipf.marmotkit.AttachmentLocalAssetFfi
 import dev.ipf.marmotkit.AttachmentLocalTargetFfi
 import dev.ipf.marmotkit.AttachmentPageReadFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.ConversationAnchorKindFfi
 import dev.ipf.marmotkit.ConversationAnchorOutcomeFfi
 import dev.ipf.marmotkit.ConversationCapabilitiesFfi
@@ -59,6 +60,8 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleForwardA
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberMessageBubbleForwardAvailability
 import dev.ipf.whitenoise.android.ui.conversation.observeBatchSelectionCache
 import dev.ipf.whitenoise.android.ui.conversation.projectSelectableMessages
+import dev.ipf.whitenoise.android.ui.share.applyLocalDirectChat
+import dev.ipf.whitenoise.android.ui.share.completeRetainedChatList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import java.io.File
@@ -519,5 +522,29 @@ internal class ForwardTestPendingStore : PendingForwardRequestStore {
                 destinationAccountRef = requireNotNull(conversation.boundAccountRef),
                 selectedGroupIds = listOf(groupId),
             )
+
+        /** Attaches a destination [ChatsController] populated with [groupIds] and records it in [chatsControllers]. */
+        fun attachDestinationChats(
+            conversation: ConversationController,
+            chatsControllers: MutableList<ChatsController>,
+            groupIds: List<String>,
+            isLoading: Boolean = false,
+        ): ChatsController {
+            val accountRef = requireNotNull(conversation.boundAccountRef)
+            conversation.appState.liveSubscriptionOverrides.chatList = completeRetainedChatList()
+            conversation.appState.runtimeMirrors.blocks.install(
+                BlockListSnapshotFfi(revision = 0uL, users = emptyList()),
+                accountRef,
+            )
+            val chats = ChatsController(conversation.appState, accountRef) { _, _ -> emptyList() }
+            chats.isLoading = isLoading
+            chats.updateChatListHostStarted(true)
+            groupIds.forEachIndexed { idx, groupId ->
+                chats.applyLocalDirectChat(groupId, ConversationTimelineTestIds.ACCOUNT_ID, "${22 + idx}".repeat(32))
+            }
+            conversation.appState.attachChatsController(chats)
+            chatsControllers += chats
+            return chats
+        }
     }
 }
