@@ -181,18 +181,22 @@ class EnforcedAttachmentPolicyAccountsTest {
             val pending = tracker.pendingSignedIn(runtime, listOf(wiped)) { capturedGeneration = it }
             assertEquals(listOf(wiped), pending)
 
-            // Simulate a post-create policy read still suspended when wipe confirms removal and clears prefs.
+            // Simulate a post-create policy read still suspended when wipe invalidates the tracker
+            // epoch while leaving the persisted marker intact for synchronous residue cleanup commit.
+            val key = attachmentPolicyEnforcedKey(wiped.label)
+            prefs.edit().putString(key, attachmentPolicyEnforcedValue(wiped.accountIdHex)).commit()
             enforceAppOwnedAttachmentAcquisitionPolicy(
                 accountRefs = pending.map(AccountSummaryFfi::label),
                 readPolicy = {
-                    tracker.forget(listOf(wiped.label))
-                    prefs.edit().remove(attachmentPolicyEnforcedKey(wiped.label)).commit()
+                    tracker.forget(listOf(wiped.label), removePersisted = false)
+                    assertTrue(prefs.contains(key))
+                    prefs.edit().remove(key).commit()
                     AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
                 },
                 writePolicy = { _, _ -> },
                 onEnforced = { tracker.confirmAccount(runtime, wiped, capturedGeneration) },
             )
-            assertFalse(prefs.contains(attachmentPolicyEnforcedKey(wiped.label)))
+            assertFalse(prefs.contains(key))
             assertEquals(listOf(wiped), tracker.pendingSignedIn(runtime, listOf(wiped)))
         }
 

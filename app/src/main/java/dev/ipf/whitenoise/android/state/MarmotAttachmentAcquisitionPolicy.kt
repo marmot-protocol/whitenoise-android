@@ -137,10 +137,17 @@ internal class EnforcedAttachmentPolicyAccounts(
         }
     }
 
-    /** Drops cached and persisted confirmation for [accountRefs] and invalidates in-flight confirmations. */
+    /**
+     * Drops cached confirmation for [accountRefs] and invalidates in-flight confirmations. When
+     * [removePersisted] is false, leaves disk removal to a caller that commits preference cleanup
+     * synchronously off Main (such as Sign Out & Wipe).
+     */
     @Synchronized
-    fun forget(accountRefs: Iterable<String>) {
-        val prefs = preferencesProvider()
+    fun forget(
+        accountRefs: Iterable<String>,
+        removePersisted: Boolean = true,
+    ) {
+        val prefs = if (removePersisted) preferencesProvider() else null
         val keysToRemove = mutableListOf<String>()
         var anyRef = false
         for (ref in accountRefs) {
@@ -200,9 +207,12 @@ internal class EnforcedAttachmentPolicyAccounts(
             enforcedAttachmentPolicyPreferences = provider
         }
 
-        /** Evicts in-memory and persisted attachment-policy confirmation for [accountRef] on sign-out. */
-        fun forgetAccount(accountRef: String) {
-            enforcedAttachmentPolicyAccounts.forget(listOf(accountRef))
+        /** Evicts attachment-policy confirmation for [accountRef] and invalidates in-flight confirmations. */
+        fun forgetAccount(
+            accountRef: String,
+            removePersisted: Boolean = true,
+        ) {
+            enforcedAttachmentPolicyAccounts.forget(listOf(accountRef), removePersisted = removePersisted)
         }
     }
 }
