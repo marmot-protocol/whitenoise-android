@@ -26,6 +26,8 @@ import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.DiskByteCacheLease
 import dev.ipf.whitenoise.android.media.verifiedMime
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
+import dev.ipf.whitenoise.android.state.cacheKey
+import dev.ipf.whitenoise.android.state.evictCachedAttachment
 import dev.ipf.whitenoise.android.state.resolveAttachmentPlaintext
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
@@ -357,6 +359,38 @@ class InstallWarningAttachmentOpenerTest {
             assertTrue(runCatching { reopen(refreshed) }.exceptionOrNull() is java.io.IOException)
             assertEquals(3, sources)
         }
+
+    /** A saved viewer file alone cannot make the library's download action complete. */
+    @Test fun firstDownloadTapRequeuesAnEvictedSourceEvenWhenTheSavedViewerRemains() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        MediaDownloadIntegrationFixture().use { fixture ->
+            val controller = fixture.groupController()
+            val request = MediaDownloadIntegrationFixture.request(0)
+            val ref = MediaDownloadIntegrationFixture.reference(0)
+            val id = request.messageIdHex
+            assertTrue(fixture.state.cacheMediaPlaintext(request.cacheKey(), byteArrayOf(1, 2, 3, 4)))
+
+            /** Save and the library's download action both fetch without an external-open verdict. */
+            fun download(): File {
+                val file =
+                    scope.async {
+                        materializeDocumentFile(context, controller, id, 0, ref, null, requireVerification = false)
+                    }
+                return await(file)
+            }
+
+            val saved = download()
+            assertTrue(saved.isFile)
+            assertNull(saved.documentVerification)
+            await(scope.async { controller.evictCachedAttachment(id, 0) })
+            assertFalse(await(scope.async { controller.hasCachedAttachmentAfterHydration(id, 0) }))
+            fixture.state.clearInteractiveAttachmentDownloadIntent(request)
+            assertFalse(fixture.state.hasInteractive(request))
+
+            assertEquals(saved.path, download().path)
+            assertTrue(fixture.state.hasInteractive(request))
+        }
+    }
 
     /** Exercise both the controller and the native descriptor boundary on a real cache hit. */
     @Test fun warmViewerSkipsNativeBodyAndRejectsAnAccountSwitchDuringLookup() {

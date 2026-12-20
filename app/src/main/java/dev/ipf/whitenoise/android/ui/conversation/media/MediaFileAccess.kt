@@ -82,8 +82,12 @@ internal suspend fun materializeDocumentFile(
     reference: MediaAttachmentReferenceFfi,
     retained: ByteArray?,
     requireVerification: Boolean = retained == null,
-): File =
-    materializeDocumentAttachmentSource(
+): File {
+    // The library checks source availability on its next tap. A saved viewer file cannot satisfy that check.
+    if (retained == null && !requireVerification) {
+        controller.enqueueInteractiveAttachmentDownload(messageIdHex, attachmentIndex, reference)
+    }
+    return materializeDocumentAttachmentSource(
         context = context,
         accountRef = checkNotNull(controller.conversationAccountRef),
         messageIdHex = messageIdHex,
@@ -103,8 +107,10 @@ internal suspend fun materializeDocumentFile(
                         ).await(),
                 )
             } else {
-                // Only a cache miss needs durable work backing the foreground stream.
-                controller.enqueueInteractiveAttachmentDownload(messageIdHex, attachmentIndex, reference)
+                // Verified reopens need durable work only after the viewer cache misses.
+                if (requireVerification) {
+                    controller.enqueueInteractiveAttachmentDownload(messageIdHex, attachmentIndex, reference)
+                }
                 controller.downloadAttachmentSource(
                     messageIdHex,
                     attachmentIndex,
@@ -115,6 +121,7 @@ internal suspend fun materializeDocumentFile(
             }
         },
     )
+}
 
 /**
  * Keeps a persisted viewer intent alive when the foreground attempt fails but
