@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.audio.VoiceRecordingController
 import dev.ipf.whitenoise.android.audio.VoiceRecordingResult
 import dev.ipf.whitenoise.android.audio.VoiceRecordingSession
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -46,6 +47,7 @@ class VoiceRecordingReviewTest {
                     { _, _, _, accepted -> accepted(true) },
                     playback = FakePlayback(),
                     onReviewPresenceChanged = marker::updatePresence,
+                    deleteDispatcher = Dispatchers.Unconfined,
                 )
             val disposed = review()
             val privateTake = take()
@@ -140,7 +142,13 @@ class VoiceRecordingReviewTest {
         runTest {
             var current = true
             var admission: (() -> Boolean)? = null
-            val review = VoiceRecordingReview(this, { current }, { _, _, guard, _ -> admission = guard })
+            val review =
+                VoiceRecordingReview(
+                    this,
+                    { current },
+                    { _, _, guard, _ -> admission = guard },
+                    deleteDispatcher = Dispatchers.Unconfined,
+                )
             val file = take()
             assertTrue(review.offer(file, 2_000L))
             val clip = checkNotNull(review.clip)
@@ -172,6 +180,7 @@ class VoiceRecordingReviewTest {
                         accepted(true)
                     },
                     playback = FakePlayback(),
+                    deleteDispatcher = Dispatchers.Unconfined,
                 )
             val first = take()
             review.offer(first, 1_000L)
@@ -197,7 +206,14 @@ class VoiceRecordingReviewTest {
         runTest {
             val pending = CompletableDeferred<Boolean>()
             val playback = FakePlayback(pending)
-            val review = VoiceRecordingReview(this, { true }, { _, _, _, _ -> error("No Send") }, playback = playback)
+            val review =
+                VoiceRecordingReview(
+                    this,
+                    { true },
+                    { _, _, _, _ -> error("No Send") },
+                    playback = playback,
+                    deleteDispatcher = Dispatchers.Unconfined,
+                )
             val file = take()
             review.offer(file, 1_000L)
             val clip = checkNotNull(review.clip)
@@ -230,6 +246,7 @@ class VoiceRecordingReviewTest {
                     },
                     onSendFailure = { failures++ },
                     playback = FakePlayback(),
+                    deleteDispatcher = Dispatchers.Unconfined,
                 )
             val file = take()
             review.offer(file, 1_000L)
@@ -278,6 +295,7 @@ class VoiceRecordingReviewTest {
                     onSendFailure = { failures++ },
                     playback = FakePlayback(),
                     onReviewPresenceChanged = presence::add,
+                    deleteDispatcher = Dispatchers.Unconfined,
                 )
             val original = take()
             review.offer(original, 1_000L)
@@ -345,6 +363,7 @@ class VoiceRecordingReviewTest {
                         { _, _, canQueue, _ -> guard = canQueue },
                         playback = FakePlayback(),
                         onSendInterrupted = { interrupted++ },
+                        deleteDispatcher = Dispatchers.Unconfined,
                     )
                 val file = take()
                 review.offer(file, 1_000L)
@@ -376,6 +395,7 @@ class VoiceRecordingReviewTest {
                     },
                     onSendFailure = { failures++ },
                     playback = FakePlayback(),
+                    deleteDispatcher = Dispatchers.Unconfined,
                 )
             val file = take()
             review.offer(file, 1_000L)
@@ -403,7 +423,13 @@ class VoiceRecordingReviewTest {
     @Test
     fun newRecordingDropsOnlyThePreviousUnsentReview() =
         runTest {
-            val review = VoiceRecordingReview(this, { true }, { _, _, _, _ -> error("No Send") })
+            val review =
+                VoiceRecordingReview(
+                    this,
+                    { true },
+                    { _, _, _, _ -> error("No Send") },
+                    deleteDispatcher = Dispatchers.Unconfined,
+                )
             val oldFile = take()
             review.offer(oldFile, 1_000L)
             val old = checkNotNull(review.clip)

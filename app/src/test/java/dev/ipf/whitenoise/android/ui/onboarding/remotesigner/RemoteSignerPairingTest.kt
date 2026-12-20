@@ -40,8 +40,11 @@ class RemoteSignerPairingTest {
             // A link already entered in the key field goes straight to the review.
             flow.choose(RemoteSignerMethod.BunkerLink, "  $BUNKER  ")
             runCurrent()
-            assertEquals(BUNKER, JSONObject(host.configs.single()).getString("uri"))
+            val config = JSONObject(host.configs.single())
+            assertEquals(BUNKER, config.getString("uri"))
+            assertEquals("White Noise", config.getString("name"))
             val review = flow.step as RemoteSignerStep.Review
+            assertEquals(2u, review.permissions.version)
             assertEquals(mdkRemoteSignerGrants, review.permissions.grants)
             assertEquals(0, session.connects)
             assertNull("nothing is approved before the user confirms", session.approved)
@@ -71,6 +74,7 @@ class RemoteSignerPairingTest {
             flow.choose(RemoteSignerMethod.ConnectionCode)
             runCurrent()
             val config = JSONObject(host.configs.single())
+            assertEquals("White Noise", config.getString("name"))
             val relays = config.getJSONArray("relays")
             assertEquals(remoteSignerOfferRelays, List(relays.length()) { relays.getString(it) })
             assertTrue(flow.step is RemoteSignerStep.Review)
@@ -85,6 +89,25 @@ class RemoteSignerPairingTest {
             session.connectReply.complete(ACCOUNT)
             runCurrent()
             assertEquals(RemoteSignerStep.Done, flow.step)
+            assertTrue(host.spentLinks.isEmpty())
+        }
+
+    /** An offline session failure leaves an unspent invitation available for a fresh permission review. */
+    @Test fun unavailableSessionDoesNotRejectOrSpendTheBunkerLink() =
+        runTest {
+            val session = FakeRemoteSignerSession()
+            val host = FakeRemoteSignerHost(session).apply { failNextSession = true }
+            val flow = pairing(host)
+            flow.choose(RemoteSignerMethod.BunkerLink, BUNKER)
+            runCurrent()
+            assertEquals(RemoteSignerStep.Failed(RemoteSignerFailure.SignInFailed), flow.step)
+            assertNull(flow.linkErrorRes)
+            flow.retry()
+            runCurrent()
+            assertEquals(RemoteSignerMethod.BunkerLink, (flow.step as RemoteSignerStep.Review).method)
+            assertEquals(BUNKER, JSONObject(host.configs.last()).getString("uri"))
+            assertNull(session.approved)
+            assertEquals(0, session.connects)
             assertTrue(host.spentLinks.isEmpty())
         }
 
@@ -339,7 +362,7 @@ class RemoteSignerPairingTest {
             val flow = pairing(host)
             flow.choose(RemoteSignerMethod.ConnectionCode)
             runCurrent()
-            assertEquals(RemoteSignerStep.Failed(RemoteSignerFailure.Unreachable), flow.step)
+            assertEquals(RemoteSignerStep.Failed(RemoteSignerFailure.SignInFailed), flow.step)
             flow.retry()
             runCurrent()
             assertTrue(flow.step is RemoteSignerStep.Review)

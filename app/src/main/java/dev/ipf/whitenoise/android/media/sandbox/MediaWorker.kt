@@ -4,7 +4,9 @@ import android.content.ServiceConnection
 import android.os.Bundle
 import android.os.IBinder
 import android.os.Messenger
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** One binding generation, bound to at most one domain for its whole life. */
@@ -80,3 +82,63 @@ internal class MediaExchange(
         ready.countDown()
     }
 }
+
+/** One admission step decided under the [MediaWorkerPool] lock for an incoming claim. */
+internal sealed interface MediaWorkerClaimStep {
+    class Claimed(
+        val worker: MediaWorker,
+    ) : MediaWorkerClaimStep
+
+    class Await(
+        val latch: CountDownLatch,
+    ) : MediaWorkerClaimStep
+
+    class AwaitDeath(
+        val worker: MediaWorker,
+    ) : MediaWorkerClaimStep
+
+    class Evict(
+        val worker: MediaWorker,
+    ) : MediaWorkerClaimStep
+
+    class Start(
+        val worker: MediaWorker,
+    ) : MediaWorkerClaimStep
+
+    data object Refused : MediaWorkerClaimStep
+}
+
+/** One isolated media session's source capability owner and refusal ledger. */
+internal class MediaTransportSession(
+    val epoch: Long,
+    val sources: MediaSourceAccess,
+) {
+    // Shared by every domain lane of the session, so it is a locked ledger rather than a bare map.
+    val refusals = MediaRefusalLedger()
+}
+
+/** Admitted request ticket carrying its captured session, domain, deadline, and claimed worker. */
+internal data class MediaTransportOperation(
+    val session: MediaTransportSession,
+    val domain: MediaTrustDomain,
+    val deadline: Long,
+    var dispatched: Boolean = false,
+) {
+    /** The generation this request claimed before creating any descriptor. */
+    var worker: MediaWorker? = null
+
+    /** What was left of [deadline] when the request was dispatched. */
+    var dispatchBudgetMs: Long = 0L
+
+    /** Whether the worker's reply did not arrive before [deadline]. */
+    var replyTimedOut: Boolean = false
+}
+
+/** One reusable domain's admission, kept while any of its requests is queued or running. */
+internal class MediaTransportLane {
+    val gate = Semaphore(1)
+    var users = 0
+}
+
+/** A pool key no other request shares, so a single-use generation is never claimed again. */
+internal class SingleUseInput

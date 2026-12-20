@@ -39,16 +39,28 @@ internal fun otherAccountAvatars(
 /**
  * Profiles that must be materialized before an account-switch composition is
  * published. Direct-chat peers seed the target chat list, while the bounded
- * account ids seed the other-account avatars rendered in its top bar.
+ * account ids seed the other-account avatars rendered in its top bar; interactive
+ * switches also opt into seeding the target account's own top-bar avatar before frame 1.
  */
 internal fun accountSwitchProfileSeedIds(
     directPeerIds: List<String>,
     accounts: List<AccountSummaryFfi>,
     targetAccountRef: String,
-): List<String> =
-    (
+    includeTargetSelf: Boolean = false,
+): List<String> {
+    val targetAccountId =
+        if (includeTargetSelf) {
+            accounts
+                .firstOrNull { it.label == targetAccountRef && it.accountIdHex.isNotBlank() }
+                ?.accountIdHex
+        } else {
+            null
+        }
+    return (
         directPeerIds +
+            listOfNotNull(targetAccountId) +
             otherAccountAvatars(accounts, targetAccountRef)
                 .take(MAX_TOP_BAR_OTHER_ACCOUNTS)
                 .map(AccountSummaryFfi::accountIdHex)
     ).distinctBy { it.lowercase(Locale.ROOT) }
+}

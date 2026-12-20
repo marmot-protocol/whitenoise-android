@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.runtime.State
 import androidx.compose.runtime.snapshotFlow
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -86,7 +85,8 @@ internal suspend fun collectNewerPagingRequests(
 internal suspend fun collectOlderPagingRequests(
     listState: LazyListState,
     controller: ConversationController,
-    initialTimelineAnchored: State<Boolean>,
+    seededTailState: ConversationSeededTailState,
+    scrollCoordinator: ConversationScrollCoordinator? = null,
 ) {
     val pagingRows = ConversationPagingRows(controller)
     olderPagingRequests {
@@ -110,8 +110,9 @@ internal suspend fun collectOlderPagingRequests(
             oldestLoadedMessageId = controller.timeline.firstOrNull { !MessageProjector.isEdit(it.record) }?.id,
             prefetch =
                 liveRenderedSize > 0 &&
+                    scrollCoordinator?.isJumpingToNewest != true &&
                     shouldPrefetchOlder(
-                        anchored = initialTimelineAnchored.value,
+                        anchored = seededTailState.initialTimelineAnchored.value,
                         hasMoreBefore = controller.hasMoreBefore,
                         pageInFlight = controller.isLoadingPage,
                         olderPageBlocked =

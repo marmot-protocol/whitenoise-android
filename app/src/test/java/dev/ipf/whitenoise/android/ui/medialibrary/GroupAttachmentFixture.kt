@@ -9,9 +9,12 @@ import dev.ipf.marmotkit.AttachmentPageFfi
 import dev.ipf.marmotkit.AttachmentPageReadFfi
 import dev.ipf.marmotkit.AttachmentRoleFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.NoPointer
+import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.nativeBoundary
 import org.junit.Assert.assertTrue
 
 /** Models the native slot/cursor contract without loading JNI or pretending to test SQLite eligibility. */
@@ -29,6 +32,28 @@ internal class GroupAttachmentFixture(
     var beforeVersion: suspend () -> Unit = {}
     val cursors = mutableListOf<FakeAttachmentCursor>()
     val versions = mutableListOf<FakeAttachmentVersion>()
+
+    /** Exposes the scripted history through the app state's usual native dispatcher. */
+    fun runtime(): AppMarmotRuntime {
+        val unused = nativeBoundary { name, _ -> error("Unexpected attachment fixture call: $name") }
+        val runtime =
+            object : MarmotInterface by unused {
+                /** Reads the next scripted page for the requested cursor. */
+                override suspend fun attachmentHistoryPage(
+                    account: String,
+                    groupIdHex: String,
+                    limit: UInt,
+                    cursor: AttachmentHistoryCursor?,
+                ): AttachmentPageReadFfi = page(cursor)
+
+                /** Snapshots the fixture's current history revision. */
+                override suspend fun attachmentHistoryVersion(
+                    account: String,
+                    groupIdHex: String,
+                ): AttachmentHistoryVersion = version()
+            }
+        return AppMarmotRuntime("attachment-history-test", runtime)
+    }
 
     /** Pages after a native-order slot key; generation changes invalidate every outstanding cursor. */
     override suspend fun page(cursor: AttachmentHistoryCursor?): AttachmentPageReadFfi {

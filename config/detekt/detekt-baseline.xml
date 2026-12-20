@@ -3,19 +3,9 @@
   <ManuallySuppressedIssues/>
   <CurrentIssues>
     <ID>ComplexCondition:AppSelfUpdateDownloader.kt:AppSelfUpdateDownloader.Companion$maximumBytes &lt;= 0L || maximumBytes &gt; MAX_APK_BYTES || downloaded &lt; 0L || nextChunkBytes &lt; 0L || downloaded &gt; maximumBytes || nextChunkBytes &gt; maximumBytes - downloaded</ID>
-    <ID>ComplexCondition:AvatarImageLoader.kt:AvatarImageLoader$cache.get(key) != null || isFailureFresh(key, nowMillis) || inFlight.containsKey(key) || preWarmQueuedGeneration.containsKey(key) || preWarmQueuedGeneration.size &gt;= PREWARM_MAX_QUEUED</ID>
-    <ID>ComplexCondition:DiskByteCacheTest.kt:DiskByteCacheTest$crashAfterDataRename &amp;&amp; renamed &amp;&amp; source.name.contains("-enc-") &amp;&amp; target.name.endsWith(".enc")</ID>
-    <ID>ComplexCondition:LocalNotificationReplyRaceTest.kt:LocalNotificationReplyRaceTest.&lt;no name provided&gt;$op == ConversationCardOp.CANCEL_IF_SAME_GENERATION &amp;&amp; barrier == ConversationCardBarrier.AFTER_READ &amp;&amp; notificationTag == conversation.tag &amp;&amp; notificationId == conversation.id</ID>
-    <ID>ComplexCondition:LocalNotificationReplyRaceTest.kt:LocalNotificationReplyRaceTest.&lt;no name provided&gt;$op == ConversationCardOp.MARK_REPLY_HANDLED &amp;&amp; barrier == ConversationCardBarrier.AFTER_READ &amp;&amp; notificationTag == conversation.tag &amp;&amp; notificationId == conversation.id</ID>
-    <ID>ComplexCondition:LocalNotificationReplyRaceTest.kt:LocalNotificationReplyRaceTest.&lt;no name provided&gt;$op == ConversationCardOp.SHOW_NOTIFY &amp;&amp; barrier == ConversationCardBarrier.AFTER_READ &amp;&amp; notificationTag == conversation.tag &amp;&amp; notificationId == conversation.id</ID>
-    <ID>ComplexCondition:LocalNotificationReplyRaceTest.kt:LocalNotificationReplyRaceTest.&lt;no name provided&gt;$op == ConversationCardOp.SHOW_NOTIFY &amp;&amp; barrier == ConversationCardBarrier.AFTER_REGISTER &amp;&amp; notificationTag == conversation.tag &amp;&amp; notificationId == conversation.id</ID>
-    <ID>ComplexCondition:LocalNotificationReplyRaceTest.kt:LocalNotificationReplyRaceTest.&lt;no name provided&gt;$op == ConversationCardOp.SHOW_NOTIFY &amp;&amp; barrier == ConversationCardBarrier.BEFORE_WRITE &amp;&amp; notificationTag == conversation.tag &amp;&amp; notificationId == conversation.id</ID>
-    <ID>ComplexCondition:LocalNotificationReplyRaceTest.kt:LocalNotificationReplyRaceTest.&lt;no name provided&gt;$op == ConversationCardOp.SHOW_NOTIFY &amp;&amp; notificationTag == conversation.tag &amp;&amp; notificationId == conversation.id &amp;&amp; showBHoldingAfterRead.get()</ID>
     <ID>ComplexCondition:MessageTextSelection.kt:!moved &amp;&amp; selectedBoundsInWindow != null &amp;&amp; windowPosition != null &amp;&amp; !selectedBoundsInWindow.contains(windowPosition)</ID>
     <ID>ComplexCondition:Thumbhash.kt:Thumbhash$w &lt;= 0 || h &lt;= 0 || w &gt; MAX_EDGE_PX || h &gt; MAX_EDGE_PX</ID>
-    <ID>ComplexCondition:VoicePlaybackControllerFocusTest.kt:VoicePlaybackControllerFocusTest.TrackingMediaPlayer$failVolumeChange || (failVolumeRestore &amp;&amp; leftVolume == 1f &amp;&amp; rightVolume == 1f)</ID>
     <ID>CyclomaticComplexMethod:AccountKeysScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class) @Composable internal fun AccountKeysScreen</ID>
-    <ID>CyclomaticComplexMethod:AppSelfUpdateDownloader.kt:AppSelfUpdateDownloader$suspend fun downloadVerifiedApk: Result&lt;Unit&gt;</ID>
     <ID>CyclomaticComplexMethod:AppStateNotificationReply.kt:internal suspend fun WhiteNoiseAppState.sendNotificationReply: NotificationReplySendOutcome</ID>
     <ID>CyclomaticComplexMethod:AppStateSendLockCoverageTest.kt:AppStateSendLockCoverageTest$private fun String.kotlinBlockFrom: String</ID>
     <ID>CyclomaticComplexMethod:AudioFocusOwner.kt:AudioFocusOwner$private fun acquireLocked: AcquisitionResult</ID>
@@ -27,11 +17,9 @@
     <ID>CyclomaticComplexMethod:ComposerPills.kt:@OptIn(ExperimentalFoundationApi::class) @Composable internal fun ComposerPill</ID>
     <ID>CyclomaticComplexMethod:ContactPickerScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ContactPickerScreen</ID>
     <ID>CyclomaticComplexMethod:ConversationController.kt:ConversationController$internal suspend fun CoroutineScope.runTimelineSubscriptionPipeline</ID>
-    <ID>CyclomaticComplexMethod:ConversationController.kt:ConversationController$internal suspend fun send</ID>
     <ID>CyclomaticComplexMethod:ConversationControllerMedia.kt:internal suspend fun ConversationController.performMediaUpload</ID>
     <ID>CyclomaticComplexMethod:ConversationControllerProjection.kt:internal fun ConversationController.upsertProjectedRecord: AppMessageRecordFfi</ID>
     <ID>CyclomaticComplexMethod:ConversationScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable internal fun ConversationScreen</ID>
-    <ID>CyclomaticComplexMethod:DiskByteCache.kt:DiskByteCache$fun put</ID>
     <ID>CyclomaticComplexMethod:DiskByteCache.kt:DiskByteCache$private fun buildHydratedIndex: HydratedIndex</ID>
     <ID>CyclomaticComplexMethod:GroupDetailsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun GroupDetailsScreen</ID>
     <ID>CyclomaticComplexMethod:GroupEditScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun GroupEditScreen</ID>
@@ -48,165 +36,32 @@
     <ID>CyclomaticComplexMethod:MediaPipeline.kt:MediaPipeline$internal fun jpegExifOrientation: Int?</ID>
     <ID>CyclomaticComplexMethod:MediaPipeline.kt:MediaPipeline$private fun parseTiffOrientation: Int?</ID>
     <ID>CyclomaticComplexMethod:MediaVideo.kt:@Composable internal fun MediaVideoBubble</ID>
-    <ID>CyclomaticComplexMethod:MediaVideo.kt:@Composable internal fun MediaVideoGridTile</ID>
     <ID>CyclomaticComplexMethod:MediaViewerPage.kt:@Composable internal fun ViewerPage</ID>
     <ID>CyclomaticComplexMethod:MediaVoice.kt:@Composable internal fun MediaVoiceBubble</ID>
     <ID>CyclomaticComplexMethod:MentionComposer.kt:MentionComposer$fun repairChipDeletion: Insertion?</ID>
     <ID>CyclomaticComplexMethod:MessageBubble.kt:@OptIn(ExperimentalFoundationApi::class) @Composable internal fun MessageBubble</ID>
-    <ID>CyclomaticComplexMethod:MessageEdits.kt:fun aggregateEdits: Map&lt;String, EditState&gt;</ID>
     <ID>CyclomaticComplexMethod:MessageProjector.kt:MessageProjector$fun reactionTallies: List&lt;ReactionTally&gt;</ID>
-    <ID>CyclomaticComplexMethod:NotificationPushWakeDrainCoverageTest.kt:NotificationPushWakeDrainCoverageTest$private fun String.kotlinBlockFrom: String</ID>
     <ID>CyclomaticComplexMethod:NotificationReplyRecovery.kt:internal suspend fun notificationReplyCommitProbe: NotificationReplyCommitProbe</ID>
     <ID>CyclomaticComplexMethod:NotificationReplyWorker.kt:NotificationReplyWorker$override suspend fun doWork: Result</ID>
     <ID>CyclomaticComplexMethod:OptimisticMessageReconciliation.kt:internal fun optimisticMessageIdForProjection: String?</ID>
     <ID>CyclomaticComplexMethod:ProfileSanitizer.kt:ProfileSanitizer$fun stripUnsafe: String</ID>
-    <ID>CyclomaticComplexMethod:ProfileSheet.kt:@Composable private fun ProfileSheetAdminActions</ID>
     <ID>CyclomaticComplexMethod:ProfileSheet.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ProfileSheet</ID>
-    <ID>CyclomaticComplexMethod:PushTokenStore.kt:internal fun migrateLegacyPushTokenPreferences</ID>
     <ID>CyclomaticComplexMethod:RecipientResolution.kt:@Composable internal fun rememberRecipientResolution: RecipientResolution</ID>
     <ID>CyclomaticComplexMethod:Thumbhash.kt:Thumbhash$internal fun decodeRgba: DecodedRgba?</ID>
     <ID>CyclomaticComplexMethod:Thumbhash.kt:Thumbhash$internal fun encodeFromRgba: ByteArray?</ID>
     <ID>CyclomaticComplexMethod:TtsEngineResolver.kt:TtsEngineResolver$suspend fun resolve: TtsResolutionResult</ID>
     <ID>CyclomaticComplexMethod:VoicePlaybackController.kt:VoicePlaybackController$private suspend fun playLocked: PlaybackStartResult</ID>
     <ID>CyclomaticComplexMethod:VoiceRecorder.kt:@Composable internal fun MicHoldButton</ID>
-    <ID>FunctionNaming:AccountKeysScreen.kt:@Composable private fun WipeBullet</ID>
-    <ID>FunctionNaming:AccountKeysScreen.kt:@Composable private fun WipeOutcomeStageRow</ID>
-    <ID>FunctionNaming:AccountKeysScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun WipeOutcomeSheet</ID>
-    <ID>FunctionNaming:AccountKeysScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun WipeProgressSheet</ID>
-    <ID>FunctionNaming:AccountKeysScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable private fun SignOutAndWipeSheet</ID>
-    <ID>FunctionNaming:AccountKeysScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class) @Composable internal fun AccountKeysScreen</ID>
-    <ID>FunctionNaming:AccountKeysScreen.kt:@OptIn(ExperimentalMaterial3ExpressiveApi::class) @Composable private fun WipeProgressStageRow</ID>
-    <ID>FunctionNaming:AccountSwitcher.kt:@Composable fun AccountAvatarButton</ID>
-    <ID>FunctionNaming:AccountSwitcher.kt:@Composable private fun OverflowAccountChip</ID>
-    <ID>FunctionNaming:AnimatedAttachmentImage.kt:@Composable fun AnimatedDrawableAttachmentImage</ID>
-    <ID>FunctionNaming:AppSelfUpdateDialog.kt:@Composable fun AppSelfUpdateDialog</ID>
-    <ID>FunctionNaming:AppSheets.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun KeyboardPreservingBottomSheet</ID>
-    <ID>FunctionNaming:Avatar.kt:@Composable internal fun Avatar</ID>
-    <ID>FunctionNaming:AvatarViewer.kt:@Composable internal fun AvatarViewerFrame</ID>
-    <ID>FunctionNaming:AvatarViewer.kt:@Composable private fun ZoomableAvatarImage</ID>
-    <ID>FunctionNaming:Badges.kt:@Composable internal fun UnreadCountBadge</ID>
-    <ID>FunctionNaming:ChatFlowComponents.kt:@Composable internal fun ComingSoonBadge</ID>
-    <ID>FunctionNaming:ChatFlowComponents.kt:@Composable internal fun DangerActionRow</ID>
-    <ID>FunctionNaming:ChatFlowComponents.kt:@Composable internal fun FlowQuickActionRow</ID>
-    <ID>FunctionNaming:ChatFlowComponents.kt:@Composable internal fun FlowSearchField</ID>
-    <ID>FunctionNaming:ChatFlowComponents.kt:@Composable internal fun QuickActionButton</ID>
-    <ID>FunctionNaming:ChatFlowComponents.kt:@Composable internal fun ResolvingContactRow</ID>
-    <ID>FunctionNaming:ChatFlowComponents.kt:@Composable internal fun SectionHeader</ID>
-    <ID>FunctionNaming:ChatFlowComponents.kt:@Composable internal fun SelectionIndicator</ID>
-    <ID>FunctionNaming:ChatListTopBar.kt:@Composable internal fun ConversationSearchNavBar</ID>
-    <ID>FunctionNaming:ChatListTopBar.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ConversationSearchTopBar</ID>
-    <ID>FunctionNaming:ChatRow.kt:@Composable internal fun ChatListRow</ID>
-    <ID>FunctionNaming:ChatRow.kt:@Composable internal fun ChatRow</ID>
-    <ID>FunctionNaming:ChatRow.kt:@Composable internal fun MentionBadge</ID>
-    <ID>FunctionNaming:ChatsScreen.kt:@Composable private fun ChatListIdentifierResult</ID>
-    <ID>FunctionNaming:ComposerBar.kt:@Composable internal fun RemovedMemberComposerNotice</ID>
-    <ID>FunctionNaming:ComposerBar.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun ComposerBar</ID>
-    <ID>FunctionNaming:ComposerPills.kt:@OptIn(ExperimentalFoundationApi::class) @Composable internal fun ComposerPill</ID>
-    <ID>FunctionNaming:ContactBubble.kt:@Composable internal fun ContactMessageBubble</ID>
-    <ID>FunctionNaming:ContactPickerScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ContactPickerScreen</ID>
-    <ID>FunctionNaming:ContactPreviewScreen.kt:@Composable internal fun ContactPreviewScreen</ID>
-    <ID>FunctionNaming:ContactPreviewScreen.kt:@Composable private fun ContactFieldRow</ID>
-    <ID>FunctionNaming:ConversationRows.kt:@Composable internal fun BoxScope.StickyDayRibbon</ID>
-    <ID>FunctionNaming:ConversationRows.kt:@Composable internal fun DaySeparator</ID>
-    <ID>FunctionNaming:ConversationRows.kt:@Composable internal fun UnreadMessagesDivider</ID>
-    <ID>FunctionNaming:ConversationScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable internal fun ConversationScreen</ID>
-    <ID>FunctionNaming:CopyableValueRow.kt:@Composable internal fun CopyableValueRow</ID>
-    <ID>FunctionNaming:DiagnosticsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun DiagnosticsScreen</ID>
-    <ID>FunctionNaming:EmojiPicker.kt:@Composable internal fun ComposerEmojiPickerPane</ID>
-    <ID>FunctionNaming:EmojiPicker.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun EmojiPickerSheet</ID>
-    <ID>FunctionNaming:GroupDetailsScreen.kt:@Composable internal fun GroupDetailsLocalDeleteControl</ID>
-    <ID>FunctionNaming:GroupDetailsScreen.kt:@Composable private fun GroupMutationErrorBanner</ID>
-    <ID>FunctionNaming:GroupDetailsDiagnostics.kt:@Composable internal fun PushDeliveryDebugSection</ID>
-    <ID>FunctionNaming:GroupDetailsDiagnostics.kt:@Composable private fun PushTokenDebugRows</ID>
-    <ID>FunctionNaming:GroupDetailsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun GroupDetailsScreen</ID>
-    <ID>FunctionNaming:GroupEditScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun GroupEditScreen</ID>
-    <ID>FunctionNaming:GroupEmojiImagePicker.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun GroupEmojiImagePickerSheet</ID>
-    <ID>FunctionNaming:GroupImageSearchTile.kt:@Composable internal fun GroupImageSearchTile</ID>
-    <ID>FunctionNaming:GroupImageSearch.kt:@Composable private fun ImageSourceButton</ID>
-    <ID>FunctionNaming:GroupImageSearch.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ImageSearchSheet</ID>
-    <ID>FunctionNaming:GroupMembers.kt:@Composable internal fun GroupMemberIdentityRows</ID>
-    <ID>FunctionNaming:GroupMembers.kt:@Composable internal fun TransferAdminSheet</ID>
-    <ID>FunctionNaming:GroupSystemRow.kt:@OptIn(ExperimentalFoundationApi::class) @Composable internal fun GroupSystemRow</ID>
-    <ID>FunctionNaming:IncognitoKeyboard.kt:@Composable fun IncognitoKeyboardScope</ID>
-    <ID>FunctionNaming:InvitePreview.kt:@Composable internal fun InvitePreviewPlaceholder</ID>
-    <ID>FunctionNaming:KeyPackagesScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun KeyPackagesScreen</ID>
-    <ID>FunctionNaming:KeyboardSafePopup.kt:@Composable internal fun KeyboardSafePopup</ID>
-    <ID>FunctionNaming:LocationBubble.kt:@Composable internal fun LocationMessageBubble</ID>
-    <ID>FunctionNaming:LocationPickerScreen.kt:@Composable internal fun LocationPickerScreen</ID>
-    <ID>FunctionNaming:MainShell.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun MainShell</ID>
-    <ID>FunctionNaming:MarkdownRenderer.kt:@Composable internal fun MarkdownMessageBody</ID>
-    <ID>FunctionNaming:MarkdownRenderer.kt:@Composable private fun MarkdownBlockList</ID>
-    <ID>FunctionNaming:MarkdownRenderer.kt:@Composable private fun MarkdownBlockQuoteView</ID>
-    <ID>FunctionNaming:MarkdownRenderer.kt:@Composable private fun MarkdownBlockView</ID>
-    <ID>FunctionNaming:MarkdownRenderer.kt:@Composable private fun MarkdownBodyText</ID>
-    <ID>FunctionNaming:MarkdownRenderer.kt:@Composable private fun MarkdownCodeBlockView</ID>
-    <ID>FunctionNaming:MarkdownRenderer.kt:@Composable private fun MarkdownElisionMarker</ID>
-    <ID>FunctionNaming:MarkdownRenderer.kt:@Composable private fun MarkdownListView</ID>
-    <ID>FunctionNaming:MarkdownRenderer.kt:@Composable private fun MarkdownTableRowDivider</ID>
-    <ID>FunctionNaming:MarkdownRenderer.kt:@Composable private fun MarkdownTableRowView</ID>
-    <ID>FunctionNaming:MarkdownRenderer.kt:@Composable private fun MarkdownTableView</ID>
-    <ID>FunctionNaming:MediaControls.kt:@Composable internal fun MediaCircleAction</ID>
-    <ID>FunctionNaming:MediaFileBubble.kt:@Composable internal fun MediaFileBubble</ID>
-    <ID>FunctionNaming:MediaImageBubbles.kt:@Composable internal fun MediaImageBubble</ID>
-    <ID>FunctionNaming:MediaImageBubbles.kt:@Composable internal fun MediaImageGridTile</ID>
-    <ID>FunctionNaming:MediaImageBubbles.kt:@Composable internal fun MediaVisualGridBubble</ID>
-    <ID>FunctionNaming:MediaLibrary.kt:@Composable internal fun FileLibraryRow</ID>
-    <ID>FunctionNaming:MediaLibrary.kt:@Composable internal fun SharedMediaSection</ID>
-    <ID>FunctionNaming:MediaLibrary.kt:@Composable internal fun VoiceLibraryRow</ID>
-    <ID>FunctionNaming:MediaLibrary.kt:@Composable private fun FileLibraryTab</ID>
-    <ID>FunctionNaming:MediaLibrary.kt:@Composable private fun SenderAvatar</ID>
-    <ID>FunctionNaming:MediaLibrary.kt:@Composable private fun VoiceLibraryTab</ID>
-    <ID>FunctionNaming:MediaLibrary.kt:@OptIn(ExperimentalFoundationApi::class) @Composable private fun UrlLibraryRow</ID>
-    <ID>FunctionNaming:MediaLibrary.kt:@OptIn(ExperimentalFoundationApi::class) @Composable private fun UrlLibraryTab</ID>
-    <ID>FunctionNaming:MediaPending.kt:@Composable internal fun MediaPendingPlaceholder</ID>
-    <ID>FunctionNaming:MediaPending.kt:@Composable private fun PendingGridTile</ID>
-    <ID>FunctionNaming:MediaPending.kt:@Composable private fun PendingStatusOverlay</ID>
-    <ID>FunctionNaming:MediaVideo.kt:@Composable internal fun MediaVideoBubble</ID>
-    <ID>FunctionNaming:MediaVideo.kt:@Composable internal fun MediaVideoGridTile</ID>
-    <ID>FunctionNaming:MediaVideo.kt:@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class) @Composable internal fun VideoViewerPage</ID>
-    <ID>FunctionNaming:MediaViewerPage.kt:@Composable internal fun ViewerPage</ID>
-    <ID>FunctionNaming:MediaVoice.kt:@Composable internal fun MediaVoiceBubble</ID>
-    <ID>FunctionNaming:MessageBubble.kt:@OptIn(ExperimentalFoundationApi::class) @Composable internal fun MessageBubble</ID>
-    <ID>FunctionNaming:MessageBubbleFooter.kt:@Composable internal fun BubbleFooterLayout</ID>
-    <ID>FunctionNaming:MessageBubbleSelection.kt:@Composable internal fun BoxScope.MessageBubbleSelectionTapTarget</ID>
-    <ID>FunctionNaming:MessageBubbleSelection.kt:@Composable internal fun MessageBubbleSelectionGutter</ID>
-    <ID>FunctionNaming:MessageBubbleStatus.kt:@Composable internal fun OutgoingMessageStatusIcon</ID>
-    <ID>FunctionNaming:MessageDeleteDialog.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun BatchMessageDeleteDialog</ID>
-    <ID>FunctionNaming:MessageDeleteDialog.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun MessageDeleteDialog</ID>
-    <ID>FunctionNaming:MessageSelectionBar.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun MessageSelectionBar</ID>
-    <ID>FunctionNaming:NewChatFlow.kt:@Composable internal fun NewChatFlowHost</ID>
-    <ID>FunctionNaming:NewChatFlow.kt:@Composable internal fun NewGroupFlow</ID>
-    <ID>FunctionNaming:NewGroupSetupScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun NewGroupSetupScreen</ID>
-    <ID>FunctionNaming:ProfileSheet.kt:@Composable private fun ProfileSheetAdminActions</ID>
-    <ID>FunctionNaming:ProfileSheet.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ProfileSheet</ID>
-    <ID>FunctionNaming:QrCodeImage.kt:@Composable internal fun QrCodeImage</ID>
-    <ID>FunctionNaming:QrScannerSheet.kt:@Composable private fun CameraQrScanner</ID>
-    <ID>FunctionNaming:Reactions.kt:@Composable internal fun ReactionDetailsSheet</ID>
-    <ID>FunctionNaming:SettingsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun SettingsScreen</ID>
-    <ID>FunctionNaming:Snackbar.kt:@Composable fun SwipeDismissibleSnackbar</ID>
-    <ID>FunctionNaming:Snackbar.kt:@Composable fun WhiteNoiseSnackbarHost</ID>
-    <ID>FunctionNaming:WhiteNoiseSelection.kt:@Composable internal fun StickyFormActionBar</ID>
-    <ID>FunctionNaming:StreamDebug.kt:@Composable internal fun MessageDebugRow</ID>
-    <ID>FunctionNaming:Theme.kt:@Composable fun WhiteNoiseTheme</ID>
-    <ID>FunctionNaming:TtsTrustWarning.kt:@Composable fun TtsTrustWarningDialog</ID>
-    <ID>FunctionNaming:UserShare.kt:@Composable internal fun UserMessageBubble</ID>
-    <ID>FunctionNaming:VoiceRecorder.kt:@Composable internal fun LockHintAbove</ID>
-    <ID>FunctionNaming:VoiceRecorder.kt:@Composable internal fun MicHoldButton</ID>
-    <ID>FunctionNaming:VoiceRecorder.kt:@Composable internal fun RecordingStripLeading</ID>
-    <ID>FunctionNaming:WindowSecureFlag.kt:@Composable internal fun WindowSecureFlag</ID>
     <ID>LargeClass:AppState.kt:WhiteNoiseAppState</ID>
     <ID>LargeClass:ChatsController.kt:ChatsController</ID>
     <ID>LargeClass:ConversationController.kt:ConversationController</ID>
     <ID>LargeClass:DiskByteCache.kt:DiskByteCache</ID>
-    <ID>LargeClass:DiskByteCacheTest.kt:DiskByteCacheTest</ID>
-    <ID>LargeClass:GroupProjectorTest.kt:GroupProjectorTest</ID>
     <ID>LargeClass:LocalNotificationPresenter.kt:LocalNotificationPresenter</ID>
     <ID>LargeClass:MarkdownInlineTextTest.kt:MarkdownInlineTextTest</ID>
     <ID>LargeClass:MediaPipeline.kt:MediaPipeline</ID>
     <ID>LargeClass:NotificationTargetTest.kt:NotificationTargetTest</ID>
     <ID>LongMethod:AccountKeysScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class) @Composable internal fun AccountKeysScreen</ID>
     <ID>LongMethod:AmberActivityCoordinatorTest.kt:AmberActivityCoordinatorTest$@Test fun staleNip55RejectionAfterTimeoutDoesNotSatisfyNextRequest</ID>
-    <ID>LongMethod:AppSelfUpdateDownloader.kt:AppSelfUpdateDownloader$suspend fun downloadVerifiedApk: Result&lt;Unit&gt;</ID>
     <ID>LongMethod:AppStateNotificationReply.kt:internal suspend fun WhiteNoiseAppState.sendNotificationReply: NotificationReplySendOutcome</ID>
     <ID>LongMethod:AppStateSendLockCoverageTest.kt:AppStateSendLockCoverageTest$private fun String.kotlinBlockFrom: String</ID>
     <ID>LongMethod:AudioFocusOwner.kt:AudioFocusOwner$private fun acquireLocked: AcquisitionResult</ID>
@@ -221,28 +76,19 @@
     <ID>LongMethod:ContactPickerScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ContactPickerScreen</ID>
     <ID>LongMethod:ContactPreviewScreen.kt:@Composable internal fun ContactPreviewScreen</ID>
     <ID>LongMethod:ConversationController.kt:ConversationController$internal suspend fun CoroutineScope.runTimelineSubscriptionPipeline</ID>
-    <ID>LongMethod:ConversationController.kt:ConversationController$internal suspend fun send</ID>
     <ID>LongMethod:ConversationControllerMedia.kt:internal suspend fun ConversationController.performMediaUpload</ID>
-    <ID>LongMethod:ConversationControllerProjection.kt:internal fun ConversationController.publishTimelineFromIndexesInternal</ID>
     <ID>LongMethod:ConversationControllerProjection.kt:internal fun ConversationController.upsertProjectedRecord: AppMessageRecordFfi</ID>
-    <ID>LongMethod:ConversationControllerSubscriptions.kt:private suspend fun ConversationController.runConversationSubscriptionIteration: Pair&lt;Boolean, Boolean&gt;</ID>
     <ID>LongMethod:ConversationScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable internal fun ConversationScreen</ID>
     <ID>LongMethod:ConversationTranscriptExportTest.kt:ConversationTranscriptExportTest$@Test fun documentEncodesTimelineMetadataInChronologicalOrder</ID>
     <ID>LongMethod:DiagnosticsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun DiagnosticsScreen</ID>
-    <ID>LongMethod:DiskByteCache.kt:DiskByteCache$fun put</ID>
-    <ID>LongMethod:DiskByteCache.kt:DiskByteCache$private fun buildHydratedIndex: HydratedIndex</ID>
     <ID>LongMethod:GroupDetailsDiagnostics.kt:@Composable internal fun PushDeliveryDebugSection</ID>
     <ID>LongMethod:GroupDetailsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun GroupDetailsScreen</ID>
     <ID>LongMethod:GroupEditScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun GroupEditScreen</ID>
     <ID>LongMethod:GroupEmojiImagePicker.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun GroupEmojiImagePickerSheet</ID>
-    <ID>LongMethod:GroupImageSearchTile.kt:@Composable internal fun GroupImageSearchTile</ID>
     <ID>LongMethod:GroupImageSearch.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ImageSearchSheet</ID>
-    <ID>LongMethod:GroupMembers.kt:@Composable internal fun TransferAdminSheet</ID>
+    <ID>LongMethod:GroupImageSearchTile.kt:@Composable internal fun GroupImageSearchTile</ID>
     <ID>LongMethod:GroupSystemEvents.kt:GroupSystemEvents$fun summary: String</ID>
-    <ID>LongMethod:GroupSystemRow.kt:@OptIn(ExperimentalFoundationApi::class) @Composable internal fun GroupSystemRow</ID>
     <ID>LongMethod:LocalNotificationPresenter.kt:LocalNotificationPresenter$@SuppressLint("MissingPermission") suspend fun show: Boolean</ID>
-    <ID>LongMethod:LocalNotificationReplyRaceTest.kt:LocalNotificationReplyRaceTest$@Test fun concurrentShowCannotDropCarriedHistoryReadOutsideLock</ID>
-    <ID>LongMethod:LocationPickerScreen.kt:@Composable internal fun LocationPickerScreen</ID>
     <ID>LongMethod:MainShell.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun MainShell</ID>
     <ID>LongMethod:MarkdownLinkCopyTest.kt:MarkdownLinkCopyTest$private fun longPress: LongPressResult</ID>
     <ID>LongMethod:MarkdownRenderer.kt:@Composable internal fun MarkdownMessageBody</ID>
@@ -250,20 +96,12 @@
     <ID>LongMethod:MediaImageBubbles.kt:@Composable internal fun MediaImageBubble</ID>
     <ID>LongMethod:MediaImageBubbles.kt:@Composable internal fun MediaImageGridTile</ID>
     <ID>LongMethod:MediaLibrary.kt:@Composable internal fun FileLibraryRow</ID>
-    <ID>LongMethod:MediaLibrary.kt:@Composable internal fun VoiceLibraryRow</ID>
     <ID>LongMethod:MediaPipelineTest.kt:MediaPipelineTest$private fun exifOrientationSegment: ByteArray</ID>
     <ID>LongMethod:MediaVideo.kt:@Composable internal fun MediaVideoBubble</ID>
-    <ID>LongMethod:MediaVideo.kt:@Composable internal fun MediaVideoGridTile</ID>
-    <ID>LongMethod:MediaVideo.kt:@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class) @Composable internal fun VideoViewerPage</ID>
     <ID>LongMethod:MediaViewerPage.kt:@Composable internal fun ViewerPage</ID>
     <ID>LongMethod:MediaVoice.kt:@Composable internal fun MediaVoiceBubble</ID>
     <ID>LongMethod:MessageBubble.kt:@OptIn(ExperimentalFoundationApi::class) @Composable internal fun MessageBubble</ID>
-    <ID>LongMethod:NotificationPushWakeDrainCoverageTest.kt:NotificationPushWakeDrainCoverageTest$private fun String.kotlinBlockFrom: String</ID>
-    <ID>LongMethod:NotificationReplyWorker.kt:NotificationReplyWorker$override suspend fun doWork: Result</ID>
-    <ID>LongMethod:NotificationStreamForegroundService.kt:NotificationStreamForegroundService$override fun onStartCommand: Int</ID>
-    <ID>LongMethod:ProfileSheet.kt:@Composable private fun ProfileSheetAdminActions</ID>
     <ID>LongMethod:ProfileSheet.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ProfileSheet</ID>
-    <ID>LongMethod:QrScannerSheet.kt:@androidx.annotation.OptIn(ExperimentalGetImage::class) private fun bindQrScannerCamera</ID>
     <ID>LongMethod:Thumbhash.kt:Thumbhash$internal fun decodeRgba: DecodedRgba?</ID>
     <ID>LongMethod:Thumbhash.kt:Thumbhash$internal fun encodeFromRgba: ByteArray?</ID>
     <ID>LongMethod:TtsEngineResolver.kt:TtsEngineResolver$suspend fun resolve: TtsResolutionResult</ID>
@@ -271,27 +109,18 @@
     <ID>LongMethod:VoiceAttachmentCacheStateTest.kt:VoiceAttachmentCacheStateTest$@Test fun samePathWaiterAwaitsActiveMaterializationDespitePartialCacheFile</ID>
     <ID>LongMethod:VoicePlaybackController.kt:VoicePlaybackController$private suspend fun playLocked: PlaybackStartResult</ID>
     <ID>LongMethod:VoiceRecorder.kt:@Composable internal fun MicHoldButton</ID>
-    <ID>LongMethod:VoiceRecorder.kt:@Composable internal fun RecordingStripLeading</ID>
     <ID>LongMethod:ZapstoreAssetEventsTest.kt:ZapstoreAssetEventsTest$@Test fun parseApkAssetTagsRejectsAmbiguousSingletonSecurityTags</ID>
     <ID>LoopWithTooManyJumpStatements:AudioWaveformExtractor.kt:AudioWaveformExtractor$for</ID>
     <ID>LoopWithTooManyJumpStatements:AvatarViewer.kt:do</ID>
     <ID>LoopWithTooManyJumpStatements:ChatsController.kt:ChatsController$while</ID>
-    <ID>LoopWithTooManyJumpStatements:ChatsController.kt:for</ID>
-    <ID>LoopWithTooManyJumpStatements:ConversationController.kt:ConversationController$while</ID>
     <ID>LoopWithTooManyJumpStatements:ConversationTranscriptExport.kt:ConversationTranscriptExport$while</ID>
     <ID>LoopWithTooManyJumpStatements:DisappearingMessageSweep.kt:DisappearingMessageSweep$for</ID>
     <ID>LoopWithTooManyJumpStatements:DiskByteCache.kt:DiskByteCache$for</ID>
     <ID>LoopWithTooManyJumpStatements:ImageSearchClient.kt:for</ID>
-    <ID>LoopWithTooManyJumpStatements:MediaViewer.kt:do</ID>
-    <ID>LoopWithTooManyJumpStatements:MediaVoice.kt:while</ID>
     <ID>LoopWithTooManyJumpStatements:MentionComposer.kt:MentionComposer$for</ID>
-    <ID>LoopWithTooManyJumpStatements:MessageEdits.kt:for</ID>
     <ID>LoopWithTooManyJumpStatements:MessageTextSelection.kt:while</ID>
     <ID>LoopWithTooManyJumpStatements:VoicePlaybackController.kt:VoicePlaybackController$while</ID>
     <ID>LoopWithTooManyJumpStatements:VoiceRecorder.kt:while</ID>
-    <ID>MagicNumber:AccountKeysScreen.kt:0.15f</ID>
-    <ID>MagicNumber:AccountKeysScreen.kt:0.34f</ID>
-    <ID>MagicNumber:AccountKeysScreen.kt:0.67f</ID>
     <ID>MagicNumber:AppFontScale.kt:AppFontScale.ExtraLarge$1.3f</ID>
     <ID>MagicNumber:AppFontScale.kt:AppFontScale.Large$1.15f</ID>
     <ID>MagicNumber:AppFontScale.kt:AppFontScale.Small$0.85f</ID>
@@ -315,10 +144,9 @@
     <ID>MagicNumber:AudioWaveformExtractor.kt:AudioWaveformExtractor$1_000_000L</ID>
     <ID>MagicNumber:AudioWaveformExtractor.kt:AudioWaveformExtractor$2_147_483_648.0</ID>
     <ID>MagicNumber:AudioWaveformExtractor.kt:AudioWaveformExtractor$32768f</ID>
-    <ID>MagicNumber:Badges.kt:99uL</ID>
     <ID>MagicNumber:BubbleColors.kt:0.04045</ID>
-    <ID>MagicNumber:BubbleColors.kt:0.055</ID>
     <ID>MagicNumber:BubbleColors.kt:0.05</ID>
+    <ID>MagicNumber:BubbleColors.kt:0.055</ID>
     <ID>MagicNumber:BubbleColors.kt:0.0722</ID>
     <ID>MagicNumber:BubbleColors.kt:0.2126</ID>
     <ID>MagicNumber:BubbleColors.kt:0.7152</ID>
@@ -331,30 +159,20 @@
     <ID>MagicNumber:BubbleColors.kt:6</ID>
     <ID>MagicNumber:BubbleColors.kt:8</ID>
     <ID>MagicNumber:ChatFlowComponents.kt:0.45f</ID>
-    <ID>MagicNumber:ChatListItem.kt:ChatListItem$1009uL</ID>
-    <ID>MagicNumber:ChatListItem.kt:ChatListItem$1200uL</ID>
-    <ID>MagicNumber:ChatsController.kt:1200uL</ID>
     <ID>MagicNumber:ChatsController.kt:8</ID>
-    <ID>MagicNumber:ChatsController.kt:9uL</ID>
     <ID>MagicNumber:ChatsController.kt:ChatsController$8</ID>
     <ID>MagicNumber:ChatsControllerInitialMembers.kt:8</ID>
     <ID>MagicNumber:ComposerBar.kt:900L</ID>
     <ID>MagicNumber:ConversationCardPostSynchronizer.kt:ConversationCardPostSynchronizer$31</ID>
     <ID>MagicNumber:ConversationControllerProjection.kt:8</ID>
-    <ID>MagicNumber:ConversationControllerTimelinePage.kt:120u</ID>
     <ID>MagicNumber:ConversationNotificationSettings.kt:32</ID>
-    <ID>MagicNumber:ConversationRows.kt:0.01f</ID>
-    <ID>MagicNumber:ConversationRows.kt:1000L</ID>
     <ID>MagicNumber:ConversationRows.kt:6L</ID>
-    <ID>MagicNumber:ConversationScreen.kt:99</ID>
     <ID>MagicNumber:ConversationUnreadProjection.kt:1009uL</ID>
     <ID>MagicNumber:ConversationUnreadProjection.kt:1210uL</ID>
-    <ID>MagicNumber:ConversationUnreadProjection.kt:9uL</ID>
     <ID>MagicNumber:CopyBundles.kt:60_000L</ID>
     <ID>MagicNumber:DiagnosticsScreen.kt:1000L</ID>
     <ID>MagicNumber:DiagnosticsScreen.kt:500</ID>
     <ID>MagicNumber:DiagnosticsState.kt:DiagnosticLogEntry$1000L</ID>
-    <ID>MagicNumber:DiskByteCache.kt:DiskByteCache$4</ID>
     <ID>MagicNumber:EmojiData.kt:EmojiEntry$3</ID>
     <ID>MagicNumber:EmojiData.kt:EmojiEntry$4</ID>
     <ID>MagicNumber:EmojiData.kt:EmojiEntry$5</ID>
@@ -365,47 +183,43 @@
     <ID>MagicNumber:HostSafety.kt:HostSafety$0xFF</ID>
     <ID>MagicNumber:HostSafety.kt:HostSafety$0xFFFF</ID>
     <ID>MagicNumber:HostSafety.kt:HostSafety$0xFFL</ID>
-    <ID>MagicNumber:HostSafety.kt:HostSafety$100</ID>
     <ID>MagicNumber:HostSafety.kt:HostSafety$10</ID>
+    <ID>MagicNumber:HostSafety.kt:HostSafety$100</ID>
     <ID>MagicNumber:HostSafety.kt:HostSafety$127</ID>
+    <ID>MagicNumber:HostSafety.kt:HostSafety$16</ID>
     <ID>MagicNumber:HostSafety.kt:HostSafety$168</ID>
     <ID>MagicNumber:HostSafety.kt:HostSafety$169</ID>
-    <ID>MagicNumber:HostSafety.kt:HostSafety$16</ID>
     <ID>MagicNumber:HostSafety.kt:HostSafety$172</ID>
     <ID>MagicNumber:HostSafety.kt:HostSafety$18</ID>
+    <ID>MagicNumber:HostSafety.kt:HostSafety$19</ID>
     <ID>MagicNumber:HostSafety.kt:HostSafety$192</ID>
     <ID>MagicNumber:HostSafety.kt:HostSafety$198</ID>
-    <ID>MagicNumber:HostSafety.kt:HostSafety$19</ID>
     <ID>MagicNumber:HostSafety.kt:HostSafety$224</ID>
     <ID>MagicNumber:HostSafety.kt:HostSafety$239</ID>
-    <ID>MagicNumber:HostSafety.kt:HostSafety$240</ID>
     <ID>MagicNumber:HostSafety.kt:HostSafety$24</ID>
+    <ID>MagicNumber:HostSafety.kt:HostSafety$240</ID>
     <ID>MagicNumber:HostSafety.kt:HostSafety$254</ID>
     <ID>MagicNumber:HostSafety.kt:HostSafety$255</ID>
-    <ID>MagicNumber:HostSafety.kt:HostSafety$31</ID>
     <ID>MagicNumber:HostSafety.kt:HostSafety$3</ID>
+    <ID>MagicNumber:HostSafety.kt:HostSafety$31</ID>
     <ID>MagicNumber:HostSafety.kt:HostSafety$4</ID>
     <ID>MagicNumber:HostSafety.kt:HostSafety$5</ID>
-    <ID>MagicNumber:HostSafety.kt:HostSafety$64</ID>
     <ID>MagicNumber:HostSafety.kt:HostSafety$6</ID>
+    <ID>MagicNumber:HostSafety.kt:HostSafety$64</ID>
     <ID>MagicNumber:HostSafety.kt:HostSafety$7</ID>
-    <ID>MagicNumber:HostSafety.kt:HostSafety$88</ID>
     <ID>MagicNumber:HostSafety.kt:HostSafety$8</ID>
+    <ID>MagicNumber:HostSafety.kt:HostSafety$88</ID>
     <ID>MagicNumber:HostSafety.kt:HostSafety$99</ID>
-    <ID>MagicNumber:IdentityFormatter.kt:IdentityFormatter$365L</ID>
     <ID>MagicNumber:IdentityFormatter.kt:IdentityFormatter$3_600</ID>
     <ID>MagicNumber:IdentityFormatter.kt:IdentityFormatter$60</ID>
     <ID>MagicNumber:IdentityFormatter.kt:IdentityFormatter$7L</ID>
     <ID>MagicNumber:IdentityFormatter.kt:IdentityFormatter$86_400</ID>
     <ID>MagicNumber:LocalNotificationPresenter.kt:LocalNotificationPresenter$16</ID>
     <ID>MagicNumber:LocalNotificationPresenter.kt:LocalNotificationPresenter$8</ID>
-    <ID>MagicNumber:LocationShare.kt:180.0</ID>
-    <ID>MagicNumber:LocationShare.kt:90.0</ID>
     <ID>MagicNumber:Lud16Resolver.kt:Lud16Address$253</ID>
     <ID>MagicNumber:MarkdownRenderer.kt:3</ID>
     <ID>MagicNumber:MarkdownRenderer.kt:4</ID>
     <ID>MagicNumber:MarkdownRenderer.kt:5</ID>
-    <ID>MagicNumber:MediaLibrary.kt:100</ID>
     <ID>MagicNumber:MediaPipeline.kt:MediaPipeline$0xd0</ID>
     <ID>MagicNumber:MediaPipeline.kt:MediaPipeline$0xd7</ID>
     <ID>MagicNumber:MediaPipeline.kt:MediaPipeline$0xd9</ID>
@@ -413,19 +227,15 @@
     <ID>MagicNumber:MediaPipeline.kt:MediaPipeline$0xe1</ID>
     <ID>MagicNumber:MediaPipeline.kt:MediaPipeline$0xff</ID>
     <ID>MagicNumber:MediaPipeline.kt:MediaPipeline$180f</ID>
-    <ID>MagicNumber:MediaPipeline.kt:MediaPipeline$42</ID>
     <ID>MagicNumber:MediaPipeline.kt:MediaPipeline$4</ID>
+    <ID>MagicNumber:MediaPipeline.kt:MediaPipeline$42</ID>
     <ID>MagicNumber:MediaPipeline.kt:MediaPipeline$8</ID>
     <ID>MagicNumber:MediaPipeline.kt:MediaPipeline$8L</ID>
     <ID>MagicNumber:MediaPipeline.kt:MediaPipeline$90f</ID>
-    <ID>MagicNumber:MediaVideo.kt:2500</ID>
-    <ID>MagicNumber:MessageActions.kt:6</ID>
-    <ID>MagicNumber:NostrEvent.kt:0xff</ID>
     <ID>MagicNumber:NostrEvent.kt:16</ID>
     <ID>MagicNumber:NostrEvent.kt:NostrEvent.Companion$128</ID>
     <ID>MagicNumber:NostrEvent.kt:NostrEvent.Companion$64</ID>
     <ID>MagicNumber:NotificationAction.kt:NotificationActions$31</ID>
-    <ID>MagicNumber:NotificationActionReceiver.kt:NotificationActionReceiver$8</ID>
     <ID>MagicNumber:NotificationChannels.kt:NotificationChannels$150L</ID>
     <ID>MagicNumber:NotificationDeliveryController.kt:NotificationDeliveryController$8</ID>
     <ID>MagicNumber:NotificationDeliveryControllerNativePushSync.kt:8</ID>
@@ -433,10 +243,8 @@
     <ID>MagicNumber:NotificationIdentityRendering.kt:0.45f</ID>
     <ID>MagicNumber:NotificationIdentityRendering.kt:0.58f</ID>
     <ID>MagicNumber:NotificationMarkReadWorker.kt:NotificationMarkReadWorker$8</ID>
-    <ID>MagicNumber:NotificationMarkReadWorker.kt:NotificationMarkReadWorker.Companion$0xff</ID>
     <ID>MagicNumber:NotificationReplyRecovery.kt:1_000L</ID>
     <ID>MagicNumber:NotificationReplyWorker.kt:NotificationReplyWorker$8</ID>
-    <ID>MagicNumber:NotificationReplyWorker.kt:NotificationReplyWorker.Companion$4</ID>
     <ID>MagicNumber:ProfileLink.kt:ProfileLink.Companion$5</ID>
     <ID>MagicNumber:ProfileSanitizer.kt:ProfileSanitizer$0x00AD</ID>
     <ID>MagicNumber:ProfileSanitizer.kt:ProfileSanitizer$0x034F</ID>
@@ -476,16 +284,15 @@
     <ID>MagicNumber:StreamDebug.kt:0xFF7B1FA2</ID>
     <ID>MagicNumber:StreamDebug.kt:0xFFB28900</ID>
     <ID>MagicNumber:StreamDebug.kt:0xFFC62828</ID>
-    <ID>MagicNumber:StreamDebug.kt:8</ID>
     <ID>MagicNumber:Thumbhash.kt:Thumbhash$0.5</ID>
     <ID>MagicNumber:Thumbhash.kt:Thumbhash$0xFF</ID>
-    <ID>MagicNumber:Thumbhash.kt:Thumbhash$15.0</ID>
     <ID>MagicNumber:Thumbhash.kt:Thumbhash$15</ID>
+    <ID>MagicNumber:Thumbhash.kt:Thumbhash$15.0</ID>
     <ID>MagicNumber:Thumbhash.kt:Thumbhash$16</ID>
     <ID>MagicNumber:Thumbhash.kt:Thumbhash$24</ID>
     <ID>MagicNumber:Thumbhash.kt:Thumbhash$255.0</ID>
-    <ID>MagicNumber:Thumbhash.kt:Thumbhash$3.0</ID>
     <ID>MagicNumber:Thumbhash.kt:Thumbhash$3</ID>
+    <ID>MagicNumber:Thumbhash.kt:Thumbhash$3.0</ID>
     <ID>MagicNumber:Thumbhash.kt:Thumbhash$4</ID>
     <ID>MagicNumber:Thumbhash.kt:Thumbhash$5</ID>
     <ID>MagicNumber:Thumbhash.kt:Thumbhash$6</ID>
@@ -508,55 +315,23 @@
     <ID>MatchingDeclarationName:MediaControls.kt:OpenAttachmentResult</ID>
     <ID>MatchingDeclarationName:MessageDeleteDialog.kt:MessageDeleteSupportingCopy</ID>
     <ID>MatchingDeclarationName:UserShare.kt:SharedUser</ID>
-    <ID>MaxLineLength:AccountKeysScreen.kt:if (stage.hasIssues) R.string.wipe_outcome_local_wipe_incomplete else R.string.wipe_outcome_local_wipe_done</ID>
     <ID>MaxLineLength:AddAccountSheetContentTest.kt:AddAccountSheetContentTest$private fun string: String</ID>
-    <ID>MaxLineLength:AmberActivityCoordinatorTest.kt:AmberActivityCoordinatorTest$.</ID>
     <ID>MaxLineLength:AmberExternalSigner.kt:AmberExternalSigner$else -&gt; Nip55.buildCryptoIntent(op, packageName, content, counterparty.orEmpty(), accountPubkey, requestId)</ID>
     <ID>MaxLineLength:AmberExternalSigner.kt:AmberExternalSigner$override fun signEvent: String</ID>
-    <ID>MaxLineLength:AmberSignerController.kt:AmberSignerController$fun</ID>
     <ID>MaxLineLength:AmoledSurface.kt:internal</ID>
     <ID>MaxLineLength:AppFontScale.kt:AppFontScale.Companion$fun fromPreference: AppFontScale</ID>
     <ID>MaxLineLength:AppLockSettings.kt:AppLockDelay.Companion$fun fromPreference: AppLockDelay</ID>
-    <ID>MaxLineLength:AppLockSettings.kt:BiometricManager.from(context.applicationContext).canAuthenticate(APP_LOCK_ALLOWED_AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS</ID>
-    <ID>MaxLineLength:AppSelfUpdateDownloaderTest.kt:AppSelfUpdateDownloaderTest$assertEquals(TimeUnit.MINUTES.toMillis(AppSelfUpdateDownloader.CALL_TIMEOUT_MINUTES), client.callTimeoutMillis.toLong())</ID>
-    <ID>MaxLineLength:AppSelfUpdateDownloaderTest.kt:AppSelfUpdateDownloaderTest$assertEquals(TimeUnit.SECONDS.toMillis(AppSelfUpdateDownloader.CONNECT_TIMEOUT_SECONDS), client.connectTimeoutMillis.toLong())</ID>
-    <ID>MaxLineLength:AppSelfUpdateDownloaderTest.kt:AppSelfUpdateDownloaderTest$assertEquals(TimeUnit.SECONDS.toMillis(AppSelfUpdateDownloader.READ_TIMEOUT_SECONDS), client.readTimeoutMillis.toLong())</ID>
-    <ID>MaxLineLength:AppState.kt:WhiteNoiseAppState$"accounts loaded count=${accounts.size} active=$activeAccountRef labels=${accounts.map { it.label.take(8) to it.running }}"</ID>
     <ID>MaxLineLength:AppState.kt:WhiteNoiseAppState$"active conversation=${groupIdHex?.take(8) ?: "&lt;none&gt;"} account=${activeConversationAccountRef?.take(8) ?: "&lt;none&gt;"}"</ID>
-    <ID>MaxLineLength:AppState.kt:WhiteNoiseAppState$appStateDebug(it) { "external signer re-register failed for ${account.label.take(8)}: ${it.readableMessage()}" }</ID>
-    <ID>MaxLineLength:AppState.kt:WhiteNoiseAppState$fun launchVerifiedAppSelfUpdate: Boolean</ID>
-    <ID>MaxLineLength:AppState.kt:WhiteNoiseAppState$fun</ID>
-    <ID>MaxLineLength:AppState.kt:WhiteNoiseAppState$private fun cachedUserProfile: UserProfileMetadataFfi?</ID>
     <ID>MaxLineLength:AppState.kt:WhiteNoiseAppState$internal val notificationDrainSignals = MutableSharedFlow&lt;Long&gt;(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)</ID>
     <ID>MaxLineLength:AppState.kt:WhiteNoiseAppState$private</ID>
-    <ID>MaxLineLength:AppState.kt:WhiteNoiseAppState$suspend</ID>
     <ID>MaxLineLength:AppStateNotificationContent.kt:private suspend</ID>
     <ID>MaxLineLength:AppStateRelayLists.kt:suspend fun WhiteNoiseAppState.accountRelayLists: AccountRelayListsFfi?</ID>
-    <ID>MaxLineLength:AppStateSendLockCoverageTest.kt:AppStateSendLockCoverageTest$"auto-chain should skip invisible edit and group-system rows before checking the immediate visible voice neighbor"</ID>
     <ID>MaxLineLength:AppStateSendLockCoverageTest.kt:AppStateSendLockCoverageTest$"paginate guard must serialize paginate against close and re-check the active timeline subscription identity"</ID>
     <ID>MaxLineLength:AppStateSendLockCoverageTest.kt:AppStateSendLockCoverageTest$assertTrue("live timeline updates must prune stale overlays", "pruneMessageOverlaysToWindow()" in applyTimelineChanges)</ID>
     <ID>MaxLineLength:AppStateSendLockCoverageTest.kt:AppStateSendLockCoverageTest$assertTrue("window replacement must prune stale overlays", "pruneMessageOverlaysToWindow()" in applyTimelinePage)</ID>
-    <ID>MaxLineLength:AppText.kt:AppText.Resource$override fun resolve: String</ID>
-    <ID>MaxLineLength:AppUpdateNavigationTest.kt:AppUpdateNavigationTest$Intent(AppUpdateNavigation.ACTION_OPEN_UPDATE, Uri.parse("https://zapstore.dev/apps/org.parres.darkmatter"))</ID>
-    <ID>MaxLineLength:AttachmentCachePublicationTest.kt:AttachmentCachePublicationTest$val unrelatedPermit = executor.submit&lt;AttachmentCachePublication.Permit?&gt; { AttachmentCachePublication.capturePermit(unrelatedKey) }</ID>
-    <ID>MaxLineLength:AudioFocusOwnerHandoffTest.kt:AudioFocusOwnerHandoffTest$private fun focusListener: AudioManager.OnAudioFocusChangeListener</ID>
-    <ID>MaxLineLength:AudioWaveformExtractor.kt:AndroidAudioDecoderCodec$override fun outputChannelCount: Int</ID>
-    <ID>MaxLineLength:AudioWaveformExtractor.kt:AndroidAudioDecoderResources$override fun createCodec: AudioDecoderCodec&lt;MediaFormat&gt;</ID>
-    <ID>MaxLineLength:AudioWaveformExtractor.kt:AudioWaveformExtractor$activeCodec.queueInputBuffer(inIdx, 0, sampleSize, activeExtractor.sampleTime, endOfStream = false)</ID>
-    <ID>MaxLineLength:AudioWaveformExtractor.kt:AudioWaveformExtractor$throw IllegalStateException("audio waveform decode exceeded $maxLoopIterations codec loop iterations")</ID>
-    <ID>MaxLineLength:AudioWaveformExtractorTest.kt:AudioWaveformExtractorTest$"uniform short clip should not leave most bars at floor (got $floorBarCount/${AudioWaveformExtractor.BARS})"</ID>
     <ID>MaxLineLength:AudioWaveformExtractorTest.kt:AudioWaveformExtractorTest$"waveformCacheKey(file) calls file.length()/lastModified(), so decode must compute it inside Dispatchers.IO"</ID>
-    <ID>MaxLineLength:AudioWaveformExtractorTest.kt:AudioWaveformExtractorTest$assertTrue("decode must gate scarce MediaCodec work", Regex("""decodeGate\s*\.\s*withPermit""").containsMatchIn(decode))</ID>
-    <ID>MaxLineLength:AudioWaveformExtractorTest.kt:AudioWaveformExtractorTest$loud to AudioDecoderOutputInfo(offset = 0, size = 4, presentationTimeUs = 0, endOfStream = false)</ID>
-    <ID>MaxLineLength:AudioWaveformExtractorTest.kt:AudioWaveformExtractorTest$quiet to AudioDecoderOutputInfo(offset = 0, size = 4, presentationTimeUs = 0, endOfStream = true)</ID>
-    <ID>MaxLineLength:BackgroundConnectionPreferences.kt:BackgroundConnectionPreferences$private fun preferences</ID>
-    <ID>MaxLineLength:BubbleColorPreferencesTest.kt:BubbleColorPreferencesTest$assertEquals(0xFFABCDEF, BubbleColorPreferences.readChatColor(preferences, "account-a", "group-a", BubbleSide.Mine))</ID>
-    <ID>MaxLineLength:BubbleColorPreferencesTest.kt:BubbleColorPreferencesTest$chatOverrideArgb = BubbleColorPreferences.readChatColor(preferences, "account-a", "group-a", BubbleSide.Other)</ID>
-    <ID>MaxLineLength:CancellationHandlingTest.kt:CancellationHandlingTest$assertFalse("forwardText must not use plain runCatching around sendText", Regex("""runCatching\s*\{[^}]*sendText""").containsMatchIn(forwardText))</ID>
     <ID>MaxLineLength:ChatListItem.kt:ChatListItem$fun</ID>
     <ID>MaxLineLength:ChatListMemberPresentation.kt:GroupMemberSnapshot$fun otherMemberAccount: String?</ID>
-    <ID>MaxLineLength:ChatListSelectionBarTest.kt:ChatListSelectionBarTest$)</ID>
-    <ID>MaxLineLength:ChatListSelectionBarTest.kt:ChatListSelectionBarTest$private fun string: String</ID>
     <ID>MaxLineLength:ChatListSortKeyTest.kt:ChatListSortKeyTest$defaultBlobEndpoints = listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net"))</ID>
     <ID>MaxLineLength:ChatListSortingTest.kt:ChatListSortingTest$defaultBlobEndpoints = listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net"))</ID>
     <ID>MaxLineLength:ChatListSortingTest.kt:ChatListSortingTest$val previous = row(groupId = "chat", title = "Chat", preview = "real latest", latestAt = 10uL, unreadCount = 0uL)</ID>
@@ -564,31 +339,17 @@
     <ID>MaxLineLength:ChatListTitleTest.kt:ChatListTitleTest$val missingSelf = chatItem("missing-self", name = "No Me", members = listOf(member(alice, false), member(bob, false)))</ID>
     <ID>MaxLineLength:ChatListTitleTest.kt:ChatListTitleTest$val missingTarget = chatItem("missing-target", name = "No Alice", members = listOf(member(me, true), member(bob, false)))</ID>
     <ID>MaxLineLength:ChatListUnreadSuppressionTest.kt:ChatListUnreadSuppressionTest$defaultBlobEndpoints = listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net"))</ID>
-    <ID>MaxLineLength:ChatMutePreferences.kt:ChatMutePreferences.Companion$fun readMutedSet: Set&lt;String&gt;</ID>
     <ID>MaxLineLength:ChatsController.kt:ChatsController$"chat list remove account=${accountRef.take(8)} trigger=${update.trigger} id=${update.groupIdHex.take(8)}"</ID>
-    <ID>MaxLineLength:ChatsController.kt:ChatsController$"snapshot account=${accountRef.take(8)} rows=${chatRows.size} groups=${groupRecordsById.size} "</ID>
-    <ID>MaxLineLength:ChatsController.kt:ChatsController$chatsDebug(throwable) { "bind failed account=${accountRef.take(8)}: ${throwable.message ?: throwable.javaClass.simpleName}" }</ID>
-    <ID>MaxLineLength:ChatsController.kt:ChatsController$equivalentTarget = { other -&gt; appState.npub(other).equals(normalizedReference, ignoreCase = true) }</ID>
-    <ID>MaxLineLength:ChatsController.kt:ChatsController$if (!coroutineContext.isActive || !shouldRetryLiveSubscriptionForAccount(accountRef, boundAccountRef)) break</ID>
-    <ID>MaxLineLength:ChatsController.kt:ChatsController$if (grantedBeforeLeave) R.string.toast_granted_but_couldnt_step_down else R.string.toast_couldnt_update_admin</ID>
-    <ID>MaxLineLength:ChatsController.kt:ChatsController$private</ID>
-    <ID>MaxLineLength:ChatsController.kt:ChatsController$resolvedMediaPreviewFallback = row.lastMessage?.messageIdHex?.let { mediaPreviewFallbackByMessageId[it] }</ID>
     <ID>MaxLineLength:ChatsController.kt:ChatsController$val row = chatRowsByGroup[chatRowKey(groupIdHex)] ?: chatRows.firstOrNull { it.groupIdHex.equals(groupIdHex, ignoreCase = true) }</ID>
-    <ID>MaxLineLength:ChatsController.kt:internal</ID>
-    <ID>MaxLineLength:ChatsControllerListVisibilityTest.kt:ChatsControllerListVisibilityTest$"""if\s*\(\s*visible\s*&amp;&amp;\s*\(\s*pendingRecompute\s*\|\|\s*recomputeScheduled\s*\)\s*\)\s*\{\s*recompute\(\s*\)\s*}"""</ID>
     <ID>MaxLineLength:ChatsControllerProjection.kt:internal</ID>
     <ID>MaxLineLength:ChatsControllerRows.kt:internal suspend</ID>
     <ID>MaxLineLength:ComposeHotPathCoverageTest.kt:ComposeHotPathCoverageTest$"""remember\(replyingTo,\s*messageTextCopy\)\s*\{\s*MessageProjector\.displayBody\(replyingTo,\s*messageTextCopy\)"""</ID>
-    <ID>MaxLineLength:ComposerBar.kt:LaunchedEffect</ID>
-    <ID>MaxLineLength:ComposerPills.kt:&lt;no name provided&gt;$override fun originalToTransformed: Int</ID>
-    <ID>MaxLineLength:ComposerPills.kt:&lt;no name provided&gt;$override fun transformedToOriginal: Int</ID>
     <ID>MaxLineLength:ContactShare.kt:internal</ID>
-    <ID>MaxLineLength:ConversationController.kt:ConversationController$appState.present(R.string.toast_couldnt_update_admin, R.string.toast_cant_transfer_admin, copyable = true)</ID>
+    <ID>MaxLineLength:ConversationController.kt:ConversationController$fun</ID>
     <ID>MaxLineLength:ConversationController.kt:ConversationController$fun canTransferAdminTo: Boolean</ID>
     <ID>MaxLineLength:ConversationController.kt:ConversationController$fun isMessageMine: Boolean</ID>
     <ID>MaxLineLength:ConversationController.kt:ConversationController$fun replyTargetMessageId: String?</ID>
     <ID>MaxLineLength:ConversationController.kt:ConversationController$fun revokeWouldDepleteAdmins: Boolean</ID>
-    <ID>MaxLineLength:ConversationController.kt:ConversationController$fun</ID>
     <ID>MaxLineLength:ConversationController.kt:ConversationController$if (!shouldTeardownLiveSubscriptionsForAccount(accountRef, conversationAccountRef, conversationAccountRef)) return</ID>
     <ID>MaxLineLength:ConversationController.kt:ConversationController$internal</ID>
     <ID>MaxLineLength:ConversationController.kt:ConversationController$internal fun pendingEditKey: String</ID>
@@ -601,35 +362,15 @@
     <ID>MaxLineLength:ConversationControllerSubscriptions.kt:internal</ID>
     <ID>MaxLineLength:ConversationControllerSubscriptions.kt:private suspend</ID>
     <ID>MaxLineLength:ConversationControllerTimelinePage.kt:private suspend</ID>
-    <ID>MaxLineLength:ConversationMentionPickerStateCoverageTest.kt:ConversationMentionPickerStateCoverageTest$"mention picker candidates must use contactDisplayNameCached so private nicknames flow into Candidate.displayName and MentionComposer.filter"</ID>
-    <ID>MaxLineLength:ConversationMentionPickerStateCoverageTest.kt:ConversationMentionPickerStateCoverageTest$"mention picker must not use chatMemberTitleCached for candidate displayName; that skips the local nickname"</ID>
-    <ID>MaxLineLength:ConversationMentionPickerStateCoverageTest.kt:ConversationMentionPickerStateCoverageTest$File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationMentionPickerState.kt")</ID>
     <ID>MaxLineLength:ConversationNotificationChannelsTest.kt:ConversationNotificationChannelsTest$assertEquals(NotificationChannelSpec.DIRECT_MESSAGES, ConversationNotificationChannels.primaryMessageParent(isDm = true))</ID>
     <ID>MaxLineLength:ConversationNotificationChannelsTest.kt:ConversationNotificationChannelsTest$assertEquals(NotificationChannelSpec.GROUP_MESSAGES, ConversationNotificationChannels.primaryMessageParent(isDm = false))</ID>
     <ID>MaxLineLength:ConversationNotificationChannelsTest.kt:ConversationNotificationChannelsTest$assertNotEquals(id, ConversationNotificationChannels.conversationChannelId("messages_group", "conversation-xyz"))</ID>
     <ID>MaxLineLength:ConversationNotificationChannelsTest.kt:ConversationNotificationChannelsTest$assertNull(manager.getNotificationChannel(ConversationNotificationChannels.conversationChannelId("missing_parent", "conversation-orphan")))</ID>
     <ID>MaxLineLength:ConversationNotificationChannelsTest.kt:ConversationNotificationChannelsTest$val convId = ConversationNotificationChannels.ensureConversationChannel(context, "missing_parent", "conversation-orphan")</ID>
     <ID>MaxLineLength:ConversationNotificationSettingsTest.kt:ConversationNotificationSettingsTest$val expectedChannelId = ConversationNotificationChannels.conversationChannelId(NotificationChannelSpec.GROUP_MESSAGES.id, shortcutId!!)</ID>
-    <ID>MaxLineLength:ConversationRows.kt:if</ID>
-    <ID>MaxLineLength:ConversationScreen.kt:Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.refresh))</ID>
-    <ID>MaxLineLength:ConversationScreen.kt:committedMessage = item.status == MessageStatus.Received || item.status == MessageStatus.Sent</ID>
-    <ID>MaxLineLength:ConversationScreen.kt:dev.ipf.whitenoise.android.audio.VoicePlaybackController</ID>
-    <ID>MaxLineLength:ConversationScreen.kt:forwardableText = if (invalidated) null else MessageProjector.forwardableText(record, editedText)</ID>
-    <ID>MaxLineLength:ConversationScreen.kt:fun hasLocationGrant: Boolean</ID>
-    <ID>MaxLineLength:ConversationScreen.kt:quickReactionEmojis = withContext(Dispatchers.IO) { RecentEmojiPreferences.saveQuickReactions(context, choices) }</ID>
     <ID>MaxLineLength:ConversationTimelineOrdering.kt:internal fun AppMessageRecordFfi.withRecordedAtOverride: AppMessageRecordFfi</ID>
-    <ID>MaxLineLength:ConversationTranscriptExportTest.kt:ConversationTranscriptExportTest$defaultBlobEndpoints = listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net"))</ID>
-    <ID>MaxLineLength:ConversationTranscriptExportTest.kt:ConversationTranscriptExportTest$reactions: TimelineReactionSummaryFfi = TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList())</ID>
     <ID>MaxLineLength:DiagnosticFormatter.kt:DiagnosticFormatter$private val TOKEN_ASSIGNMENT = Regex("(?i)\\b(authorization|bearer|token|auth[_-]?token|password|secret)=([^\\s&amp;]+)")</ID>
     <ID>MaxLineLength:DiagnosticFormatterTest.kt:DiagnosticFormatterTest$assertTrue(described.startsWith("[alice] error: failed [redacted] token=[redacted] https://[redacted]@example.test"))</ID>
-    <ID>MaxLineLength:DiagnosticsScreen.kt:appState.marmotIo { sendText(account, groupId, "ping at ${System.currentTimeMillis() / 1000L}") }</ID>
-    <ID>MaxLineLength:DiskByteCache.kt:DiskByteCache$val allFiles = cacheDir.listFiles()?.filter { it.isFile } ?: return HydratedIndex(hydratedIndex, hydratedBytes, unresolvedDuringHydration)</ID>
-    <ID>MaxLineLength:DiskByteCacheTest.kt:DiskByteCacheTest$assertEquals("AES-GCM envelope stores a 6-byte header, metadata auth, and payload IV/tag", payload.size + 62, stored.size)</ID>
-    <ID>MaxLineLength:DiskByteCacheTest.kt:DiskByteCacheTest$assertTrue("a `.enc` must remain on disk after replace", dir.listFiles()?.any { it.name.endsWith(".enc") } ?: false)</ID>
-    <ID>MaxLineLength:DiskByteCacheTest.kt:DiskByteCacheTest$assertTrue("a completed atomic rename must not be undone after sync failure", cache.get("k")!!.contentEquals(payload))</ID>
-    <ID>MaxLineLength:DiskByteCacheTest.kt:DiskByteCacheTest$assertTrue("current-generation put must finish encrypting its temp", encryptedWriteFinished.await(5, TimeUnit.SECONDS))</ID>
-    <ID>MaxLineLength:DiskByteCacheTest.kt:DiskByteCacheTest$assertTrue("current-generation put must survive stale hydration cleanup", reopened.get("k")!!.contentEquals(payload))</ID>
-    <ID>MaxLineLength:DiskByteCacheTest.kt:DiskByteCacheTest$assertTrue("stale hydration must finish its tmp sweep before put commits", orphanSweepComplete.await(5, TimeUnit.SECONDS))</ID>
     <ID>MaxLineLength:DocumentMentionsAccountTest.kt:DocumentMentionsAccountTest$private fun mention</ID>
     <ID>MaxLineLength:EmojiDataSearchTest.kt:EmojiDataSearchTest$EmojiEntry(emoji = "🎉", name = "party popper", group = 5, keywords = listOf("party", "celebration", "tada"))</ID>
     <ID>MaxLineLength:EnterKeyBehavior.kt:EnterKeyBehavior.Companion$fun fromPreference: EnterKeyBehavior</ID>
@@ -640,54 +381,19 @@
     <ID>MaxLineLength:ForegroundStartDecisionTest.kt:ForegroundStartDecisionTest$assertEquals(true, isOneShotForegroundStart(syncNativePushRegistrationRequested = false, ForegroundStartTrigger.PushWake))</ID>
     <ID>MaxLineLength:ForegroundStartDecisionTest.kt:ForegroundStartDecisionTest$assertEquals(true, isOneShotForegroundStart(syncNativePushRegistrationRequested = true, ForegroundStartTrigger.SystemWake))</ID>
     <ID>MaxLineLength:ForegroundStartDecisionTest.kt:ForegroundStartDecisionTest$assertEquals(true, shouldRecordPendingPushWakeCatchUp(ForegroundStartTrigger.PushWake, foregroundStartAccepted = false))</ID>
+    <ID>MaxLineLength:ForegroundStartPolicy.kt:internal fun shouldHoldPushWakeLock: Boolean</ID>
+    <ID>MaxLineLength:ForegroundStartPolicy.kt:internal fun shouldReconcileBackgroundConnectionRejection: Boolean</ID>
     <ID>MaxLineLength:FreshSweepCoverageTest.kt:FreshSweepCoverageTest$assertFalse("profile changes must not re-project forward text", "MessageProjector.forwardableText" in selectableBlock)</ID>
     <ID>MaxLineLength:FreshSweepCoverageTest.kt:FreshSweepCoverageTest$assertFalse("profile changes must not rebuild text projections", "appState.profileRevisionForCompose" in projectionsBlock)</ID>
     <ID>MaxLineLength:FreshSweepCoverageTest.kt:FreshSweepCoverageTest$assertTrue("WorkManager enqueue must be awaited without blocking the receiver thread", ".await()" in workerEnqueue)</ID>
-    <ID>MaxLineLength:FreshSweepCoverageTest.kt:FreshSweepCoverageTest$assertTrue("copy text must be projected once per timeline change", "MessageProjector.copyableText" in projectionsBlock)</ID>
-    <ID>MaxLineLength:FreshSweepCoverageTest.kt:FreshSweepCoverageTest$assertTrue("forward text must be projected once per timeline change", "MessageProjector.forwardableText" in projectionsBlock)</ID>
     <ID>MaxLineLength:FreshSweepCoverageTest.kt:FreshSweepCoverageTest$assertTrue("mark-read broadcasts must only enqueue durable work", "NotificationMarkReadWorker.enqueue" in markReadEnqueue)</ID>
     <ID>MaxLineLength:FreshSweepCoverageTest.kt:FreshSweepCoverageTest$assertTrue("mark-read mutations must remain main-confined", mainConfinedMutations.containsMatchIn(markReadWorker))</ID>
-    <ID>MaxLineLength:FreshSweepCoverageTest.kt:FreshSweepCoverageTest$assertTrue("selectable message projections must be memoized", "val selectableMessageProjections =\n remember(" in block)</ID>
-    <ID>MaxLineLength:FreshSweepCoverageTest.kt:FreshSweepCoverageTest$val conversationLeave = source.section("suspend fun leaveGroup(displayName", "fun dismissConversationNotifications")</ID>
     <ID>MaxLineLength:FreshSweepCoverageTest.kt:FreshSweepCoverageTest$val enqueueReply = receiver.section("private suspend fun enqueueReplyAction", "private suspend fun enqueueMarkReadAction")</ID>
-    <ID>MaxLineLength:GroupDetailsPushDebugCoverageTest.kt:GroupDetailsPushDebugCoverageTest$"""R\.string\.push_debug_token_fingerprint.*IdentityFormatter\.short\(token\.tokenFingerprint\).*copyValue\s*=\s*token\.tokenFingerprint"""</ID>
-    <ID>MaxLineLength:GroupMembers.kt:Column</ID>
     <ID>MaxLineLength:GroupMutationDetailsApplicationTest.kt:GroupMutationDetailsApplicationTest$defaultBlobEndpoints = listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net"))</ID>
     <ID>MaxLineLength:GroupProjector.kt:GroupProjector$)</ID>
     <ID>MaxLineLength:GroupProjector.kt:GroupProjector$fun memberRef: String</ID>
-    <ID>MaxLineLength:GroupProjectorTest.kt:GroupProjectorTest$GroupProjector.avatarAccount(group(name = "\u200B\u200E\uFEFF"), otherMemberAccount = "bob", memberCount = 2)</ID>
-    <ID>MaxLineLength:GroupProjectorTest.kt:GroupProjectorTest$GroupProjector.canTransferAdminTo(group(admins = listOf("alice", "bob")), member(memberId = "bob", account = null), activeAccountIdHex = "alice")</ID>
-    <ID>MaxLineLength:GroupProjectorTest.kt:GroupProjectorTest$GroupProjector.leaveAction(group(admins = listOf("alice", "bob")), activeAccountIdHex = "alice", memberCount = 3)</ID>
-    <ID>MaxLineLength:GroupProjectorTest.kt:GroupProjectorTest$GroupProjector.revokeWouldDepleteAdmins(group(admins = listOf("alice", "bob")), member(memberId = "alice", account = null), memberCount = 3)</ID>
-    <ID>MaxLineLength:GroupProjectorTest.kt:GroupProjectorTest$assertFalse(GroupProjector.canLeaveGroup(group(admins = listOf("ALICE")), activeAccountIdHex = "alice", memberCount = 3))</ID>
-    <ID>MaxLineLength:GroupProjectorTest.kt:GroupProjectorTest$assertFalse(GroupProjector.canLeaveGroup(group(admins = listOf("alice")), activeAccountIdHex = "alice", memberCount = 3))</ID>
-    <ID>MaxLineLength:GroupProjectorTest.kt:GroupProjectorTest$assertFalse(GroupProjector.canTransferAdminTo(group, member(memberId = "alice", account = null), activeAccountIdHex = "alice"))</ID>
-    <ID>MaxLineLength:GroupProjectorTest.kt:GroupProjectorTest$assertFalse(GroupProjector.canTransferAdminTo(group, member(memberId = "bob", account = null), activeAccountIdHex = "carol"))</ID>
-    <ID>MaxLineLength:GroupProjectorTest.kt:GroupProjectorTest$assertFalse(GroupProjector.isSoleAdminWithOtherMembers(group(admins = listOf("alice")), activeAccountIdHex = "alice", memberCount = 1))</ID>
-    <ID>MaxLineLength:GroupProjectorTest.kt:GroupProjectorTest$assertFalse(GroupProjector.isSoleAdminWithOtherMembers(group(admins = listOf("alice")), activeAccountIdHex = "carol", memberCount = 3))</ID>
-    <ID>MaxLineLength:GroupProjectorTest.kt:GroupProjectorTest$assertFalse(GroupProjector.isSoleAdminWithOtherMembers(group(admins = listOf("alice", "bob")), activeAccountIdHex = "alice", memberCount = 3))</ID>
-    <ID>MaxLineLength:GroupProjectorTest.kt:GroupProjectorTest$assertFalse(GroupProjector.requiresSelfDemoteBeforeLeave(group(admins = listOf("alice")), activeAccountIdHex = "alice", memberCount = 0))</ID>
-    <ID>MaxLineLength:GroupProjectorTest.kt:GroupProjectorTest$assertFalse(GroupProjector.requiresSelfDemoteBeforeLeave(group(admins = listOf("alice")), activeAccountIdHex = "alice", memberCount = 1))</ID>
-    <ID>MaxLineLength:GroupProjectorTest.kt:GroupProjectorTest$assertFalse(GroupProjector.revokeWouldDepleteAdmins(soleAdmin, member(memberId = "alice", account = null), memberCount = 1))</ID>
-    <ID>MaxLineLength:GroupProjectorTest.kt:GroupProjectorTest$assertFalse(GroupProjector.revokeWouldDepleteAdmins(soleAdmin, member(memberId = "bob", account = null), memberCount = 3))</ID>
-    <ID>MaxLineLength:GroupProjectorTest.kt:GroupProjectorTest$assertTrue(GroupProjector.canLeaveGroup(group(admins = listOf("alice")), activeAccountIdHex = "alice", memberCount = 0))</ID>
-    <ID>MaxLineLength:GroupProjectorTest.kt:GroupProjectorTest$assertTrue(GroupProjector.canLeaveGroup(group(admins = listOf("alice")), activeAccountIdHex = "alice", memberCount = 1))</ID>
-    <ID>MaxLineLength:GroupProjectorTest.kt:GroupProjectorTest$assertTrue(GroupProjector.canLeaveGroup(group(admins = listOf("alice")), activeAccountIdHex = "carol", memberCount = 3))</ID>
-    <ID>MaxLineLength:GroupProjectorTest.kt:GroupProjectorTest$assertTrue(GroupProjector.canLeaveGroup(group(admins = listOf("alice", "bob")), activeAccountIdHex = "alice", memberCount = 3))</ID>
-    <ID>MaxLineLength:GroupProjectorTest.kt:GroupProjectorTest$assertTrue(GroupProjector.canTransferAdminTo(group, member(memberId = "bob", account = null), activeAccountIdHex = "alice"))</ID>
-    <ID>MaxLineLength:GroupProjectorTest.kt:GroupProjectorTest$assertTrue(GroupProjector.isSoleAdminWithOtherMembers(group(admins = listOf("ALICE")), activeAccountIdHex = "alice", memberCount = 3))</ID>
-    <ID>MaxLineLength:GroupProjectorTest.kt:GroupProjectorTest$assertTrue(GroupProjector.isSoleAdminWithOtherMembers(group(admins = listOf("alice")), activeAccountIdHex = "alice", memberCount = 3))</ID>
-    <ID>MaxLineLength:GroupProjectorTest.kt:GroupProjectorTest$assertTrue(GroupProjector.revokeWouldDepleteAdmins(group(admins = listOf("ALICE")), member(memberId = "alice", account = null), memberCount = 3))</ID>
-    <ID>MaxLineLength:GroupProjectorTest.kt:GroupProjectorTest$assertTrue(GroupProjector.revokeWouldDepleteAdmins(soleAdmin, member(memberId = "alice", account = null), memberCount = 3))</ID>
-    <ID>MaxLineLength:GroupProjectorTest.kt:GroupProjectorTest$defaultBlobEndpoints = listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net"))</ID>
     <ID>MaxLineLength:GroupSystemEvents.kt:GroupSystemEvents$diff != null &amp;&amp; actorIsSelf -&gt; String.format(copy.youRenamedDiffFormat, diff.oldName, diff.newName)</ID>
     <ID>MaxLineLength:GroupSystemEventsTest.kt:GroupSystemEventsTest$GroupSystemEvents.summary(added.copy(actor = null), actorName = null, subjectName = "me", subjectIsSelf = true)</ID>
-    <ID>MaxLineLength:IdentityFormatter.kt:IdentityFormatter$private fun isLetter: Boolean</ID>
-    <ID>MaxLineLength:IdentityFormatterTest.kt:IdentityFormatterTest$assertEquals(epochZeroFormatted, IdentityFormatter.relativeTime(ULong.MAX_VALUE, RelativeTimeCopy.Default, Locale.US))</ID>
-    <ID>MaxLineLength:IdentityFormatterTest.kt:IdentityFormatterTest$assertEquals(expected, IdentityFormatter.relativeTime(instant.epochSecond.toULong(), RelativeTimeCopy.Default, Locale.US))</ID>
-    <ID>MaxLineLength:IdentityFormatterTest.kt:IdentityFormatterTest$assertEquals(expected, IdentityFormatter.relativeTime(longAgo.epochSecond.toULong(), RelativeTimeCopy.Default, Locale.US))</ID>
-    <ID>MaxLineLength:IdentityFormatterTest.kt:IdentityFormatterTest$assertEquals(expected, IdentityFormatter.relativeTime(threeDaysAgo.epochSecond.toULong(), RelativeTimeCopy.Default, Locale.US))</ID>
-    <ID>MaxLineLength:KeyboardSafePopupCoverageTest.kt:KeyboardSafePopupCoverageTest$Regex("""properties\s*=\s*keyboardSafePopupProperties""").findAll(body.functionBody("KeyboardSafePopup")).count()</ID>
     <ID>MaxLineLength:LiveSubscriptionRetry.kt:internal</ID>
     <ID>MaxLineLength:LiveSubscriptionRetryTest.kt:LiveSubscriptionRetryTest$assertFalse(shouldTeardownLiveSubscriptionsForAccount("alice", controllerAccountRef = "bob", controllerBoundAccountRef = "bob"))</ID>
     <ID>MaxLineLength:LiveSubscriptionRetryTest.kt:LiveSubscriptionRetryTest$assertFalse(shouldTeardownLiveSubscriptionsForAccount("alice", controllerAccountRef = null, controllerBoundAccountRef = null))</ID>
@@ -698,18 +404,8 @@
     <ID>MaxLineLength:LocalNotificationFormatter.kt:LocalNotificationFormatter$private fun inviteTitle: String</ID>
     <ID>MaxLineLength:LocalNotificationFormatterTest.kt:LocalNotificationFormatterTest$val redacted = LocalNotificationFormatter.redactedContent(content, appName = "White Noise", body = "New notification")</ID>
     <ID>MaxLineLength:LocalNotificationPolicy.kt:LocalNotificationPolicy$conversationNotifyMode: (accountRef: String, groupIdHex: String) -&gt; ChatNotifyMode = { _, _ -&gt; ChatNotifyMode.ALL }</ID>
-    <ID>MaxLineLength:LocalNotificationPresenter.kt:LocalNotificationPresenter$.</ID>
-    <ID>MaxLineLength:LocalNotificationPresenter.kt:LocalNotificationPresenter$NotificationActionKind.MARK_READ -&gt; builder.addAction(markReadNotificationAction(actionTarget))</ID>
-    <ID>MaxLineLength:LocalNotificationPresenter.kt:LocalNotificationPresenter$stampPresentationTime(builder, decision.channelId, decision.category, presentationTimestampMs)</ID>
-    <ID>MaxLineLength:LocalNotificationPresenterConversationTest.kt:LocalNotificationPresenterConversationTest$ConversationNotificationChannels.conversationChannelId(NotificationChannelSpec.GROUP_MESSAGES.id, shortcutId!!)</ID>
-    <ID>MaxLineLength:LocalNotificationPresenterConversationTest.kt:LocalNotificationPresenterConversationTest$assertEquals(notificationMonogramBackgroundColor("conversation-a"), notificationMonogramBackgroundColor("conversation-a"))</ID>
-    <ID>MaxLineLength:LocalNotificationPresenterConversationTest.kt:LocalNotificationPresenterConversationTest$assertNotEquals(notificationMonogramBackgroundColor("conversation-a"), notificationMonogramBackgroundColor("conversation-b"))</ID>
-    <ID>MaxLineLength:LocalNotificationPresenterConversationTest.kt:LocalNotificationPresenterConversationTest$clockPresenter.show(update(isMention = false), previewTextOverride = "first", shortNpub = { "npub1test" })</ID>
-    <ID>MaxLineLength:LocalNotificationPresenterConversationTest.kt:LocalNotificationPresenterConversationTest$runBlocking { presenter.show(update(isMention = true), previewTextOverride = "hi", shortNpub = { "npub1test" }) }</ID>
-    <ID>MaxLineLength:LocationPickerScreen.kt:Icon(Icons.Default.MyLocation, contentDescription = stringResource(R.string.location_use_current))</ID>
     <ID>MaxLineLength:Lud16ResolverTest.kt:Lud16ResolverTest$Lud16Resolver.isPayRequest("""{"tag":"payRequest","callback":"http://x.co/cb","minSendable":1,"maxSendable":2}""")</ID>
     <ID>MaxLineLength:Lud16ResolverTest.kt:Lud16ResolverTest$Lud16Resolver.isPayRequest("""{"tag":"payRequest","callback":"nonsense","minSendable":1,"maxSendable":2}""")</ID>
-    <ID>MaxLineLength:MainShell.kt:var chatListReturnHeadSnap by remember { mutableStateOf&lt;ChatListReturnHeadSnapState&gt;(ChatListReturnHeadSnapState.Unarmed) }</ID>
     <ID>MaxLineLength:MainThreadConfinementCoverageTest.kt:MainThreadConfinementCoverageTest$assertFalse("ConnectivityManager Binder work intentionally runs off-main", "assertMainThread" in networkRegistration)</ID>
     <ID>MaxLineLength:MainThreadConfinementCoverageTest.kt:MainThreadConfinementCoverageTest$assertTrue("both L1 tiers must be removed through one guarded boundary", "cacheKeys.forEach(removeEntry)" in eviction)</ID>
     <ID>MaxLineLength:MainThreadConfinementCoverageTest.kt:MainThreadConfinementCoverageTest$assertTrue("profile publication must resume on Main", "withContext(Dispatchers.Main.immediate)" in materialization)</ID>
@@ -718,72 +414,26 @@
     <ID>MaxLineLength:MarkdownInlineTextTest.kt:MarkdownInlineTextTest$assertEquals(CONFIRM_LINK_TAG_PREFIX + "mailto:user@example.com", (links[0].item as LinkAnnotation.Clickable).tag)</ID>
     <ID>MaxLineLength:MarkdownInlineTextTest.kt:MarkdownInlineTextTest$private fun build</ID>
     <ID>MaxLineLength:MarkdownLinkCopyTest.kt:MarkdownLinkCopyTest$val link = windowPosition?.let { markdownLinkDestinationAt(linkLayouts.values, it) }</ID>
-    <ID>MaxLineLength:MarkdownPreviewTextTest.kt:MarkdownPreviewTextTest$List(MARKDOWN_MAX_CONTAINER_SIBLINGS) { listItem(listOf(MarkdownBlockFfi.ThematicBreak)) }</ID>
-    <ID>MaxLineLength:MarkdownRenderer.kt:internal</ID>
     <ID>MaxLineLength:MarkdownRenderer.kt:is MarkdownInlineFfi.Code -&gt; withStyle(ctx.codeStyle) { append(markdownSafeDisplayText(inline.content, Int.MAX_VALUE)) }</ID>
     <ID>MaxLineLength:MarkdownRenderer.kt:is MarkdownInlineFfi.Math -&gt; withStyle(ctx.codeStyle) { append(markdownSafeDisplayText(inline.content, Int.MAX_VALUE)) }</ID>
-    <ID>MaxLineLength:MarkdownRenderer.kt:val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(parsedLink.destination))</ID>
-    <ID>MaxLineLength:MarkdownRenderer.kt:withLink</ID>
     <ID>MaxLineLength:MediaAutoDownloadMatrixTest.kt:MediaAutoDownloadMatrixTest$assertEquals(MediaAutoDownloadMatrix(emptySet()), MediaAutoDownloadMatrix.fromPreference("not-a-cell,also::bad,foo:bar"))</ID>
-    <ID>MaxLineLength:MediaInventoryTest.kt:MediaInventoryTest$List(dev.ipf.whitenoise.android.ui.MARKDOWN_MAX_CONTAINER_SIBLINGS) { MarkdownInlineFfi.Text("") }</ID>
-    <ID>MaxLineLength:MediaInventoryTest.kt:MediaInventoryTest$assertEquals(MediaInventory.Source.LinkedUrl("https://cdn.example.com/cat.JPG?w=200"), inventory.images.single().source)</ID>
-    <ID>MaxLineLength:MediaInventoryTest.kt:MediaInventoryTest$val inventory = MediaInventory.build(listOf(record(id = "m", body = link("https://cdn.example.com/cat.JPG?w=200"))))</ID>
-    <ID>MaxLineLength:MediaInventoryTest.kt:MediaInventoryTest$val inventory = MediaInventory.build(listOf(record(id = "m", body = link("https://example.com/article?file=cat.jpg"))))</ID>
-    <ID>MaxLineLength:MediaIo.kt:put(android.provider.MediaStore.Images.Media.MIME_TYPE, mediaType.ifBlank { MediaPipeline.RECOMPRESSED_MIME })</ID>
-    <ID>MaxLineLength:MediaIo.kt:val sourceBytes = source.takeIf { it.isFile }?.length()?.takeIf { it &gt; 0L } ?: throw java.io.IOException("missing video source")</ID>
-    <ID>MaxLineLength:MediaLibrary.kt:private</ID>
     <ID>MaxLineLength:MediaPipelineBoundedReadTest.kt:MediaPipelineBoundedReadTest$assertTrue(MediaPipeline.copyStreamToFileWithinCap(ByteArrayInputStream(source), tmp, cap = source.size.toLong()))</ID>
     <ID>MaxLineLength:MediaPipelineTest.kt:MediaPipelineTest$val jpeg = minimalJpegWith(exifOrientationSegment(MediaPipeline.EXIF_ORIENTATION_ROTATE_270, littleEndian = true))</ID>
-    <ID>MaxLineLength:MediaPreview.kt:)</ID>
     <ID>MaxLineLength:MediaQuality.kt:MediaQuality.Companion$fun fromPreference: MediaQuality</ID>
     <ID>MaxLineLength:MentionComposer.kt:MentionComposer$fun candidatesByNpub: Map&lt;String, Candidate&gt;</ID>
-    <ID>MaxLineLength:MentionComposerTest.kt:MentionComposerTest$val result = MentionComposer.wholeChipBackspace(oldText, oldText.length, oldText.dropLast(1), oldText.length - 1)</ID>
-    <ID>MaxLineLength:MessageBubble.kt:val deleted = item.projected?.deleted == true || MessageProjector.isDeleted(record.messageIdHex, controller.deletedMessageIds)</ID>
     <ID>MaxLineLength:MessageBubbleReplyPreviewMentionResolverCoverageTest.kt:MessageBubbleReplyPreviewMentionResolverCoverageTest$"""mentionDisplayName\s*=\s*remember\(appState,\s*appState\.profileRevisionForCompose\)\s*\{\s*\{\s*bech32:\s*String\s*-&gt;\s*appState\.mentionDisplayName\(bech32\)\s*}\s*}"""</ID>
-    <ID>MaxLineLength:MessageBubbleSelectionScreenshotTest.kt:MessageBubbleSelectionScreenshotTest$composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/message_bubble_selection_selected_amoled.png")</ID>
-    <ID>MaxLineLength:MessageBubbleSelectionScreenshotTest.kt:MessageBubbleSelectionScreenshotTest$composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/message_bubble_selection_selected_light.png")</ID>
-    <ID>MaxLineLength:MessageEdits.kt:.</ID>
     <ID>MaxLineLength:MessageProjector.kt:MessageProjector$fun</ID>
     <ID>MaxLineLength:MessageProjector.kt:MessageProjector$private fun isMedia: Boolean</ID>
     <ID>MaxLineLength:MessageProjectorTest.kt:MessageProjectorTest$MessageProjector.mediaKind(message(id = "m", tags = listOf(MessageTagFfi(listOf("imeta", "filename x.bin")))))</ID>
     <ID>MaxLineLength:MessageProjectorTest.kt:MessageProjectorTest$fun media</ID>
     <ID>MaxLineLength:MessageSelectionBarTest.kt:MessageSelectionBarTest$private fun string: String</ID>
-    <ID>MaxLineLength:NewChatFlowTest.kt:NewChatFlowTest$defaultBlobEndpoints = listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net"))</ID>
     <ID>MaxLineLength:Nip55SignerParsingTest.kt:Nip55SignerParsingTest$assertEquals("signer package mismatch", signerPackageEchoMismatchReason("com.evil.signer", "com.example.signer"))</ID>
-    <ID>MaxLineLength:Nip55SignerProtocol.kt:Nip55$fun savedSignerPackage: String?</ID>
     <ID>MaxLineLength:Nip55SignerProtocol.kt:internal fun readRejectedIntentExtra: Boolean</ID>
     <ID>MaxLineLength:NostrEvent.kt:private fun String.isHex: Boolean</ID>
     <ID>MaxLineLength:NotificationAction.kt:NotificationActions$val target = NotificationNavigation.parseTargetExtras(accountRef, groupIdHex, messageIdHex, targetKindName) ?: return null</ID>
     <ID>MaxLineLength:NotificationChannelSpecTest.kt:NotificationChannelSpecTest$update(trigger = NotificationTriggerFfi.NEW_MESSAGE, isDm = false, reactionEmoji = "👍", isMention = true)</ID>
     <ID>MaxLineLength:NotificationDeliveryController.kt:NotificationDeliveryController$"local notifications account=${account.take(8)} enabled=${settings.localNotificationsEnabled} permission=$localNotificationPermissionGranted"</ID>
-    <ID>MaxLineLength:NotificationInteractionFactory.kt:NotificationInteractionFactory$NotificationNavigation.applyToIntent(this, target, content.notificationTag, tapTokens.tokenFor(content.notificationTag))</ID>
-    <ID>MaxLineLength:NotificationPushWakeDrainCoverageTest.kt:NotificationPushWakeDrainCoverageTest$assertEquals(35_000L, pushWakeLockTimeoutMs(pushDrainTimeoutMs = 10_000L, bootstrapBudgetMs = 5_000L, nativePushSyncBudgetMs = 20_000L))</ID>
-    <ID>MaxLineLength:NotificationPushWakeDrainCoverageTest.kt:NotificationPushWakeDrainCoverageTest$private fun appStateFunctionBody: String</ID>
-    <ID>MaxLineLength:NotificationPushWakeDrainCoverageTest.kt:NotificationPushWakeDrainCoverageTest$private fun serviceFunctionBody: String</ID>
-    <ID>MaxLineLength:NotificationReplyCompletionStore.kt:NotificationReplyCompletionStore$fun recoverySnapshot: NotificationReplyRecoverySnapshot?</ID>
-    <ID>MaxLineLength:NotificationReplyCompletionStore.kt:NotificationReplyCompletionStore$private fun removeRecoveryState: SharedPreferences.Editor</ID>
-    <ID>MaxLineLength:NotificationReplyCompletionStoreTest.kt:NotificationReplyCompletionStoreTest.FakeSharedPreferences$override fun registerOnSharedPreferenceChangeListener</ID>
-    <ID>MaxLineLength:NotificationReplyCompletionStoreTest.kt:NotificationReplyCompletionStoreTest.FakeSharedPreferences$override fun unregisterOnSharedPreferenceChangeListener</ID>
-    <ID>MaxLineLength:NotificationReplyWorker.kt:NotificationReplyWorker$if (BuildConfig.DEBUG) Log.w(TAG, "reply worker failed group=${action.target.groupIdHex.take(8)}", throwable)</ID>
-    <ID>MaxLineLength:NotificationReplyWorker.kt:NotificationReplyWorker$recoveryScope = notificationReplyRecoveryScope(action.target.accountRef, action.target.groupIdHex)</ID>
-    <ID>MaxLineLength:NotificationReplyWorker.kt:NotificationReplyWorker$resolved = presenter.markDirectReplyHandled(action.notificationTag, action.notificationId, reply)</ID>
-    <ID>MaxLineLength:NotificationReplyWorker.kt:NotificationReplyWorker$return finalizeReplyFailure(action, containsLegacyPlaintext, completionStore, completionKey, retryStore, retryKey)</ID>
-    <ID>MaxLineLength:NotificationReplyWorker.kt:NotificationReplyWorker$val reason = failureReason ?: if (containsLegacyPlaintext) "legacy plaintext cannot be retained" else "retry limit reached"</ID>
-    <ID>MaxLineLength:NotificationReplyWorker.kt:NotificationReplyWorker.Companion$internal fun notificationReplyActionFromInput: NotificationAction?</ID>
-    <ID>MaxLineLength:ForegroundStartPolicy.kt:internal fun shouldHoldPushWakeLock: Boolean</ID>
-    <ID>MaxLineLength:ForegroundStartPolicy.kt:internal fun shouldReconcileBackgroundConnectionRejection: Boolean</ID>
     <ID>MaxLineLength:NotificationStreamForegroundService.kt:null -&gt; if (intent?.action == ACTION_START) ForegroundStartTrigger.UserToggle else ForegroundStartTrigger.SystemWake</ID>
-    <ID>MaxLineLength:NotificationTapTokens.kt:NotificationTapTokens.Companion$internal fun storageTimeKey: String</ID>
-    <ID>MaxLineLength:NotificationTapTokens.kt:NotificationTapTokens.Companion$private fun isTokenStorageKey: Boolean</ID>
-    <ID>MaxLineLength:NotificationTapTokens.kt:NotificationTapTokens.Companion$private fun timeStorageKeyForTokenStorageKey: String</ID>
-    <ID>MaxLineLength:NotificationTapTokensTest.kt:NotificationTapTokensTest$private fun FakeSharedPreferences.tokenEntryCount: Int</ID>
-    <ID>MaxLineLength:NotificationTapTokensTest.kt:NotificationTapTokensTest.FakeSharedPreferences$override fun registerOnSharedPreferenceChangeListener</ID>
-    <ID>MaxLineLength:NotificationTapTokensTest.kt:NotificationTapTokensTest.FakeSharedPreferences$override fun unregisterOnSharedPreferenceChangeListener</ID>
-    <ID>MaxLineLength:NotificationTarget.kt:NotificationNavigation$if (!isTrustedNotificationTap(notificationKey, intent.getStringExtra(EXTRA_TAP_TOKEN), isTrustedTapToken)) return null</ID>
-    <ID>MaxLineLength:NotificationTargetTest.kt:NotificationTargetTest$NotificationNavigation</ID>
-    <ID>MaxLineLength:NotificationTargetTest.kt:NotificationTargetTest$assertFalse(NotificationReplyWorker.shouldRetryAfterCryptoFailure(transientFailure, operationFailureAttempt = 2))</ID>
-    <ID>MaxLineLength:NotificationTargetTest.kt:NotificationTargetTest$private fun testReplyCipher: NotificationReplyCipher</ID>
-    <ID>MaxLineLength:NotificationTargetTest.kt:NotificationTargetTest$val secondRequest = NotificationReplyWorker.notificationReplyRequest(action, secondRequestId, secondEncryptedReply)</ID>
     <ID>MaxLineLength:OptimisticMessageReconciliationTest.kt:OptimisticMessageReconciliationTest$val optimisticMessages = linkedMapOf(key to timelineMessage(tempId, MessageStatus.Pending, plaintext = "confirmed retry"))</ID>
     <ID>MaxLineLength:OptimisticMessageReconciliationTest.kt:OptimisticMessageReconciliationTest$val optimisticMessages = linkedMapOf(key to timelineMessage(tempId, MessageStatus.Pending, plaintext = "retry me"))</ID>
     <ID>MaxLineLength:ProfileLink.kt:ProfileLink.Companion$private val PROFILE_HTTPS_HOSTS = setOf("whitenoise.chat", "www.whitenoise.chat", "marmot.app", "www.marmot.app")</ID>
@@ -793,19 +443,12 @@
     <ID>MaxLineLength:ProjectedPreviewTextTest.kt:ProjectedPreviewTextTest$resolvedMediaPreviewFallback = MediaPreviewFallback(filename = "voice-2459ms.m4a", kind = ReplyMediaKind.Voice)</ID>
     <ID>MaxLineLength:PushServerConfig.kt:PushServerConfig.Companion$fun</ID>
     <ID>MaxLineLength:PushServerConfigTest.kt:PushServerConfigTest$val config = PushServerConfig.fromRaw(rawPubkey = " $validPubkey ", rawRelayHint = " wss://relay.eu.whitenoise.chat ")</ID>
-    <ID>MaxLineLength:PushTokenStore.kt:PushTokenStore$fun</ID>
-    <ID>MaxLineLength:PushTokenStore.kt:copyBooleanIfMissing(legacyValues, secure, editor, KEY_PENDING_NATIVE_PUSH_REGISTRATION_SYNC).also { wrote = wrote || it }</ID>
-    <ID>MaxLineLength:PushTokenStore.kt:copyLongIfMissing(legacyValues, secure, editor, KEY_PENDING_PUSH_WAKE_CATCH_UP_GENERATION).also { wrote = wrote || it }</ID>
-    <ID>MaxLineLength:PushTokenStoreTest.kt:PushTokenStoreTest.FakeSharedPreferences$override fun registerOnSharedPreferenceChangeListener</ID>
-    <ID>MaxLineLength:PushTokenStoreTest.kt:PushTokenStoreTest.FakeSharedPreferences$override fun unregisterOnSharedPreferenceChangeListener</ID>
     <ID>MaxLineLength:QrScanResultTest.kt:QrScanResultTest$private fun nprofile: String</ID>
     <ID>MaxLineLength:QrScanResultTest.kt:QrScanResultTest$private fun npub: String</ID>
     <ID>MaxLineLength:QrScanResultTest.kt:QrScanResultTest$private fun nsec: String</ID>
-    <ID>MaxLineLength:Reactions.kt:val isMine = activeAccountId != null &amp;&amp; participant.sender.equals(activeAccountId, ignoreCase = true)</ID>
     <ID>MaxLineLength:RecentEmojiPreferences.kt:RecentEmojiPreferences$fun resetQuickReactions: List&lt;String&gt;</ID>
     <ID>MaxLineLength:RelayUrlPolicy.kt:internal</ID>
     <ID>MaxLineLength:RelayUrlPolicy.kt:private fun resolveRelayHost: Array&lt;InetAddress&gt;?</ID>
-    <ID>MaxLineLength:ReplyNavigationTest.kt:ReplyNavigationTest$assertEquals(ReplyNavigation.MaxOlderPages, ReplyNavigation.maxOlderPagesForRecord(message(tags = emptyList(), kind = 9uL)))</ID>
     <ID>MaxLineLength:SafeHttpsGet.kt:SniPinningSslSocketFactory$private fun pinned: Socket</ID>
     <ID>MaxLineLength:ScopedCacheTest.kt:ScopedCacheTest$val collapseLongMessages = ScopedCache&lt;String, Boolean&gt;(registry, name = "collapse-long-messages", maxEntries = 4)</ID>
     <ID>MaxLineLength:StickyDayRibbonTest.kt:StickyDayRibbonTest$assertEquals(false, shouldShowStickyDayRibbon(isScrollInProgress = false, canScrollContent = true, label = "Today"))</ID>
@@ -813,15 +456,9 @@
     <ID>MaxLineLength:StickyDayRibbonTest.kt:StickyDayRibbonTest$assertEquals(true, shouldShowStickyDayRibbon(isScrollInProgress = true, canScrollContent = true, label = "Today"))</ID>
     <ID>MaxLineLength:TimelineProjectorTest.kt:TimelineProjectorTest$assertEquals(TimelineReplyDisplay(sender = "alice", body = "Parent message"), TimelineProjector.replyPreview(record))</ID>
     <ID>MaxLineLength:TimelineProjectorTest.kt:TimelineProjectorTest$reactions: TimelineReactionSummaryFfi = TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList())</ID>
-    <ID>MaxLineLength:TtsEngineResolverTest.kt:TtsEngineResolverTest$val notInstalled = voice("offline-high", Locale.CANADA, quality = 500, features = setOf(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED))</ID>
     <ID>MaxLineLength:TtsEngineSelection.kt:internal fun shouldReportNoTtsEngine: Boolean</ID>
     <ID>MaxLineLength:TtsEngineSelectionTest.kt:TtsEngineSelectionTest$private fun discoveryResolution: TtsResolutionResult</ID>
-    <ID>MaxLineLength:TtsEngineSelectionTest.kt:TtsEngineSelectionTest$val resolution = discoveryResolution(TtsEngineHandle(tts, "com.google.android.tts", EngineTrust.Unknown))</ID>
-    <ID>MaxLineLength:VideoAttachmentCacheStateTest.kt:VideoAttachmentCacheStateTest$"""val frame\s*=\s*if \(needsPoster\) \{[\s\S]*?mmr\.getScaledFrameAtTime\([\s\S]*?\}\s*else\s*(?:\{\s*null\s*\}|null)"""</ID>
-    <ID>MaxLineLength:VideoPlaybackCoordinationCoverageTest.kt:VideoPlaybackCoordinationCoverageTest$assertTrue("the current page must prepare its player", "if (isCurrent)" in playbackEffect &amp;&amp; "exo.prepare()" in playbackEffect)</ID>
     <ID>MaxLineLength:VoicePlaybackAudioFocusPolicyCoverageTest.kt:VoicePlaybackAudioFocusPolicyCoverageTest$assertTrue("focus gain must restore interrupted playback", "AUDIOFOCUS_GAIN -&gt; restoreAfterAudioFocusGain()" in listener)</ID>
-    <ID>MaxLineLength:VoicePlaybackControllerFocusTest.kt:VoicePlaybackControllerFocusTest$private fun audioFocusListener: AudioManager.OnAudioFocusChangeListener</ID>
-    <ID>MaxLineLength:WhiteNoiseApp.kt:message = listOfNotNull(toast.title.resolve(context), toast.detail?.resolve(context)).joinToString("\n")</ID>
     <ID>MaxLineLength:WindowBackgroundThemeTest.kt:WindowBackgroundThemeTest$assertEquals(PreComposeDarkBackground, preComposeWindowBackgroundFor(AppThemeMode.Dark, systemDarkTheme = false))</ID>
     <ID>MaxLineLength:WindowBackgroundThemeTest.kt:WindowBackgroundThemeTest$assertEquals(PreComposeDarkBackground, preComposeWindowBackgroundFor(AppThemeMode.System, systemDarkTheme = true))</ID>
     <ID>MaxLineLength:WindowBackgroundThemeTest.kt:WindowBackgroundThemeTest$assertEquals(PreComposeLightBackground, preComposeWindowBackgroundFor(AppThemeMode.Light, systemDarkTheme = true))</ID>
@@ -833,8 +470,6 @@
     <ID>MaxLineLength:ZapstoreAddressTest.kt:ZapstoreAddressTest$assertNull(ZapstoreAddress.versionFromReleaseDTag("org.parres.darkmatter@2026.6.20-beta", "org.parres.darkmatter"))</ID>
     <ID>MaxLineLength:ZapstoreApkAssetResolver.kt:ZapstoreApkAssetResolver$.</ID>
     <ID>MaxLineLength:ZapstoreEventsTest.kt:ZapstoreEventsTest$private fun signedEvent: NostrEvent</ID>
-    <ID>MaxLineLength:ZapstoreReleaseClient.kt:ZapstoreReleaseClient$private suspend fun fetchAppReleaseEvents: List&lt;NostrEvent&gt;</ID>
-    <ID>MayBeConstant:ChatsController.kt:private val SEARCH_PER_CHAT_LIMIT = 5u</ID>
     <ID>MayBeConstant:ConversationTranscriptExport.kt:ConversationTranscriptExport$val PageLimit: UInt = 200u</ID>
     <ID>MayBeConstant:MessageProjector.kt:MessageProjector$private val KindChat = 9uL</ID>
     <ID>MayBeConstant:MessageProjector.kt:MessageProjector$private val KindDelete = 5uL</ID>
@@ -844,197 +479,47 @@
     <ID>NestedBlockDepth:AudioWaveformExtractor.kt:AudioWaveformExtractor$internal fun &lt;FormatT&gt; decodeBlocking: FloatArray?</ID>
     <ID>NestedBlockDepth:MessageProjector.kt:MessageProjector$fun reactionTallies: List&lt;ReactionTally&gt;</ID>
     <ID>NestedBlockDepth:Thumbhash.kt:Thumbhash$internal fun decodeRgba: DecodedRgba?</ID>
-    <ID>ReturnCount:AccountUnread.kt:private fun accountMissingFromLoadedRoster: Boolean</ID>
     <ID>ReturnCount:AmberSignerRelay.kt:AmberSignerRelay$internal fun prepareSignerLaunch: Intent?</ID>
-    <ID>ReturnCount:AmberSignerRelay.kt:AmberSignerRelay$internal suspend fun awaitHandledSignerPackage: String?</ID>
     <ID>ReturnCount:AmberSignerRelayActivity.kt:AmberSignerRelayActivity$override fun onCreate</ID>
     <ID>ReturnCount:AppState.kt:WhiteNoiseAppState$fun chatMemberTitle: String</ID>
-    <ID>ReturnCount:AppState.kt:WhiteNoiseAppState$fun mentionDisplayName: String?</ID>
-    <ID>ReturnCount:AppState.kt:WhiteNoiseAppState$suspend fun enableDefaultNotificationsIfReady: Boolean</ID>
-    <ID>ReturnCount:AppStateAccountUnread.kt:internal suspend fun WhiteNoiseAppState.refreshAccountUnreadCount</ID>
-    <ID>ReturnCount:AppStateNotificationReply.kt:internal suspend fun WhiteNoiseAppState.sendNotificationReply: NotificationReplySendOutcome</ID>
-    <ID>ReturnCount:AppUpdateNotifier.kt:AppUpdateNavigation$fun isUpdateTap: Boolean</ID>
-    <ID>ReturnCount:AppUpdateNotifier.kt:AppUpdateNotifier$@SuppressLint("MissingPermission") fun show: Boolean</ID>
     <ID>ReturnCount:AttachmentCachePublication.kt:AttachmentCachePublication$fun capturePermit: Permit?</ID>
-    <ID>ReturnCount:AttachmentCachePublication.kt:AttachmentCachePublication$private fun prepareParentForTempWrite: Boolean</ID>
-    <ID>ReturnCount:AudioFocusOwner.kt:AudioFocusOwner$private fun acquireLocked: AcquisitionResult</ID>
-    <ID>ReturnCount:AudioWaveformExtractor.kt:AudioWaveformExtractor$internal fun &lt;FormatT&gt; decodeBlocking: FloatArray?</ID>
-    <ID>ReturnCount:AvatarImageLoader.kt:AvatarImageLoader$private fun decode: android.graphics.Bitmap?</ID>
-    <ID>ReturnCount:BubbleColors.kt:BubbleColorPreferences$internal fun chatKey: String?</ID>
-    <ID>ReturnCount:BubbleColors.kt:internal fun contrastRatio: Double</ID>
-    <ID>ReturnCount:ChatListHeadSnap.kt:internal fun canDecideConversationReturnHeadSnap: Boolean</ID>
-    <ID>ReturnCount:ChatListHeadSnap.kt:internal fun shouldSnapChatListOnConversationReturn: Boolean</ID>
     <ID>ReturnCount:ChatListIdentifierSearch.kt:ChatListIdentifierSearch$fun classify: Identifier?</ID>
-    <ID>ReturnCount:ChatListItem.kt:ChatListItem$fun removedFromGroup: Boolean</ID>
-    <ID>ReturnCount:ChatListMessageSearch.kt:ChatListMessageSearch$fun buildSnippet: SnippetHighlight?</ID>
-    <ID>ReturnCount:ChatMutePreferences.kt:ChatMutePreferences.Companion$fun compositeKeyOrNull: String?</ID>
-    <ID>ReturnCount:ChatsController.kt:ChatsController$fun applyChatListRow</ID>
-    <ID>ReturnCount:ChatsController.kt:ChatsController$private suspend fun searchOneChat: MessageBodyMatch?</ID>
-    <ID>ReturnCount:ChatsController.kt:ChatsController$suspend fun deleteGroupFromChatList: Boolean</ID>
-    <ID>ReturnCount:ChatsController.kt:ChatsController$suspend fun markAllRead: Boolean</ID>
-    <ID>ReturnCount:ChatsController.kt:ChatsController$suspend fun searchMessageBodies: Map&lt;String, MessageBodyMatch&gt;</ID>
-    <ID>ReturnCount:ChatsController.kt:ChatsController$suspend fun soleAdminTransferCandidates: List&lt;AppGroupMemberRecordFfi&gt;?</ID>
-    <ID>ReturnCount:ComposerPills.kt:&lt;no name provided&gt;$override fun onReceive: TransferableContent?</ID>
-    <ID>ReturnCount:ContactNicknamePreferences.kt:ContactNicknamePreferences$fun clearAllForAccount: Boolean</ID>
-    <ID>ReturnCount:ContactNicknamePreferences.kt:ContactNicknamePreferences$fun preferenceKey: String?</ID>
-    <ID>ReturnCount:ContactNicknamePreferences.kt:ContactNicknamePreferences$fun writeNickname: Boolean</ID>
-    <ID>ReturnCount:ContactNotesPreferences.kt:ContactNotesPreferences$fun clearAllForAccount: Boolean</ID>
-    <ID>ReturnCount:ContactNotesPreferences.kt:ContactNotesPreferences$fun preferenceKey: String?</ID>
-    <ID>ReturnCount:ContactNotesPreferences.kt:ContactNotesPreferences$fun writeNotes: Boolean</ID>
-    <ID>ReturnCount:ContactShare.kt:internal fun parseSharedContactFromText: SharedContact?</ID>
-    <ID>ReturnCount:ConversationController.kt:ConversationController$fun replyPreview: TimelineReplyDisplay?</ID>
-    <ID>ReturnCount:ConversationController.kt:ConversationController$internal suspend fun send</ID>
     <ID>ReturnCount:ConversationControllerMedia.kt:internal suspend fun ConversationController.performMediaUpload</ID>
-    <ID>ReturnCount:ConversationControllerPendingEdit.kt:suspend fun ConversationController.editMessage</ID>
     <ID>ReturnCount:ConversationControllerProjection.kt:internal fun ConversationController.upsertProjectedRecord: AppMessageRecordFfi</ID>
     <ID>ReturnCount:ConversationControllerTimelinePage.kt:internal suspend fun ConversationController.lookupMessageRecord: AppMessageRecordFfi?</ID>
-    <ID>ReturnCount:ConversationLogic.kt:internal fun isNearBottom: Boolean</ID>
-    <ID>ReturnCount:ConversationNotificationChannels.kt:ConversationNotificationChannels$private fun ensureConversationChannel: String?</ID>
-    <ID>ReturnCount:ConversationNotificationLifecycle.kt:internal fun conversationOpenDismissalTarget: ConversationNotificationTarget?</ID>
-    <ID>ReturnCount:ConversationTimelineOrdering.kt:internal fun timelineMessageIdsExceedingLiveCap: List&lt;String&gt;</ID>
-    <ID>ReturnCount:ConversationUnreadProjection.kt:internal fun firstUnreadReceivedIndex: Int</ID>
-    <ID>ReturnCount:ConversationUnreadProjection.kt:internal fun unreadCountDivergenceReport: UnreadCountDivergenceReport?</ID>
-    <ID>ReturnCount:ConversationUnreadProjection.kt:internal fun unreadReceivedMentionIds: List&lt;String&gt;</ID>
-    <ID>ReturnCount:DisappearingMessageSweep.kt:DisappearingMessageSweep$fun isLocallyExpired: Boolean</ID>
     <ID>ReturnCount:DisappearingMessageSweep.kt:DisappearingMessageSweep$internal fun resolveLocalExpirySeconds: ULong?</ID>
     <ID>ReturnCount:DiskByteCache.kt:DiskByteCache$fun put</ID>
-    <ID>ReturnCount:EmojiData.kt:EmojiData$fun search: List&lt;EmojiEntry&gt;</ID>
     <ID>ReturnCount:EmojiData.kt:EmojiData$internal fun load: List&lt;EmojiEntry&gt;</ID>
-    <ID>ReturnCount:EncryptedBackupFormatter.kt:private fun hasSequentialRun: Boolean</ID>
-    <ID>ReturnCount:GroupProjector.kt:GroupProjector$fun canLeaveGroup: Boolean</ID>
-    <ID>ReturnCount:GroupProjector.kt:GroupProjector$fun canTransferAdminTo: Boolean</ID>
     <ID>ReturnCount:GroupProjector.kt:GroupProjector$fun displayTitle: String</ID>
-    <ID>ReturnCount:GroupProjector.kt:GroupProjector$fun isImplicitDmWith: Boolean</ID>
-    <ID>ReturnCount:GroupProjector.kt:GroupProjector$fun isSoleAdminWithOtherMembers: Boolean</ID>
-    <ID>ReturnCount:GroupProjector.kt:GroupProjector$fun leaveAction: LeaveAction</ID>
-    <ID>ReturnCount:GroupProjector.kt:GroupProjector$fun revokeWouldDepleteAdmins: Boolean</ID>
-    <ID>ReturnCount:GroupSystemEvents.kt:GroupSystemEvents$fun resolve: GroupSystemEvent?</ID>
-    <ID>ReturnCount:HostSafety.kt:HostSafety$fun isPrivateOrLoopbackAddress: Boolean</ID>
-    <ID>ReturnCount:HostSafety.kt:HostSafety$fun isPrivateOrLoopbackHost: Boolean</ID>
     <ID>ReturnCount:HostSafety.kt:HostSafety$private fun decodeNumericIpv4: IntArray?</ID>
-    <ID>ReturnCount:HostSafety.kt:HostSafety$private fun expandIpv6: IntArray?</ID>
-    <ID>ReturnCount:HostSafety.kt:HostSafety$private fun isPrivateIpv6: Boolean</ID>
-    <ID>ReturnCount:HostSafety.kt:HostSafety$private fun parseIpv4: IntArray?</ID>
-    <ID>ReturnCount:IdentityEntryInput.kt:IdentityEntryInput$fun scannedValue: String?</ID>
-    <ID>ReturnCount:IdentityFormatter.kt:IdentityFormatter$fun relativeTime: String</ID>
-    <ID>ReturnCount:LocalNotificationPolicy.kt:LocalNotificationPolicy$fun shouldPost: Boolean</ID>
-    <ID>ReturnCount:LocalNotificationPostDecision.kt:internal fun shouldCancelRepliedConversationCard: Boolean</ID>
-    <ID>ReturnCount:LocalNotificationPresenter.kt:LocalNotificationPresenter$@SuppressLint("MissingPermission") suspend fun show: Boolean</ID>
-    <ID>ReturnCount:LocalNotificationPresenter.kt:LocalNotificationPresenter$fun dismissConversationSiblingCardsNotNewerThan: Boolean</ID>
-    <ID>ReturnCount:LocationShare.kt:@SuppressLint("MissingPermission") internal suspend fun fetchCurrentLocation: SharedLocation?</ID>
-    <ID>ReturnCount:LocationShare.kt:internal fun parseSharedLocationFromText: SharedLocation?</ID>
-    <ID>ReturnCount:Lud16Resolver.kt:Lud16Address$fun parse: Parsed?</ID>
-    <ID>ReturnCount:Lud16Resolver.kt:Lud16Address$internal fun isHostnameOnlyDomain: Boolean</ID>
-    <ID>ReturnCount:Lud16Resolver.kt:Lud16Resolver$internal fun isPayRequest: Boolean</ID>
-    <ID>ReturnCount:Lud16Resolver.kt:Lud16Resolver$internal fun wellKnownUrl: String?</ID>
-    <ID>ReturnCount:MarkdownLinkPolicy.kt:internal fun parsedOpenableMarkdownLink: ParsedOpenableMarkdownLink?</ID>
     <ID>ReturnCount:MarkdownLinkPolicy.kt:private fun canonicalHttpAuthority: String?</ID>
-    <ID>ReturnCount:MarkdownLinkPolicy.kt:private fun canonicalPortSuffix: String?</ID>
-    <ID>ReturnCount:MarkdownLinkPolicy.kt:private fun parsedHttpMarkdownLink: ParsedOpenableMarkdownLink?</ID>
-    <ID>ReturnCount:MarkdownRenderer.kt:internal fun markdownLinkDestinationAt: String?</ID>
-    <ID>ReturnCount:MediaAutoDownloadMatrix.kt:MediaAutoDownloadMatrix$fun withToggle: MediaAutoDownloadMatrix</ID>
     <ID>ReturnCount:MediaInventory.kt:MediaInventory$private fun cachedRecordUrls: List&lt;UrlEntry&gt;</ID>
-    <ID>ReturnCount:MediaPipeline.kt:MediaPipeline$fun canSeedStaticThumbnailFromMediaType: Boolean</ID>
-    <ID>ReturnCount:MediaPipeline.kt:MediaPipeline$fun readOriginalImageForUpload: OriginalImageReadResult</ID>
     <ID>ReturnCount:MediaPipeline.kt:MediaPipeline$fun readVideoForUpload: VideoReadResult</ID>
-    <ID>ReturnCount:MediaPipeline.kt:MediaPipeline$fun swapExtensionToJpg: String</ID>
-    <ID>ReturnCount:MediaPipeline.kt:MediaPipeline$fun targetDimensions: Pair&lt;Int, Int&gt;</ID>
-    <ID>ReturnCount:MediaPipeline.kt:MediaPipeline$internal fun hasWebpAnimChunk: Boolean</ID>
     <ID>ReturnCount:MediaPipeline.kt:MediaPipeline$internal fun jpegExifOrientation: Int?</ID>
-    <ID>ReturnCount:MediaPipeline.kt:MediaPipeline$private fun clampDisplayName: String</ID>
     <ID>ReturnCount:MediaPipeline.kt:MediaPipeline$private fun parseTiffOrientation: Int?</ID>
     <ID>ReturnCount:MediaPipeline.kt:MediaPipeline$private fun scaleAndOrientBitmap: Bitmap?</ID>
-    <ID>ReturnCount:MediaPipelineTest.kt:MediaPipelineTest$private fun ByteArray.containsSubsequence: Boolean</ID>
-    <ID>ReturnCount:MediaPipelineTest.kt:MediaPipelineTest$private fun ByteArray.indexOfAscii: Int</ID>
     <ID>ReturnCount:MentionComposer.kt:MentionComposer$fun activeMentionQuery: ActiveQuery?</ID>
     <ID>ReturnCount:MentionComposer.kt:MentionComposer$fun repairChipDeletion: Insertion?</ID>
-    <ID>ReturnCount:MentionComposer.kt:MentionComposer$fun wholeChipBackspace: Insertion?</ID>
-    <ID>ReturnCount:MessageHidePreferences.kt:MessageHidePreferences$fun preferenceKey: String?</ID>
-    <ID>ReturnCount:MessageInfoFormat.kt:fun formatExactTimestamp: String</ID>
-    <ID>ReturnCount:MessageInfoFormat.kt:fun shortHex: String</ID>
-    <ID>ReturnCount:MessageProjector.kt:MessageProjector$fun copyableText: String?</ID>
-    <ID>ReturnCount:MessageProjector.kt:MessageProjector$fun validatedForwardTextBodies: List&lt;String&gt;</ID>
-    <ID>ReturnCount:MessageProjector.kt:MessageProjector$private fun pendingMediaPlaceholder: String?</ID>
-    <ID>ReturnCount:MessageSearch.kt:MessageSearch$fun isSearchable: Boolean</ID>
-    <ID>ReturnCount:MessageSearch.kt:MessageSearch$fun resolveCursor: Int</ID>
     <ID>ReturnCount:MessageTextSelection.kt:internal fun nearestNonWhitespaceOffset: Int?</ID>
-    <ID>ReturnCount:MessageTextSelection.kt:internal fun textSelectionSeedRange: TextRange?</ID>
-    <ID>ReturnCount:Nip05Resolver.kt:Nip05Resolver$internal fun buildUrl: URL?</ID>
-    <ID>ReturnCount:Nip05Resolver.kt:Nip05Resolver$private fun decodePubkey: String?</ID>
     <ID>ReturnCount:NostrEvent.kt:NostrEvent.Companion$fun fromJson: NostrEvent?</ID>
-    <ID>ReturnCount:NotificationAction.kt:NotificationActions$fun parse: NotificationAction?</ID>
-    <ID>ReturnCount:NotificationAction.kt:NotificationActions$fun parseRawFields: NotificationAction?</ID>
-    <ID>ReturnCount:NotificationAction.kt:NotificationActions$fun targetFromUpdate: NotificationActionTarget?</ID>
-    <ID>ReturnCount:NotificationAction.kt:NotificationActions$private fun parseFields: NotificationAction?</ID>
-    <ID>ReturnCount:NotificationActionReceiver.kt:NotificationActionReceiver$private suspend fun enqueueReplyAction</ID>
-    <ID>ReturnCount:NotificationConversationShortcuts.kt:NotificationConversationShortcuts$private fun pruneConversationShortcutsBeforePublish</ID>
     <ID>ReturnCount:NotificationDeliveryController.kt:NotificationDeliveryController$suspend fun setBackgroundConnectionEnabled: Boolean</ID>
-    <ID>ReturnCount:NotificationDeliveryController.kt:NotificationDeliveryController$suspend fun setLocalNotificationsEnabled: Boolean</ID>
     <ID>ReturnCount:NotificationDeliveryControllerNativePushSync.kt:private suspend fun NotificationDeliveryController.syncPushForAccount: Boolean</ID>
-    <ID>ReturnCount:NotificationMarkReadWorker.kt:NotificationMarkReadWorker$override suspend fun doWork: Result</ID>
-    <ID>ReturnCount:NotificationReplyCompletionStore.kt:NotificationReplyCompletionStore$private fun recoveryState: NotificationReplyRecoveryState?</ID>
-    <ID>ReturnCount:NotificationReplyCompletionStore.kt:NotificationReplyCompletionStore$private fun strictlyLaterBoundary: NotificationReplyRecoveryBoundary?</ID>
     <ID>ReturnCount:NotificationReplyRecovery.kt:internal suspend fun notificationReplyCommitProbe: NotificationReplyCommitProbe</ID>
     <ID>ReturnCount:NotificationReplyWorker.kt:NotificationReplyWorker$override suspend fun doWork: Result</ID>
-    <ID>ReturnCount:NotificationStreamForegroundService.kt:NotificationStreamForegroundService$override fun onStartCommand: Int</ID>
-    <ID>ReturnCount:NotificationStreamForegroundService.kt:NotificationStreamForegroundService$private fun acquirePushWakeLockIfNeeded: PowerManager.WakeLock?</ID>
-    <ID>ReturnCount:NotificationTapTokens.kt:NotificationTapTokens$fun isValid: Boolean</ID>
-    <ID>ReturnCount:NotificationTarget.kt:NotificationNavigation$fun fromUpdate: NotificationTarget?</ID>
-    <ID>ReturnCount:NotificationTarget.kt:NotificationNavigation$fun parse: NotificationTarget?</ID>
-    <ID>ReturnCount:NotificationTarget.kt:NotificationNavigation$fun parseTargetExtras: NotificationTarget?</ID>
-    <ID>ReturnCount:NotificationTarget.kt:NotificationNavigation$internal fun notificationKeyFrom: String?</ID>
     <ID>ReturnCount:NotificationTarget.kt:fun resolveNotificationNav: NotificationNavStep</ID>
     <ID>ReturnCount:OptimisticMessageReconciliation.kt:internal fun optimisticMessageIdForProjection: String?</ID>
-    <ID>ReturnCount:OptimisticMessageReconciliation.kt:private fun messagesHaveSameRenderableSendShape: Boolean</ID>
-    <ID>ReturnCount:ProfileGroupPicker.kt:internal fun sharedChatListItemsWith: List&lt;ChatListItem&gt;</ID>
     <ID>ReturnCount:ProfileLink.kt:ProfileLink.Companion$fun parse: ProfileLink?</ID>
-    <ID>ReturnCount:ProfileLink.kt:ProfileLink.Companion$private fun isLikelyNpub: Boolean</ID>
-    <ID>ReturnCount:ProfileLink.kt:ProfileLink.Companion$private fun parseHttpsProfileUri: ProfileLink?</ID>
-    <ID>ReturnCount:ProfileLink.kt:ProfileLink.Companion$private fun parseUri: ProfileLink?</ID>
-    <ID>ReturnCount:ProfilePresentationNames.kt:internal fun contactNicknameAccountRefForAccess: String?</ID>
     <ID>ReturnCount:ProfileRefreshGate.kt:ProfileRefreshGate$@Synchronized fun tryStart: Boolean</ID>
-    <ID>ReturnCount:ProfileSheet.kt:internal fun profileSheetContactPrivateDetailsRowValue: String</ID>
-    <ID>ReturnCount:PushServerConfig.kt:PushServerConfig.Companion$internal fun fromRaw: PushServerConfig?</ID>
-    <ID>ReturnCount:PushTokenStore.kt:PushTokenStore$fun clearPendingPushWakeCatchUp: Boolean</ID>
-    <ID>ReturnCount:PushTokenStore.kt:private fun copyBooleanIfMissing: Boolean</ID>
-    <ID>ReturnCount:PushTokenStore.kt:private fun copyLongIfMissing: Boolean</ID>
-    <ID>ReturnCount:PushTokenStore.kt:private fun copyStringIfMissing: Boolean</ID>
-    <ID>ReturnCount:PushTokenStore.kt:private fun copyStringSetIfMissing: Boolean</ID>
     <ID>ReturnCount:QrScanResult.kt:QrScanResult$private fun resolvePickRecipient: QrScanOutcome</ID>
     <ID>ReturnCount:QrScanResult.kt:QrScanResult$private fun resolveViewProfile: QrScanOutcome</ID>
-    <ID>ReturnCount:QrScanResult.kt:QrScanResult$private fun validatedNprofile: Pair&lt;String, String&gt;?</ID>
     <ID>ReturnCount:RecipientReference.kt:RecipientReference$fun normalize: String?</ID>
     <ID>ReturnCount:RecipientReference.kt:RecipientReference$fun plausibleClipboardInput: String?</ID>
-    <ID>ReturnCount:RecipientResolution.kt:internal fun isPlainNameQuery: Boolean</ID>
-    <ID>ReturnCount:RelayUrlPolicy.kt:internal fun relayUrlResolveTimeCheckResult: RelayResolveTimeCheckResult</ID>
-    <ID>ReturnCount:RelayUrlPolicy.kt:private fun String.relayHostCandidate: String?</ID>
-    <ID>ReturnCount:ReplyNavigation.kt:ReplyNavigation$suspend fun loadScrollNavigationTarget: String?</ID>
-    <ID>ReturnCount:SafeHttpsGet.kt:SafeHttpsGet$private fun pinnedConnection: HttpsURLConnection?</ID>
-    <ID>ReturnCount:Thumbhash.kt:Thumbhash$fun decodeToBitmap: Bitmap?</ID>
-    <ID>ReturnCount:Thumbhash.kt:Thumbhash$internal fun decodeRgba: DecodedRgba?</ID>
-    <ID>ReturnCount:Thumbhash.kt:Thumbhash$internal fun encodeFromRgba: ByteArray?</ID>
-    <ID>ReturnCount:TimelineProjector.kt:TimelineProjector$fun displayBody: String</ID>
     <ID>ReturnCount:TimelineRetentionProjection.kt:internal fun isDisappearingSendTimeExpiryDeferred: Boolean</ID>
     <ID>ReturnCount:TtsChunkerTest.kt:TtsChunkerTest$private fun String.hasOnlyPairedSurrogates: Boolean</ID>
-    <ID>ReturnCount:UserShare.kt:internal fun parseSharedUserFromText: SharedUser?</ID>
-    <ID>ReturnCount:ViewerState.kt:internal fun applyAvatarDownwardDrag: AvatarDragDismissResult</ID>
     <ID>ReturnCount:VoicePlaybackController.kt:VoicePlaybackController$private fun restoreAfterAudioFocusGain</ID>
     <ID>ReturnCount:VoicePlaybackController.kt:VoicePlaybackController$private suspend fun playLocked: PlaybackStartResult</ID>
-    <ID>ReturnCount:VoiceRecordingController.kt:VoiceRecordingController$fun start: Boolean</ID>
-    <ID>ReturnCount:VoiceRecordingController.kt:VoiceRecordingController$private fun abortPendingRestart: Boolean</ID>
-    <ID>ReturnCount:ZapstoreApkAssetResolver.kt:ZapstoreApkAssetResolver$suspend fun resolveApkAsset: ZapstoreApkAsset?</ID>
     <ID>ReturnCount:ZapstoreAppSelfUpdateFlow.kt:ZapstoreAppSelfUpdateFlow$override fun launchInstall: Boolean</ID>
-    <ID>ReturnCount:ZapstoreAssetEvents.kt:ZapstoreAssetEvents$fun assetEventIdsFromReleaseEvent: Set&lt;String&gt;?</ID>
-    <ID>ReturnCount:ZapstoreAssetEvents.kt:ZapstoreAssetEvents$fun parseVerifiedApkAsset: ZapstoreApkAsset?</ID>
-    <ID>ReturnCount:ZapstoreAssetEvents.kt:ZapstoreAssetEvents$internal fun parseApkAssetTags: ZapstoreApkAsset?</ID>
     <ID>ReturnCount:ZapstoreAssetEvents.kt:private fun NostrEvent.parseSizeTag: SizeTagValue</ID>
-    <ID>ReturnCount:ZapstoreAssetEvents.kt:private fun String.isTrustedHttpsUrl: Boolean</ID>
-    <ID>SwallowedException:AppLockPreferences.kt:AppLockPreferences$error: GeneralSecurityException</ID>
-    <ID>SwallowedException:AppLockPreferences.kt:AppLockPreferences$error: IOException</ID>
-    <ID>SwallowedException:MediaVideo.kt:t: Throwable</ID>
-    <ID>SwallowedException:PushTokenStore.kt:PushTokenStore.Companion$primary: Exception</ID>
-    <ID>ThrowsCount:AmberExternalSigner.kt:AmberExternalSigner$private fun request: String</ID>
-    <ID>ThrowsCount:AmberSignerController.kt:AmberSignerController$fun requestPublicKey: String</ID>
     <ID>ThrowsCount:AttachmentCachePublication.kt:AttachmentCachePublication$@Throws(IOException::class) suspend fun invalidateAttachmentCache</ID>
     <ID>ThrowsCount:LiveSubscriptionRetry.kt:internal suspend fun CoroutineScope.runUntilFirstLiveSubscriptionEnds</ID>
     <ID>ThrowsCount:MediaPipeline.kt:MediaPipeline$internal fun readFileBytesExact: ByteArray</ID>
@@ -1043,7 +528,6 @@
     <ID>TooGenericExceptionCaught:AppState.kt:WhiteNoiseAppState$error: Throwable</ID>
     <ID>TooGenericExceptionCaught:AppState.kt:WhiteNoiseAppState$throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:AppStateAccountSwitchPreload.kt:throwable: Throwable</ID>
-    <ID>TooGenericExceptionCaught:AppStateForwarding.kt:throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:AppStateNotificationContent.kt:throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:AppUpdateWorker.kt:AppUpdateWorker$error: RuntimeException</ID>
     <ID>TooGenericExceptionCaught:AttachmentCachePublication.kt:AttachmentCachePublication$t: Throwable</ID>
@@ -1056,32 +540,22 @@
     <ID>TooGenericExceptionCaught:ChatsController.kt:ChatsController$throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:ConversationController.kt:ConversationController$throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:ConversationControllerAdministration.kt:throwable: Throwable</ID>
-    <ID>TooGenericExceptionCaught:ConversationControllerPendingEdit.kt:throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:ConversationControllerSend.kt:throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:ConversationControllerSubscriptions.kt:throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:DiagnosticsScreen.kt:throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:LiveSubscriptionRetry.kt:throwable: Throwable</ID>
-    <ID>TooGenericExceptionCaught:LocalNotificationPresenter.kt:LocalNotificationPresenter$exception: RuntimeException</ID>
-    <ID>TooGenericExceptionCaught:MediaIo.kt:failure: Throwable</ID>
-    <ID>TooGenericExceptionCaught:MediaVideo.kt:&lt;no name provided&gt;$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:MediaVideo.kt:t: Throwable</ID>
     <ID>TooGenericExceptionCaught:NotificationActionReceiver.kt:NotificationActionReceiver$throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:NotificationMarkReadWorker.kt:NotificationMarkReadWorker$throwable: Throwable</ID>
-    <ID>TooGenericExceptionCaught:NotificationReplyWorker.kt:NotificationReplyWorker$failure: Exception</ID>
     <ID>TooGenericExceptionCaught:NotificationReplyWorker.kt:NotificationReplyWorker$throwable: Throwable</ID>
-    <ID>TooGenericExceptionCaught:PushTokenStore.kt:PushTokenStore.Companion$primary: Exception</ID>
-    <ID>TooGenericExceptionCaught:SingleFlight.kt:SingleFlight$throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:VoiceRecorder.kt:VoiceRecorder$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:VoiceRecordingController.kt:VoiceRecordingController$t: Throwable</ID>
-    <ID>TooGenericExceptionThrown:LocalNotificationPresenterConversationTest.kt:LocalNotificationPresenterConversationTest$throw RuntimeException("simulated Binder rejection")</ID>
     <ID>TooGenericExceptionThrown:MediaPipelineVideoReadTest.kt:MediaPipelineVideoReadTest.ThrowingMetadataRetrieverShadow$throw RuntimeException("setDataSource failed")</ID>
-    <ID>TooManyFunctions:AccountKeysScreen.kt:dev.ipf.whitenoise.android.ui.settings.AccountKeysScreen.kt</ID>
     <ID>TooManyFunctions:AppLockController.kt:AppLockController</ID>
     <ID>TooManyFunctions:AppSelfUpdateDownloaderTest.kt:AppSelfUpdateDownloaderTest</ID>
     <ID>TooManyFunctions:AppState.kt:WhiteNoiseAppState</ID>
     <ID>TooManyFunctions:AppStateNotificationContent.kt:dev.ipf.whitenoise.android.state.AppStateNotificationContent.kt</ID>
     <ID>TooManyFunctions:AttachmentCachePublication.kt:AttachmentCachePublication</ID>
-    <ID>TooManyFunctions:AudioWaveformExtractor.kt:AndroidAudioDecoderCodec : AudioDecoderCodec</ID>
     <ID>TooManyFunctions:AudioWaveformExtractor.kt:AudioDecoderCodec&lt;FormatT&gt;</ID>
     <ID>TooManyFunctions:ChatsController.kt:ChatsController</ID>
     <ID>TooManyFunctions:ChatsController.kt:dev.ipf.whitenoise.android.state.ChatsController.kt</ID>
@@ -1091,7 +565,6 @@
     <ID>TooManyFunctions:ChatsControllerProjection.kt:dev.ipf.whitenoise.android.state.ChatsControllerProjection.kt</ID>
     <ID>TooManyFunctions:ChatsControllerRows.kt:dev.ipf.whitenoise.android.state.ChatsControllerRows.kt</ID>
     <ID>TooManyFunctions:ConversationController.kt:ConversationController</ID>
-    <ID>TooManyFunctions:ConversationController.kt:dev.ipf.whitenoise.android.state.ConversationController.kt</ID>
     <ID>TooManyFunctions:ConversationControllerAdministration.kt:dev.ipf.whitenoise.android.state.ConversationControllerAdministration.kt</ID>
     <ID>TooManyFunctions:ConversationControllerOptimisticSend.kt:dev.ipf.whitenoise.android.state.ConversationControllerOptimisticSend.kt</ID>
     <ID>TooManyFunctions:ConversationControllerPendingEdit.kt:dev.ipf.whitenoise.android.state.ConversationControllerPendingEdit.kt</ID>
@@ -1113,17 +586,14 @@
     <ID>TooManyFunctions:MediaIo.kt:dev.ipf.whitenoise.android.ui.conversation.media.MediaIo.kt</ID>
     <ID>TooManyFunctions:MediaLibrary.kt:dev.ipf.whitenoise.android.ui.medialibrary.MediaLibrary.kt</ID>
     <ID>TooManyFunctions:MediaPipeline.kt:MediaPipeline</ID>
-    <ID>TooManyFunctions:MediaVideo.kt:dev.ipf.whitenoise.android.ui.conversation.media.MediaVideo.kt</ID>
     <ID>TooManyFunctions:MediaVoice.kt:dev.ipf.whitenoise.android.ui.conversation.media.MediaVoice.kt</ID>
     <ID>TooManyFunctions:MentionComposer.kt:MentionComposer</ID>
     <ID>TooManyFunctions:MessageProjector.kt:MessageProjector</ID>
     <ID>TooManyFunctions:Nip55SignerProtocol.kt:Nip55</ID>
     <ID>TooManyFunctions:NotificationDeliveryController.kt:NotificationDeliveryController</ID>
-    <ID>TooManyFunctions:PushWakeRecoveryController.kt:PushWakeRecoveryController</ID>
-    <ID>TooManyFunctions:NotificationReplyCompletionStore.kt:NotificationReplyCompletionStore</ID>
-    <ID>TooManyFunctions:NotificationReplyWorker.kt:NotificationReplyWorker$Companion</ID>
     <ID>TooManyFunctions:NotificationStreamForegroundService.kt:dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundService.kt</ID>
     <ID>TooManyFunctions:PushTokenStore.kt:PushTokenStore</ID>
+    <ID>TooManyFunctions:PushWakeRecoveryController.kt:PushWakeRecoveryController</ID>
     <ID>TooManyFunctions:RelayUrlPolicy.kt:dev.ipf.whitenoise.android.state.RelayUrlPolicy.kt</ID>
     <ID>TooManyFunctions:SafeHttpsGet.kt:SafeHttpsGet</ID>
     <ID>TooManyFunctions:SafeHttpsGet.kt:SniPinnedSslSocket : SSLSocket</ID>
@@ -1131,10 +601,5 @@
     <ID>TooManyFunctions:VoicePlaybackController.kt:VoicePlaybackController</ID>
     <ID>TooManyFunctions:VoiceRecordingController.kt:VoiceRecordingController</ID>
     <ID>TooManyFunctions:ZapstoreAssetEventsTest.kt:ZapstoreAssetEventsTest</ID>
-    <ID>UnusedParameter:AppSelfUpdateFlows.kt:AppSelfUpdateFlows$appContext: Context</ID>
-    <ID>UnusedParameter:ChatListReturnHeadSnapState.kt:state: ChatListReturnHeadSnapState</ID>
-    <ID>UnusedParameter:GroupProjector.kt:GroupProjector$groupIdHex: String</ID>
-    <ID>UnusedParameter:MediaImageBubbles.kt:onLongPress: () -&gt; Unit = {}</ID>
-    <ID>UnusedParameter:MediaPipelineVideoReadTest.kt:MediaPipelineVideoReadTest.ThrowingMetadataRetrieverShadow$path: String</ID>
   </CurrentIssues>
 </SmellBaseline>

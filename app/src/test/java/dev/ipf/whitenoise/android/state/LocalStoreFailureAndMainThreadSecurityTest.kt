@@ -522,6 +522,10 @@ class LocalStoreFailureAndMainThreadSecurityTest {
             assertNull(owner.draft(visibleChat)?.stopReason)
             assertTrue(owner.consume(visibleChat, visibleDraft.file))
             assertNull(owner.draft(visibleChat))
+            val unlinkDeadline = System.nanoTime() + 5_000_000_000L
+            while (visibleDraft.file.exists() && System.nanoTime() < unlinkDeadline) {
+                LockSupport.parkNanos(10_000_000L)
+            }
             assertFalse(visibleDraft.file.exists())
             assertTrue("other chat migration should still be running", migrationThread.isAlive)
             assertEquals("other chat migration should still be held", 1L, allowMigration.count)

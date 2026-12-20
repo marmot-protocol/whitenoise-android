@@ -39,20 +39,22 @@ private suspend fun AccountSetupCoordinator.rereadOnboardingForOwner(
     ioDispatcher: CoroutineDispatcher,
 ): Boolean? {
     val accountRef = account.label
+    val keys = accountKeys(accountRef)
+    val startEpoch = eligibilityState.invalidationEpoch
     val recoveryRead =
         withContext(ioDispatcher) {
             runCatchingCancellable { owner.runtime.marmot.onboardingRecoveryRequired(accountRef) }
         }
     return when {
         !appStateForBackupSetup.ownsHostPerformanceRuntimeOwner(owner) -> null
-        controller?.account == accountRef -> false
-        !eligibilityState.isReadFailed(accountRef) -> eligibilityState.backupScheduleEligibility(account)
+        controller?.account in keys -> false
+        !eligibilityState.isReadFailed(accountRef, keys) -> eligibilityState.backupScheduleEligibility(account)
         recoveryRead.isFailure -> null
         recoveryRead.getOrThrow() -> {
-            eligibilityState.markRecoveryRequired(accountRef)
+            markRecoveryRequiredForAccount(accountRef)
             false
         }
-        else -> rereadOnboardingSnapshotForOwner(account, owner, ioDispatcher)
+        else -> rereadOnboardingSnapshotForOwner(account, owner, ioDispatcher, startEpoch)
     }
 }
 
@@ -61,23 +63,25 @@ private suspend fun AccountSetupCoordinator.rereadOnboardingSnapshotForOwner(
     account: AccountSummaryFfi,
     owner: HostPerformanceRuntimeOwner,
     ioDispatcher: CoroutineDispatcher,
+    startEpoch: Long,
 ): Boolean? {
     val accountRef = account.label
+    val keys = accountKeys(accountRef)
     val snapshotRead =
         withContext(ioDispatcher) {
             runCatchingCancellable { owner.runtime.marmot.onboardingSnapshot(accountRef) }
         }
     return when {
         !appStateForBackupSetup.ownsHostPerformanceRuntimeOwner(owner) -> null
-        controller?.account == accountRef -> false
-        !eligibilityState.isReadFailed(accountRef) -> eligibilityState.backupScheduleEligibility(account)
+        controller?.account in keys -> false
+        !eligibilityState.isReadFailed(accountRef, keys) -> eligibilityState.backupScheduleEligibility(account)
         snapshotRead.isFailure -> null
         snapshotRead.getOrNull()?.requiresSetup() == true -> {
-            eligibilityState.markPending(accountRef)
+            markPendingForAccount(accountRef)
             false
         }
         else -> {
-            eligibilityState.markReady(accountRef)
+            markReadyForAccount(accountRef, owner.generation, owner.runtime.marmot, expectedEpoch = startEpoch)
             true
         }
     }

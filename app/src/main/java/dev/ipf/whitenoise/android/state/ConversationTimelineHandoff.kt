@@ -1,6 +1,15 @@
 package dev.ipf.whitenoise.android.state
 
+import android.os.SystemClock
+import dev.ipf.marmotkit.TimelinePageFfi
 import kotlinx.coroutines.CompletableDeferred
+
+/** A native window and its timing and acknowledgement at the IO boundary. */
+internal data class ReceivedTimelineWindow(
+    val page: TimelinePageFfi,
+    val receivedAtElapsedMs: Long,
+    val acknowledgement: CompletableDeferred<Boolean>,
+)
 
 /**
  * Receipt/application acknowledgements for one bounded subscription attempt.
@@ -12,6 +21,12 @@ import kotlinx.coroutines.CompletableDeferred
 internal class ConversationTimelineHandoff {
     private val pending = linkedSetOf<CompletableDeferred<Boolean>>()
     private var closed = false
+
+    /** Stamps the window before a busy main dispatcher can delay its application. */
+    suspend fun receiveWindow(feed: ConversationTimelineSubscriptionHandle): ReceivedTimelineWindow? {
+        val page = feed.nextWindow() ?: return null
+        return ReceivedTimelineWindow(page, SystemClock.elapsedRealtime(), received())
+    }
 
     /** Registers a local receipt before its page crosses back to the main dispatcher. */
     @Synchronized

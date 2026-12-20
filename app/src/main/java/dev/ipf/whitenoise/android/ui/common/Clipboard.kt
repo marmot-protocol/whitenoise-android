@@ -16,11 +16,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.Operation
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import androidx.work.await
 import androidx.work.workDataOf
 import dev.ipf.whitenoise.android.core.ClipboardPasteAffordance
+import dev.ipf.whitenoise.android.state.runCatchingException
+import kotlinx.coroutines.flow.first
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -57,14 +61,6 @@ internal fun rememberClipboardCanOfferPaste(clipboardManager: android.content.Cl
 private fun android.content.ClipboardManager?.canOfferTextPaste(): Boolean =
     this?.primaryClipDescription?.hasMimeType(ClipboardPasteAffordance.TEXT_MIME_TYPE_PATTERN) ?: false
 
-internal fun ClipboardManager.primaryClipPlainText(context: Context): String? = primaryClip?.plainText(context)
-
-internal fun ClipData.plainText(context: Context): String? =
-    takeIf { it.itemCount > 0 }
-        ?.getItemAt(0)
-        ?.coerceToText(context)
-        ?.toString()
-
 /** Call only from an explicit Paste action; false requests the trusted system Paste fallback. */
 internal fun android.content.ClipboardManager?.withPrimaryClipForPaste(onPaste: (ClipData) -> Unit): Boolean {
     val clip =
@@ -94,17 +90,27 @@ internal fun clearSensitiveClipboard(context: Context) {
 /**
  * Clears the primary clipboard only when its readable description carries White Noise's own sensitive-copy markers
  * written by [copySensitiveToClipboard]. Unmarked clips (public keys or copies from other apps) and background-hidden
- * clips stay untouched; a timed secret copy still clears at its [SensitiveClipboardClearWorker] deadline.
+ * clips stay untouched. Callers clearing app storage set [allowMissingDescription] only after checking for pending
+ * work. Other callers leave a timed copy to its [SensitiveClipboardClearWorker] when Android hides it.
  */
-internal fun clearOwnedSensitiveClipboard(context: Context) {
-    val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
-    synchronized(sensitiveClipLock) {
-        val metadata =
+internal fun clearOwnedSensitiveClipboard(
+    context: Context,
+    hasWindowFocus: (() -> Boolean)? = null,
+    allowMissingDescription: Boolean = true,
+): Boolean {
+    return synchronized(sensitiveClipLock) {
+        val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return@synchronized true
+        if (hasWindowFocus?.invoke() == false) return@synchronized false
+        val description =
             try {
-                clipboard.primaryClipDescription?.extras
+                clipboard.primaryClipDescription
             } catch (_: SecurityException) {
+                if (hasWindowFocus != null) return@synchronized false
                 null
             }
+        if (hasWindowFocus?.invoke() == false) return@synchronized false
+        if (description == null) return@synchronized allowMissingDescription
+        val metadata = description.extras
         val ownedSensitive =
             metadata?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true &&
                 !metadata.getString(COPIED_CLIP_ID_KEY).isNullOrBlank()
@@ -114,6 +120,40 @@ internal fun clearOwnedSensitiveClipboard(context: Context) {
                 WorkManager.getInstance(context.applicationContext).cancelUniqueWork(SENSITIVE_CLIP_CLEAR_WORK)
             }
         }
+        true
+    }
+}
+
+/** An empty or hidden clipboard is safe for storage removal only when no sensitive-copy clear is pending. */
+internal suspend fun clearOwnedSensitiveClipboardBeforeStorageClear(
+    context: Context,
+    hasWindowFocus: () -> Boolean,
+): Boolean {
+    if (clearOwnedSensitiveClipboard(context, hasWindowFocus, allowMissingDescription = false)) return true
+    return hasWindowFocus() && clearClipboardAfterCheckingPendingWork(context, hasWindowFocus)
+}
+
+/** Rechecks the clipboard after reading persisted work, including clears scheduled before this process started. */
+private suspend fun clearClipboardAfterCheckingPendingWork(
+    context: Context,
+    hasWindowFocus: () -> Boolean,
+): Boolean {
+    val observedClear = synchronized(sensitiveClipLock) { latestSensitiveClear }
+    val work =
+        runCatchingException {
+            // A copy in this process may still be reaching WorkManager's database.
+            observedClear?.await()
+            WorkManager
+                .getInstance(context.applicationContext)
+                .getWorkInfosForUniqueWorkFlow(SENSITIVE_CLIP_CLEAR_WORK)
+                .first()
+        }.getOrNull() ?: return false
+    return synchronized(sensitiveClipLock) {
+        clearOwnedSensitiveClipboard(
+            context,
+            hasWindowFocus,
+            allowMissingDescription = work.all { it.state.isFinished } && observedClear === latestSensitiveClear,
+        )
     }
 }
 
@@ -131,6 +171,7 @@ private const val COPIED_CLIP_ID_KEY = "dev.ipf.whitenoise.android.sensitive_cli
 
 /** Keeps a new secret copy from landing between a deadline's clipboard check and its clear. */
 private val sensitiveClipLock = Any()
+private var latestSensitiveClear: Operation? = null
 
 /**
  * Copies a secret marked sensitive and removes it about [SENSITIVE_CLIP_LIFETIME_MS] later.
@@ -163,7 +204,7 @@ internal fun copySensitiveToClipboard(
     synchronized(sensitiveClipLock) {
         clipboard.setPrimaryClip(clip)
         val work = WorkManager.getInstance(appContext)
-        work.enqueueUniqueWork(SENSITIVE_CLIP_CLEAR_WORK, ExistingWorkPolicy.REPLACE, clear)
+        latestSensitiveClear = work.enqueueUniqueWork(SENSITIVE_CLIP_CLEAR_WORK, ExistingWorkPolicy.REPLACE, clear)
     }
 }
 

@@ -285,11 +285,12 @@ jobs:
           CI_EVENT: ${{ github.event_name }}
           PR_BASE_SHA: ${{ needs.changes.outputs.pr_base }}
         run: |
-          python3 scripts/check_manual_test_guide.py
+          extra=()
           if [[ "$CI_EVENT" == pull_request ]]; then
             : "${PR_BASE_SHA:?Could not verify the base of the checked-out PR merge}"
-            python3 scripts/check_manual_test_guide.py --base "$PR_BASE_SHA"
+            extra+=(--base "$PR_BASE_SHA")
           fi
+          python3 scripts/check_manual_test_guide.py "${extra[@]}" --output-dir build/manual-release-testing
 
       - name: Check the source file size baseline only shrinks
         env:
@@ -320,7 +321,6 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_BASE_SHA: ${{ needs.changes.outputs.pr_base }}
         run: |
-          python3 scripts/check_manual_test_guide.py --output-dir build/manual-release-testing
           python3 scripts/maestro_coverage.py --require-screens --output build/manual-release-testing/campaign-inventory.json \
             --markdown-output build/manual-release-testing/campaign-inventory.md --source-sha "$(git rev-parse HEAD)"
           git rev-parse HEAD > build/manual-release-testing/source-revision.txt
@@ -559,13 +559,15 @@ jobs:
           java-version: '17'
 
       # Retain this job's task outputs instead of relying on the unit test cache.
+      # Only the tooling phase on non-schedule shared branches writes the cache so concurrent
+      # matrix phases (tooling + baseline) and overlapping scheduled runs do not hit ReserveCacheError.
       # Tooling runs intentional negative Gradle fixture builds (detekt probes, release
       # isolation, dependency security), which would otherwise cause setup-gradle's default
       # on-success cleanup to skip pruning old wrappers, dependencies, and transforms.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-read-only: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master' }}
+          cache-read-only: ${{ matrix.phase != 'tooling' || github.event_name == 'schedule' || (github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master') }}
           cache-cleanup: always
 
       - name: Read MarmotKit artifact pin
@@ -1042,7 +1044,7 @@ jobs:
     if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none'
     name: Compile test sources (${{ matrix.flavor }})
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.base_ref == 'develop' && needs.changes.outputs.full_matrix != 'true' && 48 || 35 }}
+    timeout-minutes: ${{ github.base_ref == 'develop' && needs.changes.outputs.full_matrix != 'true' && 51 || 38 }}
     strategy:
       # Isolate each distribution's compiler lifetime and keep both diagnostics.
       fail-fast: false
@@ -1092,7 +1094,8 @@ jobs:
       # heap within the runner's memory budget. The warmed JVM also compiles
       # androidTest before the Robolectric shards start.
       - name: Compile main and test source sets
-        timeout-minutes: 25
+        # Keep the full 25-minute compile budget after setup/cache restore, with 3 minutes of step headroom for thread dumps and cleanup.
+        timeout-minutes: 28
         run: |
           tasks=(
             :app:compileDev${{ matrix.flavor }}DebugKotlin
@@ -1109,9 +1112,13 @@ jobs:
               -exec touch -a -t 200001010000 {} +
           fi
           touch "$RUNNER_TEMP/compile-started"
-          ./gradlew "${tasks[@]}" --max-workers=1 --build-cache --profile --no-daemon --stacktrace \
-            -Pkotlin.compiler.execution.strategy=in-process \
-            '-Dorg.gradle.jvmargs=-Xmx7g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8 -Didea.max.intellisense.filesize=8192'
+          UNIT_TEST_DEADLINE_MONOTONIC="$(python3 -c 'import time; print(time.monotonic() + 25 * 60)')"
+          export UNIT_TEST_DEADLINE_MONOTONIC
+          python3 scripts/run_unit_tests_with_diagnostics.py -- \
+            ./gradlew "${tasks[@]}" -I scripts/compile-task-timings.init.gradle \
+              --max-workers=1 --build-cache --profile --no-daemon --stacktrace \
+              -Pkotlin.compiler.execution.strategy=in-process \
+              '-Dorg.gradle.jvmargs=-Xmx7g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8 -Didea.max.intellisense.filesize=8192'
 
       # Package entries written OR read (FROM-CACHE) by this compilation: compile-tests and
       # the unit shards can restore different shared build-cache entries, so a FROM-CACHE hit
@@ -1177,6 +1184,7 @@ jobs:
       # Preserve failure diagnostics with a unique artifact name per job.
       - name: Upload reports
         if: failure()
+        timeout-minutes: 3
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: android-ci-reports-compile-tests-${{ matrix.flavor }}
@@ -1184,6 +1192,7 @@ jobs:
             app/build/reports/
             app/build/test-results/
             app/build/outputs/roborazzi/
+            build/reports/profile/
           if-no-files-found: ignore
           retention-days: 7
 
@@ -1262,11 +1271,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # Retain this job's lint cache outputs for each flavor.
+      # Retain each flavor's lint cache on shared-branch pushes; keep scheduled runs (which
+      # lint test sources) read-only so overlapping runs do not collide on ReserveCacheError.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-read-only: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master' }}
+          cache-read-only: ${{ github.event_name == 'schedule' || (github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master') }}
 
       - name: Read MarmotKit artifact pin
         id: marmotkit
@@ -1397,14 +1407,13 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # Zapstore shard 0 is the single unit-shard Gradle cache writer; all other shards
-      # (including Play) restore the shared cache and receive their compiled outputs from
-      # compile-tests, avoiding duplicate ~600 MB transforms/build-cache writes per push.
-      # Fork PRs remain read-only.
+      # Zapstore shard 0 on non-schedule shared branches is the single unit-shard Gradle cache
+      # writer; Play, other shards, and scheduled runs stay read-only to avoid ReserveCacheError
+      # and duplicate ~600 MB transforms/build-cache writes per push. Fork PRs remain read-only.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-read-only: ${{ matrix.flavor != 'Zapstore' || matrix.shard != 0 || (github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master') }}
+          cache-read-only: ${{ matrix.flavor != 'Zapstore' || matrix.shard != 0 || github.event_name == 'schedule' || (github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master') }}
 
       # A shard re-run after the one-day artifact expires compiles from source instead.
       - name: Download compiled outputs

@@ -390,6 +390,37 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('        if: failure()\n', upload)
         self.assertIn('app/build/reports/', upload)
 
+    def test_compile_deadline_reserves_early_failure_artifact_upload(self):
+        """Test-source compilation starts its full 25-minute deadline inside the compile step with outer headroom."""
+        self.assertNotIn('Reserve compile diagnostics and upload time', self.compile_tests)
+        self.assertIn("needs.changes.outputs.full_matrix != 'true' && 51 || 38", self.compile_tests)
+        step = self.named_step(self.compile_tests, 'Compile main and test source sets')
+        self.assertIn('timeout-minutes: 28', step)
+        self.assertIn('UNIT_TEST_DEADLINE_MONOTONIC=', step)
+        self.assertIn('time.monotonic() + 25 * 60', step)
+        self.assertLess(step.index('UNIT_TEST_DEADLINE_MONOTONIC='),
+                        step.index('python3 scripts/run_unit_tests_with_diagnostics.py --'))
+        self.assertIn('python3 scripts/run_unit_tests_with_diagnostics.py --', step)
+        self.assertIn('-I scripts/compile-task-timings.init.gradle', step)
+        init_script = (ROOT / 'scripts/compile-task-timings.init.gradle').read_text()
+        self.assertIn('app/build/reports/unit-test-diagnostics/task-timings.jsonl', init_script)
+        self.assertIn('gradle.taskGraph.beforeTask', init_script)
+        self.assertIn('gradle.taskGraph.afterTask', init_script)
+        self.assertIn('state.skipped', init_script)
+        self.assertIn('--profile', step)
+        self.assertIn('--no-daemon', step)
+        self.assertNotIn('continue-on-error', step)
+        upload = self.named_step(self.compile_tests, 'Upload reports')
+        self.assertIn('        if: failure()\n', upload)
+        self.assertIn('timeout-minutes: 3', upload)
+        self.assertIn('app/build/reports/', upload)
+        self.assertIn('build/reports/profile/', upload)
+        self.assertLess(self.compile_tests.index('      - name: Compile main and test source sets'),
+                        self.compile_tests.index('      - name: Upload reports'))
+        profiles = self.named_step(self.compile_tests, 'Upload Gradle timing reports')
+        self.assertIn('        if: always()\n', profiles)
+        self.assertIn('build/reports/profile/', profiles)
+
     def test_full_unit_suite_verifies_goldens_and_is_reused_by_coverage(self):
         """Coverage merges every shard's report instead of rerunning the suite."""
         unit_tests = self.named_step(self.tests_job, 'Unit tests')
@@ -635,9 +666,13 @@ class AndroidCiGateTest(unittest.TestCase):
     def test_pr_tooling_uses_the_verified_checkout_base(self):
         """Guide and source-size checks use the same verified base as PR classification."""
         manual = self.named_step(self.tooling_contracts, 'Validate manual release guide')
+        assemble = self.named_step(self.tooling_contracts, 'Assemble the source-bound manual testing guide')
         size = self.named_step(self.tooling_contracts, 'Check the source file size baseline only shrinks')
         self.assertIn('PR_BASE_SHA: ${{ needs.changes.outputs.pr_base }}', manual)
         self.assertIn('${PR_BASE_SHA:?', manual)
+        self.assertEqual(self.tooling_contracts.count('python3 scripts/check_manual_test_guide.py'), 1)
+        self.assertIn('--output-dir build/manual-release-testing', manual)
+        self.assertNotIn('check_manual_test_guide.py', assemble)
         self.assertIn('BASE_SHA: ${{ needs.changes.outputs.pr_base || github.event.merge_group.base_sha }}', size)
 
     def test_classifier_and_lookup_run_first_and_isolated_before_other_pr_code(self):
@@ -754,17 +789,29 @@ class AndroidCiGateTest(unittest.TestCase):
                 # Report, compile-handoff, post-merge --no-build-cache, and PR-only jobs stay read-only.
                 self.assertIn('cache-read-only: true\n', step)
             elif step in self.tests_job:
-                # Single unit-shard writer (Zapstore shard 0) avoids duplicate Play transforms/build-cache writes.
+                # Single unit-shard writer (Zapstore shard 0, non-schedule) avoids duplicate writes and ReserveCacheError.
                 self.assertIn(
-                    "cache-read-only: ${{ matrix.flavor != 'Zapstore' || matrix.shard != 0 || (" + shared + ') }}',
+                    "cache-read-only: ${{ matrix.flavor != 'Zapstore' || matrix.shard != 0 || github.event_name == 'schedule' || ("
+                    + shared
+                    + ') }}',
                     step,
                 )
             elif step in self.build_contracts:
-                self.assertIn('cache-read-only: ${{ ' + shared + ' }}', step)
+                # Single phase writer (tooling, non-schedule) prevents tooling+baseline ReserveCacheError races.
+                self.assertIn(
+                    "cache-read-only: ${{ matrix.phase != 'tooling' || github.event_name == 'schedule' || ("
+                    + shared
+                    + ') }}',
+                    step,
+                )
                 # Negative Gradle fixture builds in tooling must not disable Gradle User Home cache cleanup.
                 self.assertIn('cache-cleanup: always\n', step)
             else:
-                self.assertIn('cache-read-only: ${{ ' + shared + ' }}', step)
+                # Both lint flavors write their per-flavor matrix cache on shared-branch pushes; schedule stays read-only.
+                self.assertIn(
+                    "cache-read-only: ${{ github.event_name == 'schedule' || (" + shared + ') }}',
+                    step,
+                )
         self.assertNotIn('uses: actions/cache@', self.workflow)
         self.assertEqual(self.workflow.count('uses: actions/cache/restore@'), 8)
         self.assertEqual(self.workflow.count('uses: actions/cache/save@'), 2)
@@ -1445,7 +1492,15 @@ class AndroidCiGateTest(unittest.TestCase):
                 'touch "$GRADLE_USER_HOME/caches/build-cache-1/build-cache-1.lock"\n'
             )
             wrapper.chmod(0o755)
-            env = {**os.environ, 'RUNNER_TEMP': directory, 'GRADLE_USER_HOME': str(gradle_home)}
+            supervisor = Path(directory) / 'scripts' / 'run_unit_tests_with_diagnostics.py'
+            supervisor.parent.mkdir(parents=True, exist_ok=True)
+            supervisor.write_bytes((ROOT / 'scripts/run_unit_tests_with_diagnostics.py').read_bytes())
+            env = {
+                **os.environ,
+                'RUNNER_TEMP': directory,
+                'GRADLE_USER_HOME': str(gradle_home),
+            }
+            env.pop('UNIT_TEST_DEADLINE_MONOTONIC', None)
             result = subprocess.run(
                 ['bash', '-euo', 'pipefail', '-c', script.replace('${{ matrix.flavor }}', 'Play')],
                 cwd=directory, capture_output=True, text=True, env=env,
@@ -1547,8 +1602,8 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('--max-workers=1', step)
         self.assertIn('--no-daemon', step)
         self.assertNotIn('assemble', step)
-        self.assertIn('timeout-minutes: 25', step)
-        self.assertIn("needs.changes.outputs.full_matrix != 'true' && 48 || 35", self.compile_tests)
+        self.assertIn('timeout-minutes: 28', step)
+        self.assertIn("needs.changes.outputs.full_matrix != 'true' && 51 || 38", self.compile_tests)
         checkout = self.named_step(self.compile_tests, 'Checkout')
         self.assertIn('fetch-depth: 2', checkout)
         changed = self.named_step(self.compile_tests, 'Verify changed JVM test classes')

@@ -128,10 +128,21 @@ internal object IsolatedMediaDecoder {
         mediaTransport = next
     }
 
-    /** After an account change, puts the production image lane in place of a real image transport; fakes stay. */
+    /**
+     * Rotates isolated media sessions across an account change while preserving clean unused still-image spares
+     * and dispatching dirty-worker retirement off Main; fakes stay untouched.
+     */
     @Synchronized
     internal fun resetForAccount() {
-        if (transport.isIsolatedLane()) {
+        val owner = imageOwner
+        if (transport === owner && owner != null) {
+            IsolatedAnimationSession.retireActive()
+            RawAvPlaybackEngine.retireAll()
+            owner.resetForAccount()
+            if (mediaTransport === mediaOwner) {
+                mediaOwner?.activateSession()
+            }
+        } else if (transport.isIsolatedLane()) {
             val currentContext = installedContext ?: return
             clear()
             install(currentContext)
@@ -181,6 +192,13 @@ internal object IsolatedMediaDecoder {
         edge: Int,
         oriented: Boolean = false,
     ): Bitmap? = safely { it.decode(bytes, edge, oriented, MediaDecodePolicy.DECODE) }
+
+    /** Decodes a still image alongside optional validated original source metadata in one worker IPC. */
+    fun decodeWithInspection(
+        bytes: ByteArray,
+        edge: Int,
+        oriented: Boolean = false,
+    ): DecodedImage? = safely { it.decodeStillWithInspection(bytes, edge, oriented) }
 
     /**
      * A decoder for the app's own still-image files, each lent to the worker read-only rather than read into this

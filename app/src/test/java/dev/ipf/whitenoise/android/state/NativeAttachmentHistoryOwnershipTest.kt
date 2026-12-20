@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.AttachmentHistoryChangeFfi
 import dev.ipf.marmotkit.AttachmentHistoryCursor
 import dev.ipf.marmotkit.AttachmentHistoryVersion
@@ -8,6 +9,7 @@ import dev.ipf.marmotkit.AttachmentPageReadFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.NoPointer
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.job
@@ -31,29 +33,68 @@ class NativeAttachmentHistoryOwnershipTest {
     @Test
     fun cancellationAtDispatcherReturnClosesTheNewlyOpenedHandles() =
         runBlocking {
-            for (cancelAt in Step.entries) {
-                val native = ScriptedHistory(cancelAt)
-                val state = emptyAppState()
-                runtimeField().set(state, AppMarmotRuntime("test", native.boundary()))
-                val scan =
-                    launch(start = CoroutineStart.UNDISPATCHED) {
-                        // Set before the first native read can run on IO, which may cancel it at once.
-                        native.caller = coroutineContext.job
-                        state.findNativeAttachment(AttachmentTransferRequest("account", GROUP, MESSAGE, 0))
-                    }
-                withTimeout(TIMEOUT_MS) { scan.join() }
-                assertTrue("$cancelAt: the scan must end cancelled", scan.isCancelled)
-                assertTrue("$cancelAt: the cancelled step must have opened a handle", native.opened.get() > 0)
-                assertEquals("$cancelAt: every opened handle closes once", native.opened.get(), native.closed.get())
+            checkCancelledScan { state ->
+                state.findNativeAttachment(AttachmentTransferRequest("account", GROUP, MESSAGE, 0))
             }
         }
+
+    /** A cancelled category scan cannot leave an unverified version or page handle behind. */
+    @Test
+    fun cancelledCategoryProbeReleasesEveryOpenedHandle() =
+        runBlocking {
+            checkCancelledScan { state ->
+                SharedAttachmentCategoryProbe(state, "account", GROUP).use { it.refresh() }
+            }
+        }
+
+    /** A queued refresh retires its baseline when the dispatcher sees a replacement before recomposition. */
+    @Test
+    fun categoryRefreshCannotReadFromTheReplacementRuntime() =
+        runBlocking {
+            val original = ScriptedHistory(cancelAt = null)
+            val replacement = ScriptedHistory(cancelAt = null)
+            val state = emptyAppState()
+            runtimeField().set(state, AppMarmotRuntime("old", original.boundary()))
+            val scan =
+                launch {
+                    SharedAttachmentCategoryProbe(state, "account", GROUP).use { probe ->
+                        assertEquals(emptySet<AttachmentCategoryFfi>(), probe.refresh())
+                        assertEquals(1, original.opened.get() - original.closed.get())
+                        runtimeField().set(state, AppMarmotRuntime("new", replacement.boundary()))
+                        probe.refresh()
+                    }
+                }
+            withTimeout(TIMEOUT_MS) { scan.join() }
+            assertTrue("the retired probe must end cancelled", scan.isCancelled)
+            assertEquals("the replacement must receive no reads", 0, replacement.opened.get())
+            assertEquals("the old baseline must close", original.opened.get(), original.closed.get())
+        }
+
+    /** Cancels each dispatch step and checks that every opened handle closes once. */
+    private suspend fun CoroutineScope.checkCancelledScan(read: suspend (WhiteNoiseAppState) -> Unit) {
+        for (cancelAt in Step.entries) {
+            val native = ScriptedHistory(cancelAt)
+            val state = emptyAppState()
+            runtimeField().set(state, AppMarmotRuntime("test", native.boundary()))
+            val scan =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    // Set before the first native read can run on IO, which may cancel it at once.
+                    native.caller = coroutineContext.job
+                    read(state)
+                }
+            withTimeout(TIMEOUT_MS) { scan.join() }
+            assertTrue("$cancelAt: the scan must end cancelled", scan.isCancelled)
+            assertTrue("$cancelAt: the cancelled step must have opened a handle", native.opened.get() > 0)
+            assertEquals("$cancelAt: every opened handle closes once", native.opened.get(), native.closed.get())
+        }
+    }
 
     /** The native call whose result is returned just as the scan is cancelled. */
     private enum class Step { BASELINE, PAGE, LATER_PAGE, COMPARISON }
 
-    /** Answers one scan and cancels [caller] at [cancelAt]; only [Step.LATER_PAGE] gets a second page. */
+    /** Answers history reads and cancels [caller] at [cancelAt] when configured. */
     private class ScriptedHistory(
-        private val cancelAt: Step,
+        private val cancelAt: Step?,
     ) {
         @Volatile var caller: Job? = null
         val opened = AtomicInteger(0)

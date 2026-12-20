@@ -116,6 +116,8 @@ class VoiceRecordingController internal constructor(
     private var restarting = false
     private var restartJob: Job? = null
     private var startJob: Job? = null
+    private var pauseResumeJob: Job? = null
+    private var appliedRecorderPaused = false
     private var released = false
 
     // A discarded take's native close. A new take waits for it before opening a recorder (#3707).
@@ -212,6 +214,7 @@ class VoiceRecordingController internal constructor(
                 return false
             }
             recorder = r
+            appliedRecorderPaused = false
             isRecording = true
             // start() already resets the take. Preserve lock/drag intent accepted
             // while native prepare/start was suspended.
@@ -261,25 +264,21 @@ class VoiceRecordingController internal constructor(
             }
     }
 
-    /** The user or another in-app sound paused the take: keep its place until [resume]. */
+    /** The user or another in-app sound paused the take: keep its place and dispatch pause off Main. */
     internal fun pauseCapture() {
         val r = recorder
         if (r == null) {
-            // Nothing captured yet (still preparing or restarting): end the pending start.
             if (isRecording) interrupt()
         } else if (!isPaused) {
             tickJob?.cancel()
             tickJob = null
-            if (runCatching { r.pause() }.isSuccess) {
-                isPaused = true
-                abandonRecordingFocus()
-            } else {
-                interrupt()
-            }
+            isPaused = true
+            abandonRecordingFocus()
+            scheduleRecorderPauseState(r)
         }
     }
 
-    /** Continues a paused take after the user asks for it; returns false when focus is unavailable. */
+    /** Continues a paused take after the user asks for it, dispatching resume onto [recorderDispatcher]. */
     fun resume(): Boolean {
         val r = recorder
         return when {
@@ -291,16 +290,30 @@ class VoiceRecordingController internal constructor(
             }
             else -> {
                 VoicePlaybackController.pause()
-                val resumed = runCatching { r.resume() }.isSuccess
-                if (resumed) {
-                    isPaused = false
-                    startTick(r, baseElapsedMs = _elapsedMs.longValue)
-                } else {
-                    interrupt()
-                }
-                resumed
+                isPaused = false
+                startTick(r, baseElapsedMs = _elapsedMs.longValue)
+                scheduleRecorderPauseState(r)
+                true
             }
         }
+    }
+
+    /** Serializes native pause/resume transitions onto [recorderDispatcher] without redundant calls. */
+    private fun scheduleRecorderPauseState(r: VoiceRecordingSession) {
+        val previous = pauseResumeJob
+        pauseResumeJob =
+            scope.launch(mainDispatcher) {
+                previous?.join()
+                val targetPaused = isPaused
+                if (recorder !== r || targetPaused == appliedRecorderPaused) return@launch
+                val ok =
+                    withContext(recorderDispatcher) {
+                        runCatching { if (targetPaused) r.pause() else r.resume() }.isSuccess
+                    }
+                if (recorder === r) {
+                    if (ok) appliedRecorderPaused = targetPaused else interrupt()
+                }
+            }
     }
 
     /** Identifies this recorder's current start request across an eviction readback. */
@@ -320,6 +333,7 @@ class VoiceRecordingController internal constructor(
     private fun resetRecordingUiState() {
         locked = false
         isPaused = false
+        appliedRecorderPaused = false
         _elapsedMs.longValue = 0L
         hold.reset()
     }
@@ -363,21 +377,25 @@ class VoiceRecordingController internal constructor(
                 if (isRecording) cancelPendingStart(::releaseMicrophoneLease)
                 return
             }
+        val pendingControl = pauseResumeJob
+        pauseResumeJob = null
+        // MediaRecorder.stop flushes on IO before delivery on Main (#372). A take shown as paused gets no tail.
+        val cut = CompletableDeferred<Unit>().apply { if (isPaused) complete(Unit) }
         detachActiveCapture()
-        // MediaRecorder.stop flushes the container on IO before delivery on Main (#372).
-        val cut = CompletableDeferred<Unit>()
         tailCut = cut
         finalizeJob =
             scope.launch(mainDispatcher, start = CoroutineStart.UNDISPATCHED) {
-                finalizeRecording(r, cut, reason, deliverImmediately)
+                finalizeRecording(r, cut, reason, deliverImmediately, pendingControl)
             }
     }
 
+    /** Stops capture on [recorderDispatcher], delivers the finalized clip or error, and releases focus. */
     private suspend fun finalizeRecording(
         recording: VoiceRecordingSession,
         cut: CompletableDeferred<Unit>,
         reason: VoiceRecordingStopReason?,
         deliverImmediately: ((File, Long) -> Unit)?,
+        pendingControl: Job? = null,
     ) {
         var finalized: VoiceRecordingResult? = null
         var delivered = false
@@ -385,6 +403,7 @@ class VoiceRecordingController internal constructor(
         closingTakes++
         try {
             if (reason == null) withTimeoutOrNull(RECORDING_TAIL_MS) { cut.await() }
+            pendingControl?.join()
             val result =
                 withContext(recorderDispatcher) {
                     recording.stop().also { finalized = it }
@@ -408,11 +427,12 @@ class VoiceRecordingController internal constructor(
         } catch (t: Throwable) {
             onError(t)
         } finally {
-            // stop may have committed bytes on IO just as withContext cancels
-            // delivery to Main. The recorder no longer owns that completed file.
+            // stop may have committed bytes on IO just as delivery cancels; delete only if undelivered.
             try {
                 withContext(NonCancellable + recorderDispatcher) {
                     try {
+                        @Suppress("SuspendFunInFinallySection") // Already inside NonCancellable + recorderDispatcher.
+                        pendingControl?.join()
                         recording.cancel()
                     } finally {
                         if (!delivered) runCatching { finalized?.file?.delete() }
@@ -430,6 +450,7 @@ class VoiceRecordingController internal constructor(
         }
     }
 
+    /** Cancels active or pending capture and releases the recorder off Main after any in-flight pause/resume. */
     fun cancel() {
         if (abortPendingRestart()) return
         val r = recorder
@@ -437,29 +458,20 @@ class VoiceRecordingController internal constructor(
             cancelPendingStart(::releaseMicrophoneLeaseUnlessDiscarding)
             return
         }
+        val pendingControl = pauseResumeJob
+        pauseResumeJob = null
         detachActiveCapture()
-        // Abandon focus unconditionally: during a restart the previous recorder
-        // is already null while the reused focus is still held, so a teardown
-        // here (e.g. composition disposal mid-restart) must release the focus
-        // even when there's no recorder left to cancel. Idempotent when unheld.
         abandonRecordingFocus()
-        // Same off-main finalize as stop() (#372); a cancel has nothing to
-        // deliver, so just release the recorder in the background. No tail delay
-        // — the take was discarded. Released on the lifecycle-independent scope
-        // so a teardown that races composition disposal still frees the mic.
         if (r != null) {
-            // A discarded take is still closing until the native recorder has released the microphone.
             finalizingTakes++
             discardJob =
                 recorderScope.launch {
                     try {
+                        pendingControl?.join()
                         r.cancel()
                     } finally {
                         withContext(NonCancellable + mainDispatcher) {
                             finalizingTakes--
-                            // A newer take that holds a recorder or is still opening one owns the shared lease
-                            // and releases it itself. A start that is only cancelling leaves the lease here,
-                            // since it defers to this still-active job, and so does a stale isRecording flag.
                             if (recorder == null && startJob?.isActive != true && restartJob?.isActive != true) {
                                 releaseMicrophoneLease()
                             }

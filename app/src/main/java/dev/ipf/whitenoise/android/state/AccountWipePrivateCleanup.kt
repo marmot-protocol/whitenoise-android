@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.ConcurrentHashMap
 
 internal class AccountWipeCleanupPending : IllegalStateException("Removed account cleanup is still pending")
 
@@ -48,60 +49,77 @@ internal data class AccountWipeJournalScan(
 /** Persists unfinished wipe cleanup so a failed delete is retried after the process restarts. */
 internal class AccountWipeCleanupJournal(
     private val directory: File,
+    private val index: AccountWipeJournalIndex? = null,
 ) {
     /** Commits the account identifiers under a hashed filename and confirms the readback. */
     @Suppress("TooGenericExceptionCaught") // Release AtomicFile's temporary output on any failed write.
-    fun record(cleanup: AccountWipeCleanup): Boolean =
-        runCatching {
-            check(directory.isDirectory || directory.mkdirs())
-            val data =
-                JSONObject()
-                    .put("account", cleanup.account)
-                    .put("shareAccount", cleanup.shareAccount ?: JSONObject.NULL)
-                    .put("removed", cleanup.removed)
-                    .put("voiceOnly", cleanup.voiceOnly)
-                    .put("editorPending", cleanup.editorPending)
-                    .put("voicePending", cleanup.voicePending)
-                    .put("fcmTokenDelete", cleanup.fcmTokenDelete)
-                    .put("deviceResiduePending", cleanup.deviceResiduePending)
-                    .put("deviceResidueOnly", cleanup.deviceResidueOnly)
-                    .toString()
-                    .toByteArray(Charsets.UTF_8)
-            val file = fileFor(cleanup.account)
-            val output = file.startWrite()
-            try {
-                output.write(data)
-                output.fd.sync()
-            } catch (failure: Throwable) {
-                file.failWrite(output)
-                throw failure
-            }
-            file.finishWrite(output)
-            file.readFully().contentEquals(data)
-        }.getOrDefault(false)
+    fun record(cleanup: AccountWipeCleanup): Boolean {
+        val file = fileFor(cleanup.account)
+        index?.markPending(file.baseFile.name)
+        val recorded =
+            runCatching {
+                check(directory.isDirectory || directory.mkdirs())
+                val data =
+                    JSONObject()
+                        .put("account", cleanup.account)
+                        .put("shareAccount", cleanup.shareAccount ?: JSONObject.NULL)
+                        .put("removed", cleanup.removed)
+                        .put("voiceOnly", cleanup.voiceOnly)
+                        .put("editorPending", cleanup.editorPending)
+                        .put("voicePending", cleanup.voicePending)
+                        .put("fcmTokenDelete", cleanup.fcmTokenDelete)
+                        .put("deviceResiduePending", cleanup.deviceResiduePending)
+                        .put("deviceResidueOnly", cleanup.deviceResidueOnly)
+                        .toString()
+                        .toByteArray(Charsets.UTF_8)
+                val output = file.startWrite()
+                try {
+                    output.write(data)
+                    output.fd.sync()
+                } catch (failure: Throwable) {
+                    file.failWrite(output)
+                    throw failure
+                }
+                file.finishWrite(output)
+                file.readFully().contentEquals(data)
+            }.getOrDefault(false)
+        if (!recorded) index?.invalidate()
+        return recorded
+    }
 
     /**
      * Reads every committed record and reports whether any `.json`/`.json.bak` file could not be read or validated.
      * Returns null when the journal directory exists but cannot be listed (#5129).
      */
     fun scan(): AccountWipeJournalScan? {
-        if (!directory.exists()) return AccountWipeJournalScan(emptyList(), emptySet())
-        val names = directory.list()
-        return names?.let { listed ->
-            val records =
-                listed
+        val records = listJournalRecordNames() ?: return null
+        val entries = ArrayList<AccountWipeCleanup>(records.size)
+        val unreadable = mutableSetOf<String>()
+        for (name in records) {
+            val entry = read(name)
+            if (entry != null) entries += entry else unreadable += unreadableFingerprint(name)
+        }
+        return AccountWipeJournalScan(entries, unreadable)
+    }
+
+    /** Lists distinct `.json` record filenames and updates [index] atomically; returns null on list failure. */
+    private fun listJournalRecordNames(): List<String>? =
+        if (!directory.exists()) {
+            index?.seed(emptyList())
+            emptyList()
+        } else {
+            val names = directory.list()
+            if (names == null) {
+                index?.invalidate()
+                null
+            } else {
+                names
                     .map { it.removeSuffix(".bak") }
                     .filter { it.endsWith(".json") }
                     .distinct()
-            val entries = ArrayList<AccountWipeCleanup>(records.size)
-            val unreadable = mutableSetOf<String>()
-            for (name in records) {
-                val entry = read(name)
-                if (entry != null) entries += entry else unreadable += unreadableFingerprint(name)
+                    .also { index?.seed(it) }
             }
-            AccountWipeJournalScan(entries, unreadable)
         }
-    }
 
     private fun unreadableFingerprint(name: String): String {
         val digest =
@@ -117,14 +135,7 @@ internal class AccountWipeCleanupJournal(
     }
 
     /** Reads committed records, including records left with an AtomicFile backup. */
-    fun pending(): List<AccountWipeCleanup> =
-        directory
-            .list()
-            .orEmpty()
-            .map { it.removeSuffix(".bak") }
-            .filter { it.endsWith(".json") }
-            .distinct()
-            .mapNotNull(::read)
+    fun pending(): List<AccountWipeCleanup> = listJournalRecordNames().orEmpty().mapNotNull(::read)
 
     /** The unfinished cleanup recorded for [account], or null when none is committed. */
     fun pendingFor(account: String): AccountWipeCleanup? = read(fileFor(account).baseFile.name)
@@ -136,6 +147,7 @@ internal class AccountWipeCleanupJournal(
         unrecordedEditors: Set<String>,
         unrecordedVoices: Set<String>,
     ): Pair<AccountWipeCleanup?, Boolean> {
+        if (index != null && !index.isSeeded()) listJournalRecordNames()
         val pending = runCatching { pendingFor(account) }.getOrNull()
         val confirmed =
             when {
@@ -161,13 +173,17 @@ internal class AccountWipeCleanupJournal(
         }.getOrDefault(true)
 
     /** Drops a finished record only if no committed version remains on disk. */
-    fun finish(account: String): Boolean =
-        runCatching {
-            val file = fileFor(account)
-            val backup = File(file.baseFile.path + ".bak")
-            file.delete()
-            Files.notExists(file.baseFile.toPath()) && Files.notExists(backup.toPath())
-        }.getOrDefault(false)
+    fun finish(account: String): Boolean {
+        val file = fileFor(account)
+        val finished =
+            runCatching {
+                val backup = File(file.baseFile.path + ".bak")
+                file.delete()
+                Files.notExists(file.baseFile.toPath()) && Files.notExists(backup.toPath())
+            }.getOrDefault(false)
+        if (finished) index?.markFinished(file.baseFile.name) else index?.invalidate()
+        return finished
+    }
 
     /** Rejects missing or damaged records and any contents that disagree with their hashed identity. */
     private fun read(name: String): AccountWipeCleanup? =
@@ -189,29 +205,27 @@ internal class AccountWipeCleanupJournal(
             cleanup
         }.getOrNull()
 
-    private fun fileFor(account: String): AtomicFile {
-        val name = "${attachmentIdentityDigest(account)}.json"
-        return AtomicFile(File(directory, name))
-    }
+    private fun fileFor(account: String): AtomicFile = AtomicFile(File(directory, accountWipeJournalFileName(account)))
 }
 
 /** Serializes the wipe's own cleanup with the account-list retry so neither deletes under the other. */
 internal val accountWipeCleanupMutex = Mutex()
 
-/** Confirmed removals whose journal update failed, still treated as removed by this process. Guarded by the lock. */
-internal val unrecordedAccountWipeRemovals = mutableSetOf<String>()
+/** Confirmed removals whose journal update failed, still treated as removed by this process. */
+internal val unrecordedAccountWipeRemovals: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
-/** Plain sign-out voice cleanups whose journal write failed. Guarded by [accountWipeCleanupMutex]. */
-internal val unrecordedSignedOutVoiceCleanups = mutableSetOf<String>()
+/** Plain sign-out voice cleanups whose journal write failed. */
+internal val unrecordedSignedOutVoiceCleanups: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
-/** Wiped editor cleanups whose journal write failed. Guarded by [accountWipeCleanupMutex]. */
-internal val unrecordedWipedEditorCleanups = mutableSetOf<String>()
+/** Wiped editor cleanups whose journal write failed. */
+internal val unrecordedWipedEditorCleanups: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
-/** Last-account device-residue cleanups whose journal write failed. Guarded by [accountWipeCleanupMutex]. */
-internal val unrecordedDeviceResidueCleanups = mutableSetOf<String>()
+/** Last-account device-residue cleanups whose journal write failed. */
+internal val unrecordedDeviceResidueCleanups: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+/** Returns the wipe-cleanup journal bound to this app state's in-memory presence index. */
 internal fun WhiteNoiseAppState.accountWipeCleanupJournal(): AccountWipeCleanupJournal =
-    AccountWipeCleanupJournal(appContext.noBackupFilesDir.resolve("account-wipe-cleanup"))
+    AccountWipeCleanupJournal(appContext.noBackupFilesDir.resolve("account-wipe-cleanup"), wipeJournalIndex)
 
 /** Whether an earlier confirmed removal of [account] still owes its cleanup. Call under the cleanup lock. */
 private fun AccountWipeCleanupJournal.owesConfirmedCleanup(account: String): Boolean {
@@ -230,6 +244,7 @@ internal suspend fun WhiteNoiseAppState.prepareAccountWipeCleanup(
     retireSession: Boolean,
 ): Boolean {
     if (!prepareSharedPlaintextWipe(accountRef, retireSession)) return false
+    evictWipedAccountSwitchCaches(accountRef)
     val recorded =
         withContext(NonCancellable + Dispatchers.IO) {
             accountWipeCleanupMutex.withLock {
@@ -421,6 +436,7 @@ internal suspend fun WhiteNoiseAppState.clearWipedDrafts(
     account: String,
     reportFailure: Boolean = true,
 ): Boolean {
+    if (wipeJournalIndex.isKnownAbsent(account) && !hasUnrecordedActivationCleanup(account)) return true
     val (pending, unreadable) =
         readAccountWipeCleanup {
             resolveForActivation(
@@ -430,24 +446,27 @@ internal suspend fun WhiteNoiseAppState.clearWipedDrafts(
                 unrecordedVoices = unrecordedSignedOutVoiceCleanups,
             )
         }
-    if (!unreadable && pending?.removed != true && pending?.voicePending != true) return true
-    // Without the share identity the shares cannot be released, so the record and the closed session both stay.
-    val cleanup =
-        when {
-            unreadable ->
-                shareAccountOf(account)?.let {
-                    AccountWipeCleanup(account, it, removed = true, editorPending = true, fcmTokenDelete = true)
-                }
-            pending?.removed == true -> pending
-            else -> pending?.copy(voiceOnly = true)
-        }
-    val finished =
-        cleanup != null &&
-            runCatchingCancellable {
-                finishAccountWipeCleanup(cleanup, PrivateShareFiles(appContext), deviceEmpty = false)
-            }.getOrDefault(false)
-    if (!finished && reportFailure) presentAccountWipeCleanupFailure()
-    return finished
+    return if (!unreadable && pending?.removed != true && pending?.voicePending != true) {
+        true
+    } else {
+        // Without the share identity the shares cannot be released, so the record and the closed session both stay.
+        val cleanup =
+            when {
+                unreadable ->
+                    shareAccountOf(account)?.let {
+                        AccountWipeCleanup(account, it, removed = true, editorPending = true, fcmTokenDelete = true)
+                    }
+                pending?.removed == true -> pending
+                else -> pending?.copy(voiceOnly = true)
+            }
+        val finished =
+            cleanup != null &&
+                runCatchingCancellable {
+                    finishAccountWipeCleanup(cleanup, PrivateShareFiles(appContext), deviceEmpty = false)
+                }.getOrDefault(false)
+        if (!finished && reportFailure) presentAccountWipeCleanupFailure()
+        finished
+    }
 }
 
 /** The share identity of [account], derived from its label when the account list no longer has it. */
