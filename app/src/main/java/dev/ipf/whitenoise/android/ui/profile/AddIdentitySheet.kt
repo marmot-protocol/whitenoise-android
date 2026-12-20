@@ -28,6 +28,7 @@ import dev.ipf.whitenoise.android.ui.devices.UnlinkedProfileRemovalDialog
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingAction
 import dev.ipf.whitenoise.android.ui.onboarding.SignInStep
 import dev.ipf.whitenoise.android.ui.onboarding.importIdentityErrorRes
+import dev.ipf.whitenoise.android.ui.onboarding.rememberAmberSignerAvailable
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerEntry
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerFlow
 import dev.ipf.whitenoise.android.ui.onboarding.signInAfterRemovalConsent
@@ -63,11 +64,8 @@ internal fun AddIdentitySheet(
                 onDismiss = { dismiss() },
             )
         }
-    val identity =
-        session.signInField.key.text
-            .toString()
-    var removalRef by remember(session, identity) { mutableStateOf<String?>(null) }
-    val amberSignerAvailable = remember(appState) { appState.isAmberSignerInstalled() }
+    var removalRequest by remember(session) { mutableStateOf<Pair<String, String>?>(null) }
+    val amberSignerAvailable = rememberAmberSignerAvailable(appState)
     var remoteSigner by remember(session) { mutableStateOf<RemoteSignerEntry?>(null) }
     val signingInState = remember(session) { mutableStateOf(startSigningIn) }
     DisposableEffect(session) { onDispose { session.dispose() } }
@@ -109,11 +107,12 @@ internal fun AddIdentitySheet(
     }
 
     /** Imports the entered key. */
-    fun startImport(confirmedRemoval: String? = null) {
-        val submitted =
-            session.signInField.key.text
-                .toString()
-        if (submitted.isBlank() || submitted != identity) return
+    fun startImport(
+        confirmedRemoval: String? = null,
+        expectedSubmitted: String? = null,
+    ) {
+        val submitted = "${session.signInField.key.text}"
+        if (submitted.isBlank() || (expectedSubmitted != null && submitted != expectedSubmitted)) return
 
         fun reportError(message: Int) {
             if (confirmedRemoval != null && !session.ownsEntry()) appState.present(message) else session.error(message)
@@ -139,7 +138,7 @@ internal fun AddIdentitySheet(
                 SignInStep.AskRecoveryConsent -> reportError(importIdentityErrorRes(submitted))
                 is SignInStep.AskRemovalConsent ->
                     if (session.ownsEntry()) {
-                        removalRef = step.accountRef
+                        removalRequest = step.accountRef to submitted
                     } else {
                         reportError(R.string.unlinked_account_remove_failed)
                     }
@@ -174,9 +173,6 @@ internal fun AddIdentitySheet(
             signInBackDismisses = startSigningIn,
             amberSignerAvailable = amberSignerAvailable,
             inFlightAction = session.action,
-            identity =
-                session.signInField.key.text
-                    .toString(),
             importErrorRes = session.errorRes,
             onCreate = {
                 if (session.begin(OnboardingAction.Creating)) {
@@ -190,7 +186,10 @@ internal fun AddIdentitySheet(
                 }
             },
             onLoginWithAmber = { start(OnboardingAction.AmberLogin) { appState.loginWithAmber() } },
-            onIdentityChange = session::edit,
+            onIdentityChange = {
+                removalRequest = null
+                session.edit(it)
+            },
             onErrorChange = session::error,
             onImport = { startImport() },
             signInField = session.signInField,
@@ -200,14 +199,14 @@ internal fun AddIdentitySheet(
                 if (session.action == OnboardingAction.Idle) remoteSigner = entry
             },
         )
-        removalRef?.let { label ->
+        removalRequest?.let { (label, submittedKey) ->
             UnlinkedProfileRemovalDialog(
                 signingIn = true,
-                onCancel = { removalRef = null },
+                onCancel = { removalRequest = null },
                 onRemove = {
-                    if (removalRef == label) {
-                        removalRef = null
-                        startImport(label)
+                    if (removalRequest == (label to submittedKey)) {
+                        removalRequest = null
+                        startImport(label, submittedKey)
                     }
                 },
             )

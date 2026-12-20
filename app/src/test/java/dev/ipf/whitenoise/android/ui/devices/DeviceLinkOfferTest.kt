@@ -9,12 +9,15 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.DeviceLinkSnapshotFfi
+import dev.ipf.marmotkit.NewDeviceLinkStateFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.DeviceLinkOffers
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,6 +71,56 @@ class DeviceLinkOfferTest {
         compose.onNodeWithText(context.getString(R.string.link_request_not_now)).performClick()
         Espresso.pressBack()
         compose.runOnIdle { assertEquals(0 to 2, links to postponed) }
+    }
+
+    /** Only the active account can resume a comparison, even if it already dismissed the sign-in offer. */
+    @Test fun comparisonResumesTheExistingLinkAndYieldsToTheProtectedScreen() {
+        val account = AccountSummaryFfi("local", "aa11", true, false, false, true, false)
+        val app =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore.forContext(context),
+                accountIdHexResolver = { account.accountIdHex },
+                accounts = listOf(account),
+                activeAccountRef = account.label,
+            )
+        val watcher = app.deviceLinkRequests
+        val offers = DeviceLinkOffers.shared(context)
+        val comparison =
+            DeviceLinkSnapshotFfi(
+                newDevice = NewDeviceLinkStateFfi.Comparing(fixtureCode()),
+                prompts = emptyList(),
+                moves = emptyList(),
+                deviceGroupStalled = false,
+            )
+        val waiting = comparison.copy(newDevice = NewDeviceLinkStateFfi.WaitingForAnswer)
+        watcher.accept("other", comparison, null)
+        watcher.accept(account.label, waiting, null)
+        compose.setContent { WhiteNoiseTheme { DeviceLinkReminder(app) } }
+        val compare = compose.onNodeWithText(context.getString(R.string.link_device_compare_title))
+        compare.assertDoesNotExist()
+        compose.runOnIdle { watcher.accept(account.label, comparison, waiting) }
+        compare.assertIsDisplayed()
+        compose.runOnIdle { offers.postpone(account.accountIdHex) }
+        compose.onNodeWithTag(DEVICE_LINK_REMINDER_TAG).assertDoesNotExist()
+        compose.runOnIdle { watcher.blocked = true }
+        compare.performClick()
+        compose.runOnIdle {
+            assertEquals(null, offers.linkingFor)
+            watcher.blocked = false
+        }
+        compare.performClick()
+        compose.runOnIdle {
+            assertEquals(account.accountIdHex, offers.linkingFor)
+            assertFalse(offers.takeStartRequest())
+        }
+        compare.assertDoesNotExist()
+        compose.runOnIdle { offers.closeLinking() }
+        compare.assertIsDisplayed()
+        val joining = comparison.copy(newDevice = NewDeviceLinkStateFfi.Joining)
+        compose.runOnIdle { watcher.accept(account.label, joining, comparison) }
+        compare.assertDoesNotExist()
+        compose.runOnIdle { offers.clear(account.accountIdHex) }
     }
 
     /** The reminder's two actions each send their own answer. */

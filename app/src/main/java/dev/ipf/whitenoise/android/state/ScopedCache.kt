@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.mutableIntStateOf
 import java.util.IdentityHashMap
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Owns bounded in-memory caches that must be wiped together at an account boundary.
@@ -73,9 +74,11 @@ internal class ScopedCache<K : Any, V : Any>(
     maxEntries: Int,
     override val lock: Any = Any(),
     observable: Boolean = false,
+    lockFreePeek: Boolean = false,
     override val preserveOnInteractiveSwitch: Boolean = false,
 ) : ScopedCacheRegistration {
-    private val entries = BoundedEntryCache<K, V>(maxEntries)
+    private val peekSnapshot: ConcurrentHashMap<K, V>? = if (lockFreePeek) ConcurrentHashMap() else null
+    private val entries = BoundedEntryCache<K, V>(maxEntries, peekSnapshot?.let { map -> { key -> map.remove(key) } })
     private val observableRevision: MutableIntState? = if (observable) mutableIntStateOf(0) else null
 
     // A reader that saw a key missing, or read the size, may fall back to a source outside this cache, so any later
@@ -85,6 +88,9 @@ internal class ScopedCache<K : Any, V : Any>(
     init {
         registry.register(this)
     }
+
+    /** Lock-free, non-mutating snapshot read that neither acquires [lock] nor alters LRU eviction order. */
+    fun peek(key: K): V? = peekSnapshot?.get(key)
 
     /** Returns the cached value, or null after noting that a reader saw [key] missing. */
     operator fun get(key: K): V? =
@@ -100,10 +106,11 @@ internal class ScopedCache<K : Any, V : Any>(
         synchronized(lock) {
             val sizeBefore = entries.size()
             entries.put(key, value).also { previous ->
+                peekSnapshot?.put(key, value)
                 when {
                     // A new key that evicted another drops an entry some reader may hold.
                     previous == null -> changedLocked(entriesChanged = entries.size() <= sizeBefore)
-                    previous != value -> advanceRevisionLocked()
+                    previous != value -> changedLocked(entriesChanged = true)
                 }
             }
         }
@@ -119,6 +126,7 @@ internal class ScopedCache<K : Any, V : Any>(
             } ?: defaultValue().also { value ->
                 val sizeBefore = entries.size()
                 entries.put(key, value)
+                peekSnapshot?.put(key, value)
                 // An eviction drops an entry some reader may hold, while a plain fill changes nothing anyone read.
                 changedLocked(entriesChanged = entries.size() <= sizeBefore)
                 observeRevisionLocked()
@@ -128,12 +136,14 @@ internal class ScopedCache<K : Any, V : Any>(
     /** Removes [key], advancing the revision when it held an entry or a reader saw a key missing. */
     fun remove(key: K): V? =
         synchronized(lock) {
+            peekSnapshot?.remove(key)
             entries.remove(key).also { removed -> changedLocked(removed != null) }
         }
 
     /** Removes matching keys, advancing the revision when any matched or a reader saw a key missing. */
     fun removeAll(predicate: (K) -> Boolean): Boolean =
         synchronized(lock) {
+            peekSnapshot?.keys?.removeAll(predicate)
             entries.removeAll(predicate).also(::changedLocked)
         }
 
@@ -158,12 +168,16 @@ internal class ScopedCache<K : Any, V : Any>(
     override fun clearLocked() {
         val hadEntries = entries.size() > 0
         entries.clear()
+        peekSnapshot?.clear()
         changedLocked(hadEntries)
     }
 
     /** Advances when held entries changed, or when a reader saw a key missing and may depend on what changed. */
     private fun changedLocked(entriesChanged: Boolean) {
-        if (entriesChanged || absenceObserved) advanceRevisionLocked()
+        if (!entriesChanged && !absenceObserved) return
+        val revision = observableRevision ?: return
+        absenceObserved = false
+        revision.intValue += 1
     }
 
     /** Subscribes the current reader to the revision, noting when it saw a key [missing]. */
@@ -171,13 +185,6 @@ internal class ScopedCache<K : Any, V : Any>(
         val revision = observableRevision ?: return
         if (missing) absenceObserved = true
         revision.intValue
-    }
-
-    /** Invalidates every reader of the revision and forgets which keys were seen missing. */
-    private fun advanceRevisionLocked() {
-        val revision = observableRevision ?: return
-        absenceObserved = false
-        revision.intValue += 1
     }
 }
 

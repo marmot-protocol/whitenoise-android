@@ -40,14 +40,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.chatFolderChatIds
-import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.state.ChatFolder
-import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.SystemFolderKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.chatFolderSource
-import dev.ipf.whitenoise.android.state.nativeFolderMembership
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
@@ -59,7 +54,6 @@ import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.emojiPlainText
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import java.util.Locale
 
 internal data class ChatFolderManageItem(
     val id: String,
@@ -160,24 +154,11 @@ private fun ChatFoldersAccountScreen(
     }
 
     val folderItems =
-        folders.map { folder ->
-            ChatFolderManageItem(
-                id = folder.id,
-                name = folder.name,
-                systemKind = folder.systemKind,
-                chatCount =
-                    folderChatCount(
-                        folder = folder,
-                        appState = appState,
-                        accountRef = accountRef,
-                        displayTitle = { chatListItemDisplayTitle(it, appState, groupTitleCopy) },
-                    ),
-                canMoveUp = folders.firstOrNull()?.id != folder.id,
-                canMoveDown = folders.lastOrNull()?.id != folder.id,
-                description = folder.description,
-            )
+        rememberChatFolderManageItems(appState, accountRef, folders, storeState, profileRevision, groupTitleCopy)
+    val defaultsMissing =
+        remember(folders) {
+            SystemFolderKind.entries.any { kind -> folders.none { it.systemKind == kind } }
         }
-    val defaultsMissing = SystemFolderKind.entries.any { kind -> folders.none { it.systemKind == kind } }
 
     ChatFoldersContent(
         state = chatFoldersState(folderItems, defaultsMissing),
@@ -446,32 +427,3 @@ private fun chatFolderDisplayName(
             null -> name
         }
     }
-
-// Counts what selecting the folder's chip would show, so this stays in
-// lockstep with the chip row's hide-when-empty and filtering decisions:
-// every folder's count derives from its rule, defaults included.
-
-/** Number of chats the folder currently holds: MarmotKit's count over every chat, or the loaded rows it matches. */
-private fun folderChatCount(
-    folder: ChatFolder,
-    appState: WhiteNoiseAppState,
-    accountRef: String?,
-    displayTitle: (ChatListItem) -> String,
-): Int {
-    if (accountRef == null) return 0
-    return appState.nativeFolderMembership(accountRef, folder.id)?.ids?.size ?: run {
-        val rule = appState.chatFolderPreferences.folderRule(accountRef, folder.id)
-        val source = chatFolderSource(rule, appState.chatListItems, appState.archivedChatListItems)
-        val ids =
-            chatFolderChatIds(
-                items = source,
-                manualChatIds = appState.chatFolderPreferences.membershipFor(accountRef, folder.id),
-                excludedChatIds = appState.chatFolderPreferences.excludedChats(accountRef, folder.id),
-                rule = rule,
-                activeAccountIdHex = appState.activeAccount?.accountIdHex,
-                isMuted = { groupIdHex -> source.any { it.group.groupIdHex == groupIdHex && it.engineMuted() } },
-                displayTitle = displayTitle,
-            )
-        source.count { it.group.groupIdHex.lowercase(Locale.ROOT) in ids }
-    }
-}

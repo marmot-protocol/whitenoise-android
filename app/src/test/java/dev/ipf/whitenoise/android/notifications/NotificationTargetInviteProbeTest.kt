@@ -368,4 +368,17 @@ class NotificationTargetInviteProbeTest {
             assertEquals(2, loadCalls)
             assertEquals(3, persistedAttempts)
         }
+
+    @Test
+    fun loadNotificationMessageDirectly_distinguishesUnavailableFromTransientFailure() =
+        runTest {
+            assertEquals(
+                NotificationMessageDirectLoadOutcome.Unavailable,
+                loadNotificationMessageDirectly<String> { throw NotificationConversationUnavailableException() },
+            )
+            assertEquals(
+                NotificationMessageDirectLoadOutcome.AwaitChatList,
+                loadNotificationMessageDirectly<String> { throw NoSuchElementException("unprojected") },
+            )
+        }
 }

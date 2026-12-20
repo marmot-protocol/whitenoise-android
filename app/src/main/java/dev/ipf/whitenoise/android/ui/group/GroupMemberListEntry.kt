@@ -4,6 +4,11 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.GroupProjector
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 /** One member's row: the npub, the kind 0 `name` and `display_name`, and whether they are a group admin. */
@@ -35,21 +40,53 @@ internal fun groupMemberListCsv(members: List<GroupMemberListEntry>): String =
         }
     }
 
+private const val MEMBER_CSV_PROFILE_CONCURRENCY = 8
+
 /**
- * Builds the member list CSV for [members] off the main thread: one row per distinct member, read from the stored
- * kind 0 profile through [loadProfile], encoded with [npubOf] and marked with [isAdmin]. Private nicknames are not
- * included.
+ * Builds the member list CSV for [members] off the main thread: one row per distinct member, checking
+ * [cachedProfile] first and fetching only cache misses concurrently through [loadProfile] with bounded
+ * fan-out, encoded with [npubOf] and marked with [isAdmin]. Private nicknames are not included.
  */
 internal suspend fun groupMemberListCsv(
     members: List<AppGroupMemberRecordFfi>,
     loadProfile: suspend (String) -> UserProfileMetadataFfi?,
     npubOf: (String) -> String,
     isAdmin: (AppGroupMemberRecordFfi) -> Boolean,
+    cachedProfile: (String) -> UserProfileMetadataFfi? = { null },
 ): String =
     withContext(Dispatchers.IO) {
+        val distinctMembers = GroupProjector.identityDistinctMembers(members)
+        val profilesById = HashMap<String, UserProfileMetadataFfi?>(distinctMembers.size)
+        val misses = ArrayList<AppGroupMemberRecordFfi>()
+        distinctMembers.forEach { member ->
+            val cached = cachedProfile(member.memberIdHex)
+            if (cached != null) {
+                profilesById[member.memberIdHex] = cached
+            } else {
+                misses += member
+            }
+        }
+        if (misses.size == 1) {
+            val single = misses.single()
+            profilesById[single.memberIdHex] = loadProfile(single.memberIdHex)
+        } else if (misses.size > 1) {
+            val semaphore = Semaphore(MEMBER_CSV_PROFILE_CONCURRENCY)
+            val fetched =
+                coroutineScope {
+                    misses
+                        .map { member ->
+                            async {
+                                semaphore.withPermit {
+                                    member.memberIdHex to loadProfile(member.memberIdHex)
+                                }
+                            }
+                        }.awaitAll()
+                }
+            fetched.forEach { (id, profile) -> profilesById[id] = profile }
+        }
         val entries =
-            GroupProjector.identityDistinctMembers(members).map { member ->
-                val profile = loadProfile(member.memberIdHex)
+            distinctMembers.map { member ->
+                val profile = profilesById[member.memberIdHex]
                 GroupMemberListEntry(
                     npub = npubOf(member.memberIdHex),
                     name = profile?.name,

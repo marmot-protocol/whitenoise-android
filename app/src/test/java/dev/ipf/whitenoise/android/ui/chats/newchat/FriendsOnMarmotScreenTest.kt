@@ -30,8 +30,8 @@ import dev.ipf.marmotkit.FollowAvailabilityStateFfi
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.actions
-import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.cleanup
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.hex
+import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.newDiscovery
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.people
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.state
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
@@ -53,7 +53,7 @@ class FriendsOnMarmotScreenTest {
         var entry: FriendsOnMarmotEntry? = FriendsOnMarmotEntry(null)
         rule.setContent {
             val scope = rememberCoroutineScope()
-            val discovery = remember { FriendsOnMarmotDiscovery(RowsReader(emptyList()), scope, cleanup(scope)) }
+            val discovery = remember { newDiscovery(RowsReader(emptyList()), scope) }
             LaunchedEffect(discovery) { discovery.load() }
             entry = friendsOnMarmotEntry(discovery)
         }
@@ -66,7 +66,7 @@ class FriendsOnMarmotScreenTest {
         val rows = listOf(row(0, FollowAvailabilityStateFfi.READY), row(1, FollowAvailabilityStateFfi.NOT_FOUND))
         rule.setContent {
             val scope = rememberCoroutineScope()
-            val discovery = remember { FriendsOnMarmotDiscovery(RowsReader(rows), scope, cleanup(scope)) }
+            val discovery = remember { newDiscovery(RowsReader(rows), scope) }
             LaunchedEffect(discovery) { discovery.load() }
             entry = friendsOnMarmotEntry(discovery)
         }
@@ -79,7 +79,7 @@ class FriendsOnMarmotScreenTest {
         rule.setContent {
             CompositionLocalProvider(LocalFollowedPeople provides FollowedPeople(setOf(hex(0)))) {
                 val scope = rememberCoroutineScope()
-                val discovery = remember { FriendsOnMarmotDiscovery(RowsReader(emptyList()), scope, cleanup(scope)) }
+                val discovery = remember { newDiscovery(RowsReader(emptyList()), scope) }
                 entry = friendsOnMarmotEntry(discovery)
             }
         }
@@ -274,7 +274,7 @@ class FriendsOnMarmotScreenTest {
         rule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 val scope = rememberCoroutineScope()
-                discovery = remember { FriendsOnMarmotDiscovery(reader, scope, cleanup(scope)) }
+                discovery = remember { newDiscovery(reader, scope) }
                 if (shown) FriendsOnMarmotVisit(discovery, ready = true, creatingHex = null, back = {})
             }
         }
@@ -311,7 +311,7 @@ class FriendsOnMarmotScreenTest {
         rule.setContent {
             dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
             val scope = rememberCoroutineScope()
-            val discovery = remember { FriendsOnMarmotDiscovery(RunningReader(), scope, cleanup(scope)) }
+            val discovery = remember { newDiscovery(RunningReader(), scope) }
             FriendsOnMarmotVisit(discovery, ready = false, creatingHex = creatingHex, back = { backs++ })
         }
         rule.waitForIdle()

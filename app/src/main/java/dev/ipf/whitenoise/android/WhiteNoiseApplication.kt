@@ -274,7 +274,10 @@ open class WhiteNoiseApplication :
         PerformanceDiagnostics.bind(this)
         // AppCompat must receive custom-stored locales before MainActivity's
         // onCreate on API 32 and lower so it can wrap the Activity context.
-        applyApplicationLanguageTag(persistedApplicationLanguageTag(this))
+        // Deliberate, accepted cold-start disk read (#5663).
+        applyApplicationLanguageTag(
+            RuntimePolicyHooks.allowThreadDiskReads { persistedApplicationLanguageTag(this) },
+        )
         DateTimeFormatState.refreshSystem(this)
         DateTimeFormatState.observeWallClock(this)
         VoicePlaybackController.attach(this)

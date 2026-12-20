@@ -82,7 +82,11 @@ class NotificationTapTokens internal constructor(
             val stored = preferences.all
             val gone =
                 stored.keys.filter(::isTokenStorageKey).filter { key ->
-                    (stored[ownerKeyFor(key)] as? String)?.let(match::labelToken) ?: match.departed
+                    when (val owner = stored[ownerKeyFor(key)] as? String) {
+                        null -> match.departed
+                        deviceOwnerDigest -> match.emptyInventory
+                        else -> match.labelToken(owner)
+                    }
                 }
             val editor = preferences.edit()
             gone.forEach { editor.removeToken(it) }
@@ -154,6 +158,8 @@ class NotificationTapTokens internal constructor(
         private const val TOKEN_BYTES = 24
         private const val TOKEN_ENCODED_LENGTH = 32
         internal const val MAX_STORED_TOKENS = 512
+        internal const val DEVICE_SCOPED_OWNER = "device-scoped-owner"
+        private val deviceOwnerDigest by lazy { attachmentIdentityDigest(DEVICE_SCOPED_OWNER) }
 
         private val secureRandom = SecureRandom()
         internal val tokenMutationLock = Any()

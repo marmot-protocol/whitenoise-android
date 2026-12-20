@@ -2,8 +2,10 @@ package dev.ipf.whitenoise.android.ui.common
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -89,6 +91,38 @@ class IdentityImageCropDialogTest {
         composeRule.runOnIdle {
             assertEquals(2, confirmed.size)
             assertEquals(confirmed.first(), confirmed.last())
+        }
+    }
+
+    /** Visible crop controls respond during the opening fade while duplicate taps during exit remain guarded. */
+    @Test fun controlsRespondDuringOpeningFadeWhileExitStaysGuarded() {
+        val bitmap = source()
+        val confirmed = mutableListOf<IdentityImageCrop>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setUiOtherContent {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                IdentityImageCropDialog(
+                    preview = bitmap.asImageBitmap(),
+                    sourceSize = EditorPixelSize(bitmap.width, bitmap.height),
+                    shape = IdentityImageCropShape.Circle,
+                    onDismiss = {},
+                    onConfirm = { confirmed += it },
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeBy(48)
+        composeRule.waitForIdle()
+        // Mid-fade (48 ms into the 280 ms open): tapping Rotate and Done must work immediately.
+        composeRule.onNodeWithTag("identity_crop.rotate").performTouchInput { click() }
+        composeRule.onNodeWithTag("identity_crop.confirm").performTouchInput { click() }
+        // During exit, follow-up taps on Rotate/Done must be ignored.
+        composeRule.mainClock.advanceTimeBy(32)
+        composeRule.onNodeWithTag("identity_crop.rotate").assertDoesNotExist()
+        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.runOnIdle {
+            assertEquals("Done tapped during opening fade must confirm once", 1, confirmed.size)
+            assertEquals("Rotate tapped during opening fade must apply", 1, confirmed.single().quarterTurnsClockwise)
         }
     }
 

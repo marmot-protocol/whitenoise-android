@@ -17,6 +17,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -69,13 +70,7 @@ internal fun NewGroupRecipientContent(
     // Selected (N) narrows the list to the picked people; an emptied selection returns to the whole list.
     var showSelectedFilter by selectedFilter
     val showingSelected = showSelectedFilter && selected.isNotEmpty()
-    val selectedIds = selected.mapTo(mutableSetOf()) { it.candidate.accountIdHex.lowercase(Locale.ROOT) }
-    val browseRows =
-        if (query.text.isBlank() && selected.isNotEmpty()) {
-            selected + people.filterNot { it.candidate.accountIdHex.lowercase(Locale.ROOT) in selectedIds }
-        } else {
-            people
-        }
+    val (selectedIds, browseRows) = rememberNewGroupBrowseRows(query.text.isBlank(), selected, people)
     SettingsScaffold(
         topBarActions = { StartingAccountIndicator(startingAs) },
         title = stringResource(R.string.new_group),
@@ -144,6 +139,28 @@ internal fun NewGroupRecipientContent(
             }
         }
     }
+}
+
+/** Memoizes selected ID lookups and pinned-selection browse ordering for [NewGroupRecipientContent]. */
+@Composable
+private fun rememberNewGroupBrowseRows(
+    blankQuery: Boolean,
+    selected: List<NewMessagePerson>,
+    people: List<NewMessagePerson>,
+): Pair<Set<String>, List<NewMessagePerson>> {
+    val selectedIds =
+        remember(selected) {
+            selected.mapTo(HashSet(selected.size)) { it.candidate.accountIdHex.lowercase(Locale.ROOT) }
+        }
+    val browseRows =
+        remember(blankQuery, selected, people, selectedIds) {
+            if (blankQuery && selected.isNotEmpty()) {
+                selected + people.filterNot { it.candidate.accountIdHex.lowercase(Locale.ROOT) in selectedIds }
+            } else {
+                people
+            }
+        }
+    return selectedIds to browseRows
 }
 
 /** Both kinds of search failures keep the existing retry actions above the results. */

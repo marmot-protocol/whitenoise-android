@@ -40,7 +40,7 @@ class ChatRowPreviewLinesTest {
     val composeRule = createComposeRule()
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    /** The row renders a short draft mention immediately after parsing, then updates when the name arrives. */
+    /** The row renders a neutral placeholder while unresolved, never `@npub1`, then updates when the name arrives. */
     @Test fun draftMentionRefreshesWhenTheProfileArrives() {
         val state = ChatRowPortFixtures.draftMentionState(context)
         val draft = "Hi @${ChatRowPortFixtures.DRAFT_MENTION_NPUB}!"
@@ -50,7 +50,8 @@ class ChatRowPreviewLinesTest {
             )
         composeRule.setUiOtherContent { ChatRow(item, state, onClick = {}, onOpenProfile = {}) }
 
-        composeRule.waitUntil(5_000) { hasRenderedPreview("Draft: Hi @npub1yqs...!") }
+        composeRule.waitUntil(5_000) { hasRenderedPreview("Draft: Hi @\u2026!") }
+        composeRule.onNodeWithText("Draft: Hi @npub1", substring = true).assertDoesNotExist()
         composeRule.runOnIdle {
             state.profiles.applyAccountSwitchProfileSeed(
                 AccountSwitchProfileSeed(ChatRowPortFixtures.DRAFT_MENTION_ACCOUNT_HEX, null, "Morgan", null),

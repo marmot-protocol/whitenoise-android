@@ -76,8 +76,6 @@ import dev.ipf.whitenoise.android.media.editor.EditorSourceStore
 import dev.ipf.whitenoise.android.media.editor.MarmotMessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftMutationResult
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
-import dev.ipf.whitenoise.android.media.publicJpegPreviewPreferences
-import dev.ipf.whitenoise.android.media.remoteGiphyAutoLoadPreferences
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationRouting
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPreferences
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
@@ -342,10 +340,8 @@ class WhiteNoiseAppState private constructor(
     )
 
     internal val appContext = context.applicationContext
-    internal val publicJpegPreviewPreferences =
-        publicJpegPreviewPreferences(appContext) { isLocalContactAccount(accounts, it) }
-    internal val remoteGiphyAutoLoadPreferences =
-        remoteGiphyAutoLoadPreferences(appContext) { isLocalContactAccount(accounts, it) }
+    internal val publicJpegPreviewPreferences by lazy { createPublicJpegPreviewPreferences() }
+    internal val remoteGiphyAutoLoadPreferences by lazy { createRemoteGiphyAutoLoadPreferences() }
     internal val publicJpegPreviewLoader =
         dev.ipf.whitenoise.android.media
             .PublicJpegPreviewLoader()
@@ -363,14 +359,15 @@ class WhiteNoiseAppState private constructor(
             AvatarImageLoader.attachActiveAccount { activeAccountRef }
         }
     internal val notificationContactRowPictures = NotificationContactRowPictures()
-    internal val localGroupDeleteCleanupJournal =
+    internal val localGroupDeleteCleanupJournal by lazy {
         LocalGroupDeleteCleanupJournal(appContext.noBackupFilesDir.resolve("local-group-delete-cleanup"))
+    }
     internal val localGroupDeleteCleanupMutex = Mutex()
     internal val defaultDisappearingMessagesPreferences =
         DefaultDisappearingMessagesPreferences(appContext, preferences)
     internal val swipePreferences = SwipePreferences(preferences)
     internal val privateKeyReminders = PrivateKeyReminders(preferences)
-    internal val conversationDictationPreferences = ConversationDictationPreferences(appContext)
+    internal val conversationDictationPreferences by lazy { ConversationDictationPreferences(appContext) }
     internal val receivedVoiceTranscripts = ReceivedVoiceTranscripts()
     internal val microphoneCaptureCoordinator = MicrophoneCaptureCoordinator()
     internal val voiceNotesLazy = lazy { createVoiceNoteSessionOwner() }
@@ -382,7 +379,7 @@ class WhiteNoiseAppState private constructor(
     internal val dictation: AppConversationDictation =
         AppConversationDictation(
             appContext = appContext,
-            preferences = conversationDictationPreferences,
+            preferences = { conversationDictationPreferences },
             microphoneCaptureCoordinator = microphoneCaptureCoordinator,
             host =
                 object : AppConversationDictationHost {
@@ -4679,18 +4676,12 @@ class WhiteNoiseAppState private constructor(
     }
 
     /**
-     * Read the notification target's exact pre-read chat-list row. Failure or a
-     * missing row intentionally fails the targeted fast path so navigation waits
-     * for the broad authoritative list instead of opening with a fabricated zero
-     * unread count.
+     * Read the notification target's exact pre-read chat-list row, including verified ReInit successors.
      */
     private suspend fun loadNotificationChatListProjection(
         accountRef: String,
         groupIdHex: String,
-    ): ChatListRowFfi =
-        marmotIo(MarmotTraceSection.CHAT_ROW_READ) { chatListRow(accountRef, groupIdHex) }
-            ?.takeIf { it.groupIdHex.equals(groupIdHex, ignoreCase = true) }
-            ?: throw NoSuchElementException("notification chat-list projection unavailable")
+    ): ChatListRowFfi = readNotificationChatListProjection(accountRef, groupIdHex)
 
     private suspend fun loadAuthoritativeChatListItem(
         accountRef: String,

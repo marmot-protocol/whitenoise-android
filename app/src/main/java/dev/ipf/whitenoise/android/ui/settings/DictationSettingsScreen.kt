@@ -33,6 +33,10 @@ import dev.ipf.whitenoise.android.ui.common.SpeechChoice
 import dev.ipf.whitenoise.android.ui.common.SpeechChoiceDialog
 import dev.ipf.whitenoise.android.ui.common.observeLifecycleEvent
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 
 /** Which dictation picker is open. */
 private enum class DictationSetting { Finish, Result }
@@ -59,17 +63,17 @@ internal fun DictationSettingsScreen(
     var providerSheetOpen by remember { mutableStateOf(false) }
     var settingsFailed by remember { mutableStateOf(false) }
     var osttOpenFailed by remember { mutableStateOf(false) }
+    var osttInstalled by remember { mutableStateOf(true) }
     var verifiedOfflineProvider by remember { mutableStateOf<Boolean?>(null) }
     var providerResolved by remember { mutableStateOf(false) }
-    val osttInstalled =
-        remember(context, refreshToken, isOfflineSpeechToTextInstalled) {
-            isOfflineSpeechToTextInstalled(context)
-        }
 
-    observeLifecycleEvent(Lifecycle.Event.ON_RESUME) { refreshToken++ }
-    LaunchedEffect(appState, refreshToken, preferences.providerSelection) {
+    observeLifecycleEvent(Lifecycle.Event.ON_RESUME, skipInitialReplay = true) { refreshToken++ }
+    LaunchedEffect(appState, context, refreshToken, preferences.providerSelection, isOfflineSpeechToTextInstalled) {
         providerResolved = false
-        verifiedOfflineProvider = runCatchingCancellable { resolveOfflineProvider(context, appState) }.getOrNull()
+        val (installed, offlineProvider) =
+            loadDictationScreenStatus(context, appState, isOfflineSpeechToTextInstalled, resolveOfflineProvider)
+        osttInstalled = installed
+        verifiedOfflineProvider = offlineProvider
         providerResolved = true
     }
 
@@ -281,6 +285,22 @@ private fun openVoiceInputSettings(context: Context): Boolean =
         .recoverCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
         .isSuccess
 
+/** Resolves OSTT package verification off-main concurrently with dictation provider resolution. */
+private suspend fun loadDictationScreenStatus(
+    context: Context,
+    appState: WhiteNoiseAppState,
+    isOfflineSpeechToTextInstalled: (Context) -> Boolean,
+    resolveOfflineProvider: suspend (Context, WhiteNoiseAppState) -> Boolean?,
+): Pair<Boolean, Boolean?> =
+    coroutineScope {
+        val installed =
+            async(Dispatchers.IO) {
+                runCatchingCancellable { isOfflineSpeechToTextInstalled(context) }.getOrDefault(true)
+            }
+        val provider = async { runCatchingCancellable { resolveOfflineProvider(context, appState) }.getOrNull() }
+        installed.await() to provider.await()
+    }
+
 /** Package visibility is declared in the manifest so this is deterministic on Android 11+. */
 internal fun offlineSpeechToTextInstalled(ctx: Context): Boolean = ctx.packageManager.hasVerifiedOfflineSpeechProvider()
 
@@ -290,10 +310,11 @@ private suspend fun resolveVerifiedOfflineDictationProvider(
     appState: WhiteNoiseAppState,
 ): Boolean? {
     val choices = appState.discoverDictationProviders().flatMap { it.choices }
-    val androidSelected =
-        conversationDictationRecognitionServiceComponent(
-            Settings.Secure.getString(context.contentResolver, VOICE_RECOGNITION_SERVICE_SETTING),
-        )
+    val rawService =
+        withContext(Dispatchers.IO) {
+            Settings.Secure.getString(context.contentResolver, VOICE_RECOGNITION_SERVICE_SETTING)
+        }
+    val androidSelected = conversationDictationRecognitionServiceComponent(rawService)
     val saved = appState.conversationDictationPreferences.current().providerSelection
     return resolveConversationDictationProvider(androidSelected, saved, choices)?.verifiedOffline
 }
