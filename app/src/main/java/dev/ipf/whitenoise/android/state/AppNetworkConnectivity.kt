@@ -219,9 +219,9 @@ internal class AppNetworkConnectivity(
     /** True when the app is in foreground with a usable route for relay sampling. */
     private fun canRefreshRelays(): Boolean = host.appInForeground && connectivitySignals.value.hasUsableRoute
 
-    /** Performs one relay-health read and commits it atomically if the network generation is still current. */
+    /** Performs one relay-health read and commits it atomically if the relay-probe fence is still current. */
     private suspend fun sampleRelayConnectivityOnce() {
-        val generation = connectivitySignalOwner.captureNetworkGeneration()
+        val generation = connectivitySignalOwner.captureRelayHealthGeneration()
         val health = runCatchingCancellable { host.readRelayHealth() }.getOrNull() ?: return
         val connected = health.connected.toInt()
         val total = health.totalRelays.toInt()

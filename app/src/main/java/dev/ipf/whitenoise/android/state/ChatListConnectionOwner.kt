@@ -149,7 +149,7 @@ internal class ChatListConnectionOwner(
     fun observeOrReconcileReopen(readinessCatchUp: Deferred<AccountCatchUpResult>?) {
         if (readinessCatchUp != null) {
             observe(readinessCatchUp)
-        } else if (!cleared && hasValidatedInternet() && hasConnectedRelays()) {
+        } else if (shouldReconcileReopen()) {
             val token = state.evidenceTokenOrNull() ?: return
             val identity = currentReadyIdentity()
             if (identity != null && lastConnectedReadySession == identity) {
@@ -161,6 +161,13 @@ internal class ChatListConnectionOwner(
                 observe(launchFreshCatchUpRequest())
             }
         }
+    }
+
+    /** True when a reopened stream needs reconciliation over already-connected relays. */
+    private fun shouldReconcileReopen(): Boolean {
+        val activeConnected = !cleared && hasValidatedInternet() && hasConnectedRelays()
+        val needsSettlement = state.phase != ChatListConnectionPhase.Ready && !observingConnectedCatchUp
+        return activeConnected && needsSettlement
     }
 
     /** Captures the active account, runtime, and network identity for live-stream reopen checks. */
@@ -300,6 +307,7 @@ internal class ChatListConnectionOwner(
      */
     fun onRelaysDisconnected() {
         if (cleared) return
+        lastConnectedReadySession = null
         val shouldReset =
             when (state.phase) {
                 ChatListConnectionPhase.Ready,
@@ -312,7 +320,6 @@ internal class ChatListConnectionOwner(
             readinessJob?.cancel()
             observingConnectedCatchUp = false
             connectedRetryAttempt = 0
-            lastConnectedReadySession = null
             state = state.beginReadinessRefresh(presentAttempt = true)
         }
     }

@@ -414,17 +414,34 @@ class AppNetworkConnectivityTest {
             assertTrue(signals.hasConfirmedNoInternet)
         }
 
-    /** Runtime replacement or backgrounding clears relay evidence and rejects an in-flight old-runtime sample. */
+    /** Invalidation clears relay evidence, fences in-flight reads, and preserves networkGeneration. */
     @Test
     fun invalidateRelayHealthClearsConnectedEvidenceAndRejectsInFlightSample() =
         runBlocking {
             connectivity.noteActiveNetworkSnapshot(isOnline = true, identityChanged = true)
+            val generationBefore = connectivity.captureNetworkGeneration()
+            var nowMs = 1_000L
+            val cooldown = ForegroundCatchUpCooldown(elapsedRealtimeMs = { nowMs })
+            val beforeKey = AccountCatchUpKey("personal", runtimeGeneration = 4, networkGeneration = generationBefore)
+            cooldown.recordSuccess(beforeKey)
+
             host.duringRead = { connectivity.invalidateRelayHealth() }
             connectivity.refreshRelayConnectivity()
+
             val afterInvalidation = connectivity.connectivitySignals.value
             assertFalse(afterInvalidation.relayHealthObserved)
             assertFalse(afterInvalidation.relaysConfirmedConnected)
             assertFalse(afterInvalidation.relaysConnected)
+            assertEquals(generationBefore, connectivity.captureNetworkGeneration())
+
+            nowMs += 2_000L
+            val afterKey =
+                AccountCatchUpKey(
+                    accountRef = "personal",
+                    runtimeGeneration = 4,
+                    networkGeneration = connectivity.captureNetworkGeneration(),
+                )
+            assertTrue(cooldown.shouldSkip(afterKey, pendingPushWakeGeneration = 0L))
         }
 
     /** Records recovery callbacks with the generation visible at each one and serves a fully disconnected pool. */

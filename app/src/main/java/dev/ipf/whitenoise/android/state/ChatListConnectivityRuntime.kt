@@ -51,10 +51,14 @@ internal class ConnectivitySignalOwner {
     private val mutableSignals = MutableStateFlow(ConnectivitySignals())
     val signals: StateFlow<ConnectivitySignals> = mutableSignals.asStateFlow()
     private val networkLifetime = StalenessGuard()
+    private val relayHealthLifetime = StalenessGuard()
     private val lock = Any()
 
     /** Captures the network identity that an asynchronous probe is validating. */
     fun captureNetworkGeneration(): Long = networkLifetime.capture()
+
+    /** Captures the relay-health fence for in-flight relay-pool reads. */
+    fun captureRelayHealthGeneration(): Long = relayHealthLifetime.capture()
 
     /** Reports whether a captured probe still belongs to the active network identity. */
     fun isNetworkGenerationCurrent(captured: Long): Boolean = networkLifetime.isCurrent(captured)
@@ -83,7 +87,10 @@ internal class ConnectivitySignalOwner {
                     validationLostOnActiveNetwork =
                         validationLostOnActiveNetwork ?: current.validationLostOnActiveNetwork,
                 )
-            if (routeInputsChanged(current, updated)) networkLifetime.advance()
+            if (routeInputsChanged(current, updated)) {
+                networkLifetime.advance()
+                relayHealthLifetime.advance()
+            }
             val nextUsableRoute = updated.hasUsableRoute
             mutableSignals.value =
                 updated.copy(
@@ -115,7 +122,7 @@ internal class ConnectivitySignalOwner {
         expectedGeneration: Long? = null,
     ) {
         synchronized(lock) {
-            if (expectedGeneration != null && !networkLifetime.isCurrent(expectedGeneration)) return
+            if (expectedGeneration != null && !relayHealthLifetime.isCurrent(expectedGeneration)) return
             val current = mutableSignals.value
             val usableRoute = current.hasUsableRoute
             mutableSignals.value =
@@ -132,14 +139,15 @@ internal class ConnectivitySignalOwner {
     fun noteNetworkIdentityChange() {
         synchronized(lock) {
             networkLifetime.advance()
+            relayHealthLifetime.advance()
             mutableSignals.value = mutableSignals.value.copy(relayHealthObserved = false)
         }
     }
 
-    /** Clears observed relay health and advances the probe fence across runtime replacement or backgrounding. */
+    /** Clears observed relay health and advances the relay-probe fence across runtime replacement or backgrounding. */
     fun invalidateRelayHealth() {
         synchronized(lock) {
-            networkLifetime.advance()
+            relayHealthLifetime.advance()
             mutableSignals.value =
                 mutableSignals.value.copy(
                     relayHealthObserved = false,

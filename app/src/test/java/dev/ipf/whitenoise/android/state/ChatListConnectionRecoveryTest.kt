@@ -468,4 +468,104 @@ class ChatListConnectionRecoveryTest {
                 Dispatchers.resetMain()
             }
         }
+
+    /** A relay drop during Idle or unobserving Attempting stream reopen clears ready memory and forces catch-up. */
+    @Test
+    fun relayDisconnectDuringIdleOrReopenForcesFreshCatchUp() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            var relaysConnected = true
+            var freshLaunches = 0
+            val owner =
+                ChatListConnectionOwner(
+                    runtimeGeneration = { 4 },
+                    hasValidatedInternet = { true },
+                    launchCatchUpRequest = {
+                        CompletableDeferred(AccountCatchUpResult(AccountCatchUpOutcome.Succeeded))
+                    },
+                    launchFreshCatchUpRequest = {
+                        freshLaunches += 1
+                        CompletableDeferred(AccountCatchUpResult(AccountCatchUpOutcome.Succeeded))
+                    },
+                    hasCurrentSubscriptions = { true },
+                    hasConnectedRelays = { relaysConnected },
+                    networkGeneration = { 9L },
+                )
+            try {
+                // Establish Ready on session 1, then EOF -> Idle, followed by relay disconnect/reconnect.
+                val first = owner.beginSessionAttempt(accountRef = "personal", bindEpoch = 7)
+                owner.observe(owner.launchCatchUp())
+                runCurrent()
+                assertEquals(ChatListConnectionPhase.Ready, owner.state.phase)
+
+                owner.finishSessionAttempt(first)
+                assertEquals(ChatListConnectionPhase.Idle, owner.state.phase)
+                relaysConnected = false
+                owner.onRelaysDisconnected()
+                relaysConnected = true
+
+                val second = owner.beginSessionAttempt(accountRef = "personal", bindEpoch = 7)
+                owner.observeOrReconcileReopen(null)
+                runCurrent()
+                assertEquals(1, freshLaunches)
+                assertEquals(ChatListConnectionPhase.Ready, owner.state.phase)
+
+                // Now drop relays while already in unobserving Attempting during stream reopen.
+                owner.finishSessionAttempt(second)
+                owner.beginSessionAttempt(accountRef = "personal", bindEpoch = 7)
+                assertEquals(ChatListConnectionPhase.Attempting, owner.state.phase)
+                relaysConnected = false
+                owner.onRelaysDisconnected()
+                relaysConnected = true
+
+                owner.observeOrReconcileReopen(null)
+                runCurrent()
+                assertEquals(2, freshLaunches)
+                assertEquals(ChatListConnectionPhase.Ready, owner.state.phase)
+            } finally {
+                owner.clear()
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** A racing onRelaysConnected ahead of observeOrReconcileReopen(null) does not relaunch catch-up. */
+    @Test
+    fun onRelaysConnectedAheadOfReopenDoesNotRelaunchCatchUp() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            val pendingFresh = CompletableDeferred<AccountCatchUpResult>()
+            var freshLaunches = 0
+            val owner =
+                ChatListConnectionOwner(
+                    runtimeGeneration = { 4 },
+                    hasValidatedInternet = { true },
+                    launchCatchUpRequest = {
+                        CompletableDeferred(AccountCatchUpResult(AccountCatchUpOutcome.Succeeded))
+                    },
+                    launchFreshCatchUpRequest = {
+                        freshLaunches += 1
+                        pendingFresh
+                    },
+                    hasCurrentSubscriptions = { true },
+                    hasConnectedRelays = { true },
+                    networkGeneration = { 9L },
+                )
+            try {
+                owner.beginSessionAttempt(accountRef = "personal", bindEpoch = 7)
+                owner.onRelaysConnected()
+                runCurrent()
+                assertEquals(1, freshLaunches)
+
+                owner.observeOrReconcileReopen(null)
+                runCurrent()
+                assertEquals(1, freshLaunches)
+
+                pendingFresh.complete(AccountCatchUpResult(AccountCatchUpOutcome.Succeeded))
+                runCurrent()
+                assertEquals(ChatListConnectionPhase.Ready, owner.state.phase)
+            } finally {
+                owner.clear()
+                Dispatchers.resetMain()
+            }
+        }
 }

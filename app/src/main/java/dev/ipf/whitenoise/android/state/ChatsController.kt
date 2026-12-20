@@ -586,10 +586,6 @@ class ChatsController private constructor(
         connectionOwner.refresh(presentAttempt = false, source = PerformancePhase.CONNECTION_FOREGROUND)
     }
 
-    /** Keeps a disconnected aggregate relay sample distinct from a foreground lifecycle edge. */
-    internal fun revalidateConnectionReadinessOnRelaySample() =
-        connectionOwner.refresh(presentAttempt = false, source = PerformancePhase.CONNECTION_RELAY_SAMPLE)
-
     /** Invalidates an account-owned attempt without attributing teardown to transport failure. */
     fun invalidateConnectionReadiness() = connectionOwner.invalidate()
 
