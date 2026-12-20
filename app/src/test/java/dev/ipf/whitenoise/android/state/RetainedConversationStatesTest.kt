@@ -132,7 +132,6 @@ class RetainedConversationStatesTest {
         assertTrue(otherHeld.activeUploadKeys.isEmpty())
         assertTrue(otherHeld.projectionsAwaitingBridge.isEmpty())
         assertEquals(0L, states.nativeComposerCleanupRevision(ACCOUNT, "a"))
-        assertNotSame(otherHeld.messages, states.optimisticMessages(ACCOUNT, "a"))
 
         assertEquals(1, targetHeld.messages.size)
         assertFalse(targetHeld.sourceReleased)
@@ -157,7 +156,8 @@ class RetainedConversationStatesTest {
             states.pendingProjectionsAwaitingBridge(OTHER_ACCOUNT, "target-group"),
         )
 
-        // Adding another target-account chat must not let a wiped old-account key evict the preserved chat.
+        // Make the departing chat most recently used before wiping it, so a stale key would evict the target.
+        assertNotSame(otherHeld.messages, states.optimisticMessages(ACCOUNT, "a"))
         states.clearAllExcept(kept)
         states.projectedMessageIds(OTHER_ACCOUNT, "second-group")
         assertSame(targetHeld.messages, states.optimisticMessages(OTHER_ACCOUNT, "target-group"))
