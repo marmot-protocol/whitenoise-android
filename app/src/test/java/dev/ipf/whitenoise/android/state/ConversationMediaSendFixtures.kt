@@ -529,9 +529,11 @@ internal object ConversationMediaSendFixtures {
         scope: CoroutineScope,
         sender: ConversationMediaSender,
         handedOff: CompletableDeferred<Boolean>,
+        deleteDispatcher: CoroutineDispatcher,
     ) = VoiceRecordingReview(
         scope = scope,
         ownerIsCurrent = { true },
+        deleteDispatcher = deleteDispatcher,
         send = { file, duration, guard, complete ->
             sender.sendVoiceAttachment(file, duration, guard) { accepted ->
                 complete(accepted)
