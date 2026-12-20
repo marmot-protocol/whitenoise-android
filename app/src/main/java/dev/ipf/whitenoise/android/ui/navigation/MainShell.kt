@@ -621,7 +621,11 @@ internal fun MainShell(
             clearSharePickerRequest = clearSharePickerRequest,
         ) { notificationArmRevision += 1L }
 
+    // Remember the previous account only for this composition lifetime so restoration keeps its route (#386).
+    // nextNavAccountRef ignores the transient null while a wipe drains streams (#610).
+    var previousActiveAccountRef by remember { mutableStateOf(appState.activeAccountRef) }
     NotificationOpenRouteEffect(
+        accountResetPending = shouldResetNavOnAccountChange(previousActiveAccountRef, appState.activeAccountRef),
         router =
             buildMainShellNotificationOpenRouter(
                 appState = appState,
@@ -802,35 +806,9 @@ internal fun MainShell(
         onDispose { appState.clearActiveConversation() }
     }
 
-    // Pop in-shell navigation back to the chat-list root when the active
-    // account changes while the shell stays mounted (AppPhase.Ready preserved).
-    // Without this, Sign Out & Wipe of the active account while another remains
-    // leaves the shell painted on the now-deleted account's Identity & Keys
-    // screen (issue #547), since the deep Settings/conversation nav state lives
-    // in this shell's rememberSaveable and survives the account switch. The
-    // no-accounts case drops to AppPhase.Onboarding and tears the shell down at
-    // the top-level router, so it isn't handled here. Plain `remember` (not
-    // Saveable) for the previous-ref tracker: a fresh composition after process
-    // death must report `previous == null` so the saved screen/conversation is
-    // restored, not popped (issue #386 guard, encoded in
-    // shouldResetNavOnAccountChange). The tracker is advanced via
-    // nextNavAccountRef so the transient null the destructive wipe sets while
-    // draining the wiped account's streams (#610) doesn't poison the comparison
-    // and swallow the pop onto the next account (regression of #547).
-    var previousActiveAccountRef by remember { mutableStateOf(appState.activeAccountRef) }
     LaunchedEffect(appState.activeAccountRef) {
         val current = appState.activeAccountRef
-        // A notification-routed early open renders its conversation before the
-        // switch lands (#586); when this transition is exactly that pinned
-        // account arriving while the user is still inside that conversation,
-        // resetting here would immediately close what the route just opened.
-        // Any other account change — including one while the user has since
-        // navigated elsewhere — keeps the full reset.
-        val earlyOpenLandsPinnedAccount =
-            current != null &&
-                notificationRoute.earlyOpenRequestId != 0L &&
-                selectedChatOpenContext.pinnedAccountRef == current &&
-                selectedChatOpenContext.notificationRouteTraceRequestId == notificationRoute.earlyOpenRequestId
+        val earlyOpenLandsPinnedAccount = notificationRoute.landsPinnedAccount(current, selectedChatOpenContext)
         if (shouldResetNavOnAccountChange(previousActiveAccountRef, current) && !earlyOpenLandsPinnedAccount) {
             shellStateHolder.retireNotificationSwitchOwnership(appState.runtimeGeneration)
             val ttsOwnsAccountChange =
@@ -1093,10 +1071,7 @@ internal fun MainShell(
     // the very account that is arriving, so the flip that lands the pin must not
     // blank or rebuild the conversation the route just opened.
     val earlyOpenLandsPinnedAccount =
-        appState.activeAccountRef != null &&
-            notificationRoute.earlyOpenRequestId != 0L &&
-            selectedChatOpenContext.pinnedAccountRef == appState.activeAccountRef &&
-            selectedChatOpenContext.notificationRouteTraceRequestId == notificationRoute.earlyOpenRequestId
+        notificationRoute.landsPinnedAccount(appState.activeAccountRef, selectedChatOpenContext)
     val navAccountStable =
         mainShellAccountContentOwned(previousActiveAccountRef, appState.activeAccountRef) ||
             earlyOpenLandsPinnedAccount

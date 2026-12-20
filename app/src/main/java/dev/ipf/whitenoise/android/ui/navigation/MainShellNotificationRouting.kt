@@ -50,6 +50,16 @@ internal fun NotificationFirstFramePriority.abandonEarlyOpen(requestId: Long) {
     release(requestId)
 }
 
+/** Keep an early-opened chat only when its own switch lands on the pinned account (#586). */
+internal fun NotificationOpenRouteState.landsPinnedAccount(
+    current: String?,
+    selected: ConversationOpenContext,
+): Boolean =
+    current != null &&
+        earlyOpenRequestId != 0L &&
+        selected.pinnedAccountRef == current &&
+        selected.notificationRouteTraceRequestId == earlyOpenRequestId
+
 /** Retires process-owned early-open tracking and route claims when competing navigation takes over. */
 internal fun MainShellStateHolder.retireNotificationSwitchOwnership(runtimeGeneration: Int) {
     notificationFirstFrame.setEarlyOpenRequestId(runtimeGeneration, 0L)

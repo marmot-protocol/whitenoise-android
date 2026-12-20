@@ -115,6 +115,14 @@
         "test_ids": [
           "PRO-016"
         ]
+      },
+      {
+        "surface": "A new notification arriving with an account change keeps its switch",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt",
+        "anchor": "accountResetPending = shouldResetNavOnAccountChange(previousActiveAccountRef, appState.activeAccountRef),",
+        "test_ids": [
+          "NTF-009"
+        ]
       }
     ]
   },
