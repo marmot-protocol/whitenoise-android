@@ -49,4 +49,5 @@
     <string name="explanation_relays_health_delivery">Indique si le relais a remis vos invitations lors de la dernière vérification, pourquoi sinon, et quand. Un relais connecté peut quand même les refuser.</string>
     <string name="relay_suggested_inbox">Relais de réception suggérés</string>
     <string name="relay_add_suggested">Ajouter %1$s</string>
+    <string name="relay_add_both_whitenoise">Ajouter les deux relais White Noise</string>
 </resources>

@@ -49,4 +49,5 @@
     <string name="explanation_relays_health_delivery">Se o relay entregou seus convites na última verificação, por que não e quando. Um relay conectado ainda pode recusá-los.</string>
     <string name="relay_suggested_inbox">Relays sugeridos para a caixa de entrada</string>
     <string name="relay_add_suggested">Adicionar %1$s</string>
+    <string name="relay_add_both_whitenoise">Adicionar os dois relays do White Noise</string>
 </resources>

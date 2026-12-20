@@ -177,7 +177,7 @@ class RelaysContentTest {
             AddRelaySheet(
                 existing = emptyList(),
                 busy = false,
-                rejectedUrl = null,
+                rejectedUrls = emptyList(),
                 onDismiss = {},
                 onAdd = { _, _, _ -> },
             )
@@ -267,10 +267,10 @@ class RelaysContentTest {
             AddRelaySheet(
                 existing = emptyList(),
                 busy = busy.value,
-                rejectedUrl = null,
+                rejectedUrls = emptyList(),
                 onDismiss = {},
                 onAdd = { url, _, _ ->
-                    submittedUrl = url
+                    submittedUrl = url.single()
                     busy.value = true
                 },
             )
@@ -312,31 +312,64 @@ class RelaysContentTest {
     @Test fun tappingSuggestedRelaySubmitsInboxOnlyAndCanRetry() {
         val url = MarmotClient.bootstrapRelays.first()
         val busy = mutableStateOf(false)
-        val rejected = mutableStateOf<String?>(null)
+        val rejected = mutableStateOf(emptyList<String>())
         val submitted = mutableListOf<Pair<String, Set<AccountRelayRole>>>()
         composeRule.setUiOtherContent(darkTheme = false) {
             AddRelaySheet(
                 existing = emptyList(),
                 busy = busy.value,
-                rejectedUrl = rejected.value,
+                rejectedUrls = rejected.value,
                 suggestedInboxRelays = listOf(url),
                 onDismiss = {},
                 onAdd = { address, roles, _ ->
-                    submitted += address to roles
+                    submitted += address.single() to roles
                     busy.value = true
                 },
             )
         }
+        composeRule.onNodeWithTag("relay.add.suggested.all").assertDoesNotExist()
         val suggestion = composeRule.onNodeWithTag("relay.add.suggested.$url")
         suggestion.assertIsEnabled().performClick()
         suggestion.assertIsNotEnabled()
         composeRule.runOnIdle {
             assertEquals(listOf(url to setOf(AccountRelayRole.Inbox)), submitted)
             busy.value = false
-            rejected.value = url
+            rejected.value = listOf(url)
         }
         composeRule.onNodeWithText(app.getString(R.string.toast_relay_update_failed)).assertIsDisplayed()
         suggestion.assertIsEnabled().performClick()
+        composeRule.runOnIdle { assertEquals(2, submitted.size) }
+    }
+
+    /** One tap submits both defaults together, only for Inbox, and can retry the same pair on failure. */
+    @Test fun addingBothWhiteNoiseRelaysSubmitsOneInboxRequest() {
+        val defaults = MarmotClient.bootstrapRelays
+        val busy = mutableStateOf(false)
+        val rejected = mutableStateOf(emptyList<String>())
+        val submitted = mutableListOf<Pair<List<String>, Set<AccountRelayRole>>>()
+        composeRule.setUiOtherContent(darkTheme = false) {
+            AddRelaySheet(
+                existing = emptyList(),
+                busy = busy.value,
+                rejectedUrls = rejected.value,
+                suggestedInboxRelays = defaults,
+                onDismiss = {},
+                onAdd = { urls, roles, _ ->
+                    submitted += urls to roles
+                    busy.value = true
+                },
+            )
+        }
+        val both = composeRule.onNodeWithTag("relay.add.suggested.all")
+        both.assertIsEnabled().performClick()
+        both.assertIsNotEnabled()
+        composeRule.runOnIdle {
+            assertEquals(listOf(defaults to setOf(AccountRelayRole.Inbox)), submitted)
+            busy.value = false
+            rejected.value = defaults
+        }
+        composeRule.onNodeWithText(app.getString(R.string.toast_relay_update_failed)).assertIsDisplayed()
+        both.assertIsEnabled().performClick()
         composeRule.runOnIdle { assertEquals(2, submitted.size) }
     }
 

@@ -49,4 +49,5 @@
     <string name="explanation_relays_health_delivery">上次收件箱检查时该中继器是否送达了你的邀请、未送达的原因以及检查时间。已连接的中继器仍可能拒绝送达。</string>
     <string name="relay_suggested_inbox">建议的收件箱中继</string>
     <string name="relay_add_suggested">添加 %1$s</string>
+    <string name="relay_add_both_whitenoise">添加两个 White Noise 中继</string>
 </resources>

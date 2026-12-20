@@ -55,6 +55,23 @@ class AccountRelaySettingsEditTest {
             assertEquals(emptyList<Set<String>>(), fixture.nip65Writes)
         }
 
+    /** Adding a pair publishes once, and a rejected second address leaves the existing list intact. */
+    @Test
+    fun addingTwoInboxRelaysRequiresBothBeforePublishing() =
+        runTest {
+            val second = "wss://8.8.8.8"
+            val pair = listOf(ADDED, second)
+            val allowed = RelayFixture()
+            assertNotNull(allowed.app.addAccountRelays(ACCOUNT, RelayListKind.Inbox, pair))
+            assertEquals(listOf(setOf(INBOX, OTHER_INBOX) + pair), allowed.inboxWrites)
+            assertEquals(emptyList<Set<String>>(), allowed.nip65Writes)
+
+            val blocked = RelayFixture(retired = setOf(second))
+            assertNull(blocked.app.addAccountRelays(ACCOUNT, RelayListKind.Inbox, pair))
+            assertEquals(emptyList<Set<String>>(), blocked.inboxWrites)
+            assertEquals(emptyList<Set<String>>(), blocked.nip65Writes)
+        }
+
     /** Adding a relay keeps an imported custom port if MarmotKit allows it. */
     @Test
     fun inboxAdditionPreservesOnlyAllowedImportedRelaysOnCustomPorts() =

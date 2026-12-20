@@ -49,4 +49,5 @@
     <string name="explanation_relays_health_delivery">Rölenin son gelen kutusu denetiminde davetlerini teslim edip etmediği, neden etmediği ve ne zaman. Bağlı bir röle yine de onları reddedebilir.</string>
     <string name="relay_suggested_inbox">Önerilen gelen kutusu aktarıcıları</string>
     <string name="relay_add_suggested">%1$s ekle</string>
+    <string name="relay_add_both_whitenoise">İki White Noise aktarıcısını da ekle</string>
 </resources>

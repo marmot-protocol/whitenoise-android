@@ -36,7 +36,7 @@ class RelaysScreenScreenshotTest : ShotsComposeTest() {
                 AddRelaySheet(
                     existing = emptyList(),
                     busy = busy.value,
-                    rejectedUrl = null,
+                    rejectedUrls = emptyList(),
                     onDismiss = {},
                     onAdd = { _, _, _ -> },
                 )
@@ -74,7 +74,7 @@ class RelaysScreenScreenshotTest : ShotsComposeTest() {
             AddRelaySheet(
                 existing = emptyList(),
                 busy = false,
-                rejectedUrl = null,
+                rejectedUrls = emptyList(),
                 onDismiss = {},
                 onAdd = { _, _, _ -> },
                 initialRoles = setOf(AccountRelayRole.Inbox),

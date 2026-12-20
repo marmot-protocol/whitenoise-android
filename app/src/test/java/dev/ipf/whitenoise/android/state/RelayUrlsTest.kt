@@ -83,11 +83,11 @@ class RelayUrlsTest {
         assertEquals(
             RelayListEditPlan(
                 relays = listOf("wss://external.example", "wss://relay.us.whitenoise.chat"),
-                requiredRelay = "wss://relay.us.whitenoise.chat",
+                requiredRelays = listOf("wss://relay.us.whitenoise.chat"),
             ),
             relayListAfterAddition(
                 currentRelays = listOf("wss://external.example"),
-                relayToAdd = "wss://relay.us.whitenoise.chat",
+                relaysToAdd = listOf("wss://relay.us.whitenoise.chat"),
             ),
         )
     }
@@ -97,11 +97,11 @@ class RelayUrlsTest {
         assertEquals(
             RelayListEditPlan(
                 relays = listOf("wss://relay.us.whitenoise.chat", "wss://external.example"),
-                requiredRelay = "wss://external.example",
+                requiredRelays = listOf("wss://external.example"),
             ),
             relayListAfterAddition(
                 currentRelays = listOf("wss://relay.us.whitenoise.chat"),
-                relayToAdd = "wss://external.example",
+                relaysToAdd = listOf("wss://external.example"),
             ),
         )
     }
@@ -161,7 +161,7 @@ class RelayUrlsTest {
         val plan =
             RelayListEditPlan(
                 relays = listOf("wss://external.example", "wss://retired.example", "wss://relay.us.whitenoise.chat"),
-                requiredRelay = "wss://relay.us.whitenoise.chat",
+                requiredRelays = listOf("wss://relay.us.whitenoise.chat"),
             )
         assertEquals(
             listOf("wss://external.example", "wss://relay.us.whitenoise.chat"),
@@ -184,7 +184,7 @@ class RelayUrlsTest {
             allowedRelayUrlsForPublish(
                 RelayListEditPlan(
                     relays = listOf("wss://external.example", newRelay),
-                    requiredRelay = newRelay,
+                    requiredRelays = listOf(newRelay),
                 ),
                 listOf(
                     classified("wss://external.example", RelayEndpointPolicyFfi.ALLOWED),
@@ -200,7 +200,7 @@ class RelayUrlsTest {
         assertEquals(
             listOf("wss://external.example/"),
             allowedRelayUrlsForPublish(
-                RelayListEditPlan(relays = listOf(newRelay), requiredRelay = newRelay),
+                RelayListEditPlan(relays = listOf(newRelay), requiredRelays = listOf(newRelay)),
                 listOf(
                     classified(
                         endpoint = newRelay,
@@ -265,7 +265,7 @@ class RelayUrlsTest {
     }
 
     @Test
-    fun requiredRelayResolveTimeCheckChecksOnlyNewAddition() {
+    fun requiredRelaysResolveTimeCheckChecksOnlyNewAddition() {
         val resolvedHosts = mutableListOf<String>()
         val resolveToPublic: RelayHostResolver = { host ->
             resolvedHosts += host
@@ -273,10 +273,10 @@ class RelayUrlsTest {
         }
         assertEquals(
             RelayResolveTimeCheckResult.Passed,
-            requiredRelayResolveTimeCheckResult(
+            requiredRelaysResolveTimeCheckResult(
                 RelayListEditPlan(
                     relays = listOf("wss://unreachable-import.example", "wss://new-relay.example"),
-                    requiredRelay = "wss://new-relay.example",
+                    requiredRelays = listOf("wss://new-relay.example"),
                 ),
                 resolveToPublic,
             ),
@@ -285,22 +285,24 @@ class RelayUrlsTest {
     }
 
     @Test
-    fun requiredRelayResolveTimeCheckRejectsPrivateNewAddition() {
-        val resolveToLoopback: RelayHostResolver = { arrayOf(ipv4(127, 0, 0, 1)) }
+    fun requiredRelaysResolveTimeCheckRejectsPrivateSecondAddition() {
+        val resolve: RelayHostResolver = { host ->
+            arrayOf(if (host == "rebind.example") ipv4(127, 0, 0, 1) else ipv4(8, 8, 8, 8))
+        }
         assertEquals(
             RelayResolveTimeCheckResult.Blocked,
-            requiredRelayResolveTimeCheckResult(
+            requiredRelaysResolveTimeCheckResult(
                 RelayListEditPlan(
-                    relays = listOf("wss://existing.example", "wss://rebind.example"),
-                    requiredRelay = "wss://rebind.example",
+                    relays = listOf("wss://existing.example", "wss://another.example", "wss://rebind.example"),
+                    requiredRelays = listOf("wss://another.example", "wss://rebind.example"),
                 ),
-                resolveToLoopback,
+                resolve,
             ),
         )
     }
 
     @Test
-    fun requiredRelayResolveTimeCheckSkipsRemovalPlan() {
+    fun requiredRelaysResolveTimeCheckSkipsRemovalPlan() {
         var resolveCalls = 0
         val failIfCalled: RelayHostResolver = {
             resolveCalls += 1
@@ -308,7 +310,7 @@ class RelayUrlsTest {
         }
         assertEquals(
             RelayResolveTimeCheckResult.Passed,
-            requiredRelayResolveTimeCheckResult(
+            requiredRelaysResolveTimeCheckResult(
                 RelayListEditPlan(relays = listOf("wss://unreachable-import.example")),
                 failIfCalled,
             ),

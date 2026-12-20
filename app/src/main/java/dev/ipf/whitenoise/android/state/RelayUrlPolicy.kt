@@ -28,7 +28,7 @@ internal enum class RelayUrlValidationResult {
  */
 internal data class RelayListEditPlan(
     val relays: List<String>,
-    val requiredRelay: String? = null,
+    val requiredRelays: List<String> = emptyList(),
     val readOnlyRelays: Set<String> = emptySet(),
     val importedInboxRelays: List<String> = emptyList(),
 )
@@ -71,21 +71,22 @@ internal fun isAcceptableRelayUrl(url: String): Boolean = relayUrlValidationResu
 internal fun relayUrlValidationResult(url: String): RelayUrlValidationResult =
     if (canonicalRelayUrl(url) == null) RelayUrlValidationResult.Invalid else RelayUrlValidationResult.Acceptable
 
-/** Builds an add mutation while preserving every other structurally valid imported relay. */
+/** Builds one add mutation, retaining the existing entries and requiring every requested relay. */
 internal fun relayListAfterAddition(
     currentRelays: List<String>,
-    relayToAdd: String,
+    relaysToAdd: List<String>,
     kind: RelayListKind = RelayListKind.Nip65,
 ): RelayListEditPlan? {
-    val canonicalRelay = canonicalRelayUrl(relayToAdd) ?: return null
+    val required = relaysToAdd.map { canonicalRelayUrl(it) ?: return null }.distinct()
+    if (required.isEmpty()) return null
     return if (kind == RelayListKind.Inbox) {
         RelayListEditPlan(
-            relays = listOf(canonicalRelay),
-            requiredRelay = canonicalRelay,
+            relays = required,
+            requiredRelays = required,
             importedInboxRelays = currentRelays,
         )
     } else {
-        RelayListEditPlan(relays = normalizeRelayUrls(currentRelays + canonicalRelay), requiredRelay = canonicalRelay)
+        RelayListEditPlan(relays = normalizeRelayUrls(currentRelays + required), requiredRelays = required)
     }
 }
 
@@ -114,26 +115,23 @@ internal fun canRemoveRelay(
 ): Boolean = normalizeRelayUrls(currentRelays.filterNot { it.trim() == relay.trim() }).isNotEmpty()
 
 /**
- * Keeps MarmotKit-approved endpoints while requiring a requested addition to survive classification,
+ * Keeps MarmotKit-approved endpoints while requiring all requested additions to survive classification,
  * and refuses a list whose only approved entries are read-only, which would leave no posting relay.
  */
 internal fun allowedRelayUrlsForPublish(
     plan: RelayListEditPlan,
     classified: List<RelayEndpointClassificationFfi>,
 ): List<String>? {
-    val requiredRelayAllowed =
-        plan.requiredRelay == null ||
-            classified.any {
-                it.policy == RelayEndpointPolicyFfi.ALLOWED && canonicalRelayUrl(it.endpoint) == plan.requiredRelay
-            }
-    val allowedRelays =
-        normalizeRelayUrls(
-            classified
-                .filter { it.policy == RelayEndpointPolicyFfi.ALLOWED }
-                .mapNotNull(RelayEndpointClassificationFfi::normalizedEndpoint),
-            allowImportedPorts = plan.importedInboxRelays.isNotEmpty(),
-        )
-    return allowedRelays.takeIf { relays -> requiredRelayAllowed && relays.any { it !in plan.readOnlyRelays } }
+    val approved =
+        classified.mapNotNull { item ->
+            if (item.policy != RelayEndpointPolicyFfi.ALLOWED) return@mapNotNull null
+            canonicalRelayUrl(item.normalizedEndpoint.orEmpty(), allowImportedPorts = plan.importedInboxRelays.isNotEmpty())
+                ?.let { item.endpoint to it }
+        }
+    val approvedInputs = approved.mapNotNull { (input, _) -> canonicalRelayUrl(input) }.toSet()
+    if (!approvedInputs.containsAll(plan.requiredRelays)) return null
+    val allowedRelays = approved.map { (_, relay) -> relay }.distinct()
+    return allowedRelays.takeIf { relays -> relays.any { it !in plan.readOnlyRelays } }
 }
 
 internal enum class RelayResolveTimeCheckResult {
@@ -172,14 +170,17 @@ internal fun relayUrlPassesResolveTimeCheck(
     resolve: RelayHostResolver = ::resolveRelayHost,
 ): Boolean = relayUrlResolveTimeCheckResult(canonicalUrl, resolve) == RelayResolveTimeCheckResult.Passed
 
-/** Resolve-checks only a newly requested relay; removal plans preserve unreachable imported relays. */
-internal fun requiredRelayResolveTimeCheckResult(
+/** Resolve-checks only newly requested relays; removal plans preserve unreachable imported relays. */
+internal fun requiredRelaysResolveTimeCheckResult(
     plan: RelayListEditPlan,
     resolve: RelayHostResolver = ::resolveRelayHost,
-): RelayResolveTimeCheckResult =
-    plan.requiredRelay
-        ?.let { relayUrlResolveTimeCheckResult(it, resolve) }
-        ?: RelayResolveTimeCheckResult.Passed
+): RelayResolveTimeCheckResult {
+    for (relay in plan.requiredRelays) {
+        val result = relayUrlResolveTimeCheckResult(relay, resolve)
+        if (result != RelayResolveTimeCheckResult.Passed) return result
+    }
+    return RelayResolveTimeCheckResult.Passed
+}
 
 private fun resolveRelayHost(host: String): Array<InetAddress>? = runCatching { InetAddress.getAllByName(host) }.getOrNull()
 

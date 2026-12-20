@@ -89,6 +89,14 @@
         ]
       },
       {
+        "surface": "string:relay_add_both_whitenoise",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
+        "anchor": "R.string.relay_add_both_whitenoise",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
         "surface": "string:relay_add_suggested",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
         "anchor": "R.string.relay_add_suggested",

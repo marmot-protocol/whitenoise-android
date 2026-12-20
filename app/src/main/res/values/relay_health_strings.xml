@@ -49,4 +49,5 @@
     <string name="explanation_relays_health_delivery">Whether the relay delivered your invitations when the last inbox check asked it, why not, and when. A connected relay can still refuse them.</string>
     <string name="relay_suggested_inbox">Suggested inbox relays</string>
     <string name="relay_add_suggested">Add %1$s</string>
+    <string name="relay_add_both_whitenoise">Add both White Noise relays</string>
 </resources>

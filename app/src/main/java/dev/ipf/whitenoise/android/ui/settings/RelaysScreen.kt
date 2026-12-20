@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.RelayListKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.addAccountRelay
+import dev.ipf.whitenoise.android.state.addAccountRelays
 import dev.ipf.whitenoise.android.state.canRemoveRelay
 import dev.ipf.whitenoise.android.state.loadAccountRelayLists
 import dev.ipf.whitenoise.android.state.publishMissingRelayLists
@@ -77,7 +78,7 @@ internal fun RelaysScreen(
     val operations = remember(appState, account) { appState.relayOperationState(account) }
     val busy = operations.busy
     var addingInboxOnly by rememberSaveable(account) { mutableStateOf<Boolean?>(null) }
-    var rejectedUrl by rememberSaveable(account) { mutableStateOf<String?>(null) }
+    var rejectedUrls by rememberSaveable(account) { mutableStateOf(emptyList<String>()) }
     var restoreDialog by rememberSaveable(account) { mutableStateOf(false) }
     var removeInbox by remember(account) { mutableStateOf<List<String>?>(null) }
     val relayHealth = rememberAccountRelayHealth(appState, account, lists)
@@ -217,24 +218,26 @@ internal fun RelaysScreen(
         AddRelaySheet(
             existing = relays,
             busy = busy,
-            rejectedUrl = rejectedUrl,
+            rejectedUrls = rejectedUrls,
             ownerKey = account to appState.runtimeGeneration,
             initialRoles = if (inboxOnly) setOf(AccountRelayRole.Inbox) else AccountRelayRole.entries.toSet(),
             suggestedInboxRelays = suggestedInboxRelays(relays),
             onDismiss = {
                 addingInboxOnly = null
-                rejectedUrl = null
+                rejectedUrls = emptyList()
             },
-            onAdd = { url, roles, finishExit ->
+            onAdd = { urls, roles, finishExit ->
                 runEdit {
-                    rejectedUrl = null
+                    rejectedUrls = emptyList()
                     var updated: AccountRelayListsFfi? = null
                     var allAdded = true
-                    missingRelayRoles(relays, url, roles).forEach { role ->
-                        val result = appState.addAccountRelay(account, role.kind, url)
+                    roles.forEach { role ->
+                        val missing = urls.filter { role in missingRelayRoles(relays, it, roles) }
+                        if (missing.isEmpty()) return@forEach
+                        val result = appState.addAccountRelays(account, role.kind, missing)
                         if (result == null) allAdded = false else updated = result
                     }
-                    if (allAdded) finishExit() else rejectedUrl = url
+                    if (allAdded) finishExit() else rejectedUrls = urls
                     updated
                 }
             },

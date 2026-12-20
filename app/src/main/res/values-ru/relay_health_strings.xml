@@ -49,4 +49,5 @@
     <string name="explanation_relays_health_delivery">Доставило ли реле ваши приглашения при последней проверке входящих, почему нет и когда. Подключённое реле всё равно может их отклонять.</string>
     <string name="relay_suggested_inbox">Рекомендуемые ретрансляторы для входящих</string>
     <string name="relay_add_suggested">Добавить %1$s</string>
+    <string name="relay_add_both_whitenoise">Добавить оба ретранслятора White Noise</string>
 </resources>

@@ -49,4 +49,5 @@
     <string name="explanation_relays_health_delivery">Välittikö rele kutsusi viimeisimmässä saapuvien viestien tarkistuksessa, miksi ei ja milloin. Yhdistetty rele voi silti kieltäytyä niistä.</string>
     <string name="relay_suggested_inbox">Suositellut saapuvien viestien välityspalvelimet</string>
     <string name="relay_add_suggested">Lisää %1$s</string>
+    <string name="relay_add_both_whitenoise">Lisää molemmat White Noise -releet</string>
 </resources>

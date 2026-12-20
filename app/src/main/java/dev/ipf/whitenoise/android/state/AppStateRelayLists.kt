@@ -97,21 +97,24 @@ suspend fun WhiteNoiseAppState.addAccountRelay(
     account: String?,
     kind: RelayListKind,
     relay: String,
+): AccountRelayListsFfi? = addAccountRelays(account, kind, listOf(relay))
+
+/** Adds every requested relay in one publication of the selected list. */
+internal suspend fun WhiteNoiseAppState.addAccountRelays(
+    account: String?,
+    kind: RelayListKind,
+    relays: List<String>,
 ): AccountRelayListsFfi? {
     val guard = account?.let { RelayPublicationGuard(this, it) }
-    val validationError =
-        when (relayUrlValidationResult(relay)) {
-            RelayUrlValidationResult.Acceptable -> null
-            RelayUrlValidationResult.Invalid -> R.string.error_invalid_relay_url
-        }
-    val current = account?.takeIf { validationError == null }?.let { loadRelayEditAddresses(it, kind) }
-    val plan = current?.let { relayListAfterAddition(it.relays, relay, kind)?.copy(readOnlyRelays = it.readOnly) }
+    val valid = relays.isNotEmpty() && relays.all(::isAcceptableRelayUrl)
+    val current = account?.takeIf { valid }?.let { loadRelayEditAddresses(it, kind) }
+    val plan = current?.let { relayListAfterAddition(it.relays, relays, kind)?.copy(readOnlyRelays = it.readOnly) }
     return when {
-        validationError != null -> {
+        !valid -> {
             if (guard != null) {
-                guard.runIfCurrent { present(R.string.toast_relay_update_failed, validationError) }
+                guard.runIfCurrent { present(R.string.toast_relay_update_failed, R.string.error_invalid_relay_url) }
             } else {
-                present(R.string.toast_relay_update_failed, validationError)
+                present(R.string.toast_relay_update_failed, R.string.error_invalid_relay_url)
             }
             null
         }
@@ -202,7 +205,7 @@ private suspend fun WhiteNoiseAppState.relayPublishValidation(plan: RelayListEdi
     if (plan.relays.isEmpty() || plan.relays.any { !isAcceptableRelayUrl(it) }) {
         RelayPublishValidation.Rejected(RelayPublishValidationError.Invalid)
     } else {
-        when (withContext(Dispatchers.IO) { requiredRelayResolveTimeCheckResult(plan) }) {
+        when (withContext(Dispatchers.IO) { requiredRelaysResolveTimeCheckResult(plan) }) {
             RelayResolveTimeCheckResult.Blocked ->
                 RelayPublishValidation.Rejected(RelayPublishValidationError.Blocked)
             RelayResolveTimeCheckResult.Unavailable ->

@@ -49,4 +49,5 @@
     <string name="explanation_relays_health_delivery">Ob das Relay deine Einladungen bei der letzten Posteingangsprüfung zugestellt hat, warum nicht und wann. Ein verbundenes Relay kann sie trotzdem ablehnen.</string>
     <string name="relay_suggested_inbox">Empfohlene Posteingangs-Relays</string>
     <string name="relay_add_suggested">%1$s hinzufügen</string>
+    <string name="relay_add_both_whitenoise">Beide White Noise-Relays hinzufügen</string>
 </resources>
