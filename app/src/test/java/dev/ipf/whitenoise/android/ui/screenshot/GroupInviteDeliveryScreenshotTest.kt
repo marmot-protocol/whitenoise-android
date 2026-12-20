@@ -18,8 +18,8 @@ import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.state.InviteDeliveryNote
 import dev.ipf.whitenoise.android.state.InviteDeliveryRecord
 import dev.ipf.whitenoise.android.state.InviteDeliveryStatus
+import dev.ipf.whitenoise.android.state.inboxRelayInstructionsRes
 import dev.ipf.whitenoise.android.state.inviteDeliveryNote
-import dev.ipf.whitenoise.android.state.offersInboxRelayInstructions
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.group.MemberInboxInstructionsAction
 import dev.ipf.whitenoise.android.ui.group.PendingGroupInviteRow
@@ -50,31 +50,38 @@ class GroupInviteDeliveryScreenshotTest : ShotsComposeTest() {
     @Config(qualifiers = "en-w360dp-h1400dp-mdpi")
     fun inviteDeliveryRowsLargeRtl() = capture("group_invite_delivery_rows_large_rtl", largeRtl = true)
 
-    /** Tapping Copy instructions on a no-inbox-relay member row copies the group inbox-relay guidance text. */
+    /** Tapping Copy instructions copies cause- and state-accurate guidance without retry prompts on terminal states. */
     @Test fun copyInboxInstructionsActionCopiesGroupGuidance() {
         val copied = mutableListOf<String>()
         val deliveries = deliveries()
         composeRule.setContent {
             WhiteNoiseTheme {
                 Column {
-                    val note = inviteDeliveryNote(deliveries.deliveries, GRACE, mutationPending = false)
-                    PersonRow(
-                        segmented = false,
-                        title = "Grace Hopper",
-                        subtitle = memberRoleLabel(isAdmin = false, updating = false),
-                        secondaryContent = note?.let(::invitationStatusLine),
-                        avatarSeed = GRACE,
-                        avatarUrl = null,
-                    )
-                    if (note?.offersInboxRelayInstructions == true) {
-                        MemberInboxInstructionsAction(GRACE) { copied += it }
+                    listOf("Grace Hopper" to GRACE, "Linus Torvalds" to LINUS).forEach { (title, hex) ->
+                        val note = inviteDeliveryNote(deliveries.deliveries, hex, mutationPending = false)
+                        PersonRow(
+                            segmented = false,
+                            title = title,
+                            subtitle = memberRoleLabel(isAdmin = false, updating = false),
+                            secondaryContent = note?.let(::invitationStatusLine),
+                            avatarSeed = hex,
+                            avatarUrl = null,
+                        )
+                        note?.inboxRelayInstructionsRes()?.let { instructionsRes ->
+                            MemberInboxInstructionsAction(hex, instructionsRes) { copied += it }
+                        }
                     }
                 }
             }
         }
         composeRule.onNodeWithText(app.getString(R.string.group_member_invitation_delayed_no_inbox)).assertExists()
         composeRule.onNodeWithTag("group-member-copy-inbox.$GRACE").performClick()
-        assertEquals(listOf(app.getString(R.string.group_invite_inbox_instructions)), copied)
+        composeRule.onNodeWithTag("group-member-copy-inbox.$LINUS").performClick()
+        val expectedRetrying = app.getString(R.string.group_invite_inbox_instructions_no_inbox_retrying)
+        val expectedRefused = app.getString(R.string.group_invite_inbox_instructions_refused_terminal)
+        assertEquals(listOf(expectedRetrying, expectedRefused), copied)
+        assert(!expectedRefused.contains("try again", ignoreCase = true))
+        assert(!expectedRefused.contains("reached", ignoreCase = true))
     }
 
     @Test fun memberRowShowsItsInvitationStateBelowTheRole() {
@@ -132,8 +139,8 @@ class GroupInviteDeliveryScreenshotTest : ShotsComposeTest() {
                                 avatarSeed = memberIdHex,
                                 avatarUrl = null,
                             )
-                            if (note?.offersInboxRelayInstructions == true) {
-                                MemberInboxInstructionsAction(memberIdHex) {}
+                            note?.inboxRelayInstructionsRes()?.let { instructionsRes ->
+                                MemberInboxInstructionsAction(memberIdHex, instructionsRes) {}
                             }
                         }
                         // The Waiting invitee's passive row, as GroupPendingInviteRow renders it.

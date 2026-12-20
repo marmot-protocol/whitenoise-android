@@ -153,14 +153,6 @@
         ]
       },
       {
-        "surface": "Member action: group inbox relay instructions copy text",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
-        "anchor": "R.string.group_invite_inbox_instructions",
-        "test_ids": [
-          "GRP-051"
-        ]
-      },
-      {
         "surface": "Member status: group_member_invitation_partly_stored",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
         "anchor": "R.plurals.group_member_invitation_partly_stored",

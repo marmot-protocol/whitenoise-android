@@ -8,6 +8,8 @@ import dev.ipf.marmotkit.MemberResolutionOutcomeFfi
 import dev.ipf.marmotkit.MemberResolutionStatusFfi
 import dev.ipf.marmotkit.MissingKeyPackageReasonFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.IdentityFormatter
+import java.util.Locale
 
 /** Preserves typed single-recipient recovery for group creation and invites with no commit. */
 internal fun groupMemberSelectionFailure(outcomes: List<MemberResolutionOutcomeFfi>): Throwable {
@@ -66,24 +68,52 @@ internal fun List<MemberResolutionOutcomeFfi>.allSkippedGuidance(): Int =
         }.distinct()
         .singleOrNull() ?: R.string.error_no_group_members_selected_for
 
+/** Formats a member's picker short npub (`10…8`) so duplicate names stay distinguishable in partial notices. */
+internal fun WhiteNoiseAppState.pickerShortNpub(accountIdHex: String): String =
+    IdentityFormatter.short(
+        npubForDisplay(accountIdHex),
+        prefix = PICKER_SHORT_NPUB_PREFIX,
+        suffix = PICKER_SHORT_NPUB_SUFFIX,
+    )
+
+/** Formats skipped recipients using [appState] display names and picker short npubs for duplicate names. */
+internal fun List<MemberResolutionOutcomeFfi>.skippedGroupMembersDetailFor(appState: WhiteNoiseAppState): AppText? =
+    skippedGroupMembersDetail(shortKey = appState::pickerShortNpub, displayName = appState::displayName)
+
 /**
  * Formats every skipped recipient beside their typed resolution reason for a partial-success notice, preserving the
- * count fallback whenever any skipped person has a blank display name.
+ * count fallback whenever any skipped person has a blank display name and appending [shortKey] whenever multiple
+ * submitted contacts share the same display name.
  */
-internal fun List<MemberResolutionOutcomeFfi>.skippedGroupMembersDetail(displayName: (String) -> String): AppText? {
+internal fun List<MemberResolutionOutcomeFfi>.skippedGroupMembersDetail(
+    shortKey: (String) -> String = { "" },
+    displayName: (String) -> String,
+): AppText? {
     val skipped = filter { it.status != MemberResolutionStatusFfi.SELECTED }
     if (skipped.isEmpty()) return null
     val names = skipped.map { displayName(it.accountIdHex).trim() }
     if (names.any(String::isBlank)) {
         return AppText.Resource(R.string.group_members_not_added_count, listOf(skipped.size))
     }
+    val duplicateNames =
+        map { displayName(it.accountIdHex).trim().lowercase(Locale.ROOT) }
+            .filter(String::isNotEmpty)
+            .groupingBy { it }
+            .eachCount()
+            .filterValues { it > 1 }
+            .keys
     return skipped
         .zip(names) { outcome, name ->
-            AppText.Resource(outcome.status.partialSkipReasonRes(), listOf(name))
+            val key = if (name.lowercase(Locale.ROOT) in duplicateNames) shortKey(outcome.accountIdHex).trim() else ""
+            val label = if (key.isNotEmpty() && !key.equals(name, ignoreCase = true)) "$name ($key)" else name
+            AppText.Resource(outcome.status.partialSkipReasonRes(), listOf(label))
         }.reduce { acc, next ->
             AppText.Resource(R.string.invite_result_detail_lines, listOf(acc, next))
         }
 }
+
+private const val PICKER_SHORT_NPUB_PREFIX = 10
+private const val PICKER_SHORT_NPUB_SUFFIX = 8
 
 /** Maps a skipped recipient's resolution status to a concise per-person reason for partial-batch notices. */
 @StringRes

@@ -21,8 +21,8 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
+import dev.ipf.whitenoise.android.state.inboxRelayInstructionsRes
 import dev.ipf.whitenoise.android.state.inviteDeliveryNote
-import dev.ipf.whitenoise.android.state.offersInboxRelayInstructions
 import dev.ipf.whitenoise.android.state.presentProfileInGroup
 import dev.ipf.whitenoise.android.state.profileGroupContextFor
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
@@ -230,8 +230,8 @@ internal fun GroupMemberRosterRow(
     ) {
         Column {
             GroupMemberPersonRow(appState, controller, member, index, isSelfRow, mutationPending, secondary)
-            if (invitationNote?.offersInboxRelayInstructions == true) {
-                MemberInboxInstructionsAction(member.memberIdHex, onCopy)
+            invitationNote?.inboxRelayInstructionsRes()?.let { instructionsRes ->
+                MemberInboxInstructionsAction(member.memberIdHex, instructionsRes, onCopy)
             }
         }
     }

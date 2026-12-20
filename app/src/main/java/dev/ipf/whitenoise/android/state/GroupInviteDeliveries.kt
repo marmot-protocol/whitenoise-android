@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -7,6 +8,7 @@ import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.InviteDeliveryFfi
 import dev.ipf.marmotkit.InviteDeliveryProblemFfi
 import dev.ipf.marmotkit.InviteDeliveryStateFfi
+import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -105,25 +107,40 @@ internal sealed interface InviteDeliveryNote {
     ) : InviteDeliveryNote
 }
 
-/** Whether the inviter can pass along inbox-relay instructions so the recipient can unblock this invitation. */
+/**
+ * Returns the accurate clipboard instruction resource for [InviteDeliveryNote], or null when no inbox-relay guidance
+ * accurately matches the cause and delivery state. Terminal states never ask the inviter to retry because Add members
+ * excludes people already on the roster and MDK will not resend an Undeliverable Welcome.
+ */
+@StringRes
+internal fun InviteDeliveryNote.inboxRelayInstructionsRes(): Int? =
+    when (this) {
+        is InviteDeliveryNote.Delayed ->
+            R.string.group_invite_inbox_instructions_no_inbox_retrying.takeIf {
+                problem == InviteDeliveryProblemFfi.NO_INBOX_RELAYS
+            }
+        is InviteDeliveryNote.Undeliverable ->
+            when (cause) {
+                InviteDeliveryProblemFfi.NO_INBOX_RELAYS -> R.string.group_invite_inbox_instructions_no_inbox_terminal
+                InviteDeliveryProblemFfi.REFUSED_BY_RELAYS -> R.string.group_invite_inbox_instructions_refused_terminal
+                InviteDeliveryProblemFfi.RELAYS_UNREACHABLE,
+                InviteDeliveryProblemFfi.MIXED,
+                InviteDeliveryProblemFfi.TOO_LARGE,
+                InviteDeliveryProblemFfi.KEY_PACKAGE_RETIRED,
+                InviteDeliveryProblemFfi.INBOX_LOOKUP_FAILED,
+                InviteDeliveryProblemFfi.PROOF_OF_WORK_REQUIRED,
+                null,
+                -> null
+            }
+        InviteDeliveryNote.Queued,
+        InviteDeliveryNote.Sending,
+        is InviteDeliveryNote.PartlyStored,
+        -> null
+    }
+
+/** Whether the inviter has an accurate inbox-relay instruction message to copy for this delivery state. */
 internal val InviteDeliveryNote.offersInboxRelayInstructions: Boolean
-    get() =
-        when (this) {
-            is InviteDeliveryNote.Delayed -> problem == InviteDeliveryProblemFfi.NO_INBOX_RELAYS
-            is InviteDeliveryNote.Undeliverable ->
-                cause in
-                    setOf(
-                        InviteDeliveryProblemFfi.NO_INBOX_RELAYS,
-                        InviteDeliveryProblemFfi.REFUSED_BY_RELAYS,
-                        InviteDeliveryProblemFfi.MIXED,
-                        InviteDeliveryProblemFfi.PROOF_OF_WORK_REQUIRED,
-                        InviteDeliveryProblemFfi.TOO_LARGE,
-                    )
-            InviteDeliveryNote.Queued,
-            InviteDeliveryNote.Sending,
-            is InviteDeliveryNote.PartlyStored,
-            -> false
-        }
+    get() = inboxRelayInstructionsRes() != null
 
 /** A relay storing every device's Welcome, or a cancelled invitation, needs no note beside the roster. */
 internal fun InviteDeliveryRecord.note(): InviteDeliveryNote? =

@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.InviteDeliveryProblemFfi
 import dev.ipf.marmotkit.InviteDeliveryStateFfi
+import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
@@ -65,48 +66,46 @@ class GroupInviteDeliveriesTest {
         assertNull(record(InviteDeliveryStatus.CANCELLED).note())
     }
 
-    /** Verifies Copy instructions is shown only when recipient inbox-relay guidance can unblock delivery. */
+    /** Verifies Copy instructions is offered only for causes with accurate recovery steps and distinct copy. */
     @Test
     fun inboxRelayInstructionsAreOfferedOnlyForActionableRelayFailures() {
-        assertTrue(InviteDeliveryNote.Delayed(InviteDeliveryProblemFfi.NO_INBOX_RELAYS).offersInboxRelayInstructions)
-        assertFalse(
-            InviteDeliveryNote.Delayed(InviteDeliveryProblemFfi.INBOX_LOOKUP_FAILED).offersInboxRelayInstructions,
+        assertEquals(
+            R.string.group_invite_inbox_instructions_no_inbox_retrying,
+            InviteDeliveryNote.Delayed(InviteDeliveryProblemFfi.NO_INBOX_RELAYS).inboxRelayInstructionsRes(),
         )
-        assertFalse(
-            InviteDeliveryNote.Delayed(InviteDeliveryProblemFfi.RELAYS_UNREACHABLE).offersInboxRelayInstructions,
+        assertEquals(
+            R.string.group_invite_inbox_instructions_no_inbox_terminal,
+            InviteDeliveryNote.Undeliverable(InviteDeliveryProblemFfi.NO_INBOX_RELAYS).inboxRelayInstructionsRes(),
         )
-        assertFalse(InviteDeliveryNote.Delayed(InviteDeliveryProblemFfi.REFUSED_BY_RELAYS).offersInboxRelayInstructions)
-        assertFalse(InviteDeliveryNote.Delayed(InviteDeliveryProblemFfi.MIXED).offersInboxRelayInstructions)
-        assertFalse(
-            InviteDeliveryNote.Delayed(InviteDeliveryProblemFfi.PROOF_OF_WORK_REQUIRED).offersInboxRelayInstructions,
+        assertEquals(
+            R.string.group_invite_inbox_instructions_refused_terminal,
+            InviteDeliveryNote.Undeliverable(InviteDeliveryProblemFfi.REFUSED_BY_RELAYS).inboxRelayInstructionsRes(),
         )
-        assertFalse(InviteDeliveryNote.Delayed(null).offersInboxRelayInstructions)
-        assertTrue(
-            InviteDeliveryNote.Undeliverable(InviteDeliveryProblemFfi.NO_INBOX_RELAYS).offersInboxRelayInstructions,
-        )
-        assertTrue(
-            InviteDeliveryNote.Undeliverable(InviteDeliveryProblemFfi.REFUSED_BY_RELAYS).offersInboxRelayInstructions,
-        )
-        assertTrue(InviteDeliveryNote.Undeliverable(InviteDeliveryProblemFfi.MIXED).offersInboxRelayInstructions)
-        assertTrue(
-            InviteDeliveryNote
-                .Undeliverable(InviteDeliveryProblemFfi.PROOF_OF_WORK_REQUIRED)
-                .offersInboxRelayInstructions,
-        )
-        assertTrue(InviteDeliveryNote.Undeliverable(InviteDeliveryProblemFfi.TOO_LARGE).offersInboxRelayInstructions)
-        assertFalse(
-            InviteDeliveryNote.Undeliverable(InviteDeliveryProblemFfi.RELAYS_UNREACHABLE).offersInboxRelayInstructions,
-        )
-        assertFalse(
-            InviteDeliveryNote.Undeliverable(InviteDeliveryProblemFfi.INBOX_LOOKUP_FAILED).offersInboxRelayInstructions,
-        )
-        assertFalse(
-            InviteDeliveryNote.Undeliverable(InviteDeliveryProblemFfi.KEY_PACKAGE_RETIRED).offersInboxRelayInstructions,
-        )
-        assertFalse(InviteDeliveryNote.Undeliverable(null).offersInboxRelayInstructions)
-        assertFalse(InviteDeliveryNote.Queued.offersInboxRelayInstructions)
-        assertFalse(InviteDeliveryNote.Sending.offersInboxRelayInstructions)
-        assertFalse(InviteDeliveryNote.PartlyStored(1, 2).offersInboxRelayInstructions)
+        val unoffered =
+            listOf(
+                InviteDeliveryNote.Delayed(InviteDeliveryProblemFfi.INBOX_LOOKUP_FAILED),
+                InviteDeliveryNote.Delayed(InviteDeliveryProblemFfi.RELAYS_UNREACHABLE),
+                InviteDeliveryNote.Delayed(InviteDeliveryProblemFfi.REFUSED_BY_RELAYS),
+                InviteDeliveryNote.Delayed(InviteDeliveryProblemFfi.MIXED),
+                InviteDeliveryNote.Delayed(InviteDeliveryProblemFfi.PROOF_OF_WORK_REQUIRED),
+                InviteDeliveryNote.Delayed(InviteDeliveryProblemFfi.TOO_LARGE),
+                InviteDeliveryNote.Delayed(InviteDeliveryProblemFfi.KEY_PACKAGE_RETIRED),
+                InviteDeliveryNote.Delayed(null),
+                InviteDeliveryNote.Undeliverable(InviteDeliveryProblemFfi.MIXED),
+                InviteDeliveryNote.Undeliverable(InviteDeliveryProblemFfi.PROOF_OF_WORK_REQUIRED),
+                InviteDeliveryNote.Undeliverable(InviteDeliveryProblemFfi.TOO_LARGE),
+                InviteDeliveryNote.Undeliverable(InviteDeliveryProblemFfi.RELAYS_UNREACHABLE),
+                InviteDeliveryNote.Undeliverable(InviteDeliveryProblemFfi.INBOX_LOOKUP_FAILED),
+                InviteDeliveryNote.Undeliverable(InviteDeliveryProblemFfi.KEY_PACKAGE_RETIRED),
+                InviteDeliveryNote.Undeliverable(null),
+                InviteDeliveryNote.Queued,
+                InviteDeliveryNote.Sending,
+                InviteDeliveryNote.PartlyStored(1, 2),
+            )
+        unoffered.forEach { note ->
+            assertNull("Unexpected copy action for $note", note.inboxRelayInstructionsRes())
+            assertFalse("Unexpected copy flag for $note", note.offersInboxRelayInstructions)
+        }
     }
 
     @Test

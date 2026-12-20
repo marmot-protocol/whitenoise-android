@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.group
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -228,9 +229,10 @@ internal fun invitationStatusLine(note: InviteDeliveryNote): @Composable () -> U
 @Composable
 internal fun MemberInboxInstructionsAction(
     memberIdHex: String,
+    @StringRes instructionsRes: Int,
     onCopy: (String) -> Unit,
 ) {
-    val instructions = stringResource(R.string.group_invite_inbox_instructions)
+    val instructions = stringResource(instructionsRes)
     TextButton(
         onClick = { onCopy(instructions) },
         modifier =

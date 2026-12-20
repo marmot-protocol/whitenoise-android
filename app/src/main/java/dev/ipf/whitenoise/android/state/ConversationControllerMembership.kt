@@ -86,7 +86,7 @@ suspend fun ConversationController.inviteMembers(
                             nativeAccepted = true
                             acceptance = inviteResult.inviteAcceptance()
                             skippedMembers =
-                                inviteResult.invite.memberOutcomes.skippedGroupMembersDetail(appState::displayName)
+                                inviteResult.invite.memberOutcomes.skippedGroupMembersDetailFor(appState)
                             diagnostic.record(DmCreationPhase.CREATE, DmCreationOutcome.SUCCESS)
                             diagnostic.record(DmCreationPhase.PROJECTION, DmCreationOutcome.START)
                             publishInitialAdminInviteResult(

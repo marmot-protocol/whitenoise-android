@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.state.chatListItemFromAuthoritativeGroupDetail
 import dev.ipf.whitenoise.android.state.chatListItemFromProjection
 import dev.ipf.whitenoise.android.state.groupMemberSelectionFailure
 import dev.ipf.whitenoise.android.state.missingGroupMembersDetail
+import dev.ipf.whitenoise.android.state.pickerShortNpub
 import dev.ipf.whitenoise.android.state.skippedGroupMembersDetail
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -35,17 +36,26 @@ internal class GroupCreationSession(
         private set
     val diagnostics = DmCreationInteraction(operation = CreationOperation.GROUP_CREATE)
 
+    /** Records MDK's skipped-member report using [appState] names and picker short npubs for duplicates. */
+    fun acceptCreatedGroup(
+        groupId: String?,
+        memberOutcomes: List<MemberResolutionOutcomeFfi>,
+        row: ChatListRowFfi? = null,
+        appState: WhiteNoiseAppState,
+    ): String = acceptCreatedGroup(groupId, memberOutcomes, row, appState::pickerShortNpub, appState::displayName)
+
     /** Records MDK's skipped-member report for this screen, then returns the committed group ID. */
     fun acceptCreatedGroup(
         groupId: String?,
         memberOutcomes: List<MemberResolutionOutcomeFfi>,
         row: ChatListRowFfi? = null,
+        shortKey: (String) -> String = { "" },
         displayName: (String) -> String,
     ): String {
         if (groupId == null) throw groupMemberSelectionFailure(memberOutcomes)
         ensureCurrent()
         createdRow = row?.takeIf { it.groupIdHex == groupId }
-        skippedMembers = memberOutcomes.skippedGroupMembersDetail(displayName)
+        skippedMembers = memberOutcomes.skippedGroupMembersDetail(shortKey = shortKey, displayName = displayName)
         memberReportCaptured = true
         return groupId
     }

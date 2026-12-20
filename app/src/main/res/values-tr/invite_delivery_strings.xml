@@ -21,8 +21,10 @@
     <string name="group_member_invitation_undeliverable_refused">Gönderilemedi — gelen kutusu röleleri reddetti. Ayarlar → Röleler ekranını kontrol etmesini isteyin.</string>
     <string name="group_member_invitation_undeliverable_unreachable">Gönderilemedi — gelen kutusu rölelerine ulaşılamadı.</string>
     <string name="group_member_invitation_undeliverable_mixed">Gönderilemedi — gelen kutusu röleleri kabul edemedi. Ayarlar → Röleler ekranını kontrol etmesini isteyin.</string>
-    <string name="group_invite_inbox_instructions">Gelen kutusu rölelerine ulaşılamadığı için seni White Noise’ta bir gruba ekleyemedim. White Noise → Ayarlar → Röleler → Gelen kutusu rölelerini denetle yolunu açıp ne zaman tekrar deneyebileceğimi söyler misin?</string>
-    <string name="group_member_skipped_no_inbox">%1$s — kullanılabilir gelen kutusu rölesi yok (Ayarlar → Röleler)</string>
+    <string name="group_invite_inbox_instructions_no_inbox_retrying">Hesabın için kullanılabilir gelen kutusu rölesi bulunamadığından White Noise grup davetin bekliyor. Bir tane eklemek için White Noise → Ayarlar → Röleler → Gelen kutusu rölelerini denetle yolunu aç; White Noise teslim etmeyi denemeye devam edecek.</string>
+    <string name="group_invite_inbox_instructions_no_inbox_terminal">Hesabın için kullanılabilir gelen kutusu rölesi bulunamadığından bir White Noise grup daveti teslim edilemedi. Gelecek davetler için gelen kutusu rölelerini düzeltmek üzere White Noise → Ayarlar → Röleler → Gelen kutusu rölelerini denetle yolunu aç.</string>
+    <string name="group_invite_inbox_instructions_refused_terminal">Gelen kutusu rölelerin reddettiği için bir White Noise grup daveti teslim edilemedi. Bunları gözden geçirmek için White Noise → Ayarlar → Röleler → Gelen kutusu rölelerini denetle yolunu aç.</string>
+    <string name="group_member_skipped_no_inbox">%1$s — kullanılabilir gelen kutusu rölesi yok (gelen kutusu rölelerini kontrol et)</string>
     <string name="group_member_skipped_lookup_incomplete">%1$s — arama zaman aşımına uğradı (tekrar dene)</string>
     <string name="group_member_skipped_update_needed">%1$s — White Noise’ı güncellemesi gerekiyor</string>
     <string name="group_member_skipped_not_ready">%1$s — sohbet kurulumu tamamlanmamış</string>

@@ -135,7 +135,7 @@ class InviteFailurePresentationTest {
         val notReady = MemberResolutionOutcomeFfi("erin", MISSING_KEY_PACKAGE, 0u)
         assertEquals(
             AppText.Resource(R.string.group_member_skipped_no_inbox, listOf("Bob")),
-            listOf(selected, noInbox).skippedGroupMembersDetail(::named),
+            listOf(selected, noInbox).skippedGroupMembersDetail(displayName = ::named),
         )
         assertEquals(
             AppText.Resource(
@@ -157,7 +157,53 @@ class InviteFailurePresentationTest {
                     AppText.Resource(R.string.group_member_skipped_not_ready, listOf("Erin")),
                 ),
             ),
-            listOf(selected, noInbox, timedOut, outdated, notReady).skippedGroupMembersDetail(::named),
+            listOf(selected, noInbox, timedOut, outdated, notReady).skippedGroupMembersDetail(displayName = ::named),
+        )
+    }
+
+    /** Duplicate display names in a batch are disambiguated with the picker's short npub beside each remedy. */
+    @Test fun partialCommitDisambiguatesDuplicateDisplayNamesWithShortNpub() {
+        val shortKeys =
+            mapOf(
+                "alex-1" to "npub1aaaa…11111111",
+                "alex-2" to "npub1bbbb…22222222",
+                "alex-3" to "npub1cccc…33333333",
+            )
+        val duplicateSkipped =
+            listOf(
+                MemberResolutionOutcomeFfi("alex-1", MISSING_INBOX_ROUTE, 0u),
+                MemberResolutionOutcomeFfi("alex-2", OBSOLETE_KEY_PACKAGE, 0u),
+            )
+        assertEquals(
+            AppText.Resource(
+                R.string.invite_result_detail_lines,
+                listOf(
+                    AppText.Resource(R.string.group_member_skipped_no_inbox, listOf("Alex (npub1aaaa…11111111)")),
+                    AppText.Resource(R.string.group_member_skipped_update_needed, listOf("Alex (npub1bbbb…22222222)")),
+                ),
+            ),
+            duplicateSkipped.skippedGroupMembersDetail(shortKey = { shortKeys[it].orEmpty() }) { "Alex" },
+        )
+        // A skipped contact sharing a display name with an added contact in the same batch is also disambiguated.
+        val addedAndSkipped =
+            listOf(
+                MemberResolutionOutcomeFfi("alex-1", MemberResolutionStatusFfi.SELECTED, 1u),
+                MemberResolutionOutcomeFfi("alex-3", MISSING_INBOX_ROUTE, 0u),
+            )
+        assertEquals(
+            AppText.Resource(R.string.group_member_skipped_no_inbox, listOf("Alex (npub1cccc…33333333)")),
+            addedAndSkipped.skippedGroupMembersDetail(shortKey = { shortKeys[it].orEmpty() }) { "Alex" },
+        )
+        // When the display name already equals the short npub, it is not repeated in parentheses.
+        assertEquals(
+            AppText.Resource(
+                R.string.invite_result_detail_lines,
+                listOf(
+                    AppText.Resource(R.string.group_member_skipped_no_inbox, listOf("npub1aaaa…11111111")),
+                    AppText.Resource(R.string.group_member_skipped_update_needed, listOf("npub1aaaa…11111111")),
+                ),
+            ),
+            duplicateSkipped.skippedGroupMembersDetail(shortKey = { "npub1aaaa…11111111" }) { "npub1aaaa…11111111" },
         )
     }
 

@@ -38,10 +38,14 @@
     <string name="group_member_invitation_undeliverable_unreachable">Couldn’t send — couldn’t reach their inbox relays.</string>
     <!-- Members screen, under a member: delivery stopped after a mix of relay refusals and unreachable relays. -->
     <string name="group_member_invitation_undeliverable_mixed">Couldn’t send — their inbox relays couldn’t accept it. Ask them to check Settings → Relays.</string>
-    <!-- Message copied by the inviter from Group Info → Members to send to a recipient whose inbox relays blocked a group invite. -->
-    <string name="group_invite_inbox_instructions">I couldn’t add you to a group on White Noise because your inbox relays couldn’t be reached. Open White Noise → Settings → Relays → Check inbox relays and let me know when I can try again.</string>
+    <!-- Message copied by the inviter from Group Info → Members while delivery retries for a recipient with no usable inbox relay. -->
+    <string name="group_invite_inbox_instructions_no_inbox_retrying">Your White Noise group invitation is waiting because no usable inbox relay was found for your account. Open White Noise → Settings → Relays → Check inbox relays to add one; White Noise will keep trying to deliver it.</string>
+    <!-- Message copied by the inviter from Group Info → Members after delivery stopped because the recipient has no usable inbox relay. No retry prompt because Add members excludes people already on the roster. -->
+    <string name="group_invite_inbox_instructions_no_inbox_terminal">A White Noise group invitation couldn’t be delivered because no usable inbox relay was found for your account. Open White Noise → Settings → Relays → Check inbox relays to fix your inbox relays before future invitations.</string>
+    <!-- Message copied by the inviter from Group Info → Members after delivery stopped because the recipient’s inbox relays refused the invitation. No retry prompt because Add members excludes people already on the roster. -->
+    <string name="group_invite_inbox_instructions_refused_terminal">A White Noise group invitation couldn’t be delivered because your inbox relays refused it. Open White Noise → Settings → Relays → Check inbox relays to review them.</string>
     <!-- Partial-success group invite notice: one skipped person (%1$s) had no usable inbox relay. -->
-    <string name="group_member_skipped_no_inbox">%1$s — no usable inbox relay (check Settings → Relays)</string>
+    <string name="group_member_skipped_no_inbox">%1$s — no usable inbox relay (check inbox relay settings)</string>
     <!-- Partial-success group invite notice: lookup timed out or was incomplete for one skipped person (%1$s). -->
     <string name="group_member_skipped_lookup_incomplete">%1$s — lookup timed out (try again)</string>
     <!-- Partial-success group invite notice: one skipped person (%1$s) only has obsolete or incompatible chat keys. -->

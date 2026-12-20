@@ -93,7 +93,7 @@ private suspend fun createOrRecoverNewGroup(
                     result.created?.groupIdHex,
                     result.memberOutcomes,
                     result.created?.chatListRow,
-                    appState::displayName,
+                    appState,
                 )
             }.also {
                 diagnostic.record(DmCreationPhase.CREATE, DmCreationOutcome.SUCCESS)
