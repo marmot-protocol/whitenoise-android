@@ -303,10 +303,11 @@ class VoiceRecordingInterruptionTest {
                 runCurrent()
 
                 assertEquals("cancel() must not run while pause() is still pending", 0, session.cancels)
-                // Run the queued pause() first, then advance main + recorderThread so cancel() runs afterwards.
+                // Run the cleanup first, as a second IO thread could; it must wait for the queued pause().
+                recorderThread.runLast()
+                assertEquals("cancel() must wait until pause() finishes its coroutine", 0, session.cancels)
                 recorderThread.runNext()
                 assertEquals(1, session.pauses)
-                assertEquals("cancel() must wait until pause() finishes its coroutine", 0, session.cancels)
                 runCurrent()
                 recorderThread.runQueued()
                 runCurrent()
@@ -315,6 +316,46 @@ class VoiceRecordingInterruptionTest {
                 assertEquals(1, session.cancels)
                 assertFalse(controller.isFinalizing)
                 assertFalse(coordinator.isOwnedBy(controller))
+            }
+        }
+
+    /** Stop after Pause skips the tail even while an earlier Resume is still finishing on the recorder thread. */
+    @Test
+    fun stopAfterPendingPauseSkipsTheTailBehindAnInFlightResume() =
+        runTest {
+            val recorderThread = HeldDispatcher()
+            withRecording(recorderDispatcher = recorderThread) {
+                controller.start()
+                runCurrent()
+                recorderThread.runQueued()
+                runCurrent()
+                controller.lock()
+                val session = sessions.single()
+                controller.pauseCapture()
+                runCurrent()
+                recorderThread.runQueued()
+                runCurrent()
+                assertEquals(1, session.pauses)
+
+                // Resume stays queued on the recorder thread through Pause and Stop.
+                assertTrue(controller.resume())
+                runCurrent()
+                controller.pauseCapture()
+                controller.stop()
+                runCurrent()
+                val stoppedAt = testScheduler.currentTime
+                while (recorderThread.hasQueued) {
+                    recorderThread.runQueued()
+                    runCurrent()
+                }
+
+                assertEquals(
+                    "Stop must follow the in-flight resume without a tail",
+                    listOf("pause", "resume", "stop", "cancel"),
+                    session.events,
+                )
+                assertEquals(stoppedAt, testScheduler.currentTime)
+                assertEquals(1, completed.size)
             }
         }
 
@@ -572,6 +613,10 @@ class VoiceRecordingInterruptionTest {
 
         fun runNext() {
             if (queued.isNotEmpty()) queued.removeFirst().run()
+        }
+
+        fun runLast() {
+            if (queued.isNotEmpty()) queued.removeLast().run()
         }
     }
 

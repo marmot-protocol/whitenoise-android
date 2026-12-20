@@ -1,9 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.app.Application
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.content.pm.ServiceInfo
 import android.content.pm.Signature
@@ -76,6 +78,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.IOException
+import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
@@ -102,7 +105,7 @@ class MediaAudioComposerPerfCoverageTest {
         IsolatedMediaDecoder.installTestTransport(null)
     }
 
-    /** (a) Pinned dictation checks verify only the pinned provider, and tap discovery runs off Main. */
+    /** (a) Pinned dictation checks verify only the pinned provider, and reconcile stays out of off-Main discovery. */
     @Test
     fun dictationPinnedCheckAvoidsFullDiscoveryAndAsyncPrepRunsOffMain() {
         val platformSource = source("audio/AndroidConversationDictationPlatform.kt")
@@ -136,13 +139,30 @@ class MediaAudioComposerPerfCoverageTest {
             "controller start must route through prepareProviderSelectionAsync",
             "prepareProviderSelectionAsync(" in prepBody,
         )
+    }
 
+    /** (a) Provider discovery reaches PackageManager only off Main, and the result lands on Main. */
+    @Test
+    fun dictationProviderDiscoveryRunsOffMainAndCallsBackOnMain() {
         installDictationService(packageName = "org.fast.dictation")
-        val platform = AndroidConversationDictationPlatform(context)
+        // Records which threads reach PackageManager, the discovery boundary, before the callback lands.
+        val discoveryOnMain = Collections.synchronizedList(mutableListOf<Boolean>())
+        val calledBack = AtomicBoolean(false)
+        val recordingContext =
+            object : ContextWrapper(context) {
+                override fun getPackageManager(): PackageManager {
+                    if (!calledBack.get()) discoveryOnMain.add(Looper.getMainLooper().isCurrentThread)
+                    return super.getPackageManager()
+                }
+            }
+        val platform = AndroidConversationDictationPlatform(recordingContext)
         val result = AtomicReference<Boolean?>()
+        val callbackOnMain = AtomicReference<Boolean?>()
         val done = CountDownLatch(1)
         val handle =
             platform.prepareProviderSelectionAsync { ready ->
+                calledBack.set(true)
+                callbackOnMain.set(Looper.getMainLooper().isCurrentThread)
                 result.set(ready)
                 done.countDown()
             }
@@ -153,6 +173,9 @@ class MediaAudioComposerPerfCoverageTest {
                 Thread.sleep(5)
             }
             assertEquals(true, result.get())
+            assertTrue("discovery must reach PackageManager", discoveryOnMain.isNotEmpty())
+            assertFalse("discovery must not run on Main", discoveryOnMain.any { it })
+            assertEquals("onPrepared must run on Main", true, callbackOnMain.get())
             assertTrue(platform.pinnedProviderStillAvailable())
             assertTrue(platform.recognitionAvailable())
         } finally {

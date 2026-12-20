@@ -379,9 +379,9 @@ class VoiceRecordingController internal constructor(
             }
         val pendingControl = pauseResumeJob
         pauseResumeJob = null
+        // MediaRecorder.stop flushes on IO before delivery on Main (#372). A take shown as paused gets no tail.
+        val cut = CompletableDeferred<Unit>().apply { if (isPaused) complete(Unit) }
         detachActiveCapture()
-        // MediaRecorder.stop flushes the container on IO before delivery on Main (#372).
-        val cut = CompletableDeferred<Unit>()
         tailCut = cut
         finalizeJob =
             scope.launch(mainDispatcher, start = CoroutineStart.UNDISPATCHED) {
