@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.state.AttachmentOpenTrace
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.downloadAttachmentSource
 import dev.ipf.whitenoise.android.state.enqueueInteractiveAttachmentDownload
+import dev.ipf.whitenoise.android.state.retainedDocumentAsset
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -82,9 +83,10 @@ internal suspend fun materializeDocumentFile(
     retained: ByteArray?,
     requireVerification: Boolean = retained == null,
 ): File {
-    // Durable work backs the foreground stream, so a persisted Open or Save can still complete; enqueued
-    // from the caller's thread, as the byte-transfer path does, and coalesced with any earlier request.
-    if (retained == null) controller.enqueueInteractiveAttachmentDownload(messageIdHex, attachmentIndex, reference)
+    // The library checks source availability on its next tap. A saved viewer file cannot satisfy that check.
+    if (retained == null && !requireVerification) {
+        controller.enqueueInteractiveAttachmentDownload(messageIdHex, attachmentIndex, reference)
+    }
     return materializeDocumentAttachmentSource(
         context = context,
         accountRef = checkNotNull(controller.conversationAccountRef),
@@ -92,6 +94,7 @@ internal suspend fun materializeDocumentFile(
         attachmentIndex = attachmentIndex,
         reference = reference,
         requireVerification = requireVerification,
+        resolveVerification = { controller.retainedDocumentAsset(messageIdHex, attachmentIndex) },
         resolveSource = {
             if (retained != null) {
                 AttachmentPlaintext.Bytes(
@@ -104,6 +107,10 @@ internal suspend fun materializeDocumentFile(
                         ).await(),
                 )
             } else {
+                // Verified reopens need durable work only after the viewer cache misses.
+                if (requireVerification) {
+                    controller.enqueueInteractiveAttachmentDownload(messageIdHex, attachmentIndex, reference)
+                }
                 controller.downloadAttachmentSource(
                     messageIdHex,
                     attachmentIndex,

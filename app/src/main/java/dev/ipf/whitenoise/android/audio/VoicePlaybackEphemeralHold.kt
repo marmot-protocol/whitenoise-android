@@ -13,7 +13,42 @@ import java.io.File
  * while playing or paused and is deleted immediately off-main when playback stops, completes, errors, or fails.
  */
 internal class VoicePlaybackEphemeralHold {
+    @Volatile
     private var activeFile: File? = null
+    private val queuedFilesLock = Any()
+    private val queuedFileCounts = HashMap<String, Int>()
+
+    /** Tracks a queued play on [file] so a superseded request never retires a file another queued play needs. */
+    suspend fun withQueuedFile(
+        file: File,
+        block: suspend (onHandedOff: () -> Unit) -> VoicePlaybackController.PlaybackStartResult,
+    ): VoicePlaybackController.PlaybackStartResult {
+        val path = file.absolutePath.takeIf { isEphemeralPlaybackFileName(file.name) }
+        if (path != null) {
+            synchronized(queuedFilesLock) { queuedFileCounts[path] = (queuedFileCounts[path] ?: 0) + 1 }
+        }
+        var handedOff = false
+        return try {
+            block { handedOff = true }
+        } finally {
+            if (path != null) {
+                val stillQueued =
+                    synchronized(queuedFilesLock) {
+                        val remaining = (queuedFileCounts[path] ?: 0) - 1
+                        if (remaining > 0) {
+                            queuedFileCounts[path] = remaining
+                            true
+                        } else {
+                            queuedFileCounts.remove(path)
+                            false
+                        }
+                    }
+                if (!handedOff && !stillQueued && path != activeFile?.absolutePath) {
+                    EphemeralPlaybackStore.retireIfUnadopted(file)
+                }
+            }
+        }
+    }
 
     /**
      * Atomically holds an ephemeral [file] across validation and preparation inside one `try/finally` so cancellation
@@ -44,10 +79,11 @@ internal class VoicePlaybackEphemeralHold {
             val blockedResult = preStartRejection(file, held)
             blockedResult ?: block().also { result ->
                 val started = result == VoicePlaybackController.PlaybackStartResult.Started
-                if (held != null && started && hasActivePlayer()) {
+                val active = hasActivePlayer()
+                if (held != null && started && active) {
                     activeFile = held
                     adopted = true
-                } else if (shouldPreserveExistingHold(result, held)) {
+                } else if (shouldPreserveExistingHold(result, held, active)) {
                     keepExisting = true
                 }
             }
@@ -71,16 +107,22 @@ internal class VoicePlaybackEphemeralHold {
             else -> null
         }
 
-    /** Keeps the active player's existing hold when [held] matches it on a resume or denied focus. */
+    /** Keeps an existing or queued hold when [held] must not be retired on resume, denied focus, or stale fence. */
     private fun shouldPreserveExistingHold(
         result: VoicePlaybackController.PlaybackStartResult,
         held: File?,
+        hasActivePlayer: Boolean,
     ): Boolean {
-        val sameAsActive = held != null && held.absolutePath == activeFile?.absolutePath
+        val path = held?.absolutePath ?: return false
+        val sameAsActive = path == activeFile?.absolutePath
+        val neededByQueued =
+            result == VoicePlaybackController.PlaybackStartResult.Superseded &&
+                synchronized(queuedFilesLock) { (queuedFileCounts[path] ?: 0) > 1 }
         val preservedOutcome =
             result == VoicePlaybackController.PlaybackStartResult.Resumed ||
+                (result == VoicePlaybackController.PlaybackStartResult.Superseded && hasActivePlayer) ||
                 (result == VoicePlaybackController.PlaybackStartResult.FocusDenied && activeFile != null)
-        return sameAsActive && preservedOutcome
+        return neededByQueued || (sameAsActive && preservedOutcome)
     }
 
     /** True when [file] was revoked by message removal/expiry and must never start playing. */
