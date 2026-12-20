@@ -478,3 +478,14 @@ internal class ConversationBatchDeleteStates {
     val submissionGuard = BatchDeleteSubmissionGuard()
     val retryState = mutableStateOf<BatchDeleteRetryState?>(null)
 }
+
+/** Clears transient batch forward, info, and delete overlays when leaving selection mode. */
+internal fun clearBatchSelectionOverlays(
+    actionStates: ConversationBatchActionStates,
+    deleteStates: ConversationBatchDeleteStates,
+) {
+    actionStates.forwardSnapshot.value = null
+    deleteStates.showConfirm.value = false
+    actionStates.infoSelection.value = null
+    deleteStates.retryState.value = null
+}
