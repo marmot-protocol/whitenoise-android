@@ -13,6 +13,14 @@
           "SYS-003",
           "SYS-014"
         ]
+      },
+      {
+        "surface": "SuggestedInboxRelayRows",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
+        "anchor": "fun SuggestedInboxRelayRows(",
+        "test_ids": [
+          "SET-093"
+        ]
       }
     ],
     "settings_controls": [
@@ -62,6 +70,30 @@
           "SYS-001",
           "SYS-002",
           "SYS-003"
+        ]
+      },
+      {
+        "surface": "string:relay_suggested_inbox",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
+        "anchor": "R.string.relay_suggested_inbox",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "string:relay_add_suggested",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
+        "anchor": "R.string.relay_add_suggested",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "string:toast_relay_update_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
+        "anchor": "R.string.toast_relay_update_failed",
+        "test_ids": [
+          "SET-093"
         ]
       }
     ],

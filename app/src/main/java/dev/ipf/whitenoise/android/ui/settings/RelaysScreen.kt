@@ -76,10 +76,9 @@ internal fun RelaysScreen(
     var publication by remember(account) { mutableStateOf(RelayPublicationState()) }
     val operations = remember(appState, account) { appState.relayOperationState(account) }
     val busy = operations.busy
-    var addSheet by rememberSaveable(account) { mutableStateOf(false) }
+    var addingInboxOnly by rememberSaveable(account) { mutableStateOf<Boolean?>(null) }
     var rejectedUrl by rememberSaveable(account) { mutableStateOf<String?>(null) }
     var restoreDialog by rememberSaveable(account) { mutableStateOf(false) }
-    var addRoles by remember(account) { mutableStateOf(AccountRelayRole.entries.toSet()) }
     var removeInbox by remember(account) { mutableStateOf<List<String>?>(null) }
     val relayHealth = rememberAccountRelayHealth(appState, account, lists)
     // One scope per health holder, so a check is cancelled when the account or runtime changes.
@@ -174,10 +173,7 @@ internal fun RelaysScreen(
         destination = destination,
         onBack = onBack,
         onOpenRelay = onOpenRelay,
-        onAdd = {
-            addRoles = AccountRelayRole.entries.toSet()
-            addSheet = true
-        },
+        onAdd = { addingInboxOnly = false },
         onRefresh = {
             runPublication(RelayPublicationOperation.Refresh) { account?.let { appState.refreshAccountRelayLists(it) } }
         },
@@ -192,10 +188,7 @@ internal fun RelaysScreen(
                     checking = relayHealth.checking,
                     checkFailed = relayHealth.checkFailed,
                     onCheck = { healthScope.launch { relayHealth.check() } },
-                    onAddInbox = {
-                        addRoles = setOf(AccountRelayRole.Inbox)
-                        addSheet = true
-                    },
+                    onAddInbox = { addingInboxOnly = true },
                     onRemoveInbox = { removeInbox = it },
                 )
             },
@@ -220,17 +213,21 @@ internal fun RelaysScreen(
             onDismiss = { removeInbox = null },
         )
     }
-    if (addSheet) {
+    addingInboxOnly?.let { inboxOnly ->
         AddRelaySheet(
             existing = relays,
             busy = busy,
             rejectedUrl = rejectedUrl,
             ownerKey = account to appState.runtimeGeneration,
-            initialRoles = addRoles,
-            onDismiss = { addSheet = false },
-            onAdd = { url, roles, finishExit ->
+            initialRoles = if (inboxOnly) setOf(AccountRelayRole.Inbox) else AccountRelayRole.entries.toSet(),
+            suggestedInboxRelays = suggestedInboxRelays(relays),
+            onDismiss = {
+                addingInboxOnly = null
                 rejectedUrl = null
+            },
+            onAdd = { url, roles, finishExit ->
                 runEdit {
+                    rejectedUrl = null
                     var updated: AccountRelayListsFfi? = null
                     var allAdded = true
                     missingRelayRoles(relays, url, roles).forEach { role ->

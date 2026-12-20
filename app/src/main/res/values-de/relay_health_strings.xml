@@ -47,4 +47,6 @@
     <string name="relay_health_previous_result">Vorheriges Ergebnis: %1$s</string>
     <string name="explanation_relays_health_connection">Ob dieses Gerät gerade mit dem Relay verbunden ist. Mit einem Relay, das dieses Gerät ablehnt, verbindet es sich nie; der Grund steht dabei.</string>
     <string name="explanation_relays_health_delivery">Ob das Relay deine Einladungen bei der letzten Posteingangsprüfung zugestellt hat, warum nicht und wann. Ein verbundenes Relay kann sie trotzdem ablehnen.</string>
+    <string name="relay_suggested_inbox">Empfohlene Posteingangs-Relays</string>
+    <string name="relay_add_suggested">%1$s hinzufügen</string>
 </resources>

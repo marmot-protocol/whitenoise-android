@@ -47,4 +47,6 @@
     <string name="relay_health_previous_result">Résultat précédent : %1$s</string>
     <string name="explanation_relays_health_connection">Indique si cet appareil est connecté au relais en ce moment. Il ne se connecte jamais à un relais qu’il refuse, et le motif l’explique.</string>
     <string name="explanation_relays_health_delivery">Indique si le relais a remis vos invitations lors de la dernière vérification, pourquoi sinon, et quand. Un relais connecté peut quand même les refuser.</string>
+    <string name="relay_suggested_inbox">Relais de réception suggérés</string>
+    <string name="relay_add_suggested">Ajouter %1$s</string>
 </resources>

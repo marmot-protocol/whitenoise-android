@@ -47,4 +47,6 @@
     <string name="relay_health_previous_result">Risultato precedente: %1$s</string>
     <string name="explanation_relays_health_connection">Se questo dispositivo è connesso al relay in questo momento. Non si connette mai a un relay che rifiuta, e il motivo spiega perché.</string>
     <string name="explanation_relays_health_delivery">Se il relay ha consegnato i tuoi inviti all’ultima verifica, perché no e quando. Un relay connesso può comunque rifiutarli.</string>
+    <string name="relay_suggested_inbox">Relay suggeriti per la posta in arrivo</string>
+    <string name="relay_add_suggested">Aggiungi %1$s</string>
 </resources>

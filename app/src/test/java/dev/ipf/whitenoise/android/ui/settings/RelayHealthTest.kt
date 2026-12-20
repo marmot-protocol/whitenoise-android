@@ -29,6 +29,20 @@ import org.junit.Test
 
 /** How Relays reads MDK's relay health: row statuses, matching, the offered repair and the inbox check. */
 class RelayHealthTest {
+    /** The hub shows confirmed critical and warning states, while healthy and notice-only states stay quiet. */
+    @Test fun inboxWarningSubtitleUsesTheMostSevereCurrentWarning() {
+        val notice = warning(RelayWarningKindFfi.SINGLE_INBOX_RELAY, RelayWarningSeverityFfi.NOTICE)
+        val failing = warning()
+        val critical = warning(RelayWarningKindFfi.INBOX_LIST_EMPTY, RelayWarningSeverityFfi.CRITICAL)
+        assertNull(health().inboxWarningSubtitleRes())
+        assertNull(health(warnings = listOf(notice)).inboxWarningSubtitleRes())
+        assertEquals(R.string.relay_health_failing_title, health(warnings = listOf(failing)).inboxWarningSubtitleRes())
+        assertEquals(
+            R.string.relay_health_unreachable_title,
+            health(warnings = listOf(failing, critical)).inboxWarningSubtitleRes(),
+        )
+    }
+
     /** A relay MDK has not checked shows only its connection state. */
     @Test fun uncheckedRowShowsItsConnection() {
         assertEquals(listOf(R.string.relay_health_connected), healthRow().statusLines())

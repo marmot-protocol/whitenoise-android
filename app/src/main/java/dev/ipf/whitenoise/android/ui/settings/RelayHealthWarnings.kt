@@ -43,6 +43,18 @@ private fun RelayWarningKindFfi.copy(): RelayWarningCopy =
             RelayWarningCopy(R.string.relay_health_single_title, R.string.relay_health_single_detail, true)
     }
 
+/** The most severe confirmed inbox warning for the Account hub. Notices stay on the Relays screen. */
+@StringRes
+internal fun AccountRelayHealthFfi.inboxWarningSubtitleRes(): Int? =
+    warnings
+        .filterNot { warning -> rows.any { it.checking } && warning.restsOnCheck(this) }
+        .let { current ->
+            current.firstOrNull { it.severity == RelayWarningSeverityFfi.CRITICAL }
+                ?: current.firstOrNull { it.severity == RelayWarningSeverityFfi.WARNING }
+        }?.kind
+        ?.copy()
+        ?.titleRes
+
 /**
  * The one repair a warning offers. MDK lists its repairs in order and, when it lists both, asks for one list edit,
  * because removing every entry first would empty the list. Adding first never empties it, and the warning MDK

@@ -47,4 +47,6 @@
     <string name="relay_health_previous_result">Previous result: %1$s</string>
     <string name="explanation_relays_health_connection">Whether this device is connected to the relay right now. A relay this device refuses is never connected, and the reason says why.</string>
     <string name="explanation_relays_health_delivery">Whether the relay delivered your invitations when the last inbox check asked it, why not, and when. A connected relay can still refuse them.</string>
+    <string name="relay_suggested_inbox">Suggested inbox relays</string>
+    <string name="relay_add_suggested">Add %1$s</string>
 </resources>

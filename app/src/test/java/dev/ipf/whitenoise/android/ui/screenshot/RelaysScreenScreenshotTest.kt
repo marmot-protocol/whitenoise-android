@@ -5,10 +5,13 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.marmotkit.MissingRelayListKindFfi
+import dev.ipf.whitenoise.android.core.MarmotClient
+import dev.ipf.whitenoise.android.ui.settings.AccountRelayRole
 import dev.ipf.whitenoise.android.ui.settings.AddRelaySheet
 import dev.ipf.whitenoise.android.ui.settings.RelaysContent
 import dev.ipf.whitenoise.android.ui.settings.RelaysUiState
@@ -43,6 +46,41 @@ class RelaysScreenScreenshotTest : ShotsComposeTest() {
         composeRule.runOnIdle { busy.value = true }
         composeRule.onNodeWithText("Publishing…").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/relay_add_loading_light.png")
+    }
+
+    /** The current manual-only sheet, also reached when all defaults already belong to Inbox. */
+    @Test fun addInboxRelayManualAmoled() = captureInboxSheet("relay_add_inbox_manual_amoled.png", emptyList())
+
+    /** The Inbox repair shows the app's two default relays before the editable URL. */
+    @Test fun addInboxRelaySuggestionsAmoled() = captureInboxSheet("relay_add_inbox_suggested_amoled.png", MarmotClient.bootstrapRelays)
+
+    /** Large RTL text keeps the suggestions and the manual field in the same scrollable sheet. */
+    @Test fun addInboxRelaySuggestionsRtlLarge() =
+        captureInboxSheet(
+            "relay_add_inbox_suggested_rtl_large.png",
+            MarmotClient.bootstrapRelays,
+            ShotsLook.LargeRtl,
+        )
+
+    /** Renders the real sheet with Inbox selected, as opened from an inbox warning. */
+    private fun captureInboxSheet(
+        name: String,
+        suggestions: List<String>,
+        look: ShotsLook = ShotsLook.Amoled,
+    ) {
+        composeRule.setScaledContent(look) {
+            AddRelaySheet(
+                existing = emptyList(),
+                busy = false,
+                rejectedUrl = null,
+                onDismiss = {},
+                onAdd = { _, _, _ -> },
+                initialRoles = setOf(AccountRelayRole.Inbox),
+                suggestedInboxRelays = suggestions,
+            )
+        }
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/$name")
+        composeRule.onNodeWithTag("relay.add.url").performScrollTo().assertIsDisplayed()
     }
 
     private fun capture(

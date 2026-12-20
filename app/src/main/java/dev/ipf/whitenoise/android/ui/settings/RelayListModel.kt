@@ -216,3 +216,9 @@ internal fun missingRelayRoles(
     val present = existing.filter { normalized in normalizeRelayUrls(listOf(it.url)) }.flatMap { it.roles }.toSet()
     return selected - present
 }
+
+/** Default inbox relays that the account has not already added to its inbox list. */
+internal fun suggestedInboxRelays(existing: List<AccountRelay>): List<String> {
+    val inbox = existing.filter { AccountRelayRole.Inbox in it.roles }.mapNotNull { canonicalRelay(it.url) }.toSet()
+    return whiteNoiseDefaultRelays(RelayListKind.Inbox).filterNot { canonicalRelay(it) in inbox }
+}

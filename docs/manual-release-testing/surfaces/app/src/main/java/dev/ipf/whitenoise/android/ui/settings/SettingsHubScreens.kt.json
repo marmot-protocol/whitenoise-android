@@ -490,6 +490,14 @@
         "test_ids": [
           "SET-071"
         ]
+      },
+      {
+        "surface": "Inbox warning subtitle on the Account hub Relays row",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
+        "anchor": "subtitle = relaySubtitle",
+        "test_ids": [
+          "SET-093"
+        ]
       }
     ]
   },

@@ -297,6 +297,49 @@ class RelaysContentTest {
         assertTrue(missingRelayRoles(existing, A, setOf(AccountRelayRole.Profile)).isEmpty())
     }
 
+    /** A default is still useful when it's only configured for posting, even if another default is already in Inbox. */
+    @Test fun suggestedInboxRelaysExcludeEquivalentInboxAddressesButKeepProfileOnlyDefaults() {
+        val (inbox, profile) = MarmotClient.bootstrapRelays
+        val existing =
+            listOf(
+                AccountRelay("$inbox:443/", setOf(AccountRelayRole.Inbox)),
+                AccountRelay(profile, setOf(AccountRelayRole.Profile)),
+            )
+        assertEquals(listOf(profile), suggestedInboxRelays(existing))
+    }
+
+    /** A recommendation submits only Inbox, disables repeat taps, and offers a retry after failure. */
+    @Test fun tappingSuggestedRelaySubmitsInboxOnlyAndCanRetry() {
+        val url = MarmotClient.bootstrapRelays.first()
+        val busy = mutableStateOf(false)
+        val rejected = mutableStateOf<String?>(null)
+        val submitted = mutableListOf<Pair<String, Set<AccountRelayRole>>>()
+        composeRule.setUiOtherContent(darkTheme = false) {
+            AddRelaySheet(
+                existing = emptyList(),
+                busy = busy.value,
+                rejectedUrl = rejected.value,
+                suggestedInboxRelays = listOf(url),
+                onDismiss = {},
+                onAdd = { address, roles, _ ->
+                    submitted += address to roles
+                    busy.value = true
+                },
+            )
+        }
+        val suggestion = composeRule.onNodeWithTag("relay.add.suggested.$url")
+        suggestion.assertIsEnabled().performClick()
+        suggestion.assertIsNotEnabled()
+        composeRule.runOnIdle {
+            assertEquals(listOf(url to setOf(AccountRelayRole.Inbox)), submitted)
+            busy.value = false
+            rejected.value = url
+        }
+        composeRule.onNodeWithText(app.getString(R.string.toast_relay_update_failed)).assertIsDisplayed()
+        suggestion.assertIsEnabled().performClick()
+        composeRule.runOnIdle { assertEquals(2, submitted.size) }
+    }
+
     /** Reopening a screen shares its account's gate; switching accounts gets an independent operation state. */
     @Test fun operationGateSurvivesScreenVisitsAndSeparatesAccounts() {
         val appState =

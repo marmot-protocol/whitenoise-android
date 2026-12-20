@@ -47,4 +47,6 @@
     <string name="relay_health_previous_result">Resultado anterior: %1$s</string>
     <string name="explanation_relays_health_connection">Si este dispositivo está conectado al relé ahora mismo. Nunca se conecta a un relé que rechaza, y el motivo explica por qué.</string>
     <string name="explanation_relays_health_delivery">Si el relé entregó tus invitaciones en la última comprobación de la bandeja, por qué no y cuándo. Un relé conectado aún puede rechazarlas.</string>
+    <string name="relay_suggested_inbox">Relés sugeridos para la bandeja de entrada</string>
+    <string name="relay_add_suggested">Añadir %1$s</string>
 </resources>

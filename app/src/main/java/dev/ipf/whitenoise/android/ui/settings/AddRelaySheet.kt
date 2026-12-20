@@ -31,10 +31,9 @@ import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
- * The Add relay task sheet: a secure URL, the lists it should join (starting from [initialRoles]), and one pinned
- * Add action.
+ * The Add relay task sheet offers one-tap Inbox additions and keeps the manual URL and role controls available.
  */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
 @Composable
 internal fun AddRelaySheet(
     existing: List<AccountRelay>,
@@ -44,6 +43,7 @@ internal fun AddRelaySheet(
     onAdd: (String, Set<AccountRelayRole>, () -> Unit) -> Unit,
     ownerKey: Any? = Unit,
     initialRoles: Set<AccountRelayRole> = AccountRelayRole.entries.toSet(),
+    suggestedInboxRelays: List<String> = emptyList(),
 ) {
     val value: TextFieldState = rememberTextFieldState()
     var roles by rememberSaveable { mutableStateOf(initialRoles) }
@@ -61,21 +61,15 @@ internal fun AddRelaySheet(
         Column(Modifier.fillMaxWidth()) {
             WhiteNoiseSheetHeader(title = stringResource(R.string.add_relay), onClose = close)
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                WhiteNoiseTextField(
-                    state = value,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
-                            .testTag("relay.add.url"),
-                    label = { Text(stringResource(R.string.relay_url)) },
-                    placeholder = { Text("wss://relay.example.com") },
-                    // An onion address needs visible guidance, not only the error announcement.
-                    supportingText = { Text(stringResource(addRelayHelpRes(onion))) },
-                    errorMessage = addRelayErrorRes(onion, duplicate || rejected)?.let { stringResource(it) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                )
+                if (AccountRelayRole.Inbox in roles && suggestedInboxRelays.isNotEmpty()) {
+                    SuggestedInboxRelayRows(
+                        relays = suggestedInboxRelays,
+                        rejectedUrl = rejectedUrl,
+                        enabled = !busy && terminal.acceptsInput,
+                        onAdd = { url -> onAdd(url, setOf(AccountRelayRole.Inbox)) { terminal.close(onDismiss) } },
+                    )
+                }
+                AddRelayUrlField(value, onion, invalid = duplicate || rejected)
                 SettingsSection(stringResource(R.string.use_for))
                 SettingsGroup(modifier = Modifier.testTag("relay.add.roles")) {
                     AccountRelayRole.entries.forEach { role ->
@@ -106,6 +100,58 @@ internal fun AddRelaySheet(
                     loading = busy,
                     loadingLabel = stringResource(R.string.relay_list_publishing),
                 ) { Text(stringResource(R.string.add_relay)) }
+            }
+        }
+    }
+}
+
+/** Manual URL entry with inline guidance for unsupported or rejected addresses. */
+@Suppress("FunctionNaming")
+@Composable
+private fun AddRelayUrlField(
+    value: TextFieldState,
+    onion: Boolean,
+    invalid: Boolean,
+) {
+    WhiteNoiseTextField(
+        state = value,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
+                .testTag("relay.add.url"),
+        label = { Text(stringResource(R.string.relay_url)) },
+        placeholder = { Text("wss://relay.example.com") },
+        supportingText = { Text(stringResource(addRelayHelpRes(onion))) },
+        errorMessage = addRelayErrorRes(onion, invalid)?.let { stringResource(it) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        lineLimits = TextFieldLineLimits.SingleLine,
+    )
+}
+
+/** Each suggested relay publishes only to the inbox list, regardless of the manual form's other selections. */
+@Suppress("FunctionNaming")
+@Composable
+private fun SuggestedInboxRelayRows(
+    relays: List<String>,
+    rejectedUrl: String?,
+    enabled: Boolean,
+    onAdd: (String) -> Unit,
+) {
+    SettingsSection(stringResource(R.string.relay_suggested_inbox))
+    SettingsGroup {
+        relays.forEach { url ->
+            row(url) { context ->
+                SettingsAction(
+                    context = context,
+                    title = stringResource(R.string.relay_add_suggested, relayName(url)),
+                    onClick = { onAdd(url) },
+                    modifier = Modifier.testTag("relay.add.suggested.$url"),
+                    subtitle = if (url == rejectedUrl) stringResource(R.string.toast_relay_update_failed) else null,
+                    enabled = enabled,
+                    leading = { SettingsLeadingIcon(R.drawable.ic_add) },
+                    titleCanContainEmoji = false,
+                )
             }
         }
     }

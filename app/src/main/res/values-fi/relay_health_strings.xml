@@ -47,4 +47,6 @@
     <string name="relay_health_previous_result">Edellinen tulos: %1$s</string>
     <string name="explanation_relays_health_connection">Onko tämä laite juuri nyt yhteydessä releeseen. Laite ei koskaan yhdistä releeseen, jonka se torjuu, ja syy kerrotaan.</string>
     <string name="explanation_relays_health_delivery">Välittikö rele kutsusi viimeisimmässä saapuvien viestien tarkistuksessa, miksi ei ja milloin. Yhdistetty rele voi silti kieltäytyä niistä.</string>
+    <string name="relay_suggested_inbox">Suositellut saapuvien viestien välityspalvelimet</string>
+    <string name="relay_add_suggested">Lisää %1$s</string>
 </resources>
