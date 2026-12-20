@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -16,6 +17,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import dev.ipf.marmotkit.ConversationOpenModeFfi
@@ -69,15 +72,16 @@ internal fun AgentActivityHistory(
 
     val page = history.page
     val subagentTask = rememberSubagentThreadTask(controller, page, threadTaskId)
-    ObserveAgentSettlements(controller, LocalAgentRequestProgress.current, page?.messages.orEmpty(), subagentTask)
+    ObserveAgentSettlements(controller, LocalAgentRequestProgress.current, history.settlementRows, subagentTask)
     val threadParents = rememberAgentThreadParents(controller, page, threadTaskId)
     val deleted = controller.deletedMessageIds
-    val rows =
-        remember(page, deleted, threadTaskId, threadParents) {
-            page
+    val rows by remember(history, deleted, threadTaskId, threadParents) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            history.page
                 ?.let { activityHistoryRows(it, deleted, threadTaskId = threadTaskId, threadParents = threadParents) }
                 .orEmpty()
         }
+    }
     subagentTask?.let { AgentSubagentThreadHeader(it, appState, controller, readOnly) }
     if (rows.isNotEmpty()) {
         val sessions =
@@ -122,7 +126,11 @@ private fun activeAgentSessions(
     history: ActivityHistoryWindow,
     controller: ConversationController,
 ): Map<String, String> {
-    val visible = history.page?.sessionRows().orEmpty()
+    val visible =
+        history.page
+            ?.messages
+            .orEmpty()
+            .sessionRows()
     if (visible.isEmpty()) return emptyMap()
     val senders = remember(visible) { visible.map { it.first }.distinct() }
     val sessions = rememberConversationAgentSessions(controller)
@@ -227,8 +235,8 @@ internal fun AgentActivityHistoryState(
 private const val AGENT_SESSION_STREAM_RETRY_MS = 5_000L
 
 /** Lists each usable session row on the page as a (sender, message id) pair, in page order. */
-private fun TimelinePageFfi.sessionRows(): List<Pair<String, String>> =
-    messages.filter(TimelineMessageRecordFfi::isUsableAgentSession).map { it.sender to it.messageIdHex }
+private fun List<TimelineMessageRecordFfi>.sessionRows(): List<Pair<String, String>> =
+    filter(TimelineMessageRecordFfi::isUsableAgentSession).map { it.sender to it.messageIdHex }
 
 /** Opens a timeline subscription positioned at the latest rows of the conversation, on the Marmot I/O dispatcher. */
 internal suspend fun openLatestAgentActivity(
@@ -270,10 +278,24 @@ private fun ActivityPagingControls(
     }
 }
 
-internal class ActivityHistoryWindow {
+internal class ActivityHistoryWindow(
+    private val nowMillis: () -> Long = System::currentTimeMillis,
+) {
     private var subscription: ConversationTimelineSubscriptionHandle? = null
     var page by mutableStateOf<TimelinePageFfi?>(null)
         private set
+
+    /** Reads the current page with a fresh retention cutoff. */
+    fun overviewInputs(): List<AgentItemReader.Input>? = page?.messages?.let { agentOverviewInputs(it, nowMillis()) }
+
+    /** Rechecks retention on page or deletion changes and emits only when the resulting inputs or overlay change. */
+    fun observeOverviewInputs(deleted: () -> Set<String>) = snapshotFlow { overviewInputs() to deleted() }
+
+    /** Request confirmation also needs the ordinary rows that carry settlement tags. */
+    val settlementRows by derivedStateOf(structuralEqualityPolicy()) {
+        page?.messages.orEmpty().filter(TimelineMessageRecordFfi::isAgentSettlementRow)
+    }
+
     var paging by mutableStateOf(false)
         private set
     var disconnected by mutableStateOf(false)

@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
+import dev.ipf.whitenoise.android.state.AgentTimelinePresentation
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -31,6 +32,13 @@ class AgentFirstFrameMarkTest {
     private val harness = AgentTranscriptHarness()
     private var controller: ConversationController? = null
 
+    /** Reads marks through the same bounded presentation that supplies the first frame. */
+    private fun windowMarks(
+        rows: List<TimelineMessage>,
+        deleted: Set<String>,
+        agents: Collection<String>,
+    ) = windowAgentMarks(AgentTimelinePresentation { rows }.rows, deleted, agents)
+
     /** Releases the conversation after each test. */
     @After
     fun release() {
@@ -40,9 +48,9 @@ class AgentFirstFrameMarkTest {
     /** The newest usable session row gives the mark, Gemini winning on the Antigravity harness. */
     @Test
     fun loadedSessionGivesTheMark() {
-        val marks = windowAgentMarks(rows("gemini-2.5-pro"), emptySet(), listOf(agent.uppercase()))
+        val marks = windowMarks(rows("gemini-2.5-pro"), emptySet(), listOf(agent.uppercase()))
         assertEquals(mapOf(agent.uppercase() to SeenAgentMark(SESSION, AgentLab.Google)), marks)
-        val claude = windowAgentMarks(rows("claude-haiku-5-5", harness = "claude"), emptySet(), listOf(agent))
+        val claude = windowMarks(rows("claude-haiku-5-5", harness = "claude"), emptySet(), listOf(agent))
         assertEquals(AgentLab.Anthropic, claude[agent]?.lab)
     }
 
@@ -54,7 +62,7 @@ class AgentFirstFrameMarkTest {
                 AgentRecordingFixtures.load("claude_file_edit", firstId = n * 100).filterNot { it.isSessionRow() }
             }
         assertTrue(newer.size > 24)
-        val marks = windowAgentMarks(rows("gemini-2.5-pro") + newer, emptySet(), listOf(agent))
+        val marks = windowMarks(rows("gemini-2.5-pro") + newer, emptySet(), listOf(agent))
         assertEquals(AgentLab.Google, marks[agent]?.lab)
     }
 
@@ -63,7 +71,7 @@ class AgentFirstFrameMarkTest {
     fun newestSessionWins() {
         val older = rows("claude-haiku-5-5", harness = "claude", session = "older")
         val newer = rows("gemini-2.5-pro", firstId = 100)
-        val marks = windowAgentMarks(older + newer, emptySet(), listOf(agent))
+        val marks = windowMarks(older + newer, emptySet(), listOf(agent))
         assertEquals(SeenAgentMark(SESSION, AgentLab.Google), marks[agent])
     }
 
@@ -71,10 +79,10 @@ class AgentFirstFrameMarkTest {
     @Test
     fun noLoadedSessionGivesNoMark() {
         val loaded = rows("gemini-2.5-pro")
-        assertEquals(emptyMap<String, SeenAgentMark>(), windowAgentMarks(loaded, emptySet(), listOf("33".repeat(32))))
-        assertEquals(emptyMap<String, SeenAgentMark>(), windowAgentMarks(emptyList(), emptySet(), listOf(agent)))
+        assertEquals(emptyMap<String, SeenAgentMark>(), windowMarks(loaded, emptySet(), listOf("33".repeat(32))))
+        assertEquals(emptyMap<String, SeenAgentMark>(), windowMarks(emptyList(), emptySet(), listOf(agent)))
         val sessionId = loaded.first { it.isSessionRow() }.record.messageIdHex
-        assertEquals(emptyMap<String, SeenAgentMark>(), windowAgentMarks(loaded, setOf(sessionId), listOf(agent)))
+        assertEquals(emptyMap<String, SeenAgentMark>(), windowMarks(loaded, setOf(sessionId), listOf(agent)))
     }
 
     /** The selector's first composition shows the loaded Gemini mark while the read is still loading. */

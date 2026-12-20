@@ -19,22 +19,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
-import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.core.agent.AgentItem
-import dev.ipf.whitenoise.android.core.agent.AgentItemReader
+import dev.ipf.whitenoise.android.state.AgentTimelineRow
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.TimelineMessage
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.latestAgentSession
 import dev.ipf.whitenoise.android.state.latestAgentTurn
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -108,15 +102,11 @@ internal class ConversationAgentSessions(
      */
     suspend fun follow() {
         val account = account ?: return
-        val appState = controller.appState
         snapshotFlow { agents.isNotEmpty() }.first { it }
         coroutineScope {
             launch { observeAgentSessionChanges(controller, account, group, requests) }
             launch {
-                snapshotFlow { controller.timeline }
-                    .map(::agentRowStamp)
-                    .flowOn(Dispatchers.Default)
-                    .distinctUntilChanged()
+                snapshotFlow { agentRowStamp(controller.agentTimeline.rows) }
                     .collect { requests.trySend(Unit) }
             }
             launch {
@@ -129,10 +119,10 @@ internal class ConversationAgentSessions(
                 triggers = requests,
                 agents = { agents },
                 read = { agent ->
-                    val stamp = agentRowStamp(controller.timeline)
+                    val stamp = agentRowStamp(controller.agentTimeline.rows)
                     val serial = ++lastSerial
                     tried += agent.lowercase()
-                    appState.readAgentSelectorSession(account, group, agent)?.from(stamp, serial)
+                    controller.readAgentSelectorSession(account, group, agent)?.from(stamp, serial)
                 },
                 initial = latest,
             ) { results ->
@@ -191,10 +181,10 @@ internal fun rememberAgentSessionsOwner(
  */
 @Composable
 internal fun rememberSeenAgents(controller: ConversationController): State<List<String>> {
-    val timeline = controller.timeline
+    val timeline = controller.agentTimeline.rows
     val agents = remember(controller) { mutableStateOf(emptyList<String>()) }
     val windowAgents =
-        remember(timeline) { timeline.mapNotNull { row -> row.projected?.takeIf { it.agentItem != null }?.sender } }
+        remember(timeline) { timeline.map { row -> row.source.sender } }
     val seen = remember(windowAgents, agents.value) { seenAgents(agents.value, windowAgents) }
     if (seen != agents.value) SideEffect { agents.value = seen }
     // Readers get this composition's agents, so the composer's agent button appears in the frame its rows load.
@@ -223,23 +213,19 @@ internal class AgentSelectorRead(
 )
 
 /** Reads the agent's latest usable session and turn on the Marmot I/O dispatcher; null when the read fails. */
-internal suspend fun WhiteNoiseAppState.readAgentSelectorSession(
+private suspend fun ConversationController.readAgentSelectorSession(
     account: String,
     group: String,
     agent: String,
 ): AgentSelectorRead? =
     runCatchingCancellable {
-        marmotIo {
-            fun read(record: TimelineMessageRecordFfi?) =
-                record?.let {
-                    AgentItemReader.read(TimelineProjector.toAppMessageRecord(it), it)
-                }
+        appState.marmotIo {
             val session = latestAgentSession(account, group, agent)
             val turn = latestAgentTurn(account, group, agent)
             AgentSelectorRead(
-                session = read(session),
+                session = session?.let(agentTimeline::itemFor),
                 settlementRow = session?.takeIf { !it.agentItem?.settles.isNullOrEmpty() },
-                turn = read(turn),
+                turn = turn?.let(agentTimeline::latestTurnItemFor),
                 activity = maxOf(session?.timelineAt ?: 0u, turn?.timelineAt ?: 0u),
             )
         }
@@ -253,11 +239,10 @@ internal data class AgentRowVersion(
 )
 
 /** The loaded timeline's agent rows, in order. */
-internal fun agentRowStamp(timeline: List<TimelineMessage>): List<AgentRowVersion> =
-    timeline.mapNotNull { row ->
-        val record = row.projected ?: return@mapNotNull null
-        val item = record.agentItem ?: return@mapNotNull null
-        AgentRowVersion(record.messageIdHex, item.version, record.deleted)
+internal fun agentRowStamp(timeline: List<AgentTimelineRow>): List<AgentRowVersion> =
+    timeline.map { row ->
+        val source = row.source
+        AgentRowVersion(source.messageId, source.item.version, source.deleted)
     }
 
 private fun AgentSelectorRead.from(

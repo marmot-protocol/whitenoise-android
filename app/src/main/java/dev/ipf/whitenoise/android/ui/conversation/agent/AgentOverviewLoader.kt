@@ -9,8 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import dev.ipf.marmotkit.TimelinePageFfi
-import dev.ipf.whitenoise.android.core.TimelineProjector
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -19,6 +18,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isRetentionExpiredForSearch
 import dev.ipf.whitenoise.android.state.rememberKnownAgents
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 
 /**
@@ -44,10 +44,12 @@ internal fun rememberAgentOverviews(
     LaunchedEffect(history) {
         history.collect { open(account) }
     }
-    val page = history.page
-    val deleted = controller.deletedMessageIds
-    val items by produceState<List<AgentItem>?>(null, page, deleted) {
-        page?.let { value = withContext(Dispatchers.Default) { agentPageItems(it, deleted) } }
+    val items by produceState<List<AgentItem>?>(null, history, controller) {
+        val pageItems = AgentOverviewPageItems(controller.agentTimeline::itemFor)
+        history.observeOverviewInputs { controller.deletedMessageIds }.collectLatest { (inputs, deleted) ->
+            val replacement = withContext(Dispatchers.Default) { pageItems.items(inputs.orEmpty(), deleted) }
+            if (inputs != null) value = replacement
+        }
     }
     val allowedItems = items?.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
     val allowedKnown = knownAgents.filterNot { blocks.isBlockedOrUnresolved(account, it) }
@@ -86,18 +88,48 @@ internal fun rememberAgentOverviews(
     }
 }
 
-/** The page's agent items, thread rows included, without deleted, invalidated or expired rows. */
-internal fun agentPageItems(
-    page: TimelinePageFfi,
-    deletedMessageIds: Set<String>,
-    nowMillis: Long = System.currentTimeMillis(),
-): List<AgentItem> =
-    page.messages.mapNotNull { record ->
+/** Collects decoder fields for the page's usable agent rows, including thread rows. */
+internal fun agentOverviewInputs(
+    rows: List<TimelineMessageRecordFfi>,
+    nowMillis: Long,
+): List<AgentItemReader.Input> =
+    rows.mapNotNull { record ->
         val unavailable =
             record.agentItem == null ||
-                record.deleted ||
-                record.messageIdHex in deletedMessageIds ||
                 record.invalidationStatus != null ||
                 isRetentionExpiredForSearch(record, nowMillis)
-        if (unavailable) null else AgentItemReader.read(TimelineProjector.toAppMessageRecord(record), record)
+        if (unavailable) null else AgentItemReader.input(record)
     }
+
+/** Decodes the overview after accounting for the controller's local deletion overlay. */
+internal fun agentOverviewItems(
+    inputs: List<AgentItemReader.Input>,
+    deletedMessageIds: Set<String>,
+    readItem: (AgentItemReader.Input) -> AgentItem? = AgentItemReader::read,
+): List<AgentItem> =
+    inputs.mapNotNull { input ->
+        if (input.rowId in deletedMessageIds) null else readItem(input)
+    }
+
+/** Retains decodes only for usable inputs on the overview's most recent Activity page. */
+internal class AgentOverviewPageItems(
+    private val readItem: (AgentItemReader.Input) -> AgentItem?,
+) {
+    private var previous = emptyMap<AgentItemReader.Input, AgentItem?>()
+
+    /** Reuses an exact match and forgets entries removed from the page or hidden by local deletion. */
+    fun items(
+        inputs: List<AgentItemReader.Input>,
+        deletedMessageIds: Set<String>,
+    ): List<AgentItem> {
+        val current = mutableMapOf<AgentItemReader.Input, AgentItem?>()
+        val items =
+            agentOverviewItems(inputs, deletedMessageIds) { input ->
+                val item = if (input in previous) previous[input] else readItem(input)
+                current[input] = item
+                item
+            }
+        previous = current
+        return items
+    }
+}

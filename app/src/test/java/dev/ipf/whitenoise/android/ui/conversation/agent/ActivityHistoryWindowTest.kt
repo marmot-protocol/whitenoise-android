@@ -1,9 +1,12 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.marmotkit.AgentItemStateFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
+import dev.ipf.whitenoise.android.state.AgentTimelinePresentation
 import dev.ipf.whitenoise.android.state.ConversationTimelineSubscriptionHandle
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome
 import kotlinx.coroutines.CompletableDeferred
@@ -14,7 +17,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -88,6 +93,169 @@ class ActivityHistoryWindowTest {
             val replacement = history.onlyItem()
             assertEquals(turn.messageIdHex, replacement.rowId)
             assertEquals(AgentItemState.Cancelled, replacement.state)
+            collect.cancelAndJoin()
+        }
+
+    /** Ordinary replacements keep the overview inputs stable, including items outside the chat window. */
+    @Test
+    fun ordinaryArrivalRetainsActivityOverviewInputs() =
+        runTest {
+            val rows = AgentRecordingFixtures.load("codex_approval_allowed", events = 6, prompt = "Run greet.py")
+            val records = rows.mapNotNull { it.projected }
+            val ordinary = records.first { it.agentItem == null }
+            val arrival = ordinary.copy(messageIdHex = "ordinary-replacement", tags = emptyList())
+            val loaded = rows.first { it.projected?.agentItem != null }
+            val presentation = AgentTimelinePresentation { listOf(loaded) }
+            val history = ActivityHistoryWindow()
+            val subscription = TestActivitySubscription(TimelinePageFfi(records, false, false))
+            val collect = launch { history.collect { subscription } }
+            runCurrent()
+            val before = requireNotNull(history.overviewInputs())
+            val items = agentOverviewItems(before, emptySet(), readItem = presentation::itemFor)
+            val loadedId = loaded.record.messageIdHex
+            assertSame(presentation.rows.single().item, items.single { it.rowId == loadedId })
+            assertTrue(items.any { it.rowId != loadedId })
+            val emissions = mutableListOf<List<AgentItemReader.Input>?>()
+            val observe =
+                launch {
+                    history.observeOverviewInputs { emptySet() }.collect { (inputs, _) -> emissions += inputs }
+                }
+            runCurrent()
+
+            val replacement =
+                records.map { row ->
+                    val tokens = requireNotNull(row.contentTokens)
+                    row.copy(contentTokens = tokens.copy(blankLinesBefore = tokens.blankLinesBefore.copyOf()))
+                }
+            val originalTokens = records.first().contentTokens?.blankLinesBefore
+            val replacementTokens = replacement.first().contentTokens?.blankLinesBefore
+            assertNotSame(originalTokens, replacementTokens)
+            subscription.updates.send(subscription.latest.copy(messages = replacement + arrival))
+            runCurrent()
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+            assertEquals(arrival, history.page?.messages?.last())
+            assertEquals(before, history.overviewInputs())
+            assertEquals(listOf(before), emissions)
+            observe.cancelAndJoin()
+            collect.cancelAndJoin()
+        }
+
+    /** While the transcript is scrolled back, only a changed latest-page input needs a new decode. */
+    @Test
+    fun revisedOverviewDecodesOnlyTheChangedOutOfWindowItem() =
+        runTest {
+            val rows = AgentRecordingFixtures.load("codex_approval_allowed", events = 6, prompt = "Run greet.py")
+            val records = rows.mapNotNull { it.projected }
+            val turn = records.single { it.agentItem?.itemType == "turn" }
+            val running = requireNotNull(turn.agentItem)
+            val done = running.copy(state = AgentItemStateFfi.DONE, version = running.version + 1uL)
+            val revised = turn.copy(agentItem = done)
+            val olderTranscript = AgentTimelinePresentation { rows.filter { it.projected?.agentItem == null } }
+            val reads = mutableListOf<String>()
+            val items =
+                AgentOverviewPageItems { input ->
+                    reads += input.rowId
+                    olderTranscript.itemFor(input)
+                }
+            val history = ActivityHistoryWindow()
+            val subscription = TestActivitySubscription(TimelinePageFfi(records, false, false))
+            val collect = launch { history.collect { subscription } }
+            runCurrent()
+            val first = items.items(requireNotNull(history.overviewInputs()), emptySet())
+            assertTrue(first.size > 2)
+
+            reads.clear()
+            val replacement = records.map { if (it == turn) revised else it }
+            subscription.updates.send(subscription.latest.copy(messages = replacement))
+            runCurrent()
+            val updated = items.items(requireNotNull(history.overviewInputs()), emptySet())
+            assertEquals(listOf(turn.messageIdHex), reads)
+            assertEquals(AgentItemState.Done, updated.single { it.rowId == turn.messageIdHex }.state)
+            first.filterNot { it.rowId == turn.messageIdHex }.forEach { old ->
+                assertSame(old, updated.single { it.rowId == old.rowId })
+            }
+
+            val (deleted, evicted) = first.filterNot { it.rowId == turn.messageIdHex }.map { it.rowId }
+            val reducedPage = replacement.filterNot { it.messageIdHex == evicted }
+            subscription.updates.send(subscription.latest.copy(messages = reducedPage))
+            runCurrent()
+            reads.clear()
+            val reduced = items.items(requireNotNull(history.overviewInputs()), setOf(deleted))
+            assertTrue(reduced.none { it.rowId == deleted || it.rowId == evicted })
+            assertTrue(reads.isEmpty())
+            subscription.updates.send(subscription.latest.copy(messages = replacement))
+            runCurrent()
+            items.items(requireNotNull(history.overviewInputs()), emptySet())
+            assertEquals(setOf(deleted, evicted), reads.toSet())
+            collect.cancelAndJoin()
+        }
+
+    /** An ordinary update drops a locally expired approval before the runtime removes it from the page. */
+    @Test
+    fun ordinaryArrivalDropsExpiredOverviewApproval() =
+        runTest {
+            val rows = AgentRecordingFixtures.load("codex_approval_allowed", events = 6, prompt = "Run greet.py")
+            val records = rows.mapNotNull { it.projected }
+            val approval = records.single { it.agentItem?.itemType == "approval" }
+            val expiry = approval.timelineAt + 1uL
+            val expiring = approval.copy(retentionExpiresAt = expiry)
+            val arrival = records.first { it.agentItem == null }
+            var now = expiry.toLong() * 1_000L - 1L
+            val history = ActivityHistoryWindow { now }
+            val subscription = TestActivitySubscription(TimelinePageFfi(listOf(expiring), false, false))
+            val collect = launch { history.collect { subscription } }
+            runCurrent()
+            assertEquals(listOf(expiring.messageIdHex), history.overviewInputs()?.map { it.rowId })
+
+            now++
+            subscription.updates.send(subscription.latest.copy(messages = listOf(expiring, arrival)))
+            runCurrent()
+            assertEquals(listOf(expiring, arrival), history.page?.messages)
+            assertTrue(history.overviewInputs()?.isEmpty() == true)
+            assertTrue(expiring in history.settlementRows)
+            collect.cancelAndJoin()
+        }
+
+    /** A local deletion refresh excludes approvals that expired while the Activity page stayed unchanged. */
+    @Test
+    fun deletionRefreshDropsExpiredOverviewApproval() =
+        runTest {
+            val rows = AgentRecordingFixtures.load("codex_approval_allowed", events = 6, prompt = "Run greet.py")
+            val records = rows.mapNotNull { it.projected }
+            val approval = records.single { it.agentItem?.itemType == "approval" }
+            val turn = records.single { it.agentItem?.itemType == "turn" }
+            val expiresAt = approval.timelineAt + 1uL
+            val expiring = approval.copy(retentionExpiresAt = expiresAt)
+            var now = expiresAt.toLong() * 1_000L - 1L
+            val history = ActivityHistoryWindow { now }
+            val page = TimelinePageFfi(listOf(turn, expiring), false, false)
+            val collect = launch { history.collect { TestActivitySubscription(page) } }
+            runCurrent()
+
+            val overlay = mutableStateOf(emptySet<String>())
+            val pageItems = AgentOverviewPageItems(AgentItemReader::read)
+            val updates = mutableListOf<List<String>>()
+            val observe =
+                launch {
+                    history.observeOverviewInputs { overlay.value }.collect { (inputs, deleted) ->
+                        updates += pageItems.items(requireNotNull(inputs), deleted).map { it.rowId }
+                    }
+                }
+            runCurrent()
+            val initial = listOf(turn.messageIdHex, approval.messageIdHex)
+            assertEquals(listOf(initial), updates)
+
+            now++
+            runCurrent()
+            assertEquals(listOf(initial), updates)
+            overlay.value = setOf(turn.messageIdHex)
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+            assertSame(page, history.page)
+            assertEquals(listOf(initial, emptyList<String>()), updates)
+
+            observe.cancelAndJoin()
             collect.cancelAndJoin()
         }
 
