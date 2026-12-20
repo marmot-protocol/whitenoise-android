@@ -18,13 +18,17 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConnectivitySignals
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.navigation.LocalShellHostLifecycleOwner
-import kotlinx.coroutines.delay
+import dev.ipf.whitenoise.android.ui.settings.followRelayLivenessWhileStarted
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import java.lang.ref.WeakReference
@@ -161,17 +165,19 @@ internal fun RelayConnectivityPollingEffect(
     relaysConnectedFlow: Flow<Boolean>,
     refreshRelayConnectivity: suspend () -> Unit,
     revalidateConnectionReadiness: () -> Unit,
+    externalWakes: Flow<Unit> = emptyFlow(),
 ) {
     val currentDisplayed by rememberUpdatedState(displayed)
     val currentForegroundEpoch by rememberUpdatedState(foregroundEpoch)
     val stopped = rememberChatListPollingStopped()
     val currentStopped by rememberUpdatedState(stopped)
-    LaunchedEffect(effectOwner) {
+    LaunchedEffect(effectOwner, externalWakes) {
         val wakeEvents =
             relayPollWakeEvents(
                 displayedStates = snapshotFlow { currentDisplayed },
                 relaysConnected = relaysConnectedFlow,
                 foregroundResumes = snapshotFlow { currentForegroundEpoch }.drop(1).map { },
+                externalWakes = externalWakes,
             )
         snapshotFlow { currentStopped }.collectLatest { isStopped ->
             // A newer emission here — the activity stopping again — cancels whatever the previous
@@ -180,16 +186,79 @@ internal fun RelayConnectivityPollingEffect(
             while (true) {
                 refreshRelayConnectivity()
                 val signals = connectivitySignals()
-                if (signals.hasAppNetwork && !signals.relaysConnected) {
+                if (!signals.hasConfirmedNoInternet && !signals.relaysConnected) {
                     revalidateConnectionReadiness()
                 }
                 val pollDelay = relayPollDelayMillis(currentDisplayed, signals.relaysConnected)
-                if (pollDelay == CONNECTIVITY_RELAY_POLL_MILLIS) {
-                    delay(pollDelay)
-                } else {
-                    withTimeoutOrNull(pollDelay) { wakeEvents.first() }
+                val wakeSource = if (pollDelay == CONNECTIVITY_RELAY_POLL_MILLIS) externalWakes else wakeEvents
+                withTimeoutOrNull(pollDelay) {
+                    flow {
+                        emitAll(wakeSource)
+                        awaitCancellation()
+                    }.first()
                 }
             }
+        }
+    }
+}
+
+/**
+ * Watches MDK's push-based relay liveness stream for the active account while the chat list is
+ * started. Emissions trigger an immediate coalesced [onRelayLivenessChanged] snapshot read so
+ * configured relay drops and reconnects appear without waiting for the fallback poll.
+ */
+@Composable
+@Suppress("FunctionNaming")
+internal fun RelayLivenessPushEffect(
+    appState: WhiteNoiseAppState,
+    activeAccountRef: String?,
+    runtimeGeneration: Int,
+    onRelayLivenessChanged: suspend () -> Unit,
+) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val onChanged by rememberUpdatedState(onRelayLivenessChanged)
+    LaunchedEffect(appState, activeAccountRef, runtimeGeneration, lifecycle) {
+        val account = activeAccountRef ?: return@LaunchedEffect
+        appState.followRelayLivenessWhileStarted(account, lifecycle) { nextSnapshot ->
+            onChanged()
+            while (true) {
+                val next = nextSnapshot() ?: break
+                if (next.isNotEmpty()) onChanged()
+            }
+        }
+    }
+}
+
+/**
+ * Reconciles [ChatListConnectionOwner] with observed relay liveness while the chat list is started:
+ * relay drops move a Ready session back to Attempting without launching a zero-relay drain, and
+ * every confirmed-connected state (including after recomposition) ensures a real connected catch-up
+ * runs via idempotent [onRelaysConnected].
+ */
+@Composable
+@Suppress("FunctionNaming", "LongParameterList") // Wires each screen-scoped relay-transition hook once.
+internal fun RelayConnectedFollowUpEffect(
+    effectOwner: Any,
+    activeAccountRef: String?,
+    runtimeGeneration: Int,
+    connectivitySignals: Flow<ConnectivitySignals>,
+    onRelaysConnected: () -> Unit,
+    onRelaysDisconnected: () -> Unit = {},
+) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val notifyConnected by rememberUpdatedState(onRelaysConnected)
+    val notifyDisconnected by rememberUpdatedState(onRelaysDisconnected)
+    LaunchedEffect(effectOwner, activeAccountRef, runtimeGeneration, lifecycle, connectivitySignals) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            connectivitySignals
+                .map { it.relaysConfirmedConnected to it.relaysConfirmedDisconnected }
+                .distinctUntilChanged()
+                .collect { (connected, disconnected) ->
+                    when {
+                        disconnected -> notifyDisconnected()
+                        connected -> notifyConnected()
+                    }
+                }
         }
     }
 }
@@ -225,7 +294,7 @@ internal fun ActiveNetworkRefreshEffect(
         var lastOnline: Boolean? = null
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             connectivitySignals
-                .map { it.hasAppNetwork }
+                .map { !it.hasConfirmedNoInternet }
                 .distinctUntilChanged()
                 .collect { online ->
                     val previous = lastOnline

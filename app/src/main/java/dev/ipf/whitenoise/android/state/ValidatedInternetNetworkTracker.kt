@@ -15,6 +15,26 @@ internal fun NetworkCapabilities.providesValidatedNonVpnInternet(): Boolean =
         hasNotVpnCapability = hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN),
     )
 
+/** True when a non-VPN network claims internet capability, regardless of OS validation probes. */
+internal fun NetworkCapabilities.providesPhysicalInternet(): Boolean =
+    hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+        hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+
+/** Capability facts extracted from the active default network for offline vs connecting classification. */
+internal data class DefaultNetworkCapabilities(
+    val isVpn: Boolean = false,
+    val hasCaptivePortal: Boolean = false,
+    val isValidated: Boolean = false,
+)
+
+/** Extracts VPN, captive-portal, and validation flags from Android's active default network capabilities. */
+internal fun defaultNetworkCapabilitiesFor(caps: NetworkCapabilities): DefaultNetworkCapabilities =
+    DefaultNetworkCapabilities(
+        isVpn = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN),
+        hasCaptivePortal = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL),
+        isValidated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+    )
+
 /** Classifies the default network for media downloads and backup admission. */
 internal fun networkTypesFor(caps: NetworkCapabilities): Set<MediaAutoDownloadNetwork> =
     MediaAutoDownloadNetwork.matching(
@@ -128,6 +148,97 @@ internal class ActiveDefaultNetworkTracker {
             hasActiveNetwork = currentNetworkHandle != null,
             identityChanged = identityChanged,
         )
+    }
+}
+
+internal const val FOREGROUND_RELAY_WAKE_MIN_INTERVAL_MILLIS = 2_500L
+
+/** Tracks default-network VPN, captive-portal, and lost-validation state on the current default handle. */
+internal class DefaultNetworkCapabilityTracker {
+    var capabilities = DefaultNetworkCapabilities()
+        private set
+    var validationLost = false
+        private set
+    private var wasValidatedOnCurrentHandle = false
+
+    /** Seeds initial capability and validation state for the currently active default network. */
+    fun seed(caps: DefaultNetworkCapabilities) {
+        capabilities = caps
+        wasValidatedOnCurrentHandle = !caps.isVpn && caps.isValidated
+        validationLost = false
+    }
+
+    /** Returns true when capability or validation-loss facts changed. */
+    fun update(
+        isOnline: Boolean,
+        identityChanged: Boolean,
+        incoming: DefaultNetworkCapabilities?,
+    ): Boolean {
+        val previousCaps = capabilities
+        val previousLost = validationLost
+        val nextCaps =
+            when {
+                !isOnline -> DefaultNetworkCapabilities()
+                incoming != null -> incoming
+                identityChanged -> DefaultNetworkCapabilities()
+                else -> previousCaps
+            }
+        if (!isOnline || identityChanged) {
+            wasValidatedOnCurrentHandle = false
+            validationLost = false
+        }
+        if (isOnline && incoming != null && !nextCaps.isVpn) {
+            if (nextCaps.isValidated) {
+                wasValidatedOnCurrentHandle = true
+                validationLost = false
+            } else if (wasValidatedOnCurrentHandle) {
+                validationLost = true
+            }
+        }
+        capabilities = nextCaps
+        return nextCaps != previousCaps || validationLost != previousLost
+    }
+
+    /** Mirrors physical upstream validation loss when the active default network is a VPN tunnel. */
+    fun onPhysicalValidationChanged(
+        isOnline: Boolean,
+        hasPhysicalInternet: Boolean,
+        hasValidatedPhysical: Boolean,
+    ) {
+        if (!capabilities.isVpn || !isOnline) return
+        when {
+            !hasPhysicalInternet -> {
+                wasValidatedOnCurrentHandle = false
+                validationLost = false
+            }
+            hasValidatedPhysical -> {
+                wasValidatedOnCurrentHandle = true
+                validationLost = false
+            }
+            wasValidatedOnCurrentHandle -> {
+                validationLost = true
+            }
+        }
+    }
+}
+
+/** Rate-limits foreground relay wakes so bursts of OS callbacks never hammer relay backoff. */
+internal class ForegroundRelayWakeLimiter(
+    private val monotonicClock: () -> Long,
+    private val minIntervalMillis: Long = FOREGROUND_RELAY_WAKE_MIN_INTERVAL_MILLIS,
+) {
+    private var lastWakeAtMs: Long? = null
+
+    /** Claims a wake slot if the minimum foreground wake cooldown has elapsed. */
+    fun tryClaim(): Boolean {
+        val now = monotonicClock()
+        val last = lastWakeAtMs
+        return if (last != null && now - last < minIntervalMillis) {
+            false
+        } else {
+            lastWakeAtMs = now
+            true
+        }
     }
 }
 
