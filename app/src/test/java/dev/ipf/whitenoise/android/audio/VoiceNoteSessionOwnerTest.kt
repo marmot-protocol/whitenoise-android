@@ -117,6 +117,7 @@ class VoiceNoteSessionOwnerTest {
             runCurrent()
             assertEquals(draft, restarted.owner.draft(chat))
             restarted.owner.consume(chat, draft.file)
+            runCurrent()
             assertNull(restarted.owner.draft(chat))
             assertFalse(draft.file.exists())
             fixture.release()
@@ -190,6 +191,7 @@ class VoiceNoteSessionOwnerTest {
             assertEquals(draft, fixture.owner.draft(chat))
 
             assertTrue(fixture.owner.consumeForQueue(chat, draft.file))
+            runCurrent()
 
             assertNull(fixture.owner.draft(chat))
             assertEquals(VoiceDraftRecovery.None, VoiceDraftStore(folder.root).recover(chat))
@@ -224,6 +226,7 @@ class VoiceNoteSessionOwnerTest {
 
             assertEquals(draft, restarted.owner.draft(chat))
             assertTrue(restarted.owner.consumeForQueue(chat, draft.file))
+            runCurrent()
             assertEquals(VoiceDraftRecovery.None, VoiceDraftStore(folder.root).recover(chat))
             assertFalse(draft.file.exists())
             restarted.release()
@@ -549,6 +552,7 @@ class VoiceNoteSessionOwnerTest {
             assertFalse("a new recording must invalidate the guard", takenDuringRecovery())
             assertFalse(takenAfterPublish())
             restarted.release()
+            drain(io)
         }
 
     /**
@@ -574,7 +578,7 @@ class VoiceNoteSessionOwnerTest {
                 assertTrue("Record again starts after the take is discarded", recorder.start())
             } finally {
                 restarted.release()
-                loadIndex(io)
+                drain(io)
             }
         }
 
@@ -749,6 +753,7 @@ class VoiceNoteSessionOwnerTest {
             assertTrue(draft.file.isFile)
             assertEquals(draft, restarted.owner.draft(chat))
             assertTrue(restarted.owner.consume(chat, draft.file))
+            drain(io)
             assertFalse(draft.file.exists())
             restarted.release()
         }

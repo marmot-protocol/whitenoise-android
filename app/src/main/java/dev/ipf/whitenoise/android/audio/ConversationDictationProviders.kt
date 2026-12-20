@@ -75,9 +75,9 @@ internal data class ConversationDictationProvider(
 
 // Exact compatibility exclusion: FUTO's placeholder is not a transcription engine. Do not infer
 // that other providers' classes containing "Dummy", "Test", etc. are unusable.
-private val FUTO_PLACEHOLDER = ComponentName("org.futo.voiceinput", "org.futo.voiceinput.DummyService")
+internal val FUTO_PLACEHOLDER = ComponentName("org.futo.voiceinput", "org.futo.voiceinput.DummyService")
 
-private const val BIND_RECOGNITION_SERVICE = "android.permission.BIND_RECOGNITION_SERVICE"
+internal const val BIND_RECOGNITION_SERVICE = "android.permission.BIND_RECOGNITION_SERVICE"
 
 @Suppress("MaxLineLength") // The named surface and provider types keep this one-argument transformation explicit.
 internal fun conversationDictationProviders(surfaces: List<ConversationDictationSurface>): List<ConversationDictationProvider> =
@@ -225,7 +225,68 @@ private fun PackageManager.attachDiscoveredProviderMetadata(
     return provider.copy(choices = choices).takeIf { choices.isNotEmpty() }
 }
 
-private fun PackageManager.isRunnableDictationComponent(info: ComponentInfo): Boolean {
+/**
+ * Verifies only [pinned]'s declared service, activity, and keyboard components via targeted
+ * PackageManager lookups without scanning unrelated installed packages, labels, or IMEs.
+ */
+internal fun PackageManager.isPinnedDictationChoiceRunnable(
+    context: Context,
+    pinned: ConversationDictationProviderChoice,
+): Boolean =
+    pinned.service.let { it == null || isPinnedServiceRunnable(it) } &&
+        pinned.activity.let { it == null || isPinnedActivityRunnable(context, it) } &&
+        pinned.keyboard.let { it == null || isPinnedKeyboardRunnable(context, it) }
+
+/** Verifies a pinned recognition service component via direct lookup before any intent fallback. */
+@Suppress("DEPRECATION")
+private fun PackageManager.isPinnedServiceRunnable(service: ComponentName): Boolean {
+    if (service == FUTO_PLACEHOLDER) return false
+    val info =
+        runCatching { getServiceInfo(service, 0) }.getOrNull()
+            ?: queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
+                .firstOrNull { resolved ->
+                    resolved.serviceInfo?.let { ComponentName(it.packageName, it.name) == service } == true
+                }?.serviceInfo
+    return info != null && info.permission == BIND_RECOGNITION_SERVICE && isRunnableDictationComponent(info)
+}
+
+/** Verifies a pinned recognition activity component and its optional launch permission. */
+@Suppress("DEPRECATION")
+private fun PackageManager.isPinnedActivityRunnable(
+    context: Context,
+    activity: ComponentName,
+): Boolean {
+    val info =
+        runCatching { getActivityInfo(activity, 0) }.getOrNull()
+            ?: queryIntentActivities(conversationDictationRecognitionActivityIntent(), 0)
+                .firstOrNull { resolved ->
+                    resolved.activityInfo?.let { ComponentName(it.packageName, it.name) == activity } == true
+                }?.activityInfo
+            ?: return false
+    val permitted =
+        info.permission == null ||
+            ContextCompat.checkSelfPermission(context, info.permission) == PackageManager.PERMISSION_GRANTED
+    return permitted && isRunnableDictationComponent(info)
+}
+
+/** Verifies a pinned keyboard service component without loading labels or unrelated apps. */
+private fun PackageManager.isPinnedKeyboardRunnable(
+    context: Context,
+    keyboard: ComponentName,
+): Boolean {
+    val info =
+        runCatching { getServiceInfo(keyboard, 0) }.getOrNull()
+            ?: context
+                .getSystemService(InputMethodManager::class.java)
+                ?.inputMethodList
+                .orEmpty()
+                .firstOrNull { ComponentName(it.serviceInfo.packageName, it.serviceInfo.name) == keyboard }
+                ?.serviceInfo
+    return info != null && isRunnableDictationComponent(info)
+}
+
+/** Reports whether [info] and its owning application are enabled, exported, and not test-only. */
+internal fun PackageManager.isRunnableDictationComponent(info: ComponentInfo): Boolean {
     val component = ComponentName(info.packageName, info.name)
     val setting = getComponentEnabledSetting(component)
     val enabled =

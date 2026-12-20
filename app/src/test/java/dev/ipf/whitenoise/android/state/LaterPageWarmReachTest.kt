@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -119,6 +120,96 @@ class LaterPageWarmReachTest {
                     .filter { it.startsWith(LOADED) }
                     .toSet()
             assertEquals("the batch read is the one nearest the target", nearest, loaded)
+        } finally {
+            stuck.countDown()
+            fixture.close()
+        }
+    }
+
+    /** Explicit returnToLatest skips pre-commit warming and warms retained evicted cards after publish (#5763). */
+    @Test
+    fun explicitReturnToLatestCommitsWithoutWaitingOnSlowEventCardWarm() {
+        val stuck = CountDownLatch(1)
+        val rawCard = cardRows(10..10).single()
+        val opening = timelinePage(timelineRecord(OLDER_ID, 1uL, plaintext = "older unread")).copy(hasMoreAfter = true)
+        val fixture =
+            EventCardConversationFixture(
+                composeRule = composeRule,
+                snapshotPage = opening,
+                cacheRead = { stuck.await(NEVER_SECONDS, TimeUnit.SECONDS) },
+            )
+        try {
+            // Keep the row offscreen initially to model a retained already-parsed message whose snapshot was evicted.
+            fixture.composesRow = { false }
+            fixture.compose()
+            fixture.awaitIdleCondition { fixture.controller.hasPreparedInitialPresentation }
+            val parsedDocument = runBlocking { fixture.appState.parseMarkdownOrEmpty(rawCard.plaintext) }
+            val retainedCard = rawCard.withMarkdownTokens(parsedDocument)
+            val latestPage = timelinePage(retainedCard)
+            val latestFrame = MarmotWindowTestFakes.conversationFrame("Timeline group")
+            fixture.timelineScript.latestReplies += InstalledConversationWindow(latestPage, latestFrame)
+
+            var returned: Boolean? = null
+            navigationScope.launch { returned = fixture.controller.returnToLatestWindow(warmEventCards = false) }
+            // Do not advance main looper past LATER_PAGE_EVENT_CARD_WARM_BUDGET_MILLIS; commit must not block on it.
+            fixture.awaitIdleCondition { returned == true }
+            assertEquals(listOf(retainedCard.messageIdHex), fixture.controller.timeline.map { it.record.messageIdHex })
+
+            // Once the cache read finishes post-commit, the retained row's evicted snapshot warms before composition.
+            fixture.awaitIdleCondition { fixture.cacheReads.get() >= 1 }
+            stuck.countDown()
+            val expectedEventId = eventIdOf(10)
+            fixture.awaitIdleCondition { fixture.controller.eventCardSnapshots.isKnown("event:$expectedEventId") }
+            fixture.composesRow = { true }
+            fixture.awaitIdleCondition { fixture.composed.isNotEmpty() }
+            val states = fixture.composed.map(::describe)
+            assertFalse("retained evicted card must not compose Loading after post-commit warm", LOADING in states)
+            assertEquals(listOf("$LOADED $expectedEventId"), states.distinct())
+        } finally {
+            stuck.countDown()
+            fixture.close()
+        }
+    }
+
+    /** An unloaded Jump to newest commits its latest window while an earlier page is still held warming cards. */
+    @Test
+    fun explicitReturnToLatestCommitsWhileAnEarlierPageIsHeldInPostCommandCardWarm() {
+        val stuck = CountDownLatch(1)
+        val olderCard = cardRows(1..1).single()
+        val newest = timelineRecord(NEWEST_ID, NEWEST_AT, plaintext = "plain newest")
+        val opening =
+            timelinePage(timelineRecord(OLDER_ID, 5uL, plaintext = "older unread"))
+                .copy(hasMoreBefore = true, hasMoreAfter = true)
+        val fixture =
+            EventCardConversationFixture(
+                composeRule = composeRule,
+                snapshotPage = opening,
+                backwardsPage = timelinePage(olderCard, timelineRecord(OLDER_ID, 5uL, plaintext = "older unread")),
+                cacheRead = { stuck.await(NEVER_SECONDS, TimeUnit.SECONDS) },
+            )
+        try {
+            fixture.compose()
+            fixture.awaitIdleCondition { fixture.controller.hasPreparedInitialPresentation }
+            val latestPage = timelinePage(newest)
+            val latestFrame = MarmotWindowTestFakes.conversationFrame("Timeline group")
+            fixture.timelineScript.latestReplies += InstalledConversationWindow(latestPage, latestFrame)
+
+            var olderFinished = false
+            navigationScope.launch {
+                fixture.controller.loadOlderTimelinePage()
+                olderFinished = true
+            }
+            // Wait until the older page released the active-call mutex and entered post-command event-card warming.
+            fixture.awaitIdleCondition { fixture.cacheReads.get() >= 1 && fixture.controller.isLoadingPage }
+            var returned: Boolean? = null
+            navigationScope.launch { returned = fixture.controller.returnToLatestWindow(warmEventCards = false) }
+            fixture.awaitIdleCondition { returned == true }
+            assertEquals(listOf(newest.messageIdHex), fixture.controller.timeline.map { it.record.messageIdHex })
+            assertEquals(false, olderFinished)
+            stuck.countDown()
+            fixture.awaitIdleCondition { olderFinished }
+            assertEquals(listOf(newest.messageIdHex), fixture.controller.timeline.map { it.record.messageIdHex })
+            assertFalse(fixture.controller.hasMoreAfterTimeline)
         } finally {
             stuck.countDown()
             fixture.close()

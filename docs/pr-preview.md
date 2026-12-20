@@ -14,7 +14,7 @@ For a reviewed candidate, follow the [pinned dispatch command](ci-request-policy
 
 Closing or merging a PR removes its APKs from the release, so its download links expire. To restore previews for a reopened PR, dispatch a build for its current head. The publisher accepts replacements at capacity and reserves 50 of GitHub’s 1,000 asset slots for concurrent uploads.
 
-Configure a dedicated preview-only PKCS#12 key through these Actions secrets:
+Configure a dedicated preview-only PKCS#12 key inside the `android-preview-signing` deployment environment (restricted to the `develop` branch, never as plain repository secrets) with these environment secrets:
 
 - `PR_PREVIEW_KEYSTORE_BASE64`
 - `PR_PREVIEW_KEYSTORE_PASSWORD`

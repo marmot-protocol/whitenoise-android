@@ -89,6 +89,7 @@ internal fun LocationPickerScreen(
         // The picker looks up the device location as soon as it opens, so it starts in progress.
         val lookups = remember(scope) { LocationLookupOwner(scope, initiallyLocating = true) }
         var selectedCenter by remember { mutableStateOf<SharedLocation?>(null) }
+        val pickLatch = remember { LocationPickLatch() }
         val camera = remember { PickerMapController() }
 
         fun onGestureStart() {
@@ -139,10 +140,8 @@ internal fun LocationPickerScreen(
                 selectedCenter = selectedCenter,
                 locating = lookups.locating,
                 onRecenter = ::centerOnCurrent,
-                onSend = {
-                    val picked = camera.center() ?: selectedCenter
-                    if (picked != null) close { onPick(picked) }
-                },
+                onSend = { pickLatch.dispatch(camera, selectedCenter, onPick, dismiss) },
+                sending = pickLatch.dispatched,
                 modifier = Modifier.align(Alignment.BottomCenter).nativePageFooter().navigationBarsPadding(),
             )
         }
@@ -187,6 +186,7 @@ internal fun LocationPickerFooter(
     onRecenter: () -> Unit,
     onSend: () -> Unit,
     modifier: Modifier = Modifier,
+    sending: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
     val sendColors = WhiteNoiseButtonDefaults.colors(loading = false)
@@ -210,7 +210,7 @@ internal fun LocationPickerFooter(
         }
         WhiteNoiseCompactButton(
             onClick = onSend,
-            enabled = selectedCenter != null,
+            enabled = selectedCenter != null && !sending,
             modifier = Modifier.fillMaxWidth(),
             colors =
                 sendColors.copy(
@@ -282,5 +282,26 @@ private fun LocationRecenterButton(
         )
     } else {
         FilledIconButton(onClick = onClick, modifier = modifier, content = content)
+    }
+}
+
+/** Ensures a picked location fires [onPick] immediately alongside [dismiss] at most once. */
+private class LocationPickLatch {
+    var dispatched by mutableStateOf(false)
+        private set
+
+    /** Resolves the current map center, invokes [onPick] once, and triggers [dismiss] immediately. */
+    fun dispatch(
+        camera: PickerMapController,
+        selectedCenter: SharedLocation?,
+        onPick: (SharedLocation) -> Unit,
+        dismiss: () -> Unit,
+    ) {
+        val picked = camera.center() ?: selectedCenter
+        if (picked != null && !dispatched) {
+            dispatched = true
+            onPick(picked)
+            dismiss()
+        }
     }
 }

@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.ui
 
 import android.content.Context
 import android.content.res.Configuration
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.util.Locale
 
@@ -66,6 +68,13 @@ object EmojiData {
     internal fun cachedOrNull(context: Context): List<EmojiEntry>? {
         val localeKey = localeCacheKey(context.resources.configuration)
         return localizedCache?.takeIf { it.first == localeKey }?.second
+    }
+
+    /** Lazily warms [localizedCache] off Main so the first emoji picker open avoids cold JSON parsing. */
+    internal suspend fun prewarm(context: Context) {
+        if (cachedOrNull(context) != null) return
+        val appContext = context.applicationContext
+        withContext(Dispatchers.IO) { runCatching { load(appContext) } }
     }
 
     /** Refreshes built-in spoken search names from a configuration snapshot while reusing parsed Unicode data. */
