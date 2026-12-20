@@ -49,6 +49,7 @@ class ReportMessageSheetTerminalTest {
             // The host clears the completed group result before accepting terminal close.
             audience.value = ReportAudience.GroupAndTeam
             submitted!!()
+            assertEquals(1, dismissals)
         }
         rule.mainClock.advanceTimeBy(80)
         rule.onNodeWithTag(REPORT_TEAM_TOGGLE_TEST_TAG).assertDoesNotExist()

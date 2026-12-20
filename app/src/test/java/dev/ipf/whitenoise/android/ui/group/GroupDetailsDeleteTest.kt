@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.group
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -22,7 +23,7 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 class GroupDetailsDeleteTest {
     /** Disabling delete before confirmation retires the request without mutation, allowing a later valid request. */
-    @Test fun disabledDeleteDuringExitRetiresRequestWithoutMutation() {
+    @Test fun disabledDeleteRetiresCapturedConfirmationWithoutMutation() {
         val allowed = mutableStateOf(true)
         var confirmed = 0
         composeRule.mainClock.autoAdvance = false
@@ -41,10 +42,13 @@ class GroupDetailsDeleteTest {
         val row = composeRule.onNodeWithText(context.getString(R.string.chat_row_action_delete_group))
         row.performClick()
         advanceTimeBy(400)
+        val confirm = composeRule.onNodeWithText(context.getString(R.string.delete_group_confirm))
+        val capturedClick = checkNotNull(confirm.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
         composeRule.runOnIdle { allowed.value = false }
         advanceTimeBy(16)
-        composeRule.onNodeWithText(context.getString(R.string.delete_group_confirm)).performClick()
+        composeRule.runOnIdle { capturedClick() }
         advanceTimeBy(400)
+        confirm.assertDoesNotExist()
         composeRule.runOnIdle {
             assertEquals(0, confirmed)
             allowed.value = true
@@ -52,7 +56,8 @@ class GroupDetailsDeleteTest {
         advanceTimeBy(16)
         row.performClick()
         advanceTimeBy(400)
-        composeRule.onNodeWithText(context.getString(R.string.delete_group_confirm)).performClick()
+        confirm.performClick()
+        composeRule.runOnIdle { assertEquals(1, confirmed) }
         advanceTimeBy(400)
         composeRule.runOnIdle { assertEquals(1, confirmed) }
     }
