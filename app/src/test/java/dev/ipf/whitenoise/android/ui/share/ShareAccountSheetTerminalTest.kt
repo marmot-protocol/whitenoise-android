@@ -53,6 +53,7 @@ class ShareAccountSheetTerminalTest {
         rule.waitForIdle()
         rule.mainClock.autoAdvance = false
         rule.onNode(isSelected() and hasClickAction()).performClick()
+        rule.runOnIdle { assertEquals(1, dismissals) }
         rule.mainClock.advanceTimeBy(80)
         rule.runOnIdle { assertEquals(1, dismissals) }
         rule.mainClock.advanceTimeBy(800)

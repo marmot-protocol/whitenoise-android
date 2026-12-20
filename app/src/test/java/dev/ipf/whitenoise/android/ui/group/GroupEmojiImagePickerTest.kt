@@ -175,6 +175,7 @@ class GroupEmojiImagePickerTest {
         val before = label.fetchSemanticsNode().boundsInRoot.size
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.runOnIdle { assertEquals(1, dismissCalls) }
         composeRule.mainClock.advanceTimeBy(16)
         composeRule.waitForIdle()
         assertEquals(before, label.fetchSemanticsNode().boundsInRoot.size)
