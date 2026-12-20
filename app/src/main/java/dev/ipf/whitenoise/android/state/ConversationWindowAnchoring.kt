@@ -5,6 +5,7 @@ import dev.ipf.marmotkit.ConversationWindowRevisionFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
@@ -23,7 +24,10 @@ internal suspend fun ConversationController.returnParkedWindowToLatest(
     timelineSubscriptionActiveCallMutex.withLock {
         val handle = window.readySubscription ?: return@withLock false
         val stillSeen = seen != null && handle.latestInstalledWindow()?.frame?.revision == seen
-        stillSeen && ownsTimelineHandle(handle) && stillWanted() && returnToLatestOn(handle, stillWanted)
+        stillSeen &&
+            ownsTimelineHandle(handle) &&
+            stillWanted() &&
+            returnToLatestOn(handle, stillWanted, retryTransient = false)
     }
 
 /**
@@ -45,14 +49,17 @@ internal suspend fun ConversationController.ensureWindowFollowsLatest(warmEventC
  * this controller's, before the native call and again before installing the page. True when the page was installed.
  *
  * Explicit Jump to newest passes [warmEventCards] = false so the tail commits and scrolls immediately without waiting
- * up to [LATER_PAGE_EVENT_CARD_WARM_BUDGET_MILLIS] while post-publish hydration warms cards asynchronously (#5763).
+ * up to [LATER_PAGE_EVENT_CARD_WARM_BUDGET_MILLIS], then schedules the bounded card warm asynchronously after commit
+ * so retained rows with evicted snapshots still warm (#5763). Automatic parked returns pass [retryTransient] = false
+ * so they do not hold the shared window lock across retry delays when a reader triggers an explicit jump.
  */
 internal suspend fun ConversationController.returnToLatestOn(
     handle: ConversationTimelineSubscriptionHandle,
     stillWanted: () -> Boolean = { true },
     warmEventCards: Boolean = true,
+    retryTransient: Boolean = true,
 ): Boolean {
-    val latest = returnToLatestWithRetryBudget(handle, stillWanted) ?: return false
+    val latest = returnToLatestWithRetryBudget(handle, stillWanted, retryTransient) ?: return false
     val page = if (warmEventCards) warmLaterPageEventCards(latest) else latest
     return withContext(Dispatchers.Main.immediate) {
         ownsTimelineSeam(handle).also { owned ->
@@ -65,18 +72,22 @@ internal suspend fun ConversationController.returnToLatestOn(
                         reconcileNewExtendedRecords = true,
                     )
                 }
+                if (!warmEventCards) {
+                    conversationScope?.launch { warmLaterPageEventCards(page) }
+                }
             }
         }
     }
 }
 
 /**
- * Runs `returnToLatest` with the same bounded `NOT_READY` and `SUPERSEDED` retry budget paging uses, so one
- * transient race does not degrade Jump to newest into sequential 50-row forward paging (#5763).
+ * Runs `returnToLatest`, retrying transient `NOT_READY` and `SUPERSEDED` answers with paging's bounded retry budget
+ * when [retryTransient] is true so one race does not degrade Jump to newest into sequential forward paging (#5763).
  */
 private suspend fun ConversationController.returnToLatestWithRetryBudget(
     handle: ConversationTimelineSubscriptionHandle,
     stillWanted: () -> Boolean,
+    retryTransient: Boolean,
 ): TimelinePageFfi? {
     var outcome: TimelinePageOutcome? =
         if (ownsTimelineSeam(handle) && stillWanted()) {
@@ -88,32 +99,34 @@ private suspend fun ConversationController.returnToLatestWithRetryBudget(
         }
     var notReadyAttempts = 0
     var supersededAttempts = 0
-    while (ownsTimelineSeam(handle) && stillWanted() && outcome is TimelinePageOutcome.Unchanged) {
-        val retryDelayMs =
-            when (outcome.reason) {
-                ConversationWindowUnchangedReason.NOT_READY -> {
-                    notReadyAttempts += 1
-                    CONVERSATION_WINDOW_NOT_READY_RETRY_MS.takeIf {
-                        notReadyAttempts < CONVERSATION_PAGE_NOT_READY_ATTEMPTS
+    if (retryTransient) {
+        while (ownsTimelineSeam(handle) && stillWanted() && outcome is TimelinePageOutcome.Unchanged) {
+            val retryDelayMs =
+                when (outcome.reason) {
+                    ConversationWindowUnchangedReason.NOT_READY -> {
+                        notReadyAttempts += 1
+                        CONVERSATION_WINDOW_NOT_READY_RETRY_MS.takeIf {
+                            notReadyAttempts < CONVERSATION_PAGE_NOT_READY_ATTEMPTS
+                        }
                     }
-                }
-                ConversationWindowUnchangedReason.SUPERSEDED -> {
-                    supersededAttempts += 1
-                    CONVERSATION_WINDOW_SUPERSEDED_RETRY_MS.takeIf {
-                        supersededAttempts < CONVERSATION_PAGE_SUPERSEDED_ATTEMPTS
+                    ConversationWindowUnchangedReason.SUPERSEDED -> {
+                        supersededAttempts += 1
+                        CONVERSATION_WINDOW_SUPERSEDED_RETRY_MS.takeIf {
+                            supersededAttempts < CONVERSATION_PAGE_SUPERSEDED_ATTEMPTS
+                        }
                     }
+                    else -> null
+                } ?: break
+            delay(retryDelayMs)
+            outcome =
+                if (ownsTimelineSeam(handle) && stillWanted()) {
+                    tracedPagingSection(ConversationPagingTraceSection.WINDOW) {
+                        withContext(Dispatchers.IO) { handle.returnToLatest() }
+                    }
+                } else {
+                    null
                 }
-                else -> null
-            } ?: break
-        delay(retryDelayMs)
-        outcome =
-            if (ownsTimelineSeam(handle) && stillWanted()) {
-                tracedPagingSection(ConversationPagingTraceSection.WINDOW) {
-                    withContext(Dispatchers.IO) { handle.returnToLatest() }
-                }
-            } else {
-                null
-            }
+        }
     }
     return (outcome as? TimelinePageOutcome.Advanced)?.page?.takeIf { ownsTimelineSeam(handle) }
 }
