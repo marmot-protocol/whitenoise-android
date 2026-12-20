@@ -123,7 +123,9 @@ class NotificationReplyWorker(
         }
         val sendBudgetAvailable =
             attempt.retryStore.operationFailureCount(attempt.retryKey) < NOTIFICATION_ACTION_MAX_ATTEMPTS
-        if (actionsAllowed && !sendBudgetAvailable) return finalizeReplyFailure(attempt)
+        if (actionsAllowed && !sendBudgetAvailable && !attempt.completionStore.hasStarted(attempt.completionKey)) {
+            return finalizeReplyFailure(attempt)
+        }
 
         var lockedDuringRecovery = !actionsAllowed
         return try {
@@ -147,7 +149,7 @@ class NotificationReplyWorker(
                         },
                     )
                 }
-            if (lockedDuringRecovery && sendOutcome == NotificationReplySendOutcome.RetryableFailure) {
+            if (lockedDuringRecovery && sendOutcome.isRetryable) {
                 return lockedReplyResult(action, containsLegacyPlaintext, attempt, priorAcceptanceUnknown = true)
             }
             handleSendOutcome(application, attempt, reply, sendOutcome)
@@ -185,6 +187,7 @@ class NotificationReplyWorker(
             NotificationReplySendOutcome.BlockedByAppLock ->
                 lockedReplyResult(attempt.action, attempt.containsLegacyPlaintext, attempt)
             NotificationReplySendOutcome.RetryableFailure,
+            NotificationReplySendOutcome.DeliveryNotConfirmed,
             NotificationReplySendOutcome.NonRetryableFailure,
             NotificationReplySendOutcome.TooLong,
             NotificationReplySendOutcome.ContainsSecret,
@@ -233,18 +236,24 @@ class NotificationReplyWorker(
         }
 
     /** Retries a retryable send within its budget, and otherwise ends the reply with a matching notice. */
+    @Suppress("ReturnCount")
     private suspend fun replySendFailureResult(
         attempt: ReplyAttemptContext,
         outcome: NotificationReplySendOutcome,
     ): Result {
         val operationAttempt =
-            if (outcome == NotificationReplySendOutcome.RetryableFailure) {
+            if (outcome.isRetryable) {
                 attempt.retryStore.recordOperationFailureAttempt(attempt.retryKey)
             } else {
                 null
             }
         val result = resultAfterSendOutcome(outcome, operationAttempt, attempt.containsLegacyPlaintext)
         if (result == Result.retry()) return result
+        if (outcome == NotificationReplySendOutcome.DeliveryNotConfirmed) {
+            attempt.retryStore.clear(attempt.retryKey)
+            surfaceNotificationReplyFailure(applicationContext, attempt.action, R.string.delivery_not_confirmed)
+            return Result.failure()
+        }
         val reason =
             when (outcome) {
                 NotificationReplySendOutcome.NonRetryableFailure -> "non-retryable send failure"
@@ -387,7 +396,7 @@ class NotificationReplyWorker(
             operationFailureAttempt: Int,
             containsLegacyPlaintext: Boolean = false,
         ): Boolean =
-            outcome == NotificationReplySendOutcome.RetryableFailure &&
+            outcome.isRetryable &&
                 shouldRetryAfterFailure(operationFailureAttempt, containsLegacyPlaintext)
 
         internal fun resultAfterSendOutcome(

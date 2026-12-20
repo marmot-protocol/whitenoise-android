@@ -221,7 +221,7 @@ private object NotificationReplyRecoveryBridge {
                     return NotificationReplySendOutcome.BlockedByAppLock
                 }
                 NotificationReplyAdmission.Admitted, NotificationReplyAdmission.Indeterminate ->
-                    return NotificationReplySendOutcome.RetryableFailure
+                    return NotificationReplySendOutcome.DeliveryNotConfirmed
                 NotificationReplyAdmission.Rejected -> return NotificationReplySendOutcome.NonRetryableFailure
                 is NotificationReplyAdmission.Accepted -> admission.summary
             }
@@ -330,7 +330,7 @@ private object NotificationReplyRecoveryBridge {
         completionKey: String,
     ): NotificationReplySendOutcome? {
         val probe = appState.readLocalSendStatus(account, group, clientToken)
-        if (probe.isFailure) return NotificationReplySendOutcome.RetryableFailure
+        if (probe.isFailure) return NotificationReplySendOutcome.DeliveryNotConfirmed
         val status = probe.getOrNull()
         val settled =
             when {
@@ -354,7 +354,7 @@ private object NotificationReplyRecoveryBridge {
             NotificationReplyAdmission.Admitted,
             NotificationReplyAdmission.Indeterminate,
             NotificationReplyAdmission.BlockedByAppLock,
-            -> NotificationReplySendOutcome.RetryableFailure
+            -> NotificationReplySendOutcome.DeliveryNotConfirmed
         }
     }
 

@@ -12,6 +12,7 @@ import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.FORWARD_PUBLISH_ADMISSION_MILLIS
 import dev.ipf.whitenoise.android.state.FORWARD_PUBLISH_STATUS_POLL_MILLIS
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
@@ -34,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowToast
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -552,6 +554,29 @@ class NotificationReplyClientTokenWorkerTest {
             assertFalse(store.isCompleted(key))
         }
 
+    /** A reply still Queued through the last attempt surfaces Delivery not confirmed and keeps its token. */
+    @Test
+    fun queuedReplyThroughLastAttemptSurfacesDeliveryNotConfirmedAndPreservesToken() =
+        runTest {
+            fixture.bootstrap()
+            NotificationReplyHandoffTiming.timeoutMillis = 10L
+            val workId = UUID.randomUUID()
+            val key = NotificationReplyWorker.notificationReplyCompletionKey(workId)
+            val token = notificationReplyClientToken(key)
+            val id = "ef".repeat(32)
+            onLocalSendStatusOverride = { _, _, q -> if (q == token) LocalSendStatusFfi.Queued(id) else null }
+            repeat(NOTIFICATION_ACTION_MAX_ATTEMPTS - 1) {
+                assertEquals(Result.retry(), pumpingMainLooper { buildWorker(encryptedInput(workId), workId).doWork() })
+            }
+            assertEquals(Result.failure(), pumpingMainLooper { buildWorker(encryptedInput(workId), workId).doWork() })
+            val store = NotificationReplyCompletionStore.create(realContext)
+            assertNull(store.abandonedOutcome(key))
+            assertFalse(store.isCompleted(key))
+            assertEquals(NotificationReplyRecoveryLookup.TokenAttempt(token, null), store.recoveryLookup(key))
+            assertEquals(1, fixture.sendTextCalls.get())
+            assertEquals(realContext.getString(R.string.delivery_not_confirmed), ShadowToast.getTextOfLatestToast())
+        }
+
     /** Returns the test inline-reply action targeting the fixture chat. */
     private fun replyAction() = testNotificationAction(NotificationActionKind.REPLY)
 
@@ -559,34 +584,22 @@ class NotificationReplyClientTokenWorkerTest {
     private fun encryptedInput(
         requestId: UUID,
         text: String = "hello",
-    ): Data =
-        NotificationReplyWorker.notificationReplyInputData(
-            action = replyAction(),
-            encryptedReply = cipher.encrypt(text, requestId, replyAction()),
-        )
+    ): Data {
+        val action = replyAction()
+        return NotificationReplyWorker.notificationReplyInputData(action, cipher.encrypt(text, requestId, action))
+    }
 
     /** Builds a [NotificationReplyWorker] bound to [workerContext] and [inputData]. */
     private fun buildWorker(
         inputData: Data,
         id: UUID? = null,
-    ): NotificationReplyWorker {
-        val builder =
-            TestListenableWorkerBuilder
-                .from<NotificationReplyWorker>(workerContext, NotificationReplyWorker::class.java)
-                .setInputData(inputData)
-        if (id != null) builder.setId(id)
-        return builder.build()
-    }
+    ): NotificationReplyWorker =
+        TestListenableWorkerBuilder
+            .from<NotificationReplyWorker>(workerContext, NotificationReplyWorker::class.java)
+            .setInputData(inputData)
+            .apply { if (id != null) setId(id) }
+            .build()
 
     /** A running account `account-a` that signs locally. */
-    private fun signingAccount() =
-        AccountSummaryFfi(
-            label = "account-a",
-            accountIdHex = "aa".repeat(32),
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun signingAccount() = AccountSummaryFfi("account-a", "aa".repeat(32), true, false, false, true, false)
 }

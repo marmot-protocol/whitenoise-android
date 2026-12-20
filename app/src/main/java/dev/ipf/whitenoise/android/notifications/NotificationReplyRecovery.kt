@@ -72,6 +72,9 @@ internal enum class NotificationReplySendOutcome {
     AcceptedPending,
     AlreadyCommitted,
     RetryableFailure,
+
+    /** MDK may still hold a queued token whose engine ownership could not be confirmed before retrying ended. */
+    DeliveryNotConfirmed,
     NonRetryableFailure,
 
     /** A reply queued before the length limit existed exceeds it and was never sent. */
@@ -80,6 +83,12 @@ internal enum class NotificationReplySendOutcome {
     /** The reply contains detected private key material and requires in-app confirmation. */
     ContainsSecret,
 }
+
+/** Whether [this] reply outcome should retry within the worker attempt budget. */
+internal val NotificationReplySendOutcome.isRetryable: Boolean
+    get() =
+        this == NotificationReplySendOutcome.RetryableFailure ||
+            this == NotificationReplySendOutcome.DeliveryNotConfirmed
 
 internal fun NotificationReplyTimelineRecord.cursor(): NotificationReplyRecoveryBoundary =
     NotificationReplyRecoveryBoundary(timelineAt = timelineAt, messageIdHex = messageIdHex)
