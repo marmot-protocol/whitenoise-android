@@ -163,6 +163,7 @@ private fun ConversationTranscriptBody(
     val controller = transcript.controller
     val scope = transcript.scope
     val navigationState = transcript.search.navigationState
+    val initialEntry = transcript.search.initialEntry
     val loadFailurePlacement = transcript.search.loadFailurePlacement
     val transcriptPresentationNeedsRetry = transcript.search.transcriptPresentationNeedsRetry
     val renderedTimeline = transcript.list.renderedTimeline
@@ -177,13 +178,10 @@ private fun ConversationTranscriptBody(
     var showDetails by transcript.showDetailsState
     val overlayPadding by overlayPaddingState
     when {
-        navigationState.initialTimelineBackfillNoProgress && !controller.inviteBlocksHistory ->
+        initialEntry.backfillStalled && !controller.inviteBlocksHistory ->
             ConversationLoadErrorContent(
                 error = InitialTimelineBackfillNoProgressError,
-                onRetry = {
-                    navigationState.initialTimelineBackfillNoProgress = false
-                    navigationState.initialTimelineBackfillRetryGeneration += 1L
-                },
+                onRetry = initialEntry::retryBackfill,
             )
         loadFailurePlacement == LoadFailurePlacement.FullScreen ->
             ConversationLoadErrorContent(
@@ -194,7 +192,7 @@ private fun ConversationTranscriptBody(
                         navigationState.focusTargetRetry.retry(
                             loadFailurePresent = controller.error != null,
                         )
-                        navigationState.initialTimelineBackfillRetryGeneration += 1L
+                        initialEntry.requestBackfillRetry()
                     }
                 },
             )
@@ -233,7 +231,8 @@ private fun ConversationTranscriptBody(
             !controller.hasMoreAfterTimeline &&
             !controller.isLoadingPage &&
             !controller.isLoading &&
-            navigationState.initialEmptyStateMayReveal -> {
+            initialEntry.loadStarted &&
+            !navigationState.initialSearchRevealPending -> {
             EmptyConversationTranscript(controller) {
                 openAddMemberOnDetails = true
                 showDetails = true

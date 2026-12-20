@@ -3,9 +3,12 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
+import dev.ipf.whitenoise.android.media.PerAccountConsentPreferences
 import dev.ipf.whitenoise.android.media.clearInactivePlaybackAndCheckRemaining
 import dev.ipf.whitenoise.android.media.discardSharedPlaintextWipe
+import dev.ipf.whitenoise.android.media.publicJpegPreviewPreferences
 import dev.ipf.whitenoise.android.media.recordSharedPlaintextWipe
+import dev.ipf.whitenoise.android.media.remoteGiphyAutoLoadPreferences
 import dev.ipf.whitenoise.android.media.wipeSessionAttachmentPlaintext
 import dev.ipf.whitenoise.android.media.wipeSharedPlaintext
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
@@ -13,6 +16,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** Builds the per-account public JPEG preview consent store on first access (#5663). */
+internal fun WhiteNoiseAppState.createPublicJpegPreviewPreferences(): PerAccountConsentPreferences =
+    publicJpegPreviewPreferences(appContext) { isLocalContactAccount(accounts, it) }
+
+/** Builds the per-account remote GIPHY auto-load consent store on first access (#5663). */
+internal fun WhiteNoiseAppState.createRemoteGiphyAutoLoadPreferences(): PerAccountConsentPreferences =
+    remoteGiphyAutoLoadPreferences(appContext) { isLocalContactAccount(accounts, it) }
 
 /** Fails closed before native deletion if Android cannot persist the share cleanup obligation. */
 internal suspend fun WhiteNoiseAppState.prepareSharedPlaintextWipe(

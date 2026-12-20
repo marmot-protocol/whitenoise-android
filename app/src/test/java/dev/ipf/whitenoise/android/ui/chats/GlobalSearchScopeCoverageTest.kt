@@ -59,6 +59,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Covers account-wide search (#3720) and one-tap source navigation while the chat loads (#5619). */
 @RunWith(RobolectricTestRunner::class)
@@ -68,6 +69,7 @@ class GlobalSearchScopeCoverageTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val scope = TestScope()
     private val mounted = mutableStateOf(true)
+    private val homeFolder = mutableStateOf<String?>(null)
     private lateinit var search: MainShellGlobalSearchStateHolder
     private var fixture: OffWindowActionFixture? = null
     private val sourceOpens = mutableListOf<Pair<String, String>>()
@@ -348,6 +350,39 @@ class GlobalSearchScopeCoverageTest {
         assertTrue("a failed scope must not search: ${model.timelineQueries}", model.timelineQueries.isEmpty())
     }
 
+    /** Count full membership reads through the selected Home folder, even with a warm unread snapshot. */
+    @Test fun accountWideAttachmentModesSkipFullScopeUntilAChatIsSelected() {
+        val model = prepared()
+        val reads = AtomicInteger()
+        model.chatListQueryIds = { _, _ ->
+            reads.incrementAndGet()
+            listOf(ACTION_TARGET, GROUP_EXTRA)
+        }
+        val folder = createFolder(model, ChatFolderRule(includeMuted = true))
+        rule.runOnIdle { homeFolder.value = folder }
+        settle()
+        val before = reads.get()
+        val snapshots = model.snapshotReads
+        for (kind in GLOBAL_SEARCH_ATTACHMENT_KINDS) {
+            val count = model.attachmentQueries.size
+            openSearch(librarySearch(kind))
+            awaitReads { model.attachmentQueries.size > count }
+            assertEquals(emptyList<String>(), model.attachmentQueries.last().groups)
+        }
+        settle()
+        assertEquals(before, reads.get())
+        assertEquals(snapshots, model.snapshotReads)
+        val chat = GlobalSearchChatFilter(GROUP_EXTRA, "Group")
+        openSearch(librarySearch(GlobalSearchContentKind.ANY_ATTACHMENT).copy(chatFilters = setOf(chat)))
+        awaitReads {
+            model.attachmentQueries
+                .last()
+                .groups
+                ?.toSet() == setOf(GROUP_EXTRA)
+        }
+        assertTrue(reads.get() > before)
+    }
+
     /** Files and media browsing queries the library with the complete scope, and only once it is proven. */
     @Test fun attachmentLibraryGetsCompleteScopeAndWaitsWhilePending() {
         val model = prepared()
@@ -587,24 +622,6 @@ class GlobalSearchScopeCoverageTest {
         rule.onNodeWithText(retry).assertExists()
     }
 
-    /** A roster loader that holds every load until [release], then names [MEMBER] only in [GROUP_EXTRA]. */
-    private fun rosterLoader(release: CompletableDeferred<Unit>): RosterLoader =
-        { _, groupId ->
-            release.await()
-            if (groupId == GROUP_EXTRA) listOf(memberRecord(MEMBER)) else listOf(memberRecord(OTHER_MEMBER))
-        }
-
-    /** Creates a folder named "Scoped" with [folderRule] and returns its id. */
-    private fun createFolder(
-        model: OffWindowActionFixture,
-        folderRule: ChatFolderRule,
-    ): String {
-        val preferences = model.state.chatFolderPreferences
-        return requireNotNull(preferences.createFolder(ACTION_ACCOUNT, "Scoped")).id.also {
-            preferences.setFolderRule(ACTION_ACCOUNT, it, folderRule)
-        }
-    }
-
     /** Publishes [state] as the global search state and waits for composition to settle. */
     private fun openSearch(state: GlobalSearchState) {
         rule.runOnIdle { search.update { state.copy(accountScopeToken = it.accountScopeToken) } }
@@ -668,7 +685,7 @@ class GlobalSearchScopeCoverageTest {
                             { item, message, _, _ ->
                                 if (message != null) sourceOpens += item.group.groupIdHex to message
                             },
-                            selectedFolderId = null,
+                            selectedFolderId = homeFolder.value,
                             globalSearchState = searchState.scopedState,
                             onGlobalSearchStateChange = searchState.update,
                             searchViewport = viewport,
@@ -701,3 +718,28 @@ private val EVICTED_CHAT = "9a".repeat(16)
 private val OUTSIDE_CHAT = "6c".repeat(16)
 
 private typealias RosterLoader = suspend (String, String) -> List<AppGroupMemberRecordFfi>
+
+/** A roster loader that holds every load until [release], then names [MEMBER] only in [GROUP_EXTRA]. */
+private fun rosterLoader(release: CompletableDeferred<Unit>): RosterLoader =
+    { _, groupId ->
+        release.await()
+        if (groupId == GROUP_EXTRA) listOf(memberRecord(MEMBER)) else listOf(memberRecord(OTHER_MEMBER))
+    }
+
+/** Creates a folder named "Scoped" with [folderRule] and returns its id. */
+private fun createFolder(
+    model: OffWindowActionFixture,
+    folderRule: ChatFolderRule,
+): String {
+    val preferences = model.state.chatFolderPreferences
+    return requireNotNull(preferences.createFolder(ACTION_ACCOUNT, "Scoped")).id.also {
+        preferences.setFolderRule(ACTION_ACCOUNT, it, folderRule)
+    }
+}
+
+/** An attachment-only query with no explicit chat scope. */
+private fun librarySearch(kind: GlobalSearchContentKind) =
+    GlobalSearchState(
+        isOpen = true,
+        contentFilterSelection = GlobalSearchContentFilterSelection(setOf(kind)),
+    )

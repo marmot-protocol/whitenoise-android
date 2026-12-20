@@ -31,9 +31,14 @@ internal class NostrEntityAccountIdCache(
     private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
     registry: ScopedCacheRegistry? = null,
 ) {
+    private val peekSnapshot = ConcurrentHashMap<String, String>()
     private val entries =
         object : LinkedHashMap<String, String?>(INITIAL_CAPACITY, LOAD_FACTOR, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String?>?) = size > maxEntries
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String?>?): Boolean {
+                val evict = size > maxEntries
+                if (evict && eldest != null) peekSnapshot.remove(eldest.key)
+                return evict
+            }
         }
 
     init {
@@ -45,10 +50,14 @@ internal class NostrEntityAccountIdCache(
                 /** Clears all cached bech32-to-hex mappings under [entries] during account cache reset. */
                 override fun clearLocked() {
                     entries.clear()
+                    peekSnapshot.clear()
                 }
             },
         )
     }
+
+    /** Lock-free, non-mutating snapshot lookup of a cached non-null hex pubkey without altering LRU order (#5662). */
+    fun peekNonNull(key: String): String? = peekSnapshot[key]
 
     /** Cache-only lookup that never invokes the native decoder on the caller's thread. */
     fun lookup(key: String): NostrEntityAccountIdLookup =
@@ -70,6 +79,7 @@ internal class NostrEntityAccountIdCache(
             synchronized(entries) {
                 if (value == null && entries[key] != null) return
                 entries[key] = value
+                if (value != null) peekSnapshot[key] = value
             }
         }
     }
@@ -92,6 +102,7 @@ internal class NostrEntityAccountIdCache(
                 else -> {
                     val previous = entries[key]
                     entries[key] = value
+                    if (value != null) peekSnapshot[key] = value
                     value != null && previous != value
                 }
             }
@@ -99,7 +110,10 @@ internal class NostrEntityAccountIdCache(
 
     /** Drops every cached bech32-to-hex mapping. */
     fun clear() {
-        synchronized(entries) { entries.clear() }
+        synchronized(entries) {
+            entries.clear()
+            peekSnapshot.clear()
+        }
     }
 
     /** Returns the cached hex for [key], or runs [convert] once and keeps its answer. */

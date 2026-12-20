@@ -107,6 +107,14 @@
           "ONB-012",
           "SEC-002"
         ]
+      },
+      {
+        "surface": "Cold-start and live theme changes sync API 33+ platform splash theme",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt",
+        "anchor": "applyPreComposeWindowTheme(",
+        "test_ids": [
+          "INT-003"
+        ]
       }
     ]
   },

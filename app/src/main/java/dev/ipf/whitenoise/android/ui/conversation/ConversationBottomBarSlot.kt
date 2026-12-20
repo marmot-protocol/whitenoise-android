@@ -172,7 +172,7 @@ internal fun ConversationBottomBarSlot(
             onRetrySearchScan = { search.navigationState.historySearchRetryGeneration += 1 },
             hasError =
                 search.loadFailurePlacement == LoadFailurePlacement.FullScreen ||
-                    search.navigationState.initialTimelineBackfillNoProgress ||
+                    search.initialEntry.backfillStalled ||
                     search.transcriptPresentationNeedsRetry,
             composerGate = input.presentation.gate,
             blockedDmUnblockInFlight = input.presentation.unblockInFlight.value,

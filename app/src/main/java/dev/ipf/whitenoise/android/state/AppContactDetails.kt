@@ -146,6 +146,45 @@ internal class AppContactDetails(
         return host.profiles.chatMemberNameCached(accountIdHex)
     }
 
+    /**
+     * Reads a contact's private nickname strictly from an already-warm in-memory snapshot without
+     * acquiring the encrypted nickname store lock or reading disk (#5662).
+     */
+    internal fun contactNicknameIfWarmOrNull(
+        accountRef: String?,
+        accountIdHex: String,
+    ): String? {
+        contactNicknameRevision
+        val account = contactNicknameAccountRefForAccess(accountRef, host.accounts, accountIdHex)
+        return account?.let { contactPictureStore.records.nicknameIfWarm(it, accountIdHex) }
+    }
+
+    /**
+     * Reads a contact's display name strictly from already-warm in-memory snapshots without acquiring
+     * nickname, profile, or revision locks or mutating cache order (#5662).
+     */
+    internal fun contactDisplayNameIfWarmOrNull(
+        accountRef: String?,
+        accountIdHex: String,
+        isValidCandidate: (String) -> Boolean = { true },
+    ): String? {
+        contactNicknameIfWarmOrNull(accountRef, accountIdHex)?.takeIf(isValidCandidate)?.let { return it }
+        return host.profiles.peekChatMemberNameOrNull(accountIdHex)?.takeIf(isValidCandidate)
+    }
+
+    /**
+     * Reads a contact's cached display name for [accountRef], validating the private nickname with
+     * [isValidCandidate] before falling back to the hydrated public profile name (#5662).
+     */
+    internal fun contactDisplayNameCachedOrNull(
+        accountRef: String?,
+        accountIdHex: String,
+        isValidCandidate: (String) -> Boolean,
+    ): String? {
+        contactNicknameFor(accountRef, accountIdHex)?.takeIf(isValidCandidate)?.let { return it }
+        return host.profiles.chatMemberNameCached(accountIdHex)?.takeIf(isValidCandidate)
+    }
+
     fun contactDisplayNameCached(accountIdHex: String): String {
         val cachedName = contactDisplayNameCachedOrNull(accountIdHex)
         return cachedName ?: host.profiles.cachedShortNpubOrUnknown(accountIdHex)

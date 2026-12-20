@@ -75,6 +75,7 @@
     <string name="link_device_ended_rejected">此登入已在你的某部裝置上遭拒絕。</string>
     <string name="link_device_ended_link_failed">兩部裝置均已確認，但連結未完成。在清理完成前，該裝置可能仍會顯示在清單中。</string>
     <string name="link_device_action_failed">無法完成該連結步驟</string>
+    <string name="link_device_comparison_ready">完成此裝置的連結。</string>
     <string name="link_device_in_progress">連結進行中</string>
     <string name="link_request_title">要連結新裝置嗎？</string>
     <string name="link_request_other_profile">有新裝置要求連結到 %1$s。請切換到該個人檔案以檢視要求。</string>
@@ -137,8 +138,9 @@
     <string name="sign_in_signed_out">已不再登入</string>
     <string name="sign_in_question_new">這是你本人嗎？</string>
     <string name="sign_in_question_before">你還持有這部裝置嗎？</string>
-    <string name="sign_in_detail_new">有人在另一部裝置登入了這個帳號。如果是你本人，可以連結那部裝置。如果是你不想連結的自己的應用程式，請點選「是我的，不連結」。如果不是你，請點選「不是我本人」。</string>
-    <string name="sign_in_detail_before">這部裝置在目前裝置之前就已登入此帳號。如果你還持有它，請從它那裡連結目前裝置，或者重新開始。如果你不認得它，請點選「我不認得這部裝置」。</string>
+    <string name="sign_in_detail_new">有人在另一部裝置登入了這個帳號。如果是你本人，請在新裝置上開啟「設定 → 個人檔案 → 裝置 → 連結此裝置」。如果是你不想連結的自己的應用程式，請點選「是我的，不連結」。如果不是你，請點選「不是我本人」。</string>
+    <string name="sign_in_detail_before">這部裝置在目前裝置之前就已登入此帳號。如果你還持有它，請在此裝置上開啟「設定 → 個人檔案 → 裝置 → 連結此裝置」，或者重新開始。如果你不認得它，請點選「我不認得這部裝置」。</string>
+    <string name="sign_in_detail_before_unlinked">這部裝置在目前裝置之前就已登入此帳號。如果你還持有它，請在尚未連結的裝置上開啟「設定 → 個人檔案 → 裝置 → 連結此裝置」。如果你不認得它，請點選「我不認得這部裝置」。</string>
     <string name="sign_in_previously_linked">先前在此連結的一部裝置不在此裝置目前的清單中。請開啟兩部裝置以檢查連結。</string>
     <string name="sign_in_reject">不是我本人</string>
     <string name="sign_in_reject_confirm">你的所有裝置都會將這次登入標示為不是你本人所為，並顯示安全警告。那部裝置仍會保持登入，你的金鑰也不會改變。</string>

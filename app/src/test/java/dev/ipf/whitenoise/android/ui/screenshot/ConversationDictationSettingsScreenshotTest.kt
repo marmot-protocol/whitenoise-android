@@ -40,9 +40,18 @@ class ConversationDictationSettingsScreenshotTest : ShotsComposeV2Test() {
         composeRule.setScaledSurface(look, modifier = Modifier.fillMaxSize()) {
             DictationSettingsScreen(appState, onBack = {}, resolveOfflineProvider = { _, _ -> null })
         }
+        // OSTT and provider status load off-main; scroll only after the explainer and OSTT card settle.
+        val status = context.getString(R.string.dictation_settings_explainer)
+        composeRule.waitUntil(STATUS_TIMEOUT_MS) {
+            composeRule.onAllNodes(hasText(status)).fetchSemanticsNodes().isNotEmpty()
+        }
         val explanation = context.getString(R.string.dictation_send_safety_note)
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(explanation, substring = true))
         composeRule.onNodeWithText(explanation, substring = true).assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name")
+    }
+
+    private companion object {
+        const val STATUS_TIMEOUT_MS = 5_000L
     }
 }

@@ -6,8 +6,12 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
@@ -36,6 +40,7 @@ import dev.ipf.whitenoise.android.ui.EmojiArtImage
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.conversation.media.BoundedDocumentRead
 import dev.ipf.whitenoise.android.ui.conversation.media.queryDisplayName
@@ -45,6 +50,7 @@ import dev.ipf.whitenoise.android.ui.emojiCodeForFileName
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.rememberCustomEmojiStore
 import dev.ipf.whitenoise.android.ui.sanitizeEmojiCode
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -144,43 +150,57 @@ internal fun CustomEmojiContent(
     onOpenSets: (() -> Unit)? = null,
 ) {
     SettingsScaffold(title = stringResource(R.string.custom_emoji), onBack = onBack) {
-        SettingsList(modifier = Modifier.testTag(CUSTOM_EMOJI_CONTENT_TAG)) {
+        SettingsList(
+            modifier = Modifier.testTag(CUSTOM_EMOJI_CONTENT_TAG),
+            verticalArrangement = Arrangement.Top,
+        ) {
             item(key = "search.CustomEmoji.2") { CustomEmojiAddActions(onChoosePhoto, onChooseFile, onOpenSets) }
             if (emoji.entries.isEmpty()) {
                 item(key = "search.CustomEmoji.3") {
-                    WhiteNoiseEmptyState(
-                        title = stringResource(R.string.custom_emoji_empty),
-                        detail = stringResource(R.string.custom_emoji_detail),
-                    )
-                }
-            } else {
-                item(key = "search.CustomEmoji.4") {
-                    SettingsGroup(modifier = Modifier.testTag("custom_emoji.list")) {
-                        emoji.entries.forEach { entry ->
-                            row(entry.shortcode) { context ->
-                                SettingsAction(
-                                    context = context,
-                                    title = entry.shortcode,
-                                    titleCanContainEmoji = false,
-                                    subtitle =
-                                        stringResource(
-                                            if (entry.sendable) R.string.remove else R.string.custom_emoji_unsendable,
-                                        ),
-                                    explanation = stringResource(R.string.explanation_organize_custom_emoji_entry),
-                                    onClick = { onRemove(entry) },
-                                    leading = {
-                                        EmojiArtImage(
-                                            entry.art,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(CustomEmojiRowImageSize),
-                                        )
-                                    },
-                                )
-                            }
-                        }
+                    Box(Modifier.padding(top = WhiteNoiseSpacing.Related)) {
+                        WhiteNoiseEmptyState(
+                            title = stringResource(R.string.custom_emoji_empty),
+                            detail = stringResource(R.string.custom_emoji_detail),
+                        )
                     }
                 }
-                item(key = "custom_emoji.detail") { SettingsExplainer(stringResource(R.string.custom_emoji_detail)) }
+            } else {
+                itemsIndexed(emoji.entries, key = { _, entry -> "custom_emoji.${entry.shortcode}" }) { index, entry ->
+                    val topGap = if (index == 0) WhiteNoiseSpacing.Related else WhiteNoiseListItemDefaults.segmentedGap
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
+                                .padding(top = topGap)
+                                .then(if (index == 0) Modifier.testTag("custom_emoji.list") else Modifier),
+                    ) {
+                        SettingsAction(
+                            context = settingsRowContext(index, emoji.entries.size),
+                            title = entry.shortcode,
+                            titleCanContainEmoji = false,
+                            subtitle =
+                                stringResource(
+                                    if (entry.sendable) R.string.remove else R.string.custom_emoji_unsendable,
+                                ),
+                            explanation = stringResource(R.string.explanation_organize_custom_emoji_entry),
+                            onClick = { onRemove(entry) },
+                            leading = {
+                                EmojiArtImage(
+                                    entry.art,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(CustomEmojiRowImageSize),
+                                )
+                            },
+                        )
+                    }
+                }
+                item(key = "custom_emoji.detail") {
+                    SettingsExplainer(
+                        stringResource(R.string.custom_emoji_detail),
+                        modifier = Modifier.padding(top = WhiteNoiseSpacing.Related),
+                    )
+                }
             }
         }
     }
