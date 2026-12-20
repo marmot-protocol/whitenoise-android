@@ -52,6 +52,14 @@
         "test_ids": [
           "GRP-034"
         ]
+      },
+      {
+        "surface": "Background profile group invites: startProfileGroupInvites",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateProfileGroups.kt",
+        "anchor": "fun WhiteNoiseAppState.startProfileGroupInvites(",
+        "test_ids": [
+          "GRP-034"
+        ]
       }
     ]
   },

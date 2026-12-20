@@ -18,7 +18,6 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -42,6 +41,7 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.ProfileGroupInvitePhase
 import dev.ipf.whitenoise.android.state.ProfileGroupPickerLoadState
 import dev.ipf.whitenoise.android.state.ProfileGroupPickerState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -67,6 +67,8 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.Continuation
 
 @RunWith(RobolectricTestRunner::class)
@@ -452,11 +454,12 @@ class ProfileAddToGroupsFlowTest {
         assertSame(host, latestComponentDialog())
     }
 
-    /** Native invite acceptance uses the same parent return as Back, without setting route state in the test. */
+    /** Confirming closes the nested picker and profile right away while the native invite runs in the background. */
     @Test
     @Suppress("LongMethod") // One isolated native invite fixture and its real nested modal completion.
     fun acceptedNestedInviteReturnsToGroups() {
         val group = groupItem(ConversationTimelineTestIds.GROUP_ID, "Invite destination").group
+        val releaseInvite = CountDownLatch(1)
         val fixture =
             NestedInviteRuntimeFixture(
                 group,
@@ -465,6 +468,7 @@ class ProfileAddToGroupsFlowTest {
                 TARGET_HEX,
                 THIRD_ACCOUNT_HEX,
                 TARGET_NPROFILE,
+                releaseInvite = releaseInvite,
             )
         val invited = fixture.invited
         val unexpected = fixture.unexpected
@@ -505,21 +509,24 @@ class ProfileAddToGroupsFlowTest {
             composeRule.onNodeWithText(group.name).performClick()
             composeRule.onNodeWithTag("profile.add_groups.action").performClick()
             composeRule.onNodeWithTag("selected_members_confirm").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(PROFILE_ADD_TO_GROUPS_CONTENT_TAG).assertDoesNotExist()
+            composeRule.onNodeWithTag(PROFILE_SHEET_HOST_TAG).assertDoesNotExist()
+            releaseInvite.countDown()
             composeRule.waitUntil(5_000) {
                 assertEquals(
                     "Every native method must have an explicit fixture",
                     emptyList<String>(),
                     unexpected.toList(),
                 )
-                invited.size == 1
-            }
-            composeRule.waitUntil(5_000) {
-                composeRule.onAllNodesWithTag("groups_in_common.list").fetchSemanticsNodes().size == 1
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                val snapshot = state.profileGroupInvites.state.value
+                snapshot?.phase == ProfileGroupInvitePhase.Finished
             }
             assertEquals(listOf(group.groupIdHex), invited.toList())
             assertEquals("Every native method must have an explicit fixture", emptyList<String>(), unexpected.toList())
-            composeRule.onNodeWithTag(PROFILE_ADD_TO_GROUPS_CONTENT_TAG).assertDoesNotExist()
         } finally {
+            releaseInvite.countDown()
             composeRule.runOnIdle {
                 state.attachChatsController(null)
                 chats.onCleared()
@@ -615,6 +622,7 @@ private class NestedInviteRuntimeFixture(
     private val targetHex: String,
     private val thirdHex: String,
     targetProfile: String,
+    private val releaseInvite: CountDownLatch? = null,
 ) {
     val invited = CopyOnWriteArrayList<String>()
     val unexpected = CopyOnWriteArrayList<String>()
@@ -716,6 +724,7 @@ private class NestedInviteRuntimeFixture(
         name: String,
         args: List<Any?>,
     ): dev.ipf.marmotkit.GroupInviteResultFfi {
+        releaseInvite?.await(5, TimeUnit.SECONDS)
         expect(name, args, listOf(selfRef, group.groupIdHex, listOf(targetHex)))
         invited += group.groupIdHex
         return mutation(listOf(selfHex, targetHex, thirdHex)).asTestInviteResult(listOf(targetHex))

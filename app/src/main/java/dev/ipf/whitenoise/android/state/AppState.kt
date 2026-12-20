@@ -1376,12 +1376,10 @@ class WhiteNoiseAppState private constructor(
             enqueue = ::enqueueAttachmentDownload,
             foregroundEligible = { appInForeground && !appLock.screenVisible },
         )
-    internal val forwarding =
-        AppForwarding(
-            scope = mutationsScope,
-            isOwnerSignedIn = { isForwardOwnerSignedIn(it) },
-            buildTransport = { source, destination, diagnostics -> forwardTransport(source, destination, diagnostics) },
-        )
+    internal val forwarding = createAppForwarding(mutationsScope)
+
+    /** App-wide progress for the Add to groups flow. */
+    internal val profileGroupInvites = ProfileGroupInvites(mutationsScope)
     internal val draftWriter =
         CoalescingMessageDraftWriter(
             scope = mutationsScope,

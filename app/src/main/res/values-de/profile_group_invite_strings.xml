@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_group_invite_adding_person">%1$s wird hinzugefügt</string>
+    <string name="profile_group_invite_stopping">Gruppeneinladungen werden gestoppt…</string>
+    <string name="profile_group_invite_cancelled">Hinzufügen zu Gruppen gestoppt</string>
+    <string name="profile_group_invite_already_running">Warte, bis die laufenden Gruppeneinladungen fertig sind</string>
+    <plurals name="profile_group_invite_summary_failed">
+        <item quantity="one">%1$d Gruppeneinladung fehlgeschlagen</item>
+        <item quantity="other">%1$d Gruppeneinladungen fehlgeschlagen</item>
+    </plurals>
+    <plurals name="profile_group_invite_summary_skipped">
+        <item quantity="one">Einladung für %1$d Gruppe übersprungen</item>
+        <item quantity="other">Einladungen für %1$d Gruppen übersprungen</item>
+    </plurals>
+    <string name="profile_group_invite_details_title">Einladungen für %1$s</string>
+    <string name="profile_group_invite_pending">Ausstehend</string>
+    <string name="profile_group_invite_adding">Wird hinzugefügt…</string>
+    <string name="profile_group_invite_waited">Übersprungen (Warten)</string>
+    <string name="profile_group_invite_failed">Einladung fehlgeschlagen</string>
+    <string name="profile_group_invite_admin_status">%1$s · Admin</string>
+    <string name="profile_group_invite_copy_report">Fehlerbericht kopieren</string>
+    <plurals name="profile_group_invite_skipped_short">
+        <item quantity="one">%1$d übersprungen</item>
+        <item quantity="other">%1$d übersprungen</item>
+    </plurals>
+</resources>

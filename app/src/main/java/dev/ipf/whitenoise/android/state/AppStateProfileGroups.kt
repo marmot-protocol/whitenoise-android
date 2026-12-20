@@ -94,6 +94,56 @@ suspend fun WhiteNoiseAppState.promoteProfileInGroup(
     }.getOrNull()
 }
 
+/** Accepts an already-reviewed profile and its role choices under the current account and runtime. */
+internal fun WhiteNoiseAppState.startProfileGroupInvites(
+    targetRef: String,
+    recipientName: String,
+    selectedGroups: List<ProfileGroupInviteTarget>,
+): Boolean {
+    val ref = targetRef.trim()
+    val account = activeAccountRef
+    val activation = account?.let(accountSwitchHandoff::captureForAccount)
+    if (ref.isEmpty() || account == null || activation == null) return false
+    val runtime = runtimeGeneration
+    val targets =
+        selectedGroups
+            .map { it.copy(groupIdHex = it.groupIdHex.trim()) }
+            .filter { it.groupIdHex.isNotEmpty() }
+            .distinctBy { it.groupIdHex.lowercase() }
+    val stillOwned = {
+        activeAccountRef == account &&
+            runtimeGeneration == runtime &&
+            accountSwitchHandoff.isCurrent(activation) &&
+            !signOutInProgress &&
+            !wipeInProgress &&
+            retainedAccountReactivationRef == null
+    }
+    return profileGroupInvites.start(
+        account = account,
+        recipientName = recipientName,
+        targets = targets,
+        stillOwned = stillOwned,
+        invite = { group, stillWanted ->
+            val result =
+                inviteProfileToGroup(
+                    account = account,
+                    groupIdHex = group.groupIdHex,
+                    ref = ref,
+                    stillWanted = stillWanted,
+                    stillOwned = stillOwned,
+                    makeAdmin = group.makeAdmin,
+                )
+            result?.fold(
+                onSuccess = { ProfileGroupInviteResult.Accepted(it) },
+                onFailure = { error ->
+                    val detail = failureDetail(error, profileGroupInviteFailureDetail(error, ref))
+                    ProfileGroupInviteResult.Failed(privacySafeErrorPresentation("PROFILE_GROUP_INVITE", error, detail))
+                },
+            ) ?: ProfileGroupInviteResult.Waited
+        },
+    )
+}
+
 /**
  * Add one viewed profile to one or more selected groups. The profile sheet
  * does the eligibility filtering (admin-only, not already a member); this
@@ -180,32 +230,52 @@ private fun WhiteNoiseAppState.presentProfileGroupInvite(
 /**
  * Invites [ref] to one group of a profile fan-out. Returns null when the user chose to wait on that group's
  * change question, so only that group stays uninvited; cancellation still propagates and stops the fan-out.
- * Waiting for the group's lock can outlast [account] or the runtime, so the fan-out's [stillCurrent] is checked again
- * under the lock: a stale attempt calls nothing native and returns null, which the fan-out never reports because it
- * ends on the same check. A late result still returns, but only projects into the chat list while still current.
+ * Waiting for the group's lock can outlast [account] or the runtime, so [stillWanted] is checked under the lock
+ * and again immediately before dispatch. An admitted change can settle after Cancel and update the chat list while
+ * its account and runtime still own the projection.
  */
+@Suppress("LongParameterList")
 private suspend fun WhiteNoiseAppState.inviteProfileToGroup(
     account: String,
     groupIdHex: String,
     ref: String,
-    stillCurrent: () -> Boolean,
+    stillWanted: () -> Boolean,
+    stillOwned: () -> Boolean = stillWanted,
+    makeAdmin: Boolean = false,
 ): Result<InviteAcceptance>? =
     try {
         runCatchingCancellable {
             withGroupCommitLock(account, groupIdHex) {
-                if (!stillCurrent()) return@withGroupCommitLock null
+                if (!stillWanted()) return@withGroupCommitLock null
+                val members = listOf(ref)
+                val admins = members.takeIf { makeAdmin }.orEmpty()
+                var attempted = false
                 runGroupChange(
                     account,
                     groupIdHex,
                     invite = true,
+                    stillWanted = stillWanted,
                     actionLabel = R.string.group_action_add_members,
-                    affectedMemberIds = listOf(ref),
+                    affectedMemberIds = members,
+                    initialAdminIds = admins.toSet(),
                 ) {
+                    val allowed = (attempted || stillWanted()) && (isAdmittedGroupChange() || stillOwned())
+                    if (!allowed) return@runGroupChange null
+                    // An acknowledged native refusal must still get its admitted retry.
+                    attempted = true
                     val result =
                         marmotIo(MarmotTraceSection.INVITE_MEMBERS) {
-                            inviteMembersDetailed(account, groupIdHex, listOf(ref)).requireAcceptedInvite()
+                            val invite =
+                                if (makeAdmin) {
+                                    inviteMembersDetailedWithInitialAdmins(account, groupIdHex, members, admins)
+                                } else {
+                                    inviteMembersDetailed(account, groupIdHex, members)
+                                }
+                            invite.requireAcceptedInvite()
                         }
-                    if (stillCurrent()) chatsController?.applyProfileGroupDetails(account, result.details)
+                    if (stillOwned()) {
+                        chatsController?.applyProfileGroupDetails(account, result.details)
+                    }
                     result.inviteAcceptance()
                 }
             }

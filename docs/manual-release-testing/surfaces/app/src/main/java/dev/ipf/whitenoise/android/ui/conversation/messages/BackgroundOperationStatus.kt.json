@@ -1,0 +1,97 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BackgroundOperationStatus.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "BackgroundOperationStatus",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BackgroundOperationStatus.kt",
+        "anchor": "fun BackgroundOperationStatus(",
+        "test_ids": [
+          "GRP-034",
+          "MSG-010",
+          "MSG-011"
+        ]
+      },
+      {
+        "surface": "BackgroundOperationStatusRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BackgroundOperationStatus.kt",
+        "anchor": "fun BackgroundOperationStatusRow(",
+        "test_ids": [
+          "GRP-034",
+          "MSG-010",
+          "MSG-011"
+        ]
+      },
+      {
+        "surface": "BackgroundOperationDetailsSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BackgroundOperationStatus.kt",
+        "anchor": "fun BackgroundOperationDetailsSheet(",
+        "test_ids": [
+          "GRP-034",
+          "MSG-010",
+          "MSG-011"
+        ]
+      },
+      {
+        "surface": "Background operation copy: cancel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BackgroundOperationStatus.kt",
+        "anchor": "R.string.cancel",
+        "test_ids": [
+          "GRP-034",
+          "MSG-010",
+          "MSG-011"
+        ]
+      },
+      {
+        "surface": "Background operation copy: close",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BackgroundOperationStatus.kt",
+        "anchor": "R.string.close",
+        "test_ids": [
+          "GRP-034",
+          "MSG-010",
+          "MSG-011"
+        ]
+      },
+      {
+        "surface": "Background operation copy: details",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BackgroundOperationStatus.kt",
+        "anchor": "R.string.details",
+        "test_ids": [
+          "GRP-034",
+          "MSG-010",
+          "MSG-011"
+        ]
+      },
+      {
+        "surface": "Background operation copy: dismiss",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BackgroundOperationStatus.kt",
+        "anchor": "R.string.dismiss",
+        "test_ids": [
+          "GRP-034",
+          "MSG-010",
+          "MSG-011"
+        ]
+      },
+      {
+        "surface": "Background operation copy: retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BackgroundOperationStatus.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "GRP-034",
+          "MSG-010",
+          "MSG-011"
+        ]
+      },
+      {
+        "surface": "Account label renders emoji",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BackgroundOperationStatus.kt",
+        "anchor": "EmojiLabel(",
+        "test_ids": [
+          "MSG-037"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

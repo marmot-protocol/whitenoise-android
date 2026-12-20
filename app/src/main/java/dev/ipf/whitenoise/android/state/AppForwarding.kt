@@ -125,3 +125,11 @@ internal class AppForwarding(
         return started
     }
 }
+
+/** Builds the app-wide forwarding owner wired to this state's mutation scope and transports. */
+internal fun WhiteNoiseAppState.createAppForwarding(scope: CoroutineScope): AppForwarding =
+    AppForwarding(
+        scope = scope,
+        isOwnerSignedIn = { isForwardOwnerSignedIn(it) },
+        buildTransport = { source, destination, diagnostics -> forwardTransport(source, destination, diagnostics) },
+    )

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_group_invite_adding_person">Añadiendo a %1$s</string>
+    <string name="profile_group_invite_stopping">Deteniendo invitaciones a grupos…</string>
+    <string name="profile_group_invite_cancelled">Se dejó de añadir a grupos</string>
+    <string name="profile_group_invite_already_running">Espera a que terminen las invitaciones a grupos actuales</string>
+    <plurals name="profile_group_invite_summary_failed">
+        <item quantity="one">Falló %1$d invitación a un grupo</item>
+        <item quantity="other">Fallaron %1$d invitaciones a grupos</item>
+    </plurals>
+    <plurals name="profile_group_invite_summary_skipped">
+        <item quantity="one">Invitación omitida para %1$d grupo</item>
+        <item quantity="other">Invitaciones omitidas para %1$d grupos</item>
+    </plurals>
+    <string name="profile_group_invite_details_title">Invitaciones para %1$s</string>
+    <string name="profile_group_invite_pending">Pendiente</string>
+    <string name="profile_group_invite_adding">Añadiendo…</string>
+    <string name="profile_group_invite_waited">Omitida (Esperar)</string>
+    <string name="profile_group_invite_failed">Error al invitar</string>
+    <string name="profile_group_invite_admin_status">%1$s · Administrador</string>
+    <string name="profile_group_invite_copy_report">Copiar informe de error</string>
+    <plurals name="profile_group_invite_skipped_short">
+        <item quantity="one">%1$d omitida</item>
+        <item quantity="other">%1$d omitidas</item>
+    </plurals>
+</resources>

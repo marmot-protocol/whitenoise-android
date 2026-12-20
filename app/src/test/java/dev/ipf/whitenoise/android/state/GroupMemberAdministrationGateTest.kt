@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import android.os.Looper
 import androidx.compose.runtime.MutableState
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
@@ -10,7 +11,9 @@ import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -18,6 +21,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -238,6 +242,40 @@ class GroupMemberAdministrationGateTest {
                 assertEquals(expectedInviteDetail(state, resource), state.toast?.detail)
                 assertTrue(state.toast?.copyable == true)
             }
+        }
+
+    /** Plain and initial-admin commits keep typed native rejection guidance in their own progress rows. */
+    @Test
+    fun backgroundProfileInvitesKeepTypedRecipientGuidanceForBothRoles() =
+        runBlocking {
+            val failure = MarmotKitException.MissingKeyPackage(invitee, MissingKeyPackageReasonFfi.NOT_FOUND)
+            val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+            val state = appState(initialMarmotRuntime = invitationFailureRuntime(failure, calls))
+            state.setContactNickname(invitee, "Carol")
+            val groups =
+                listOf(
+                    ProfileGroupInviteTarget("one", "First group"),
+                    ProfileGroupInviteTarget("two", "Second group", makeAdmin = true),
+                )
+            assertTrue(state.startProfileGroupInvites(invitee, "Carol", groups))
+            val owner = state.profileGroupInvites
+            withTimeout(5_000) {
+                while (owner.state.value?.isTerminal != true) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    delay(10)
+                }
+            }
+            assertEquals(
+                listOf("inviteMembersDetailed", "inviteMembersDetailedWithInitialAdmins"),
+                calls.filter { it.startsWith("inviteMembers") },
+            )
+            val progress = checkNotNull(owner.state.value)
+            val expected = expectedInviteDetail(state, R.string.error_missing_key_package_for)
+            assertEquals(groups, progress.groups.map { it.target })
+            val guidance = progress.groups.map { (it.result as ProfileGroupInviteResult.Failed).error.message }
+            assertEquals(List(2) { expected }, guidance)
+            assertFalse(calls.any { it.contains("profile", ignoreCase = true) })
+            assertNull(state.toast)
         }
 
     @Test

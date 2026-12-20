@@ -1986,8 +1986,8 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardOperationStatus.kt",
-      "symbol": "ForwardOperationDetailsSheet",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BackgroundOperationStatus.kt",
+      "symbol": "BackgroundOperationDetailsSheet",
       "bindings": [
         {
           "case": "presentation-extra-forward-close",

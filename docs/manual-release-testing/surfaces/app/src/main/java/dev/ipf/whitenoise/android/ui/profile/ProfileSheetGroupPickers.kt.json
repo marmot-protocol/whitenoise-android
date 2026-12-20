@@ -64,6 +64,23 @@
           "ACC-002",
           "ACC-008"
         ]
+      },
+      {
+        "surface": "ProfileAddToGroupsHeader",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupPickers.kt",
+        "anchor": "fun ProfileAddToGroupsHeader(",
+        "test_ids": [
+          "ACC-008",
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "ProfileAddToGroupsReview",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupPickers.kt",
+        "anchor": "fun ProfileAddToGroupsReview(",
+        "test_ids": [
+          "GRP-034"
+        ]
       }
     ],
     "settings_controls": [

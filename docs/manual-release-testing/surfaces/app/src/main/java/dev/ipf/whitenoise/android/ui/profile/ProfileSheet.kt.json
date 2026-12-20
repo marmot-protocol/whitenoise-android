@@ -91,6 +91,14 @@
         "test_ids": [
           "ACC-008"
         ]
+      },
+      {
+        "surface": "Profile Add to groups busy notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
+        "anchor": "R.string.profile_group_invite_already_running",
+        "test_ids": [
+          "GRP-034"
+        ]
       }
     ],
     "settings_controls": [

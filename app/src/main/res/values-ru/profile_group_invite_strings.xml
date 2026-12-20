@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_group_invite_adding_person">Добавление %1$s</string>
+    <string name="profile_group_invite_stopping">Остановка приглашений в группы…</string>
+    <string name="profile_group_invite_cancelled">Добавление в группы остановлено</string>
+    <string name="profile_group_invite_already_running">Дождитесь завершения текущих приглашений в группы</string>
+    <plurals name="profile_group_invite_summary_failed">
+        <item quantity="one">Не удалось %1$d приглашение в группу</item>
+        <item quantity="few">Не удалось %1$d приглашения в группы</item>
+        <item quantity="many">Не удалось %1$d приглашений в группы</item>
+        <item quantity="other">Не удалось %1$d приглашения в группы</item>
+    </plurals>
+    <plurals name="profile_group_invite_summary_skipped">
+        <item quantity="one">Приглашение пропущено для %1$d группы</item>
+        <item quantity="few">Приглашения пропущены для %1$d групп</item>
+        <item quantity="many">Приглашения пропущены для %1$d групп</item>
+        <item quantity="other">Приглашения пропущены для %1$d групп</item>
+    </plurals>
+    <string name="profile_group_invite_details_title">Приглашения для %1$s</string>
+    <string name="profile_group_invite_pending">Ожидание</string>
+    <string name="profile_group_invite_adding">Добавление…</string>
+    <string name="profile_group_invite_waited">Пропущено (Подождать)</string>
+    <string name="profile_group_invite_failed">Не удалось пригласить</string>
+    <string name="profile_group_invite_admin_status">%1$s · Админ</string>
+    <string name="profile_group_invite_copy_report">Скопировать отчёт об ошибке</string>
+    <plurals name="profile_group_invite_skipped_short">
+        <item quantity="one">пропущено: %1$d</item>
+        <item quantity="few">пропущено: %1$d</item>
+        <item quantity="many">пропущено: %1$d</item>
+        <item quantity="other">пропущено: %1$d</item>
+    </plurals>
+</resources>
