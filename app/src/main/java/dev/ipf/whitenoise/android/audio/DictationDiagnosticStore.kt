@@ -14,13 +14,31 @@ private const val DIAGNOSTIC_RETENTION_MILLIS = 24 * 60 * 60 * 1000L
 
 /** Local technical metadata only, outside the engine's automatic-upload directory. */
 internal class DictationDiagnosticStore(
-    private val directory: File,
+    private val directoryProvider: () -> File,
     private val buildRevision: String,
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val maxBytes: Int = MAX_DIAGNOSTIC_FILE_BYTES,
     private val retentionMillis: Long = DIAGNOSTIC_RETENTION_MILLIS,
     private val filePrefix: String = "dictation",
 ) {
+    /** Builds a store targeting an already-resolved [directory], preserving direct call sites and tests. */
+    constructor(
+        directory: File,
+        buildRevision: String,
+        nowMillis: () -> Long = System::currentTimeMillis,
+        maxBytes: Int = MAX_DIAGNOSTIC_FILE_BYTES,
+        retentionMillis: Long = DIAGNOSTIC_RETENTION_MILLIS,
+        filePrefix: String = "dictation",
+    ) : this(
+        directoryProvider = { directory },
+        buildRevision = buildRevision,
+        nowMillis = nowMillis,
+        maxBytes = maxBytes,
+        retentionMillis = retentionMillis,
+        filePrefix = filePrefix,
+    )
+
+    private val directory: File by lazy(directoryProvider)
     private val process = UUID.randomUUID().toString()
 
     init {

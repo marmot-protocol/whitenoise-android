@@ -341,10 +341,9 @@ class TranslationSettingsWarningTest {
         assertFalse(preferences.providerNoticeAccepted())
         composeRule.onNodeWithText(context.getString(R.string.translation_privacy_warning)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.accept)).performClick()
-        composeRule.mainClock.advanceTimeBy(80)
         composeRule.runOnIdle {
-            assertFalse(preferences.providerNoticeAccepted())
-            assertEquals(0, translated)
+            assertTrue(preferences.providerNoticeAccepted())
+            assertEquals(1, translated)
         }
         composeRule.mainClock.advanceTimeBy(400)
         composeRule.runOnIdle {

@@ -91,7 +91,7 @@
     <ID>MissingUseCall:IsolatedMediaTransport.kt:IsolatedMediaTransport$MediaSourceAccess(context)</ID>
     <ID>MissingUseCall:MainActivity.kt:MainActivity$AndroidFramePerformanceReporter(window = window, emit = { operation, durationMs -&gt; window.decorView.post { frameCallbackGuard.runIfCurrent { owner -&gt; appState.recordHostPerformance( owner = owner, operation = operation, durationMs = durationMs, outcome = HostPerformanceOutcomeFfi.SUCCESS, ) } } })</ID>
     <ID>MissingUseCall:ManageStorageScreen.kt:ManageStorageController(appState.manageStorageAccess(), scope)</ID>
-    <ID>MissingUseCall:ManageStorageScreen.kt:rememberManageStorageController(appState)</ID>
+    <ID>MissingUseCall:ManageStorageScreen.kt:rememberManageStorageController( appState = appState, readUsage = isOverview, readKeepMedia = isOverview, readChats = readChats, )</ID>
     <ID>MissingUseCall:MarmotClient.kt:MarmotClient$newWithConfiguration( rootPath = rootPath, relayUrls = relayUrls, options = MarmotOptions( deployment = marmotDeploymentWhiteNoise(), clientName = CLIENT_NAME, cursorPersistence = CursorPersistenceFfi.ADVANCE, attachmentAcquisitionMode = AttachmentAcquisitionModeFfi.HOST_MANAGED, moderationReportConfig = moderationReportConfig(), ), )</ID>
     <ID>MissingUseCall:MediaLibrary.kt:rememberGroupAttachmentPager(controller, appState)</ID>
     <ID>MissingUseCall:OfflineTranslatorClient.kt:ThreadPoolExecutor(2, 2, 30L, TimeUnit.SECONDS, ArrayBlockingQueue(2)) { operation -&gt; Thread(operation, "offline-translator-binder").apply { isDaemon = true } }</ID>

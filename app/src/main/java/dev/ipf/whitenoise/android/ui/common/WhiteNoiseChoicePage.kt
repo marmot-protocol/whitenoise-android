@@ -114,11 +114,7 @@ internal fun <T> WhiteNoiseChoicePage(
                 }
                 WhiteNoiseLazyColumn(
                     state = listState,
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .selectableGroup()
-                            .semantics { collectionInfo = CollectionInfo(visible.size, 1) },
+                    modifier = choicePageListModifier(visible.size),
                     contentPadding = ChoicePageListPadding,
                 ) {
                     if (visible.isEmpty() && emptyText != null) {
@@ -137,7 +133,14 @@ internal fun <T> WhiteNoiseChoicePage(
     }
 }
 
-/** One radio row of a [WhiteNoiseChoicePage]: a tap closes the page, then runs [onChosen]. */
+/** Shared selectable-list semantics modifier for [WhiteNoiseChoicePage]. */
+private fun choicePageListModifier(count: Int): Modifier =
+    Modifier
+        .fillMaxSize()
+        .selectableGroup()
+        .semantics { collectionInfo = CollectionInfo(count, 1) }
+
+/** One radio row of a [WhiteNoiseChoicePage]: a tap runs [onChosen] immediately and closes the page. */
 @Suppress("FunctionNaming")
 @Composable
 private fun <T> PopupSurfaceMotion.ChoicePageRow(
@@ -149,7 +152,7 @@ private fun <T> PopupSurfaceMotion.ChoicePageRow(
     WhiteNoiseChoiceRow(
         title = choice.title,
         selected = selected,
-        onClick = { if (acceptsInput) close(onChosen) },
+        onClick = { if (acceptsInput) closeNow(onChosen) },
         enabled = choice.enabled && acceptsInput,
         modifier = modifier,
         subtitle = choice.subtitle,

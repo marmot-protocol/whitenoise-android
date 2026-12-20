@@ -140,17 +140,15 @@ private fun ConversationController.publishAuthoritativeEmptyInitialTimeline() {
 internal fun ConversationController.isAccountTeardownRequested(): Boolean = timelineSession.accountTeardownRequested
 
 /**
- * Applies the subscription's one-shot snapshot as the first page. The initial page is a local read, but it crosses
- * the FFI boundary — a hung call would leave the chat-list tap permanently inert because navigation cannot promote
- * until the first page publishes. Bound it, and convert exhaustion into the ordinary load failure whose surface
- * already promotes navigation and offers retry. Every subscription open, including reconnects with a retained
- * window, consumes its one-shot snapshot before waiting for live updates.
+ * Applies the opening snapshot as the first authoritative page. Every subscription open, including reconnects
+ * with a retained window, consumes its bounded one-shot snapshot before waiting for live updates.
  */
 private suspend fun ConversationController.publishInitialTimelineSnapshot(
     account: String,
-    timelineStream: ConversationTimelineSubscriptionHandle,
+    opening: InitialTimelineSnapshot,
 ) {
-    val snapshot = timelineSession.snapshot(timelineStream)
+    val snapshot = opening.page
+    val timelineStream = opening.handle
     windowPresentationTiming.begin(
         receivedAtElapsedMs = SystemClock.elapsedRealtime(),
         ticket = appState.productObservationTicket(),
@@ -219,6 +217,18 @@ internal fun ConversationController.reconcileReadySubscriptionReadState(
     }
 }
 
+/** Fills a sparse initial transcript before first publication. */
+private suspend fun ConversationController.selectInitialTimelineSnapshot(
+    account: String,
+    openedTimeline: ConversationTimelineSubscriptionHandle,
+): InitialTimelineSnapshot {
+    val initial = InitialTimelineSnapshot(openedTimeline, timelineSession.snapshot(openedTimeline))
+    if (hasPublishedAuthoritativeTimeline) return initial
+    return timelineSession.widenInitialTimeline(initial) {
+        liveSubscriptions.openTimeline(account, group.groupIdHex, CONVERSATION_WINDOW_MAX_ROWS)
+    }
+}
+
 /** Publishes a captured recovery generation only after timeline state changed. */
 internal fun ConversationController.publishRecoveryTimelineProjection(generation: Long?) {
     if (
@@ -258,11 +268,7 @@ private suspend fun ConversationController.runConversationSubscriptionIteration(
             // timeline stream open so metadata settles immediately after the first page lands.
             // Errors stay deferred to the group branch so timeline open/publish semantics remain unchanged.
             val initialGroupDeferred =
-                async {
-                    runCatchingCancellable {
-                        openInitialGroupState(account, groupSubscriptionHolder)
-                    }
-                }
+                async { runCatchingCancellable { openInitialGroupState(account, groupSubscriptionHolder) } }
             val openedTimeline =
                 timelineSession.openTimeline {
                     liveSubscriptions.openTimeline(account, group.groupIdHex, ConversationTimelinePageLimit)
@@ -273,7 +279,14 @@ private suspend fun ConversationController.runConversationSubscriptionIteration(
                 return@coroutineScope
             }
             timelineStream = openedTimeline
-            publishInitialTimelineSnapshot(account, openedTimeline)
+            val opening = selectInitialTimelineSnapshot(account, openedTimeline)
+            timelineStream = opening.handle
+            if (accountTeardownRequested || controllerCleared) {
+                initialGroupDeferred.cancel()
+                terminalReturn = true to false
+                return@coroutineScope
+            }
+            publishInitialTimelineSnapshot(account, opening)
             timelineOpen.success()
             // Don't blanket-mark the absolute newest as read here — the UI
             // layer now drives mark-read as the user scrolls so partial-read
@@ -282,7 +295,7 @@ private suspend fun ConversationController.runConversationSubscriptionIteration(
             val initialMetadataReady = CompletableDeferred<Unit>()
             runUntilFirstLiveSubscriptionEnds(
                 first = {
-                    runTimelineSubscriptionPipeline(openedTimeline)
+                    runTimelineSubscriptionPipeline(opening.handle)
                     // Normal EOF must not cancel the initial roster before it can settle
                     // loading/disclosure. Failures still unwind the paired attempt immediately.
                     initialMetadataReady.await()
@@ -293,14 +306,9 @@ private suspend fun ConversationController.runConversationSubscriptionIteration(
                     // transcript consent and membership presentation retain their own gates.
                     // Otherwise a slow roster can leave background messages queued until
                     // well after the retained conversation's first foreground frame (#3178).
-                    val (groupStream, groupSnapshot) =
-                        initialGroupDeferred.await().getOrThrow()
+                    val groupStream =
+                        settleInitialGroupMetadata(initialGroupDeferred.await().getOrThrow(), rosterPrefetch)
                             ?: return@runUntilFirstLiveSubscriptionEnds
-                    groupSnapshot?.let(::applyGroupState)
-                    refreshRecoveryAndMembers(rosterPrefetch)
-                    isLoading = false
-                    groupRecovery.markOpenSettled()
-                    subscriptionError = null
                     connected = true
                     initialMetadataReady.complete(Unit)
                     runGroupStateSubscriptionLoop(groupStream)
@@ -395,6 +403,20 @@ private suspend fun ConversationController.openInitialGroupState(
     } else {
         stream to withContext(Dispatchers.IO) { stream.snapshot() }
     }
+}
+
+/** Publishes the initial group and roster state before the group stream enters its live loop. */
+private suspend fun ConversationController.settleInitialGroupMetadata(
+    initialGroup: Pair<ConversationGroupStateSubscriptionHandle, AppGroupRecordFfi?>?,
+    rosterPrefetch: Deferred<Result<GroupRosterFfi>>?,
+): ConversationGroupStateSubscriptionHandle? {
+    val (groupStream, groupSnapshot) = initialGroup ?: return null
+    groupSnapshot?.let(::applyGroupState)
+    refreshRecoveryAndMembers(rosterPrefetch)
+    isLoading = false
+    groupRecovery.markOpenSettled()
+    subscriptionError = null
+    return groupStream
 }
 
 /** Applies a canonical group update while retaining only a still-unresolved stale action fence. */

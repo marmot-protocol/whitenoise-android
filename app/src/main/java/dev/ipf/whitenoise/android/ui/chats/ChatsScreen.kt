@@ -490,7 +490,7 @@ internal fun ChatsScreen(
             appState = appState,
             controller = controller,
             titleCopy = groupTitleCopy,
-            enabled = searchOpen && searchActive,
+            enabled = searchOpen && searchActive && (!browsingAttachments || libraryChatScoped),
             seed = completeUnreadSnapshot,
             homeFolderId = selectedFolder?.id,
             folderFilters = globalSearchState.folderFilters,

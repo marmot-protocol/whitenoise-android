@@ -78,7 +78,7 @@ class ChatRowNativeProjectionTest {
         assertEquals("草稿：照片", chatRowDraftText("草稿：", "照片"))
     }
 
-    /** Projects only the selected draft's mention ranges, including an abbreviated cut-off token. */
+    /** Projects only the selected draft's mention ranges, replacing incomplete tokens with `@…` (#5662). */
     @Test fun draftMentionsOnlyDecodeCompleteReferencesAndPreserveSurroundingText() {
         val npub = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6"
         val cutNpub = "npub1zyg3zyg3zyg3zyg3"
@@ -88,7 +88,7 @@ class ChatRowNativeProjectionTest {
                 check(reference == npub) { "Decoded an incomplete or unrelated reference: $reference" }
                 "contact"
             }
-        assertEquals("@Sam, ask @Sam about @npub1zyg...", chatDraftMentionText(text, mentions) { "Sam" })
+        assertEquals("@Sam, ask @Sam about @\u2026", chatDraftMentionText(text, mentions) { "Sam" })
     }
 
     /** Non-word-boundary prefixes and bare prefixes never trigger draft or snippet mention parsing. */

@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.core.nostr.sha256
 import dev.ipf.whitenoise.android.core.nostr.toHex
+import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
 
 /**
@@ -31,6 +32,11 @@ data class PendingAttachment(
     val nativeDraftBody: NativeDraftBody? = null,
     /** The stored row to settle after send preparation copied or cleaned its body into [sourceFile]. */
     val nativeDraftFileBody: DraftStoredFile? = null,
+    /**
+     * The filename the native draft holds under [nativeDraftAttachmentId] when send preparation clamped a legacy
+     * overlong or invalid filename to MDK V2's 255 UTF-8 byte ceiling. Null when [fileName] matches the draft.
+     */
+    val nativeDraftFileName: String? = null,
 ) {
     init {
         val representations = listOf(plaintextBytes.isNotEmpty(), sourceFile != null, draftFile != null)
@@ -109,3 +115,28 @@ data class DraftStoredFile(
     val attachmentId: String,
     val byteCount: Long,
 )
+
+/**
+ * Normalizes a restored attachment's filename to MDK V2's 255 UTF-8 byte limit and strict UTF-8 encoding while
+ * remembering the original native draft filename for conflict checks and rollback. Stored draft files uploaded
+ * directly by draft ID keep their native descriptor name untouched.
+ */
+internal fun PendingAttachment.withSafeUploadFileName(): PendingAttachment =
+    if (draftFile != null) {
+        this
+    } else {
+        val fallback = if (mediaType.startsWith("image/", ignoreCase = true)) "image.jpg" else "file"
+        val normalized = MediaPipeline.safeDisplayName(fileName, fallback)
+        if (normalized == fileName) {
+            this
+        } else {
+            val originalName = nativeDraftFileName ?: fileName.takeIf { nativeDraftAttachmentId != null }
+            copy(fileName = normalized, nativeDraftFileName = originalName)
+        }
+    }
+
+/** Prefix assigned to native draft attachments staged from the composer document shelf. */
+internal const val DOCUMENT_ATTACHMENT_ID_PREFIX = "document-"
+
+/** Whether this native draft attachment ID belongs to a composer-staged document. */
+internal fun String.isComposerDocumentAttachmentId(): Boolean = startsWith(DOCUMENT_ATTACHMENT_ID_PREFIX)

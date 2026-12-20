@@ -663,7 +663,7 @@ class AppStateSendLockCoverageTest {
             "timeline subscription close must wrap mutex acquisition and close in NonCancellable",
             "withContext(NonCancellable)" in close &&
                 close.indexOf("withContext(NonCancellable)") < close.indexOf("activeCallMutex.withLock") &&
-                close.indexOf("activeCallMutex.withLock") < close.indexOf("stream.close()"),
+                close.indexOf("activeCallMutex.withLock") < close.indexOf("releaseTimelineHandle(stream)"),
         )
     }
 
