@@ -93,6 +93,12 @@ internal suspend fun ConversationController.validateOffWindowMediaForwardPayload
     val generation = appState.runtimeGeneration
     val groupIdHex = group.groupIdHex
     if (appState.activeAccountRef != account) return ForwardOffWindowSourceOutcome.Indeterminate
+    val hiddenBefore =
+        appState.hiddenMessageIdsInGroupOrNull(account, groupIdHex)
+            ?: return ForwardOffWindowSourceOutcome.Indeterminate
+    if (!isTimelineMessageVisible(payload.sourceMessageIdHex, hiddenBefore)) {
+        return ForwardOffWindowSourceOutcome.Invalid
+    }
     val lookup =
         runCatchingCancellable {
             appState.marmotIo { lookupTimelineMessageRecord(account, groupIdHex, payload.sourceMessageIdHex) }
@@ -102,7 +108,10 @@ internal suspend fun ConversationController.validateOffWindowMediaForwardPayload
             appState.runtimeGeneration == generation &&
             group.groupIdHex == groupIdHex
     if (!stillOwned) return ForwardOffWindowSourceOutcome.Indeterminate
-    if (!isTimelineMessageVisible(payload.sourceMessageIdHex, appState.hiddenMessageIdsInGroup(account, groupIdHex))) {
+    val hiddenAfter =
+        appState.hiddenMessageIdsInGroupOrNull(account, groupIdHex)
+            ?: return ForwardOffWindowSourceOutcome.Indeterminate
+    if (!isTimelineMessageVisible(payload.sourceMessageIdHex, hiddenAfter)) {
         return ForwardOffWindowSourceOutcome.Invalid
     }
     return evaluateOffWindowLookupResult(lookup, payload, nowSeconds)

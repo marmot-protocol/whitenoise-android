@@ -32,7 +32,7 @@ internal class LoopbackBlossomServer : Closeable {
                 thread(isDaemon = true) {
                     try {
                         socket.soTimeout = SOCKET_TIMEOUT_MS
-                        handle(socket)
+                        runCatching { handle(socket) }
                     } finally {
                         activeSockets.remove(socket)
                         runCatching { socket.close() }
@@ -179,13 +179,13 @@ internal class LoopbackBlossomServer : Closeable {
         out.flush()
     }
 
-    /** Stops accepting new loopback requests and closes both listener and in-flight sockets. */
+    /** Stops accepting new loopback requests before draining and closing in-flight sockets. */
     override fun close() {
         running.set(false)
         runCatching { server.close() }
+        worker.join(2_000L)
         activeSockets.forEach { runCatching { it.close() } }
         activeSockets.clear()
-        worker.join(2_000L)
     }
 
     private companion object {

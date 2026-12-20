@@ -15,6 +15,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.yield
 
 /** Off-window source validation outcomes for restored media payloads, bound to one account and runtime generation. */
@@ -121,30 +123,17 @@ internal data class RestoredSourceVerdict(
             }
         }
 
-        /** Validates one off-window payload with bounded retry, returning `(outcome, usedMdk)` or null if stale. */
-        suspend fun validateSingle(
+        /** Validates one off-window payload once, returning `(outcome, usedMdk)` or null if owner changed. */
+        suspend fun validateSingleOnce(
             controller: ConversationController,
             payload: ForwardMessagePayload.Media,
             isOwned: () -> Boolean,
         ): Pair<ForwardOffWindowSourceOutcome, Boolean>? {
             if (!isOwned()) return null
-            val isOffWindow = {
+            val usedMdk =
                 controller.validateLiveMediaForwardPayload(payload, allowOffWindowRetained = false) ==
                     ForwardMediaSourceState.Pending
-            }
-            var usedMdk = isOffWindow()
-            var result = controller.validateOffWindowMediaForwardPayload(payload)
-            var attempt = 0
-            while (
-                result == ForwardOffWindowSourceOutcome.Indeterminate &&
-                attempt < FORWARD_INDETERMINATE_RETRY_LIMIT
-            ) {
-                delay(FORWARD_INDETERMINATE_RETRY_BASE_DELAY_MS * (attempt + 1))
-                if (!isOwned()) break
-                usedMdk = isOffWindow()
-                result = controller.validateOffWindowMediaForwardPayload(payload)
-                attempt++
-            }
+            val result = controller.validateOffWindowMediaForwardPayload(payload)
             return if (isOwned()) result to usedMdk else null
         }
     }
@@ -207,7 +196,12 @@ private suspend fun nextRestoredSourceRetryCount(
         else -> null
     }
 
-/** Validates off-window restored media sources independently through MDK with bounded retry on transient errors. */
+/**
+ * Validates all off-window restored media sources together in bounded-concurrency synchronized rounds.
+ * If any sibling returns [ForwardOffWindowSourceOutcome.Indeterminate], the entire round retries together so
+ * an earlier sibling's pre-retry verdict can never survive a concurrent edit during another sibling's backoff.
+ */
+@Suppress("ReturnCount")
 internal suspend fun validatePendingRestoredSources(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
@@ -215,14 +209,50 @@ internal suspend fun validatePendingRestoredSources(
     generation: Int,
     pendingPayloads: List<ForwardMessagePayload.Media>,
 ): RestoredSourceVerdict? {
-    val timelineVersionBefore = controller.timelineVersioned.version
     val isOwned = { appState.activeAccountRef == account && appState.runtimeGeneration == generation }
+    val semaphore = Semaphore(OFF_WINDOW_VALIDATION_CONCURRENCY)
+    var attempt = 0
+    while (true) {
+        val verdict =
+            runSynchronizedValidationRound(controller, account, generation, pendingPayloads, semaphore, isOwned)
+                ?: return null
+        val anyInvalid =
+            pendingPayloads.any { payload ->
+                verdict.outcomesByMessageId[payload.sourceMessageIdHex] == ForwardOffWindowSourceOutcome.Invalid
+            }
+        val anyTransient =
+            pendingPayloads.any { payload ->
+                verdict.outcomesByMessageId[payload.sourceMessageIdHex] == ForwardOffWindowSourceOutcome.Indeterminate
+            }
+        if (anyInvalid || !anyTransient || attempt >= FORWARD_INDETERMINATE_RETRY_LIMIT) {
+            return verdict
+        }
+        delay(FORWARD_INDETERMINATE_RETRY_BASE_DELAY_MS * (attempt + 1))
+        if (!isOwned()) return null
+        attempt++
+    }
+}
+
+/** Runs one bounded-concurrency validation round across every payload in [pendingPayloads]. */
+@Suppress("LongParameterList")
+private suspend fun runSynchronizedValidationRound(
+    controller: ConversationController,
+    account: String?,
+    generation: Int,
+    pendingPayloads: List<ForwardMessagePayload.Media>,
+    semaphore: Semaphore,
+    isOwned: () -> Boolean,
+): RestoredSourceVerdict? {
+    val timelineVersionBefore = controller.timelineVersioned.version
     val results =
         coroutineScope {
             pendingPayloads
                 .map { payload ->
                     async {
-                        payload.sourceMessageIdHex to RestoredSourceVerdict.validateSingle(controller, payload, isOwned)
+                        semaphore.withPermit {
+                            payload.sourceMessageIdHex to
+                                RestoredSourceVerdict.validateSingleOnce(controller, payload, isOwned)
+                        }
                     }
                 }.awaitAll()
         }
@@ -240,6 +270,8 @@ internal suspend fun validatePendingRestoredSources(
     val stampedVersion = if (timelineStable) timelineVersionBefore else null
     return RestoredSourceVerdict(account, generation, outcomes, stableVerified, stampedVersion)
 }
+
+private const val OFF_WINDOW_VALIDATION_CONCURRENCY = 4
 
 /** Aggregates tri-state live validation across restored media payloads (Invalid > Pending > Valid). */
 internal fun restoredMediaSourceState(

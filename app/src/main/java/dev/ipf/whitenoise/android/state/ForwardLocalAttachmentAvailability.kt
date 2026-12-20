@@ -124,15 +124,13 @@ internal fun ConversationController.validateLiveMediaForwardPayload(
     nowSeconds: ULong = (System.currentTimeMillis() / FORWARD_MILLIS_PER_SECOND).toULong(),
 ): ForwardMediaSourceState {
     val id = payload.sourceMessageIdHex
-    val hidden =
-        boundAccountRef?.let { account ->
-            !isTimelineMessageVisible(id, appState.hiddenMessageIdsInGroup(account, group.groupIdHex))
-        } == true
-    val removed = id in deletedMessageIds || id in pendingTimelineRemovedMessageIds || hidden
-    val expired = payload.expiresAtSeconds?.let { it > 0uL && nowSeconds >= it } == true
+    val account = boundAccountRef
+    val hiddenIds = account?.let { appState.hiddenMessageIdsInGroupOrNull(it, group.groupIdHex) }
     val liveEdit = editsByTarget[id]
-    val captionEdited = liveEdit != null && liveEdit.latestText.takeIf { it.isNotBlank() } != payload.caption
-    if (removed || expired || captionEdited) return ForwardMediaSourceState.Invalid
+    if (isLiveMediaPayloadInvalid(id, payload, hiddenIds, liveEdit, nowSeconds)) {
+        return ForwardMediaSourceState.Invalid
+    }
+    if (account != null && hiddenIds == null) return ForwardMediaSourceState.Pending
     if (!hasPublishedAuthoritativeTimeline || initialTimelineSeedActive) return ForwardMediaSourceState.Pending
     val liveItem = timeline.firstOrNull { it.record.messageIdHex == id }
     return if (liveItem == null) {
@@ -140,6 +138,20 @@ internal fun ConversationController.validateLiveMediaForwardPayload(
     } else {
         ForwardMediaSourceState.validateLoadedItem(this, liveItem, payload, liveEdit, nowSeconds)
     }
+}
+
+private fun ConversationController.isLiveMediaPayloadInvalid(
+    messageIdHex: String,
+    payload: ForwardMessagePayload.Media,
+    hiddenIds: Set<String>?,
+    liveEdit: dev.ipf.whitenoise.android.core.EditState?,
+    nowSeconds: ULong,
+): Boolean {
+    val hidden = hiddenIds != null && !isTimelineMessageVisible(messageIdHex, hiddenIds)
+    val removed = messageIdHex in deletedMessageIds || messageIdHex in pendingTimelineRemovedMessageIds || hidden
+    val expired = payload.expiresAtSeconds?.let { it > 0uL && nowSeconds >= it } == true
+    val captionEdited = liveEdit != null && liveEdit.latestText.takeIf { it.isNotBlank() } != payload.caption
+    return removed || expired || captionEdited
 }
 
 private const val FORWARD_MILLIS_PER_SECOND = 1000L

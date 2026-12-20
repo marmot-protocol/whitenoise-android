@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.ui.conversation.ConversationBatchActionStates
 import dev.ipf.whitenoise.android.ui.conversation.messages.LocalForwardNativeFreshnessIntervalMs
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleForwardAvailability
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberMessageBubbleForwardAvailability
+import dev.ipf.whitenoise.android.ui.conversation.messages.validatePendingRestoredSources
 import dev.ipf.whitenoise.android.ui.conversation.projectSelectableMessages
 import dev.ipf.whitenoise.android.ui.conversation.updateRetainedBatchMediaForVisibleRow
 import kotlinx.coroutines.runBlocking
@@ -271,6 +272,122 @@ class ForwardRetainedReviewRegressionsTest {
         assertNotNull(failure)
         assertTrue(failure is UnverifiedForwardException)
     }
+
+    /** Synchronized off-window retries re-validate sibling A when B fails transiently and A is edited before retry. */
+    @Test
+    fun synchronizedOffWindowRetryCatchesSiblingEditDuringRetry() =
+        runBlocking {
+            val idA = "aa".repeat(32)
+            val idB = "bb".repeat(32)
+            val aAttempts = AtomicInteger(0)
+            val bAttempts = AtomicInteger(0)
+            val aEdited = AtomicBoolean(false)
+            val aFirstAttemptDone = java.util.concurrent.CountDownLatch(1)
+            val conversation =
+                createForwardLocalProbeController(
+                    controllers = controllers,
+                    overrideRecords = emptyList(),
+                    onOpenMessageWindow = { requestedId ->
+                        when (requestedId) {
+                            idA -> {
+                                val caption = if (aEdited.get()) "Edited A" else "Original A"
+                                if (aAttempts.incrementAndGet() == 1) aFirstAttemptDone.countDown()
+                                acceptedPhotoRecord(idA, 3uL, caption)
+                            }
+                            idB -> {
+                                if (bAttempts.incrementAndGet() == 1) {
+                                    assertTrue(aFirstAttemptDone.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                                    aEdited.set(true)
+                                    throw java.io.IOException("transient B busy")
+                                }
+                                acceptedPhotoRecord(idB, 4uL, "Original B")
+                            }
+                            else -> null
+                        }
+                    },
+                ) { targets -> targets.map { localAssetFixture("retained", 128uL) } }
+            val groupId = conversation.group.groupIdHex
+            val verdict =
+                requireNotNull(
+                    validatePendingRestoredSources(
+                        appState = conversation.appState,
+                        controller = conversation,
+                        account = conversation.boundAccountRef,
+                        generation = conversation.appState.runtimeGeneration,
+                        pendingPayloads =
+                            listOf(
+                                acceptedPhotoPayload(groupId, idA, "Original A"),
+                                acceptedPhotoPayload(groupId, idB, "Original B"),
+                            ),
+                    ),
+                )
+            assertEquals(2, aAttempts.get())
+            assertEquals(2, bAttempts.get())
+            assertEquals(ForwardOffWindowSourceOutcome.Invalid, verdict.outcomesByMessageId[idA])
+            assertEquals(ForwardOffWindowSourceOutcome.Valid, verdict.outcomesByMessageId[idB])
+        }
+
+    /** Unreadable hidden-message storage fails closed as Indeterminate instead of approving an off-window restore. */
+    @Test
+    fun unreadableHiddenMessageStoreFailsClosedAsIndeterminate() =
+        runBlocking {
+            val messageId = "cc".repeat(32)
+            val record = acceptedPhotoRecord(messageId, 3uL, "Keep")
+            val conversation =
+                createForwardLocalProbeController(
+                    controllers = controllers,
+                    overrideRecords = emptyList(),
+                    onOpenMessageWindow = { record },
+                ) { targets -> targets.map { localAssetFixture("retained", 128uL) } }
+            val account = requireNotNull(conversation.boundAccountRef)
+            val groupId = conversation.group.groupIdHex
+            val securePrefs =
+                conversation.appState.appContext.getSharedPreferences(
+                    MessageHideSecureStore.SECURE_PREFERENCES_NAME,
+                    android.content.Context.MODE_PRIVATE,
+                )
+            // Write a truncated sealed payload so KeystoreSecureStore.readAll throws GeneralSecurityException.
+            securePrefs.edit().putString("payload", "AAAA").commit()
+            try {
+                assertEquals(null, conversation.appState.hiddenMessageIdsInGroupOrNull(account, groupId))
+                val payload = acceptedPhotoPayload(groupId, messageId, "Keep")
+                assertEquals(
+                    ForwardMediaSourceState.Pending,
+                    conversation.validateLiveMediaForwardPayload(
+                        payload,
+                        allowOffWindowRetained = true,
+                        nowSeconds = 100uL,
+                    ),
+                )
+                assertEquals(
+                    ForwardOffWindowSourceOutcome.Indeterminate,
+                    conversation.validateOffWindowMediaForwardPayload(payload, nowSeconds = 100uL),
+                )
+            } finally {
+                securePrefs.edit().remove("payload").commit()
+            }
+        }
+
+    private fun acceptedPhotoRecord(
+        id: String,
+        createdAt: ULong,
+        plaintext: String,
+    ) = timelineRecord(id, createdAt, plaintext = plaintext).copy(
+        sourceMessageIdHex = id,
+        tags = emptyList(),
+        media = listOf(MediaAttachmentOutcomeFfi.Accepted(0u, FORWARD_TEST_LOCATORLESS_PHOTO)),
+    )
+
+    private fun acceptedPhotoPayload(
+        groupId: String,
+        id: String,
+        caption: String,
+    ) = ForwardMessagePayload.Media(
+        sourceGroupIdHex = groupId,
+        sourceMessageIdHex = id,
+        caption = caption,
+        attachments = listOf(ForwardAttachmentSource(0, FORWARD_TEST_LOCATORLESS_PHOTO)),
+    )
 
     /** Returns MDK's descriptor-less verification verdict for a retained JPEG photo. */
     private fun descriptorlessPhotoVerification(): AttachmentVerificationFfi =
