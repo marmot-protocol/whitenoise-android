@@ -183,6 +183,15 @@ internal fun requiredRelayResolveTimeCheckResult(
 
 private fun resolveRelayHost(host: String): Array<InetAddress>? = runCatching { InetAddress.getAllByName(host) }.getOrNull()
 
+private const val MAX_TCP_PORT = 65535
+
+/** Allows the default secure port, plus other valid ports on previously published Inbox addresses. */
+private fun Int.isRelayPortAllowed(allowImportedPorts: Boolean): Boolean =
+    when (this) {
+        -1, 443 -> true
+        else -> allowImportedPorts && this in 1..MAX_TCP_PORT
+    }
+
 /** Canonicalizes a structurally safe URL. Custom ports are limited to native-normalized imported Inbox entries. */
 private fun canonicalRelayUrl(
     url: String,
@@ -193,9 +202,7 @@ private fun canonicalRelayUrl(
         if (uri.scheme?.equals("wss", ignoreCase = true) != true || uri.userInfo != null) {
             return@runCatching null
         }
-        if (uri.port != -1 && uri.port != 443 && (!allowImportedPorts || uri.port !in 1..65535)) {
-            return@runCatching null
-        }
+        if (!uri.port.isRelayPortAllowed(allowImportedPorts)) return@runCatching null
         val host = uri.host ?: uri.rawAuthority?.relayHostCandidate() ?: return@runCatching null
         val hostWithoutBrackets = host.removeSurrounding("[", "]")
         if (hostWithoutBrackets.any { it.isWhitespace() }) return@runCatching null

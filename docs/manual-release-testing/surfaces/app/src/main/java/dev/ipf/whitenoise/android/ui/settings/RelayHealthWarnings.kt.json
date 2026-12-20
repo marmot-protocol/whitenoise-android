@@ -114,6 +114,34 @@
         "test_ids": [
           "SET-093"
         ]
+      },
+      {
+        "surface": "string:relays",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.relays",
+        "test_ids": [
+          "SET-001"
+        ]
+      }
+    ],
+    "composable_surfaces": [
+      {
+        "surface": "Settings hub hold-to-explain: relays",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.explanation_settings_relays",
+        "test_ids": [
+          "SET-053"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Inbox warning subtitle on the Account hub Relays row",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "subtitle = relaySubtitle",
+        "test_ids": [
+          "SET-093"
+        ]
       }
     ]
   }

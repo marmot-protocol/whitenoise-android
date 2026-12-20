@@ -52,7 +52,9 @@ class RelaysScreenScreenshotTest : ShotsComposeTest() {
     @Test fun addInboxRelayManualAmoled() = captureInboxSheet("relay_add_inbox_manual_amoled.png", emptyList())
 
     /** The Inbox repair shows the app's two default relays before the editable URL. */
-    @Test fun addInboxRelaySuggestionsAmoled() = captureInboxSheet("relay_add_inbox_suggested_amoled.png", MarmotClient.bootstrapRelays)
+    @Test fun addInboxRelaySuggestionsAmoled() {
+        captureInboxSheet("relay_add_inbox_suggested_amoled.png", MarmotClient.bootstrapRelays)
+    }
 
     /** Large RTL text keeps the suggestions and the manual field in the same scrollable sheet. */
     @Test fun addInboxRelaySuggestionsRtlLarge() =

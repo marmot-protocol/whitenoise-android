@@ -161,24 +161,6 @@ internal fun AccountHubGroup(
     }
 }
 
-/** Opens relay settings and surfaces the current inbox warning on the existing row. */
-private fun SettingsGroupScope.accountRelaysRow(
-    relaySubtitle: String?,
-    onOpenRelays: () -> Unit,
-) {
-    row("relays") { context ->
-        SettingsLink(
-            context = context,
-            title = stringResource(R.string.relays),
-            routeKey = SettingsDetail.Relays,
-            subtitle = relaySubtitle,
-            explanation = stringResource(R.string.explanation_settings_relays),
-            onClick = onOpenRelays,
-            leading = { SettingsLeadingIcon(R.drawable.ic_settings_cell_tower) },
-        )
-    }
-}
-
 /** Chats hub: folders, gestures and the composer, with the Enter-key and account-switching preferences inline. */
 @Suppress("FunctionNaming", "LongMethod")
 @Composable

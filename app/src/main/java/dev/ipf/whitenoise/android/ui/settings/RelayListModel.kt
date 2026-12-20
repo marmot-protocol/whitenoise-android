@@ -220,7 +220,11 @@ internal fun missingRelayRoles(
 
 /** Default inbox relays that the account has not already added to its inbox list. */
 internal fun suggestedInboxRelays(existing: List<AccountRelay>): List<String> {
-    val inbox = existing.filter { AccountRelayRole.Inbox in it.roles }.mapNotNull { inboxSuggestionAddress(it.url) }.toSet()
+    val inbox =
+        existing
+            .filter { AccountRelayRole.Inbox in it.roles }
+            .mapNotNull { inboxSuggestionAddress(it.url) }
+            .toSet()
     return whiteNoiseDefaultRelays(RelayListKind.Inbox).filterNot { inboxSuggestionAddress(it) in inbox }
 }
 

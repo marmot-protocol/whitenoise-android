@@ -19,6 +19,7 @@ import dev.ipf.marmotkit.RelayWarningSeverityFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
+import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** A warning's title and its detail, which names the relays it is about when the kind has any. */
@@ -52,6 +53,24 @@ internal fun AccountRelayHealthFfi.inboxWarningSubtitleRes(): Int? =
     )?.kind
         ?.copy()
         ?.titleRes
+
+/** Opens relay settings and surfaces the current inbox warning on the existing row. */
+internal fun SettingsGroupScope.accountRelaysRow(
+    relaySubtitle: String?,
+    onOpenRelays: () -> Unit,
+) {
+    row("relays") { context ->
+        SettingsLink(
+            context = context,
+            title = stringResource(R.string.relays),
+            routeKey = SettingsDetail.Relays,
+            subtitle = relaySubtitle,
+            explanation = stringResource(R.string.explanation_settings_relays),
+            onClick = onOpenRelays,
+            leading = { SettingsLeadingIcon(R.drawable.ic_settings_cell_tower) },
+        )
+    }
+}
 
 /**
  * The one repair a warning offers. MDK lists its repairs in order and, when it lists both, asks for one list edit,

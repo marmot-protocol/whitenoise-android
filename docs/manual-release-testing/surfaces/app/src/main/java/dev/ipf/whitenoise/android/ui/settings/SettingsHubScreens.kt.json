@@ -109,14 +109,6 @@
         ]
       },
       {
-        "surface": "string:relays",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
-        "anchor": "R.string.relays",
-        "test_ids": [
-          "SET-001"
-        ]
-      },
-      {
         "surface": "string:developer_tools",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
         "anchor": "R.string.developer_tools",
@@ -305,14 +297,6 @@
         ]
       },
       {
-        "surface": "Settings hub hold-to-explain: relays",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
-        "anchor": "R.string.explanation_settings_relays",
-        "test_ids": [
-          "SET-053"
-        ]
-      },
-      {
         "surface": "Linked devices: R.string.explanation_linked_devices_hub",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
         "anchor": "R.string.explanation_linked_devices_hub",
@@ -489,14 +473,6 @@
         "anchor": "R.string.learn_white_noise",
         "test_ids": [
           "SET-071"
-        ]
-      },
-      {
-        "surface": "Inbox warning subtitle on the Account hub Relays row",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
-        "anchor": "subtitle = relaySubtitle",
-        "test_ids": [
-          "SET-093"
         ]
       }
     ]

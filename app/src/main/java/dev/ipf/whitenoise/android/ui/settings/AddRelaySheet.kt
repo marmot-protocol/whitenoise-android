@@ -61,14 +61,12 @@ internal fun AddRelaySheet(
         Column(Modifier.fillMaxWidth()) {
             WhiteNoiseSheetHeader(title = stringResource(R.string.add_relay), onClose = close)
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                if (AccountRelayRole.Inbox in roles && suggestedInboxRelays.isNotEmpty()) {
-                    SuggestedInboxRelayRows(
-                        relays = suggestedInboxRelays,
-                        rejectedUrl = rejectedUrl,
-                        enabled = !busy && terminal.acceptsInput,
-                        onAdd = { url -> onAdd(url, setOf(AccountRelayRole.Inbox)) { terminal.close(onDismiss) } },
-                    )
-                }
+                SuggestedInboxRelayRows(
+                    relays = suggestedInboxRelays.takeIf { AccountRelayRole.Inbox in roles }.orEmpty(),
+                    rejectedUrl = rejectedUrl,
+                    enabled = !busy && terminal.acceptsInput,
+                    onAdd = { url -> onAdd(url, setOf(AccountRelayRole.Inbox)) { terminal.close(onDismiss) } },
+                )
                 AddRelayUrlField(value, onion, invalid = duplicate || rejected)
                 SettingsSection(stringResource(R.string.use_for))
                 SettingsGroup(modifier = Modifier.testTag("relay.add.roles")) {
@@ -138,6 +136,7 @@ private fun SuggestedInboxRelayRows(
     enabled: Boolean,
     onAdd: (String) -> Unit,
 ) {
+    if (relays.isEmpty()) return
     SettingsSection(stringResource(R.string.relay_suggested_inbox))
     SettingsGroup {
         relays.forEach { url ->
