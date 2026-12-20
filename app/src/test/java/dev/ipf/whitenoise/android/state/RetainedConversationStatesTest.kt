@@ -70,6 +70,7 @@ class RetainedConversationStatesTest {
         assertNotSame(held.messages, states.optimisticMessages(ACCOUNT, "a"))
     }
 
+    /** An account wipe empties every collection the account's conversations hold. */
     @Test
     fun accountWipeEmptiesEveryHeldCollectionAndDropsAllRecords() {
         val first = fill("a")
@@ -77,7 +78,7 @@ class RetainedConversationStatesTest {
         states.recordNativeComposerCleanup(ACCOUNT, "a")
         val revisionBeforeWipe = states.nativeComposerCleanupRevision(ACCOUNT, "a")
 
-        states.clearAll()
+        states.clearAllExcept(emptySet())
 
         listOf(first, second).forEach { held ->
             assertTrue(held.messages.isEmpty())
@@ -107,14 +108,15 @@ class RetainedConversationStatesTest {
     }
 
     @Test
-    fun clearExceptAccountWipesOtherAccountsWhileKeepingTargetLiveCollectionsAndRetention() {
+    fun clearAllExceptWipesOtherRecordsWhileKeepingTargetLiveCollectionsAndRetention() {
         val targetHeld = HeldState(states, "target-group", accountRef = OTHER_ACCOUNT).also { it.populate() }
         val otherHeld = fill("a")
         states.recordNativeComposerCleanup(OTHER_ACCOUNT, "target-group")
         states.recordNativeComposerCleanup(ACCOUNT, "a")
         val targetRevision = states.nativeComposerCleanupRevision(OTHER_ACCOUNT, "target-group")
 
-        states.clearExceptAccount(OTHER_ACCOUNT)
+        val kept = setOf(RetainedConversationStates.key(OTHER_ACCOUNT, "target-group"))
+        states.clearAllExcept(kept)
 
         assertTrue(otherHeld.messages.isEmpty())
         assertTrue(otherHeld.acceptanceCallbacks.isEmpty())
@@ -130,7 +132,6 @@ class RetainedConversationStatesTest {
         assertTrue(otherHeld.activeUploadKeys.isEmpty())
         assertTrue(otherHeld.projectionsAwaitingBridge.isEmpty())
         assertEquals(0L, states.nativeComposerCleanupRevision(ACCOUNT, "a"))
-        assertNotSame(otherHeld.messages, states.optimisticMessages(ACCOUNT, "a"))
 
         assertEquals(1, targetHeld.messages.size)
         assertFalse(targetHeld.sourceReleased)
@@ -155,14 +156,15 @@ class RetainedConversationStatesTest {
             states.pendingProjectionsAwaitingBridge(OTHER_ACCOUNT, "target-group"),
         )
 
-        // Adding another target-account chat must not let a wiped old-account key evict the preserved chat.
-        states.clearExceptAccount(OTHER_ACCOUNT)
+        // Make the departing chat most recently used before wiping it, so a stale key would evict the target.
+        assertNotSame(otherHeld.messages, states.optimisticMessages(ACCOUNT, "a"))
+        states.clearAllExcept(kept)
         states.projectedMessageIds(OTHER_ACCOUNT, "second-group")
         assertSame(targetHeld.messages, states.optimisticMessages(OTHER_ACCOUNT, "target-group"))
 
-        // Empty accountRef must fall back to full wipe and never retain null-account entries.
+        // A full wipe also removes null-account entries.
         val nullAccountMap = states.optimisticMessages(null, "null-group")
-        states.clearExceptAccount("")
+        states.clearAllExcept(emptySet())
         assertNotSame(nullAccountMap, states.optimisticMessages(null, "null-group"))
         assertNotSame(targetHeld.messages, states.optimisticMessages(OTHER_ACCOUNT, "target-group"))
     }
@@ -211,6 +213,51 @@ class RetainedConversationStatesTest {
         assertSame(promoted, states.projectedMessageIds(ACCOUNT, "a"))
         assertNotSame(older, states.projectedMessageIds(ACCOUNT, "b"))
         assertFalse(states.acceptedPendingTextOptimisticIds(ACCOUNT, "b").containsKey("event"))
+    }
+
+    /** A reset keeps the conversations selected by their media sends and wipes the rest. */
+    @Test
+    fun aResetKeepsTheConversationsItSelectsByTheirMediaSends() {
+        val sending = fill("a")
+        val idle = states.optimisticMessages(ACCOUNT, "b").apply { putAll(sending.messages) }
+
+        val kept = states.conversationsWhere { _, hasMediaSend -> hasMediaSend }
+        states.clearAllExcept(kept)
+
+        assertEquals(setOf(RetainedConversationStates.key(ACCOUNT, "a")), kept)
+        assertEquals(1, sending.uploads.size())
+        assertFalse(sending.messages.isEmpty())
+        assertFalse(sending.sourceReleased)
+        assertTrue(idle.isEmpty())
+        assertSame(sending.messages, states.optimisticMessages(ACCOUNT, "a"))
+    }
+
+    /** A deferred cleanup survives switching or wiping another account even after its live send state is gone. */
+    @Test
+    fun deferredReplyCleanupsFollowTheOwningAccountWithoutLiveSendState() {
+        val staged = MediaReplyDraft(ConversationMediaSendFixtures.mediaReplyRevisionStub(), null, listOf("doc"))
+        states.enqueueAcceptedReplyCleanup(ACCOUNT, "a", staged)
+        states.enqueueAcceptedReplyCleanup("other", "b", staged)
+
+        states.clearAllExcept(states.conversationsWhere { _, hasMediaSend -> hasMediaSend })
+
+        assertEquals(listOf(staged), states.snapshotAcceptedReplyCleanups(ACCOUNT, "a"))
+        assertEquals(listOf(staged), states.snapshotAcceptedReplyCleanups("other", "b"))
+
+        val survivors = states.conversationsWhere { key, _ -> !RetainedConversationStates.isForAccount(key, "other") }
+        states.clearAllExcept(survivors)
+
+        assertEquals(listOf(staged), states.snapshotAcceptedReplyCleanups(ACCOUNT, "a"))
+        assertTrue(states.snapshotAcceptedReplyCleanups("other", "b").isEmpty())
+    }
+
+    /** A conversation key matches its own account and not an account whose ref is a prefix of it. */
+    @Test
+    fun aConversationKeyBelongsOnlyToItsOwnAccount() {
+        val key = RetainedConversationStates.key("alice", "group")
+        assertTrue(RetainedConversationStates.isForAccount(key, "alice"))
+        assertFalse(RetainedConversationStates.isForAccount(key, "ali"))
+        assertFalse(RetainedConversationStates.isForAccount(key, "bob"))
     }
 
     @Test
