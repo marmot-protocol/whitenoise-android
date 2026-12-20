@@ -11,8 +11,6 @@ import androidx.work.await
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
-import dev.ipf.whitenoise.android.core.nostr.sha256
-import dev.ipf.whitenoise.android.core.nostr.toHex
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sendNotificationReply
@@ -90,7 +88,7 @@ class NotificationReplyWorker(
                 retryStore,
                 retryKey,
             )
-        val committedMessageId = completionStore.startedRecoveryState(completionKey)?.committedMessageIdHex
+        val committedMessageId = completionStore.committedMessageId(completionKey)
         val accepted = committedMessageId?.let(ConversationController.HEX_MESSAGE_ID::matches) == true
         if (completionStore.isCompleted(completionKey) || accepted) {
             if (accepted) withContext(Dispatchers.IO) { completionStore.markCompleted(completionKey) }
@@ -139,8 +137,6 @@ class NotificationReplyWorker(
                         text = reply,
                         completionStore = attempt.completionStore,
                         completionKey = attempt.completionKey,
-                        recoveryScope =
-                            notificationReplyRecoveryScope(action.target.accountRef, action.target.groupIdHex),
                         refusalAfterRecovery = {
                             lockedDuringRecovery = !application.appState.appLock.notificationActionsAllowed
                             when {
@@ -448,10 +444,5 @@ class NotificationReplyWorker(
         internal fun notificationReplyActionFromInput(data: Data) = NotificationActionWorkData.decode(data)
 
         internal fun notificationReplyCompletionKey(workRequestId: UUID): String = COMPLETION_KEY_PREFIX + workRequestId
-
-        internal fun notificationReplyRecoveryScope(
-            accountRef: String,
-            groupIdHex: String,
-        ): String = sha256("$accountRef\u0000$groupIdHex".toByteArray()).toHex()
     }
 }

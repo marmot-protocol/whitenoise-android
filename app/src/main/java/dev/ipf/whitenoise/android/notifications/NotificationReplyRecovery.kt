@@ -1,7 +1,17 @@
 package dev.ipf.whitenoise.android.notifications
 
+import dev.ipf.whitenoise.android.core.nostr.sha256
+import dev.ipf.whitenoise.android.core.nostr.toHex
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+
+private const val NOTIFICATION_REPLY_CLIENT_TOKEN_PREFIX = "notif-reply-"
+
+/** Derives a stable, opaque MDK client token (76 ASCII bytes) from a persisted reply [completionKey]. */
+internal fun notificationReplyClientToken(completionKey: String): String {
+    val hash = sha256(completionKey.toByteArray()).toHex()
+    return NOTIFICATION_REPLY_CLIENT_TOKEN_PREFIX + hash
+}
 
 internal data class NotificationReplyRecoveryState(
     val boundary: NotificationReplyRecoveryBoundary,
@@ -20,6 +30,12 @@ internal sealed interface NotificationReplyRecoveryLookup {
 
     data object Indeterminate : NotificationReplyRecoveryLookup
 
+    /** An in-flight reply that admits with an MDK [clientToken] instead of a legacy timeline boundary. */
+    data class TokenAttempt(
+        val clientToken: String,
+        val committedMessageIdHex: String?,
+    ) : NotificationReplyRecoveryLookup
+
     data class Ready(
         val snapshot: NotificationReplyRecoverySnapshot,
     ) : NotificationReplyRecoveryLookup
@@ -32,6 +48,7 @@ internal data class NotificationReplyTimelineRecord(
     val direction: String,
     val plaintext: String,
     val recipientConfirmed: Boolean = false,
+    val clientToken: String? = null,
 )
 
 internal data class NotificationReplyTimelinePage(
@@ -67,17 +84,6 @@ internal enum class NotificationReplySendOutcome {
 internal fun NotificationReplyTimelineRecord.cursor(): NotificationReplyRecoveryBoundary =
     NotificationReplyRecoveryBoundary(timelineAt = timelineAt, messageIdHex = messageIdHex)
 
-internal fun notificationReplyRecoveryBoundary(nowMillis: Long): NotificationReplyRecoveryBoundary =
-    NotificationReplyRecoveryBoundary(
-        timelineAt = (nowMillis.coerceAtLeast(0L) / 1_000L).toULong(),
-        messageIdHex = MAX_TIMELINE_MESSAGE_ID,
-    )
-
-internal fun notificationReplySendWindowReady(
-    boundary: NotificationReplyRecoveryBoundary,
-    nowMillis: Long,
-): Boolean = (nowMillis.coerceAtLeast(0L) / 1_000L).toULong() > boundary.timelineAt
-
 /** Recovers published replies, requiring saved attempt ownership before relying on a peer receipt. */
 internal suspend fun notificationReplyCommitProbe(
     recoveryState: NotificationReplyRecoveryState,
@@ -111,7 +117,10 @@ internal suspend fun notificationReplyCommitProbe(
             if (nextAttemptBoundary != null && compareCursor(recordCursor, nextAttemptBoundary) > 0) {
                 return NotificationReplyCommitProbe.NotCommitted
             }
+            // Legacy pre-upgrade `sendText` calls never carried a client token, so skip
+            // tokenized rows (such as a newer tokenized reply or composer send with identical text).
             if (
+                record.clientToken == null &&
                 record.direction.equals("sent", ignoreCase = true) &&
                 record.plaintext.trim() == body
             ) {
@@ -145,5 +154,4 @@ private fun compareCursor(
 }
 
 private val MESSAGE_ID = Regex("[0-9a-fA-F]{64}")
-private val MAX_TIMELINE_MESSAGE_ID = "f".repeat(64)
 private const val RECOVERY_PAGE_LIMIT = 50u
