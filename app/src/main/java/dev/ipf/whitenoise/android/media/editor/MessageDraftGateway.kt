@@ -62,8 +62,8 @@ internal interface MessageDraftGateway {
     ) = delete(accountRef, groupIdHex)
 
     /**
-     * Read a single revision. Only text edits that retain all attachments by identity may skip
-     * [hydrateInline]. Gateways without descriptor support can still return the full draft.
+     * Read a single revision. Only text edits, merges, and text/delete conflict recovery that retain attachments by
+     * identity may skip [hydrateInline]. Gateways without descriptor support can still return the full draft.
      */
     fun readRevisioned(
         accountRef: String,

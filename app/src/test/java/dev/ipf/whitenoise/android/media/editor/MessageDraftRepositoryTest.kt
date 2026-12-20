@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.media.editor
 
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.MessageDraftAttachmentInputFfi
 import dev.ipf.marmotkit.MessageDraftFfi
@@ -93,8 +94,62 @@ class MessageDraftRepositoryTest {
             assertTrue(outcome is MessageDraftConditionalSaveResult.Applied)
             val result = (outcome as MessageDraftConditionalSaveResult.Applied).result
             assertTrue(result is MessageDraftMutationResult.Failure)
+            assertTrue(
+                (result as MessageDraftMutationResult.Failure).cause is MarmotKitException.MessageDraftRevisionConflict,
+            )
             assertEquals(0, native.calls.count { it == "messageDraftAttachmentIfRevision" })
             assertEquals(1, native.calls.count { it == "saveMessageDraftInputsIfRevision" })
+            assertEquals(2, native.calls.count { it == "selectedMessageDraft" })
+        }
+
+    /** Retrying a text merge after a revision conflict keeps attachment order and reads zero inline bodies. */
+    @Test
+    fun mergeTextConflictRetriesWithoutReadingInlineAttachmentBodies() =
+        runTest {
+            val native = FileBackedDraftNative("before")
+            native.holdInline("second", byteArrayOf(2))
+            native.holdInline("first", byteArrayOf(1))
+            native.beforeInputSave = { native.moveRevision() }
+            val drafts = repository(MarmotMessageDraftGateway { native.marmot })
+            assertTrue(drafts.mergeText(ACCOUNT, GROUP, "appended") is MessageDraftMutationResult.Success)
+            assertEquals(0, native.calls.count { it == "messageDraftAttachmentIfRevision" })
+            assertEquals(2, native.calls.count { it == "saveMessageDraftInputsIfRevision" })
+            assertEquals(listOf("second", "first"), native.attachmentIds)
+            assertEquals("before\nappended", native.content)
+
+            native.calls.clear()
+            native.beforeInputSave = { native.moveRevision() }
+            val receipt = MessageDraftMergeReceipt()
+            val firstAttempt = drafts.coordinated.mergeAcceptedText(ACCOUNT, GROUP, "again", receipt)
+            assertTrue(firstAttempt is MessageDraftMutationResult.Failure)
+            val secondAttempt = drafts.coordinated.mergeAcceptedText(ACCOUNT, GROUP, "again", receipt)
+            assertTrue(secondAttempt is MessageDraftMutationResult.Success)
+            assertEquals(0, native.calls.count { it == "messageDraftAttachmentIfRevision" })
+            assertEquals(2, native.calls.count { it == "saveMessageDraftInputsIfRevision" })
+            assertEquals(listOf("second", "first"), native.attachmentIds)
+            assertEquals("before\nappended\nagain", native.content)
+        }
+
+    /** A conditional delete that loses a revision race recovers with descriptor-only reads and zero body reads. */
+    @Test
+    fun conditionalDeleteConflictRecoveryDoesNotReadInlineAttachmentBodies() =
+        runTest {
+            val native = FileBackedDraftNative("before")
+            native.holdInline("first", byteArrayOf(1))
+            native.holdInline("second", byteArrayOf(2))
+            val drafts = repository(MarmotMessageDraftGateway { native.marmot })
+            val generation = drafts.coordinated.acceptMutation(ACCOUNT, GROUP)
+            native.beforeClear = { native.moveRevision() }
+            val outcome = drafts.coordinated.deleteIf(ACCOUNT, GROUP, generation)
+            assertTrue(outcome is MessageDraftConditionalDeleteResult.Applied)
+            val result = (outcome as MessageDraftConditionalDeleteResult.Applied).result
+            assertTrue(result is MessageDraftMutationResult.Failure)
+            assertTrue(
+                (result as MessageDraftMutationResult.Failure).cause is MarmotKitException.MessageDraftRevisionConflict,
+            )
+            assertEquals(0, native.calls.count { it == "messageDraftAttachmentIfRevision" })
+            assertEquals(1, native.calls.count { it == "clearMessageDraftIfRevision" })
+            assertEquals(2, native.calls.count { it == "selectedMessageDraft" })
         }
 
     @Test

@@ -78,7 +78,7 @@ internal class MessageDraftRepository(
     ): MessageDraftMutationResult =
         mutate(accountRef, groupIdHex) {
             val trimmedIncoming = incoming.trim()
-            val base = gateway.readRevisioned(accountRef, groupIdHex)
+            val base = gateway.readRevisioned(accountRef, groupIdHex, hydrateInline = false)
             if (trimmedIncoming.isEmpty()) return@mutate MessageDraftMutationResult.Success(base.draft)
             val current = base.draft
             val merged =
@@ -377,7 +377,7 @@ internal class MessageDraftCoordinatedOperations(
         withContext(ioDispatcher) {
             draftLocks.withLock(DraftKey(accountRef, groupIdHex)) {
                 runDraftMutation {
-                    val base = gateway.readRevisioned(accountRef, groupIdHex)
+                    val base = gateway.readRevisioned(accountRef, groupIdHex, hydrateInline = false)
                     val current = base.draft
                     if (current != null && current.content == receipt?.proposedContent) {
                         MessageDraftMutationResult.Success(current)
@@ -439,6 +439,7 @@ internal suspend fun runDraftMutation(block: suspend () -> MessageDraftMutationR
         MessageDraftMutationResult.Failure(cause)
     }
 
+/** Deletes the selected draft, recovering with a descriptor-only read if a failure raced with cleanup. */
 @Suppress("TooGenericExceptionCaught")
 private fun deleteDraft(
     gateway: MessageDraftGateway,

@@ -48,6 +48,9 @@ internal class FileBackedDraftNative(
     /** Lets another writer change the descriptor set before the next conditional save. */
     var beforeInputSave: (() -> Unit)? = null
 
+    /** Lets another writer move or change the draft before the next conditional clear. */
+    var beforeClear: (() -> Unit)? = null
+
     /** When set, every input save fails with this, as a save the native layer refuses would. */
     var saveFailure: Exception? = null
 
@@ -182,6 +185,7 @@ internal class FileBackedDraftNative(
             revision: MessageDraftRevisionFfi,
         ): SelectedMessageDraftFfi =
             record("clearMessageDraftIfRevision") {
+                beforeClear?.also { beforeClear = null }?.invoke()
                 requireCurrent(revision)
                 clear()
             }
