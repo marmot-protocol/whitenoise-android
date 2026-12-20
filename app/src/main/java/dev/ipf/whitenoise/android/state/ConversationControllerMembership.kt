@@ -29,6 +29,7 @@ suspend fun ConversationController.inviteMembers(
     memberRefs: List<String>,
     addAsAdmin: Boolean = false,
     initialAdminRefs: List<String> = if (addAsAdmin) memberRefs else emptyList(),
+    memberLabels: Map<String, SubmittedMemberLabel> = emptyMap(),
     onCommitReserved: () -> Unit = {},
 ): Boolean {
     val diagnostic = DmCreationInteraction(operation = CreationOperation.GROUP_INVITE).nextAttempt()
@@ -48,8 +49,7 @@ suspend fun ConversationController.inviteMembers(
             val resolve: suspend (String) -> String? = { ref ->
                 resolved.getOrPut(ref) { appState.resolveAccountIdHex(ref) }
             }
-            val refs =
-                resolveCanonicalInviteRefs(memberRefs, diagnostic, resolve) ?: return@runIfIdle false
+            val refs = resolveCanonicalInviteRefs(memberRefs, diagnostic, resolve) ?: return@runIfIdle false
             if (refs.isEmpty()) {
                 diagnostic.record(DmCreationPhase.RECIPIENTS, DmCreationOutcome.SUCCESS)
                 return@runIfIdle false
@@ -86,7 +86,7 @@ suspend fun ConversationController.inviteMembers(
                             nativeAccepted = true
                             acceptance = inviteResult.inviteAcceptance()
                             skippedMembers =
-                                inviteResult.invite.memberOutcomes.skippedGroupMembersDetailFor(appState)
+                                inviteResult.invite.memberOutcomes.skippedGroupMembersDetailFor(appState, memberLabels)
                             diagnostic.record(DmCreationPhase.CREATE, DmCreationOutcome.SUCCESS)
                             diagnostic.record(DmCreationPhase.PROJECTION, DmCreationOutcome.START)
                             publishInitialAdminInviteResult(

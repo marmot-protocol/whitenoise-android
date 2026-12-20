@@ -9,6 +9,8 @@ import dev.ipf.marmotkit.MemberResolutionStatusFfi
 import dev.ipf.marmotkit.MissingKeyPackageReasonFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.core.ProfileSanitizer
+import dev.ipf.whitenoise.android.core.RecipientSearch
 import java.util.Locale
 
 /** Preserves typed single-recipient recovery for group creation and invites with no commit. */
@@ -68,17 +70,67 @@ internal fun List<MemberResolutionOutcomeFfi>.allSkippedGuidance(): Int =
         }.distinct()
         .singleOrNull() ?: R.string.error_no_group_members_selected_for
 
-/** Formats a member's picker short npub (`10…8`) so duplicate names stay distinguishable in partial notices. */
-internal fun WhiteNoiseAppState.pickerShortNpub(accountIdHex: String): String =
-    IdentityFormatter.short(
-        npubForDisplay(accountIdHex),
-        prefix = PICKER_SHORT_NPUB_PREFIX,
-        suffix = PICKER_SHORT_NPUB_SUFFIX,
-    )
+/** Picker display name and npub captured at submit time so cold profile caches keep names and suffixes. */
+data class SubmittedMemberLabel(
+    val displayName: String,
+    val npub: String,
+)
 
-/** Formats skipped recipients using [appState] display names and picker short npubs for duplicate names. */
-internal fun List<MemberResolutionOutcomeFfi>.skippedGroupMembersDetailFor(appState: WhiteNoiseAppState): AppText? =
-    skippedGroupMembersDetail(shortKey = appState::pickerShortNpub, displayName = appState::displayName)
+/** Captures submitted picker labels keyed by lowercase hex so cold caches keep names and duplicate-name suffixes. */
+internal fun submittedMemberLabels(candidates: List<RecipientSearch.Candidate>): Map<String, SubmittedMemberLabel> =
+    candidates
+        .mapNotNull { candidate ->
+            val hex = candidate.accountIdHex.trim().lowercase(Locale.ROOT)
+            if (hex.isEmpty()) return@mapNotNull null
+            val npub = candidate.npub.trim()
+            val rawName =
+                ProfileSanitizer.displayName(candidate.searchProfile?.displayName)
+                    ?: ProfileSanitizer.displayName(candidate.searchProfile?.name)
+                    ?: candidate.displayName.trim()
+            val name =
+                when {
+                    !IdentityFormatter.isNostrIdentityFallback(rawName) -> rawName
+                    npub.isNotEmpty() ->
+                        IdentityFormatter.short(
+                            npub,
+                            prefix = PICKER_SHORT_NPUB_PREFIX,
+                            suffix = PICKER_SHORT_NPUB_SUFFIX,
+                        )
+                    rawName.startsWith("npub1", ignoreCase = true) ->
+                        IdentityFormatter.short(
+                            rawName,
+                            prefix = PICKER_SHORT_NPUB_PREFIX,
+                            suffix = PICKER_SHORT_NPUB_SUFFIX,
+                        )
+                    else -> ""
+                }
+            hex to SubmittedMemberLabel(displayName = name, npub = npub)
+        }.toMap()
+
+/** Formats skipped recipients using [appState] names and submitted picker labels/npubs when caches are cold. */
+internal fun List<MemberResolutionOutcomeFfi>.skippedGroupMembersDetailFor(
+    appState: WhiteNoiseAppState,
+    submittedLabels: Map<String, SubmittedMemberLabel> = emptyMap(),
+): AppText? =
+    skippedGroupMembersDetail(
+        shortKey = { hex ->
+            val npub =
+                submittedLabels[hex.trim().lowercase(Locale.ROOT)]?.npub?.takeIf(String::isNotBlank)
+                    ?: appState.npubForDisplay(hex)
+            IdentityFormatter.short(npub, prefix = PICKER_SHORT_NPUB_PREFIX, suffix = PICKER_SHORT_NPUB_SUFFIX)
+        },
+        displayName = { hex ->
+            appState.displayName(hex).ifBlank {
+                val hint = submittedLabels[hex.trim().lowercase(Locale.ROOT)]
+                hint?.displayName?.takeIf(String::isNotBlank)
+                    ?: IdentityFormatter.short(
+                        hint?.npub.orEmpty(),
+                        prefix = PICKER_SHORT_NPUB_PREFIX,
+                        suffix = PICKER_SHORT_NPUB_SUFFIX,
+                    )
+            }
+        },
+    )
 
 /**
  * Formats every skipped recipient beside their typed resolution reason for a partial-success notice, preserving the

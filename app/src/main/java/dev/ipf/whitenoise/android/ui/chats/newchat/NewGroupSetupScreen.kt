@@ -89,12 +89,7 @@ private suspend fun createOrRecoverNewGroup(
                         owner.ensureCurrent()
                         createGroupWithOptionsDetailed(account, name, members, options)
                     }
-                owner.acceptCreatedGroup(
-                    result.created?.groupIdHex,
-                    result.memberOutcomes,
-                    result.created?.chatListRow,
-                    appState,
-                )
+                owner.acceptCreatedGroup(result, appState, submission.memberLabels)
             }.also {
                 diagnostic.record(DmCreationPhase.CREATE, DmCreationOutcome.SUCCESS)
                 if (owner.isCurrent()) {

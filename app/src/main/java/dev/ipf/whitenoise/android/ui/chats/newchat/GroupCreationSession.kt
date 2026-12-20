@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import dev.ipf.marmotkit.ChatListRowFfi
+import dev.ipf.marmotkit.DetailedGroupCreationResultFfi
 import dev.ipf.marmotkit.MemberResolutionOutcomeFfi
 import dev.ipf.whitenoise.android.diagnostics.CreationOperation
 import dev.ipf.whitenoise.android.diagnostics.DmCreationInteraction
@@ -8,13 +9,14 @@ import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatCreateOpenTiming
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.MarmotTraceSection
+import dev.ipf.whitenoise.android.state.SubmittedMemberLabel
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatListItemFromAuthoritativeGroupDetails
 import dev.ipf.whitenoise.android.state.chatListItemFromProjection
 import dev.ipf.whitenoise.android.state.groupMemberSelectionFailure
 import dev.ipf.whitenoise.android.state.missingGroupMembersDetail
-import dev.ipf.whitenoise.android.state.pickerShortNpub
 import dev.ipf.whitenoise.android.state.skippedGroupMembersDetail
+import dev.ipf.whitenoise.android.state.skippedGroupMembersDetailFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -36,13 +38,19 @@ internal class GroupCreationSession(
         private set
     val diagnostics = DmCreationInteraction(operation = CreationOperation.GROUP_CREATE)
 
-    /** Records MDK's skipped-member report using [appState] names and picker short npubs for duplicates. */
+    /** Records MDK's skipped-member report using [appState] names and submitted picker labels/npubs for cold caches. */
     fun acceptCreatedGroup(
-        groupId: String?,
-        memberOutcomes: List<MemberResolutionOutcomeFfi>,
-        row: ChatListRowFfi? = null,
+        result: DetailedGroupCreationResultFfi,
         appState: WhiteNoiseAppState,
-    ): String = acceptCreatedGroup(groupId, memberOutcomes, row, appState::pickerShortNpub, appState::displayName)
+        submittedLabels: Map<String, SubmittedMemberLabel> = emptyMap(),
+    ): String {
+        val groupId = result.created?.groupIdHex ?: throw groupMemberSelectionFailure(result.memberOutcomes)
+        ensureCurrent()
+        createdRow = result.created?.chatListRow?.takeIf { it.groupIdHex == groupId }
+        skippedMembers = result.memberOutcomes.skippedGroupMembersDetailFor(appState, submittedLabels)
+        memberReportCaptured = true
+        return groupId
+    }
 
     /** Records MDK's skipped-member report for this screen, then returns the committed group ID. */
     fun acceptCreatedGroup(

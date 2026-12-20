@@ -18,6 +18,8 @@ import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.core.RecipientSearch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -189,6 +191,56 @@ class AtomicAdminInviteTest {
                     assertTrue(fixture.controller.inviteMembers(listOf(PEER)))
                     assertInviteNotice(fixture, notice.first, notice.second)
                 }
+            }
+        }
+
+    /** Cold profile/npub caches still disambiguate duplicate names using the submitted picker keys. */
+    @Test
+    fun partialInviteDisambiguatesDuplicateNamesWithColdNpubCache() =
+        runTest {
+            val third = "ee".repeat(32)
+            Fixture(unavailable = setOf(PEER, OTHER)).exercise { fixture ->
+                val npubA = "npub1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1111"
+                val npubB = "npub1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2222"
+                assertEquals("", fixture.state.npubForDisplay(PEER))
+                assertEquals("", fixture.state.npubForDisplay(OTHER))
+                assertEquals("", fixture.state.displayName(PEER))
+                assertEquals("", fixture.state.displayName(OTHER))
+                val candidates =
+                    listOf(
+                        RecipientSearch.Candidate(PEER, "Alex", npubA),
+                        RecipientSearch.Candidate(OTHER, "Alex", npubB),
+                    )
+                val labels = submittedMemberLabels(candidates)
+                val shortA = IdentityFormatter.short(npubA, prefix = 10, suffix = 8)
+                val shortB = IdentityFormatter.short(npubB, prefix = 10, suffix = 8)
+                val outcomes =
+                    listOf(
+                        MemberResolutionOutcomeFfi(PEER, MemberResolutionStatusFfi.MISSING_INBOX_ROUTE, 0u),
+                        MemberResolutionOutcomeFfi(OTHER, MemberResolutionStatusFfi.OBSOLETE_KEY_PACKAGE, 0u),
+                    )
+                assertEquals(
+                    AppText.Resource(
+                        R.string.invite_result_detail_lines,
+                        listOf(
+                            AppText.Resource(R.string.group_member_skipped_no_inbox, listOf("Alex ($shortA)")),
+                            AppText.Resource(R.string.group_member_skipped_update_needed, listOf("Alex ($shortB)")),
+                        ),
+                    ),
+                    outcomes.skippedGroupMembersDetailFor(fixture.state, labels),
+                )
+                fixture.controller.refreshManagementState()
+                assertTrue(fixture.controller.inviteMembers(listOf(third, PEER, OTHER), memberLabels = labels))
+                assertEquals(
+                    AppText.Resource(
+                        R.string.invite_result_detail_lines,
+                        listOf(
+                            AppText.Resource(R.string.group_member_skipped_not_ready, listOf("Alex ($shortA)")),
+                            AppText.Resource(R.string.group_member_skipped_not_ready, listOf("Alex ($shortB)")),
+                        ),
+                    ),
+                    fixture.state.currentPartialNotice()?.detail,
+                )
             }
         }
 

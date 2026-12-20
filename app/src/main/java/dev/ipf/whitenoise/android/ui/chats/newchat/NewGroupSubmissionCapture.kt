@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.chats.newchat
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.media.ImageUploadDraft
+import dev.ipf.whitenoise.android.state.submittedMemberLabels
 
 internal fun submittedNewGroupName(value: TextFieldValue): String = value.text.trim()
 
@@ -39,5 +40,6 @@ internal fun captureNewGroupSubmission(
         members = recipients,
         image = image,
         disappearingMessageSecs = retentionSecs,
+        memberLabels = submittedMemberLabels(members),
     )
 }
