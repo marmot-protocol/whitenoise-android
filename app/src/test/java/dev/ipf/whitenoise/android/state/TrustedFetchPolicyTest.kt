@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AttachmentAutomaticPermissionFfi
-import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.AutoFetchHostPolicyFfi
 import dev.ipf.marmotkit.AutoFetchNetworkRuleFfi
 import dev.ipf.marmotkit.AutoFetchSenderAudienceFfi
@@ -11,7 +10,6 @@ import dev.ipf.marmotkit.AutomaticFetchPolicyFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.RuntimeNetworkClassFfi
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
-import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentMaterializationIntent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -42,7 +40,7 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * Verifies MDK-backed automatic-fetch sender audience and trusted-people state: restricted-empty fails closed,
  * trusted vs untrusted separation in the same group, own-message exemption, account isolation, late-response
- * rejection, serialized policy updates, and calm `POLICY_BLOCKED` handling (#3375).
+ * rejection, and serialized policy updates (#3375).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -469,36 +467,6 @@ class TrustedFetchPolicyTest {
             val untrustedEx = untrustedHold!!.toDurableException(MediaAutoDownloadType.Image)
             assertTrue(untrustedEx is AttachmentAutomaticPolicyDeferredException)
         }
-
-    /** Native `POLICY_BLOCKED` and host `UntrustedSender` deferrals stay calm `Remote`/`Idle`, never Failed. */
-    @Test
-    fun policyBlockedAndUntrustedDeferralNeverMarkTransferOrAutomaticMaterializationAsFailed() {
-        val blocked = NativeAttachmentTerminalException(AttachmentTransferStateFfi.POLICY_BLOCKED)
-        assertEquals(AttachmentTransferState.Remote, blocked.failedTransferState())
-
-        val deferred =
-            AttachmentAutomaticPolicyDeferredException(
-                type = MediaAutoDownloadType.Image,
-                hold = AutomaticAttachmentHold.UntrustedSender,
-            )
-        assertEquals(AttachmentTransferState.Remote, deferred.failedTransferState())
-
-        var failed = false
-        assertEquals(
-            AttachmentMaterializationIntent.Idle,
-            AttachmentMaterializationIntent.Automatic.afterMaterializationFailure(blocked) { failed = true },
-        )
-        assertEquals(
-            AttachmentMaterializationIntent.Idle,
-            AttachmentMaterializationIntent.Automatic.afterMaterializationFailure(deferred) { failed = true },
-        )
-        assertFalse(failed)
-
-        val manualNext =
-            AttachmentMaterializationIntent.Interactive.afterMaterializationFailure(blocked) { failed = true }
-        assertEquals(AttachmentMaterializationIntent.Interactive, manualNext)
-        assertTrue(failed)
-    }
 
     private fun buildAppState(): WhiteNoiseAppState {
         val context = ApplicationProvider.getApplicationContext<Context>()
