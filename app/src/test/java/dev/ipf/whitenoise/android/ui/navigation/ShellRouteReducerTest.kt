@@ -335,13 +335,13 @@ class ShellRouteReducerTest {
         assertEquals(CHATS_ROOT, reduce(CHATS_ROOT, ShellNavEvent.OpenChatDetailsScreen(ChatDetailsDestination.Relays)))
     }
 
-    @Test fun reLandingInTheSameConversationKeepsItsChatDetailsScreen() {
+    @Test fun reLandingInTheSameConversationDropsItsChatDetailsScreen() {
         val screen = ShellRoute.ChatDetailsScreen(ChatDetailsDestination.Relays)
         val relays = listOf(ShellRoute.Chats, conversationA, screen)
         val fresh = ConversationOpenContext(notificationOpenRequestId = 5L)
         val relanded = conversationA.copy(open = fresh)
         assertEquals(
-            listOf(ShellRoute.Chats, relanded, relays.last()),
+            listOf(ShellRoute.Chats, relanded),
             reduce(relays, ShellNavEvent.CommitNotificationRoute(relanded)),
         )
     }
@@ -378,11 +378,11 @@ class ShellRouteReducerTest {
         opens.forEach { event ->
             assertEquals(event.eventName, listOf(ShellRoute.Chats, sharedGroupOnB), reduce(relays, event))
         }
-        // The same account and group keeps it, so the drop above is the account's doing alone.
-        val sameChat = conversationA.copy(open = ConversationOpenContext(notificationOpenRequestId = 3L))
+        // Reselecting the same account and group keeps it, so the drop above is the account's doing alone.
+        val sameChat = conversationA.copy(open = ConversationOpenContext())
         assertEquals(
             listOf(ShellRoute.Chats, sameChat, relays.last()),
-            reduce(relays, ShellNavEvent.CommitNotificationRoute(sameChat)),
+            reduce(relays, ShellNavEvent.OpenConversation(sameChat)),
         )
     }
 

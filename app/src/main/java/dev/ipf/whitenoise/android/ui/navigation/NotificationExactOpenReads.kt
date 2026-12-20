@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NotificationInviteAuthoritativeOutcome
 import dev.ipf.whitenoise.android.notifications.NotificationMessageDirectLoadOutcome
 import dev.ipf.whitenoise.android.notifications.NotificationMessagePreload
@@ -33,6 +34,8 @@ internal class NotificationExactOpenReads(
         when (val preloadState = state.preloadSlot.preload.stateFor(state.preloadSlot.key)) {
             NotificationMessagePreloadState.Loading -> Unit
             is NotificationMessagePreloadState.Ready -> completion.commit(attempt, preloadState.item)
+            NotificationMessagePreloadState.Unavailable ->
+                completion.abandon(attempt, R.string.toast_notification_conversation_unavailable)
             NotificationMessagePreloadState.Failed ->
                 if (
                     shouldRetryNotificationMessageLoadAfterActivation(
@@ -54,6 +57,8 @@ internal class NotificationExactOpenReads(
                 }
                 when (val outcome = loadNotificationMessageDirectly { readTarget(attempt) }) {
                     is NotificationMessageDirectLoadOutcome.OpenConversation -> completion.commit(attempt, outcome.item)
+                    NotificationMessageDirectLoadOutcome.Unavailable ->
+                        completion.abandon(attempt, R.string.toast_notification_conversation_unavailable)
                     // A transient local-read failure does not consume the tap,
                     // the existing chat-list state will re-fire this route.
                     NotificationMessageDirectLoadOutcome.AwaitChatList -> completion.releaseInconclusive(attempt)
@@ -89,6 +94,11 @@ internal class NotificationExactOpenReads(
                     is NotificationMessageDirectLoadOutcome.OpenConversation ->
                         preloadSlot.preload =
                             NotificationMessagePreload(retryKey, NotificationMessagePreloadState.Ready(outcome.item))
+                    NotificationMessageDirectLoadOutcome.Unavailable -> {
+                        preloadSlot.preload =
+                            NotificationMessagePreload(retryKey, NotificationMessagePreloadState.Unavailable)
+                        retryGate?.let(owners.firstFrame::releaseOwned)
+                    }
                     NotificationMessageDirectLoadOutcome.AwaitChatList -> {
                         preloadSlot.preload =
                             NotificationMessagePreload(retryKey, NotificationMessagePreloadState.Failed)

@@ -18,6 +18,14 @@
         "test_ids": [
           "CON-033"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerSubscriptions.kt",
+        "surface": "Opens a sparse agent transcript before publishing the first authoritative page",
+        "anchor": "private suspend fun ConversationController.selectInitialTimelineSnapshot(",
+        "test_ids": [
+          "CON-080"
+        ]
       }
     ]
   },

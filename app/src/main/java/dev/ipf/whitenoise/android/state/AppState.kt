@@ -4687,18 +4687,12 @@ class WhiteNoiseAppState private constructor(
     }
 
     /**
-     * Read the notification target's exact pre-read chat-list row. Failure or a
-     * missing row intentionally fails the targeted fast path so navigation waits
-     * for the broad authoritative list instead of opening with a fabricated zero
-     * unread count.
+     * Read the notification target's exact pre-read chat-list row, including verified ReInit successors.
      */
     private suspend fun loadNotificationChatListProjection(
         accountRef: String,
         groupIdHex: String,
-    ): ChatListRowFfi =
-        marmotIo(MarmotTraceSection.CHAT_ROW_READ) { chatListRow(accountRef, groupIdHex) }
-            ?.takeIf { it.groupIdHex.equals(groupIdHex, ignoreCase = true) }
-            ?: throw NoSuchElementException("notification chat-list projection unavailable")
+    ): ChatListRowFfi = readNotificationChatListProjection(accountRef, groupIdHex)
 
     private suspend fun loadAuthoritativeChatListItem(
         accountRef: String,

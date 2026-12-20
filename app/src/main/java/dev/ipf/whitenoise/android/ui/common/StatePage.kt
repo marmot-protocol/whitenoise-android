@@ -42,18 +42,26 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
-/** Invokes [onEvent] whenever the current lifecycle reaches [event], cleaning up the observer on dispose. */
+/**
+ * Invokes [onEvent] whenever the current lifecycle reaches [event], cleaning up the observer on dispose.
+ *
+ * When [skipInitialReplay] is true, synchronous catch-up events replayed by `Lifecycle.addObserver` when attaching to
+ * an already-resumed host are ignored so screens with a paired initial `LaunchedEffect` do not double-fire.
+ */
 @Composable
 internal fun observeLifecycleEvent(
     event: Lifecycle.Event,
     vararg keys: Any?,
+    skipInitialReplay: Boolean = false,
     onEvent: () -> Unit,
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val latestOnEvent by rememberUpdatedState(onEvent)
-    DisposableEffect(lifecycle, event, *keys) {
-        val observer = LifecycleEventObserver { _, current -> if (current == event) latestOnEvent() }
+    DisposableEffect(lifecycle, event, skipInitialReplay, *keys) {
+        var attaching = skipInitialReplay
+        val observer = LifecycleEventObserver { _, current -> if (!attaching && current == event) latestOnEvent() }
         lifecycle.addObserver(observer)
+        attaching = false
         onDispose { lifecycle.removeObserver(observer) }
     }
 }

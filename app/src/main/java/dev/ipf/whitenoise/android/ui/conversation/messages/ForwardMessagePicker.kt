@@ -190,7 +190,7 @@ private fun rememberForwardDestinationState(
     initialDestinationAccountRef: String?,
     selectedGroups: androidx.compose.runtime.MutableState<ArrayList<String>>,
 ): Pair<ForwardDestinationState, androidx.compose.runtime.MutableState<String?>> {
-    val accounts = appState.accounts.filter(AccountSummaryFfi::isSignedInSigningAccount)
+    val accounts = remember(appState.accounts) { appState.accounts.filter(AccountSummaryFfi::isSignedInSigningAccount) }
 
     /** Keeps a candidate only while it names a signed-in signing account. */
     fun valid(candidate: String?): String? = candidate?.takeIf { ref -> accounts.any { it.label == ref } }
@@ -285,12 +285,7 @@ internal fun ForwardMessagePickerContent(
             selectedGroups = selectedState,
         )
     val dataSource =
-        rememberShareChatPickerDataSource(
-            appState = appState,
-            selectedAccountRef = destination.selectedAccountRef,
-            controllerFactory = controllerFactory,
-            controllerBinder = controllerBinder,
-        )
+        rememberShareChatPickerDataSource(appState, destination.selectedAccountRef, controllerFactory, controllerBinder)
     val targetLoading = dataSource.isLoading
     val targetError = dataSource.error
     val memberRevision = dataSource.memberSnapshotsRevision
@@ -311,9 +306,7 @@ internal fun ForwardMessagePickerContent(
     val titleOwner = destination.selectedAccountRef
     val titledTargets =
         remember(targets, titleOwner, titleCopy, memberRevision, appState.profileRevisionForCompose) {
-            targets.map {
-                it to forwardTargetDisplayTitle(it, appState, titleOwner, titleCopy)
-            }
+            targets.map { it to forwardTargetDisplayTitle(it, appState, titleOwner, titleCopy) }
         }
     LaunchedEffect(destination.selectedAccountRef, selected, titledTargets) {
         val selectedSet = selected.toHashSet()
@@ -342,12 +335,16 @@ internal fun ForwardMessagePickerContent(
                 folderRows,
             )
     val searched = rememberForwardSearch(appState, titledTargets, titleOwner, destination.selectedAccountIdHex, query)
+    val activeSelected = if (filter.reviewingSelected) selected else emptyList()
     val filteredTargets =
-        remember(searched, folderRows, filter.folderId, filter.reviewingSelected, selected) {
-            searched.filter { (item, _) -> filter.accepts(item.group.groupIdHex, folderRows, selected) }
+        remember(searched, folderRows, filter.folderId, filter.reviewingSelected, activeSelected) {
+            filter.filterTargets(searched, folderRows, activeSelected) { it.first.group.groupIdHex }
         }
-    val visibleIds = filteredTargets.map { (item, _) -> item.group.groupIdHex.lowercase(Locale.ROOT) }
-    val needsReview = selectedDestinationsHidden(selected, visibleIds)
+    val visibleIds =
+        remember(filteredTargets) {
+            filteredTargets.map { (item, _) -> item.group.groupIdHex.lowercase(Locale.ROOT) }
+        }
+    val needsReview = remember(selected, visibleIds) { selectedDestinationsHidden(selected, visibleIds) }
     val listState = key(destination.selectedAccountRef) { rememberLazyListState() }
     val sendingAccount = destination.accounts.firstOrNull { it.label == destination.selectedAccountRef }
     val forwardTitle = stringResource(R.string.forward)
@@ -622,6 +619,7 @@ private fun ForwardTargetList(
     modifier: Modifier = Modifier,
 ) {
     val awaitingRows = awaitingForwardFilterRows(targets.isEmpty(), filteredTargets.isEmpty(), browsingFiltered)
+    val selectedSet = remember(selected) { selected.toHashSet() }
     PreparedGroupAvatarContent(
         appState,
         filteredTargets.take(VISIBLE_GROUP_AVATAR_LIMIT).mapNotNull { it.first.selectedAvatarAsset },
@@ -667,10 +665,7 @@ private fun ForwardTargetList(
                     if (searching) {
                         null
                     } else {
-                        pinnedBoundaryIndex(
-                            filteredTargets.map { it.first.pinned() },
-                            showArchived = false,
-                        )
+                        pinnedBoundaryIndex(filteredTargets.map { it.first.pinned() }, showArchived = false)
                     }
                 itemsIndexed(filteredTargets, key = { _, (item, _) -> item.group.groupIdHex }) { position, target ->
                     val (item, title) = target
@@ -681,7 +676,7 @@ private fun ForwardTargetList(
                         title = title,
                         ownerAccountRef = ownerAccountRef,
                         ownerAccountIdHex = ownerAccountIdHex,
-                        selected = item.group.groupIdHex.lowercase(Locale.ROOT) in selected,
+                        selected = item.group.groupIdHex.lowercase(Locale.ROOT) in selectedSet,
                         onToggle = { groupId ->
                             onSelectionChange(toggleForwardTargetSelection(selected, groupId))
                         },

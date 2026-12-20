@@ -188,7 +188,7 @@ internal fun ContactPickerScreen(
             )
         }
     val selection = selected.toList()
-    val selectedHexes = selection.map { it.accountIdHex.lowercase(Locale.ROOT) }.toSet()
+    val (selectedHexes, pinSelection, matches) = rememberContactPickerMatches(selection, directory, query)
     val canConfirm = (allowEmptyConfirm || selected.isNotEmpty()) && !busy
     // Selected (N) narrows the list to the picked people; an emptied selection returns to the whole list.
     var showSelectedFilter by rememberSelectedFilterState(
@@ -283,8 +283,6 @@ internal fun ContactPickerScreen(
             )
             // The bar's tint follows the list position, so a search that shrinks the list to the top clears it.
             ContactPickerList(appState, listState, Modifier.weight(1f)) {
-                val pinSelection = query.isBlank() && selectedHexes.isNotEmpty()
-                val matches = if (pinSelection) directory.withoutPickedMembers(selectedHexes) else directory
                 if (showingSelected || pinSelection) {
                     if (!showingSelected && matches.isNotEmpty()) {
                         item { SectionHeader(stringResource(R.string.selected)) }
@@ -471,6 +469,25 @@ private fun RecipientSearch.Candidate.forGroupSelection(appState: WhiteNoiseAppS
     if (appState.contactNickname(accountIdHex) == null) return this
     val name = reviewMemberPublicName(searchProfile?.name) ?: reviewMemberPublicName(searchProfile?.displayName)
     return copy(displayName = name.orEmpty())
+}
+
+/** Memoizes normalized selected hexes and directory rows excluding pinned picks when browsing. */
+@Composable
+private fun rememberContactPickerMatches(
+    selection: List<RecipientSearch.Candidate>,
+    directory: List<RecipientSearch.Candidate>,
+    query: String,
+): Triple<Set<String>, Boolean, List<RecipientSearch.Candidate>> {
+    val selectedHexes =
+        remember(selection) {
+            selection.mapTo(HashSet(selection.size)) { it.accountIdHex.lowercase(Locale.ROOT) }
+        }
+    val pinSelection = query.isBlank() && selectedHexes.isNotEmpty()
+    val matches =
+        remember(directory, pinSelection, selectedHexes) {
+            if (pinSelection) directory.withoutPickedMembers(selectedHexes) else directory
+        }
+    return Triple(selectedHexes, pinSelection, matches)
 }
 
 /** A selected contact already has a keyed row above the directory. */

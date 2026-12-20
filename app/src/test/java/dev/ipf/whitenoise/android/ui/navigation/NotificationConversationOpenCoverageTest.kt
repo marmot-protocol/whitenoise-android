@@ -55,7 +55,7 @@ class NotificationConversationOpenCoverageTest {
             dismiss >= 0 && navigation > dismiss,
         )
         assertTrue("pin authority is rechecked before opening", recheck in dismiss until navigation)
-        val shellOpen = mainShellSource().between("override fun openRoutedConversation(", "override fun targetHandled")
+        val shellOpen = mainShellSource().between("onOpenRoutedConversation = {", "onTargetHandled =")
         // The route owner commits the section and the selected chat together, in one event, re-lands included.
         val commitEvent = "shellNav(ShellNavEvent.CommitNotificationRoute(routeOf(item, openContext)))"
         assertTrue("the routed conversation must commit with the route's open context", commitEvent in shellOpen)
@@ -88,8 +88,8 @@ class NotificationConversationOpenCoverageTest {
         val source = mainShellSource().replace(Regex("\\s+"), " ")
         val commit = commitSource().replace(Regex("\\s+"), " ")
         assertTrue(
-            "the commit must capture the card's message",
-            "notificationTarget = target.toLandingTarget()" in commit,
+            "the commit must capture the card's message under the resolved conversation id",
+            "notificationTarget = resolvedTarget.toLandingTarget()" in commit,
         )
         assertTrue(
             "the screen must receive the captured pairing, not the read-through cursor",
@@ -207,6 +207,7 @@ class NotificationConversationOpenCoverageTest {
         val load = reads.between("suspend fun loadMessage(", "private fun retryAfterActivation")
         val readyStep = "is NotificationMessagePreloadState.Ready -> completion.commit(attempt, preloadState.item)"
         val readyOpen = load.indexOf(readyStep)
+        val unavailablePreload = load.indexOf("NotificationMessagePreloadState.Unavailable ->")
         val failedPreload = load.indexOf("NotificationMessagePreloadState.Failed ->")
         val activeRetry = load.indexOf("shouldRetryNotificationMessageLoadAfterActivation(", startIndex = failedPreload)
         val retryCall = load.indexOf("retryAfterActivation(attempt)", startIndex = activeRetry)
@@ -215,6 +216,10 @@ class NotificationConversationOpenCoverageTest {
         // rather than the route claiming the conversation is gone (#2580).
         val spentRetry = load.indexOf("completion.releaseInconclusive(attempt)", startIndex = retryCall)
         assertTrue("the ready preload must open the conversation", readyOpen in 0 until failedPreload)
+        assertTrue(
+            "an authoritatively unavailable preload must abandon to the chat list",
+            unavailablePreload in readyOpen until failedPreload,
+        )
         assertTrue("a failed inactive preload must retry after activation", activeRetry > failedPreload)
         assertTrue("a spent retry must release the routing overlay", spentRetry > retryCall)
         val retry = reads.between("private fun retryAfterActivation(", "private suspend fun readTarget")
@@ -232,9 +237,11 @@ class NotificationConversationOpenCoverageTest {
             "the gate must be read from the hoisted owner",
             "val notificationFirstFrameGate = shellStateHolder.notificationFirstFrame.gate" in source,
         )
+        val routing = sourceFile("MainShellNotificationRouting.kt").readText()
         assertTrue(
             "release must go through the hoisted owner, scoped by request",
-            "shellStateHolder.notificationFirstFrame.release(requestId)" in source,
+            "shellStateHolder.notificationFirstFrame.abandonEarlyOpen(requestId)" in source &&
+                "release(requestId)" in routing,
         )
         assertFalse("unmounting the shell must not release the gate", "onDispose { ownedGate?.release() }" in source)
         assertFalse(
@@ -412,6 +419,60 @@ class NotificationConversationOpenCoverageTest {
         )
     }
 
+    /** Arming a notification clears competing profile, share and list dialogs, and landing reveals the transcript. */
+    @Test fun notificationArmAndCommitRevealTheTranscriptAboveObstructingOverlays() {
+        val shell = mainShellSource()
+        val routing = sourceFile("MainShellNotificationRouting.kt").readText()
+        val arm = shell.between("onArmRequest = {", "onCloseConversationForAccountSwitch =")
+        val dismissHelper =
+            shell.between("fun dismissCompetingNotificationOverlays()", "NotificationOpenRouteEffect(")
+        assertTrue("armRequest must clear competing overlays", "dismissCompetingNotificationOverlays()" in arm)
+        assertTrue(
+            "overlay helper must delegate to shared dismissal",
+            "dismissCompetingOverlaysForNotificationRoute(" in dismissHelper,
+        )
+        assertTrue(
+            "overlay helper must signal list dialogs to dismiss",
+            "notificationArmRevision += 1L" in dismissHelper,
+        )
+        assertTrue("cleanup must dismiss any presented profile sheet", "appState.clearPresentedProfile()" in routing)
+        assertTrue("cleanup must dismiss any promoted share picker", "clearSharePickerRequest()" in routing)
+        assertTrue("cleanup must retire any staged share chat open", "pendingStagedShareOpen = null" in routing)
+        assertTrue("cleanup must dismiss any open search filter sheet", "dismissFilterSheet(" in routing)
+        assertTrue(
+            "shell must clear conversation overlays on notification open",
+            "DismissConversationOverlaysOnNotificationOpen(" in shell &&
+                "rememberSaveable { mutableLongStateOf(0L) }" in routing &&
+                "surfaceState.showDetails.value = false" in routing &&
+                "surfaceState.showComposerSettings.value = false" in routing,
+        )
+        val backOut = shell.between("fun finishAbandonedNotificationOpen(", "fun backOutOfConversation(")
+        assertTrue("back-out must retire early-open switch ownership", "abandonEarlyOpen(" in backOut)
+        val picker = shell.between("onPickerAccountActivated = {", "onQuickSwitchToAccount =")
+        assertTrue(
+            "account picker must retire early-open switch ownership",
+            "retireNotificationSwitchOwnership(" in picker,
+        )
+        val ttsSwitch =
+            shell.between(
+                "is TtsDestinationNavigationStep.SwitchAccount -> {",
+                "is TtsDestinationNavigationStep.OpenConversation ->",
+            )
+        assertTrue(
+            "TTS switch must retire early-open switch ownership",
+            "retireNotificationSwitchOwnership(" in ttsSwitch,
+        )
+        val accountEffect = shell.between("LaunchedEffect(appState.activeAccountRef) {", "SignInDevicesRouteEffect(")
+        assertTrue(
+            "account change reset must retire early-open ownership",
+            "retireNotificationSwitchOwnership(" in accountEffect,
+        )
+        assertTrue(
+            "completed early open must clear earlyOpenRequestId",
+            "if (earlyOpenLandsPinnedAccount) notificationRoute.runtimeSlots.earlyOpenRequestId = 0L" in accountEffect,
+        )
+    }
+
     private fun mainActivitySource(): String =
         listOf(
             File("src/main/java/dev/ipf/whitenoise/android/MainActivity.kt"),
@@ -453,11 +514,18 @@ class NotificationConversationOpenCoverageTest {
         return if (whole) completion else commit
     }
 
-    /** The text after [start] and before the following [end]. */
+    /** The text after [start] and before the following [end], failing loudly if either delimiter is missing. */
     private fun String.between(
         start: String,
         end: String,
-    ): String = substringAfter(start).substringBefore(end)
+    ): String {
+        val startIndex = indexOf(start)
+        assertTrue("missing start delimiter: $start", startIndex >= 0)
+        val bodyStart = startIndex + start.length
+        val endIndex = indexOf(end, startIndex = bodyStart)
+        assertTrue("missing end delimiter after `$start`: $end", endIndex >= 0)
+        return substring(bodyStart, endIndex)
+    }
 
     private fun mainShellSource(): String =
         listOf(

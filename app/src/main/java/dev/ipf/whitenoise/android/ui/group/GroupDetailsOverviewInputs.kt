@@ -93,7 +93,7 @@ internal data class GroupDetailsSheetInputs(
     val controller: ConversationController,
     val subScreens: ChatDetailsSubScreens,
     val muteControl: ConversationMuteControl,
-    val conversationTitle: String,
+    val groupTitleCopy: GroupTitleCopy,
     val isDm: Boolean,
     val conversationVibrationPattern: ConversationVibrationPattern,
     val showNotificationSettings: Boolean,
@@ -109,7 +109,11 @@ internal data class GroupDetailsSheetInputs(
     val detailsMotion: Modifier,
     val addMember: GroupDetailsAddMemberInputs,
     val review: GroupDetailsReviewInputs,
-)
+) {
+    /** Reads the latest conversation title on demand without forcing [GroupDetailsScreen] root recompositions. */
+    val conversationTitle: String
+        get() = controller.title(groupTitleCopy)
+}
 
 /** What the Add members picker reads and stages. */
 @Stable
@@ -137,3 +141,34 @@ internal data class GroupDetailsReviewInputs(
     val mutationOwnerCurrent: Boolean,
     val abandonment: GroupAbandonmentReview,
 )
+
+/**
+ * Reads the conversation title in a narrow leaf so profile updates only recompose
+ * the consumer rather than [GroupDetailsScreen] root.
+ */
+@Composable
+internal fun rememberLiveConversationTitle(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    groupTitleCopy: GroupTitleCopy,
+    peerAccountIdHex: String? = controller.avatarAccount,
+): String {
+    when {
+        peerAccountIdHex != null -> appState.profileAccountRevisionForCompose(peerAccountIdHex)
+        controller.isDm || controller.group.name.isBlank() -> appState.profileRevisionForCompose
+    }
+    return controller.title(groupTitleCopy)
+}
+
+/**
+ * Reads the conversation title in a narrow header/hero leaf so profile updates only recompose
+ * the title display rather than the entire [GroupDetailsScreen] root.
+ */
+@Composable
+internal fun rememberGroupDetailsConversationTitle(inputs: GroupDetailsOverviewInputs): String =
+    rememberLiveConversationTitle(
+        appState = inputs.sheets.appState,
+        controller = inputs.sheets.controller,
+        groupTitleCopy = inputs.groupTitleCopy,
+        peerAccountIdHex = inputs.dmPeerAccountIdHex,
+    )

@@ -50,11 +50,14 @@ import dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeSurface
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
-/** Selects Welcome or Sign In using [signingInState], which a host can retain while showing another flow. */
+/**
+ * Selects Welcome or Sign In using [signingInState], which a host can retain while showing another flow.
+ * When [signInField] is provided, it owns the live text input so keystrokes stay scoped inside [SignInContent].
+ */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun OnboardingContent(
-    identity: String,
+    identity: String = "",
     creatingIdentity: Boolean,
     signingInBusy: Boolean,
     onIdentityChange: (String) -> Unit,
@@ -97,7 +100,7 @@ internal fun OnboardingContent(
                 signingIn = false
                 onSignInCancelled()
             },
-            onSignIn = { onImportIdentity(identity.trim()) },
+            onSignIn = { onImportIdentity((signInField?.key?.text?.toString() ?: identity).trim()) },
             onSignInValue = { onImportIdentity(it.trim()) },
             recoveryConsentVisible = recoveryConsentVisible,
             onRecoveryConsentConfirm = onRecoveryConsentConfirm,

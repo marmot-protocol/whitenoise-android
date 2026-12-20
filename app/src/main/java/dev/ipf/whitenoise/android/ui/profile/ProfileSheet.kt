@@ -54,7 +54,6 @@ import dev.ipf.whitenoise.android.state.loadTeamReporting
 import dev.ipf.whitenoise.android.state.presentationNpubFromReference
 import dev.ipf.whitenoise.android.state.profileGroupPickerRevision
 import dev.ipf.whitenoise.android.state.profileNotificationOverrides
-import dev.ipf.whitenoise.android.state.profilePromotableGroupsState
 import dev.ipf.whitenoise.android.state.promoteProfileInGroup
 import dev.ipf.whitenoise.android.state.rethrowIfCancellation
 import dev.ipf.whitenoise.android.state.setUserBlocked
@@ -323,8 +322,7 @@ internal fun ProfileSheet(
         }
     }
     val addableGroupsState = rememberProfileAddableGroupsState(appState, hex, page, accountWide)
-    val promotableGroupsState =
-        rememberProfileGroupPickerState(appState, hex, accountWide, WhiteNoiseAppState::profilePromotableGroupsState)
+    val promotableGroupsState = rememberProfilePromotableGroupsState(appState, hex, page, accountWide)
     LaunchedEffect(page, addableGroupsState.pendingGroupIds, promotableGroupsState.pendingGroupIds) {
         val pendingGroupIds =
             when (page) {

@@ -449,13 +449,16 @@ internal fun ConversationScreen(
         rememberConversationNavigationState(
             controller = controller,
             initialFollowedLatestId = firstFrameSeed.latestTimelineId,
-            initialSeedTailAwaitingAuthoritative = firstFrameSeed.awaitingAuthoritativeTimeline,
             surfaceState = presentationState,
             initialSearchTarget =
                 focusMessageId
                     ?.takeIf { chatListOpen && landsAsSearchResult(it, focusFromSearch, ttsFocusSessionId) }
                     ?.let { it to focusMessageRequestId },
         )
+    val initialEntry =
+        remember(controller, presentationState) {
+            ConversationInitialEntryState(firstFrameSeed.awaitingAuthoritativeTimeline, presentationState)
+        }
     // Reveal from the first frame only when the authoritative page is already
     // loaded (the preloaded chat-list-tap path anchors at the tail immediately).
     // A direct open still awaiting its page must stay hidden until
@@ -470,7 +473,7 @@ internal fun ConversationScreen(
             )
         }
     var initialTimelineAnchored by seededTailState.initialTimelineAnchored
-    var seededTailAlignmentCommitted by seededTailState.committed
+    val seededTailAlignmentCommitted by seededTailState.committed
     var seededTailAlignmentRecoveryVisible by seededTailState.recoveryVisible
     var seededTailAlignmentRetryGeneration by seededTailState.retryGeneration
     val transcriptVisibilityCommitted by
@@ -488,24 +491,8 @@ internal fun ConversationScreen(
         }
     val acceptedSendRevealedTranscriptState = remember(controller, notificationOpenRequestId) { mutableStateOf(false) }
     var acceptedSendRevealedTranscript by acceptedSendRevealedTranscriptState
-    // A completed empty page has no row to anchor. Commit that presentation
-    // directly, but keep every loading, error, ownership, and roster gate.
     val authoritativeEmptyPresentationReady =
-        conversationAuthoritativeEmptyPresentationReady(
-            authoritativeEmptyTimeline =
-                navigationState.initialTimelineLoadStarted &&
-                    controller.hasPublishedAuthoritativeTimeline &&
-                    renderedTimeline.isEmpty() &&
-                    !controller.hasMoreBefore &&
-                    !controller.hasMoreAfterTimeline &&
-                    !controller.isLoadingPage &&
-                    !controller.isLoading,
-            routePresentationSettled =
-                controller.error == null &&
-                    !controller.terminalConversationUnavailable &&
-                    !controller.group.pendingConfirmation,
-            inviteAcceptanceResolutionPending = controller.inviteAcceptanceResolutionPending,
-        )
+        initialEntry.authoritativeEmptyReady(controller, renderedTimeline.isNotEmpty())
     val transcriptRevealReady = {
         conversationTranscriptReadyToReveal(
             initialPresentationCommitted =
@@ -613,7 +600,7 @@ internal fun ConversationScreen(
         retentionHistoryBoundaryVisible(
             retentionSeconds = controller.group.disappearingMessageSecs,
             hasMessages = renderedTimeline.isNotEmpty(),
-            initialLoadStarted = navigationState.initialTimelineLoadStarted,
+            initialLoadStarted = initialEntry.loadStarted,
             hasMoreBefore = controller.hasMoreBefore,
             isLoading = controller.isLoading,
             isLoadingPage = controller.isLoadingPage,
@@ -795,7 +782,7 @@ internal fun ConversationScreen(
             !selectionMode &&
             !navigationState.searchOpen &&
             loadFailurePlacement != LoadFailurePlacement.FullScreen &&
-            !navigationState.initialTimelineBackfillNoProgress &&
+            !initialEntry.backfillStalled &&
             !transcriptPresentationNeedsRetry
     SideEffect { timelineViewport.enabled = timelineUnderlayEnabled }
     val batchSelectionUi =
@@ -1335,7 +1322,7 @@ internal fun ConversationScreen(
         )
 
     LaunchedEffect(controller) {
-        navigationState.initialTimelineLoadStarted = true
+        initialEntry.startLoad()
     }
     LaunchedEffect(controller.group.pendingConfirmation, controller.group.groupIdHex) {
         if (controller.group.pendingConfirmation) {
@@ -1343,12 +1330,11 @@ internal fun ConversationScreen(
         }
     }
     val latestTimelineItemId = renderedTimeline.lastOrNull()?.presentationId
-    val currentController by rememberUpdatedState(controller)
     val transcriptLocale = LocalConfiguration.current.locales[0]
     val seededTailAlignmentReady =
         firstFrameSeed.anchorTailImmediately &&
             canSeedConversationTail(renderedTimeline.isNotEmpty(), controller.hasMoreBefore) &&
-            (!navigationState.seedTailAwaitingAuthoritative || controller.hasPublishedAuthoritativeTimeline)
+            (!initialEntry.awaitsAuthoritativeTail || controller.hasPublishedAuthoritativeTimeline)
     RequestTailOnFirstMeasure(controller, scrollCoordinator, seededTailState, tailTimelineIndex, collectionTimeline)
     SeededConversationAnchorBaselineEffect(
         enabled = seededTailAlignmentReady,
@@ -1366,12 +1352,8 @@ internal fun ConversationScreen(
                 groupRecoveryCount = groupRecoveryCount,
             ),
         onTailAlignmentCommitted = {
-            seededTailAlignmentRecoveryVisible = false
-            seededTailAlignmentCommitted = true
-            if (navigationState.seedTailAwaitingAuthoritative) {
-                navigationState.seedTailAwaitingAuthoritative = false
-                navigationState.lastFollowedLatestId = renderedTimeline.lastOrNull()?.presentationId
-                initialTimelineAnchored = true
+            initialEntry.commitSeededTail(seededTailState) {
+                navigationState.lastFollowedLatestId = latestTimelineItemId
             }
         },
         onTailAlignmentExhausted = { seededTailAlignmentRecoveryVisible = true },
@@ -1380,55 +1362,13 @@ internal fun ConversationScreen(
     // layout alone, so a growing keyboard, snackbar or composer no longer needs
     // a compensating scroll write after the fact (#2621).
 
-    /** Pages backward before the transcript is revealed until the initial anchor has a renderable row. */
-    @Composable
-    @Suppress("CyclomaticComplexMethod")
-    fun initialBackfillEffect() {
-        // Edit and background agent events can fill the window without an anchor.
-        // Wait for other paging inside the effect so our own page cannot restart it.
-        LaunchedEffect(
-            controller,
-            navigationState.initialTimelineLoadStarted,
-            controller.inviteBlocksHistory,
-            controller.timeline.isEmpty(),
-            latestTimelineItemId,
-            navigationState.initialTimelineBackfillRetryGeneration,
-        ) {
-            snapshotFlow { controller.isLoading || controller.isLoadingPage }.first { !it }
-            val hasEstablishedInitialPosition = initialTimelineAnchored || scrollRestore != null
-            val timelineCannotBackfill = !navigationState.initialTimelineLoadStarted || controller.inviteBlocksHistory
-            if (hasEstablishedInitialPosition || timelineCannotBackfill || renderedTimeline.isNotEmpty()) {
-                if (renderedTimeline.isNotEmpty() || controller.inviteBlocksHistory) {
-                    navigationState.initialTimelineBackfillNoProgress = false
-                }
-                return@LaunchedEffect
-            }
-            val result =
-                backfillInitialConversationTimeline(
-                    snapshot = controller::initialTimelineBackfillSnapshot,
-                    loadOlder = controller::loadOlderTimelinePage,
-                    isCurrent = { currentController === controller && !controller.inviteBlocksHistory },
-                )
-            if (currentController !== controller || controller.inviteBlocksHistory) return@LaunchedEffect
-            when (result) {
-                ConversationInitialTimelineBackfillResult.Exhausted -> {
-                    navigationState.initialTimelineBackfillNoProgress = false
-                    initialTimelineAnchored = true
-                }
-                ConversationInitialTimelineBackfillResult.NoProgress -> {
-                    navigationState.initialTimelineBackfillNoProgress = true
-                }
-                ConversationInitialTimelineBackfillResult.Renderable -> {
-                    navigationState.initialTimelineBackfillNoProgress = false
-                }
-                ConversationInitialTimelineBackfillResult.Failed,
-                ConversationInitialTimelineBackfillResult.NotReady,
-                ConversationInitialTimelineBackfillResult.Superseded,
-                -> Unit
-            }
-        }
-    }
-    initialBackfillEffect()
+    ConversationInitialBackfillEffect(
+        controller = controller,
+        entry = initialEntry,
+        position = seededTailState,
+        hasSavedViewport = scrollRestore != null,
+        latestRenderableId = latestTimelineItemId,
+    )
 
     // Held as a State and read only inside the small ribbon child, so scrolling never recomposes the
     // LazyColumn-hosting scope (#375).
@@ -1627,8 +1567,8 @@ internal fun ConversationScreen(
                     entryUnread = entryUnreadSnapshot,
                     entryProjectionAvailable = entryProjectionAvailable,
                     notificationOpenRequestId = notificationOpenRequestId,
-                    seedTailAwaitingAuthoritative = navigationState.seedTailAwaitingAuthoritative,
-                    savedBackfillRetryGeneration = navigationState.initialTimelineBackfillRetryGeneration,
+                    seedTailAwaitingAuthoritative = initialEntry.awaitsAuthoritativeTail,
+                    savedBackfillRetryGeneration = initialEntry.backfillRetryGeneration,
                     notificationTargetMessageId =
                         notificationLandingTarget?.messageIdFor(
                             controller.boundAccountRef,
@@ -1648,7 +1588,7 @@ internal fun ConversationScreen(
                         navigationState.lastFollowedLatestId = latestId
                     },
                     retireUnreadDivider = { entryUnreadDividerRetired = true },
-                    onSavedBackfillStalled = { navigationState.initialTimelineBackfillNoProgress = it },
+                    onSavedBackfillStalled = initialEntry::reportSavedBackfillStall,
                     notification =
                         ConversationNotificationLandingCallbacks(
                             beginNavigation = navigationState.targetNavigation::begin,
@@ -2236,6 +2176,7 @@ internal fun ConversationScreen(
     val search =
         ConversationBarSearch(
             navigationState = navigationState,
+            initialEntry = initialEntry,
             matches = searchMatches,
             loadFailurePlacement = loadFailurePlacement,
             transcriptPresentationNeedsRetry = transcriptPresentationNeedsRetry,

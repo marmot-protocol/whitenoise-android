@@ -82,8 +82,15 @@ internal class ScriptedConversationTimelineSubscription(
     /** Observes controller settlement at the exact handle-close boundary. */
     var onClose: () -> Unit = {}
 
+    /** Scripts a native cancellation failure after recording the call. */
+    var onCancel: () -> Unit = {}
+
     val lifecycleEventOrder: List<String>
         get() = lifecycleEvents.toList()
+
+    /** Native release calls in observation order, separate from read and command calls. */
+    val releaseCallOrder: List<String>
+        get() = lifecycleEvents.filter { it == "cancel" || it == "close" }
 
     val snapshotCallCount: Int
         get() = lifecycleEvents.count { it == "snapshot" }
@@ -177,6 +184,12 @@ internal class ScriptedConversationTimelineSubscription(
         val outcome = jumpOutcomes.removeFirstOrNull() ?: ConversationJumpOutcome.Unsupported
         beforeJumpReply()
         return outcome
+    }
+
+    /** Records native cancellation before the handle can close. */
+    override suspend fun cancel() {
+        lifecycleEvents += "cancel"
+        onCancel()
     }
 
     /** Records closure and unblocks any pending live-window read. */

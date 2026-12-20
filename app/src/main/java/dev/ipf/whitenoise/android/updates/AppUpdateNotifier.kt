@@ -74,14 +74,16 @@ object AppUpdateNavigation {
     private const val URI_HOST_AVAILABLE = "available"
     private const val EXTRA_TAP_TOKEN = "dev.ipf.whitenoise.android.extra.APP_UPDATE_TAP_TOKEN"
     private const val TAP_KEY_PREFIX = "app-update|"
-    private const val DEVICE_TOKEN_OWNER = "__device_app_update__"
 
     internal fun tapKey(version: String): String = "$TAP_KEY_PREFIX$version"
 
     internal fun issueToken(
         context: Context,
         version: String,
-    ): String = NotificationTapTokens.create(context).tokenFor(tapKey(version), DEVICE_TOKEN_OWNER)
+    ): String {
+        val tokens = NotificationTapTokens.create(context)
+        return tokens.tokenFor(tapKey(version), NotificationTapTokens.DEVICE_SCOPED_OWNER)
+    }
 
     fun applyToIntent(
         intent: Intent,

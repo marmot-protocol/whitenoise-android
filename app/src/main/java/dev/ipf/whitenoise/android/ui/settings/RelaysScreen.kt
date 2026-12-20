@@ -126,27 +126,17 @@ internal fun RelaysScreen(
     selectedUrl?.let { url ->
         val relay = relays.firstOrNull { it.url == url }
         if (relay == null) {
-            val currentOnBack by rememberUpdatedState(onBack)
-            // Lists still loading show the page's frame; loaded lists without the relay return to the list.
-            LaunchedEffect(lists, busy) { if (lists != null && !busy) currentOnBack() }
-            SettingsScaffold(title = stringResource(R.string.relay), onBack = onBack) {
-                val failed = publication.failed
-                if (lists == null && failed != null && !busy) {
-                    // A failed first load would otherwise spin forever, so the page offers the list's Retry.
-                    TextButton(
-                        onClick = {
-                            runPublication(RelayPublicationOperation.Refresh) {
-                                account?.let { appState.loadAccountRelayLists(it) }
-                            }
-                        },
-                        modifier = Modifier.padding(WhiteNoiseSpacing.Section).testTag("relay.details.retry"),
-                    ) { Text(stringResource(R.string.retry)) }
-                } else {
-                    CircularProgressIndicator(
-                        Modifier.padding(WhiteNoiseSpacing.Section).testTag("relay.details.loading"),
-                    )
-                }
-            }
+            RelayDetailsLoadingOrRetry(
+                listsLoaded = lists != null,
+                failed = publication.failed != null,
+                busy = busy,
+                onBack = onBack,
+                onRetry = {
+                    runPublication(RelayPublicationOperation.Refresh) {
+                        account?.let { appState.loadAccountRelayLists(it) }
+                    }
+                },
+            )
             return
         } else {
             RelayDetailsScreen(
@@ -268,6 +258,34 @@ internal fun RelaysScreen(
             confirmModifier =
                 Modifier.explainOnLongPress(R.string.restore_defaults, R.string.explanation_relays_restore_confirm),
         )
+    }
+}
+
+/** Loading frame or Retry fallback while [RelaysScreen] waits for a direct relay detail route's lists. */
+@Suppress("FunctionNaming")
+@Composable
+private fun RelayDetailsLoadingOrRetry(
+    listsLoaded: Boolean,
+    failed: Boolean,
+    busy: Boolean,
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    val currentOnBack by rememberUpdatedState(onBack)
+    // Lists still loading show the page's frame; loaded lists without the relay return to the list.
+    LaunchedEffect(listsLoaded, busy) { if (listsLoaded && !busy) currentOnBack() }
+    SettingsScaffold(title = stringResource(R.string.relay), onBack = onBack) {
+        if (!listsLoaded && failed && !busy) {
+            // A failed first load would otherwise spin forever, so the page offers the list's Retry.
+            TextButton(
+                onClick = onRetry,
+                modifier = Modifier.padding(WhiteNoiseSpacing.Section).testTag("relay.details.retry"),
+            ) { Text(stringResource(R.string.retry)) }
+        } else {
+            CircularProgressIndicator(
+                Modifier.padding(WhiteNoiseSpacing.Section).testTag("relay.details.loading"),
+            )
+        }
     }
 }
 
