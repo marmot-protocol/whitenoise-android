@@ -202,6 +202,7 @@ private fun AnimatedContentTransitionScope<*>.disappearingReadoutTransition(up: 
 
 /** Hides the modal sheet while preserving cancellation when composition leaves. */
 @OptIn(ExperimentalMaterial3Api::class)
+@Suppress("SuspendFunSwallowedCancellation") // Rethrows real cancellation; absorbs gesture interrupts only.
 internal suspend fun hideSheetSafely(sheetState: SheetState) {
     try {
         sheetState.hide()
