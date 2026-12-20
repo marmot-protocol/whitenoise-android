@@ -12,6 +12,7 @@ import dev.ipf.marmotkit.HostPerformanceOutcomeFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.BackOptInFixtureActivity
+import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -192,6 +193,7 @@ class ConversationInboundVisibilityDeviceTest {
                     "equals" -> proxy === args?.firstOrNull()
                     "hashCode" -> System.identityHashCode(proxy)
                     "toString" -> "Inbound visibility recorder"
+                    "parseMarkdown" -> EMPTY_MARKDOWN_DOCUMENT
                     "recordHostPerformance" -> {
                         if (args?.firstOrNull() == HostPerformanceOperationFfi.INBOUND_MESSAGE_VISIBLE) {
                             (args.getOrNull(2) as? HostPerformanceOutcomeFfi)?.let(samples::add)
