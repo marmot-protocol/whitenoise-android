@@ -46,7 +46,7 @@
       {
         "surface": "Inbound routes revoke microphone recovery before activity resume",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt",
-        "anchor": "appState.conversationDictation.clearMicrophoneRecovery()",
+        "anchor": "clearCompetingInternalRoutesForInbound(",
         "test_ids": [
           "DIC-015"
         ]
@@ -86,7 +86,7 @@
       {
         "surface": "Restore a pending notification delivered to the running Activity",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt",
-        "anchor": "notificationInboundState.pendingNotificationTap",
+        "anchor": "restoreSavedInboundNotificationRoutes(",
         "test_ids": [
           "NTF-064"
         ]
@@ -94,7 +94,7 @@
       {
         "surface": "Internal MainActivity actions require valid NotificationTapTokens and malformed pins are ignored without profile-link fallback",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt",
-        "anchor": "consumeInternalNavigationIntent(",
+        "anchor": "consumeActivityInternalNavigationIntent(",
         "test_ids": [
           "SYS-012"
         ]

@@ -113,12 +113,25 @@ internal class NotificationOpenCurrency(
 }
 
 /** Ids that belong to one runtime generation: a runtime replacement starts every one of them over. */
-internal class NotificationRuntimeRouteSlots {
-    /** The request whose account switch is already in flight, so a re-fired effect does not start it again. */
+internal class NotificationRuntimeRouteSlots(
+    private val readProcessEarlyOpenRequestId: (() -> Long)? = null,
+    private val writeProcessEarlyOpenRequestId: ((Long) -> Unit)? = null,
+) {
+    /** The request that started an account switch, kept after completion so a later manual switch is not undone. */
     var accountSwitchRequestId by mutableStateOf<Long?>(null)
 
+    /** The request whose account switch is currently in flight, so a re-fired effect does not start it again. */
+    var accountSwitchInFlightRequestId by mutableStateOf<Long?>(null)
+
+    private var localEarlyOpenRequestId by mutableLongStateOf(0L)
+
     /** The request whose conversation opened before its account switch landed (#586). */
-    var earlyOpenRequestId by mutableLongStateOf(0L)
+    var earlyOpenRequestId: Long
+        get() = readProcessEarlyOpenRequestId?.invoke() ?: localEarlyOpenRequestId
+        set(value) {
+            localEarlyOpenRequestId = value
+            writeProcessEarlyOpenRequestId?.invoke(value)
+        }
 
     /** The request that already spent its one exact retry after activation. */
     var activeRetryRequestId by mutableStateOf<Long?>(null)
@@ -176,6 +189,7 @@ internal fun MainShellStateHolder.rememberNotificationRoute(
     inboundRequestId: Long,
 ): NotificationOpenRouteState = rememberNotificationOpenRouteState(appState, inboundTarget, inboundRequestId, this)
 
+/** Remembers the request- and runtime-scoped route slots for one composed shell. */
 @Composable
 internal fun rememberNotificationOpenRouteState(
     appState: WhiteNoiseAppState,
@@ -198,7 +212,18 @@ internal fun rememberNotificationOpenRouteState(
             mutableStateOf(inboundTarget != null && !alreadyInSameConversation)
         }
     val armedRequestIdSlot = remember { mutableLongStateOf(0L) }
-    val runtimeSlots = remember(runtimeGeneration) { NotificationRuntimeRouteSlots() }
+    val runtimeSlots =
+        remember(runtimeGeneration, shellStateHolder) {
+            if (shellStateHolder != null) {
+                val priority = shellStateHolder.notificationFirstFrame
+                NotificationRuntimeRouteSlots(
+                    readProcessEarlyOpenRequestId = { priority.earlyOpenRequestId(runtimeGeneration) },
+                    writeProcessEarlyOpenRequestId = { priority.setEarlyOpenRequestId(runtimeGeneration, it) },
+                )
+            } else {
+                NotificationRuntimeRouteSlots()
+            }
+        }
     val inviteSlots =
         remember(inboundRequestId, inboundTarget?.accountRef, inboundTarget?.groupIdHex, inboundTarget?.kind) {
             NotificationInviteRouteSlots()

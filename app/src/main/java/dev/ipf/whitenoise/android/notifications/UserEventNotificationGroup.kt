@@ -32,6 +32,9 @@ internal object UserEventNotificationGroup {
     const val EXTRA_LEGACY_POST_TIME = "dev.ipf.whitenoise.notify.legacy_post_time"
     const val EXTRA_SUMMARY_STATE = "dev.ipf.whitenoise.notify.group_summary_state"
     const val ACTION_DISMISS = "dev.ipf.whitenoise.notify.DISMISS_GROUP_GENERATIONS"
+    const val ACTION_OPEN_SUMMARY = "dev.ipf.whitenoise.android.action.OPEN_NOTIFICATION_GROUP"
+    internal const val EXTRA_SUMMARY_TAP_TOKEN = "dev.ipf.whitenoise.android.extra.SUMMARY_TAP_TOKEN"
+    internal const val SUMMARY_TAP_KEY = "user-event-group-summary"
     const val EXTRA_TAGS = "tags"
     const val EXTRA_IDS = "ids"
     const val EXTRA_GENERATIONS = "generations"
@@ -105,6 +108,7 @@ internal object UserEventNotificationGroup {
         return MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
     }
 
+    /** Builds the bundled group-summary notification whose tap lands deterministically on Chats. */
     fun summary(
         context: Context,
         children: List<NotificationGroupChild>,
@@ -132,8 +136,7 @@ internal object UserEventNotificationGroup {
                 PendingIntent.getActivity(
                     context,
                     SUMMARY_OPEN_REQUEST,
-                    Intent(context, MainActivity::class.java)
-                        .setAction("${context.packageName}.OPEN_NOTIFICATION_GROUP"),
+                    userEventSummaryOpenIntent(context),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 ),
             ).setDeleteIntent(deleteIntent(context, children, state))
@@ -218,3 +221,27 @@ private fun redactedGroupSummary(context: Context): Notification =
         .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         .setSilent(true)
         .build()
+
+/** Builds an authenticated summary-tap intent that lands deterministically on Chats. */
+internal fun userEventSummaryOpenIntent(context: Context): Intent =
+    Intent(context, MainActivity::class.java).apply {
+        action = UserEventNotificationGroup.ACTION_OPEN_SUMMARY
+        addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val token =
+            NotificationTapTokens.create(context).tokenFor(
+                UserEventNotificationGroup.SUMMARY_TAP_KEY,
+                NotificationTapTokens.DEVICE_SCOPED_OWNER,
+            )
+        putExtra(UserEventNotificationGroup.EXTRA_SUMMARY_TAP_TOKEN, token)
+    }
+
+/** True only for an authenticated bundled summary notification tap issued by this install. */
+internal fun isUserEventSummaryTap(
+    intent: Intent?,
+    tokens: NotificationTapTokens,
+): Boolean =
+    intent?.action == UserEventNotificationGroup.ACTION_OPEN_SUMMARY &&
+        tokens.isValid(
+            UserEventNotificationGroup.SUMMARY_TAP_KEY,
+            intent.getStringExtra(UserEventNotificationGroup.EXTRA_SUMMARY_TAP_TOKEN),
+        )
