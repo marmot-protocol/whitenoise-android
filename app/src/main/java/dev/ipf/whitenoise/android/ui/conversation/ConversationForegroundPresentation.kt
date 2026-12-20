@@ -213,6 +213,20 @@ internal fun ConversationForegroundTimelineMeasureEffect(
     }
 }
 
+/** Follows the committed settings surface, including its retained closing animation. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun ConversationInboundVisibilityCoverEffect(
+    controller: ConversationController,
+    coveredBySettings: Boolean,
+) {
+    val inboundTiming = controller.inboundMessageVisibility
+    DisposableEffect(inboundTiming) {
+        onDispose { inboundTiming.setTranscriptCovered(true) }
+    }
+    SideEffect { inboundTiming.setTranscriptCovered(coveredBySettings) }
+}
+
 /**
  * Records window and inbound-message visibility once the transcript can be shown. Timeline publication can precede
  * route settlement and the first visible Compose frame. Its own scope keeps the inbound ticket, which advances on
@@ -229,10 +243,6 @@ internal fun ConversationWindowVisibleEffect(
 ) {
     val inboundTiming = controller.inboundMessageVisibility
     val inboundGeneration = inboundTiming.generation
-    DisposableEffect(inboundTiming) {
-        onDispose { inboundTiming.setTranscriptCovered(true) }
-    }
-    SideEffect { inboundTiming.setTranscriptCovered(transcriptRoutedAway) }
     LaunchedEffect(
         controller,
         controller.hasPublishedAuthoritativeTimeline,

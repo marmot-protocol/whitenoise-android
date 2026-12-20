@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.os.SystemClock
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -20,8 +22,10 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -68,22 +72,9 @@ class ConversationInboundVisibilityDeviceTest {
                 initialRecord,
             )
             for (route in listOf(surface.showDetails, surface.showComposerSettings)) {
-                compose.runOnIdle { route.value = true }
-                val receivedAt = SystemClock.elapsedRealtime()
-                appendInbound(controller, records, receivedAt..receivedAt)
-                compose.runOnIdle {
-                    assertEquals(0L, controller.inboundMessageVisibility.generation)
-                    route.value = false
-                }
-                compose.onNodeWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE).assertIsDisplayed()
-
-                val afterReturn = SystemClock.elapsedRealtime()
-                appendInbound(controller, records, receivedAt..afterReturn)
-                compose.runOnIdle { assertEquals(0L, controller.inboundMessageVisibility.generation) }
+                checkSettingsReturn(route, controller, records)
             }
-            val visibleAt = SystemClock.elapsedRealtime()
-            compose.waitUntil(5_000) { SystemClock.elapsedRealtime() > visibleAt }
-            val receivedAt = SystemClock.elapsedRealtime()
+            val receivedAt = nextReceiptTime()
             appendInbound(controller, records, receivedAt..receivedAt)
             compose.waitUntil(5_000) { samples.isNotEmpty() }
 
@@ -96,6 +87,41 @@ class ConversationInboundVisibilityDeviceTest {
         }
     }
 
+    /** Steps the real closing animation and commits a distinct inbound window before it settles. */
+    private fun checkSettingsReturn(
+        route: MutableState<Boolean>,
+        controller: ConversationController,
+        records: MutableList<TimelineMessageRecordFfi>,
+    ) {
+        compose.runOnIdle { route.value = true }
+        val coveredReceipt = SystemClock.elapsedRealtime()
+        appendInbound(controller, records, coveredReceipt..coveredReceipt)
+        compose.runOnIdle { assertEquals(0L, controller.inboundMessageVisibility.generation) }
+
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.runOnIdle { route.value = false }
+            repeat(2) { compose.mainClock.advanceTimeByFrame() }
+            val returningReceipt = nextReceiptTime()
+            appendInbound(controller, records, returningReceipt..returningReceipt)
+            compose.runOnIdle { assertEquals(0L, controller.inboundMessageVisibility.generation) }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.onNodeWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE).assertIsDisplayed()
+
+        val afterReturn = nextReceiptTime()
+        appendInbound(controller, records, coveredReceipt..afterReturn)
+        compose.runOnIdle { assertEquals(0L, controller.inboundMessageVisibility.generation) }
+    }
+
+    /** Keeps synthetic arrivals strictly after the previous commit's millisecond. */
+    private fun nextReceiptTime(): Long {
+        val now = SystemClock.elapsedRealtime()
+        compose.waitUntil(5_000) { SystemClock.elapsedRealtime() > now }
+        return SystemClock.elapsedRealtime()
+    }
+
     /** Seeds an authoritative transcript and waits for its real presentation before visiting settings. */
     private fun presentConversation(
         app: WhiteNoiseAppState,
@@ -104,32 +130,32 @@ class ConversationInboundVisibilityDeviceTest {
         surface: ConversationSurfaceState,
         initialRecord: TimelineMessageRecordFfi,
     ) {
-        compose.runOnIdle {
-            runBlocking {
-                controller.applyTimelinePage(
-                    timelinePage(initialRecord),
-                    replaceWindow = true,
-                    updatePagination = true,
-                )
-            }
+        runBlocking(Dispatchers.Main.immediate) {
+            controller.applyTimelinePage(
+                timelinePage(initialRecord),
+                replaceWindow = true,
+                updatePagination = true,
+            )
             controller.markAuthoritativeTimelinePublishedForTest()
         }
         compose.setContent {
-            WhiteNoiseTheme {
-                ConversationScreen(
-                    appState = app,
-                    chat = chat,
-                    controller = controller,
-                    onBack = {},
-                    surfaceState = surface,
-                    restoredScrollSnapshot =
-                        ConversationScrollSnapshot(
-                            firstVisibleItemIndex = 0,
-                            firstVisibleItemScrollOffset = 0,
-                            anchorItemId = "msg:${initialRecord.messageIdHex}",
-                            anchorMessageIdHex = initialRecord.messageIdHex,
-                        ),
-                )
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                WhiteNoiseTheme {
+                    ConversationScreen(
+                        appState = app,
+                        chat = chat,
+                        controller = controller,
+                        onBack = {},
+                        surfaceState = surface,
+                        restoredScrollSnapshot =
+                            ConversationScrollSnapshot(
+                                firstVisibleItemIndex = 0,
+                                firstVisibleItemScrollOffset = 0,
+                                anchorItemId = "msg:${initialRecord.messageIdHex}",
+                                anchorMessageIdHex = initialRecord.messageIdHex,
+                            ),
+                    )
+                }
             }
         }
         compose.onNodeWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE).assertIsDisplayed()
@@ -144,16 +170,15 @@ class ConversationInboundVisibilityDeviceTest {
         val sequence = records.size + 1
         val record = timelineRecord(sequence.toString().repeat(64), sequence.toULong())
         records += record
-        compose.runOnIdle {
-            runBlocking {
-                controller.applyTimelinePage(
-                    timelinePage(*records.toTypedArray()),
-                    replaceWindow = false,
-                    updatePagination = true,
-                    reconcileNewExtendedRecords = true,
-                    inboundVisibilityReceipts = received,
-                )
-            }
+        compose.waitForIdle()
+        runBlocking(Dispatchers.Main.immediate) {
+            controller.applyTimelinePage(
+                timelinePage(*records.toTypedArray()),
+                replaceWindow = false,
+                updatePagination = true,
+                reconcileNewExtendedRecords = true,
+                inboundVisibilityReceipts = received,
+            )
             assertTrue(record.messageIdHex in controller.timelineRecords)
         }
     }
@@ -162,16 +187,19 @@ class ConversationInboundVisibilityDeviceTest {
     private fun recordingRuntime(samples: MutableList<HostPerformanceOutcomeFfi>): AppMarmotRuntime {
         val api = MarmotInterface::class.java
         val runtime =
-            Proxy.newProxyInstance(api.classLoader, arrayOf(api)) { _, method, args ->
-                val outcome = args?.getOrNull(2) as? HostPerformanceOutcomeFfi
-                if (
-                    outcome != null &&
-                    method.name.substringBefore('-') == "recordHostPerformance" &&
-                    args?.getOrNull(0) == HostPerformanceOperationFfi.INBOUND_MESSAGE_VISIBLE
-                ) {
-                    samples += outcome
+            Proxy.newProxyInstance(api.classLoader, arrayOf(api)) { proxy, method, args ->
+                when (method.name.substringBefore('-')) {
+                    "equals" -> proxy === args?.firstOrNull()
+                    "hashCode" -> System.identityHashCode(proxy)
+                    "toString" -> "Inbound visibility recorder"
+                    "recordHostPerformance" -> {
+                        if (args?.firstOrNull() == HostPerformanceOperationFfi.INBOUND_MESSAGE_VISIBLE) {
+                            (args.getOrNull(2) as? HostPerformanceOutcomeFfi)?.let(samples::add)
+                        }
+                        null
+                    }
+                    else -> null
                 }
-                null
             } as MarmotInterface
         return AppMarmotRuntime("synthetic-visibility", runtime)
     }
