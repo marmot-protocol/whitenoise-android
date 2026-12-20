@@ -105,7 +105,7 @@ suspend fun WhiteNoiseAppState.addAccountRelay(
             RelayUrlValidationResult.Invalid -> R.string.error_invalid_relay_url
         }
     val current = account?.takeIf { validationError == null }?.let { loadRelayEditAddresses(it, kind) }
-    val plan = current?.let { relayListAfterAddition(it.relays, relay)?.copy(readOnlyRelays = it.readOnly) }
+    val plan = current?.let { relayListAfterAddition(it.relays, relay, kind)?.copy(readOnlyRelays = it.readOnly) }
     return when {
         validationError != null -> {
             if (guard != null) {
@@ -209,7 +209,7 @@ private suspend fun WhiteNoiseAppState.relayPublishValidation(plan: RelayListEdi
                 RelayPublishValidation.Rejected(RelayPublishValidationError.Unavailable)
             RelayResolveTimeCheckResult.Passed ->
                 runCatchingCancellable {
-                    marmotIo { classifyRelayEndpoints(plan.relays) }
+                    marmotIo { classifyRelayEndpoints((plan.importedInboxRelays + plan.relays).distinct()) }
                 }.fold(
                     onSuccess = { classified ->
                         allowedRelayUrlsForPublish(plan, classified)

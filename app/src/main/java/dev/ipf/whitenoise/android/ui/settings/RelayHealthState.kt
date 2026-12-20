@@ -28,7 +28,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import java.net.URI
 
 /** How often Relays re-reads health while a check it did not start is running; that check may end without an event. */
 private const val BACKGROUND_CHECK_POLL_MS = 2_000L
@@ -251,14 +250,11 @@ internal fun inboxEntriesFor(
 }
 
 /**
- * A relay address for comparison, omitting the implicit port and root slash. A slash after a path is kept because
- * `/inbox` and `/inbox/` are distinct endpoints.
+ * The app's canonical address, without the slash of a root address, which names the same relay either way. A slash
+ * after a path is kept, because `/inbox` and `/inbox/` are distinct endpoints.
  */
-internal fun canonicalRelay(url: String): String? =
+private fun canonicalRelay(url: String): String? =
     normalizeRelayUrls(listOf(url)).singleOrNull()?.let { relay ->
-        val uri = URI(relay)
-        val authority = uri.rawAuthority.removeSuffix(":443")
-        val path = uri.rawPath.takeUnless { it == "/" }.orEmpty()
-        val query = uri.rawQuery?.let { "?$it" }.orEmpty()
-        "wss://$authority$path$query"
+        val root = relay.substringAfter("://").count { it == '/' } == 1
+        if (root && relay.endsWith('/')) relay.dropLast(1) else relay
     }

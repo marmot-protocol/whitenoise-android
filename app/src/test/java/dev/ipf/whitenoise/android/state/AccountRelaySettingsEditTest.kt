@@ -55,6 +55,25 @@ class AccountRelaySettingsEditTest {
             assertEquals(emptyList<Set<String>>(), fixture.nip65Writes)
         }
 
+    /** Adding a relay keeps an imported custom port if MarmotKit allows it. */
+    @Test
+    fun inboxAdditionPreservesOnlyAllowedImportedRelaysOnCustomPorts() =
+        runTest {
+            val allowed = "wss://münchen.example:8443"
+            val normalized = "wss://xn--mnchen-3ya.example:8443"
+            val retired = "wss://retired-relay.example:4443"
+            val fixture =
+                RelayFixture(
+                    inbox = listOf(allowed, retired),
+                    retired = setOf(retired),
+                    normalized = mapOf(allowed to normalized),
+                )
+            assertNull(fixture.app.addAccountRelay(ACCOUNT, RelayListKind.Inbox, "wss://new-relay.example:8443"))
+            fixture.app.addAccountRelay(ACCOUNT, RelayListKind.Inbox, ADDED)
+            assertEquals(listOf(setOf(normalized, ADDED)), fixture.inboxWrites)
+            assertEquals(emptyList<Set<String>>(), fixture.nip65Writes)
+        }
+
     /** Removing the last allowed posting relay is refused when the other posting relay is retired. */
     @Test
     fun removalThatLeavesOnlyReadOnlyRelaysIsRefused() =
@@ -172,7 +191,9 @@ class AccountRelaySettingsEditTest {
     private class RelayFixture(
         failFullRead: Boolean = false,
         posting: List<String> = listOf(POSTING, OTHER_POSTING),
+        inbox: List<String> = listOf(INBOX, OTHER_INBOX),
         retired: Set<String> = emptySet(),
+        normalized: Map<String, String> = emptyMap(),
         activeAccountRef: String? = null,
         onPublishRelayLists: () -> Unit = {},
         onSetInbox: () -> Unit = {},
@@ -185,7 +206,7 @@ class AccountRelaySettingsEditTest {
                 defaultRelays = emptyList(),
                 bootstrapRelays = emptyList(),
                 nip65 = RelayListFfi(kind = 10_002uL, relays = posting),
-                inbox = RelayListFfi(kind = 10_050uL, relays = listOf(INBOX, OTHER_INBOX)),
+                inbox = RelayListFfi(kind = 10_050uL, relays = inbox),
             )
         val nip65Writes = mutableListOf<Set<String>>()
         val inboxWrites = mutableListOf<Set<String>>()
@@ -209,7 +230,7 @@ class AccountRelaySettingsEditTest {
                                 } else {
                                     RelayEndpointPolicyFfi.ALLOWED
                                 }
-                            RelayEndpointClassificationFfi(endpoint, endpoint, policy)
+                            RelayEndpointClassificationFfi(endpoint, normalized[endpoint] ?: endpoint, policy)
                         }
                     "setAccountNip65Relays" -> {
                         val written = (args!![1] as List<*>).map { it as String }

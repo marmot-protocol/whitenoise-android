@@ -21,6 +21,14 @@
         "test_ids": [
           "SET-093"
         ]
+      },
+      {
+        "surface": "AddRelayUrlField",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
+        "anchor": "fun AddRelayUrlField(",
+        "test_ids": [
+          "SET-093"
+        ]
       }
     ],
     "settings_controls": [

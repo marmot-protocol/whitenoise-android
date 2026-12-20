@@ -43,6 +43,13 @@ class RelayHealthTest {
         )
     }
 
+    /** An in-progress check can finish without a health change event, so the prior verdict stays visible. */
+    @Test fun inboxWarningSubtitleKeepsTheLastVerdictDuringARecheck() {
+        val row = healthRow(state = RelayHealthStateFfi.FAILING, checkedAtUnix = CHECKED_AT, checking = true)
+        val report = health(rows = listOf(row), warnings = listOf(warning(relays = listOf(row.url))))
+        assertEquals(R.string.relay_health_failing_title, report.inboxWarningSubtitleRes())
+    }
+
     /** A relay MDK has not checked shows only its connection state. */
     @Test fun uncheckedRowShowsItsConnection() {
         assertEquals(listOf(R.string.relay_health_connected), healthRow().statusLines())

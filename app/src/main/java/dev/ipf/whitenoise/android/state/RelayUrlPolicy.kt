@@ -24,11 +24,13 @@ internal enum class RelayUrlValidationResult {
 /**
  * One relay-list replacement. [readOnlyRelays] are canonical NIP-65 entries MarmotKit keeps read-only,
  * so at least one allowed relay outside them must survive for the account to keep a posting relay.
+ * [importedInboxRelays] go to MarmotKit before Android normalizes them, preserving the original authority.
  */
 internal data class RelayListEditPlan(
     val relays: List<String>,
     val requiredRelay: String? = null,
     val readOnlyRelays: Set<String> = emptySet(),
+    val importedInboxRelays: List<String> = emptyList(),
 )
 
 /** The declared addresses one relay edit starts from, with the canonical NIP-65 entries kept read-only. */
@@ -54,9 +56,12 @@ internal sealed interface RelayPublishValidation {
 }
 
 /** Canonicalizes secure public relay URLs without restricting them to White Noise-owned hosts. */
-internal fun normalizeRelayUrls(relays: Iterable<String>): List<String> =
+internal fun normalizeRelayUrls(
+    relays: Iterable<String>,
+    allowImportedPorts: Boolean = false,
+): List<String> =
     relays
-        .mapNotNull(::canonicalRelayUrl)
+        .mapNotNull { canonicalRelayUrl(it, allowImportedPorts) }
         .distinct()
 
 /** Returns whether a relay URL passes the synchronous structural and literal-host checks. */
@@ -70,12 +75,18 @@ internal fun relayUrlValidationResult(url: String): RelayUrlValidationResult =
 internal fun relayListAfterAddition(
     currentRelays: List<String>,
     relayToAdd: String,
+    kind: RelayListKind = RelayListKind.Nip65,
 ): RelayListEditPlan? {
     val canonicalRelay = canonicalRelayUrl(relayToAdd) ?: return null
-    return RelayListEditPlan(
-        relays = normalizeRelayUrls(currentRelays + canonicalRelay),
-        requiredRelay = canonicalRelay,
-    )
+    return if (kind == RelayListKind.Inbox) {
+        RelayListEditPlan(
+            relays = listOf(canonicalRelay),
+            requiredRelay = canonicalRelay,
+            importedInboxRelays = currentRelays,
+        )
+    } else {
+        RelayListEditPlan(relays = normalizeRelayUrls(currentRelays + canonicalRelay), requiredRelay = canonicalRelay)
+    }
 }
 
 /** Builds a removal mutation that deletes only the selected relay and keeps safe imported siblings. */
@@ -116,11 +127,12 @@ internal fun allowedRelayUrlsForPublish(
                 it.policy == RelayEndpointPolicyFfi.ALLOWED && canonicalRelayUrl(it.endpoint) == plan.requiredRelay
             }
     val allowedRelays =
-        classified
-            .filter { it.policy == RelayEndpointPolicyFfi.ALLOWED }
-            .mapNotNull(RelayEndpointClassificationFfi::normalizedEndpoint)
-            .mapNotNull(::canonicalRelayUrl)
-            .distinct()
+        normalizeRelayUrls(
+            classified
+                .filter { it.policy == RelayEndpointPolicyFfi.ALLOWED }
+                .mapNotNull(RelayEndpointClassificationFfi::normalizedEndpoint),
+            allowImportedPorts = plan.importedInboxRelays.isNotEmpty(),
+        )
     return allowedRelays.takeIf { relays -> requiredRelayAllowed && relays.any { it !in plan.readOnlyRelays } }
 }
 
@@ -171,13 +183,19 @@ internal fun requiredRelayResolveTimeCheckResult(
 
 private fun resolveRelayHost(host: String): Array<InetAddress>? = runCatching { InetAddress.getAllByName(host) }.getOrNull()
 
-private fun canonicalRelayUrl(url: String): String? {
+/** Canonicalizes a structurally safe URL. Custom ports are limited to native-normalized imported Inbox entries. */
+private fun canonicalRelayUrl(
+    url: String,
+    allowImportedPorts: Boolean = false,
+): String? {
     return runCatching {
         val uri = URI(url.trim())
         if (uri.scheme?.equals("wss", ignoreCase = true) != true || uri.userInfo != null) {
             return@runCatching null
         }
-        if (uri.port != -1 && uri.port != 443) return@runCatching null
+        if (uri.port != -1 && uri.port != 443 && (!allowImportedPorts || uri.port !in 1..65535)) {
+            return@runCatching null
+        }
         val host = uri.host ?: uri.rawAuthority?.relayHostCandidate() ?: return@runCatching null
         val hostWithoutBrackets = host.removeSurrounding("[", "]")
         if (hostWithoutBrackets.any { it.isWhitespace() }) return@runCatching null

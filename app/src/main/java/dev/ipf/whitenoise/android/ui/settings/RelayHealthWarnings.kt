@@ -43,15 +43,13 @@ private fun RelayWarningKindFfi.copy(): RelayWarningCopy =
             RelayWarningCopy(R.string.relay_health_single_title, R.string.relay_health_single_detail, true)
     }
 
-/** The most severe confirmed inbox warning for the Account hub. Notices stay on the Relays screen. */
+/** The most severe confirmed warning, kept visible during a recheck that may end without a new event. */
 @StringRes
 internal fun AccountRelayHealthFfi.inboxWarningSubtitleRes(): Int? =
-    warnings
-        .filterNot { warning -> rows.any { it.checking } && warning.restsOnCheck(this) }
-        .let { current ->
-            current.firstOrNull { it.severity == RelayWarningSeverityFfi.CRITICAL }
-                ?: current.firstOrNull { it.severity == RelayWarningSeverityFfi.WARNING }
-        }?.kind
+    (
+        warnings.firstOrNull { it.severity == RelayWarningSeverityFfi.CRITICAL }
+            ?: warnings.firstOrNull { it.severity == RelayWarningSeverityFfi.WARNING }
+    )?.kind
         ?.copy()
         ?.titleRes
 
