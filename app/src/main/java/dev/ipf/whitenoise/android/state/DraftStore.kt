@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -10,43 +11,11 @@ import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 
-/**
- * Injectable persistence seam retained for lifecycle-state tests. Production
- * passes a no-op implementation because MDK owns durable message drafts.
- *
- * Split out from [DraftStore] so the in-memory cache can be unit-tested
- * without an Android `SharedPreferences` instance.
- */
-internal interface DraftPersistence {
-    fun read(): Map<String, String>
-
-    fun write(
-        key: String,
-        value: String?,
-    )
-
-    fun flush() = Unit
-}
-
 private class EvictedDraftStateReference(
     val key: String,
     state: MutableState<String?>,
     queue: ReferenceQueue<MutableState<String?>>,
 ) : WeakReference<MutableState<String?>>(state, queue)
-
-/** Immutable per-account fence captured before an asynchronous MDK summary read. */
-internal data class DraftSummaryRefreshSnapshot(
-    val accountRef: String,
-    internal val fingerprintsByGroup: Map<String, DraftSummaryFingerprint>,
-)
-
-/** State that determines whether a summary result is still safe to apply for one draft. */
-internal data class DraftSummaryFingerprint(
-    val visibleDraftedAtSeconds: Long?,
-    val authoritativeDraftedAtSeconds: Long?,
-    val hasLocalContent: Boolean,
-    val hiddenForPendingSend: Boolean,
-)
 
 /**
  * Lifecycle cache for MDK-owned drafts per `(accountRef, groupIdHex)`.
@@ -66,6 +35,10 @@ class DraftStore internal constructor(
 ) {
     internal val lock = Any()
     private val drafts = LinkedHashMap<String, MutableState<String?>>(16, 0.75f, true)
+
+    // Bumped only when a previously absent key transitions from null -> non-null so draftless scroll reads stay O(1)
+    // without allocating empty MutableState entries per chat.
+    private val emptyDraftPresenceEpoch = mutableIntStateOf(0)
     private val collectedEvictedDraftStates = ReferenceQueue<MutableState<String?>>()
     private val evictedDraftStates = mutableMapOf<String, EvictedDraftStateReference>()
     private val evictedDraftValues = mutableMapOf<String, String>()
@@ -135,11 +108,22 @@ class DraftStore internal constructor(
         groupIdHex: String,
     ): String? = getDraft(accountRef, groupIdHex)?.textFieldValue?.text
 
+    /** Reads the current draft snapshot for ([accountRef], [groupIdHex]) without allocating empty state on misses. */
     fun getDraft(
         accountRef: String,
         groupIdHex: String,
     ): ComposerDraftSnapshot? {
-        val stored = stateFor(key(accountRef, groupIdHex)).value ?: return null
+        val k = key(accountRef, groupIdHex)
+        val existing =
+            synchronized(lock) {
+                drainCollectedEvictedDraftStatesLocked()
+                retainedDraftStateLocked(k) ?: run {
+                    // Subscribe inside the lock so concurrent writes cannot race ahead of this read.
+                    emptyDraftPresenceEpoch.intValue
+                    null
+                }
+            }
+        val stored = existing?.value ?: return null
         return decodeComposerDraftStored(stored)
     }
 
@@ -247,7 +231,9 @@ class DraftStore internal constructor(
             draftedAtSeconds[k] = draftedAt
             authoritativeDraftedAtSeconds[k] = draftedAt
             hiddenForPendingSend.remove(k)
+            val wasNull = state.value == null
             state.value = encodeComposerDraft(TextFieldValue(content, TextRange(content.length)), draftedAt)
+            if (wasNull) emptyDraftPresenceEpoch.intValue += 1
         }
         pruneDraftStatesLocked(retainedState = state)
         sortOrderChanged
@@ -275,11 +261,13 @@ class DraftStore internal constructor(
                     authoritativeDraftedAtSeconds[k] = draftedAt
                 }
                 hiddenForPendingSend.remove(k)
+                val wasNull = state.value == null
                 state.value =
                     encodeComposerDraft(
                         TextFieldValue(content, TextRange(content.length)),
                         draftedAtSeconds[k],
                     )
+                if (wasNull) emptyDraftPresenceEpoch.intValue += 1
             }
             pruneDraftStatesLocked(retainedState = state)
         }
@@ -401,7 +389,9 @@ class DraftStore internal constructor(
         encoded: String,
     ) {
         if (state.value != encoded) {
+            val wasNull = state.value == null
             state.value = encoded
+            if (wasNull) emptyDraftPresenceEpoch.intValue += 1
             persistence.write(k, encoded)
         }
     }
@@ -548,15 +538,6 @@ class DraftStore internal constructor(
             @Suppress("UNUSED_PARAMETER") context: Context,
         ): DraftStore = DraftStore(NoOpDraftPersistence)
     }
-}
-
-private object NoOpDraftPersistence : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
 }
 
 /**

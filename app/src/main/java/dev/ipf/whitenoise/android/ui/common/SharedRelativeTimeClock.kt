@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
+import dev.ipf.whitenoise.android.core.DateTimeFormatState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -17,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.lang.ref.WeakReference
 import java.time.Instant
+import java.time.ZoneId
 import java.util.WeakHashMap
 
 /** Whether the owning screen is resumed; the clock only ticks while it is. */
@@ -89,8 +91,12 @@ internal class SharedRelativeTimeClock(
     }
 
     private fun refresh(force: Boolean) {
+        val previous = time.value
         val current = nowSource()
-        if (force || !sameMinute(current, time.value)) {
+        if (didClockJumpOrRollDate(previous, current)) {
+            DateTimeFormatState.notifyWallClockJump()
+        }
+        if (force || !sameMinute(current, previous)) {
             time.value = current
         }
     }
@@ -105,10 +111,28 @@ internal class SharedRelativeTimeClock(
                 scope.launch {
                     while (true) {
                         delay(relativeTimeRefreshDelayMillis(nowSource()))
-                        time.value = nowSource()
+                        val previous = time.value
+                        val current = nowSource()
+                        if (didClockJumpOrRollDate(previous, current, checkForwardJump = true)) {
+                            DateTimeFormatState.notifyWallClockJump()
+                        }
+                        time.value = current
                     }
                 }
         }
+    }
+
+    /** Returns whether [current] moved backward, crossed local midnight, or jumped forward. */
+    private fun didClockJumpOrRollDate(
+        previous: Instant,
+        current: Instant,
+        checkForwardJump: Boolean = false,
+    ): Boolean {
+        val jumped =
+            current.isBefore(previous) ||
+                (checkForwardJump && current.toEpochMilli() - previous.toEpochMilli() >= WALL_CLOCK_JUMP_MILLIS)
+        val zone = ZoneId.systemDefault()
+        return jumped || previous.atZone(zone).toLocalDate() != current.atZone(zone).toLocalDate()
     }
 
     private fun sameMinute(
@@ -118,6 +142,7 @@ internal class SharedRelativeTimeClock(
 
     private companion object {
         const val MINUTE_MILLIS = 60_000L
+        const val WALL_CLOCK_JUMP_MILLIS = 120_000L
     }
 }
 

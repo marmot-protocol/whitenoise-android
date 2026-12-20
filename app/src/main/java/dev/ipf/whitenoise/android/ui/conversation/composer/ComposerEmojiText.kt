@@ -186,17 +186,20 @@ internal fun rememberMentionIdentityEmoji(
     highlightMentionChips: Boolean,
     mentionCandidates: List<MentionComposer.Candidate>,
 ): MentionIdentityEmoji {
+    val candidatesByNpub =
+        remember(mentionCandidates) {
+            if (mentionCandidates.isEmpty()) emptyMap() else MentionComposer.candidatesByNpub(mentionCandidates)
+        }
     val codes =
-        remember(text, highlightMentionChips, mentionCandidates) {
-            if (!highlightMentionChips || '@' !in text || mentionCandidates.isEmpty()) {
+        remember(text, highlightMentionChips, candidatesByNpub) {
+            if (!highlightMentionChips || '@' !in text || candidatesByNpub.isEmpty()) {
                 emptyList()
             } else {
-                val lookup = MentionComposer.candidatesByNpub(mentionCandidates)
                 MentionComposer
                     .chipRanges(text)
                     .mapNotNull { range ->
                         val npub = text.substring(range.first + 1, range.last + 1).lowercase(Locale.ROOT)
-                        lookup[npub]?.displayName?.takeIf { ':' in it }
+                        candidatesByNpub[npub]?.displayName?.takeIf { ':' in it }
                     }.flatMap { name -> EmojiShortcodes.presentationRanges(name).map { it.item } }
                     .distinct()
             }

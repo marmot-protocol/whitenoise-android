@@ -431,11 +431,7 @@ internal fun ChatsScreen(
         }
     val scopedSourceList =
         remember(sourceList, globalSearchState.chatTypeFilters, globalSearchState.chatFilters, effectiveFolderChatIds) {
-            globalSearchScopedChats(
-                sourceList,
-                globalSearchState,
-                effectiveFolderChatIds,
-            )
+            globalSearchScopedChats(sourceList, globalSearchState, effectiveFolderChatIds)
         }
     val messageSearchConstraints =
         remember(
@@ -445,7 +441,8 @@ internal fun ChatsScreen(
         ) {
             messageSearchConstraintsFor(globalSearchState)
         }
-    val globalSearchFolderOptions = accountFolders.map { GlobalSearchFolderOption(it.id, chatFolderDisplayName(it)) }
+    val searchFolders = if (globalSearchState.isOpen) accountFolders else emptyList()
+    val globalSearchFolderOptions = searchFolders.map { GlobalSearchFolderOption(it.id, chatFolderDisplayName(it)) }
     val globalSearchFolderNames =
         remember(globalSearchFolderOptions) { globalSearchFolderOptions.associate { it.id to it.name } }
     val selfLabel = stringResource(R.string.you)

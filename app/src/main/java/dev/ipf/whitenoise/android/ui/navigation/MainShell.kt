@@ -63,7 +63,6 @@ import dev.ipf.whitenoise.android.state.requestQuickAccountSwitchTo
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.shouldResetNavOnAccountChange
 import dev.ipf.whitenoise.android.state.stageInboundShareForFirstFrame
-import dev.ipf.whitenoise.android.state.transcriptPresentationNeedsRetry
 import dev.ipf.whitenoise.android.ui.account.rememberRetainedAccountAvatarPixels
 import dev.ipf.whitenoise.android.ui.chats.ChatListReturnHead
 import dev.ipf.whitenoise.android.ui.chats.ChatsScreen
@@ -1314,41 +1313,12 @@ internal fun MainShell(
     LaunchedEffect(ownedConversationControllers) {
         shellStateHolder.retainConversationControllers(ownedConversationControllers)
     }
-    LaunchedEffect(
-        conversationController,
-        conversationController?.isLoading,
-        conversationController?.hasPublishedAuthoritativeTimeline,
-        conversationController?.error,
-        conversationController?.terminalConversationUnavailable,
-        conversationController?.memberRosterState,
-        selectedChatOpenContext.notificationRouteTraceRequestId,
-    ) {
-        val requestId = selectedChatOpenContext.notificationRouteTraceRequestId ?: return@LaunchedEffect
-        if (
-            conversationController?.error != null ||
-            conversationController?.terminalConversationUnavailable == true ||
-            conversationController?.transcriptPresentationNeedsRetry == true
-        ) {
-            releaseNotificationFirstFrameGate(requestId)
-            NotificationRouteTrace.finishRequest(requestId)
-            return@LaunchedEffect
-        }
-        if (conversationController?.hasPublishedAuthoritativeTimeline == true) {
-            NotificationRouteTrace.endPhase(
-                requestId = requestId,
-                sectionName = NotificationRouteTraceSection.TARGET_TIMELINE,
-            )
-            NotificationRouteTrace.beginPhase(
-                requestId = requestId,
-                sectionName = NotificationRouteTraceSection.INITIAL_ANCHOR,
-            )
-        }
-        if (conversationController != null && !conversationController.isLoading) {
-            NotificationRouteTrace.endPhase(
-                requestId = requestId,
-                sectionName = NotificationRouteTraceSection.CONTROLLER_BIND,
-            )
-        }
+    selectedChatOpenContext.notificationRouteTraceRequestId?.let { requestId ->
+        ConversationNotificationRouteTraceEffect(
+            conversationController = conversationController,
+            requestId = requestId,
+            releaseNotificationFirstFrameGate = releaseNotificationFirstFrameGate,
+        )
     }
     val forwardOperationVisible by appState.forwarding.visible.collectAsState(initial = false)
     val playbackVisible = appState.observePlaybackTransportVisible()
@@ -1920,27 +1890,37 @@ internal fun MainShell(
                             if (listBesideConversation) ConversationPanePlaceholder() else movableMainRoute()
                     }
 
-                    ConversationRouteSettledPerformanceMarker(
-                        conversationId = transitionContent?.chat?.id,
-                        routeTransition = routeTransition,
-                        destinationContentReady =
-                            transitionContent?.controller?.let { controller ->
-                                preparedConversationCanOpen(
-                                    hasPublishedAuthoritativeTimeline = controller.hasPublishedAuthoritativeTimeline,
-                                    hasPreparedInitialPresentation = controller.hasPreparedInitialPresentation,
-                                    hasLoadError = controller.error != null,
-                                    terminalConversationUnavailable = controller.terminalConversationUnavailable,
-                                )
-                            } ?: true,
-                    )
-                    ConversationControllerReleasedPerformanceMarker(
-                        controllerReleased =
-                            conversationControllerReleased(
-                                conversationOpen = transitionContent != null,
-                                exitingContentRetained = exitingConversationContent != null,
-                                controllerPresent = conversationController != null,
-                            ),
-                    )
+                    if (
+                        dev.ipf.whitenoise.android.BuildConfig.ENABLE_PERFORMANCE_TEST_SELECTORS ||
+                        dev.ipf.whitenoise.android.BuildConfig.ENABLE_LOCAL_PERFORMANCE_DIAGNOSTICS
+                    ) {
+                        ConversationRouteSettledPerformanceMarker(
+                            conversationId = transitionContent?.chat?.id,
+                            routeTransition = routeTransition,
+                            destinationContentReady =
+                                transitionContent?.controller?.let { controller ->
+                                    preparedConversationCanOpen(
+                                        hasPublishedAuthoritativeTimeline =
+                                            controller.hasPublishedAuthoritativeTimeline,
+                                        hasPreparedInitialPresentation =
+                                            controller.hasPreparedInitialPresentation,
+                                        hasLoadError = controller.error != null,
+                                        terminalConversationUnavailable =
+                                            controller.terminalConversationUnavailable,
+                                    )
+                                } ?: true,
+                        )
+                    }
+                    if (dev.ipf.whitenoise.android.BuildConfig.ENABLE_PERFORMANCE_TEST_SELECTORS) {
+                        ConversationControllerReleasedPerformanceMarker(
+                            controllerReleased =
+                                conversationControllerReleased(
+                                    conversationOpen = transitionContent != null,
+                                    exitingContentRetained = exitingConversationContent != null,
+                                    controllerPresent = conversationController != null,
+                                ),
+                        )
+                    }
                 }
             }
             // The share dialog preserves the route and owns input above all shell surfaces (#1721).

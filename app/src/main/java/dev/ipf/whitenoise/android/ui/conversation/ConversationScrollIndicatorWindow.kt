@@ -4,10 +4,7 @@ import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -104,15 +101,17 @@ internal fun Modifier.conversationScrollIndicator(
     window: ConversationScrollIndicatorWindow,
     enabled: Boolean,
 ): Modifier {
-    var origin by remember(viewport) { mutableStateOf<Offset?>(null) }
+    val origin = remember(viewport) { arrayOfNulls<Offset>(1) }
     val alpha = rememberReadingIndicatorAlpha(window.owner, enabled) { state.isScrollInProgress }
     val color = MaterialTheme.colorScheme.onSurfaceVariant
-    return onGloballyPositioned { origin = it.positionInWindow() }.drawWithContent {
+    return onGloballyPositioned { origin[0] = it.positionInWindow() }.drawWithContent {
         drawContent()
-        if (enabled && (state.canScrollBackward || state.canScrollForward)) {
+        val currentAlpha = alpha.value
+        val scrollable = state.canScrollBackward || state.canScrollForward
+        if (enabled && currentAlpha > 0f && scrollable) {
             // This draw already reads the list layout every scroll frame, so the band is computed, not re-checked.
             val bounds = viewport.currentReadingBoundsInWindow
-            val y = origin?.y
+            val y = origin[0]?.y
             if (bounds != null && y != null) {
                 conversationScrollPosition(
                     viewport.readingLayoutInfo(),
@@ -120,7 +119,7 @@ internal fun Modifier.conversationScrollIndicator(
                     window.firstMessageIndex,
                     window.expectedItemCount,
                 )?.let {
-                    drawReadingScrollIndicator(it, color, alpha.value, bounds.top - y, bounds.height)
+                    drawReadingScrollIndicator(it, color, currentAlpha, bounds.top - y, bounds.height)
                 }
             }
         }
