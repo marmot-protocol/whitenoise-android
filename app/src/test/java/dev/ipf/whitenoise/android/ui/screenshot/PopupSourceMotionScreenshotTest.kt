@@ -93,6 +93,7 @@ class PopupSourceMotionScreenshotTest : ShotsRobolectricTest() {
         }
     }
 
+    /** Verifies three full open/return cycles of a row-anchored dialog, its chrome handoff, and invalidation. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     @Test
     // Keep three native-dialog cycles, input gates and measurements sequential with their captured fixture.
@@ -207,7 +208,7 @@ class PopupSourceMotionScreenshotTest : ShotsRobolectricTest() {
             assertTrue("Opening must have started after native readiness", surface!!.presence.value > 0f)
             assertTrue("Opening must remain animated", surface!!.presence.value < 1f)
             assertTrue("Only the ready travelling contour owns source chrome", activation!!.ownsContour)
-            assertFalse("Input remains gated during the transition", surface!!.acceptsInput)
+            assertTrue("Entering dialog accepts input once presentation is ready", surface!!.acceptsInput)
             assertEquals("Morph must preserve native body measurement", nativeSize, bodySize)
             capture(cycle, "opening_mid")
             advanceCapturedTime(APP_MOTION_OPEN_MILLIS.toLong() + 64)
