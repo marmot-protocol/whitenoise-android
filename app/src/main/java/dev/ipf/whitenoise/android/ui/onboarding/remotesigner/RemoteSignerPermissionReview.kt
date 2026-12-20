@@ -45,6 +45,7 @@ private val knownGrants: Map<String, Pair<RemoteSignerGrantGroup, Int>> =
     mapOf(
         "sign_event:13" to (RemoteSignerGrantGroup.Messages to R.string.remote_signer_grant_seal),
         "sign_event:450" to (RemoteSignerGrantGroup.Messages to R.string.remote_signer_grant_group_proof),
+        "sign_event:490" to (RemoteSignerGrantGroup.Messages to R.string.remote_signer_grant_group_proof),
         "sign_event:30443" to (RemoteSignerGrantGroup.Messages to R.string.remote_signer_grant_key_package),
         "nip44_encrypt" to (RemoteSignerGrantGroup.Messages to R.string.remote_signer_grant_encrypt),
         "nip44_decrypt" to (RemoteSignerGrantGroup.Messages to R.string.remote_signer_grant_decrypt),
