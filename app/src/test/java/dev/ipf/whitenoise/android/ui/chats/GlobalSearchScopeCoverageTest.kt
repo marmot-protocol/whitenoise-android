@@ -374,7 +374,12 @@ class GlobalSearchScopeCoverageTest {
         assertEquals(snapshots, model.snapshotReads)
         val chat = GlobalSearchChatFilter(GROUP_EXTRA, "Group")
         openSearch(librarySearch(GlobalSearchContentKind.ANY_ATTACHMENT).copy(chatFilters = setOf(chat)))
-        awaitReads { model.attachmentQueries.last().groups?.toSet() == setOf(GROUP_EXTRA) }
+        awaitReads {
+            model.attachmentQueries
+                .last()
+                .groups
+                ?.toSet() == setOf(GROUP_EXTRA)
+        }
         assertTrue(reads.get() > before)
     }
 
