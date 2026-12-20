@@ -11,6 +11,7 @@ import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.MessageDraftSummaryFfi
 import dev.ipf.marmotkit.SelectedMessageDraftAttachmentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
+import kotlinx.coroutines.CancellationException
 
 internal interface MessageDraftGateway {
     /** Reads the draft with its attachment bodies, or null when the chat has none. */
@@ -378,3 +379,32 @@ internal fun stagedDraft(
         updatedAtMs = content.updatedAtMs,
     )
 }
+
+/**
+ * Re-reads the authoritative draft after a gateway failure to check whether the write landed.
+ * Text and delete recovery pass [hydrateInline] = false so lost revision races never re-read inline bodies.
+ */
+@Suppress("TooGenericExceptionCaught")
+internal fun authoritativeDraft(
+    gateway: MessageDraftGateway,
+    accountRef: String,
+    groupIdHex: String,
+    hydrateInline: Boolean = true,
+): Result<MessageDraftFfi?> =
+    try {
+        val draft =
+            if (hydrateInline) {
+                gateway.read(accountRef, groupIdHex)
+            } else {
+                try {
+                    gateway.readRevisioned(accountRef, groupIdHex, hydrateInline = false).draft
+                } catch (_: MarmotKitException.UnknownGroup) {
+                    null
+                }
+            }
+        Result.success(draft)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (cause: Exception) {
+        Result.failure(cause)
+    }

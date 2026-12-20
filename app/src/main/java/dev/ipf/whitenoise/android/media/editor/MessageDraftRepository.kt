@@ -451,7 +451,7 @@ private fun deleteDraft(
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (cause: Exception) {
-        val authoritative = authoritativeDraft(gateway, accountRef, groupIdHex)
+        val authoritative = authoritativeDraft(gateway, accountRef, groupIdHex, hydrateInline = false)
         if (authoritative.isSuccess && authoritative.getOrNull() == null) {
             MessageDraftMutationResult.Success(draft = null)
         } else {
@@ -491,7 +491,7 @@ private fun saveDraftText(
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (cause: Exception) {
-        val authoritativeResult = authoritativeDraft(gateway, accountRef, groupIdHex)
+        val authoritativeResult = authoritativeDraft(gateway, accountRef, groupIdHex, hydrateInline = false)
         val authoritative = authoritativeResult.getOrNull()
         val committed =
             if (deleteEmpty) {
@@ -572,20 +572,6 @@ private fun commitDraftAttachmentMutation(
         }
     }
 }
-
-@Suppress("TooGenericExceptionCaught")
-private fun authoritativeDraft(
-    gateway: MessageDraftGateway,
-    accountRef: String,
-    groupIdHex: String,
-): Result<MessageDraftFfi?> =
-    try {
-        Result.success(gateway.read(accountRef, groupIdHex))
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (cause: Exception) {
-        Result.failure(cause)
-    }
 
 private fun finishAttachmentCommit(
     editorSessions: EditorSessionStore,

@@ -68,11 +68,33 @@ class MessageDraftRepositoryTest {
             }
             val drafts = repository(MarmotMessageDraftGateway { native.marmot })
             assertTrue(drafts.saveText(ACCOUNT, GROUP, "edited") is MessageDraftMutationResult.Success)
+            assertEquals(0, native.calls.count { it == "messageDraftAttachmentIfRevision" })
             assertEquals(2, native.calls.count { it == "saveMessageDraftInputsIfRevision" })
             assertEquals(listOf("first", "new"), native.attachmentIds)
             val retained = listOf("first", "new").map { MessageDraftAttachmentInputFfi.Retained(it) }
             assertEquals(retained, native.savedInputs.single())
             assertEquals("edited", native.content)
+        }
+
+    /** A text save losing a revision race to send cleanup recovers with descriptor-only reads and zero body reads. */
+    @Test
+    fun textSaveLosingRevisionRaceToSendCleanupDoesNotReadInlineAttachmentBodies() =
+        runTest {
+            val native = FileBackedDraftNative("before")
+            native.holdInline("first", byteArrayOf(1))
+            native.holdInline("second", byteArrayOf(2))
+            val drafts = repository(MarmotMessageDraftGateway { native.marmot })
+            val textGeneration = drafts.coordinated.acceptMutation(ACCOUNT, GROUP)
+            native.beforeInputSave = {
+                drafts.coordinated.acceptMutation(ACCOUNT, GROUP)
+                native.moveRevision()
+            }
+            val outcome = drafts.coordinated.saveAcceptedTextIfCurrent(ACCOUNT, GROUP, "edited", textGeneration)
+            assertTrue(outcome is MessageDraftConditionalSaveResult.Applied)
+            val result = (outcome as MessageDraftConditionalSaveResult.Applied).result
+            assertTrue(result is MessageDraftMutationResult.Failure)
+            assertEquals(0, native.calls.count { it == "messageDraftAttachmentIfRevision" })
+            assertEquals(1, native.calls.count { it == "saveMessageDraftInputsIfRevision" })
         }
 
     @Test
