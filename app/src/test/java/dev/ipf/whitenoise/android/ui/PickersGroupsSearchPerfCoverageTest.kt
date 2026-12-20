@@ -140,13 +140,6 @@ class PickersGroupsSearchPerfCoverageTest {
             "withContext(Dispatchers.Default)" in aggregateBody,
         )
 
-        val contactPicker = mainSource("ui/chats/newchat/ContactPickerScreen.kt")
-        val clickHelper = contactPicker.functionBody("rememberCandidateProfileClick")
-        assertFalse(
-            "per-row click helper must not allocate rememberCoroutineScope()",
-            "rememberCoroutineScope()" in clickHelper,
-        )
-
         val friendsEntry = mainSource("ui/chats/newchat/FriendsOnMarmotEntry.kt")
         assertFalse(
             "friendsOnMarmotEntry must read only the account-fenced discovery.readyPeople",

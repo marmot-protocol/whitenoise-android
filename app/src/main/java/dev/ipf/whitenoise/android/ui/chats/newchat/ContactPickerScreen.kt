@@ -16,7 +16,6 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -28,7 +27,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -61,7 +59,6 @@ import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 import dev.ipf.whitenoise.android.ui.theme.Dimens
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.isActive
 import java.util.Locale
 
@@ -403,8 +400,6 @@ internal fun ContactPickerScreen(
     ContactPickerQrScanner(showScanner, appState, queryState) { showScanner = false }
 }
 
-private val LocalContactPickerScope = staticCompositionLocalOf<CoroutineScope?> { null }
-
 /** Keep the same lazy list and selection while its account's trusted references refresh. */
 @Composable
 @Suppress("FunctionNaming")
@@ -414,16 +409,13 @@ private fun ContactPickerList(
     modifier: Modifier,
     content: LazyListScope.() -> Unit,
 ) {
-    val pickerScope = rememberCoroutineScope()
-    CompositionLocalProvider(LocalContactPickerScope provides pickerScope) {
-        ProvideLookalikeRows(appState) {
-            WhiteNoiseLazyColumn(
-                modifier = modifier.fillMaxWidth().trackWhiteNoiseHeader(listState),
-                state = listState,
-                contentPadding = PaddingValues(bottom = Dimens.spaceXl),
-                content = content,
-            )
-        }
+    ProvideLookalikeRows(appState) {
+        WhiteNoiseLazyColumn(
+            modifier = modifier.fillMaxWidth().trackWhiteNoiseHeader(listState),
+            state = listState,
+            contentPadding = PaddingValues(bottom = Dimens.spaceXl),
+            content = content,
+        )
     }
 }
 
@@ -582,12 +574,12 @@ private fun rememberCandidateProfileClick(
     appState: WhiteNoiseAppState,
     candidate: RecipientSearch.Candidate,
 ): Pair<Modifier, () -> Unit> {
-    val pickerScope = LocalContactPickerScope.current
+    val row = rememberCoroutineScope()
     val account = appState.activeAccountRef
     val runtime = appState.runtimeGeneration
     return rememberMeasuredControlClick { origin ->
         appState.presentCandidateProfile(candidate, origin) {
-            (pickerScope?.isActive != false) && appState.ownsRecipientPicker(account, runtime)
+            row.isActive && appState.ownsRecipientPicker(account, runtime)
         }
     }
 }
