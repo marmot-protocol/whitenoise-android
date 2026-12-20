@@ -3,16 +3,19 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.core.MarmotClient
+import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -35,6 +38,37 @@ class FirstRunChatsTest {
     fun clear() {
         preferences.edit().clear().commit()
     }
+
+    /** A failed commit can change the preferences in memory. Retry before retiring the journal anyway. */
+    @Test
+    fun failedWelcomeRemovalKeepsTheWipePendingUntilACommitSucceeds() =
+        runBlocking {
+            var refuseWrites = false
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val shares = PrivateShareFiles(context)
+            val state =
+                WhiteNoiseAppState(
+                    context = context,
+                    draftStore = DraftStore.forContext(context),
+                    accountIdHexResolver = { null },
+                    accounts = emptyList(),
+                    activeAccountRef = null,
+                    preferences = FailingScopedCommits(preferences) { refuseWrites },
+                )
+            state.firstRunChats.recordCreated(createdAccount, "Linden")
+            val cleanup = AccountWipeCleanup(createdAccount, shareAccount = null, removed = true)
+            assertTrue(state.accountWipeCleanupJournal().record(cleanup))
+            refuseWrites = true
+            repeat(2) {
+                assertFalse(state.finishAccountWipeCleanup(cleanup, shares))
+                assertNotNull(state.readAccountWipeCleanup { pendingFor(createdAccount) })
+            }
+            refuseWrites = false
+            assertTrue(state.finishAccountWipeCleanup(cleanup, shares))
+            assertNull(state.readAccountWipeCleanup { pendingFor(createdAccount) })
+            assertNull(state.firstRunChats.createdName)
+            assertNull(FirstRunChats(preferences).createdAccount)
+        }
 
     /** A wipe also removes durable welcome destinations while keeping install-only entry complete. */
     @Test
