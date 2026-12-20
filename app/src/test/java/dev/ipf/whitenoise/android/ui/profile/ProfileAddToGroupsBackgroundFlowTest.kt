@@ -198,7 +198,7 @@ class ProfileAddToGroupsBackgroundFlowTest {
         val state = fixtureAppState(fixture)
         val chats = ChatsController(state, ACTIVE_ACCOUNT_REF) { _, _ -> emptyList() }
         val controller = dmDetailsController(state, dmGroup)
-        var leftCount = 0
+        var returnedToChats = 0
         try {
             attachEligibleGroups(state, chats, listOf(plainGroup, adminGroup))
             composeRule.setUiOtherContent {
@@ -206,7 +206,8 @@ class ProfileAddToGroupsBackgroundFlowTest {
                     appState = state,
                     controller = controller,
                     onBack = {},
-                    onLeft = { leftCount += 1 },
+                    onLeft = { error("Add to groups must return directly to Chats") },
+                    onProfileGroupInvitesStarted = { returnedToChats += 1 },
                 )
             }
             composeRule.waitForIdle()
@@ -214,7 +215,7 @@ class ProfileAddToGroupsBackgroundFlowTest {
             composeRule.onNodeWithTag("chat_info.add_to_group").assertIsDisplayed().performClick()
             finishTransition()
             selectAndConfirmTwoGroups(plainGroup.name, adminGroup.name)
-            assertEquals(1, leftCount)
+            assertEquals(1, returnedToChats)
             composeRule.onNodeWithTag(PROFILE_ADD_TO_GROUPS_CONTENT_TAG).assertDoesNotExist()
             val activeSnapshot = state.profileGroupInvites.state.value
             assertFalse(activeSnapshot?.isTerminal == true)

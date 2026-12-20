@@ -49,15 +49,12 @@ import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.chats.ChatPickerRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.FlowSearchField
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupMembersReviewDialog
-import dev.ipf.whitenoise.android.ui.chats.newchat.GroupReviewDestinationRoles
 import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
-import dev.ipf.whitenoise.android.ui.chats.newchat.groupReviewAddMembersLabel
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.VISIBLE_GROUP_AVATAR_LIMIT
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectedFilter
 import dev.ipf.whitenoise.android.ui.common.rememberChatListGroupAvatar
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.common.rememberSelectedFilterState
@@ -294,106 +291,6 @@ internal fun rememberProfileAddToGroupsSelection(
     )
 }
 
-/** Header copy, availability state, search box, and Selected filter for the Add-to-groups picker. */
-@Composable
-@Suppress("FunctionNaming", "LongParameterList")
-private fun ProfileAddToGroupsHeader(
-    targetName: String,
-    loadState: ProfileGroupPickerLoadState,
-    hasGroups: Boolean,
-    query: String,
-    onQueryChange: (String) -> Unit,
-    selectedCount: Int,
-    showingSelected: Boolean,
-    onShowSelected: (Boolean) -> Unit,
-    onRetry: () -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        EmojiLabel(
-            stringResource(R.string.profile_add_to_groups_title, targetName),
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(horizontal = 24.dp),
-        )
-        EmojiLabel(
-            stringResource(R.string.profile_add_to_groups_description, targetName),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 24.dp),
-        )
-        if (loadState != ProfileGroupPickerLoadState.READY) {
-            ProfileGroupPickerPendingState(loadState, onRetry)
-        } else if (!hasGroups) {
-            Text(
-                stringResource(R.string.profile_no_addable_groups),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = Dimens.spaceLg, vertical = Dimens.spaceMd),
-            )
-        }
-        if (hasGroups) {
-            FlowSearchField(
-                value = query,
-                onValueChange = onQueryChange,
-                placeholder = stringResource(R.string.forward_search_chats),
-                modifier = Modifier.padding(horizontal = Dimens.spaceLg),
-            )
-            WhiteNoiseSelectedFilter(
-                selectedCount = selectedCount,
-                showingSelected = showingSelected,
-                onShowSelected = onShowSelected,
-                tagPrefix = "profile.add_groups.filter",
-            )
-        }
-    }
-}
-
-/** Confirms adding [target] to [targets] with an optional per-group Admin switch. */
-@Composable
-@Suppress("FunctionNaming", "LongParameterList")
-private fun ProfileAddToGroupsReview(
-    appState: WhiteNoiseAppState,
-    target: RecipientSearch.Candidate,
-    targets: List<ChatListItem>,
-    busy: Boolean,
-    adminGroupIds: Set<String>,
-    onAdminChange: (groupId: String, admin: Boolean) -> Unit,
-    onConfirm: (List<ProfileGroupInviteTarget>) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val groupTitleCopy = rememberGroupTitleCopy()
-    val reviewGroups =
-        targets.map { item ->
-            val avatar = rememberChatListGroupAvatar(appState, item)
-            MemberReviewGroup(
-                item.group.groupIdHex,
-                chatListItemDisplayTitle(item, appState, groupTitleCopy),
-                avatar.pictureUrl,
-                avatar.image,
-                groupAnimation = avatar.groupAnimation,
-            )
-        }
-    GroupMembersReviewDialog(
-        appState = appState,
-        groups = reviewGroups,
-        members = listOf(target),
-        busy = busy,
-        confirmLabel = stringResource(groupReviewAddMembersLabel(1)),
-        destinationRoles = GroupReviewDestinationRoles(adminGroupIds, onAdminChange),
-        onConfirm = {
-            onConfirm(
-                reviewGroups.map { group ->
-                    ProfileGroupInviteTarget(
-                        groupIdHex = group.id,
-                        title = group.name,
-                        makeAdmin = group.id in adminGroupIds,
-                    )
-                },
-            )
-        },
-        onDismiss = onDismiss,
-    )
-}
-
 /** [titledGroups] whose title contains [query], limited to [onlyIds] while the Selected filter narrows the list. */
 private fun profileGroupRows(
     titledGroups: List<Pair<ChatListItem, String>>,
@@ -611,7 +508,7 @@ internal fun ProfileMakeAdminContent(
 /** Loading row, or a failure row with a retry button, shown while the group picker list is unavailable. */
 @Composable
 @Suppress("FunctionNaming")
-private fun ProfileGroupPickerPendingState(
+internal fun ProfileGroupPickerPendingState(
     loadState: ProfileGroupPickerLoadState,
     onRetry: () -> Unit,
 ) {

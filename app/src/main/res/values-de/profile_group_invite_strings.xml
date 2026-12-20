@@ -17,7 +17,7 @@
     <string name="profile_group_invite_adding">Wird hinzugefügt…</string>
     <string name="profile_group_invite_waited">Übersprungen (Warten)</string>
     <string name="profile_group_invite_failed">Einladung fehlgeschlagen</string>
-    <string name="profile_group_invite_admin_status">%1$s · Admin</string>
+    <string name="profile_group_invite_admin_status">%1$s · Administrator</string>
     <string name="profile_group_invite_copy_report">Fehlerbericht kopieren</string>
     <plurals name="profile_group_invite_skipped_short">
         <item quantity="one">%1$d übersprungen</item>

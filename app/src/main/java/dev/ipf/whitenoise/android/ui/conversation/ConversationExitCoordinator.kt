@@ -93,3 +93,30 @@ internal fun rememberConversationExit(
         }
     }
 }
+
+/** Back may restore a prior details page. A completed background action always returns to Chats. */
+internal data class ConversationExits(
+    val back: () -> Unit,
+    val returnToChats: () -> Unit,
+)
+
+/** Shares conversation cleanup while keeping the Back and return-to-Chats destinations distinct. */
+@Composable
+@Suppress("LongParameterList")
+internal fun rememberConversationExits(
+    identity: Any,
+    imeIsOpen: () -> Boolean,
+    onBack: () -> Unit,
+    onReturnToChats: () -> Unit,
+    surfaceState: ConversationSurfaceState,
+    scrollCoordinator: ConversationScrollCoordinator,
+    staged: ConversationStagedAttachments,
+    dismissComposer: () -> Unit,
+): ConversationExits {
+    val backRoute = rememberConversationExitHandler(identity, imeIsOpen, onBack)
+    val chatsRoute = rememberConversationExitHandler(identity, imeIsOpen, onReturnToChats)
+    return ConversationExits(
+        back = rememberProfileJumpExit(surfaceState, scrollCoordinator, staged, backRoute, dismissComposer),
+        returnToChats = rememberConversationExit(scrollCoordinator, staged, chatsRoute),
+    )
+}

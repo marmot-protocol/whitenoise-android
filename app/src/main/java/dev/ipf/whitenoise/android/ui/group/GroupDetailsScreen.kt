@@ -123,6 +123,7 @@ internal fun GroupDetailsScreen(
     controller: ConversationController,
     onBack: () -> Unit,
     onLeft: () -> Unit,
+    onProfileGroupInvitesStarted: () -> Unit = onLeft,
     // Jump back to a message in the conversation (Shared Media tile tap). The
     // caller closes details and reuses the existing focus-scroll mechanism.
     onJumpToMessage: (String) -> Unit = {},
@@ -448,7 +449,7 @@ internal fun GroupDetailsScreen(
                     onAdd = { groups ->
                         if (appState.startProfileGroupInvites(dmPeerAccountIdHex, conversationTitle, groups)) {
                             showDmAddToGroups = false
-                            onLeft()
+                            onProfileGroupInvitesStarted()
                         } else if (appState.profileGroupInvites.isRunningForCurrentOwner()) {
                             appState.present(R.string.profile_group_invite_already_running)
                         }

@@ -152,6 +152,7 @@ internal fun ConversationScreen(
     chat: ChatListItem,
     controller: ConversationController,
     onBack: () -> Unit,
+    onReturnToChats: () -> Unit = onBack,
     // False when the chat list is alongside the conversation, where system Back must not close the visible
     // conversation. Its own inner Back steps still apply; the header hides its back arrow there (#3685).
     systemBackClosesConversation: Boolean = true,
@@ -997,13 +998,6 @@ internal fun ConversationScreen(
             suppressRestore = suppressMenuImeRestore,
         )
     val scope = rememberCoroutineScope()
-    val exitConversationRoute =
-        rememberConversationExitHandler(
-            identity = chat.id,
-            imeIsOpen = { imeIsOpen },
-            routeToChatList = onBack,
-        )
-
     // Closed by DisposableEffect inside rememberConversationEventCardResolver.
     @Suppress("MissingUseCall")
     val eventCardResolver =
@@ -1076,11 +1070,12 @@ internal fun ConversationScreen(
             acceptedSendRevealedTranscript = true
             revealSentMessage()
         }
-    val exitConversation =
-        rememberProfileJumpExit(presentationState, scrollCoordinator, staged, exitConversationRoute) {
+    val exits =
+        rememberConversationExits(chat.id, { imeIsOpen }, onBack, onReturnToChats, presentationState, scrollCoordinator, staged) {
             composerDismissInProgressState.value = true
             keyboardController?.hide()
         }
+    val exitConversation = exits.back
     ChatsReturnShortcut(available = !freezeRoutePresentation && !transcriptRoutedAway, exit = exitConversation)
 
     ConversationImportedShareEffects(staged)
@@ -1988,6 +1983,7 @@ internal fun ConversationScreen(
                         openMembersOnDetails = false
                     },
                     onLeft = exitConversation,
+                    onProfileGroupInvitesStarted = exits.returnToChats,
                     onJumpToMessage = { messageId ->
                         showDetails = false
                         messageNavigator.scrollToSearchMatch(messageId)

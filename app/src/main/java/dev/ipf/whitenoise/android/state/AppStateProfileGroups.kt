@@ -249,6 +249,7 @@ private suspend fun WhiteNoiseAppState.inviteProfileToGroup(
                 if (!stillWanted()) return@withGroupCommitLock null
                 val members = listOf(ref)
                 val admins = members.takeIf { makeAdmin }.orEmpty()
+                // An acknowledged native refusal must still get its admitted retry.
                 var attempted = false
                 runGroupChange(
                     account,
@@ -259,20 +260,16 @@ private suspend fun WhiteNoiseAppState.inviteProfileToGroup(
                     affectedMemberIds = members,
                     initialAdminIds = admins.toSet(),
                 ) {
-                    val allowed = (attempted || stillWanted()) && (isAdmittedGroupChange() || stillOwned())
-                    if (!allowed) return@runGroupChange null
-                    // An acknowledged native refusal must still get its admitted retry.
+                    if (!(attempted || stillWanted()) || !(isAdmittedGroupChange() || stillOwned())) return@runGroupChange null
                     attempted = true
                     val result =
                         marmotIo(MarmotTraceSection.INVITE_MEMBERS) {
-                            val invite =
-                                if (makeAdmin) {
-                                    inviteMembersDetailedWithInitialAdmins(account, groupIdHex, members, admins)
-                                } else {
-                                    inviteMembersDetailed(account, groupIdHex, members)
-                                }
-                            invite.requireAcceptedInvite()
-                        }
+                            if (makeAdmin) {
+                                inviteMembersDetailedWithInitialAdmins(account, groupIdHex, members, admins)
+                            } else {
+                                inviteMembersDetailed(account, groupIdHex, members)
+                            }
+                        }.requireAcceptedInvite()
                     if (stillOwned()) {
                         chatsController?.applyProfileGroupDetails(account, result.details)
                     }

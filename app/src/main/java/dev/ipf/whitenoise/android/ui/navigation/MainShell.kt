@@ -1856,6 +1856,11 @@ internal fun MainShell(
                                         notificationReadThroughCommitter.commit(commitNotificationReadThrough)
                                         backOutOfConversation(content)
                                     },
+                                    onReturnToChats = {
+                                        notificationReadThroughCommitter.commit(commitNotificationReadThrough)
+                                        backOutOfConversation(content)
+                                        shellNav(ShellNavEvent.ReturnToChats)
+                                    },
                                     // Beside the chat list, system Back leaves the app as it does from the list.
                                     systemBackClosesConversation = !twoPane,
                                 )
