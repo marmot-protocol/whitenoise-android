@@ -447,7 +447,7 @@ internal fun GroupDetailsScreen(
                         dmAccountWideGroups.requestMembers(dmAddableGroupsState.pendingGroupIds, retry = true)
                     },
                     onAdd = { groups ->
-                        if (appState.startProfileGroupInvites(dmPeerAccountIdHex, conversationTitle, groups)) {
+                        if (appState.startProfileGroupInvites(dmPeerAccountIdHex, targetTitle, groups)) {
                             showDmAddToGroups = false
                             onProfileGroupInvitesStarted()
                         } else if (appState.profileGroupInvites.isRunningForCurrentOwner()) {

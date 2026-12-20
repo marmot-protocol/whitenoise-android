@@ -232,7 +232,10 @@ private suspend fun canDispatchProfileInvite(
     attempted: Boolean,
     stillWanted: () -> Boolean,
     stillOwned: () -> Boolean,
-): Boolean = (attempted || stillWanted()) && (isAdmittedGroupChange() || stillOwned())
+): Boolean {
+    val wanted = attempted || stillWanted()
+    return wanted && (isAdmittedGroupChange() || stillOwned())
+}
 
 /**
  * Invites [ref] to one group of a profile fan-out. Returns null when the user chose to wait on that group's

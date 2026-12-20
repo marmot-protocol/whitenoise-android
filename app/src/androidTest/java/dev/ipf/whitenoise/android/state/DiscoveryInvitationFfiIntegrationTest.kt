@@ -198,7 +198,8 @@ class DiscoveryInvitationFfiIntegrationTest {
                             val recipient = peer.createIdentity(relays, relays)
                             val targets =
                                 listOf("Member group" to false, "Admin group" to true).map { (title, admin) ->
-                                    val group = sender.createGroup(owner.label, title, emptyList(), null).requireCreatedGroupId()
+                                    val group =
+                                        sender.createGroup(owner.label, title, emptyList(), null).requireCreatedGroupId()
                                     ProfileGroupInviteTarget(group, title, makeAdmin = admin)
                                 }
                             runProfileGroupInvites(context, root, sender, owner, recipient, targets)
@@ -219,7 +220,8 @@ class DiscoveryInvitationFfiIntegrationTest {
                     }
                 }
             } finally {
-                val preferencesCleared = context.getSharedPreferences(root.name, Context.MODE_PRIVATE).edit().clear().commit()
+                val preferencesCleared =
+                    context.getSharedPreferences(root.name, Context.MODE_PRIVATE).edit().clear().commit()
                 val preferencesRemoved = context.deleteSharedPreferences(root.name)
                 val nativeStoresRemoved = root.deleteRecursively()
                 check(preferencesCleared && preferencesRemoved && nativeStoresRemoved)
@@ -233,30 +235,31 @@ class DiscoveryInvitationFfiIntegrationTest {
         owner: AccountSummaryFfi,
         recipient: AccountSummaryFfi,
         targets: List<ProfileGroupInviteTarget>,
-    ) = withContext(Dispatchers.Main.immediate) {
-        val state =
-            WhiteNoiseAppState(
-                context = context,
-                draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
-                accounts = listOf(owner),
-                activeAccountRef = owner.label,
-                accountIdHexResolver = { owner.accountIdHex },
-                initialMarmotRuntime = AppMarmotRuntime(fixtureRoot.resolve("sender").path, sender),
-                preferences = context.getSharedPreferences(fixtureRoot.name, Context.MODE_PRIVATE),
-            )
-        try {
-            assertTrue(state.startProfileGroupInvites(recipient.accountIdHex, "Recipient", targets))
-            val finished = state.profileGroupInvites.state.first { it?.isTerminal == true }
-            val groups = requireNotNull(finished).groups
-            assertEquals(targets, groups.map { it.target })
-            assertTrue(groups.toString(), groups.all { it.result is ProfileGroupInviteResult.Accepted })
-        } finally {
-            withContext(NonCancellable) {
-                val scopes = listOf(state.profileScope, state.mutationsScope, state.notificationScope)
-                scopes.forEach { it.coroutineContext.job.cancelAndJoin() }
+    ) =
+        withContext(Dispatchers.Main.immediate) {
+            val state =
+                WhiteNoiseAppState(
+                    context = context,
+                    draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
+                    accounts = listOf(owner),
+                    activeAccountRef = owner.label,
+                    accountIdHexResolver = { owner.accountIdHex },
+                    initialMarmotRuntime = AppMarmotRuntime(fixtureRoot.resolve("sender").path, sender),
+                    preferences = context.getSharedPreferences(fixtureRoot.name, Context.MODE_PRIVATE),
+                )
+            try {
+                assertTrue(state.startProfileGroupInvites(recipient.accountIdHex, "Recipient", targets))
+                val finished = state.profileGroupInvites.state.first { it?.isTerminal == true }
+                val groups = requireNotNull(finished).groups
+                assertEquals(targets, groups.map { it.target })
+                assertTrue(groups.toString(), groups.all { it.result is ProfileGroupInviteResult.Accepted })
+            } finally {
+                withContext(NonCancellable) {
+                    val scopes = listOf(state.profileScope, state.mutationsScope, state.notificationScope)
+                    scopes.forEach { it.coroutineContext.job.cancelAndJoin() }
+                }
             }
         }
-    }
 
     /** Waits for the real Welcome to arrive; a sender-only roster update is not recipient acceptance. */
     private suspend fun awaitInvite(
