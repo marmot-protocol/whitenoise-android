@@ -126,6 +126,41 @@ class InviteFailurePresentationTest {
         assertNull(listOf(selected).skippedGroupMembersDetail { "" })
     }
 
+    /** Partial-batch notices keep each skipped person's typed resolution reason beside their name. */
+    @Test fun partialCommitPreservesEachSkippedRecipientsReason() {
+        val selected = MemberResolutionOutcomeFfi("alice", MemberResolutionStatusFfi.SELECTED, 1u)
+        val noInbox = MemberResolutionOutcomeFfi("bob", MISSING_INBOX_ROUTE, 0u)
+        val timedOut = MemberResolutionOutcomeFfi("carol", INCOMPLETE, 0u)
+        val outdated = MemberResolutionOutcomeFfi("dan", OBSOLETE_KEY_PACKAGE, 0u)
+        val notReady = MemberResolutionOutcomeFfi("erin", MISSING_KEY_PACKAGE, 0u)
+        assertEquals(
+            AppText.Resource(R.string.group_member_skipped_no_inbox, listOf("Bob")),
+            listOf(selected, noInbox).skippedGroupMembersDetail(::named),
+        )
+        assertEquals(
+            AppText.Resource(
+                R.string.invite_result_detail_lines,
+                listOf(
+                    AppText.Resource(
+                        R.string.invite_result_detail_lines,
+                        listOf(
+                            AppText.Resource(
+                                R.string.invite_result_detail_lines,
+                                listOf(
+                                    AppText.Resource(R.string.group_member_skipped_no_inbox, listOf("Bob")),
+                                    AppText.Resource(R.string.group_member_skipped_lookup_incomplete, listOf("Carol")),
+                                ),
+                            ),
+                            AppText.Resource(R.string.group_member_skipped_update_needed, listOf("Dan")),
+                        ),
+                    ),
+                    AppText.Resource(R.string.group_member_skipped_not_ready, listOf("Erin")),
+                ),
+            ),
+            listOf(selected, noInbox, timedOut, outdated, notReady).skippedGroupMembersDetail(::named),
+        )
+    }
+
     /** An explicit solo create can return a valid group ID without any recipient outcomes. */
     @Test fun emptySelectionCanCreateASoloGroup() {
         val result = GroupCreationResultFfi("solo-group", emptyList())

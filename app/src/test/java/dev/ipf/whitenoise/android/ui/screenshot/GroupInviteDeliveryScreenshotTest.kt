@@ -8,21 +8,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.marmotkit.InviteDeliveryProblemFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.state.InviteDeliveryNote
 import dev.ipf.whitenoise.android.state.InviteDeliveryRecord
 import dev.ipf.whitenoise.android.state.InviteDeliveryStatus
+import dev.ipf.whitenoise.android.state.inviteDeliveryNote
+import dev.ipf.whitenoise.android.state.offersInboxRelayInstructions
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
+import dev.ipf.whitenoise.android.ui.group.MemberInboxInstructionsAction
 import dev.ipf.whitenoise.android.ui.group.PendingGroupInviteRow
 import dev.ipf.whitenoise.android.ui.group.invitationStatusLine
 import dev.ipf.whitenoise.android.ui.group.memberInvitationLine
 import dev.ipf.whitenoise.android.ui.group.memberRoleLabel
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -33,10 +39,43 @@ class GroupInviteDeliveryScreenshotTest : ShotsComposeTest() {
 
     @Test fun inviteDeliveryRowsLight() = capture("group_invite_delivery_rows_light")
 
-    // All six rows at 200% text exceed h780dp; the production list scrolls, so this fixture is taller.
+    /** Captures the Members invitation delivery rows and Copy instructions actions on an AMOLED dark surface. */
+    @Test fun inviteDeliveryRowsAmoled() = capture("group_invite_delivery_rows_amoled", amoled = true)
+
+    /**
+     * Captures the Members invitation delivery rows and Copy instructions actions at 200% font scale in RTL. All rows
+     * at 200% text exceed h780dp; the production list scrolls, so this fixture is taller.
+     */
     @Test
-    @Config(qualifiers = "en-w360dp-h1200dp-mdpi")
+    @Config(qualifiers = "en-w360dp-h1400dp-mdpi")
     fun inviteDeliveryRowsLargeRtl() = capture("group_invite_delivery_rows_large_rtl", largeRtl = true)
+
+    /** Tapping Copy instructions on a no-inbox-relay member row copies the group inbox-relay guidance text. */
+    @Test fun copyInboxInstructionsActionCopiesGroupGuidance() {
+        val copied = mutableListOf<String>()
+        val deliveries = deliveries()
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                Column {
+                    val note = inviteDeliveryNote(deliveries.deliveries, GRACE, mutationPending = false)
+                    PersonRow(
+                        segmented = false,
+                        title = "Grace Hopper",
+                        subtitle = memberRoleLabel(isAdmin = false, updating = false),
+                        secondaryContent = note?.let(::invitationStatusLine),
+                        avatarSeed = GRACE,
+                        avatarUrl = null,
+                    )
+                    if (note?.offersInboxRelayInstructions == true) {
+                        MemberInboxInstructionsAction(GRACE) { copied += it }
+                    }
+                }
+            }
+        }
+        composeRule.onNodeWithText(app.getString(R.string.group_member_invitation_delayed_no_inbox)).assertExists()
+        composeRule.onNodeWithTag("group-member-copy-inbox.$GRACE").performClick()
+        assertEquals(listOf(app.getString(R.string.group_invite_inbox_instructions)), copied)
+    }
 
     @Test fun memberRowShowsItsInvitationStateBelowTheRole() {
         adaRow(updating = false)
@@ -67,25 +106,35 @@ class GroupInviteDeliveryScreenshotTest : ShotsComposeTest() {
         }
     }
 
+    /** Renders the representative delivery states and captures a Roborazzi baseline for [name]. */
     private fun capture(
         name: String,
+        amoled: Boolean = false,
         largeRtl: Boolean = false,
     ) {
         val deliveries = deliveries()
         composeRule.setContent {
-            ShotsTheme(darkTheme = false, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
+            ShotsTheme(
+                darkTheme = amoled,
+                amoled = amoled,
+                fontScale = if (largeRtl) 2f else 1f,
+                rtl = largeRtl,
+            ) {
                 Surface(modifier = Modifier.width(360.dp).testTag(TAG)) {
                     Column {
                         ROWS.forEach { (title, memberIdHex, isAdmin) ->
+                            val note = inviteDeliveryNote(deliveries.deliveries, memberIdHex, mutationPending = false)
                             PersonRow(
                                 segmented = false,
                                 title = title,
                                 subtitle = memberRoleLabel(isAdmin, updating = false),
-                                secondaryContent =
-                                    memberInvitationLine(deliveries, memberIdHex, mutationPending = false),
+                                secondaryContent = note?.let(::invitationStatusLine),
                                 avatarSeed = memberIdHex,
                                 avatarUrl = null,
                             )
+                            if (note?.offersInboxRelayInstructions == true) {
+                                MemberInboxInstructionsAction(memberIdHex) {}
+                            }
                         }
                         // The Waiting invitee's passive row, as GroupPendingInviteRow renders it.
                         PendingGroupInviteRow(
@@ -103,28 +152,35 @@ class GroupInviteDeliveryScreenshotTest : ShotsComposeTest() {
 
         // Each wrapping status is whole in semantics, including at 200% text.
         composeRule.onNodeWithText(app.getString(R.string.toast_invitation_sending)).assertExists()
+        composeRule.onNodeWithText(app.getString(R.string.group_member_invitation_delayed_no_inbox)).assertExists()
+        composeRule.onNodeWithText(app.getString(R.string.group_member_invitation_undeliverable_refused)).assertExists()
+        composeRule.onNodeWithTag("group-member-copy-inbox.$GRACE").assertExists()
+        composeRule.onNodeWithTag("group-member-copy-inbox.$LINUS").assertExists()
         composeRule.onNodeWithText(app.getString(R.string.toast_invitation_queued)).assertExists()
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$name.png")
     }
 
+    /** Builds the fixture delivery map covering sending, delayed, undeliverable, partial, and complete rows. */
     private fun deliveries(): GroupInviteDeliveries {
         val records =
             listOf(
                 record(ADA, InviteDeliveryStatus.SENDING),
-                record(GRACE, InviteDeliveryStatus.DELAYED),
-                record(LINUS, InviteDeliveryStatus.UNDELIVERABLE),
+                record(GRACE, InviteDeliveryStatus.DELAYED, problem = InviteDeliveryProblemFfi.NO_INBOX_RELAYS),
+                record(LINUS, InviteDeliveryStatus.UNDELIVERABLE, problem = InviteDeliveryProblemFfi.REFUSED_BY_RELAYS),
                 record(MARGARET, InviteDeliveryStatus.RELAY_STORED, devices = 3, stored = 2),
                 record(ALAN, InviteDeliveryStatus.RELAY_STORED, devices = 2, stored = 2),
             )
         return GroupInviteDeliveries(ACCOUNT, GROUP, { records }) { true }.also { runBlocking { it.refresh() } }
     }
 
+    /** Builds one fixture [InviteDeliveryRecord] for the screenshot roster. */
     private fun record(
         recipient: String,
         status: InviteDeliveryStatus,
         devices: Int = 1,
         stored: Int = 0,
-    ) = InviteDeliveryRecord(GROUP, recipient, status, devices, stored)
+        problem: InviteDeliveryProblemFfi? = null,
+    ) = InviteDeliveryRecord(GROUP, recipient, status, devices, stored, problem)
 
     private companion object {
         const val TAG = "group-invite-delivery-rows"

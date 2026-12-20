@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.InviteDeliveryFfi
+import dev.ipf.marmotkit.InviteDeliveryProblemFfi
 import dev.ipf.marmotkit.InviteDeliveryStateFfi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -46,9 +47,20 @@ internal fun InviteDeliveryStateFfi.deliveryStatus(): InviteDeliveryStatus =
         is InviteDeliveryStateFfi.Cancelled -> InviteDeliveryStatus.CANCELLED
     }
 
+/** Extracts MDK's typed delivery problem for delayed or undeliverable records, or null otherwise. */
+internal fun InviteDeliveryStateFfi.deliveryProblem(): InviteDeliveryProblemFfi? =
+    when (this) {
+        is InviteDeliveryStateFfi.Sending -> lastProblem
+        is InviteDeliveryStateFfi.Undeliverable -> cause
+        is InviteDeliveryStateFfi.Waiting,
+        is InviteDeliveryStateFfi.RelayAccepted,
+        is InviteDeliveryStateFfi.Cancelled,
+        -> null
+    }
+
 /**
- * One invitation record, holding no relay, device or problem detail: the status UI never shows those. The recipient
- * id only joins the record to a roster row and is never displayed.
+ * One invitation record, holding only MDK's typed status and problem category — never relay URLs, device identifiers,
+ * or raw errors. The recipient id only joins the record to a roster row and is never displayed.
  */
 internal data class InviteDeliveryRecord(
     val groupIdHex: String,
@@ -56,8 +68,10 @@ internal data class InviteDeliveryRecord(
     val status: InviteDeliveryStatus,
     val deviceCount: Int = 1,
     val acceptedDeviceCount: Int = 0,
+    val problem: InviteDeliveryProblemFfi? = null,
 )
 
+/** Projects MDK's FFI delivery record into UI-safe status, device counts, and typed problem category. */
 internal fun InviteDeliveryFfi.toRecord(): InviteDeliveryRecord =
     InviteDeliveryRecord(
         groupIdHex = groupIdHex,
@@ -65,6 +79,7 @@ internal fun InviteDeliveryFfi.toRecord(): InviteDeliveryRecord =
         status = state.deliveryStatus(),
         deviceCount = deviceCount.toInt(),
         acceptedDeviceCount = acceptedDeviceCount.toInt(),
+        problem = state.deliveryProblem(),
     )
 
 /** What a Members row adds about an invitation; an invitation with nothing to add has no note. */
@@ -73,9 +88,15 @@ internal sealed interface InviteDeliveryNote {
 
     data object Sending : InviteDeliveryNote
 
-    data object Delayed : InviteDeliveryNote
+    /** Delivery hit [problem] on the last attempt, and MDK will keep retrying. */
+    data class Delayed(
+        val problem: InviteDeliveryProblemFfi? = null,
+    ) : InviteDeliveryNote
 
-    data object Undeliverable : InviteDeliveryNote
+    /** Delivery ended before its deadline with [cause], and MDK will not send it again. */
+    data class Undeliverable(
+        val cause: InviteDeliveryProblemFfi? = null,
+    ) : InviteDeliveryNote
 
     /** A relay stored the Welcome for [stored] of the recipient's [devices] devices. */
     data class PartlyStored(
@@ -84,13 +105,33 @@ internal sealed interface InviteDeliveryNote {
     ) : InviteDeliveryNote
 }
 
+/** Whether the inviter can pass along inbox-relay instructions so the recipient can unblock this invitation. */
+internal val InviteDeliveryNote.offersInboxRelayInstructions: Boolean
+    get() =
+        when (this) {
+            is InviteDeliveryNote.Delayed -> problem == InviteDeliveryProblemFfi.NO_INBOX_RELAYS
+            is InviteDeliveryNote.Undeliverable ->
+                cause in
+                    setOf(
+                        InviteDeliveryProblemFfi.NO_INBOX_RELAYS,
+                        InviteDeliveryProblemFfi.REFUSED_BY_RELAYS,
+                        InviteDeliveryProblemFfi.MIXED,
+                        InviteDeliveryProblemFfi.PROOF_OF_WORK_REQUIRED,
+                        InviteDeliveryProblemFfi.TOO_LARGE,
+                    )
+            InviteDeliveryNote.Queued,
+            InviteDeliveryNote.Sending,
+            is InviteDeliveryNote.PartlyStored,
+            -> false
+        }
+
 /** A relay storing every device's Welcome, or a cancelled invitation, needs no note beside the roster. */
 internal fun InviteDeliveryRecord.note(): InviteDeliveryNote? =
     when (status) {
         InviteDeliveryStatus.QUEUED -> InviteDeliveryNote.Queued
         InviteDeliveryStatus.SENDING -> InviteDeliveryNote.Sending
-        InviteDeliveryStatus.DELAYED -> InviteDeliveryNote.Delayed
-        InviteDeliveryStatus.UNDELIVERABLE -> InviteDeliveryNote.Undeliverable
+        InviteDeliveryStatus.DELAYED -> InviteDeliveryNote.Delayed(problem)
+        InviteDeliveryStatus.UNDELIVERABLE -> InviteDeliveryNote.Undeliverable(problem)
         InviteDeliveryStatus.RELAY_STORED ->
             InviteDeliveryNote
                 .PartlyStored(acceptedDeviceCount, deviceCount)

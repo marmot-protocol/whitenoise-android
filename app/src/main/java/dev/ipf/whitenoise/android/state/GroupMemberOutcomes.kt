@@ -66,9 +66,39 @@ internal fun List<MemberResolutionOutcomeFfi>.allSkippedGuidance(): Int =
         }.distinct()
         .singleOrNull() ?: R.string.error_no_group_members_selected_for
 
-/** Preserves a partial result even when some skipped recipients have no display name. */
-internal fun List<MemberResolutionOutcomeFfi>.skippedGroupMembersDetail(displayName: (String) -> String): AppText? =
-    skippedGroupMemberRefs().missingGroupMembersDetail(displayName)
+/**
+ * Formats every skipped recipient beside their typed resolution reason for a partial-success notice, preserving the
+ * count fallback whenever any skipped person has a blank display name.
+ */
+internal fun List<MemberResolutionOutcomeFfi>.skippedGroupMembersDetail(displayName: (String) -> String): AppText? {
+    val skipped = filter { it.status != MemberResolutionStatusFfi.SELECTED }
+    if (skipped.isEmpty()) return null
+    val names = skipped.map { displayName(it.accountIdHex).trim() }
+    if (names.any(String::isBlank)) {
+        return AppText.Resource(R.string.group_members_not_added_count, listOf(skipped.size))
+    }
+    return skipped
+        .zip(names) { outcome, name ->
+            AppText.Resource(outcome.status.partialSkipReasonRes(), listOf(name))
+        }.reduce { acc, next ->
+            AppText.Resource(R.string.invite_result_detail_lines, listOf(acc, next))
+        }
+}
+
+/** Maps a skipped recipient's resolution status to a concise per-person reason for partial-batch notices. */
+@StringRes
+private fun MemberResolutionStatusFfi.partialSkipReasonRes(): Int =
+    when (this) {
+        MemberResolutionStatusFfi.MISSING_INBOX_ROUTE -> R.string.group_member_skipped_no_inbox
+        MemberResolutionStatusFfi.INCOMPLETE -> R.string.group_member_skipped_lookup_incomplete
+        MemberResolutionStatusFfi.OBSOLETE_KEY_PACKAGE,
+        MemberResolutionStatusFfi.INCOMPATIBLE_KEY_PACKAGE,
+        -> R.string.group_member_skipped_update_needed
+        MemberResolutionStatusFfi.MISSING_KEY_PACKAGE,
+        MemberResolutionStatusFfi.INVALID_KEY_PACKAGE,
+        MemberResolutionStatusFfi.SELECTED,
+        -> R.string.group_member_skipped_not_ready
+    }
 
 /** A missing name keeps the total visible, without implying that the named subset was the entire result. */
 internal fun List<String>.missingGroupMembersDetail(displayName: (String) -> String): AppText? {

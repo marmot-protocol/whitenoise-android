@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.InviteDeliveryProblemFfi
 import dev.ipf.marmotkit.InviteDeliveryStateFfi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -20,20 +21,92 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 class GroupInviteDeliveriesTest {
+    /** Verifies every MDK delivery state maps to its UI status and typed problem without claiming receipt. */
     @Test
     fun mdkStatesMapWithoutClaimingDelivery() {
         assertEquals(InviteDeliveryStatus.QUEUED, InviteDeliveryStateFfi.Waiting.deliveryStatus())
         assertEquals(InviteDeliveryStatus.SENDING, InviteDeliveryStateFfi.Sending(null).deliveryStatus())
+        assertEquals(
+            InviteDeliveryStatus.DELAYED,
+            InviteDeliveryStateFfi.Sending(InviteDeliveryProblemFfi.NO_INBOX_RELAYS).deliveryStatus(),
+        )
+        assertEquals(
+            InviteDeliveryStatus.UNDELIVERABLE,
+            InviteDeliveryStateFfi.Undeliverable(InviteDeliveryProblemFfi.REFUSED_BY_RELAYS).deliveryStatus(),
+        )
         assertEquals(InviteDeliveryStatus.RELAY_STORED, InviteDeliveryStateFfi.RelayAccepted.deliveryStatus())
+        assertNull(InviteDeliveryStateFfi.Waiting.deliveryProblem())
+        assertNull(InviteDeliveryStateFfi.Sending(null).deliveryProblem())
+        assertEquals(
+            InviteDeliveryProblemFfi.NO_INBOX_RELAYS,
+            InviteDeliveryStateFfi.Sending(InviteDeliveryProblemFfi.NO_INBOX_RELAYS).deliveryProblem(),
+        )
+        assertEquals(
+            InviteDeliveryProblemFfi.RELAYS_UNREACHABLE,
+            InviteDeliveryStateFfi.Undeliverable(InviteDeliveryProblemFfi.RELAYS_UNREACHABLE).deliveryProblem(),
+        )
     }
 
+    /** Verifies each unfinished or failed delivery record preserves its problem category on its member note. */
     @Test
     fun everyUnfinishedOrFailedStateHasANote() {
         assertEquals(InviteDeliveryNote.Queued, record(InviteDeliveryStatus.QUEUED).note())
         assertEquals(InviteDeliveryNote.Sending, record(InviteDeliveryStatus.SENDING).note())
-        assertEquals(InviteDeliveryNote.Delayed, record(InviteDeliveryStatus.DELAYED).note())
-        assertEquals(InviteDeliveryNote.Undeliverable, record(InviteDeliveryStatus.UNDELIVERABLE).note())
+        assertEquals(InviteDeliveryNote.Delayed(), record(InviteDeliveryStatus.DELAYED).note())
+        assertEquals(
+            InviteDeliveryNote.Delayed(InviteDeliveryProblemFfi.NO_INBOX_RELAYS),
+            record(InviteDeliveryStatus.DELAYED, problem = InviteDeliveryProblemFfi.NO_INBOX_RELAYS).note(),
+        )
+        assertEquals(InviteDeliveryNote.Undeliverable(), record(InviteDeliveryStatus.UNDELIVERABLE).note())
+        assertEquals(
+            InviteDeliveryNote.Undeliverable(InviteDeliveryProblemFfi.REFUSED_BY_RELAYS),
+            record(InviteDeliveryStatus.UNDELIVERABLE, problem = InviteDeliveryProblemFfi.REFUSED_BY_RELAYS).note(),
+        )
         assertNull(record(InviteDeliveryStatus.CANCELLED).note())
+    }
+
+    /** Verifies Copy instructions is shown only when recipient inbox-relay guidance can unblock delivery. */
+    @Test
+    fun inboxRelayInstructionsAreOfferedOnlyForActionableRelayFailures() {
+        assertTrue(InviteDeliveryNote.Delayed(InviteDeliveryProblemFfi.NO_INBOX_RELAYS).offersInboxRelayInstructions)
+        assertFalse(
+            InviteDeliveryNote.Delayed(InviteDeliveryProblemFfi.INBOX_LOOKUP_FAILED).offersInboxRelayInstructions,
+        )
+        assertFalse(
+            InviteDeliveryNote.Delayed(InviteDeliveryProblemFfi.RELAYS_UNREACHABLE).offersInboxRelayInstructions,
+        )
+        assertFalse(InviteDeliveryNote.Delayed(InviteDeliveryProblemFfi.REFUSED_BY_RELAYS).offersInboxRelayInstructions)
+        assertFalse(InviteDeliveryNote.Delayed(InviteDeliveryProblemFfi.MIXED).offersInboxRelayInstructions)
+        assertFalse(
+            InviteDeliveryNote.Delayed(InviteDeliveryProblemFfi.PROOF_OF_WORK_REQUIRED).offersInboxRelayInstructions,
+        )
+        assertFalse(InviteDeliveryNote.Delayed(null).offersInboxRelayInstructions)
+        assertTrue(
+            InviteDeliveryNote.Undeliverable(InviteDeliveryProblemFfi.NO_INBOX_RELAYS).offersInboxRelayInstructions,
+        )
+        assertTrue(
+            InviteDeliveryNote.Undeliverable(InviteDeliveryProblemFfi.REFUSED_BY_RELAYS).offersInboxRelayInstructions,
+        )
+        assertTrue(InviteDeliveryNote.Undeliverable(InviteDeliveryProblemFfi.MIXED).offersInboxRelayInstructions)
+        assertTrue(
+            InviteDeliveryNote
+                .Undeliverable(InviteDeliveryProblemFfi.PROOF_OF_WORK_REQUIRED)
+                .offersInboxRelayInstructions,
+        )
+        assertTrue(InviteDeliveryNote.Undeliverable(InviteDeliveryProblemFfi.TOO_LARGE).offersInboxRelayInstructions)
+        assertFalse(
+            InviteDeliveryNote.Undeliverable(InviteDeliveryProblemFfi.RELAYS_UNREACHABLE).offersInboxRelayInstructions,
+        )
+        assertFalse(
+            InviteDeliveryNote.Undeliverable(InviteDeliveryProblemFfi.INBOX_LOOKUP_FAILED).offersInboxRelayInstructions,
+        )
+        assertFalse(
+            InviteDeliveryNote.Undeliverable(InviteDeliveryProblemFfi.KEY_PACKAGE_RETIRED).offersInboxRelayInstructions,
+        )
+        assertFalse(InviteDeliveryNote.Undeliverable(null).offersInboxRelayInstructions)
+        assertFalse(InviteDeliveryNote.Queued.offersInboxRelayInstructions)
+        assertFalse(InviteDeliveryNote.Sending.offersInboxRelayInstructions)
+        assertFalse(InviteDeliveryNote.PartlyStored(1, 2).offersInboxRelayInstructions)
     }
 
     @Test
@@ -62,10 +135,11 @@ class GroupInviteDeliveriesTest {
         assertEquals(InviteDeliveryStatus.UNDELIVERABLE, current.getValue("aa").status)
     }
 
+    /** Verifies missing records and pending roster changes suppress stale delivery notes. */
     @Test
     fun missingRecordOrPendingRosterChangeAddsNoNote() {
         val deliveries = currentInviteDeliveries(listOf(record(InviteDeliveryStatus.DELAYED, recipient = "aa")), GROUP)
-        assertEquals(InviteDeliveryNote.Delayed, inviteDeliveryNote(deliveries, "AA", mutationPending = false))
+        assertEquals(InviteDeliveryNote.Delayed(), inviteDeliveryNote(deliveries, "AA", mutationPending = false))
         assertNull(inviteDeliveryNote(deliveries, "aa", mutationPending = true))
         assertNull(inviteDeliveryNote(deliveries, "bb", mutationPending = false))
     }
@@ -254,13 +328,15 @@ class GroupInviteDeliveriesTest {
             assertTrue(loop.isCompleted)
         }
 
+    /** Builds a test delivery record with optional multi-device counts and typed delivery problem. */
     private fun record(
         status: InviteDeliveryStatus,
         recipient: String = "aa",
         group: String = GROUP,
         devices: Int = 1,
         stored: Int = 0,
-    ) = InviteDeliveryRecord(group, recipient, status, devices, stored)
+        problem: InviteDeliveryProblemFfi? = null,
+    ) = InviteDeliveryRecord(group, recipient, status, devices, stored, problem)
 
     private companion object {
         const val ACCOUNT = "account"

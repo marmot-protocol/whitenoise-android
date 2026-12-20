@@ -12,7 +12,20 @@
     <string name="invite_note_some_queued">部分邀请已排队。</string>
     <string name="invite_note_some_unconfirmed">部分邀请尚未确认。</string>
     <string name="group_member_invitation_delayed">邀请已延迟</string>
+    <string name="group_member_invitation_delayed_no_inbox">没有可用的收件中继器。请让对方检查 设置 → 中继器。White Noise 会继续尝试。</string>
+    <string name="group_member_invitation_delayed_refused">对方的收件中继器拒绝了邀请。White Noise 会继续尝试。</string>
+    <string name="group_member_invitation_delayed_unreachable">无法连接到对方的收件中继器。White Noise 会继续尝试。</string>
+    <string name="group_member_invitation_delayed_mixed">对方的收件中继器无法接受邀请。White Noise 会继续尝试。</string>
     <string name="group_member_invitation_undeliverable">无法发送邀请</string>
+    <string name="group_member_invitation_undeliverable_no_inbox">无法发送 — 没有可用的收件中继器。请让对方检查 设置 → 中继器。</string>
+    <string name="group_member_invitation_undeliverable_refused">无法发送 — 对方的收件中继器拒绝了邀请。请让对方检查 设置 → 中继器。</string>
+    <string name="group_member_invitation_undeliverable_unreachable">无法发送 — 无法连接到对方的收件中继器。</string>
+    <string name="group_member_invitation_undeliverable_mixed">无法发送 — 对方的收件中继器无法接受邀请。请让对方检查 设置 → 中继器。</string>
+    <string name="group_invite_inbox_instructions">我无法将你添加到 White Noise 群组，因为无法连接到你的收件中继器。请打开 White Noise → 设置 → 中继器 → 检查收件中继器，然后告诉我何时可以重试。</string>
+    <string name="group_member_skipped_no_inbox">%1$s — 没有可用的收件中继器（检查 设置 → 中继器）</string>
+    <string name="group_member_skipped_lookup_incomplete">%1$s — 查询超时（请重试）</string>
+    <string name="group_member_skipped_update_needed">%1$s — 需要更新 White Noise</string>
+    <string name="group_member_skipped_not_ready">%1$s — 聊天设置未完成</string>
     <plurals name="group_member_invitation_partly_stored">
         <item quantity="other">中继器已为 %2$d 台设备中的 %1$d 台保存邀请</item>
     </plurals>
