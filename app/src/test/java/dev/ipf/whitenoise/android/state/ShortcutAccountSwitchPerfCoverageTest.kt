@@ -27,6 +27,7 @@ import dev.ipf.whitenoise.android.ui.account.RetainedAccountAvatarPixels
 import dev.ipf.whitenoise.android.ui.account.rememberRetainedAccountAvatarPixels
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
@@ -123,8 +124,10 @@ class ShortcutAccountSwitchPerfCoverageTest {
                 try {
                     lockHeld.await()
                     val switched =
-                        withTimeout(SWITCH_TIMEOUT_MS) {
-                            fixture.appState.setActiveAccount(ACCOUNT_B, preloadPolicy = INTERACTIVE_LOCAL_ROWS)
+                        fixture.runOnMainLooperPumping {
+                            withTimeout(SWITCH_TIMEOUT_MS) {
+                                fixture.appState.setActiveAccount(ACCOUNT_B, preloadPolicy = INTERACTIVE_LOCAL_ROWS)
+                            }
                         }
                     assertTrue("switch must succeed while wipe mutex is held", switched)
                     assertEquals(ACCOUNT_B, fixture.appState.activeAccountRef)
@@ -268,8 +271,10 @@ class ShortcutAccountSwitchPerfCoverageTest {
                 }
                 try {
                     val published =
-                        withTimeout(SWITCH_TIMEOUT_MS) {
-                            fixture.appState.setActiveAccount(ACCOUNT_B, preloadPolicy = INTERACTIVE_LOCAL_ROWS)
+                        fixture.runOnMainLooperPumping {
+                            withTimeout(SWITCH_TIMEOUT_MS) {
+                                fixture.appState.setActiveAccount(ACCOUNT_B, preloadPolicy = INTERACTIVE_LOCAL_ROWS)
+                            }
                         }
                     assertTrue("publish must complete without awaiting ShortcutManager IPC", published)
                     assertEquals(ACCOUNT_B, fixture.appState.activeAccountRef)
@@ -280,17 +285,24 @@ class ShortcutAccountSwitchPerfCoverageTest {
 
                     // Runtime replacement must never suppress hiding departing Direct Share targets.
                     val postResetHideRan = CountDownLatch(1)
+                    val runtimeReplaced = CountDownLatch(1)
                     val app = fixture.appState
-                    app.shortcuts.hideShortcutsActionForTest = { postResetHideRan.countDown() }
+                    val replacedGeneration = app.runtimeGeneration + 1
+                    app.shortcuts.hideShortcutsActionForTest = {
+                        // Hold the hide until the replacement has landed so it must run against the new runtime.
+                        check(runtimeReplaced.await(2, TimeUnit.SECONDS)) { "runtime replacement never landed" }
+                        check(app.runtimeGeneration == replacedGeneration) { "hide ran before runtime replacement" }
+                        postResetHideRan.countDown()
+                    }
                     app.shortcuts.scheduleHidePreviousAccountShortcuts {}
-                    val nextRuntime =
-                        DestructiveAccountWipeRuntimeState(ACCOUNT_B, null, null, app.runtimeGeneration + 1)
+                    val nextRuntime = DestructiveAccountWipeRuntimeState(ACCOUNT_B, null, null, replacedGeneration)
                     WhiteNoiseAppState::class.java
                         .getDeclaredMethod(
                             "applyDestructiveWipeRuntimeState",
                             DestructiveAccountWipeRuntimeState::class.java,
                         ).apply { isAccessible = true }
                         .invoke(app, nextRuntime)
+                    runtimeReplaced.countDown()
                     assertTrue(
                         "hide must still run across runtime replacement",
                         postResetHideRan.await(2, TimeUnit.SECONDS),
@@ -414,7 +426,7 @@ class ShortcutAccountSwitchPerfCoverageTest {
                         listOf(presentedRow(label))
                     },
                 )
-            fixture.use {
+            fixture.useAndCancelAppScopes {
                 fixture.bootstrap()
                 val app = fixture.appState
                 app.setAppInForeground(true)
@@ -424,7 +436,14 @@ class ShortcutAccountSwitchPerfCoverageTest {
                 // Warm hit skips both presentedChatList and cachedIdentityProjections FFI calls completely.
                 rowReads.set(0)
                 fixture.identityProjectionPages.clear()
-                assertTrue(app.setActiveAccount(ACCOUNT_B, preloadPolicy = INTERACTIVE_LOCAL_ROWS))
+                // Pump Main so Play's foreground push reconcile cannot deadlock the switch on the delivery-mode mutex.
+                val switched =
+                    fixture.runOnMainLooperPumping {
+                        withTimeout(SWITCH_TIMEOUT_MS) {
+                            app.setActiveAccount(ACCOUNT_B, preloadPolicy = INTERACTIVE_LOCAL_ROWS)
+                        }
+                    }
+                assertTrue(switched)
                 assertEquals("warm hit must perform zero presentedChatList FFI reads", 0, rowReads.get())
                 assertTrue(
                     "warm hit must perform zero identity projection reads",
@@ -446,7 +465,7 @@ class ShortcutAccountSwitchPerfCoverageTest {
                     emitStartupNotification = false,
                     onPresentedRows = { label -> listOf(presentedRow(label)) },
                 )
-            fixture.use {
+            fixture.useAndCancelAppScopes {
                 fixture.bootstrap()
                 val app = fixture.appState
                 app.setAppInForeground(true)
@@ -506,7 +525,7 @@ class ShortcutAccountSwitchPerfCoverageTest {
                         listOf(presentedRow(label))
                     },
                 )
-            fixture.use {
+            fixture.useAndCancelAppScopes {
                 fixture.bootstrap()
                 val app = fixture.appState
                 app.setAppInForeground(true)
@@ -618,6 +637,15 @@ class ShortcutAccountSwitchPerfCoverageTest {
             assertFalse("storedAvatar" in retainedSource || "contactPicture" in retainedSource)
         }
     }
+
+    /** Closes the fixture and cancels the app's background scopes so foreground work cannot outlive the test. */
+    private inline fun <T> NotificationBootstrapTestFixture.useAndCancelAppScopes(block: () -> T): T =
+        try {
+            use { block() }
+        } finally {
+            appState.notificationScope.cancel()
+            appState.mutationsScope.cancel()
+        }
 
     private companion object {
         const val ACCOUNT_A = "account-a"

@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.state.whiteNoiseNip65Relays
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -155,8 +156,11 @@ internal class AccountSetupCoordinator(
                 app.requireSetupOwner(owner)
                 if (!mayBegin()) throw CancellationException("Setup action was replaced")
                 prepareBeforeCheckpointPersistence()
-                withContext(Dispatchers.IO) { owner.runtime.beginOnboarding(nsec, setupOptions()) }.also { created ->
+                // Once MDK may persist the checkpoint, cancellation must not skip publishing it as pending.
+                withContext(NonCancellable) {
+                    val created = withContext(Dispatchers.IO) { owner.runtime.beginOnboarding(nsec, setupOptions()) }
                     markPendingForAccount(created.accountIdHex)
+                    created
                 }
             }
         commands.open(snapshot, owner, mayBegin)

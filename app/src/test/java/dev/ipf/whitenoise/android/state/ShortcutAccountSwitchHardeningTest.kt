@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
 import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup
 import dev.ipf.whitenoise.android.state.AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS
 import dev.ipf.whitenoise.android.ui.onboarding.setup.markPendingForAccount
+import dev.ipf.whitenoise.android.ui.onboarding.setup.setupSnapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +38,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.After
@@ -384,6 +386,38 @@ class ShortcutAccountSwitchHardeningTest {
                 assertTrue(caught is CancellationException)
                 assertFalse(observedReadyDuringBegin.get())
                 assertFalse(eligibility.isConfirmedReady(ACCOUNT_B, app.runtimeGeneration, app.marmot()))
+            }
+        }
+
+    /** A begin() cancelled while MDK persists the checkpoint still publishes the returned account as pending. */
+    @Test
+    fun setupBeginCancelledDuringCheckpointPersistenceStillMarksPending() =
+        runBlocking {
+            val beginEntered = CountDownLatch(1)
+            val allowBeginReturn = CountDownLatch(1)
+            val fixture =
+                NotificationBootstrapTestFixture(
+                    context = context,
+                    accounts = listOf(account(ACCOUNT_A, ACCOUNT_A_ID), account(ACCOUNT_B, ACCOUNT_B_ID)),
+                    emitStartupNotification = false,
+                    onBeginOnboarding = {
+                        beginEntered.countDown()
+                        check(allowBeginReturn.await(2, TimeUnit.SECONDS)) { "begin was never released" }
+                        setupSnapshot().copy(accountIdHex = ACCOUNT_B_ID)
+                    },
+                    onPresentedRows = { label -> listOf(presentedRow(label)) },
+                )
+            fixture.use {
+                fixture.bootstrap()
+                val app = fixture.appState
+                assertTrue(app.accountSetup.eligible(account(ACCOUNT_B, ACCOUNT_B_ID)))
+
+                val job = launch { runCatching { app.accountSetup.begin("nsec1test") } }
+                assertTrue(withContext(Dispatchers.IO) { beginEntered.await(2, TimeUnit.SECONDS) })
+                job.cancel()
+                allowBeginReturn.countDown()
+                withTimeout(2_000) { job.join() }
+                assertFalse(app.accountSetup.eligible(account(ACCOUNT_B, ACCOUNT_B_ID)))
             }
         }
 

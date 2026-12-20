@@ -65,10 +65,13 @@ private suspend fun WhiteNoiseAppState.beginRemoteSignerOnboarding(
         withAccountLifetime {
             requireOwner()
             accountSetup.prepareBeforeCheckpointPersistence()
-            withContext(Dispatchers.IO) {
-                runtime.beginNip46Onboarding(session, setupOptions())
-            }.also { snapshot ->
-                accountSetup.markPendingForAccount(snapshot.accountIdHex)
+            // Once MDK may persist the checkpoint, cancellation must not skip publishing it as pending.
+            withContext(NonCancellable) {
+                withContext(Dispatchers.IO) {
+                    runtime.beginNip46Onboarding(session, setupOptions())
+                }.also { snapshot ->
+                    accountSetup.markPendingForAccount(snapshot.accountIdHex)
+                }
             }
         }
     } catch (_: MarmotKitException.OnboardingActionUnavailable) {
