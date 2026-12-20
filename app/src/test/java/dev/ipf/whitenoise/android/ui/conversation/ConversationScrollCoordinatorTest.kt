@@ -604,18 +604,16 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
             replyNavigation.indexOf("navigationState.beginTranscriptTarget()") in
                 0 until replyNavigation.indexOf("launchTranscriptNavigation(scope)"),
         )
+        val replyLoad = "controller.loadMessageAvailability(targetMessageId, isCurrent = navigationRequest::isCurrent)"
+        val replyCheck = replyNavigation.lastIndexOf("if (!navigationRequest.isCurrent())")
         assertTrue(
             "reply navigation must re-check ownership after paging and before centering",
-            replyNavigation.indexOf("val availability = controller.loadMessageAvailability") <
-                replyNavigation.lastIndexOf("if (!navigationRequest.isCurrent())") &&
-                replyNavigation.lastIndexOf("if (!navigationRequest.isCurrent())") <
-                replyNavigation.indexOf("centerTimelineItemAt"),
+            replyNavigation.indexOf(replyLoad) in 0 until replyCheck &&
+                replyCheck < replyNavigation.indexOf("centerTimelineItemAt"),
         )
         val navigatorOnOneLine = navigator.lineSequence().joinToString(" ") { it.trim() }
-        val indexedTarget =
-            "navigateToSearchTarget(match.messageIdHex) { controller.loadSearchResultMessageAvailable(match) }"
-        val knownIdTarget =
-            "navigateToSearchTarget(messageIdHex) { controller.loadUntilMessageAvailable(messageIdHex) }"
+        val indexedTarget = "controller.loadSearchResultMessageAvailable(match, isCurrent)"
+        val knownIdTarget = "controller.loadUntilMessageAvailable(messageIdHex, isCurrent = isCurrent)"
         assertTrue(
             "both search entry points run their distinct loaders through the same admission and placement",
             indexedTarget in navigatorOnOneLine &&
@@ -630,7 +628,7 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
                 join > claim &&
                 launchTarget.indexOf("if (navigationRequest.isCurrent()) navigate(navigationRequest)") > join,
         )
-        val postLoad = searchTarget.indexOf("if (!load() || !navigationRequest.isCurrent())")
+        val postLoad = searchTarget.indexOf("if (!loaded || !navigationRequest.isCurrent())")
         assertTrue(
             "search rechecks ownership after loading and before centering",
             postLoad in 0 until searchTarget.indexOf("centerTimelineItemAt"),

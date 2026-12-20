@@ -1,13 +1,20 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.marmotkit.ConversationAnchorKindFfi
 import dev.ipf.marmotkit.ConversationAnchorOutcomeFfi
 import dev.ipf.marmotkit.ConversationWindowRevisionFfi
+import dev.ipf.whitenoise.android.core.ConversationSearchMatch
+import dev.ipf.whitenoise.android.state.CONVERSATION_PAGE_NOT_READY_ATTEMPTS
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ConversationJumpOutcome
+import dev.ipf.whitenoise.android.state.ConversationPageLoad
+import dev.ipf.whitenoise.android.state.ConversationPagingOrigin
 import dev.ipf.whitenoise.android.state.ConversationWindowUnchangedReason
 import dev.ipf.whitenoise.android.state.InstalledConversationWindow
 import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
+import dev.ipf.whitenoise.android.state.MessageAvailability
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome
@@ -16,7 +23,12 @@ import dev.ipf.whitenoise.android.state.conversationTimelineGroupRoster
 import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
 import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.ensureWindowFollowsLatest
 import dev.ipf.whitenoise.android.state.isLoadingPage
+import dev.ipf.whitenoise.android.state.loadMessageAvailability
+import dev.ipf.whitenoise.android.state.loadNewerPageInternal
+import dev.ipf.whitenoise.android.state.loadSearchResultMessageAvailable
+import dev.ipf.whitenoise.android.state.returnToLatestWindow
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import kotlinx.coroutines.CompletableDeferred
@@ -221,6 +233,211 @@ class ConversationJumpToNewestPagingCoverageTest {
             assertEquals(listOf(4, 3), listOf(pageLoads, waits))
         }
 
+    /** Indexed in-chat search uses one exact native window jump before falling back to paging (#5784). */
+    @Test
+    fun searchResultUsesExactWindowJumpWhenSupported() {
+        val matchId = "ee".repeat(32)
+        val matchPage = timelinePage(timelineRecord(matchId, 500uL))
+        val (conversation, subscription) =
+            parkedConversation(
+                jumpOutcomes =
+                    mutableListOf(
+                        ConversationJumpOutcome.Window(TimelinePageOutcome.Advanced(matchPage)),
+                    ),
+            )
+        subscription.beforeJumpReply = {
+            subscription.installedWindow =
+                InstalledConversationWindow(matchPage, frame(ConversationAnchorKindFfi.RETAINED, sequence = 2uL))
+        }
+
+        val reached =
+            scope
+                .async(Dispatchers.Main) {
+                    conversation.loadSearchResultMessageAvailable(ConversationSearchMatch(matchId, 500uL))
+                }.also { awaitConversationCondition { it.isCompleted } }
+                .result()
+
+        assertTrue(reached)
+        assertEquals(1, subscription.jumpCallCount)
+        assertEquals(0, subscription.backwardsCallCount)
+        assertEquals(0, subscription.forwardsCallCount)
+        assertEquals(listOf(matchId), conversation.timeline.map { it.record.messageIdHex })
+    }
+
+    /** An exact jump reporting MISSING ends search traversal immediately instead of walking history (#5784). */
+    @Test
+    fun searchResultStopsImmediatelyWhenExactJumpReportsMissing() {
+        val missingId = "ef".repeat(32)
+        val (conversation, subscription) =
+            parkedConversation(jumpOutcomes = mutableListOf(ConversationJumpOutcome.Missing))
+
+        val reached =
+            offMain { conversation.loadSearchResultMessageAvailable(ConversationSearchMatch(missingId, 500uL)) }
+
+        assertFalse(reached)
+        assertEquals(1, subscription.jumpCallCount)
+        assertEquals(0, subscription.backwardsCallCount)
+        assertEquals(0, subscription.forwardsCallCount)
+    }
+
+    /** Forward-paging NOT_READY backoff unlocks the guard and stops once returnToLatest supersedes it (#5784). */
+    @Test
+    fun newerPageNotReadyBackoffDoesNotBlockReturnToLatest() {
+        val forwards = mutableListOf<TimelinePageOutcome>()
+        val (conversation, subscription) = parkedConversation(forwardsOutcomes = forwards)
+        val parked = checkNotNull(subscription.installedWindow)
+        repeat(CONVERSATION_PAGE_NOT_READY_ATTEMPTS) {
+            forwards += TimelinePageOutcome.Unchanged(ConversationWindowUnchangedReason.NOT_READY, parked.page)
+        }
+        subscription.latestReplies += latest(parked)
+
+        val paging =
+            scope.async {
+                conversation.loadNewerPageInternal(ConversationPagingOrigin.AUTOMATIC)
+            }
+        try {
+            awaitConversationCondition { subscription.forwardsCallCount >= 1 }
+            assertTrue(offMain { conversation.returnToLatestWindow(warmEventCards = false) })
+            assertEquals(1, subscription.returnToLatestCallCount)
+            assertTrue(conversation.window.followsLatest)
+        } finally {
+            awaitConversationCondition { paging.isCompleted }
+        }
+        assertEquals(ConversationPageLoad.INACTIVE, runBlocking { paging.await() })
+        assertEquals(
+            "stale forward retry must not page after returnToLatest replaced the window",
+            1,
+            subscription.forwardsCallCount,
+        )
+    }
+
+    /** A history jump during forward NOT_READY backoff stops the stale forward retry from paging it (#5784). */
+    @Test
+    fun newerPageNotReadyBackoffStopsWhenHistoryJumpReplacesWindow() {
+        val targetId = "f0".repeat(32)
+        val targetPage = timelinePage(timelineRecord(targetId, 1uL)).copy(hasMoreAfter = true)
+        val forwards = mutableListOf<TimelinePageOutcome>()
+        val jumpOutcomes =
+            mutableListOf<ConversationJumpOutcome>(
+                ConversationJumpOutcome.Window(TimelinePageOutcome.Advanced(targetPage)),
+            )
+        val (conversation, subscription) =
+            parkedConversation(forwardsOutcomes = forwards, jumpOutcomes = jumpOutcomes)
+        val parked = checkNotNull(subscription.installedWindow)
+        repeat(CONVERSATION_PAGE_NOT_READY_ATTEMPTS) {
+            forwards += TimelinePageOutcome.Unchanged(ConversationWindowUnchangedReason.NOT_READY, parked.page)
+        }
+        subscription.beforeJumpReply = {
+            subscription.installedWindow =
+                InstalledConversationWindow(targetPage, frame(ConversationAnchorKindFfi.RETAINED, sequence = 2uL))
+        }
+
+        val paging =
+            scope.async {
+                conversation.loadNewerPageInternal(ConversationPagingOrigin.AUTOMATIC)
+            }
+        try {
+            awaitConversationCondition { subscription.forwardsCallCount >= 1 }
+            val availability =
+                scope.async(Dispatchers.Main) { conversation.loadMessageAvailability(targetId) }.also {
+                    awaitConversationCondition { it.isCompleted }
+                }
+            assertEquals(MessageAvailability.AVAILABLE, runBlocking { availability.await() })
+            assertEquals(listOf(targetId), conversation.timeline.map { it.record.messageIdHex })
+        } finally {
+            awaitConversationCondition { paging.isCompleted }
+        }
+        assertEquals(ConversationPageLoad.INACTIVE, runBlocking { paging.await() })
+        assertEquals(
+            "stale forward retry must not page the jumped-to history window",
+            1,
+            subscription.forwardsCallCount,
+        )
+        assertEquals(listOf(targetId), conversation.timeline.map { it.record.messageIdHex })
+    }
+
+    /** Send reveal and explicit target jumps pause automatic paging while passive tail updates do not (#5784). */
+    @Test
+    fun explicitJumpReasonsPauseAutomaticPagingWhilePassiveCorrectionsDoNot() {
+        val pausedReasons =
+            listOf(
+                ConversationScrollReason.JumpToNewest,
+                ConversationScrollReason.Send,
+                ConversationScrollReason.Mention,
+                ConversationScrollReason.Reply,
+                ConversationScrollReason.Search,
+                ConversationScrollReason.FocusMessage,
+            )
+        pausedReasons.forEach { reason ->
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val coordinator = ConversationScrollCoordinator(LazyListConversationScrollWriter(LazyListState()))
+            val job =
+                scope.launch {
+                    coordinator.programmaticJump(targetMessageId = null, reason = reason) {
+                        started.complete(Unit)
+                        release.await()
+                    }
+                }
+            awaitConversationCondition { started.isCompleted }
+            assertTrue("$reason must pause automatic paging", coordinator.pausesAutomaticPaging)
+            release.complete(Unit)
+            awaitConversationCondition { job.isCompleted }
+            assertFalse("$reason must release pause once done", coordinator.pausesAutomaticPaging)
+        }
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val coordinator = ConversationScrollCoordinator(LazyListConversationScrollWriter(LazyListState()))
+        val passive =
+            scope.launch {
+                coordinator.programmaticJump(targetMessageId = null, reason = ConversationScrollReason.NewMessage) {
+                    started.complete(Unit)
+                    release.await()
+                }
+            }
+        awaitConversationCondition { started.isCompleted }
+        assertFalse("passive tail follow must not pause automatic paging", coordinator.pausesAutomaticPaging)
+        release.complete(Unit)
+        awaitConversationCondition { passive.isCompleted }
+    }
+
+    /** Send reveal detects a parked native window even before an unlocked park finishes committing (#5784). */
+    @Test
+    fun ensureWindowFollowsLatestReturnsParkedNativeWindowBeforeParkCommits() {
+        val (conversation, subscription) = parkedConversation()
+        val latestWindow = latest(checkNotNull(subscription.installedWindow))
+        subscription.latestReplies += latestWindow
+        assertTrue(offMain { conversation.returnToLatestWindow(warmEventCards = false) })
+        assertTrue(conversation.window.followsLatest)
+
+        // Simulate a native park whose setVisibleAnchor updated the handle before its card warm committed on main.
+        subscription.installedWindow =
+            latestWindow.copy(frame = frame(ConversationAnchorKindFfi.RETAINED, sequence = 3uL))
+        subscription.latestReplies +=
+            latestWindow.copy(frame = frame(ConversationAnchorKindFfi.LATEST, sequence = 4uL))
+
+        assertTrue(offMain { conversation.ensureWindowFollowsLatest(warmEventCards = false) })
+        assertEquals(2, subscription.returnToLatestCallCount)
+        assertTrue(conversation.window.followsLatest)
+    }
+
+    /** Explicit navigation leases pause automatic paging in both directions and release cleanly (#5784). */
+    @Test
+    fun explicitNavigationLeasePausesAutomaticPagingAndReleasesOnCompletion() {
+        val (conversation, _) = parkedConversation()
+        assertFalse(conversation.automaticPaging.pausedForExplicitNavigation)
+        runBlocking {
+            conversation.automaticPaging.whileExplicitNavigationRuns {
+                assertTrue(conversation.automaticPaging.pausedForExplicitNavigation)
+                conversation.automaticPaging.whileExplicitNavigationRuns {
+                    assertTrue(conversation.automaticPaging.pausedForExplicitNavigation)
+                }
+                assertTrue(conversation.automaticPaging.pausedForExplicitNavigation)
+            }
+        }
+        assertFalse(conversation.automaticPaging.pausedForExplicitNavigation)
+    }
+
     /** Holds an older page in flight behind an unanswered tap return; [wanted] is checked before paging newer. */
     private fun holdPageBehindJump(
         conversation: ConversationController,
@@ -271,10 +488,18 @@ class ConversationJumpToNewestPagingCoverageTest {
     }
 
     /** Opens a conversation whose installed window is parked in history with rows both before and after it. */
-    private fun parkedConversation(): Pair<ConversationController, ScriptedConversationTimelineSubscription> {
+    private fun parkedConversation(
+        forwardsOutcomes: MutableList<TimelinePageOutcome> = mutableListOf(),
+        jumpOutcomes: MutableList<ConversationJumpOutcome> = mutableListOf(),
+    ): Pair<ConversationController, ScriptedConversationTimelineSubscription> {
         val rows = List(3) { index -> timelineRecord("%064x".format(index + 1), (index + 1).toULong()) }
         val opening = timelinePage(*rows.toTypedArray()).copy(hasMoreBefore = true, hasMoreAfter = true)
-        val subscription = ScriptedConversationTimelineSubscription(opening)
+        val subscription =
+            ScriptedConversationTimelineSubscription(
+                opening,
+                forwardsOutcomes = forwardsOutcomes,
+                jumpOutcomes = jumpOutcomes,
+            )
         subscription.installedWindow = InstalledConversationWindow(opening, frame(ConversationAnchorKindFfi.RETAINED))
         val subscriptions = ScriptedConversationLiveSubscriptions(listOf(subscription), conversationTimelineTestGroup())
         val conversation =

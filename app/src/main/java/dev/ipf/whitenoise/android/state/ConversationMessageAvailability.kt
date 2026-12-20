@@ -82,7 +82,8 @@ private fun ConversationController.isMessagePublished(id: String) = timeline.any
 suspend fun ConversationController.loadUntilMessageAvailable(
     messageIdHex: String,
     maxOlderPages: Int = ReplyNavigation.MaxOlderPages,
-): Boolean = loadMessageAvailability(messageIdHex, maxOlderPages) == MessageAvailability.AVAILABLE
+    isCurrent: () -> Boolean = { true },
+): Boolean = loadMessageAvailability(messageIdHex, maxOlderPages, isCurrent) == MessageAvailability.AVAILABLE
 
 /**
  * Brings the exact chat-list first-unread boundary into the entry window. Unlike interactive reply navigation, entry
@@ -164,24 +165,42 @@ private suspend fun ConversationController.jumpIfSubscriptionActive(
     }
 
 /**
- * Move the subscription-owned bounded window toward [match] until that
- * exhaustive local-search result is present or the relevant side of local
- * history is exhausted. Timestamp + id let traversal page in either
- * direction after an earlier jump shifted the capped window.
- *
- * [isCurrent] is checked before every page, so a navigation the reader superseded mid-traversal, such as a search
- * return interrupted by a drag, requests no further page (#4224).
+ * Brings [match] into the subscription-owned bounded window using one exact native window jump
+ * when supported (#5784), falling back to timestamp-directed paging when the seam reports
+ * `UNSUPPORTED`. Stops immediately on `MISSING` or `RETRYABLE`, and re-checks [isCurrent] before
+ * each step so a reader gesture or newer tap cancels traversal (#4224).
  */
+@Suppress("ReturnCount")
 internal suspend fun ConversationController.loadSearchResultMessageAvailable(
     match: ConversationSearchMatch,
     isCurrent: () -> Boolean = { true },
 ): Boolean {
+    if (timelineRecords.containsKey(match.messageIdHex)) return true
+    if (!isCurrent()) return false
+    var jumpChecks = 0
+    val jumpResult =
+        jumpWindowToMessage(match.messageIdHex) {
+            if (jumpChecks++ < INITIAL_JUMP_CURRENT_CHECKS) true else isCurrent()
+        }
+    when (jumpResult) {
+        ConversationWindowJumpResult.AVAILABLE -> return true
+        ConversationWindowJumpResult.MISSING,
+        ConversationWindowJumpResult.RETRYABLE,
+        -> return false
+        ConversationWindowJumpResult.UNSUPPORTED -> Unit
+    }
     var progressing = true
-    while (progressing && !timelineRecords.containsKey(match.messageIdHex) && isCurrent()) {
-        progressing = pageTowardSearchMatch(match)
+    var firstPage = true
+    while (progressing && !timelineRecords.containsKey(match.messageIdHex)) {
+        val current = firstPage || isCurrent()
+        firstPage = false
+        progressing = current && pageTowardSearchMatch(match)
     }
     return timelineRecords.containsKey(match.messageIdHex)
 }
+
+/** `retryConversationWindowJump` checks `isCurrent` on entry and under the active-call guard before attempt 0. */
+private const val INITIAL_JUMP_CURRENT_CHECKS = 2
 
 /** Pages the window once toward [match]; false when it is empty, has no history left that way, or made no progress. */
 private suspend fun ConversationController.pageTowardSearchMatch(match: ConversationSearchMatch): Boolean {

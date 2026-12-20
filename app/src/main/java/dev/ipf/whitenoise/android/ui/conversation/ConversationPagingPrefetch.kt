@@ -105,12 +105,15 @@ internal suspend fun collectOlderPagingRequests(
                 timelineSize = liveRenderedSize,
                 trailingRowCount = controller.conversationTrailingRowCount(liveRenderedSize, pendingAttachmentCount),
             )
+        val automaticPaused =
+            scrollCoordinator?.pausesAutomaticPaging == true ||
+                controller.automaticPaging.pausedForExplicitNavigation
         ConversationOlderPagingDemand(
             anchorMessageId = conversationAnchorMessageId(oldestVisible?.key),
             oldestLoadedMessageId = controller.timeline.firstOrNull { !MessageProjector.isEdit(it.record) }?.id,
             prefetch =
                 liveRenderedSize > 0 &&
-                    scrollCoordinator?.isJumpingToNewest != true &&
+                    !automaticPaused &&
                     shouldPrefetchOlder(
                         anchored = seededTailState.initialTimelineAnchored.value,
                         hasMoreBefore = controller.hasMoreBefore,

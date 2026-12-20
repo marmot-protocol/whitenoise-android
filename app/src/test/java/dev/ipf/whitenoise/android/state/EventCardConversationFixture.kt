@@ -48,6 +48,7 @@ internal class EventCardConversationFixture(
     private val composeRule: ComposeContentTestRule,
     snapshotPage: TimelinePageFfi,
     backwardsPage: TimelinePageFfi = timelinePage(),
+    forwardsOutcomes: MutableList<TimelinePageOutcome> = mutableListOf(),
     anchorPage: TimelinePageFfi? = null,
     jumpOutcomes: MutableList<ConversationJumpOutcome> = mutableListOf(),
     seedOptimistic: (WhiteNoiseAppState) -> Unit = {},
@@ -74,6 +75,7 @@ internal class EventCardConversationFixture(
                     ScriptedConversationTimelineSubscription(
                         snapshotPage,
                         backwardsPage = backwardsPage,
+                        forwardsOutcomes = forwardsOutcomes,
                         anchorPage = anchorPage,
                         jumpOutcomes = jumpOutcomes,
                     ).apply {

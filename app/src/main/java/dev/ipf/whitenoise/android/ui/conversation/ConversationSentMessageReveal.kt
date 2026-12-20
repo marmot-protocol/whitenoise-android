@@ -133,11 +133,14 @@ private const val SEND_TAIL_MINIMUM_SETTLE_FRAMES = 8
  * still runs, and the reveal is ready only once the window follows the latest with nothing after it.
  */
 internal suspend fun ConversationController.prepareNewestEdgeForSend(): Boolean {
-    val following = ensureWindowFollowsLatest()
+    val following = ensureWindowFollowsLatest(warmEventCards = false)
     return (following && !hasMoreAfterTimeline) ||
         // The reveal follows a send rather than a request for newer pages, so a window the engine cannot answer
         // recovers quietly instead of reporting a paging failure (#2764).
-        (loadToNewestEdge(ConversationPagingOrigin.AUTOMATIC) && ensureWindowFollowsLatest())
+        (
+            loadToNewestEdge(ConversationPagingOrigin.AUTOMATIC, warmEventCards = false) &&
+                ensureWindowFollowsLatest(warmEventCards = false)
+        )
 }
 
 /** Follows the transcript tail after a send handoff and records its first visible frame. */
