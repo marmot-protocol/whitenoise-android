@@ -62,14 +62,20 @@ internal class GroupRosterLoadTracker(
     var state by mutableStateOf(initial)
         private set
 
+    /** True until a refresh first settles; a cancelled read is not an outcome, and a retry's LOADING follows one. */
+    var awaitingFirstOutcome by mutableStateOf(initial == GroupRosterLoadState.LOADING)
+        private set
+
     private var lastSettledState =
         initial.takeUnless { it == GroupRosterLoadState.LOADING }
             ?: GroupRosterLoadState.FAILED
 
+    /** Applies [event]; any non-loading result becomes the last settled state and ends the first load. */
     fun transition(event: GroupRosterRefreshEvent) {
         state = reduceGroupRosterLoadState(state, event)
         if (state != GroupRosterLoadState.LOADING) {
             lastSettledState = state
+            awaitingFirstOutcome = false
         }
     }
 

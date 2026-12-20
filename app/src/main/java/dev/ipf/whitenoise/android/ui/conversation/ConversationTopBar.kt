@@ -107,6 +107,19 @@ internal fun ConversationHeaderFrame(
     }
 }
 
+/**
+ * The app's own title projection for the header. A cold or cross-account notification open can render
+ * before both the window title and the first roster, where the projection would say "Unknown" for a
+ * direct message; until that first roster load settles the fallback stays blank (#5791).
+ */
+private fun headerProjectedTitle(
+    controller: ConversationController,
+    copy: GroupTitleCopy,
+): String =
+    controller.title(
+        if (controller.memberRosterLoadTracker.awaitingFirstOutcome) copy.copy(unknownTitle = "") else copy,
+    )
+
 /** Renders frozen route-owned conversation identity and the active top-bar mode. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -150,7 +163,7 @@ internal fun ConversationTopBar(
             dmPeerAccountIdHex = controller.dmNicknamePeerAccount,
             contactNickname = appState::contactNickname,
             preparedTitle = selectedChatPresentationTitle(controller.window.header?.selected, groupTitleCopy),
-            projectedTitle = { controller.title(groupTitleCopy) },
+            projectedTitle = { headerProjectedTitle(controller, groupTitleCopy) },
         )
     val liveGroup = controller.group
     val liveAvatarAccount = controller.avatarAccount
