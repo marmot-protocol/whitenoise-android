@@ -348,11 +348,10 @@ class ConversationJumpToNewestRouteCoverageTest {
                 scripted.backwardsCallCount,
             )
             releaseReturn.complete(Unit)
-            awaitConversationCondition {
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
-                !conversation.hasMoreAfterTimeline && conversation.window.followsLatest
-            }
-            settle(15)
+            // Advance Compose's paused frame clock so the jump coroutine resumes on AndroidUiDispatcher and measures.
+            settle(90)
+            assertFalse(conversation.hasMoreAfterTimeline)
+            assertTrue(conversation.window.followsLatest)
             assertTailShows(newest)
             assertEquals(1, scripted.returnToLatestCallCount)
             assertEquals(forwardsDuringJump, scripted.forwardsCallCount)
