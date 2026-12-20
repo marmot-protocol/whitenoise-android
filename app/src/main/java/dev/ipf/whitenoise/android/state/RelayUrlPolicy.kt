@@ -125,8 +125,10 @@ internal fun allowedRelayUrlsForPublish(
     val approved =
         classified.mapNotNull { item ->
             if (item.policy != RelayEndpointPolicyFfi.ALLOWED) return@mapNotNull null
-            canonicalRelayUrl(item.normalizedEndpoint.orEmpty(), allowImportedPorts = plan.importedInboxRelays.isNotEmpty())
-                ?.let { item.endpoint to it }
+            canonicalRelayUrl(
+                item.normalizedEndpoint.orEmpty(),
+                allowImportedPorts = plan.importedInboxRelays.isNotEmpty(),
+            )?.let { item.endpoint to it }
         }
     val approvedInputs = approved.mapNotNull { (input, _) -> canonicalRelayUrl(input) }.toSet()
     if (!approvedInputs.containsAll(plan.requiredRelays)) return null
@@ -203,26 +205,16 @@ private fun canonicalRelayUrl(
         if (uri.scheme?.equals("wss", ignoreCase = true) != true || uri.userInfo != null) {
             return@runCatching null
         }
-        if (!uri.port.isRelayPortAllowed(allowImportedPorts)) return@runCatching null
-        val host = uri.host ?: uri.rawAuthority?.relayHostCandidate() ?: return@runCatching null
-        val hostWithoutBrackets = host.removeSurrounding("[", "]")
-        if (hostWithoutBrackets.any { it.isWhitespace() }) return@runCatching null
-        val asciiHost =
-            if (hostWithoutBrackets.contains(":")) {
-                hostWithoutBrackets
-            } else {
-                IDN.toASCII(hostWithoutBrackets)
-            }
-        val canonicalHost =
-            asciiHost.lowercase(Locale.ROOT).takeIf { it.isNotBlank() }
-                ?: return@runCatching null
+        val (host, declaredPort) = uri.relayHostAndPort() ?: return@runCatching null
+        if (!declaredPort.isRelayPortAllowed(allowImportedPorts)) return@runCatching null
+        val canonicalHost = host.lowercase(Locale.ROOT)
         // SSRF guard: relay URLs can arrive from untrusted protocol messages, so
         // never accept one that points the client at loopback or the local
         // network. See issue #82.
         if (HostSafety.isPrivateOrLoopbackHost(canonicalHost)) return@runCatching null
         val authorityHost = if (canonicalHost.contains(":")) "[$canonicalHost]" else canonicalHost
         val port =
-            uri.port
+            declaredPort
                 .takeIf { it >= 0 }
                 ?.let { ":$it" }
                 .orEmpty()
@@ -232,8 +224,13 @@ private fun canonicalRelayUrl(
     }.getOrNull()
 }
 
-private fun String.relayHostCandidate(): String? {
-    if (isBlank() || contains("@")) return null
-    if (startsWith("[")) return substringAfter("[", "").substringBefore("]", "").takeIf { it.isNotBlank() }
-    return if (count { it == ':' } == 1) substringBefore(":") else this
+/** Java URI puts Unicode hosts and their ports in the raw authority instead of its host and port fields. */
+private fun URI.relayHostAndPort(): Pair<String, Int>? {
+    host?.let { return it.removeSurrounding("[", "]") to port }
+    val authority = rawAuthority?.takeUnless { '@' in it } ?: return null
+    val hostname = IDN.toASCII(authority.substringBefore(':')).takeIf { it.isNotBlank() } ?: return null
+    val portText = authority.substringAfter(':', "")
+    if (portText.isEmpty()) return hostname to -1
+    val parsedPort = portText.takeIf { it.all { digit -> digit in '0'..'9' } }?.toIntOrNull() ?: return null
+    return hostname to parsedPort
 }

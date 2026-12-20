@@ -5,6 +5,9 @@ import dev.ipf.marmotkit.RelayEndpointClassificationFfi
 import dev.ipf.marmotkit.RelayEndpointPolicyFfi
 import dev.ipf.whitenoise.android.core.MarmotClient
 
+/** Reads the active account’s current relay-list projection. */
+suspend fun WhiteNoiseAppState.accountRelayLists(): AccountRelayListsFfi? = activeAccountRef?.let { loadAccountRelayLists(it) }
+
 /** MarmotKit refuses a relay fetch that names more endpoints than its per-route limit. */
 private const val MAX_RELAYS_PER_REFRESH_FETCH = 16
 

@@ -214,7 +214,13 @@ internal fun missingRelayRoles(
     selected: Set<AccountRelayRole>,
 ): Set<AccountRelayRole> {
     val normalized = normalizeRelayUrls(listOf(url)).singleOrNull() ?: return selected
-    val present = existing.filter { normalized in normalizeRelayUrls(listOf(it.url)) }.flatMap { it.roles }.toSet()
+    val present =
+        existing
+            .filter { relay ->
+                val inbox = AccountRelayRole.Inbox in relay.roles
+                normalized in normalizeRelayUrls(listOf(relay.url), allowImportedPorts = inbox)
+            }.flatMap { it.roles }
+            .toSet()
     return selected - present
 }
 
@@ -230,7 +236,7 @@ internal fun suggestedInboxRelays(existing: List<AccountRelay>): List<String> {
 
 /** Treats the implicit port and root slash as equivalent when matching recommendations. */
 private fun inboxSuggestionAddress(url: String): String? =
-    normalizeRelayUrls(listOf(url)).singleOrNull()?.let { relay ->
+    normalizeRelayUrls(listOf(url), allowImportedPorts = true).singleOrNull()?.let { relay ->
         val uri = URI(relay)
         val authority = uri.rawAuthority.removeSuffix(":443")
         val path = uri.rawPath.takeUnless { it == "/" }.orEmpty()

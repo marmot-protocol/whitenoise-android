@@ -56,6 +56,17 @@ class RelayUrlsTest {
     }
 
     @Test
+    fun unicodeRelayPortIsPreservedOnlyForImportedAddresses() {
+        val imported = "wss://münchen.example:8443"
+        assertFalse(isAcceptableRelayUrl(imported))
+        assertEquals(
+            listOf("wss://xn--mnchen-3ya.example:8443"),
+            normalizeRelayUrls(listOf(imported), allowImportedPorts = true),
+        )
+        assertFalse(isAcceptableRelayUrl("wss://münchen.example:bad"))
+    }
+
+    @Test
     fun relayUrlValidationAllowsWhiteNoiseAndExternalPublicHosts() {
         assertTrue(isAcceptableRelayUrl("wss://relay.us.whitenoise.chat"))
         assertTrue(isAcceptableRelayUrl("wss://relay.eu.whitenoise.chat"))

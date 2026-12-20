@@ -308,6 +308,16 @@ class RelaysContentTest {
         assertEquals(listOf(profile), suggestedInboxRelays(existing))
     }
 
+    /** A Unicode address on a custom port leaves the standard-port recommendation available. */
+    @Test fun inboxCustomPortDoesNotHideTheWhiteNoiseRecommendations() {
+        val defaults = MarmotClient.bootstrapRelays
+        val inbox = setOf(AccountRelayRole.Inbox)
+        val custom = defaults.first().replace('.', '。') + ":8443"
+        val existing = listOf(AccountRelay(custom, inbox))
+        assertEquals(defaults, suggestedInboxRelays(existing))
+        assertEquals(inbox, missingRelayRoles(existing, defaults.first(), inbox))
+    }
+
     /** A recommendation submits only Inbox, disables repeat taps, and offers a retry after failure. */
     @Test fun tappingSuggestedRelaySubmitsInboxOnlyAndCanRetry() {
         val url = MarmotClient.bootstrapRelays.first()
