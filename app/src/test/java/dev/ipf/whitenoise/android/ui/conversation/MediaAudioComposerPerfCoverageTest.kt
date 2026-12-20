@@ -39,8 +39,8 @@ import dev.ipf.whitenoise.android.media.editor.PhotoStrokeMode
 import dev.ipf.whitenoise.android.media.sandbox.AvStreamFrame
 import dev.ipf.whitenoise.android.media.sandbox.DecodedImage
 import dev.ipf.whitenoise.android.media.sandbox.ImageInspection
+import dev.ipf.whitenoise.android.media.sandbox.InspectingMediaDecodeTransport
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
-import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTransport
 import dev.ipf.whitenoise.android.media.sandbox.MediaProbe
 import dev.ipf.whitenoise.android.media.sandbox.RawAudioTeardown
 import dev.ipf.whitenoise.android.media.sandbox.RawAvPlaybackEngine
@@ -647,7 +647,7 @@ class MediaAudioComposerPerfCoverageTest {
         sourceInspection: ImageInspection? = ImageInspection(previewWidth, previewHeight, "image/jpeg", 1),
     ) {
         IsolatedMediaDecoder.installTestTransport(
-            object : MediaDecodeTransport {
+            object : InspectingMediaDecodeTransport {
                 /** Counts raster decode IPC calls and returns a stub bitmap. */
                 override fun decode(
                     bytes: ByteArray,

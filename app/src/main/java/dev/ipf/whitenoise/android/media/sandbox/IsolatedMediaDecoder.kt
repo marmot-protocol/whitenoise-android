@@ -187,7 +187,7 @@ internal object IsolatedMediaDecoder {
         bytes: ByteArray,
         edge: Int,
         oriented: Boolean = false,
-    ): DecodedImage? = safely { it.decodeWithInspection(bytes, edge, oriented) }
+    ): DecodedImage? = safely { it.decodeStillWithInspection(bytes, edge, oriented) }
 
     /**
      * A decoder for the app's own still-image files, each lent to the worker read-only rather than read into this

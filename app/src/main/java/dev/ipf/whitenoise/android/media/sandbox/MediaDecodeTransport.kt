@@ -23,13 +23,6 @@ internal interface MediaDecodeTransport {
         operation: Int,
     ): Bitmap?
 
-    /** Decodes a still image alongside optional validated source metadata from the same worker IPC. */
-    fun decodeWithInspection(
-        bytes: ByteArray,
-        edge: Int,
-        oriented: Boolean,
-    ): DecodedImage? = decode(bytes, edge, oriented, MediaDecodePolicy.DECODE)?.let { DecodedImage(it, null) }
-
     fun exif(bytes: ByteArray): Int? = inspect(bytes)?.orientation
 
     fun inspect(bytes: ByteArray): ImageInspection?
@@ -129,6 +122,30 @@ internal data class MediaDecodeRequest(
     val pdfPage: Int = 0,
     val playbackColors: Boolean = false,
 )
+
+/** A transport whose still decode also returns validated source metadata from the same worker IPC. */
+internal interface InspectingMediaDecodeTransport : MediaDecodeTransport {
+    fun decodeWithInspection(
+        bytes: ByteArray,
+        edge: Int,
+        oriented: Boolean,
+    ): DecodedImage?
+}
+
+/**
+ * A still decode with source metadata when this transport returns both from one IPC, otherwise its own [decode]. An
+ * extension rather than an interface default, so a wrapper delegating with `by` cannot skip its own [decode].
+ */
+internal fun MediaDecodeTransport.decodeStillWithInspection(
+    bytes: ByteArray,
+    edge: Int,
+    oriented: Boolean,
+): DecodedImage? =
+    if (this is InspectingMediaDecodeTransport) {
+        decodeWithInspection(bytes, edge, oriented)
+    } else {
+        decode(bytes, edge, oriented, MediaDecodePolicy.DECODE)?.let { DecodedImage(it, null) }
+    }
 
 /** Decoded still-image pixels paired with validated original source metadata from the same IPC. */
 internal data class DecodedImage(

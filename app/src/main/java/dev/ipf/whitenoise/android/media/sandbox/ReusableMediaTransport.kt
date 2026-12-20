@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicInteger
 internal class ReusableMediaTransport(
     private val context: Context,
     private val instanceName: String = "images",
-) : MediaDecodeTransport,
+) : InspectingMediaDecodeTransport,
     java.io.Closeable {
     private val gate = Semaphore(1)
     private val bindingLock = Any()

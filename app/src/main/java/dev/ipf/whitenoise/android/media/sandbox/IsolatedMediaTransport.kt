@@ -34,7 +34,7 @@ internal class IsolatedMediaTransport(
      * counts against its source: a worker then had at least its own watchdog's time to answer.
      */
     private val claimAllowanceMs: Long = MediaDecodePolicy.DEADLINE_MS - MediaDecodePolicy.WATCHDOG_MS,
-) : MediaDecodeTransport,
+) : InspectingMediaDecodeTransport,
     MediaWorkerReadiness,
     java.io.Closeable {
     /** Admission for single-use requests, which share one serialized lane. */
