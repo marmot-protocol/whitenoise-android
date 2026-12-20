@@ -367,7 +367,7 @@ class GlobalSearchScopeCoverageTest {
             val count = model.attachmentQueries.size
             openSearch(librarySearch(kind))
             awaitReads { model.attachmentQueries.size > count }
-            assertNull(model.attachmentQueries.last().groups)
+            assertEquals(emptyList<String>(), model.attachmentQueries.last().groups)
         }
         settle()
         assertEquals(before, reads.get())
