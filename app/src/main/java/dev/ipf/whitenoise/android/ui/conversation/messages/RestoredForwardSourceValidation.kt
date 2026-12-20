@@ -2,7 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
-import androidx.compose.runtime.MutableState
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.FORWARD_INDETERMINATE_RETRY_BASE_DELAY_MS
@@ -13,6 +12,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.validateLiveMediaForwardPayload
 import dev.ipf.whitenoise.android.state.validateOffWindowMediaForwardPayload
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.yield
 
 /** Off-window source validation outcomes for restored media payloads, bound to one account and runtime generation. */
 internal data class RestoredSourceVerdict(
@@ -20,6 +20,7 @@ internal data class RestoredSourceVerdict(
     val runtimeGeneration: Int,
     val outcomesByMessageId: Map<String, ForwardOffWindowSourceOutcome>,
     val verifiedViaMdk: Set<String> = emptySet(),
+    val timelineVersion: Long? = null,
 ) {
     /** Aggregates off-window outcomes with live controller state (Invalid > Pending > Valid). */
     fun resolve(
@@ -49,6 +50,17 @@ internal data class RestoredSourceVerdict(
                 (outcome == ForwardOffWindowSourceOutcome.Valid && payload.sourceMessageIdHex !in verifiedViaMdk)
         }
 
+    /** True when every pending payload passed MDK lookup on the exact current [expectedTimelineVersion]. */
+    fun matchesTimelineVersion(expectedTimelineVersion: Long): Boolean = timelineVersion == expectedTimelineVersion
+
+    /** True when all pending payloads passed MDK but a concurrent timeline update invalidated provenance. */
+    fun isTimelineShiftOnly(pendingPayloads: List<ForwardMessagePayload.Media>): Boolean =
+        pendingPayloads.isNotEmpty() &&
+            pendingPayloads.all {
+                outcomesByMessageId[it.sourceMessageIdHex] == ForwardOffWindowSourceOutcome.Valid
+            } &&
+            hasIndeterminate(pendingPayloads)
+
     companion object {
         private const val RESTORED_OFF_WINDOW_EXTRA_PASSES = 4
 
@@ -62,25 +74,31 @@ internal data class RestoredSourceVerdict(
             mediaPayloads: List<ForwardMessagePayload.Media>,
             trackers: RestoredForwardTrackers,
         ): Boolean {
+            var bumpedRecovery = false
             repeat(mediaPayloads.size + RESTORED_OFF_WINDOW_EXTRA_PASSES) {
                 val liveState = restoredMediaSourceState(controller, mediaPayloads)
                 if (liveState == ForwardMediaSourceState.Invalid) return false
                 val pending = pendingRestoredMediaPayloads(controller, mediaPayloads, liveState)
                 if (pending.isEmpty()) return true
                 if (account == null) return false
+                val invalidationEpochBefore = trackers.sourceInvalidationEpoch
                 val fresh =
                     validatePendingRestoredSources(appState, controller, account, generation, pending) ?: return false
-                trackers.offWindowVerdict.value = fresh
+                if (!trackers.publishSourceVerdict(fresh, invalidationEpochBefore)) return false
                 val resolved = fresh.resolve(liveState, pending, account, generation)
                 if (resolved == ForwardMediaSourceState.Invalid) return false
                 if (resolved == ForwardMediaSourceState.Valid) return true
-                if (fresh.hasIndeterminate(pending)) trackers.sourceRecoveryEpoch.intValue += 1
                 val anyTransient =
                     pending.any {
                         fresh.outcomesByMessageId[it.sourceMessageIdHex] == ForwardOffWindowSourceOutcome.Indeterminate
                     }
-                if (anyTransient) return false
+                if (anyTransient) {
+                    trackers.sourceRecoveryEpoch.intValue += 1
+                    bumpedRecovery = true
+                    return false
+                }
             }
+            if (!bumpedRecovery) trackers.sourceRecoveryEpoch.intValue += 1
             return false
         }
 
@@ -113,7 +131,7 @@ internal data class RestoredSourceVerdict(
     }
 }
 
-/** Validates off-window restored media sources and keeps retrying periodically while any verdict is indeterminate. */
+/** Validates off-window restored media sources with prompt timeline-shift retries and periodic recovery. */
 @Suppress("LongParameterList")
 internal suspend fun observeRestoredSourceValidation(
     appState: WhiteNoiseAppState,
@@ -122,23 +140,53 @@ internal suspend fun observeRestoredSourceValidation(
     generation: Int,
     pendingPayloads: List<ForwardMessagePayload.Media>,
     freshnessIntervalMs: Long,
-    offWindowVerdictState: MutableState<RestoredSourceVerdict?>,
+    trackers: RestoredForwardTrackers,
 ) {
+    var invalidationEpochBefore = trackers.sourceInvalidationEpoch
     var verdict = validatePendingRestoredSources(appState, controller, account, generation, pendingPayloads)
-    if (verdict != null) offWindowVerdictState.value = verdict
-    var keepRetrying = verdict != null && verdict.hasIndeterminate(pendingPayloads) && freshnessIntervalMs > 0L
+    if (verdict == null || !trackers.publishSourceVerdict(verdict, invalidationEpochBefore)) return
+    var immediateTimelineRetries = 0
+    var keepRetrying = verdict.hasIndeterminate(pendingPayloads)
     while (keepRetrying) {
-        delay(freshnessIntervalMs)
-        val sameOwner = appState.activeAccountRef == account && appState.runtimeGeneration == generation
-        if (sameOwner) {
+        val nextRetries =
+            verdict?.let {
+                nextRestoredSourceRetryCount(it, pendingPayloads, immediateTimelineRetries, freshnessIntervalMs)
+            }
+        val canRetry =
+            nextRetries != null &&
+                appState.activeAccountRef == account &&
+                appState.runtimeGeneration == generation
+        if (canRetry) {
+            immediateTimelineRetries = nextRetries
+            invalidationEpochBefore = trackers.sourceInvalidationEpoch
             verdict = validatePendingRestoredSources(appState, controller, account, generation, pendingPayloads)
-            if (verdict != null) offWindowVerdictState.value = verdict
-            keepRetrying = verdict != null && verdict.hasIndeterminate(pendingPayloads)
+            val published = verdict != null && trackers.publishSourceVerdict(verdict, invalidationEpochBefore)
+            keepRetrying = published && verdict.hasIndeterminate(pendingPayloads)
         } else {
             keepRetrying = false
         }
     }
 }
+
+/** Yields promptly on timeline-shift retries, or delays by [freshnessIntervalMs], returning null when disabled. */
+private suspend fun nextRestoredSourceRetryCount(
+    verdict: RestoredSourceVerdict,
+    pendingPayloads: List<ForwardMessagePayload.Media>,
+    immediateTimelineRetries: Int,
+    freshnessIntervalMs: Long,
+): Int? =
+    when {
+        verdict.isTimelineShiftOnly(pendingPayloads) &&
+            immediateTimelineRetries < FORWARD_INDETERMINATE_RETRY_LIMIT -> {
+            yield()
+            immediateTimelineRetries + 1
+        }
+        freshnessIntervalMs > 0L -> {
+            delay(freshnessIntervalMs)
+            0
+        }
+        else -> null
+    }
 
 /** Validates off-window restored media sources independently through MDK with bounded retry on transient errors. */
 internal suspend fun validatePendingRestoredSources(
@@ -159,9 +207,10 @@ internal suspend fun validatePendingRestoredSources(
             verifiedViaMdk += payload.sourceMessageIdHex
         }
     }
-    val stableVerified =
-        if (controller.timelineVersioned.version == timelineVersionBefore) verifiedViaMdk else emptySet()
-    return RestoredSourceVerdict(account, generation, outcomes, stableVerified)
+    val timelineStable = controller.timelineVersioned.version == timelineVersionBefore
+    val stableVerified = if (timelineStable) verifiedViaMdk else emptySet()
+    val stampedVersion = if (timelineStable) timelineVersionBefore else null
+    return RestoredSourceVerdict(account, generation, outcomes, stableVerified, stampedVersion)
 }
 
 /** Aggregates tri-state live validation across restored media payloads (Invalid > Pending > Valid). */

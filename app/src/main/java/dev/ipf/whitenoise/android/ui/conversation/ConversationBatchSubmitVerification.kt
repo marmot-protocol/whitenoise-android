@@ -58,7 +58,6 @@ internal suspend fun verifyBatchForwardForSubmit(
             appState.runtimeGeneration == generation &&
             appState.mediaCacheRevision.value == revision
     }
-    val timelineVersionBeforeProbe = controller.timelineVersioned.version
     val slotsOk =
         verifyBatchNativeSlotsForSubmit(
             mediaPayloads,
@@ -73,9 +72,7 @@ internal suspend fun verifyBatchForwardForSubmit(
             actionStates,
         )
     if (!slotsOk) return false
-    if (missing.isNotEmpty() && controller.timelineVersioned.version != timelineVersionBeforeProbe) {
-        verifiedOffWindow.clear()
-    }
+    if (missing.isNotEmpty()) verifiedOffWindow.clear()
     return sameContext() && verifyOffWindow()
 }
 

@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.state.FORWARD_INDETERMINATE_RETRY_BASE_DELAY_M
 import dev.ipf.whitenoise.android.state.FORWARD_INDETERMINATE_RETRY_LIMIT
 import dev.ipf.whitenoise.android.state.ForwardLocalAttachmentSlot
 import dev.ipf.whitenoise.android.state.ForwardMediaSourceState
+import dev.ipf.whitenoise.android.state.ForwardOffWindowSourceOutcome
 import dev.ipf.whitenoise.android.state.PendingForwardRequest
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.localForwardSlots
@@ -75,17 +76,18 @@ internal data class RestoredProbeVerdict(
             existing: RestoredProbeVerdict?,
             forceRefresh: Boolean = false,
         ): RestoredProbeVerdict? {
-            val alreadyAuthoritative =
-                !forceRefresh &&
-                    existing != null &&
-                    existing.matches(account, generation, queriedRevision, missingSlots) &&
-                    existing.authoritative
-            if (alreadyAuthoritative) return existing
             val sameContext = {
                 appState.activeAccountRef == account &&
                     appState.runtimeGeneration == generation &&
                     appState.mediaCacheRevision.value == queriedRevision
             }
+            val alreadyAuthoritative =
+                !forceRefresh &&
+                    sameContext() &&
+                    existing != null &&
+                    existing.matches(account, generation, queriedRevision, missingSlots) &&
+                    existing.authoritative
+            if (alreadyAuthoritative) return existing
             var outcome = controller.resolveLocalForwardAttachmentSlotsWithStatus(missingSlots)
             var attempt = 0
             while (
@@ -108,7 +110,7 @@ internal data class RestoredProbeVerdict(
                     outcome.authoritative,
                 )
             } else {
-                existing
+                null
             }
         }
     }
@@ -134,8 +136,9 @@ internal suspend fun observeRestoredProbeLifecycle(
     queriedRevision: Long,
     missingSlots: List<ForwardLocalAttachmentSlot>,
     freshnessIntervalMs: Long,
-    probeVerdictState: MutableState<RestoredProbeVerdict?>,
+    trackers: RestoredForwardTrackers,
 ) {
+    var invalidationEpochBefore = trackers.probeInvalidationEpoch
     var current =
         RestoredProbeVerdict.probe(
             appState,
@@ -144,9 +147,9 @@ internal suspend fun observeRestoredProbeLifecycle(
             generation,
             queriedRevision,
             missingSlots,
-            probeVerdictState.value,
+            trackers.probeVerdict.value,
         )
-    probeVerdictState.value = current
+    if (!trackers.publishProbeVerdict(current, missingSlots, invalidationEpochBefore)) return
     var keepRefreshing = current?.needsFreshnessRefresh() == true && freshnessIntervalMs > 0L
     while (keepRefreshing) {
         delay(freshnessIntervalMs)
@@ -155,6 +158,7 @@ internal suspend fun observeRestoredProbeLifecycle(
                 appState.runtimeGeneration == generation &&
                 appState.mediaCacheRevision.value == queriedRevision
         if (sameContext) {
+            invalidationEpochBefore = trackers.probeInvalidationEpoch
             current =
                 RestoredProbeVerdict.probe(
                     appState,
@@ -163,11 +167,11 @@ internal suspend fun observeRestoredProbeLifecycle(
                     generation,
                     queriedRevision,
                     missingSlots,
-                    current,
+                    trackers.probeVerdict.value,
                     forceRefresh = true,
                 )
-            probeVerdictState.value = current
-            keepRefreshing = current?.needsFreshnessRefresh() == true
+            val published = trackers.publishProbeVerdict(current, missingSlots, invalidationEpochBefore)
+            keepRefreshing = published && current?.needsFreshnessRefresh() == true
         } else {
             keepRefreshing = false
         }
@@ -184,6 +188,35 @@ internal class RestoredForwardTrackers(
     val probeVerdict: MutableState<RestoredProbeVerdict?> = mutableStateOf(null)
     val sourceRecoveryEpoch: MutableIntState = mutableIntStateOf(0)
     val probeRecoveryEpoch: MutableIntState = mutableIntStateOf(0)
+    var sourceInvalidationEpoch: Long = 0L
+    var probeInvalidationEpoch: Long = 0L
+
+    /** Publishes [verdict] unless a newer authoritative invalidation landed after [invalidationEpochBefore]. */
+    fun publishSourceVerdict(
+        verdict: RestoredSourceVerdict,
+        invalidationEpochBefore: Long,
+    ): Boolean {
+        if (sourceInvalidationEpoch != invalidationEpochBefore) return false
+        offWindowVerdict.value = verdict
+        if (verdict.outcomesByMessageId.values.any { it == ForwardOffWindowSourceOutcome.Invalid }) {
+            sourceInvalidationEpoch += 1L
+        }
+        return true
+    }
+
+    /** Publishes [verdict] unless stale or superseded by a newer authoritative native miss. */
+    fun publishProbeVerdict(
+        verdict: RestoredProbeVerdict?,
+        missingSlots: List<ForwardLocalAttachmentSlot>,
+        invalidationEpochBefore: Long,
+    ): Boolean {
+        if (verdict == null || probeInvalidationEpoch != invalidationEpochBefore) return false
+        probeVerdict.value = verdict
+        if (verdict.authoritative && !verdict.satisfies(missingSlots)) {
+            probeInvalidationEpoch += 1L
+        }
+        return true
+    }
 
     /** Runs off-window source validation with periodic recovery while any verdict is indeterminate. */
     suspend fun observeSource(
@@ -198,7 +231,7 @@ internal class RestoredForwardTrackers(
         generation,
         pendingPayloads,
         freshnessMs,
-        offWindowVerdict,
+        this,
     )
 
     /** Runs native availability probing with bounded retry and periodic freshness/recovery ticks. */
@@ -216,7 +249,7 @@ internal class RestoredForwardTrackers(
         revision,
         missingSlots,
         freshnessMs,
-        probeVerdict,
+        this,
     )
 
     /** Revalidates live owner, authoritative media state and settled local bytes on confirmation. */
@@ -268,7 +301,7 @@ internal suspend fun verifyRestoredForwardForSubmit(
     val liveRevision = appState.mediaCacheRevision.value
     val liveMissing = missingRestoredForwardSlots(controller, mediaPayloads)
     if (liveMissing.isEmpty()) return true
-    val timelineVersionBeforeProbe = controller.timelineVersioned.version
+    val probeInvalidationBefore = trackers.probeInvalidationEpoch
     val refreshed =
         RestoredProbeVerdict.probe(
             appState,
@@ -280,7 +313,7 @@ internal suspend fun verifyRestoredForwardForSubmit(
             trackers.probeVerdict.value,
             forceRefresh = true,
         )
-    trackers.probeVerdict.value = refreshed
+    if (!trackers.publishProbeVerdict(refreshed, liveMissing, probeInvalidationBefore)) return false
     if (refreshed != null && !refreshed.authoritative) {
         trackers.probeRecoveryEpoch.intValue += 1
     }
@@ -289,8 +322,7 @@ internal suspend fun verifyRestoredForwardForSubmit(
             refreshed.matches(account, generation, liveRevision, liveMissing) &&
             refreshed.satisfies(liveMissing)
     if (!slotsOk) return false
-    return controller.timelineVersioned.version == timelineVersionBeforeProbe ||
-        RestoredSourceVerdict.verifyAllOffWindow(appState, controller, account, generation, mediaPayloads, trackers)
+    return RestoredSourceVerdict.verifyAllOffWindow(appState, controller, account, generation, mediaPayloads, trackers)
 }
 
 /** Snapshot of restored media validation, confirmation gating and pre-submit verification. */
@@ -320,6 +352,8 @@ internal fun rememberRestoredForwardValidation(
     LaunchedEffect(sourceKey, trackers.sourceRecoveryEpoch.intValue) {
         if (pendingPayloads.isNotEmpty() && account != null) {
             trackers.observeSource(account, generation, pendingPayloads, freshnessMs)
+        } else if (pendingPayloads.isEmpty()) {
+            trackers.offWindowVerdict.value = null
         }
     }
     val sourceState =
@@ -378,7 +412,10 @@ internal fun restoredVerifySubmit(
     generation: Int,
     trackers: RestoredForwardTrackers,
 ): (suspend () -> Boolean)? =
-    if (pendingPayloads.isNotEmpty() || payloadsNeedNativeSubmitVerification(payloads, controller)) {
+    if (mediaPayloads.isNotEmpty() ||
+        pendingPayloads.isNotEmpty() ||
+        payloadsNeedNativeSubmitVerification(payloads, controller)
+    ) {
         {
             verifyRestoredForwardForSubmit(
                 appState,
@@ -410,7 +447,10 @@ internal fun canSubmitRestoredForward(
     val liveSourceState = restoredMediaSourceState(controller, mediaPayloads)
     val pendingPayloads = pendingRestoredMediaPayloads(controller, mediaPayloads, liveSourceState)
     val effectiveSourceState =
-        offWindowVerdict?.resolve(liveSourceState, pendingPayloads, account, generation) ?: liveSourceState
+        offWindowVerdict
+            ?.takeIf { pendingPayloads.isEmpty() || it.matchesTimelineVersion(controller.timelineVersioned.version) }
+            ?.resolve(liveSourceState, pendingPayloads, account, generation)
+            ?: liveSourceState
     return ownerMatches &&
         effectiveSourceState == ForwardMediaSourceState.Valid &&
         mediaPayloads.all { payload ->

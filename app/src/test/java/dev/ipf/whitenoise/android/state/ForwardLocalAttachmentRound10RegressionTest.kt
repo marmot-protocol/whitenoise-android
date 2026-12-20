@@ -262,7 +262,7 @@ class ForwardLocalAttachmentRound10RegressionTest {
         val probeCalls = AtomicInteger(0)
         val staleProbePaused = AtomicBoolean(false)
         val staleLatchReleased = AtomicBoolean(false)
-        val staleProbeReturned = AtomicBoolean(false)
+        val nextRefreshEntered = AtomicBoolean(false)
         val releaseStaleProbe = CountDownLatch(1)
         val blockNextRefresh = CountDownLatch(1)
         val slot1Evicted = AtomicBoolean(false)
@@ -273,9 +273,9 @@ class ForwardLocalAttachmentRound10RegressionTest {
                         targets.map { localAssetFixture("stale-both", 64uL) }.also {
                             staleProbePaused.set(true)
                             staleLatchReleased.set(releaseStaleProbe.await(5, TimeUnit.SECONDS))
-                            staleProbeReturned.set(true)
                         }
                     in 4..Int.MAX_VALUE -> {
+                        nextRefreshEntered.set(true)
                         blockNextRefresh.await(5, TimeUnit.SECONDS)
                         targets.map { localAssetFixture(null, 0uL) }
                     }
@@ -298,7 +298,7 @@ class ForwardLocalAttachmentRound10RegressionTest {
             assertNull(selected[albumId]?.action?.forwardPayload)
             assertNull(store.current)
             releaseStaleProbe.countDown()
-            composeRule.waitUntil(timeoutMillis = 5_000) { staleProbeReturned.get() }
+            composeRule.waitUntil(timeoutMillis = 5_000) { nextRefreshEntered.get() }
             composeRule.waitForIdle()
             assertTrue("stale probe latch must release before timeout", staleLatchReleased.get())
             val slot1Verdict = actionStates.settledNativeSlots[ForwardLocalAttachmentSlot(albumId, 1)]
