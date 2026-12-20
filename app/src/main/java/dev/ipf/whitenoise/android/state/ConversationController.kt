@@ -2749,14 +2749,7 @@ class ConversationController(
             hasMoreBefore = applied.hasMoreBefore
             hasMoreAfter = applied.hasMoreAfter
         }
-        // A rebuilt window is a new place in history, so a prefetch that stood down at the old
-        // edge gets to ask again from here (#2727).
-        if (replaceWindow) {
-            automaticPaging.reset()
-        } else {
-            automaticPaging.older.onWindowApplied(installed?.frame?.revision)
-            if (prepared.mode == WindowApplyMode.REPLACE) automaticPaging.newer.reset()
-        }
+        automaticPaging.onPageApplied(replaceWindow, prepared.mode, installed?.frame?.revision)
         refreshAuthoritativeOrderForPrepared(applied, prepared, commitPlan, fastExtend)
         if (needsReadAnchorWindowRetain(fastExtend, commitPlan.departedIds, hadOptimisticMessages)) {
             readAnchoredAtSeconds.retainTimelineWindow()
