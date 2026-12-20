@@ -59,6 +59,7 @@ internal class EnforcedAttachmentPolicyAccounts(
 ) {
     private var owner = WeakReference<Any>(null)
     private val accounts = mutableMapOf<String, String>()
+    private var generation = 0L
 
     /** The accounts of the complete list [accountRefs] that [runtime] has not confirmed yet. */
     @Synchronized
@@ -75,29 +76,36 @@ internal class EnforcedAttachmentPolicyAccounts(
      * Signed-in accounts in the complete local inventory [localAccounts] that still need native
      * attachment-policy verification. Signed-out accounts are evicted from both in-memory and
      * persisted caches so restoring them always re-verifies natively.
+     *
+     * [onGeneration] receives the tracker epoch captured for this batch so [confirmAccount] can
+     * reject stale completions after a runtime replacement, sign-out, or concurrent [forget].
      */
     @Synchronized
     fun pendingSignedIn(
         runtime: Any,
         localAccounts: List<AccountSummaryFfi>,
+        onGeneration: (Long) -> Unit = {},
     ): List<AccountSummaryFfi> {
         resetIfNewRuntime(runtime)
         val signedIn = localAccounts.filterNot { it.signedOut }
         val signedInLabels = signedIn.mapTo(hashSetOf()) { it.label }
-        accounts.keys.retainAll(signedInLabels)
+        if (accounts.keys.retainAll(signedInLabels)) generation++
         val prefs = preferencesProvider()
-        if (prefs != null) pruneStalePersistedMarkers(prefs, signedIn)
-        return signedIn.filter { account ->
-            val expected = attachmentPolicyEnforcedValue(account.accountIdHex)
-            if (accounts[account.label] == expected) return@filter false
-            if (prefs != null && prefs.getString(attachmentPolicyEnforcedKey(account.label), null) == expected) {
-                accounts[account.label] = expected
-                false
-            } else {
-                accounts.remove(account.label)
-                true
+        if (prefs != null && pruneStalePersistedMarkers(prefs, signedIn)) generation++
+        val pending =
+            signedIn.filter { account ->
+                val expected = attachmentPolicyEnforcedValue(account.accountIdHex)
+                if (accounts[account.label] == expected) return@filter false
+                if (prefs != null && prefs.getString(attachmentPolicyEnforcedKey(account.label), null) == expected) {
+                    accounts[account.label] = expected
+                    false
+                } else {
+                    if (accounts.remove(account.label) != null) generation++
+                    true
+                }
             }
-        }
+        onGeneration(generation)
+        return pending
     }
 
     /** Records that [runtime] holds [accountRef] at automatic acquisition. */
@@ -109,14 +117,19 @@ internal class EnforcedAttachmentPolicyAccounts(
         if (owner.get() === runtime) accounts[accountRef] = ""
     }
 
-    /** Records in-memory and persisted confirmation after [account] is enforced. */
+    /**
+     * Records in-memory and persisted confirmation after [account] is enforced, ignoring completions
+     * from a superseded [runtime] or stale [expectedGeneration].
+     */
     @Synchronized
     fun confirmAccount(
         runtime: Any,
         account: AccountSummaryFfi,
+        expectedGeneration: Long? = null,
     ) {
+        if (owner.get() !== runtime || (expectedGeneration != null && generation != expectedGeneration)) return
         val value = attachmentPolicyEnforcedValue(account.accountIdHex)
-        if (owner.get() === runtime) accounts[account.label] = value
+        accounts[account.label] = value
         val prefs = preferencesProvider() ?: return
         val key = attachmentPolicyEnforcedKey(account.label)
         if (prefs.getString(key, null) != value) {
@@ -124,38 +137,45 @@ internal class EnforcedAttachmentPolicyAccounts(
         }
     }
 
-    /** Drops cached and persisted confirmation for [accountRefs] before direct creation/import enforcement. */
+    /** Drops cached and persisted confirmation for [accountRefs] and invalidates in-flight confirmations. */
     @Synchronized
     fun forget(accountRefs: Iterable<String>) {
         val prefs = preferencesProvider()
         val keysToRemove = mutableListOf<String>()
+        var anyRef = false
         for (ref in accountRefs) {
+            anyRef = true
             accounts.remove(ref)
             if (prefs != null) {
                 val key = attachmentPolicyEnforcedKey(ref)
                 if (prefs.contains(key)) keysToRemove += key
             }
         }
+        if (anyRef) generation++
         if (prefs != null && keysToRemove.isNotEmpty()) {
             val editor = prefs.edit()
             keysToRemove.forEach(editor::remove)
-            editor.commit()
+            editor.apply()
         }
     }
 
-    /** Clears the in-memory runtime set whenever [runtime] changes. */
+    /** Clears the in-memory runtime set and advances the epoch whenever [runtime] changes. */
     private fun resetIfNewRuntime(runtime: Any) {
         if (owner.get() !== runtime) {
             owner = WeakReference(runtime)
             accounts.clear()
+            generation++
         }
     }
 
-    /** Removes persisted markers for accounts that signed out, departed, or changed version/identity. */
+    /**
+     * Removes persisted markers for accounts that signed out, departed, or changed version/identity.
+     * Returns true when at least one stale marker was pruned.
+     */
     private fun pruneStalePersistedMarkers(
         prefs: SharedPreferences,
         signedInAccounts: List<AccountSummaryFfi>,
-    ) {
+    ): Boolean {
         val liveExpected =
             signedInAccounts.associate {
                 attachmentPolicyEnforcedKey(it.label) to attachmentPolicyEnforcedValue(it.accountIdHex)
@@ -171,6 +191,7 @@ internal class EnforcedAttachmentPolicyAccounts(
             staleKeys.forEach(editor::remove)
             editor.apply()
         }
+        return staleKeys.isNotEmpty()
     }
 
     companion object {
@@ -193,7 +214,8 @@ private val enforcedAttachmentPolicyAccounts =
 
 /** Enforces the policy for signed-in accounts in [accounts], skipping confirmed accounts. */
 private suspend fun MarmotInterface.enforceAppOwnedAttachmentPolicyForAccounts(accounts: List<AccountSummaryFfi>) {
-    val pending = enforcedAttachmentPolicyAccounts.pendingSignedIn(this, accounts)
+    var capturedGeneration = 0L
+    val pending = enforcedAttachmentPolicyAccounts.pendingSignedIn(this, accounts) { capturedGeneration = it }
     if (pending.isEmpty()) return
     val byLabel = pending.associateBy(AccountSummaryFfi::label)
     enforceAppOwnedAttachmentAcquisitionPolicy(
@@ -201,7 +223,9 @@ private suspend fun MarmotInterface.enforceAppOwnedAttachmentPolicyForAccounts(a
         readPolicy = { accountRef -> attachmentDownloadPolicy(accountRef) },
         writePolicy = { accountRef, policy -> setAttachmentDownloadPolicy(accountRef, policy) },
         onEnforced = { accountRef ->
-            byLabel[accountRef]?.let { enforcedAttachmentPolicyAccounts.confirmAccount(this, it) }
+            byLabel[accountRef]?.let {
+                enforcedAttachmentPolicyAccounts.confirmAccount(this, it, capturedGeneration)
+            }
         },
     )
 }

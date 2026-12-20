@@ -136,6 +136,36 @@ class EnforcedAttachmentPolicyAccountsTest {
             assertEquals(listOf("work", "work"), bootReads)
         }
 
+    /** Verifies late confirmations from a superseded runtime or after a concurrent forget do not persist markers. */
+    @Test
+    fun staleRuntimeAndConcurrentForgetFenceConfirmAccount() {
+        val prefs =
+            RuntimeEnvironment
+                .getApplication()
+                .getSharedPreferences("enforced_policy_fence", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        val tracker = EnforcedAttachmentPolicyAccounts { prefs }
+        val acct = summary("acct-race", "aa".repeat(32), signedOut = false)
+        val oldRuntime = Any()
+        val newRuntime = Any()
+
+        // Superseded runtime must write neither in-memory state nor SharedPreferences.
+        var oldGen = 0L
+        assertEquals(listOf(acct), tracker.pendingSignedIn(oldRuntime, listOf(acct)) { oldGen = it })
+        assertEquals(emptyList<AccountSummaryFfi>(), tracker.pendingSignedIn(newRuntime, emptyList()))
+        tracker.confirmAccount(oldRuntime, acct, oldGen)
+        assertFalse(prefs.contains(attachmentPolicyEnforcedKey(acct.label)))
+        assertEquals(listOf(acct), tracker.pendingSignedIn(newRuntime, listOf(acct)))
+
+        // Concurrent forget during suspension invalidates the captured generation.
+        var liveGen = 0L
+        assertEquals(listOf(acct), tracker.pendingSignedIn(newRuntime, listOf(acct)) { liveGen = it })
+        tracker.forget(listOf(acct.label))
+        tracker.confirmAccount(newRuntime, acct, liveGen)
+        assertFalse(prefs.contains(attachmentPolicyEnforcedKey(acct.label)))
+        assertEquals(listOf(acct), tracker.pendingSignedIn(newRuntime, listOf(acct)))
+    }
+
     /** Verifies version changes, reused labels, removals, and direct creation/import forget force re-checks. */
     @Test
     fun persistedMarkerFailsClosedOnVersionChangeIdentityChangeOrRemoval() =
@@ -194,7 +224,8 @@ class EnforcedAttachmentPolicyAccountsTest {
         accounts: List<AccountSummaryFfi>,
         recordedReads: MutableList<String>,
     ) {
-        val pending = tracker.pendingSignedIn(owner, accounts)
+        var capturedGeneration = 0L
+        val pending = tracker.pendingSignedIn(owner, accounts) { capturedGeneration = it }
         val byLabel = pending.associateBy(AccountSummaryFfi::label)
         enforceAppOwnedAttachmentAcquisitionPolicy(
             accountRefs = pending.map(AccountSummaryFfi::label),
@@ -203,7 +234,7 @@ class EnforcedAttachmentPolicyAccountsTest {
                 policies.getOrPut(ref) { AttachmentDownloadPolicyFfi(false, 2_000uL, 300uL, 40uL) }
             },
             writePolicy = { ref, policy -> policies[ref] = policy },
-            onEnforced = { ref -> byLabel[ref]?.let { tracker.confirmAccount(owner, it) } },
+            onEnforced = { ref -> byLabel[ref]?.let { tracker.confirmAccount(owner, it, capturedGeneration) } },
         )
     }
 
