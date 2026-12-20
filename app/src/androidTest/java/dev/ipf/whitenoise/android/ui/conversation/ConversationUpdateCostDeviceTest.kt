@@ -27,6 +27,7 @@ import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
+import dev.ipf.whitenoise.android.state.TimelinePublishMode
 import dev.ipf.whitenoise.android.state.reservesTranscriptSenderAvatarSlot
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -109,7 +110,7 @@ class ConversationUpdateCostDeviceTest {
     @Test
     fun arrivalMotionSample() = measureArrivals(8, "arrival_motion")
 
-    /** The production conversation only decodes an item whose presentation input changed. */
+    /** The production conversation decodes and replaces only the changed agent row. */
     @Test
     fun agentStatusDecodeCost() {
         for (size in listOf(50, 200)) {
@@ -146,7 +147,17 @@ class ConversationUpdateCostDeviceTest {
                     awaitDecode { decodes.contains(turn.messageIdHex) }
                     instrumentation.waitForIdleSync()
                     assertEquals("changed item in a $size-row window", listOf(turn.messageIdHex), decodes.toList())
-                    report("agent_decode_$size", "rows=$size ordinary=$ordinaryCalls changed=${decodes.size}")
+                    var publishMode: TimelinePublishMode? = null
+                    instrumentation.runOnMainSync { publishMode = fixture.controller.lastTimelinePublishMode }
+                    assertEquals(
+                        "publication in a $size-row window",
+                        TimelinePublishMode.ROWS_REPLACED_IN_PLACE,
+                        publishMode,
+                    )
+                    report(
+                        "agent_decode_$size",
+                        "rows=$size ordinary=$ordinaryCalls changed=${decodes.size} mode=$publishMode",
+                    )
                 } finally {
                     AgentItemReader.onDecodeForTest = previous
                 }
