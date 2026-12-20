@@ -39,6 +39,10 @@ internal fun ConversationController.isSenderUntrustedForAutoDownload(senderPubke
 internal val ConversationController.dmPeerBlocked: Boolean
     get() = dmPeerAccount?.let(::isSenderBlockedInMirror) == true
 
+/** Keeps local actions restricted while a DM peer is blocked or invite acceptance is unresolved. */
+internal val ConversationController.restrictsLocalMessageActions: Boolean
+    get() = dmPeerBlocked || automaticMediaBlockedByPendingInvite
+
 /** Whether outbound mutations must be refused because the DM peer is blocked or the invite is pending (#5131). */
 internal val ConversationController.outboundBlockedByBlockOrInvite: Boolean
     get() = dmPeerBlocked || group.pendingConfirmation

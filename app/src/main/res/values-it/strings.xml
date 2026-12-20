@@ -1213,6 +1213,9 @@
     <string name="contact_field_phone">Telefono</string>
     <string name="contact_field_email">Posta elettronica</string>
     <string name="contact_read_failed">Impossibile leggere il contatto</string>
+    <string name="contact_picker_unavailable">Nessuna app contatti disponibile</string>
+    <string name="photo_picker_unavailable">Nessun selettore di foto disponibile</string>
+    <string name="document_picker_unavailable">Nessun selettore di file disponibile</string>
     <string name="location_permission_denied">Autorizzazione alla posizione negata</string>
     <string name="media_no_app_to_open">Nessuna app installata per aprire questo file</string>
     <string name="media_couldnt_open">Impossibile aprire il file</string>
@@ -2445,6 +2448,13 @@
     <string name="profile_actions">Azioni profilo</string>
     <string name="profile_groups_section">Gruppi</string>
     <string name="group_actions">Azioni gruppo</string>
+    <string name="profile_last_message_section">In questo gruppo</string>
+    <string name="profile_last_message">Ultimo messaggio</string>
+    <string name="profile_last_message_loading">Ricerca nei messaggi di questo dispositivo…</string>
+    <string name="profile_last_message_none">Su questo dispositivo non è disponibile alcun messaggio di questa persona in questo gruppo.</string>
+    <string name="profile_last_message_unavailable">Impossibile leggere i messaggi di questa persona.</string>
+    <string name="profile_last_message_attachment">Allegato</string>
+    <string name="profile_last_message_description">Ultimo messaggio inviato il %1$s: %2$s</string>
     <string name="remove_from_group">Rimuovi dal gruppo</string>
     <string name="make_admin_question">Rendere %1$s un admin?</string>
     <string name="remove_admin_question">Rimuovere %1$s come admin?</string>
@@ -2923,6 +2933,7 @@
     <string name="remote_signer_status_unreachable">L’app di firma è offline. Puoi leggere i messaggi, ma l’invio riprenderà quando tornerà online.</string>
     <string name="remote_signer_status_declined">La tua app per la firma ha rifiutato l\'ultima richiesta.</string>
     <string name="remote_signer_status_disconnected">L’app di firma è disconnessa. Puoi leggere i messaggi, ma l’invio riprenderà quando si riconnetterà.</string>
+    <string name="remote_signer_status_disconnect_incomplete">Impossibile disconnettere l’app per la firma. Riprova.</string>
     <string name="remote_signer_status_ended">Abbinamento terminato. Abbina di nuovo l’app di firma per continuare a firmare.</string>
     <string name="remote_signer_action_retry">Riprova connessione</string>
     <string name="remote_signer_action_review">Permessi di revisione</string>

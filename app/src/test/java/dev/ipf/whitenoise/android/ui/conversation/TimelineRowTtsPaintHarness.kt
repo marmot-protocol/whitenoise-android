@@ -43,12 +43,10 @@ internal class PaintTimelineRow(
             onEmojiUsed = {},
             isActionMenuOpen = false,
             onActionMenuOpenChange = {},
-            onQuickReactionsSave = {},
             onReplyPreviewClick = {},
             showSenderName = false,
             showSenderAvatar = false,
             collapseLongMessages = collapseLongMessages,
-            readOnly = false,
             ttsSentenceLayoutSink = sentenceLayouts,
             parseMarkdown = { item.record.contentTokens },
         )

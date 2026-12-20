@@ -131,6 +131,17 @@ class NotificationDeletedContentTest {
         assertFalse(allText(card.extras).any { it.contains("newest secret text") })
         assertEquals("old-id", card.extras.getString(LocalNotificationFormatter.EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX))
         assertTrue(card.actions.isNullOrEmpty())
+        val tokens = NotificationTapTokens.create(context)
+        val parsedTap =
+            NotificationNavigation.parse(
+                Shadows.shadowOf(card.contentIntent).savedIntent,
+                isTrustedTargetSignature = tokens::isValidTarget,
+                isTrustedTapToken = tokens::isValidForTarget,
+            )
+        assertEquals(
+            NotificationTarget(ACCOUNT, GROUP, "old-id", NotificationTargetKind.MESSAGE),
+            parsedTap,
+        )
     }
 
     /** A fresh incoming message supplies current actions after a reconciliation removed stale ones. */

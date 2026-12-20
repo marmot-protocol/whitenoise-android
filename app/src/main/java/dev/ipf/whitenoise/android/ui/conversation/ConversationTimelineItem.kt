@@ -233,7 +233,6 @@ internal fun ConversationTimelineItem(
                 focusManager.clearFocus(force = true)
                 keyboardController?.hide()
             },
-            onQuickReactionsSave = { actions.saveQuickReactions(it) },
             onReplyPreviewClick = { messageNavigator.navigateToReplyTarget(it) },
             composerGate = rows.composerGate,
             // Only group events offer Wave. Plain rows need no edit or reply subscription.

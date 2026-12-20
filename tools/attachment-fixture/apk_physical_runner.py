@@ -5,7 +5,6 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import threading
 import time
 import uuid
 
@@ -16,6 +15,7 @@ from budget_checker import PROFILES
 from device_runner import APP, adb_command
 from fixture_relay import FixtureRelay
 from fixture_server import FixtureServer
+from fixture_services import FixtureServices
 from media_lifecycle_runner import metrics_of, passed, wait_for_completion
 
 SCOPE = "android-received-apk-platform-open-physical"
@@ -167,20 +167,13 @@ def run(adb, serial, root, output, distribution, physical_fixture_serial=None, b
               "large_apk_sha256": sha256_of(payload) if payload is not None else None,
               "no_installer_simulated": no_installer_branch, "install_app_op_original": None}
     start = len(server.ledger.snapshot())
-    forwards, threads, started, failure = [], [], [], None
+    services = FixtureServices(server, relay, adb_command, adb, serial)
+    failure = None
     # The mode is restored only once captured, so an earlier setup failure never rewrites the owner's setting.
     app_op_captured = False
     try:
-        for service in (server, relay):
-            thread = threading.Thread(target=service.serve_forever, daemon=True)
-            thread.start()
-            threads.append(thread)
-            started.append(service)
-        ports = (server.server_port, relay.port)
-        for port in ports:
-            # --no-rebind fails instead of overwriting a reverse owned by another task on this phone.
-            adb_command(adb, serial, "reverse", "--no-rebind", f"tcp:{port}", f"tcp:{port}")
-            forwards.append(port)
+        ports = services.start()
+        services.bind(ports)
         if distribution == "Zapstore":
             report["install_app_op_original"] = install_app_op(adb, serial)
             app_op_captured = True
@@ -216,18 +209,7 @@ def run(adb, serial, root, output, distribution, physical_fixture_serial=None, b
                 set_install_permission(adb, serial, report["install_app_op_original"])
             except (subprocess.SubprocessError, OSError, ValueError):
                 report["install_app_op_restored"] = False
-        report["reverse_cleanup_failed"] = False
-        for port in forwards:
-            try:
-                adb_command(adb, serial, "reverse", "--remove", f"tcp:{port}")
-            except (subprocess.SubprocessError, OSError):
-                report["reverse_cleanup_failed"] = True
-        for service in (server, relay):
-            if service in started:
-                service.shutdown()
-            service.server_close()
-        for thread in threads:
-            thread.join(5)
+        report["reverse_cleanup_failed"] = services.close()
         report["qualified"] = (
             report.get("instrumentation_passed", False) and report["ledger_finalized"]
             and report["apk_check"]["passed"] and failure is None

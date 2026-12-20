@@ -273,6 +273,8 @@ internal data class AccountSwitchLocalSnapshot(
     val firstFrameAvatars: List<FirstFrameDurableAvatar> = emptyList(),
     /** Starting revisions for the bounded picker read that overlaps a switch. */
     val pickerRevisions: Map<String, ProfileAccountRevision> = emptyMap(),
+    /** Whether interactive switch avatars should be prewarmed off-path after publish clears prior caches. */
+    val prewarmAvatarsAfterPublish: Boolean = false,
 )
 
 internal data class AccountSwitchProfileSeed(
@@ -306,6 +308,9 @@ internal class AccountSwitchLocalSnapshotHandoff {
 
     /** The launch's chat-list read started beside `Marmot.start()`, until startup activation takes it. */
     val startupPrefetch = StartupChatListPrefetchSlot()
+
+    /** The launch's targeted notification row read started beside `Marmot.start()`, until route open takes it. */
+    val startupNotificationRowPrefetch = StartupNotificationRowPrefetchSlot()
     private var pending: AccountSwitchLocalSnapshot? = null
 
     @Volatile

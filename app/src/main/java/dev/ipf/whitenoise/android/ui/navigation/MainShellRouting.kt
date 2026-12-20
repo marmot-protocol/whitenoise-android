@@ -20,8 +20,8 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsContour
 internal data class ConversationOpenContext(
     val activationBounds: androidx.compose.ui.geometry.Rect? = null,
     val focusMessageId: String? = null,
-    // Set only when focusMessageId is a search result opened from the chat list (#1945). Voice, playback and
-    // attachment-speech destinations also name a message to focus, but land with their own rules and wording.
+    // Search results (#1945) and profile last-message jumps (#4892) share availability checks and Retry.
+    // Voice, playback and attachment-speech destinations land with their own rules and wording.
     val focusFromSearch: Boolean = false,
     val focusMessageRequestId: Long = 0L,
     val ttsFocusSessionId: Long? = null,

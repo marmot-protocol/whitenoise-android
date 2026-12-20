@@ -4,19 +4,16 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialogDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -104,11 +101,7 @@ internal fun <T> ChoiceDialog(
         modifier = modifier,
         title = { Text(title) },
         text = {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .fadingVerticalScroll(rememberScrollState()),
-            ) {
+            Column(Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState())) {
                 if (introductoryText != null) {
                     Text(
                         text = introductoryText,
@@ -122,7 +115,7 @@ internal fun <T> ChoiceDialog(
                         WhiteNoiseDialogChoiceRow(
                             title = label(value),
                             selected = value == selected,
-                            onClick = { close { onSelect(value) } },
+                            onClick = { closeNow { onSelect(value) } },
                             enabled = acceptsInput,
                             fontFamily = labelFontFamily(value),
                             modifier = rowModifier(value),
@@ -166,21 +159,19 @@ internal fun WhiteNoiseDialogChoiceRow(
     highlightSelected: Boolean = true,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        WhiteNoiseChoiceRow(
-            title = title,
-            selected = selected,
-            onClick = onClick,
-            modifier = Modifier.requiredWidth(maxWidth + ChoiceDialogDefaults.RowOverhang * 2).then(modifier),
-            fontFamily = fontFamily,
-            subtitle = subtitle,
-            enabled = enabled,
-            accessibilityLabel = accessibilityLabel,
-            highlightSelected = highlightSelected,
-            horizontalContentPadding = ChoiceDialogDefaults.RowOverhang,
-            trailing = trailing,
-        )
-    }
+    WhiteNoiseChoiceRow(
+        title = title,
+        selected = selected,
+        onClick = onClick,
+        modifier = Modifier.dialogRowOverhang().then(modifier),
+        fontFamily = fontFamily,
+        subtitle = subtitle,
+        enabled = enabled,
+        accessibilityLabel = accessibilityLabel,
+        highlightSelected = highlightSelected,
+        horizontalContentPadding = ChoiceDialogDefaults.RowOverhang,
+        trailing = trailing,
+    )
 }
 
 /**
@@ -286,49 +277,47 @@ internal fun WhiteNoiseDialogToggleRow(
     enabled: Boolean = true,
     explanation: String? = null,
 ) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        Row(
-            modifier =
-                Modifier
-                    .requiredWidth(maxWidth + ChoiceDialogDefaults.RowOverhang * 2)
-                    .then(modifier)
-                    .heightIn(min = ChoiceDialogDefaults.RowMinHeight)
-                    .whiteNoiseDialogSelection(checked && enabled)
-                    .explainOnLongPress(explanation?.let { Explanation(title, it) })
-                    .toggleable(checked, enabled = enabled, role = control.role, onValueChange = onCheckedChange)
-                    .padding(horizontal = ChoiceDialogDefaults.RowOverhang),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(ChoiceDialogDefaults.RowOverhang),
-        ) {
-            Column(Modifier.weight(1f).padding(vertical = ChoiceDialogDefaults.RowTextPadding)) {
+    Row(
+        modifier =
+            Modifier
+                .dialogRowOverhang()
+                .then(modifier)
+                .heightIn(min = ChoiceDialogDefaults.RowMinHeight)
+                .whiteNoiseDialogSelection(checked && enabled)
+                .explainOnLongPress(explanation?.let { Explanation(title, it) })
+                .toggleable(checked, enabled = enabled, role = control.role, onValueChange = onCheckedChange)
+                .padding(horizontal = ChoiceDialogDefaults.RowOverhang),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(ChoiceDialogDefaults.RowOverhang),
+    ) {
+        Column(Modifier.weight(1f).padding(vertical = ChoiceDialogDefaults.RowTextPadding)) {
+            Text(
+                text = title,
+                color =
+                    if (enabled) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            if (subtitle != null) {
                 Text(
-                    text = title,
-                    color =
-                        if (enabled) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    style = MaterialTheme.typography.bodyLarge,
+                    text = subtitle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = subtitleMaxLines,
+                    overflow = subtitleOverflow,
                 )
-                if (subtitle != null) {
-                    Text(
-                        text = subtitle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = subtitleMaxLines,
-                        overflow = subtitleOverflow,
-                    )
-                }
             }
-            val silent = Modifier.clearAndSetSemantics {}
-            when (control) {
-                DialogToggleControl.Switch -> {
-                    Switch(checked, onCheckedChange = null, enabled = enabled, modifier = silent)
-                }
-                DialogToggleControl.Checkbox -> {
-                    Checkbox(checked, onCheckedChange = null, enabled = enabled, modifier = silent)
-                }
+        }
+        val silent = Modifier.clearAndSetSemantics {}
+        when (control) {
+            DialogToggleControl.Switch -> {
+                Switch(checked, onCheckedChange = null, enabled = enabled, modifier = silent)
+            }
+            DialogToggleControl.Checkbox -> {
+                WhiteNoiseSelectionCheckbox(checked = checked, enabled = enabled)
             }
         }
     }
@@ -568,7 +557,7 @@ fun WhiteNoiseDialogCheckRow(
             color = MaterialTheme.colorScheme.onSurface,
             style = MaterialTheme.typography.bodyLarge,
         )
-        Checkbox(checked, onCheckedChange = null, modifier = Modifier.clearAndSetSemantics { })
+        WhiteNoiseSelectionCheckbox(checked = checked)
     }
 }
 

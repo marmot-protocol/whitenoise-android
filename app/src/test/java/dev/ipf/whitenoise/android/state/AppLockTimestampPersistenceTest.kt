@@ -264,7 +264,8 @@ class AppLockTimestampPersistenceTest {
      * test resets it.
      */
     private suspend fun WhiteNoiseAppState.cancelAndJoinScopes() {
-        val jobs = ConversationMediaSendFixtures.fixtureScopes(this).map { it.coroutineContext.job }.distinct()
+        val scopes = ConversationMediaSendFixtures.fixtureScopes(this)
+        val jobs = (listOf(ttsAutoReadWatcher) + scopes.map { it.coroutineContext.job }).distinct()
         jobs.forEach { it.cancel() }
         jobs.forEach { it.join() }
     }

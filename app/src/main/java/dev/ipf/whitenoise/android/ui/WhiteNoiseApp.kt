@@ -86,6 +86,7 @@ import dev.ipf.whitenoise.android.ui.navigation.NotificationRouteAppLockTrace
 import dev.ipf.whitenoise.android.ui.navigation.NotificationRouteStartupSwapTrace
 import dev.ipf.whitenoise.android.ui.navigation.PrepareMainShellFirstFrame
 import dev.ipf.whitenoise.android.ui.navigation.WarmResumeFirstUsefulSurface
+import dev.ipf.whitenoise.android.ui.navigation.isWhiteNoiseDiagnosticsRootUnobstructed
 import dev.ipf.whitenoise.android.ui.navigation.rememberProtectedShellSavedState
 import dev.ipf.whitenoise.android.ui.navigation.shouldComposeProtectedMainShell
 import dev.ipf.whitenoise.android.ui.navigation.warmResumeFirstUsefulSurface
@@ -100,7 +101,6 @@ import dev.ipf.whitenoise.android.ui.settings.rememberKeyFileExport
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
-import dev.ipf.whitenoise.android.updates.AppSelfUpdateState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -175,6 +175,8 @@ internal fun WhiteNoiseApp(
     onChatLinkResolved: (payload: String?, target: NotificationTarget?) -> Unit = { _, _ -> },
     inboundAppUpdateTap: Int = 0,
     onAppUpdateTapHandled: (Int) -> Unit = {},
+    inboundSummaryTap: Int = 0,
+    onSummaryTapHandled: (Int) -> Unit = {},
     onRequestAppUnlock: () -> Unit = {},
 ) {
     SideEffect {
@@ -235,11 +237,9 @@ internal fun WhiteNoiseApp(
         inboundNotificationTarget != null ||
             inboundProfilePayload != null ||
             mainShellStateHolder.hasPendingShareRoute ||
-            inboundAppUpdateTap != 0
-    val diagnosticsRootUnobstructed =
-        !inboundRoutePending &&
-            appState.pendingWipeReport == null &&
-            appState.appSelfUpdateState == AppSelfUpdateState.Idle
+            inboundAppUpdateTap != 0 ||
+            inboundSummaryTap != 0
+    val showDiagnostics = isWhiteNoiseDiagnosticsRootUnobstructed(appState, inboundRoutePending, diagnosticsEligible)
     val firstUsefulFrameReady =
         mainShellStateHolder.prepareFirstUsefulFrame(
             phase = appState.phase,
@@ -617,11 +617,7 @@ internal fun WhiteNoiseApp(
                                                         appState = appState,
                                                         stateHolder = mainShellStateHolder,
                                                         diagnosticsPrompt = {
-                                                            if (
-                                                                diagnosticsEligible &&
-                                                                !appState.wipeInProgress &&
-                                                                diagnosticsRootUnobstructed
-                                                            ) {
+                                                            if (showDiagnostics) {
                                                                 StartupUsageDiagnosticsPrompt(
                                                                     appState,
                                                                     diagnosticsPromptOwner,
@@ -648,6 +644,8 @@ internal fun WhiteNoiseApp(
                                                         },
                                                         inboundAppUpdateTap = inboundAppUpdateTap,
                                                         onAppUpdateTapHandled = onAppUpdateTapHandled,
+                                                        inboundSummaryTap = inboundSummaryTap,
+                                                        onSummaryTapHandled = onSummaryTapHandled,
                                                         inboundChatLinkPending = chatLinkReadsHeld,
                                                     )
                                                 }

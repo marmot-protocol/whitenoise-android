@@ -8,6 +8,10 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import javax.crypto.SecretKey
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 
 /**
  * Identifies one rendered derivative of the current account and selected source. [stillOnly] marks a person's
@@ -61,10 +65,20 @@ internal class PersistentDisplayAvatars(
     private val root: File,
     private val keyProvider: EnvelopeCacheKeyProvider,
 ) {
-    private val lock = Any()
+    private val rwLock = ReentrantReadWriteLock()
     private val generations = GenerationTokenTracker<String>()
     private val budget = DirectoryLruBudgetPruner(root, MAX_BYTES)
     private val retiredSelections = mutableMapOf<String, MutableSet<DisplayAvatarKey>>()
+    private val retirementEpochs = mutableMapOf<String, Long>()
+
+    @Volatile
+    private var cachedKey: SecretKey? = null
+
+    /** Returns the cached key or initializes/recovers it under [rwLock] write lock to keep lock ordering strict. */
+    private fun keyForRead(): SecretKey = cachedKey ?: rwLock.write { keyLocked() }
+
+    /** Returns or creates the active encryption key while the caller already holds [rwLock] write lock. */
+    private fun keyLocked(): SecretKey = cachedKey ?: keyProvider.getOrCreate().also { cachedKey = it }
 
     /** Capture before starting an asynchronous decode or disk read. */
     fun generation(accountRef: String): DisplayAvatarGeneration {
@@ -95,15 +109,22 @@ internal class PersistentDisplayAvatars(
         keys: List<DisplayAvatarKey>,
     ) = generations.withLock {
         generations.retireScope(accountRef)
+        retirementEpochs[accountRef] = (retirementEpochs[accountRef] ?: 0L) + 1L
         retiredSelections.getOrPut(accountRef) { mutableSetOf() }.addAll(keys)
     }
 
     /** Off-main presence hint for writeback. Rendering always requires an authenticated read. */
-    fun hasEntry(key: DisplayAvatarKey): Boolean =
-        synchronized(lock) {
+    fun hasEntry(key: DisplayAvatarKey): Boolean {
+        if (hasPendingRetirement(key.accountRef)) {
             evictRetiredSelections(key.accountRef)
+        }
+        return rwLock.read {
             entry(key, key.canonical()).baseFile.isFile
         }
+    }
+
+    /** Returns whether [account] still has retired selections awaiting on-disk eviction. */
+    private fun hasPendingRetirement(account: String): Boolean = generations.withLock { account in retiredSelections }
 
     /** Reads and decodes one entry, returning null on a miss, a disallowed key, or a retired [generation]. */
     fun read(
@@ -111,11 +132,15 @@ internal class PersistentDisplayAvatars(
         generation: DisplayAvatarGeneration,
     ): DisplayAvatarPixels? {
         val canonical = key.canonical()
+        val file = entry(key, canonical)
+        val spec = VersionedEnvelopeSpec(ENTRY_MAGIC, ENVELOPE_VERSION, canonical, DisplayAvatarCodec.MAX_ENCODED_BYTES)
+        val stored =
+            rwLock.read {
+                if (isCurrent(key.accountRef, generation)) readVersionedAtomicEnvelopeBytes(file, spec) else null
+            }
         val encoded =
-            synchronized(lock) {
-                if (!isCurrent(key.accountRef, generation)) return@synchronized null
-                open(entry(key, canonical), ENTRY_MAGIC, canonical, DisplayAvatarCodec.MAX_ENCODED_BYTES)
-            } ?: return null
+            stored?.let { decryptVersionedAtomicEnvelopeBytes(it, file, spec, ::keyForRead) }
+                ?: return null
         val pixels = DisplayAvatarCodec.decode(encoded)?.let(key::admit)
         return if (isCurrent(key.accountRef, generation)) {
             pixels
@@ -134,8 +159,8 @@ internal class PersistentDisplayAvatars(
         if (!key.admits(pixels)) return
         val encoded = DisplayAvatarCodec.encode(pixels) ?: return
         val canonical = key.canonical()
-        synchronized(lock) {
-            evictRetiredSelections(key.accountRef)
+        rwLock.write {
+            evictRetiredSelectionsLocked(key.accountRef)
             if (isCurrent(key.accountRef, generation)) {
                 seal(entry(key, canonical), ENTRY_MAGIC, canonical, encoded)
             }
@@ -148,11 +173,19 @@ internal class PersistentDisplayAvatars(
         keys: Collection<DisplayAvatarKey>,
         generation: DisplayAvatarGeneration,
     ): Map<DisplayAvatarKey, DisplayAvatarPixels> {
+        val file = pack(accountRef)
+        val spec = VersionedEnvelopeSpec(PACK_MAGIC, ENVELOPE_VERSION, packAssociatedData(accountRef), MAX_PACK_BYTES)
+        val stored =
+            rwLock.read {
+                if (isCurrent(accountRef, generation) && keys.isNotEmpty()) {
+                    readVersionedAtomicEnvelopeBytes(file, spec)
+                } else {
+                    null
+                }
+            }
         val encoded =
-            synchronized(lock) {
-                if (!isCurrent(accountRef, generation) || keys.isEmpty()) return@synchronized null
-                open(pack(accountRef), PACK_MAGIC, packAssociatedData(accountRef), MAX_PACK_BYTES)
-            } ?: return emptyMap()
+            stored?.let { decryptVersionedAtomicEnvelopeBytes(it, file, spec, ::keyForRead) }
+                ?: return emptyMap()
         val selected = keys.filter { it.accountRef == accountRef }.associateBy { sha256(it.canonical()).toHex() }
         val matches = unpack(encoded, selected)
         return if (isCurrent(accountRef, generation)) {
@@ -169,10 +202,14 @@ internal class PersistentDisplayAvatars(
         keys: List<DisplayAvatarKey>,
         generation: DisplayAvatarGeneration,
     ) {
-        synchronized(lock) {
+        if (hasPendingRetirement(accountRef)) {
             evictRetiredSelections(accountRef)
-            if (!isCurrent(accountRef, generation)) return
-            val entries =
+        }
+        val retirementEpoch = generations.withLock { retirementEpochs[accountRef] ?: 0L }
+        // Read raw envelopes under rwLock.read, then decrypt outside the lock so key recovery can acquire rwLock.write.
+        val rawEntries =
+            rwLock.read {
+                if (!isCurrent(accountRef, generation)) return
                 keys
                     .asSequence()
                     .filter { it.accountRef == accountRef }
@@ -180,20 +217,38 @@ internal class PersistentDisplayAvatars(
                     .take(PACK_COUNT)
                     .mapNotNull { key ->
                         val canonical = key.canonical()
-                        open(entry(key, canonical), ENTRY_MAGIC, canonical, DisplayAvatarCodec.MAX_ENCODED_BYTES)
-                            ?.let { canonical to it }
+                        val file = entry(key, canonical)
+                        val spec =
+                            VersionedEnvelopeSpec(
+                                ENTRY_MAGIC,
+                                ENVELOPE_VERSION,
+                                canonical,
+                                DisplayAvatarCodec.MAX_ENCODED_BYTES,
+                            )
+                        readVersionedAtomicEnvelopeBytes(file, spec)?.let { Triple(file, spec, it) }
                     }.toList()
-            val payload =
-                encodeFields {
-                    writeShort(entries.size)
-                    entries.forEach { (canonical, pixels) ->
-                        writeShort(canonical.size)
-                        write(canonical)
-                        writeInt(pixels.size)
-                        write(pixels)
-                    }
+            }
+        val entries =
+            rawEntries.mapNotNull { (file, spec, stored) ->
+                decryptVersionedAtomicEnvelopeBytes(stored, file, spec, ::keyForRead)
+                    ?.let { spec.aad to it }
+            }
+        val payload =
+            encodeFields {
+                writeShort(entries.size)
+                entries.forEach { (canonical, pixels) ->
+                    writeShort(canonical.size)
+                    write(canonical)
+                    writeInt(pixels.size)
+                    write(pixels)
                 }
-            seal(pack(accountRef), PACK_MAGIC, packAssociatedData(accountRef), payload)
+            }
+        rwLock.write {
+            val evicted = evictRetiredSelectionsLocked(accountRef)
+            val epochUnchanged = generations.withLock { (retirementEpochs[accountRef] ?: 0L) == retirementEpoch }
+            if (!evicted && epochUnchanged && isCurrent(accountRef, generation)) {
+                seal(pack(accountRef), PACK_MAGIC, packAssociatedData(accountRef), payload)
+            }
         }
     }
 
@@ -229,19 +284,25 @@ internal class PersistentDisplayAvatars(
 
     /** Retires pending work and deletes every entry of [accountRef]; returns whether deletion succeeded. */
     fun clearAccount(accountRef: String): Boolean =
-        synchronized(lock) {
+        rwLock.write {
             retirePending(accountRef)
             budget.deleteDirectory(accountDir(accountRef))
         }
 
     /** Removes obsolete files before a newer producer can replace them. */
     fun evictRetiredSelections(accountRef: String) {
-        synchronized(lock) {
-            val keys = generations.withLock { retiredSelections.remove(accountRef) } ?: return
-            pack(accountRef).delete()
-            keys.forEach { entry(it, it.canonical()).delete() }
-            budget.invalidateEstimate()
+        rwLock.write {
+            evictRetiredSelectionsLocked(accountRef)
         }
+    }
+
+    /** Deletes retired per-selection files and startup pack for [accountRef], returning whether any were evicted. */
+    private fun evictRetiredSelectionsLocked(accountRef: String): Boolean {
+        val keys = generations.withLock { retiredSelections.remove(accountRef) } ?: return false
+        pack(accountRef).delete()
+        keys.forEach { entry(it, it.canonical()).delete() }
+        budget.invalidateEstimate()
+        return true
     }
 
     /** Retires pending work and deletes one group's entries plus the account pack; returns whether both are gone. */
@@ -249,7 +310,7 @@ internal class PersistentDisplayAvatars(
         accountRef: String,
         groupIdHex: String,
     ): Boolean =
-        synchronized(lock) {
+        rwLock.write {
             retirePending(accountRef)
             val startupPack = pack(accountRef)
             startupPack.delete()
@@ -258,7 +319,8 @@ internal class PersistentDisplayAvatars(
 
     /** Retires all pending work and resets the encryption key so every stored entry becomes unreadable. */
     fun clearAll() {
-        synchronized(lock) {
+        rwLock.write {
+            cachedKey = null
             generations.retireAll()
             keyProvider.clear()
             budget.invalidateEstimate()
@@ -271,9 +333,12 @@ internal class PersistentDisplayAvatars(
         runIfCurrent: (() -> Unit) -> Boolean,
     ) {
         val kept = accountRefs.mapTo(mutableSetOf()) { accountDir(it).name }
-        synchronized(lock) {
+        rwLock.write {
             if (kept.isEmpty()) {
-                if (runIfCurrent(generations::retireAll)) keyProvider.clear()
+                if (runIfCurrent(generations::retireAll)) {
+                    cachedKey = null
+                    keyProvider.clear()
+                }
                 return
             }
             val orphaned = root.listFiles()?.filter { it.isDirectory && it.name !in kept }.orEmpty()
@@ -287,14 +352,24 @@ internal class PersistentDisplayAvatars(
     }
 
     /** Exact on-disk size of the cache; recomputes the tracked estimate. */
-    fun residentBytes(): Long = synchronized(lock) { budget.residentBytes() }
+    fun residentBytes(): Long = rwLock.write { budget.residentBytes() }
+
+    /** Serializes derivative deletion during key recovery under the write lock and invalidates pending work. */
+    internal fun clearDerivativesForKeyRecovery(): Boolean =
+        rwLock.write {
+            cachedKey = null
+            generations.retireAll()
+            val deleted = root.deleteRecursively()
+            budget.invalidateEstimate()
+            deleted
+        }
 
     /** Fast-path write-side pruning: skips recursive filesystem walks while tracked bytes stay within budget. */
-    fun pruneIfOverBudget() = synchronized(lock) { budget.pruneIfOverBudget() }
+    fun pruneIfOverBudget() = rwLock.write { budget.pruneIfOverBudget() }
 
     /** Authoritative budget sweep. Point reads never scan the cache directory. */
     fun prune() {
-        synchronized(lock) { budget.prune() }
+        rwLock.write { budget.prune() }
     }
 
     /** Per-account directory named by a hash of [accountRef]. */
@@ -325,19 +400,6 @@ internal class PersistentDisplayAvatars(
             write(sha256(accountRef.encodeToByteArray()))
         }
 
-    /** Returns the authenticated payload of [file], or null on a miss, a size or header mismatch, or a fault. */
-    private fun open(
-        file: AtomicFile,
-        magic: Int,
-        aad: ByteArray,
-        maxPayload: Int,
-    ): ByteArray? =
-        openVersionedAtomicEnvelope(
-            file = file,
-            spec = VersionedEnvelopeSpec(magic, ENVELOPE_VERSION, aad, maxPayload),
-            keyProvider = keyProvider::getOrCreate,
-        )
-
     /** Encrypts [payload] into [file] and updates the budget estimate; faults skip the write as a cache miss. */
     private fun seal(
         file: AtomicFile,
@@ -351,7 +413,7 @@ internal class PersistentDisplayAvatars(
                 file = file,
                 spec = VersionedEnvelopeSpec(magic, ENVELOPE_VERSION, aad),
                 payload = payload,
-                keyProvider = keyProvider::getOrCreate,
+                keyProvider = ::keyLocked,
             )
         if (written != null) budget.recordWrite(previousSize, written)
     }

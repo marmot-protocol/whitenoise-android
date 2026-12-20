@@ -118,7 +118,7 @@ private fun GroupDetailsTopBar(
 ) {
     val controller = inputs.sheets.controller
     val isDm = inputs.sheets.isDm
-    val conversationTitle = inputs.sheets.conversationTitle
+    val conversationTitle = rememberGroupDetailsConversationTitle(inputs)
     val groupAvatar = inputs.groupAvatar
     val encryptedGroupAvatar = groupAvatar.image
     WhiteNoiseTopBar(
@@ -190,9 +190,10 @@ private fun GroupDetailsHeroSection(inputs: GroupDetailsOverviewInputs) {
     var nameBottom by inputs.nameBottomState
     var showDisappearingPicker by inputs.pickers.showDisappearingPickerState
     val groupAvatar = inputs.groupAvatar
+    val conversationTitle = rememberGroupDetailsConversationTitle(inputs)
     Box(Modifier.settingsCardMorph()) {
         GroupDetailsHeader(
-            title = inputs.sheets.conversationTitle,
+            title = conversationTitle,
             subtitle = groupHeroSubtitle(inputs),
             description = groupHeroDescription(inputs),
             seed = controller.avatarAccount ?: controller.group.groupIdHex,
@@ -255,7 +256,17 @@ private fun GroupDetailsNoticesSection(
 private fun GroupPeopleAndContentGroup(inputs: GroupDetailsOverviewInputs) {
     val controller = inputs.sheets.controller
     val hub = rememberSharedContentHub(controller, inputs.sharedMediaTiles, inputs.sharedAttachmentHistory)
-    val pendingCount = groupPendingInvites(controller, inputs.members.inviteDeliveries).size
+    val inviteDeliveries = inputs.members.inviteDeliveries
+    val pendingCount =
+        remember(
+            controller.members,
+            controller.pendingInviteMemberRefs,
+            inviteDeliveries,
+            inviteDeliveries?.deliveries,
+            inviteDeliveries?.rosterAtRead,
+        ) {
+            groupPendingInvites(controller, inviteDeliveries).size
+        }
     var mediaLibraryCategory by inputs.mediaLibraryCategoryState
     SettingsGroup(
         modifier = Modifier.padding(top = WhiteNoiseSpacing.FormField).testTag("chat_info.members"),

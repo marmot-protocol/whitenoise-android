@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatListOptimisticReadOverlay.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Presentation-only optimistic read projection and Mark unread capability projection while visible mark-read commits are in flight",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatListOptimisticReadOverlay.kt",
+        "anchor": "internal class ChatListOptimisticReadOverlay",
+        "test_ids": [
+          "CHL-008"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

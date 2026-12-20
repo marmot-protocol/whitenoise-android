@@ -30,8 +30,9 @@ class AccountSetupCoordinatorTest {
             val appState = appState(accounts, setupMarmot())
             val state = appState.accountSetup.accountsState(accounts)
             appState.accountSetup.acceptAccounts(state)
-            assertEquals(setOf("recovery"), state.recoveryRequired)
-            assertEquals(setOf("pending", "broken-recovery", "broken-snapshot"), state.pending)
+            val keys = { labels: List<String> -> labels.flatMap { accountSummaryKeys(account(it)) }.toSet() }
+            assertEquals(keys(listOf("recovery")), state.recoveryRequired)
+            assertEquals(keys(listOf("pending", "broken-recovery", "broken-snapshot")), state.pending)
             assertTrue(appState.accountSetup.needsRecovery("recovery"))
             assertFalse(appState.accountSetup.eligible(account("broken-recovery")))
             assertFalse(appState.accountSetup.eligible(account("broken-snapshot")))

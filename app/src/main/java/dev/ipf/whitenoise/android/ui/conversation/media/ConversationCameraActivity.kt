@@ -383,9 +383,13 @@ internal fun ConversationCameraController.pressShutter(
                 startRecording(
                     rotation,
                     onSeconds = { session.recordedSeconds = it },
-                    onFinished = { usable ->
+                    onFinished = { outcome ->
                         session.recording = false
-                        if (usable) onCaptured(CameraCaptureKind.Video) else onCaptureFailed()
+                        when (outcome) {
+                            CameraRecordingOutcome.Usable -> onCaptured(CameraCaptureKind.Video)
+                            CameraRecordingOutcome.Cancelled -> Unit
+                            CameraRecordingOutcome.Failed -> onCaptureFailed()
+                        }
                     },
                 )
             if (!session.recording) onCaptureFailed()

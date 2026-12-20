@@ -240,28 +240,32 @@ internal fun rememberLocalReactionMotion(
     state.enabled = motionEnabled
     DisposableEffect(state) { onDispose { state.dispose() } }
     val effect = state.effect
-    LaunchedEffect(state, effect, motionEnabled) {
-        if (!motionEnabled || effect == null) {
-            state.settle()
-            state.progress.snapTo(1f)
-        } else {
-            val visibilityWatch =
-                effect.origin?.let {
-                    // Allow time for the first layout. After that any loss of visibility ends only the flight.
-                    val targets = snapshotFlow { state.targets[effect.emoji] }
-                    val target = withTimeoutOrNull(100) { targets.filterNotNull().first() }
-                    if (target == null) {
-                        state.settle(effect)
-                        return@LaunchedEffect
+    // Idle rows already start settled at progress = 1f; skip launching a coroutine on every mounted message row.
+    if (effect != null || !motionEnabled || state.progress.value < 1f) {
+        LaunchedEffect(state, effect, motionEnabled) {
+            if (!motionEnabled || effect == null) {
+                state.settle()
+                state.progress.snapTo(1f)
+            } else {
+                val visibilityWatch =
+                    effect.origin?.let {
+                        // Allow time for the first layout. After that any loss of visibility ends only the flight.
+                        val targets = snapshotFlow { state.targets[effect.emoji] }
+                        val target = withTimeoutOrNull(100) { targets.filterNotNull().first() }
+                        if (target == null) {
+                            state.settle(effect)
+                            state.progress.snapTo(1f)
+                            return@LaunchedEffect
+                        }
+                        launch(start = CoroutineStart.UNDISPATCHED) {
+                            snapshotFlow { state.flightTarget(effect.emoji) == null }.first { it }
+                            effect.flightRetired = true
+                        }
                     }
-                    launch(start = CoroutineStart.UNDISPATCHED) {
-                        snapshotFlow { state.flightTarget(effect.emoji) == null }.first { it }
-                        effect.flightRetired = true
-                    }
-                }
-            state.progress.animateTo(1f, tween(LOCAL_REACTION_MOTION_MILLIS, easing = LinearEasing))
-            visibilityWatch?.cancel()
-            state.settle(effect)
+                state.progress.animateTo(1f, tween(LOCAL_REACTION_MOTION_MILLIS, easing = LinearEasing))
+                visibilityWatch?.cancel()
+                state.settle(effect)
+            }
         }
     }
     return state
@@ -309,14 +313,12 @@ private fun activeReactionChrome(
 
 /** No hit target or semantics are added. The canonical chip remains the only accessible reaction. */
 @Composable
-// One guarded draw pass preserves endpoints and native text/art rasterization.
 @Suppress("LongMethod", "CyclomaticComplexMethod")
 internal fun Modifier.localReactionOverlay(state: LocalReactionMotion): Modifier {
-    if (LocalRowReactionMotion.current === state) return this
+    val effect = state.effect.takeUnless { LocalRowReactionMotion.current === state } ?: return this
     val measurer = rememberTextMeasurer(cacheSize = 0)
-    val effect = state.effect
     val density = LocalDensity.current
-    val sourceCell = with(density) { (effect?.origin?.height ?: 28.dp.toPx()).toDp() }
+    val sourceCell = with(density) { (effect.origin?.height ?: 28.dp.toPx()).toDp() }
     val typography = MaterialTheme.typography.headlineMedium
     val metrics = emojiPickerCellTextMetrics(sourceCell, typography, density.fontScale)
     val sourceStyle =
@@ -325,30 +327,30 @@ internal fun Modifier.localReactionOverlay(state: LocalReactionMotion): Modifier
             lineHeight = metrics.second,
             color = MaterialTheme.colorScheme.onSurface,
         )
-    val art = effect?.let { EmojiShortcodes.art(it.emoji, LocalCustomEmoji.current, emptyMap()) }
+    val art = EmojiShortcodes.art(effect.emoji, LocalCustomEmoji.current, emptyMap())
     // Artwork draws its painter, so only text glyphs are measured, once per effect rather than per recomposition.
     val layout =
-        remember(effect?.emoji, art == null, sourceStyle, measurer) {
-            effect?.takeIf { art == null }?.let { measurer.measure(it.emoji, sourceStyle) }
+        remember(effect.emoji, art == null, sourceStyle, measurer) {
+            effect.takeIf { art == null }?.let { measurer.measure(it.emoji, sourceStyle) }
         }
     val painter = art?.let { rememberEmojiArtPainter(it) }
     val targetFontPx = with(density) { ReactionEmojiSize.toPx() }
     val direction = LocalLayoutDirection.current
     val sourceFontPx = with(density) { metrics.first.toPx() }
     val owner =
-        if (effect?.origin != null) {
+        if (effect.origin != null) {
             semantics { if (state.flightTarget(effect.emoji) != null) testTag = "conversation.reaction.motion.active" }
         } else {
             this
         }
     return owner
-        .reactionSourceBounds(requireFullyVisible = false, enabled = effect?.origin != null) {
+        .reactionSourceBounds(requireFullyVisible = false, enabled = effect.origin != null) {
             state.origin = it.topLeft
         }.drawWithContent {
             drawContent()
             val current = state.effect
             if (!state.enabled || current != effect) return@drawWithContent
-            val source = current?.origin ?: return@drawWithContent
+            val source = current.origin ?: return@drawWithContent
             val target = state.targets[current.emoji] ?: return@drawWithContent
             if (!state.canFly(source, target.bounds)) return@drawWithContent
             val p = state.progress.value

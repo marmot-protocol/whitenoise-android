@@ -14,7 +14,6 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WarmResumeConversationPhase
 import dev.ipf.whitenoise.android.state.WarmResumeTrace
 import dev.ipf.whitenoise.android.state.conversationWindowCanReportVisible
-import dev.ipf.whitenoise.android.state.markInboundMessageVisibleForHostPerformance
 import dev.ipf.whitenoise.android.state.markWindowVisibleForPresentationTiming
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.awaitCancellation
@@ -214,6 +213,20 @@ internal fun ConversationForegroundTimelineMeasureEffect(
     }
 }
 
+/** Follows the committed settings surface, including its retained closing animation. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun ConversationInboundVisibilityCoverEffect(
+    controller: ConversationController,
+    coveredBySettings: Boolean,
+) {
+    val inboundTiming = controller.inboundMessageVisibility
+    DisposableEffect(inboundTiming) {
+        onDispose { inboundTiming.setTranscriptCovered(true) }
+    }
+    SideEffect { inboundTiming.setTranscriptCovered(coveredBySettings) }
+}
+
 /**
  * Records window and inbound-message visibility once the transcript can be shown. Timeline publication can precede
  * route settlement and the first visible Compose frame. Its own scope keeps the inbound ticket, which advances on
@@ -228,6 +241,8 @@ internal fun ConversationWindowVisibleEffect(
     transcriptRoutedAway: Boolean,
     newestPresentationId: String?,
 ) {
+    val inboundTiming = controller.inboundMessageVisibility
+    val inboundGeneration = inboundTiming.generation
     LaunchedEffect(
         controller,
         controller.hasPublishedAuthoritativeTimeline,
@@ -235,7 +250,7 @@ internal fun ConversationWindowVisibleEffect(
         routeTransitionInProgress,
         transcriptRoutedAway,
         newestPresentationId,
-        controller.inboundVisibleHostGeneration,
+        inboundGeneration,
     ) {
         if (
             !conversationWindowCanReportVisible(
@@ -251,6 +266,6 @@ internal fun ConversationWindowVisibleEffect(
         // timeline state observed above has completed one layout/draw pass.
         repeat(2) { withFrameNanos { } }
         controller.markWindowVisibleForPresentationTiming()
-        controller.markInboundMessageVisibleForHostPerformance()
+        inboundTiming.visible(inboundGeneration)
     }
 }

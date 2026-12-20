@@ -1211,6 +1211,9 @@
     <string name="contact_field_phone">Telefon</string>
     <string name="contact_field_email">E-Mail</string>
     <string name="contact_read_failed">Kontakt konnte nicht gelesen werden</string>
+    <string name="contact_picker_unavailable">Keine Kontakte-App verfügbar</string>
+    <string name="photo_picker_unavailable">Keine Fotoauswahl verfügbar</string>
+    <string name="document_picker_unavailable">Keine Dateiauswahl verfügbar</string>
     <string name="location_permission_denied">Standortberechtigung verweigert</string>
     <string name="media_no_app_to_open">Keine App installiert, um diese Datei zu öffnen</string>
     <string name="media_couldnt_open">Datei konnte nicht geöffnet werden</string>
@@ -2459,6 +2462,13 @@
     <string name="profile_actions">Profilaktionen</string>
     <string name="profile_groups_section">Gruppen</string>
     <string name="group_actions">Gruppenaktionen</string>
+    <string name="profile_last_message_section">In dieser Gruppe</string>
+    <string name="profile_last_message">Letzte Nachricht</string>
+    <string name="profile_last_message_loading">Nachrichten auf diesem Gerät werden durchsucht…</string>
+    <string name="profile_last_message_none">Auf diesem Gerät sind keine Nachrichten dieser Person in dieser Gruppe verfügbar.</string>
+    <string name="profile_last_message_unavailable">Die Nachrichten dieser Person konnten nicht gelesen werden.</string>
+    <string name="profile_last_message_attachment">Anhang</string>
+    <string name="profile_last_message_description">Letzte Nachricht gesendet am %1$s: %2$s</string>
     <string name="remove_from_group">Aus Gruppe entfernen</string>
     <string name="make_admin_question">%1$s zum Admin machen?</string>
     <string name="remove_admin_question">Adminrechte von %1$s entziehen?</string>
@@ -2937,6 +2947,7 @@
     <string name="remote_signer_status_unreachable">Signier-App offline. Du kannst weiter lesen. Das Senden wartet, bis sie wieder erreichbar ist.</string>
     <string name="remote_signer_status_declined">Ihre Signatur-App lehnte die letzte Anfrage ab.</string>
     <string name="remote_signer_status_disconnected">Verbindung zur Signier-App getrennt. Du kannst weiter lesen. Das Senden wartet, bis sie wieder erreichbar ist.</string>
+    <string name="remote_signer_status_disconnect_incomplete">Die Verbindung zur Signatur-App konnte nicht getrennt werden. Versuchen Sie es erneut.</string>
     <string name="remote_signer_status_ended">Kopplung beendet. Kopple die Signier-App erneut, um weiter signieren zu können.</string>
     <string name="remote_signer_action_retry">Wiederverbindung</string>
     <string name="remote_signer_action_review">Überprüfungsberechtigungen</string>

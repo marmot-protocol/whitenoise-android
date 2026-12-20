@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.Composable
@@ -21,16 +22,20 @@ internal fun interface OriginGuardedResultLauncher<I> {
  * [origin] while [isCurrent] still holds. The origin is saved with the launcher's registry key, so the
  * protected shell's saved-state provider carries it across lock-driven disposal and Activity
  * recreation. A result after an account/runtime/chat change, or a duplicate delivery, is dropped.
+ * When Android has no Activity able to handle the contract, [onLaunchUnavailable] runs after clearing
+ * the pending origin instead of crashing the screen.
  */
 @Composable
 internal fun <I, O> rememberOriginGuardedResultLauncher(
     contract: ActivityResultContract<I, O>,
     origin: String,
     isCurrent: () -> Boolean,
+    onLaunchUnavailable: () -> Unit,
     onAccepted: (O) -> Unit,
 ): OriginGuardedResultLauncher<I> {
     var requestOrigin by rememberSaveable { mutableStateOf<String?>(null) }
     val currentOrigin by rememberUpdatedState(origin)
+    val currentOnLaunchUnavailable by rememberUpdatedState(onLaunchUnavailable)
     val launcher =
         rememberLauncherForActivityResult(contract) { result ->
             val owner = requestOrigin
@@ -42,13 +47,17 @@ internal fun <I, O> rememberOriginGuardedResultLauncher(
         OriginGuardedResultLauncher { input ->
             requestOrigin = currentOrigin
             var launched = false
+            var launchUnavailable = false
             try {
                 launcher.launch(input)
                 launched = true
+            } catch (_: ActivityNotFoundException) {
+                launchUnavailable = true
             } finally {
                 // A picker that never started cannot answer, so its origin must not linger.
                 if (!launched) requestOrigin = null
             }
+            if (launchUnavailable) currentOnLaunchUnavailable()
         }
     }
 }

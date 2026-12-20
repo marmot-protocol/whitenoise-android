@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
@@ -49,7 +50,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.ANDROID_PACKAGE_MIME
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaFileBubbleContent
 import dev.ipf.whitenoise.android.ui.conversation.media.PENDING_FILE_CARD_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.media.fileAttachmentCardTestTag
-import dev.ipf.whitenoise.android.ui.conversation.media.fileAttachmentFirstFrameVisibility
 import dev.ipf.whitenoise.android.ui.conversation.media.resolveAttachmentPresentation
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -101,13 +101,13 @@ class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleScreenshotFixture
         }
         assertFileGalleryStates(gallery)
         // Received cards stay hidden until their cache refresh answers, which Compose idleness does not await.
-        composeRule.awaitFileCardsVisible()
+        composeRule.awaitFileCardActionsReady()
         // Capture the fixed-size root rather than a cropped semantics node. Cropped native-graphics
         // capture can fail in Skia's PNG stream encoder on Linux even after all layout assertions pass.
         composeRule.onRoot().captureRoboImage(SNAPSHOT_PATH)
     }
 
-    /** Proves the received-file card stays hidden until first-frame cache resolution completes. */
+    /** Records the readable card before and after the availability check completes. */
     @Test
     @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h112dp-mdpi")
     fun receivedFileCardHasDeterministicUnresolvedAndResolvedFirstFrames() {
@@ -127,18 +127,18 @@ class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleScreenshotFixture
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .fileAttachmentFirstFrameVisibility(resolved)
                                 .testTag(FIRST_FRAME_CARD_TAG),
                     ) {
                         MediaFileBubbleContent(
                             reference = reference,
                             presentation = resolveAttachmentPresentation(reference.mediaType, reference.fileName),
-                            transferState = AttachmentTransferState.Remote,
+                            transferState = AttachmentTransferState.Remote.takeIf { resolved },
                         )
                     }
                 }
             }
         }
+        composeRule.onNodeWithText("cached-release.pdf").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage(FIRST_FRAME_UNRESOLVED_SNAPSHOT_PATH)
         composeRule.runOnIdle { resolved = true }
         composeRule.onNodeWithText("cached-release.pdf").assertExists()

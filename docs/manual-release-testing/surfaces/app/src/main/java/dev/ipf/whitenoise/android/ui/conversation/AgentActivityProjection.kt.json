@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AgentActivityProjection.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AgentActivityProjection.kt",
+        "surface": "Native startup and the rendered transcript use the same agent-row visibility",
+        "anchor": "internal fun conversationTimelineRowVisible(row: TimelineMessageRecordFfi)",
+        "test_ids": [
+          "CON-080"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

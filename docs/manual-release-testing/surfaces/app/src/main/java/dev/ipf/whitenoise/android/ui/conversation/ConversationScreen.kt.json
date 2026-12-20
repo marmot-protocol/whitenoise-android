@@ -4,6 +4,14 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "Retained settings motion covers inbound visibility timing until return settles",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "anchor": "coveredBySettings = transcriptRoutedAway || settingsMotion.route != null",
+        "test_ids": [
+          "CON-002"
+        ]
+      },
+      {
         "surface": "Jump-to-newest badge count owner",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
         "anchor": "rememberConversationUnreadBadge(",
@@ -61,6 +69,38 @@
         "anchor": "R.string.location_permission_denied",
         "test_ids": [
           "CON-001"
+        ]
+      },
+      {
+        "surface": "Missing contact picker recoverable notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "anchor": "R.string.contact_picker_unavailable",
+        "test_ids": [
+          "MED-014"
+        ]
+      },
+      {
+        "surface": "Missing photo picker recoverable notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "anchor": "R.string.photo_picker_unavailable",
+        "test_ids": [
+          "MED-003"
+        ]
+      },
+      {
+        "surface": "Missing document picker recoverable notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "anchor": "R.string.document_picker_unavailable",
+        "test_ids": [
+          "MED-001"
+        ]
+      },
+      {
+        "surface": "Missing camera permission handler notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "anchor": "R.string.camera_unavailable_title",
+        "test_ids": [
+          "MED-004"
         ]
       }
     ],
@@ -159,6 +199,14 @@
         "anchor": "rememberConversationEntryRow(entryUnreadSessionIdentity) { controller.latestChatListRow ?: chat.projection }",
         "test_ids": [
           "CON-002"
+        ]
+      },
+      {
+        "surface": "Profile jumps reuse search-result landing with availability checks and Retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "anchor": "messageNavigator.landSearchFocus(",
+        "test_ids": [
+          "PRO-016"
         ]
       }
     ]

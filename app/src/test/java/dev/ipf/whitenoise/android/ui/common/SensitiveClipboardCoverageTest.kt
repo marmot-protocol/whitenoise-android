@@ -62,7 +62,7 @@ class SensitiveClipboardCoverageTest {
 
     /**
      * Unconditional `clearSensitiveClipboard` is restricted to the deadline worker and ownership-checked helpers;
-     * sign-out, account wipe, and Erase all app data must go through `clearOwnedSensitiveClipboard`.
+     * sign-out, account wipe, and Erase all app data must go through the ownership-checked helpers.
      */
     @Test fun onlyAllowlistedCallersClearTheClipboardUnconditionally() {
         val root = appModuleFile("src/main/java")
@@ -82,9 +82,8 @@ class SensitiveClipboardCoverageTest {
                 .toList()
         assertEquals(CLIPBOARD_UNCONDITIONAL_CLEAR_FUNCTIONS, clipboardFunctions)
 
-        assertTrue(
-            "clearOwnedSensitiveClipboard(" in appModuleSource(ERASE_ALL).functionBody("clearPlatformSurfaces"),
-        )
+        val erase = appModuleSource(ERASE_ALL).functionBody("clearAndroidAppData")
+        assertTrue("clearOwnedSensitiveClipboardBeforeStorageClear(" in erase)
         val cleanup = appModuleSource(RESIDUE_CLEANUP)
         assertTrue("clearOwnedSensitiveClipboard(" in cleanup.functionBody("clearSignedOutAccountResidue"))
         assertTrue("clearOwnedSensitiveClipboard(" in cleanup.functionBody("clearWipedAccountResidue"))

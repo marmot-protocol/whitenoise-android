@@ -53,7 +53,7 @@ class DraftStoreTest {
         repeat(DraftStore.MAX_IN_MEMORY_DRAFT_STATES + 25) { index ->
             assertNull(s.get(accountRef = "a", groupIdHex = "missing-$index"))
         }
-        assertEquals(DraftStore.MAX_IN_MEMORY_DRAFT_STATES, s.draftStateCountForTest())
+        assertEquals(0, s.draftStateCountForTest())
     }
 
     @Test
@@ -220,7 +220,7 @@ class DraftStoreTest {
     fun collectedEvictedStateMetadataIsDrainedOnNextRead() {
         val s = store()
         repeat(DraftStore.MAX_IN_MEMORY_DRAFT_STATES + 1) { index ->
-            s.get("a", "missing-$index")
+            s.hydrate("a", "g-$index", "draft", draftedAtMs = index.toLong())
         }
         val evictedReferences = s.evictedDraftStateReferencesForTest()
         assertTrue(evictedReferences.isNotEmpty())

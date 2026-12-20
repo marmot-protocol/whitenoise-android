@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AppMessageRecordFfi
@@ -10,7 +9,6 @@ import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
-import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.MdkReferenceDecoder
 import dev.ipf.whitenoise.android.core.nostrEventReferenceTokens
@@ -27,18 +25,11 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
-/** Read a raw message record from the in-memory window or recent store tail. */
+/** Read a raw message record from the in-memory window, recent store tail, or kind-7 reaction history. */
 internal suspend fun ConversationController.lookupMessageRecord(messageIdHex: String): AppMessageRecordFfi? {
     messageById[messageIdHex]?.let { return it.takeUnless(AppMessageRecordFfi::invalidated) }
     val account = conversationAccountRef ?: return null
-    return runCatchingCancellable {
-        withContext(Dispatchers.IO) {
-            appState.marmotIo { messages(account, group.groupIdHex, 120u, null) }
-        }
-    }.onFailure {
-        if (BuildConfig.DEBUG) Log.w("DMConversation", "lookup message failed", it)
-    }.getOrNull()
-        ?.validRawMessage(messageIdHex)
+    return withContext(Dispatchers.IO) { lookupMessageRecordFromStore(account, messageIdHex) }
 }
 
 /**
@@ -125,12 +116,9 @@ internal fun ConversationController.trimStateForWindowReplacement() {
 }
 
 /**
- * Warms existing local profile presentation state, the newest images' persisted
- * display thumbnails and, for a page that names them, cached event cards.
- * MainShell keeps a prepared chat-list tap on its source page until this
- * initial warm completes, preventing sender metadata from remeasuring bubbles
- * and images from appearing in steps during the route transition. A page with
- * cards is also held unpublished until then, so no open path shows a card unwarmed.
+ * Warms existing local profile presentation state, the newest images' persisted display thumbnails and cached event
+ * cards. Only viewport-near event cards participate in the blocking readiness barrier (up to its tight budget); any
+ * remaining off-screen cards warm independently in a replaceable background job (#2238, #5641).
  */
 internal fun ConversationController.scheduleProfilePresentationWarm(
     records: List<TimelineMessageRecordFfi>,
@@ -138,27 +126,62 @@ internal fun ConversationController.scheduleProfilePresentationWarm(
     markInitialPresentationReady: Boolean,
 ) {
     if (!markInitialPresentationReady) return
+    val eventCardOrder = initialPresentationEventCardOrder(records, window.frame, latestChatListRow)
+    val nearCardRecords =
+        if (isHoldingInitialPageForEventCards) {
+            initialPresentationEventCardHoldRecords(records, window.frame, latestChatListRow)
+                .filter(::mayRenderNostrEventCard)
+        } else {
+            emptyList()
+        }
+    val nearCardIds = nearCardRecords.mapTo(HashSet()) { it.messageIdHex }
+    val backgroundCardRecords =
+        records.filter { it.messageIdHex !in nearCardIds && mayRenderNostrEventCard(it) }
+    val barrierHydrated =
+        eventCardPresentation.priorityHydratedRecords.also {
+            eventCardPresentation.priorityHydratedRecords = null
+        } ?: hydratedRecords
     initialPresentationWarmCoordinator.prepare(
         InitialPresentationWarmWork(
             senders = initialPresentationProfileSenders(records),
-            eventCardRecords = records.filter(::mayRenderNostrEventCard),
-            hydratedRecords = hydratedRecords,
+            eventCardRecords = nearCardRecords,
+            hydratedRecords = barrierHydrated,
             displayThumbnails = initialPresentationThumbnailTargets(records),
+            eventCardOrder = eventCardOrder,
         ),
+    )
+    eventCardPresentation.scheduleBackgroundEventCards(
+        scope = conversationScope,
+        work =
+            InitialPresentationWarmWork(
+                senders = emptyList(),
+                eventCardRecords = backgroundCardRecords,
+                hydratedRecords = hydratedRecords,
+                eventCardOrder = eventCardOrder,
+            ),
+        awaitInitialPresentationReady = initialPresentationWarmCoordinator::awaitReady,
     )
 }
 
 /**
- * Marks an applied page published, unless it is a first page that names event cards (#2238). That page, and any
- * page replacing it before readiness, stays held until its cached cards are read, so no row composes unwarmed.
+ * Marks an applied page published, unless it is a first page that names event cards near the initial viewport
+ * (#2238, #5641). Recalculates viewport eligibility on every pre-ready replacement so a replacement without
+ * viewport-near cards publishes immediately instead of staying stuck behind a prior page's hold.
  */
 internal fun ConversationController.markPagePublishedUnlessHeldForEventCards(
     preparingInitialPresentation: Boolean,
     records: List<TimelineMessageRecordFfi>,
 ) {
-    isHoldingInitialPageForEventCards =
-        preparingInitialPresentation &&
-        (isHoldingInitialPageForEventCards || records.any(::mayRenderNostrEventCard))
+    val nearCards =
+        if (preparingInitialPresentation) {
+            initialPresentationEventCardHoldRecords(records, window.frame, latestChatListRow)
+                .filter(::mayRenderNostrEventCard)
+        } else {
+            emptyList()
+        }
+    isHoldingInitialPageForEventCards = preparingInitialPresentation && nearCards.isNotEmpty()
+    eventCardPresentation.heldInitialCardIds =
+        if (isHoldingInitialPageForEventCards) nearCards.mapTo(HashSet()) { it.messageIdHex } else emptySet()
     if (isHoldingInitialPageForEventCards) return
     hasPublishedAuthoritativeTimeline = true
     initialTimelineSeedActive = false
@@ -200,37 +223,73 @@ internal fun ConversationController.releaseInitialPageEventCardHold() {
 internal fun ConversationController.publishTimelinePageBeforeMarkdownHydration(
     records: List<TimelineMessageRecordFfi>,
     warmEventCards: Boolean,
+    precomputedPending: List<TimelineMessageRecordFfi>? = null,
+    publish: () -> Unit = ::publishTimelineFromIndexes,
 ): Deferred<List<TimelineMessageRecordFfi>>? {
-    val scope = conversationScope ?: return null.also { publishTimelineFromIndexes() }
+    val priorityIds =
+        eventCardPresentation.heldInitialCardIds.also { eventCardPresentation.heldInitialCardIds = emptySet() }
+    val scope =
+        conversationScope ?: run {
+            eventCardPresentation.priorityHydratedRecords = null
+            publish()
+            return null
+        }
+    val priorityHydrated =
+        if (priorityIds.isNotEmpty()) CompletableDeferred<List<TimelineMessageRecordFfi>>() else null
+    eventCardPresentation.priorityHydratedRecords = priorityHydrated
     val hydratedRecords = CompletableDeferred<List<TimelineMessageRecordFfi>>()
+    var priorityDone = emptyList<TimelineMessageRecordFfi>()
     val hydration =
         publishTimelineBeforeMarkdownHydration(
             scope = scope,
             records = records,
-            publish = ::publishTimelineFromIndexes,
-            // Cards appear once their message's Markdown does, so their cached state is read before it applies.
+            publish = publish,
+            // Cards appear once their message's Markdown does, so viewport-near cards hydrate and apply first.
             hydrate = { pending ->
-                hydrateTimelineMarkdown(pending).also { hydrated ->
+                val (priorityPending, restPending) =
+                    if (priorityIds.isEmpty()) {
+                        emptyList<TimelineMessageRecordFfi>() to pending
+                    } else {
+                        pending.partition { it.messageIdHex in priorityIds }
+                    }
+                if (priorityPending.isNotEmpty()) {
+                    priorityDone = hydrateTimelineMarkdown(priorityPending)
+                    withContext(Dispatchers.Main.immediate) { applyHydratedTimelineMarkdown(priorityDone) }
+                }
+                priorityHydrated?.complete(priorityDone)
+                hydrateTimelineMarkdown(restPending).also { restHydrated ->
                     if (warmEventCards) {
-                        eventCardPresentation.warmEventCardSnapshots(hydrated.filter(::mayRenderNostrEventCard))
+                        eventCardPresentation.warmEventCardSnapshots(restHydrated.filter(::mayRenderNostrEventCard))
                     }
                 }
             },
-            applyHydrated = { hydrated ->
-                applyHydratedTimelineMarkdown(hydrated)
-                hydratedRecords.complete(hydrated)
+            applyHydrated = { restHydrated ->
+                if (restHydrated.isNotEmpty()) applyHydratedTimelineMarkdown(restHydrated)
+                hydratedRecords.complete(priorityDone + restHydrated)
             },
+            precomputedPending = precomputedPending,
         )
-    // A cancelled or failed hydration still releases the warm waiting on it, with nothing parsed.
-    hydration?.invokeOnCompletion { hydratedRecords.complete(emptyList()) }
+    // A cancelled or failed hydration still releases any warm waiting on it, with whatever applied.
+    hydration?.invokeOnCompletion {
+        priorityHydrated?.complete(priorityDone)
+        hydratedRecords.complete(priorityDone)
+    }
+    if (hydration == null) {
+        priorityHydrated?.complete(emptyList())
+        eventCardPresentation.priorityHydratedRecords = null
+    }
     return hydratedRecords.takeIf { hydration != null }
 }
 
 /** Requests profiles and pre-warms member/sender npubs and mention account IDs off-main for a prepared window. */
 internal fun ConversationController.warmPreparedWindowIdentities(prepared: PreparedWindowApply) {
-    appState.requestProfiles(prepared.profileIds)
-    appState.preWarmNpubs(prepared.profileIds)
-    appState.preWarmNostrEntityAccountIds(prepared.mentionBech32s)
+    if (prepared.profileIds.isNotEmpty()) {
+        appState.requestProfiles(prepared.profileIds)
+        appState.preWarmNpubs(prepared.profileIds)
+    }
+    if (prepared.mentionBech32s.isNotEmpty()) {
+        appState.preWarmNostrEntityAccountIds(prepared.mentionBech32s)
+    }
     if (prepared.eventReferenceTokens.isNotEmpty()) {
         MdkReferenceDecoder.preWarm(prepared.eventReferenceTokens, ReferenceContextFfi.PROSE)
     }
@@ -347,21 +406,39 @@ private suspend fun ConversationController.hydrateTimelineMarkdown(records: List
     return hydrated
 }
 
-private fun ConversationController.applyHydratedTimelineMarkdown(records: List<TimelineMessageRecordFfi>) {
+/** Applies off-main parsed Markdown tokens to currently shown rows and republishes in place when possible. */
+internal fun ConversationController.applyHydratedTimelineMarkdown(records: List<TimelineMessageRecordFfi>) {
     assertMainThread { "applyHydratedTimelineMarkdown" }
-    var changed = false
+    val canReplacePublishedRows = publishedTimelineMatchesIndexRevision
+    val baseSnapshot = cachedWindowIndexSnapshot?.takeIf { it.revision == timelineIndexRevision.value }
+    val previousItemCount = timelineItemsById.size
+    val previousRecordCount = timelineRecords.size
+    val hydratedById = linkedMapOf<String, TimelineMessageRecordFfi>()
     records.forEach { hydrated ->
         val document = hydrated.contentTokens.takeIf { it.blocks.isNotEmpty() } ?: return@forEach
         val current = timelineRecords[hydrated.messageIdHex] ?: return@forEach
         if (!needsTimelineMarkdownHydration(current) || current.plaintext != hydrated.plaintext) {
             return@forEach
         }
-        upsertProjectedRecord(current.withMarkdownTokens(document))
-        changed = true
+        val updated = current.withMarkdownTokens(document)
+        upsertProjectedRecord(updated)
+        hydratedById[hydrated.messageIdHex] = updated
     }
-    if (changed) publishTimelineFromIndexes()
+    if (hydratedById.isEmpty()) return
+    if (timelineItemsById.size == previousItemCount && timelineRecords.size == previousRecordCount) {
+        advanceCachedIndexSnapshot(baseSnapshot, hydratedById, emptyMap())
+    } else {
+        cachedWindowIndexSnapshot = null
+    }
+    val publishedInPlace =
+        canReplacePublishedRows &&
+            tryPublishHydratedRowsInPlace(hydratedById.keys, previousItemCount, previousRecordCount)
+    if (!publishedInPlace) {
+        publishTimelineFromIndexes()
+    }
 }
 
+/** Aggregates authoritative edit summaries across only the rows known to carry edits. */
 internal fun ConversationController.aggregateTimelineEdits(): Map<String, EditState> =
     if (editedTimelineRecordIds.isEmpty()) {
         emptyMap()
@@ -442,15 +519,22 @@ internal val ConversationController.editedTimelineRecordIds: Set<String>
 internal fun ConversationController.putTimelineRecord(
     messageIdHex: String,
     record: TimelineMessageRecordFfi,
-) = timelineRecordIndex.put(messageIdHex, record)
+) {
+    timelineRecordIndex.put(messageIdHex, record)
+    timelineItemsById.onRecordPut(messageIdHex)
+}
 
 /** Removes [messageIdHex] from [ConversationController.timelineRecords] and its derived indexes. */
 internal fun ConversationController.removeTimelineRecord(messageIdHex: String) {
     timelineRecordIndex.remove(messageIdHex)
+    timelineItemsById.onRecordRemoved(messageIdHex)
 }
 
 /** Clears [ConversationController.timelineRecords] and its derived indexes together. */
-internal fun ConversationController.clearTimelineRecords() = timelineRecordIndex.clear()
+internal fun ConversationController.clearTimelineRecords() {
+    timelineRecordIndex.clear()
+    timelineItemsById.onRecordsCleared()
+}
 
 /** Returns whether a legacy media projection should wait for an exact optimistic bridge before reconciling. */
 internal fun ConversationController.shouldDeferLegacyMediaProjection(

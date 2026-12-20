@@ -54,7 +54,6 @@ import dev.ipf.whitenoise.android.state.loadTeamReporting
 import dev.ipf.whitenoise.android.state.presentationNpubFromReference
 import dev.ipf.whitenoise.android.state.profileGroupPickerRevision
 import dev.ipf.whitenoise.android.state.profileNotificationOverrides
-import dev.ipf.whitenoise.android.state.profilePromotableGroupsState
 import dev.ipf.whitenoise.android.state.promoteProfileInGroup
 import dev.ipf.whitenoise.android.state.rethrowIfCancellation
 import dev.ipf.whitenoise.android.state.setUserBlocked
@@ -150,6 +149,9 @@ internal fun ProfileSheet(
             SettingsContour?,
         ) -> Unit
     )? = null,
+    // (item, messageIdHex): the group-context latest-message row opens this group focused on that
+    // message (#4892). Defaults to a plain open for entry points that own no jump.
+    onOpenGroupAtMessage: (ChatListItem, String) -> Unit = { item, _ -> onOpenGroup(item, false) },
 ) {
     val clipboard = rememberClipboardCopier()
     val context = LocalContext.current
@@ -320,8 +322,7 @@ internal fun ProfileSheet(
         }
     }
     val addableGroupsState = rememberProfileAddableGroupsState(appState, hex, page, accountWide)
-    val promotableGroupsState =
-        rememberProfileGroupPickerState(appState, hex, accountWide, WhiteNoiseAppState::profilePromotableGroupsState)
+    val promotableGroupsState = rememberProfilePromotableGroupsState(appState, hex, page, accountWide)
     LaunchedEffect(page, addableGroupsState.pendingGroupIds, promotableGroupsState.pendingGroupIds) {
         val pendingGroupIds =
             when (page) {
@@ -590,15 +591,14 @@ internal fun ProfileSheet(
                 ProfileSheetStatusBanners(appState, accountAtOpen, target, errors)
             },
             adminActions = {
-                if (groupContextController != null && hex != null) {
-                    ProfileSheetAdminActions(
-                        groupContextController,
-                        appState,
-                        hex!!,
-                        isCurrent = owner::canAct,
-                        onFeedback = { if (owner.canAct()) feedback = it },
-                    )
-                }
+                ProfileSheetGroupSection(
+                    appState = appState,
+                    adminController = groupContextController,
+                    personHex = hex,
+                    isCurrent = owner::canAct,
+                    onFeedback = { if (owner.canAct()) feedback = it },
+                    onOpenAtMessage = onOpenGroupAtMessage,
+                )
             },
         )
     }
@@ -863,24 +863,17 @@ internal fun ProfileSheet(
     feedback?.let { result ->
         PersonProfileFeedbackDialog(result, onDismiss = { feedback = null }, securePolicy = securePolicy)
     }
-    if (fullBannerOpen && bannerUrl != null) {
-        AvatarFullScreenViewer(
-            title = displayTitle,
-            seed = hex ?: npub,
-            pictureUrl = bannerUrl,
-            onDismiss = { fullBannerOpen = false },
-            securePolicy = securePolicy,
-        )
-    }
-    if (fullPictureOpen && pictureUrl != null && avatarImageAvailable) {
-        AvatarFullScreenViewer(
-            title = displayTitle,
-            seed = hex ?: npub,
-            pictureUrl = pictureUrl,
-            onDismiss = { fullPictureOpen = false },
-            securePolicy = securePolicy,
-        )
-    }
+    ProfileSheetFullScreenViewers(
+        title = displayTitle,
+        seed = hex ?: npub,
+        bannerUrl = bannerUrl,
+        bannerOpen = fullBannerOpen,
+        onDismissBanner = { fullBannerOpen = false },
+        pictureUrl = pictureUrl,
+        pictureOpen = fullPictureOpen && avatarImageAvailable,
+        onDismissPicture = { fullPictureOpen = false },
+        securePolicy = securePolicy,
+    )
 }
 
 internal const val PROFILE_FOLLOW_ACTION_TAG = "profile-follow-action"

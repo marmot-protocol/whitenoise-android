@@ -23,6 +23,7 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageDeleteCapability
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedByPendingInvite
 import dev.ipf.whitenoise.android.state.dmPeerBlocked
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
@@ -44,9 +45,8 @@ internal enum class MessageDeleteSupportingCopy {
 }
 
 /**
- * Resolves delete scopes for a timeline bubble: pending invites and non-blocked read-only chats suppress
- * deletion altogether, while a blocked DM preserves local Delete for me from the controller's capability
- * while keeping Delete for everyone gated (#5131).
+ * Preserves the controller's local deletion capability for retained history, including blocked DMs.
+ * Pending invite previews cannot delete a message. Delete for everyone requires a writable chat.
  */
 internal fun messageBubbleDeleteCapability(
     controller: ConversationController,
@@ -54,8 +54,9 @@ internal fun messageBubbleDeleteCapability(
     alreadyDeleted: Boolean,
     optimisticKeyOverride: String?,
     readOnly: Boolean,
+    restrictLocalActions: Boolean,
 ): MessageDeleteCapability {
-    if (controller.group.pendingConfirmation || (readOnly && !controller.dmPeerBlocked)) {
+    if (controller.automaticMediaBlockedByPendingInvite || (restrictLocalActions && !controller.dmPeerBlocked)) {
         return MessageDeleteCapability(canDeleteForMe = false, canDeleteForEveryone = false)
     }
     val capability =

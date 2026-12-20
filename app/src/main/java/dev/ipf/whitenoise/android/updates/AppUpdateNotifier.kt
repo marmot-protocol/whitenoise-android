@@ -38,6 +38,7 @@ class AppUpdateNotifier(
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setSilent(true)
+                .addExtras(android.os.Bundle().apply { putString(EXTRA_TAP_KEY, AppUpdateNavigation.tapKey(latest)) })
                 .build()
         NotificationManagerCompat.from(context).notify(NOTIFICATION_TAG, NOTIFICATION_ID, notification)
         return true
@@ -62,7 +63,8 @@ class AppUpdateNotifier(
         private const val NOTIFICATION_TAG = "app_update"
 
         // Stable id for the single app-update notification; not tied to release versions.
-        private const val NOTIFICATION_ID = 410
+        internal const val NOTIFICATION_ID = 410
+        internal const val EXTRA_TAP_KEY = "dev.ipf.whitenoise.android.extra.APP_UPDATE_TAP_KEY"
     }
 }
 
@@ -72,14 +74,16 @@ object AppUpdateNavigation {
     private const val URI_HOST_AVAILABLE = "available"
     private const val EXTRA_TAP_TOKEN = "dev.ipf.whitenoise.android.extra.APP_UPDATE_TAP_TOKEN"
     private const val TAP_KEY_PREFIX = "app-update|"
-    private const val DEVICE_TOKEN_OWNER = "__device_app_update__"
 
     internal fun tapKey(version: String): String = "$TAP_KEY_PREFIX$version"
 
     internal fun issueToken(
         context: Context,
         version: String,
-    ): String = NotificationTapTokens.create(context).tokenFor(tapKey(version), DEVICE_TOKEN_OWNER)
+    ): String {
+        val tokens = NotificationTapTokens.create(context)
+        return tokens.tokenFor(tapKey(version), NotificationTapTokens.DEVICE_SCOPED_OWNER)
+    }
 
     fun applyToIntent(
         intent: Intent,

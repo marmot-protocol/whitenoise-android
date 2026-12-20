@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.resolveNostrEntityAccountIdHex
 import dev.ipf.whitenoise.android.ui.account.startingAccount
 import dev.ipf.whitenoise.android.ui.common.ProvideLookalikeRows
+import dev.ipf.whitenoise.android.ui.common.rememberSelectedFilterState
 import dev.ipf.whitenoise.android.ui.qr.QrScanOutcome
 import dev.ipf.whitenoise.android.ui.qr.QrScanResult
 import dev.ipf.whitenoise.android.ui.qr.QrScanUseCase
@@ -73,6 +74,7 @@ private fun NewGroupRecipientAccountScreen(
     val listState = rememberLazyListState()
     val queryState = rememberTextFieldState()
     val query = queryState.text.toString()
+    val selectedFilter = rememberSelectedFilterState(selectedCount = selected.size, query = query)
     var retry by remember { mutableIntStateOf(0) }
     var scannerSession by remember { mutableStateOf<Long?>(null) }
     var nextScannerSession by remember { mutableLongStateOf(0L) }
@@ -89,37 +91,41 @@ private fun NewGroupRecipientAccountScreen(
         remember(appState.chatListItems, activeHex, appState.profileRevisionForCompose) {
             deriveRecipientCandidates(appState, activeHex)
         }
-    val identifier = query.isNotBlank() && !isPlainNameQuery(query, appState::accountIdHexForMention)
-    val resolvedHex = resolution.resolvedHex?.takeUnless { it.equals(activeHex, true) }
+    val profileRevision = appState.profileRevisionForCompose
     val matches =
-        if (identifier && resolution.resolvedHex != null) {
-            resolvedHex
-                ?.let { hex ->
-                    listOf(RecipientSearch.Candidate(hex, appState.displayName(hex), appState.npubForDisplay(hex)))
-                }.orEmpty()
-        } else {
-            recipientDirectoryMatches(
-                query,
-                resolution.resolvedHex,
-                candidates,
-                search.candidates,
-                activeHex,
-                followedAccountIds = search.followedAccountIds,
-                accountIdHex = appState::accountIdHexForMention,
-            )
+        rememberNewGroupPickerMatches(
+            appState = appState,
+            query = query,
+            resolutionHex = resolution.resolvedHex,
+            candidates = candidates,
+            search = search,
+            activeHex = activeHex,
+            profileRevision = profileRevision,
+        )
+    val people =
+        rememberNewGroupPickerPeople(
+            appState = appState,
+            matches = matches,
+            addressFallback = addressFallback,
+            addressResultLabel = addressResultLabel,
+            followedLabel = followedLabel,
+            resultLabel = resultLabel,
+            profileRevision = profileRevision,
+        )
+    val selectedSnapshot = selected.toList()
+    val selectedPeople =
+        remember(selectedSnapshot, profileRevision) {
+            selectedSnapshot.asReversed().map { groupPickerPerson(appState, it) }
         }
 
     /** Adds or removes a candidate, never the active account itself. */
     fun toggle(candidate: RecipientSearch.Candidate) {
         if (!owner.isCurrent() || candidate.accountIdHex.equals(activeHex, true)) return
-        if (selected.any { it.accountIdHex.equals(candidate.accountIdHex, true) }) {
-            selected.removeAll { it.accountIdHex.equals(candidate.accountIdHex, true) }
-            if (query.isBlank()) listState.requestScrollToItem(0)
-        } else {
+        if (!selected.removeAll { it.accountIdHex.equals(candidate.accountIdHex, true) }) {
             selected.add(candidate)
-            listState.requestScrollToItem(0)
             queryState.replaceRecipientText("")
         }
+        if (!selectedFilter.value && queryState.text.isBlank()) listState.requestScrollToItem(0)
     }
 
     /** Leaves the picker through [callback] after disposing the owner and the scanner. */
@@ -137,19 +143,10 @@ private fun NewGroupRecipientAccountScreen(
     }
     NewGroupRecipientContent(
         queryState,
-        people =
-            matches.map { candidate ->
-                val subtitle =
-                    when {
-                        addressFallback -> addressResultLabel
-                        candidate.isFollowing -> followedLabel
-                        candidate.searchProfile != null -> resultLabel
-                        else -> appState.shortNpub(candidate.accountIdHex).takeIf { it.isNotBlank() }
-                    }
-                groupPickerPerson(appState, candidate, subtitle)
-            },
-        selected = selected.asReversed().map { groupPickerPerson(appState, it) },
+        people = people,
+        selected = selectedPeople,
         listState = listState,
+        selectedFilter = selectedFilter,
         startingAs = startingAccount(appState, account, runtime),
         searching = resolution.state == RecipientPreviewState.Resolving || search.isSearching,
         failed = search.failed,
@@ -189,6 +186,75 @@ private fun NewGroupRecipientAccountScreen(
         }
     }
 }
+
+/** Memoizes merged directory matches so checkbox taps never re-merge or re-sort on Main. */
+@Composable
+@Suppress("LongParameterList")
+private fun rememberNewGroupPickerMatches(
+    appState: WhiteNoiseAppState,
+    query: String,
+    resolutionHex: String?,
+    candidates: List<RecipientSearch.Candidate>,
+    search: RecipientUserSearchState,
+    activeHex: String?,
+    profileRevision: Any,
+): List<RecipientSearch.Candidate> {
+    val identifier = query.isNotBlank() && !isPlainNameQuery(query, appState::accountIdHexForMention)
+    val resolvedHex = resolutionHex?.takeUnless { it.equals(activeHex, true) }
+    return remember(
+        query,
+        identifier,
+        resolutionHex,
+        resolvedHex,
+        candidates,
+        search.candidates,
+        search.followedAccountIds,
+        activeHex,
+        profileRevision,
+    ) {
+        if (identifier && resolutionHex != null) {
+            resolvedHex
+                ?.let { hex ->
+                    listOf(RecipientSearch.Candidate(hex, appState.displayName(hex), appState.npubForDisplay(hex)))
+                }.orEmpty()
+        } else {
+            recipientDirectoryMatches(
+                query,
+                resolutionHex,
+                candidates,
+                search.candidates,
+                activeHex,
+                followedAccountIds = search.followedAccountIds,
+                accountIdHex = appState::accountIdHexForMention,
+            )
+        }
+    }
+}
+
+/** Memoizes [NewMessagePerson] rows for [matches] so selection changes skip full directory re-mapping. */
+@Composable
+@Suppress("LongParameterList")
+private fun rememberNewGroupPickerPeople(
+    appState: WhiteNoiseAppState,
+    matches: List<RecipientSearch.Candidate>,
+    addressFallback: Boolean,
+    addressResultLabel: String,
+    followedLabel: String,
+    resultLabel: String,
+    profileRevision: Any,
+): List<NewMessagePerson> =
+    remember(matches, addressFallback, addressResultLabel, followedLabel, resultLabel, profileRevision) {
+        matches.map { candidate ->
+            val subtitle =
+                when {
+                    addressFallback -> addressResultLabel
+                    candidate.isFollowing -> followedLabel
+                    candidate.searchProfile != null -> resultLabel
+                    else -> appState.shortNpub(candidate.accountIdHex).takeIf { it.isNotBlank() }
+                }
+            groupPickerPerson(appState, candidate, subtitle)
+        }
+    }
 
 /**
  * Resolves a scanned group-recipient QR off-main and applies it only while [isCurrent] holds and

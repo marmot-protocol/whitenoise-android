@@ -202,6 +202,51 @@ class ManageStorageControllerTest {
             controller.close()
         }
 
+    /**
+     * Opening an attachment list skips the eager usage scan on entry, still reports freed space on the very first
+     * removal by reading a baseline before executing, and preserves the route's skipped Keep-media and chat scope.
+     */
+    @Test fun listEntrySkipsUsageScanAndFirstRemovalReportsFreedBytes() =
+        runTest {
+            val access = FakeStorageAccess().apply { removed = 2 }
+            val controller = ManageStorageController(access, this)
+            // Largest-attachments entry skips usage, Keep media, and chat list reads.
+            controller.refresh(readUsage = false, readKeepMedia = false, readChats = false)
+            runCurrent()
+            assertEquals("list entry must skip eager usage scan", 0, access.usageReads)
+            assertEquals("largest list entry must skip Keep media read", 0, access.keepMediaReads)
+            assertEquals("largest list entry must skip chat list read", 0, access.chatReads)
+            assertNull(controller.state.value.usage)
+
+            // First removal drops attachmentBytes from 1000 -> 400 while executing.
+            access.onExecute = { access.usage = access.usage.copy(attachmentBytes = 400) }
+            controller.perform(
+                StorageAction.RemoveAttachments(listOf(attachment("m1", 600))),
+                readKeepMedia = false,
+                readChats = false,
+            )
+            runCurrent()
+            assertEquals(StorageOutcome.Removed(count = 2, freedBytes = 600), controller.state.value.outcome)
+            assertEquals("first removal reads baseline before + reload after", 2, access.usageReads)
+            assertEquals("largest list removal must not read skipped Keep media", 0, access.keepMediaReads)
+            assertEquals("largest list removal must not read skipped chats", 0, access.chatReads)
+
+            // Second removal reuses the post-first-removal usage without an extra baseline read.
+            controller.outcomeShown()
+            access.onExecute = { access.usage = access.usage.copy(attachmentBytes = 150) }
+            controller.perform(
+                StorageAction.RemoveAttachments(listOf(attachment("m2", 250))),
+                readKeepMedia = false,
+                readChats = false,
+            )
+            runCurrent()
+            assertEquals(StorageOutcome.Removed(count = 2, freedBytes = 250), controller.state.value.outcome)
+            assertEquals("second removal reuses cached usage as baseline", 3, access.usageReads)
+            assertEquals(0, access.keepMediaReads)
+            assertEquals(0, access.chatReads)
+            controller.close()
+        }
+
     /** Builds a controller over [access] and runs its first refresh. */
     private fun TestScope.open(access: FakeStorageAccess): ManageStorageController =
         ManageStorageController(access, this).also {
@@ -235,7 +280,10 @@ internal class FakeStorageAccess : ManageStorageAccess {
     var failUsage = false
     var failNextChatPage = false
     var usageReads = 0
+    var keepMediaReads = 0
+    var chatReads = 0
     var cursorsClosed = 0
+    var onExecute: (() -> Unit)? = null
     val calls = mutableListOf<String>()
 
     /** Reports the scripted ownership. */
@@ -248,11 +296,15 @@ internal class FakeStorageAccess : ManageStorageAccess {
         return usage
     }
 
-    /** Returns the scripted window. */
-    override suspend fun keepMedia(): KeepMediaPeriod = keep
+    /** Counts the read and returns the scripted window. */
+    override suspend fun keepMedia(): KeepMediaPeriod {
+        keepMediaReads++
+        return keep
+    }
 
-    /** Returns the scripted chat page after [cursor]. */
+    /** Counts the read and returns the scripted chat page after [cursor]. */
     override suspend fun chats(cursor: StorageCursor?): StoragePage<ChatStorageEntry> {
+        chatReads++
         if (failNextChatPage) {
             failNextChatPage = false
             error("chats")
@@ -294,6 +346,7 @@ internal class FakeStorageAccess : ManageStorageAccess {
         check(!failActions) { call }
         calls += call
         effect()
+        onExecute?.invoke()
         return removed
     }
 

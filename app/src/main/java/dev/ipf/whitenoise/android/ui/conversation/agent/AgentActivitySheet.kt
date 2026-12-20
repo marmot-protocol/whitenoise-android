@@ -20,9 +20,11 @@ import androidx.compose.runtime.ProvidedValue
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
@@ -51,9 +53,8 @@ internal fun rememberConversationAgentActivity(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
 ): ConversationAgentActivity {
-    val timeline = controller.timeline
     val hasActivity = remember(controller) { mutableStateOf(false) }
-    val windowHasActivity = remember(timeline) { timeline.any { it.projected?.agentItem != null } }
+    val windowHasActivity = controller.agentTimeline.rows.isNotEmpty()
     if (windowHasActivity) SideEffect { hasActivity.value = true }
     val showShortcut = windowHasActivity || hasActivity.value
     val target = rememberAgentMessageTarget(appState, controller)
@@ -77,7 +78,14 @@ internal fun rememberConversationAgentActivity(
     val displayedAgent = remember(controller) { mutableStateOf<String?>(null) }
     val pinned = remember(controller) { mutableStateOf(false) }
     val progress = rememberAgentRequestProgress(controller)
-    val projected = remember(timeline) { timeline.mapNotNull { it.projected } }
+    val projected =
+        remember(controller) {
+            derivedStateOf(structuralEqualityPolicy()) {
+                controller.timeline.mapNotNull { row ->
+                    row.projected?.takeIf { it.isAgentSettlementRow() }
+                }
+            }
+        }.value
     ObserveAgentSettlements(controller, progress, projected)
     ObserveAgentSettlementEvents(controller, progress)
     return remember(controller, showShortcut, target) {
@@ -399,7 +407,8 @@ internal fun AgentActivityList(
         contentPadding = PaddingValues(horizontal = WhiteNoiseSpacing.Section, vertical = WhiteNoiseSpacing.Related),
     ) {
         itemsIndexed(rows, key = { _, row -> row.presentationId }) { index, row ->
-            val item = remember(row) { AgentItemReader.read(row.record, row.projected) }
+            val input = AgentItemReader.input(row.record, row.projected)
+            val item = remember(controller, input) { input?.let(controller.agentTimeline::itemFor) }
             if (item == null) {
                 row.projected?.let { AgentThreadMessage(it, appState.displayNameForAccount(account, it.sender)) }
             } else {

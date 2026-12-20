@@ -64,7 +64,7 @@ internal class LibraryFileShares(
 /** Returns the library's current row for a shared file's slot and reference, or null once it is gone. */
 internal typealias LibraryFileResolver = suspend (SharedMediaRow) -> SharedMediaRow?
 
-/** Resolves a shared file from MDK's attachment history, not from the rows the tab shows, which a reload empties. */
+/** Resolves a shared file using version-validated loaded entries or a fresh read from MDK. */
 internal fun GroupAttachmentPager.libraryFileResolver(accountId: () -> String?): LibraryFileResolver =
     { row ->
         val slot = row.messageIdHex to row.attachmentIndex.toUInt()

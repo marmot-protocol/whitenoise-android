@@ -43,7 +43,7 @@ class OptimisticSendDiscardTest {
         val expectedCalls =
             mapOf(
                 "CANCELLED" to 1,
-                "ABANDONED" to 3,
+                "ABANDONED" to 2,
                 "DISCARDED_IN_FLIGHT" to 4,
                 "DISCARDED_AFTER_PUBLISH" to 1,
                 "DISCARDED_AFTER_MEDIA_FAILURE" to 1,

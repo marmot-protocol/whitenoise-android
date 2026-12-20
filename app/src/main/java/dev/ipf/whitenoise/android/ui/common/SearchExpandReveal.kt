@@ -68,6 +68,10 @@ internal class SearchCollapse {
     internal var resumeFrom: Float? = null
     internal var resumeFromAlpha: Float? = null
     internal var contentKey: Any? = null
+    internal var recordedContentKey: Any? = null
+    internal var recordedWidth: Int = 0
+    internal var recordedHeight: Int = 0
+    internal var recordCount: Int = 0
     internal var wasOpen: Boolean = false
     internal var pendingClose: Boolean = false
     internal val progress = Animatable(1f)
@@ -120,9 +124,24 @@ internal class SearchCollapse {
         pendingClose = false
     }
 
+    /** Returns true when dimensions are valid and no inert collapse picture exists yet or content/size changed. */
+    internal fun needsRecording(
+        contentKey: Any?,
+        width: Int,
+        height: Int,
+    ): Boolean {
+        val validSize = width > 0 && height > 0
+        val changed = recordedContentKey != contentKey || recordedWidth != width || recordedHeight != height
+        return validSize && (picture == null || changed)
+    }
+
+    /** Resets close animation state and releases any cached collapse picture. */
     internal fun clear() {
         stopCloseAnimation()
         picture = null
+        recordedContentKey = null
+        recordedWidth = 0
+        recordedHeight = 0
         revealProgress = 1f
         revealAlpha = 1f
         closeStartProgress = 1f
@@ -227,8 +246,10 @@ internal fun Modifier.searchCollapseHost(collapse: SearchCollapse): Modifier =
  * the field is shown at full width immediately.
  *
  * Under a [searchCollapseHost], the field also keeps an inert picture of its latest frame so the
- * host can shrink it back into the icon after the field closes. [contentKey] (the query) makes the
- * picture refresh when the text changes.
+ * host can shrink it back into the icon after the field closes. [contentKey] (the query) and field
+ * size refresh the picture while steady-state redraws (such as cursor blinks) skip recording.
+ * Horizontal scroll offset inside an unchanged long query is not exposed by Material text fields
+ * and is accepted as a transient limit of the shrinking pill.
  */
 @Composable
 internal fun Modifier.searchExpandReveal(
@@ -271,7 +292,11 @@ internal fun Modifier.searchExpandReveal(
             collapse.contentKey = contentKey
             collapse.revealProgress = p
             collapse.revealAlpha = alpha
-            recordSearchField(collapse)
+            val width = ceil(size.width).toInt()
+            val height = ceil(size.height).toInt()
+            if (animationsEnabled && collapse.needsRecording(contentKey, width, height)) {
+                recordSearchField(collapse, contentKey, width, height)
+            }
         }
         if (p >= 1f) {
             drawContent()
@@ -295,14 +320,21 @@ private fun ContentDrawScope.drawRevealContent(alpha: Float) {
     }
 }
 
-private fun ContentDrawScope.recordSearchField(collapse: SearchCollapse) {
-    val width = ceil(size.width).toInt()
-    val height = ceil(size.height).toInt()
-    if (width <= 0 || height <= 0) return
+/** Captures one inert [Picture] of the search field only when initial draw, content key, or size requires it. */
+private fun ContentDrawScope.recordSearchField(
+    collapse: SearchCollapse,
+    contentKey: Any?,
+    width: Int,
+    height: Int,
+) {
     val picture = collapse.picture ?: Picture().also { collapse.picture = it }
     val recording = Canvas(picture.beginRecording(width, height))
     draw(this, layoutDirection, recording, size) { this@recordSearchField.drawContent() }
     picture.endRecording()
+    collapse.recordedContentKey = contentKey
+    collapse.recordedWidth = width
+    collapse.recordedHeight = height
+    collapse.recordCount++
 }
 
 /** The pill drawn at [progress]: icon-sized at the end edge at 0, the whole field at 1. */

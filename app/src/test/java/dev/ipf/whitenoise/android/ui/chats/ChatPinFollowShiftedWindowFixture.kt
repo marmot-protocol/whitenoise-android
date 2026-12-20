@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.ChatListWindowSnapshotFfi
 import dev.ipf.marmotkit.ChatPinStateFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
@@ -37,7 +38,10 @@ import java.util.concurrent.ConcurrentLinkedQueue
  * installs the head window, so the restored head row differs from the shifted window's first row (#3555).
  * Like MDK, the window is re-sent after a pin-order change, still shifted, so the new pin leaves it.
  */
-internal class ChatPinFollowShiftedWindowFixture {
+internal class ChatPinFollowShiftedWindowFixture(
+    val view: ChatListViewFfi = ChatListViewFfi.CHATS,
+    staleFirstReturn: Boolean = false,
+) {
     val calls = ConcurrentLinkedQueue<String>()
     private val rows =
         List(ROW_COUNT) { index ->
@@ -46,8 +50,9 @@ internal class ChatPinFollowShiftedWindowFixture {
                 title = "Window chat $index",
                 groupName = "Window chat $index",
                 activitySortAt = (ROW_COUNT - index).toULong() * 1_000uL,
-                pinned = index < PRE_PINNED,
-                pinnedPosition = index.takeIf { it < PRE_PINNED }?.toUInt(),
+                archived = view == ChatListViewFfi.ARCHIVED,
+                pinned = view == ChatListViewFfi.CHATS && index < PRE_PINNED,
+                pinnedPosition = index.takeIf { view == ChatListViewFfi.CHATS && it < PRE_PINNED }?.toUInt(),
             )
         }.associateBy { it.groupIdHex }.toMutableMap()
     private val pinnedOrder =
@@ -68,7 +73,7 @@ internal class ChatPinFollowShiftedWindowFixture {
     /** The row id at native head position [index] when the fixture was built. */
     fun initialRowId(index: Int): String = "%02x".format(index + 0x10).repeat(32)
 
-    val window = ShiftedPinWindow(this)
+    val window = ShiftedPinWindow(this, staleFirstReturn)
     val appState: WhiteNoiseAppState =
         conversationTimelineTestAppState(
             ScriptedConversationLiveSubscriptions(
@@ -82,8 +87,8 @@ internal class ChatPinFollowShiftedWindowFixture {
             )
             state.liveSubscriptionOverrides.chatList =
                 ChatListLiveSubscriptions(
-                    openChatListWindow = { _, view ->
-                        if (view == ChatListViewFfi.CHATS) window else EmptyWindow(view)
+                    openChatListWindow = { _, openedView ->
+                        if (openedView == view) window else EmptyWindow(openedView)
                     },
                     openChats = { _, _ -> StaticGroups(rows.values.map { emptyGroupRecord(it) }) },
                 )
@@ -166,6 +171,7 @@ internal class ChatPinFollowShiftedWindowFixture {
  */
 internal class ShiftedPinWindow(
     private val fixture: ChatPinFollowShiftedWindowFixture,
+    private val staleFirstReturn: Boolean,
 ) : ChatListWindowHandle {
     @Volatile private var shift = ChatPinFollowShiftedWindowFixture.SHIFT
 
@@ -191,7 +197,7 @@ internal class ShiftedPinWindow(
         rows: List<ChatListRowFfi>,
         sequence: ULong,
     ): ChatListWindowSnapshotFfi {
-        val snapshot = MarmotWindowTestFakes.windowSnapshot(ChatListViewFfi.CHATS, rows, sequence)
+        val snapshot = MarmotWindowTestFakes.windowSnapshot(fixture.view, rows, sequence)
         val actions = noChatRowActions().copy(canPin = true, canUnpin = true)
         return snapshot.copy(rows = snapshot.rows.map { it.copy(actions = actions) })
     }
@@ -236,6 +242,7 @@ internal class ShiftedPinWindow(
     override suspend fun returnToTop(sequence: ULong): ChatListWindowSnapshotFfi {
         returnToTopEntered.complete(Unit)
         releaseReturnToTop.await()
+        if (staleFirstReturn && sequence == 0uL) throw MarmotKitException.ChatWindowStale()
         returnedToTop = true
         frame = frame(fixture.headOrder, frame.sequence + 1uL)
         return frame

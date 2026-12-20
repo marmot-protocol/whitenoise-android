@@ -5,7 +5,4 @@
     <string name="agent_selector_description_also_working">%1$s. También trabajando: %2$s</string>
     <string name="agent_selector_description_other_waiting_for_you">%1$s. %2$s esperándote</string>
     <string name="agent_selector_description_other_waiting">%1$s. %2$s esperando una respuesta</string>
-    <string name="composer_agent_recipients">Dirigido a %1$s</string>
-    <string name="composer_agent_split_caption">Si los archivos adjuntos se envían en varios mensajes, solo el primero incluye este texto.</string>
-    <string name="composer_agent_recipients_checking">Comprobando los agentes destinatarios…</string>
 </resources>

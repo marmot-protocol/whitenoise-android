@@ -39,6 +39,14 @@
         ]
       },
       {
+        "surface": "ContactPreviewSendButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/ContactPreviewScreen.kt",
+        "anchor": "fun ContactPreviewSendButton(",
+        "test_ids": [
+          "MED-014"
+        ]
+      },
+      {
         "surface": "Contact preview send button",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/ContactPreviewScreen.kt",
         "anchor": "R.string.send",

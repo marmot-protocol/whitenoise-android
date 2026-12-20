@@ -54,6 +54,20 @@ internal fun requireCompleteChatListWindowRows(complete: Boolean) {
 internal data class ChatListFrameMark(
     val windows: ChatListWindowSet,
     val revision: Long,
+    val observedSequence: ULong? = null,
+)
+
+internal enum class ChatListHeadReadiness { Presented, Retry, Retired }
+
+internal data class ChatListWindowPosition(
+    val sequence: ULong,
+    val revision: Long,
+    val headSinceRevision: Long?,
+)
+
+internal data class ChatListHeadTarget(
+    val mark: ChatListFrameMark,
+    val needsReturn: Boolean,
 )
 
 /** A merged row snapshot bound to the replacement that produced it. */
@@ -93,6 +107,10 @@ internal class ChatListWindowSet private constructor(
     private val lifetime = ChatListWindowLifetime(handles, ioDispatcher)
     private val frameLock = lifetime.lock
     private var revision = 0L
+    private val positions =
+        initial.mapValuesTo(mutableMapOf()) { (_, snapshot) ->
+            ChatListWindowPosition(snapshot.sequence, 0L, 0L.takeUnless { snapshot.hasMoreBefore })
+        }
     private val commands = Mutex()
     private val forwardStalled = mutableSetOf<ChatListWindowKey>()
 
@@ -104,6 +122,13 @@ internal class ChatListWindowSet private constructor(
 
     /** Advances whenever this set installs a newer replacement, so a captured frame can tell it is stale. */
     val currentRevision: Long get() = synchronized(frameLock) { revision }
+
+    /** Cursor and revision of [view]'s latest replacement, independent of updates to other views. */
+    fun position(view: ChatListViewFfi): ChatListWindowPosition? =
+        synchronized(frameLock) {
+            val key = ChatListWindowKey(view)
+            positions[key]?.takeUnless { closed }
+        }
 
     /** Every installed window's rows in view order, the plain views' or, for a folder set, the folder's. */
     fun frame(): ChatListFrame =
@@ -130,6 +155,14 @@ internal class ChatListWindowSet private constructor(
         view: ChatListViewFfi,
         folder: Boolean = false,
     ): Boolean = installed(view, folder)?.hasMoreAfter == true
+
+    /** Whether every open window in this set retains its entire view without leading or trailing truncation. */
+    fun isComplete(): Boolean =
+        synchronized(frameLock) {
+            !closed &&
+                installed.isNotEmpty() &&
+                installed.values.all { snapshot -> !snapshot.hasMoreBefore && !snapshot.hasMoreAfter }
+        }
 
     /** Newest installed replacement for [view], or the folder's window over it, or null when it is not open. */
     fun installed(
@@ -252,9 +285,13 @@ internal class ChatListWindowSet private constructor(
     suspend fun returnToTop(
         view: ChatListViewFfi,
         folder: Boolean = false,
+        onDispatch: (ULong) -> Unit = {},
     ): ChatListWindowSnapshotFfi? {
         val key = ChatListWindowKey(view, folder)
-        return command(key) { handle, sequence -> handle.returnToTop(sequence) }?.also { unparkForward(key) }
+        return command(key) { handle, sequence ->
+            onDispatch(sequence)
+            handle.returnToTop(sequence)
+        }?.also { unparkForward(key) }
     }
 
     /** Retires immediately and cancels receive workers, including any callback running in one. */
@@ -318,6 +355,8 @@ internal class ChatListWindowSet private constructor(
                 if (closed || !cursors.getValue(key).accept(update)) return@synchronized false
                 installed[key] = update
                 revision++
+                val headSince = (positions[key]?.headSinceRevision ?: revision).takeUnless { update.hasMoreBefore }
+                positions[key] = ChatListWindowPosition(update.sequence, revision, headSince)
                 true
             }
         if (!accepted) return false

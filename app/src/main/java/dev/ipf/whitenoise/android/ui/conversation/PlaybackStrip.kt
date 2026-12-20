@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -50,6 +49,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilledIconButton
 import dev.ipf.whitenoise.android.ui.theme.Radii
 
 /** Every strip control keeps the Material 48 dp touch target. */
@@ -208,7 +208,7 @@ internal fun PlaybackStripInfo(
     }
 }
 
-/** Primary play/pause: the composer's filled disc, squared off while audio plays (Expressive shape morph). */
+/** Primary play/pause: the composer's action treatment, squared off while audio plays (Expressive shape morph). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 @Suppress("FunctionNaming")
@@ -237,7 +237,7 @@ internal fun PlaybackStripPlayButton(
                 }
             }
         }
-    FilledIconButton(onClick = onClick, enabled = enabled, shape = shape) {
+    WhiteNoiseFilledIconButton(onClick = onClick, enabled = enabled, shape = shape) {
         Icon(
             painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow),
             contentDescription = contentDescription,

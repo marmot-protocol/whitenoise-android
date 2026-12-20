@@ -8,7 +8,10 @@ import kotlinx.coroutines.delay
 
 private const val POST_LINK_READ_RETRY_MILLIS = 1_000L
 
-/** Creates the app-owned maintenance pause/resume coordinator bound to [WhiteNoiseAppState]'s IO lane. */
+/**
+ * Creates the app-owned maintenance pause/resume coordinator bound to [WhiteNoiseAppState]'s transfer lane so
+ * per-account worker queuing never contends with foreground `marmotIo` reads.
+ */
 internal fun WhiteNoiseAppState.newMaintenanceLifecycle(
     ioDispatcher: CoroutineDispatcher,
     initialRuntime: AppMarmotRuntime?,

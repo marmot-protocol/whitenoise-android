@@ -66,6 +66,7 @@ jobs:
             echo "::error::Tag ${TAG_NAME} (${tag_commit}) is not an ancestor of master." >&2
             exit 1
           }
+          echo "VERIFIED_TAG_COMMIT=$tag_commit" >> "$GITHUB_ENV"
       - name: Resolve and verify the reviewed master production bundle
         env:
           GH_TOKEN: ${{ github.token }}
@@ -74,7 +75,7 @@ jobs:
       - name: Require green Android CI for the tagged release commit
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/require_green_android_ci.py master "$(git rev-parse HEAD)"
+        run: python3 scripts/require_green_android_ci.py master "$VERIFIED_TAG_COMMIT"
       - name: Verify Repro Verify and publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}

@@ -208,13 +208,16 @@ private fun shouldCorrectHeadScroll(
         )
 
 /**
- * Closes row input in the first composition that publishes a new active head.
+ * Closes row input in the first composition that publishes a new active head
+ * unless measured placement proves the change started outside the viewport.
  *
  * [ChatListActiveHeadScrollEffect] cannot provide that first-frame guarantee:
  * effects start only after composition, when keyed rows may already be moving.
  * A dataset replacement establishes a fresh baseline instead of treating its
  * first head as a live promotion. Re-keying by [activeHeadId] creates a fresh
  * gate even when rapid activity returns to an earlier head before settling.
+ * The placement guard still protects readers scrolling into moving rows,
+ * and an actual scroll correction always keeps its own guard.
  * While [resumeBaseline] is active nothing moves under the user's finger, so
  * the gate stays open, and each return from the background starts fresh (#3780).
  */
@@ -224,6 +227,7 @@ internal fun rememberChatListHeadReorderGate(
     datasetKey: ChatListDatasetKey,
     isActiveList: Boolean,
     scrollCorrectionInProgress: Boolean,
+    placementStartedOutsideViewport: Boolean,
     resumeBaseline: ChatListResumeBaseline = ChatListResumeBaseline.None,
 ): Boolean {
     var datasetCompositionEstablished by
@@ -234,6 +238,7 @@ internal fun rememberChatListHeadReorderGate(
                 datasetCompositionEstablished &&
                     isActiveList &&
                     activeHeadId != null &&
+                    !placementStartedOutsideViewport &&
                     !resumeBaseline.active,
             )
         }

@@ -71,15 +71,6 @@ private fun WhiteNoiseAppState.applyNotificationDisplayNameHint(update: Notifica
     profiles.recordNotificationDisplayNameHint(senderIdHex, hint)
 }
 
-internal suspend fun WhiteNoiseAppState.notificationMessageRecord(update: NotificationUpdateFfi) =
-    update.messageIdHex?.let { messageId ->
-        // A small recent tail; the just-arrived message is within it, and a
-        // miss simply falls back to the generic notification body.
-        runCatchingCancellable { marmotIo { messages(update.accountRef, update.groupIdHex, 30u, null) } }
-            .getOrNull()
-            ?.validRawMessage(messageId)
-    }
-
 /**
  * Queues durable automatic downloads for every attachment a received message carries, from the receipt
  * pipeline rather than a Compose bubble, so media is locally ready before the reader returns (#3308). Each
@@ -389,6 +380,7 @@ private suspend fun WhiteNoiseAppState.postNotificationLateCorrection(
                     senderNameOverride = content.senderName,
                     previewTextOverride = content.previewText,
                     reactedToPreviewOverride = verifiedReactionPreview(candidate, content.reactedToPreview),
+                    tapMessageIdOverride = content.tapMessageIdHex,
                     mediaKind = content.mediaKind,
                     recipientAccountSubtext = content.recipientAccountSubtext,
                     directShareEligible = candidate.accountRef == activeAccountRef,
@@ -456,13 +448,7 @@ private suspend fun WhiteNoiseAppState.enrichResolvedNotificationUpdate(
     resolvedContent: NotificationFirstPostContent,
     deferPicture: (LateNotificationIdentity) -> Unit,
 ): NotificationLateCorrectionOutcome {
-    val content =
-        if (firstPost.content?.isDirectConversation == true && !resolvedContent.isDirectConversation) {
-            // A late local read can fail. Keep the direct layout already established for this post.
-            resolvedContent.copy(conversationTitle = null, isDirectConversation = true)
-        } else {
-            resolvedContent
-        }
+    val content = mergeFirstPostNotificationContent(firstPost.content, resolvedContent)
     val resolvedPresentation =
         notificationContentPresentation(
             context = appContext,
@@ -730,6 +716,7 @@ private suspend fun WhiteNoiseAppState.showInitialNotificationUpdate(
             senderNameOverride = firstPost.content?.senderName,
             previewTextOverride = firstPost.content?.previewText,
             reactedToPreviewOverride = verifiedReactionPreview(candidate, firstPost.content?.reactedToPreview),
+            tapMessageIdOverride = firstPost.content?.tapMessageIdHex,
             mediaKind = firstPost.content?.mediaKind ?: ReplyMediaKind.None,
             recipientAccountSubtext = firstPost.content?.recipientAccountSubtext,
             conversationAvatarBitmap = firstPost.avatars.conversationBitmap(useDirectLayout),
@@ -765,6 +752,7 @@ private suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate(
 ): Boolean =
     localNotificationPresenter.show(
         update = update.copy(reactedToPreview = null),
+        tapMessageIdOverride = firstPost.content?.tapMessageIdHex,
         redactContent = true,
         shortNpub = ::cachedShortNpubOrUnknown,
         onNotificationWritten = onNotificationWritten,
@@ -940,8 +928,7 @@ internal suspend fun WhiteNoiseAppState.runMutedChatReceiptLoop(
                         checkCaptureEvictionOnRuntimeEvent(event, marmot, scope = this)
                         presentEventNotices(event, marmot, scope = this, streamScope = streamNotices)
                         val received = (event as? MarmotEventFfi.MessageReceived)?.received
-                        // Only the cheap kind and sender check runs here; the suppression reads run with the
-                        // lookup, as a child of this loop, so they never delay the next event.
+                        // Keep suppression reads off this loop so they never delay the next event.
                         if (received != null && received.mayCarryIncomingAttachments()) {
                             // A supervised child whose failure is logged, so one receipt can never cancel the
                             // loop or, through it, the notification listener.
@@ -1008,8 +995,9 @@ private suspend fun WhiteNoiseAppState.reconcileConversationNotificationCards(
     if (cards.isNotEmpty()) reconcileConversationCards(accountRef, groupIdHex, cards, marmot)
 }
 
-/** Whether [this] is a chat message whose attachments this device may still have to fetch. */
-private fun RuntimeMessageReceivedFfi.mayCarryIncomingAttachments(): Boolean = message.kind == MARMOT_CHAT_EVENT_KIND
+/** Only imeta marks potential media. Native history still decides which attachments exist. */
+private fun RuntimeMessageReceivedFfi.mayCarryIncomingAttachments(): Boolean =
+    message.kind == MARMOT_CHAT_EVENT_KIND && message.tags.any { it.values.firstOrNull() == "imeta" }
 
 /**
  * Schedules one received chat message's media from the runtime event stream, whatever its notification did. The

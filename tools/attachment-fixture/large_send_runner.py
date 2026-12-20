@@ -14,7 +14,6 @@ import argparse
 import json
 from pathlib import Path
 import subprocess
-import threading
 import time
 
 from apk_physical_runner import IDENTITY, PHYSICAL_PROFILE, installed_identity, verify_physical_device
@@ -22,6 +21,7 @@ from budget_checker import PROFILES
 from device_runner import APP, adb_command
 from fixture_relay import FixtureRelay
 from fixture_server import FixtureServer
+from fixture_services import FixtureServices
 from large_send_checker import CEILING_BYTES, check_large_send
 from media_lifecycle_runner import metrics_of, passed
 
@@ -94,17 +94,11 @@ def run(adb, serial, root, output, budget_profile="reference-api36-arm64", large
     report = {"schema": 1, "scope": "android-large-file-backed-send", "device_kind": device_kind,
               "qualified": False, "metrics": [], "free_data_bytes_before": free_before}
     start = len(server.ledger.snapshot())
-    forwards, threads, started, failure = [], [], [], None
+    services = FixtureServices(server, relay, adb_command, adb, serial)
+    failure = None
     try:
-        for service in (server, relay):
-            thread = threading.Thread(target=service.serve_forever, daemon=True)
-            thread.start()
-            threads.append(thread)
-            started.append(service)
-        ports = (server.server_port, relay.port)
-        for port in ports:
-            adb_command(adb, serial, "reverse", "--no-rebind", f"tcp:{port}", f"tcp:{port}")
-            forwards.append(port)
+        ports = services.start()
+        services.bind(ports)
         output_text = instrument(adb, serial, ports, large_send_bytes)
         report["metrics"] = metrics_of(output_text)
         report["instrumentation_passed"] = passed(output_text)
@@ -124,18 +118,7 @@ def run(adb, serial, root, output, budget_profile="reference-api36-arm64", large
         report["large_send_check"] = check_large_send(report["metrics"], events)
         report["qualified"] = (report.get("instrumentation_passed", False) and report["large_send_check"]["passed"]
                                and report.get("environment") == PROFILES[budget_profile] and failure is None)
-        report["reverse_cleanup_failed"] = False
-        for port in forwards:
-            try:
-                adb_command(adb, serial, "reverse", "--remove", f"tcp:{port}")
-            except (subprocess.SubprocessError, OSError):
-                report["reverse_cleanup_failed"] = True
-        for service in (server, relay):
-            if service in started:
-                service.shutdown()
-            service.server_close()
-        for thread in threads:
-            thread.join(5)
+        report["reverse_cleanup_failed"] = services.close()
         report["qualified"] = report["qualified"] and not report["reverse_cleanup_failed"]
         # Only a qualified run on the authorized phone stops deferring the physical device.
         report["deferred"] = ["receive-side-at-ceiling", "representative-performance"]

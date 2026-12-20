@@ -59,7 +59,7 @@ fragment path. Reconcile the old and new instructions, then update the hash
 from the reconciled legacy input. Never blindly refresh it: this is a real
 same-scenario conflict, and silently preferring one version would lose coverage.
 This can be a semantic conflict even when Git merges the files cleanly. Require
-successful validation against current master immediately before merging. Do not
+successful validation against the current PR target immediately before merging. Do not
 merge a stale hash, skip a cancelled validation run, or automatically union the
 two definitions. New fragments should make real coverage changes; this tooling
 change deliberately creates no no-op replacements for in-flight scenarios.
@@ -85,7 +85,8 @@ changed in the PR. Extracting unchanged inputs or editing unrelated fragments
 does not satisfy that requirement. The original shared-file route remains
 compatible. Deleting a fragment must still preserve coverage and retire any
 removed permanent ID.
-If only scenario wording changes and the source's mappings remain identical,
+For PRs that touch user-facing production source, if only scenario wording
+changes and the source's mappings remain identical,
 use the legacy or mixed route; the fragment-only route requires an effective
 mapping change rather than a no-op extraction.
 

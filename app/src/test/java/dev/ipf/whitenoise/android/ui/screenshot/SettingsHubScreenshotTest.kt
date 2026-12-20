@@ -194,7 +194,12 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
 
     /** Push is available at 200 % in RTL, so the longer disclosure wraps. */
     @Test fun deliveryPushAvailableRtlLargeFont() =
-        capture("notification_delivery_push_available_rtl_large_font", ShotsLook.LargeRtl, pushAvailable = true) {
+        capture(
+            name = "notification_delivery_push_available_rtl_large_font",
+            look = ShotsLook.LargeRtl,
+            pushAvailable = true,
+            beforeCapture = { composeRule.onNodeWithTag("notification-delivery.fcm").assertExists() },
+        ) {
             NotificationDeliveryScreen(it, {})
         }
 
@@ -218,6 +223,9 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
                     if (pushAvailable) NativePushCapability.Available else nativePushCapabilityForContext(app, it)
                 },
             )
+        if (pushAvailable) {
+            appState.notificationDelivery.nativePushCapabilityCache.capability = NativePushCapability.Available
+        }
         composeRule.setScaledContent(look) { content(appState) }
         beforeCapture()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")

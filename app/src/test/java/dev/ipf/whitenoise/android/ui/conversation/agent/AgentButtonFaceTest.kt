@@ -131,18 +131,23 @@ class AgentButtonFaceTest {
         }
     }
 
-    /** Shows the active draft mention while keeping the saved menu choice. */
+    /** Shows the agents the draft addresses while keeping the saved menu choice. */
     @Test
-    fun draftMentionTakesPriorityWithoutChangingTheSavedSelection() {
+    fun draftRecipientsTakePriorityWithoutChangingTheSavedSelection() {
         val entries = listOf(codexWorking, claudeTargeted, gemini)
-        val face = agentButtonFace(entries, held = codex.pubkeyHex, mention = ComposerAgentMention(gemini.pubkeyHex))
-        assertEquals(gemini, face.target)
+        val face =
+            agentButtonFace(entries, held = codex.pubkeyHex, mention = ComposerAgentMention(listOf(gemini.pubkeyHex)))
+        assertEquals(listOf(gemini), face.targets)
         assertEquals(gemini, face.shown)
         assertEquals(codexWorking, face.behind)
-        val severalOrNone = agentButtonFace(entries, mention = ComposerAgentMention(null))
-        assertNull(severalOrNone.target)
-        assertEquals(codexWorking, severalOrNone.shown)
-        assertEquals(claudeTargeted, agentButtonFace(entries).target)
+        val both = agentButtonFace(entries, mention = ComposerAgentMention(listOf(gemini.pubkeyHex, codex.pubkeyHex)))
+        assertEquals(listOf(gemini, codexWorking), both.targets)
+        assertEquals(gemini, both.shown)
+        assertEquals(codexWorking, both.behind)
+        val none = agentButtonFace(entries, mention = ComposerAgentMention(emptyList()))
+        assertTrue(none.targets.isEmpty())
+        assertEquals(codexWorking, none.shown)
+        assertEquals(listOf(claudeTargeted), agentButtonFace(entries).targets)
     }
 
     /** Two agents from the same lab drop the shared lab mark for their own avatars, so the button tells them apart. */
@@ -201,7 +206,7 @@ class AgentButtonFaceTest {
         assertEquals(reviewer, codeInFront.behind)
         assertEquals(reviewer, reviewerInFront.shown)
         assertEquals(code, reviewerInFront.behind)
-        assertEquals(code.pubkeyHex, targetInFront.target?.pubkeyHex)
+        assertEquals(listOf(code.pubkeyHex), targetInFront.targets.map { it.pubkeyHex })
         assertEquals(code.pubkeyHex, targetWhileAnotherWorks.shown?.pubkeyHex)
         assertEquals(reviewer, targetWhileAnotherWorks.behind)
     }

@@ -52,7 +52,7 @@ class LocalNotificationPresenter(
     private val cachedAvatarBitmap: (String?) -> Bitmap? = { it?.let(AvatarImageLoader::peekBitmap) },
     internal val avatarBitmapResolver: (suspend (String?) -> Bitmap?)? = null,
     private val enrichmentLauncher: (suspend () -> Unit) -> Unit = { notificationEnrichmentScope.launch { it() } },
-    private val quickReactionChoices: () -> List<String> = { notificationQuickReactionChoices(context) },
+    private val quickReactionChoices: (NotificationUpdateFfi) -> List<String> = { cardReactionChoices(context, it) },
     private val notificationCanceller: (NotificationManagerCompat, String, Int) -> Unit = { manager, tag, id ->
         manager.cancel(tag, id)
     },
@@ -122,7 +122,7 @@ class LocalNotificationPresenter(
             dismissalRetryDelay,
             activeNotificationsProvider,
         )
-    private val reconciler = ConversationNotificationContentReconciler(context, publisher, retirement)
+    private val reconciler = ConversationNotificationContentReconciler(context, publisher, retirement, interactions)
     private val replyCompletion = NotificationReplyCompletion(context, publisher)
     private val senderNameRefresh =
         NotificationSenderNameRefresh(
@@ -298,6 +298,7 @@ class LocalNotificationPresenter(
         senderNameOverride: String? = null,
         previewTextOverride: String? = null,
         reactedToPreviewOverride: String? = null,
+        tapMessageIdOverride: String? = null,
         mediaKind: ReplyMediaKind = ReplyMediaKind.None,
         recipientAccountSubtext: String? = null,
         redactContent: Boolean = false,
@@ -505,7 +506,6 @@ class LocalNotificationPresenter(
                                     silent = silentChild,
                                 )
                             }.setSmallIcon(R.drawable.ic_stat_whitenoise)
-                            .setContentIntent(interactions.conversationPendingIntent(update, tag))
                             .setCategory(decision.category)
                             .setPriority(decision.importance.toCompatPriority())
                             .setShowWhen(true)
@@ -597,7 +597,7 @@ class LocalNotificationPresenter(
                                 val quickReactions =
                                     if (decision.actions.contains(NotificationActionKind.REPLY)) {
                                         withContext(Dispatchers.Default) {
-                                            notificationQuickReactionChoices(quickReactionChoices())
+                                            notificationQuickReactionChoices(quickReactionChoices(update))
                                         }
                                     } else {
                                         emptyList()
@@ -656,20 +656,12 @@ class LocalNotificationPresenter(
                             }?.also(builder::setShortcutId)
                         }
                     val reactionInlineArtwork =
-                        reactorIdentity?.let { reactor ->
-                            if (heldShortcutId != null) {
-                                builder.recordIdentityImage(reactor)
-                                false
-                            } else {
-                                builder.setConversationIdentityImage(reactor)
-                                applyReactionNotificationArtwork(
-                                    context,
-                                    builder,
-                                    notificationContent,
-                                    reservesPicture = true,
-                                )
-                            }
-                        } ?: false
+                        applyReactionIdentityArtwork(
+                            builder = builder,
+                            content = notificationContent,
+                            reactorIdentity = reactorIdentity,
+                            heldShortcutId = heldShortcutId,
+                        )
 
                     val plan =
                         CardPublicationPlan(
@@ -690,6 +682,11 @@ class LocalNotificationPresenter(
                                 categoryAllowsPost() && showStillAllowed() && rewriteLease?.dismissed?.get() != true
                             },
                             messaging = messagingPost,
+                            attachContentIntent = {
+                                builder.setContentIntent(
+                                    interactions.conversationPendingIntent(update, tag, tapMessageIdOverride),
+                                )
+                            },
                             messageActions = messageActions,
                             shortcutReactorIdentity = reactorIdentity?.takeIf { heldShortcutId != null },
                             reactionInlineArtwork = reactionInlineArtwork,
@@ -860,6 +857,7 @@ class LocalNotificationPresenter(
         }
     }
 
+    /** Publishes a messaging-style conversation card under its card lock after late intent binding. */
     private fun publishMessagingCardLocked(
         plan: CardPublicationPlan,
         messaging: MessagingPostContext,
@@ -886,6 +884,7 @@ class LocalNotificationPresenter(
         applyMessagingStyle(plan, messaging.sender, presentationTimestampMs, carried, plan.emojiArtworkUri)
         awaitShowBarrier(ConversationCardBarrier.BEFORE_WRITE, plan.tag, plan.id)
         if (!plan.showStillAllowed()) return false
+        plan.attachContentIntent()
         val messageActions = plan.messageActions
         messageActions?.refreshInLock?.invoke()
         val hasCleanRetry =
@@ -900,6 +899,7 @@ class LocalNotificationPresenter(
         return postCardWithFallback(plan, notificationManager, buildSettled(plan), buildRetry)
     }
 
+    /** Publishes a plain, reaction, or invite card under its card lock after late intent binding. */
     private fun publishNonMessagingCardLocked(
         plan: CardPublicationPlan,
         notificationManager: NotificationManagerCompat,
@@ -908,9 +908,10 @@ class LocalNotificationPresenter(
         plan.shortcutReactorIdentity?.let { reactor ->
             plan.builder.setStyle(reactionStyle(plan.content, reactor, presentationTimestampMs))
         }
-        val notification = buildSettled(plan)
         awaitShowBarrier(ConversationCardBarrier.BEFORE_WRITE, plan.tag, plan.id)
         if (!plan.showStillAllowed()) return false
+        plan.attachContentIntent()
+        val notification = buildSettled(plan)
         val buildRetry: (() -> Notification)? =
             {
                 plan.builder
@@ -1164,32 +1165,23 @@ class LocalNotificationPresenter(
             repliedMessageIdHex,
             failureNotice,
         )
-}
 
-private data class CardPublicationPlan(
-    val messageIdHex: String?,
-    val content: LocalNotificationContent,
-    val decision: NotificationPostDecision,
-    val builder: NotificationCompat.Builder,
-    val showToken: ConversationCardShowToken,
-    val writeObserver: (() -> Unit)?,
-    val hiddenShortcut: (() -> ShortcutInfoCompat)?,
-    val heldAlert: NotificationAlertReservation?,
-    val silentPost: Boolean,
-    val mustBeLive: Boolean,
-    val redactContent: Boolean,
-    val replaceCurrentMessage: Boolean,
-    val showStillAllowed: () -> Boolean,
-    val finalPostAllowed: () -> Boolean,
-    val messaging: MessagingPostContext?,
-    val messageActions: NotificationMessageActions?,
-    val shortcutReactorIdentity: NotificationIdentityImage?,
-    val reactionInlineArtwork: Boolean,
-    val emojiArtworkUri: Uri?,
-    val onCarriedArtworkLease: (AutoCloseable) -> Unit,
-) {
-    val tag: String get() = content.notificationTag
-    val id: Int get() = content.notificationId
+    /** Attaches reaction artwork inline or records it on the builder when a shortcut already carries it. */
+    private fun applyReactionIdentityArtwork(
+        builder: NotificationCompat.Builder,
+        content: LocalNotificationContent,
+        reactorIdentity: NotificationIdentityImage?,
+        heldShortcutId: String?,
+    ): Boolean =
+        reactorIdentity?.let { reactor ->
+            if (heldShortcutId != null) {
+                builder.recordIdentityImage(reactor)
+                false
+            } else {
+                builder.setConversationIdentityImage(reactor)
+                applyReactionNotificationArtwork(context, builder, content, reservesPicture = true)
+            }
+        } ?: false
 }
 
 internal data class MessagingPostContext(

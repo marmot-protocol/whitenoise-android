@@ -10,6 +10,8 @@ import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import java.io.IOException
+import java.util.concurrent.Executor
+import java.util.concurrent.Future
 import kotlin.math.ceil
 
 internal interface RawAvRenderOwner {
@@ -88,6 +90,8 @@ internal class RawAvRenderSession(
     private val streamOpener: () -> RawAvStream = {
         IsolatedRawAvStream(IsolatedAvStream.openUri(context, uri, wantVideo, wantAudio))
     },
+    private val audioControlExecutor: Executor = RawAudioTeardown.audioControlExecutor,
+    private val cleanupExecutor: Executor = RawAudioTeardown.cleanupExecutor,
     private val pcmFactory: (Int, Int, AudioAttributes) -> RawPcmSink = ::RawPcmOutput,
 ) {
     /** Set once by the engine before its worker starts; null leaves ordinary playback diagnostics disabled. */
@@ -112,6 +116,7 @@ internal class RawAvRenderSession(
     private var closed = false
     private var startedRun = -1L
     private var refusedThrough = -1L
+    private var pendingPcmTeardown: Future<*>? = null
 
     @Volatile private var pcm: RawPcmSink? = null
 
@@ -139,30 +144,10 @@ internal class RawAvRenderSession(
             }
         }
 
-    /**
-     * Retires the current run and detaches and closes its PCM sink. The run then parks its healthy
-     * stream for a warm resume of this same source instead of starting a new worker.
-     * Device pause refusal is returned as an output failure; sink cleanup is still attempted.
-     */
-    @Suppress("TooGenericExceptionCaught") // Retirement closes the exact sink even when the device rejects pause.
-    fun pause(): RawOutputFailure? =
-        synchronized(clockLock) {
-            cancelledRun = activeRun
-            val selected = pcm
-            pcm = null
-            try {
-                selected?.pause()
-                null
-            } catch (failure: Exception) {
-                RawOutputFailure("Raw audio pause refused", failure)
-            } finally {
-                selected?.let { runCatching { it.close() } }
-            }
-        }
+    /** Retires the current run and detaches its PCM sink; hardware sinks tear down off Main. */
+    fun pause(): RawOutputFailure? = detachPcm(pauseFirst = true) { cancelledRun = activeRun }
 
-    /**
-     * Pauses output, then closes the running and parked streams; a later run never parks again.
-     */
+    /** Pauses output, then closes running and parked streams off Main when invoked on UI. */
     fun close(): RawOutputFailure? =
         try {
             pause()
@@ -172,19 +157,17 @@ internal class RawAvRenderSession(
                     closed = true
                     parked.also { parked = null }
                 }
-            retired?.close()
-            stream?.close()
+            closeStreamsOffMainIfMain(retired, stream, cleanupExecutor)
         }
 
-    /**
-     * Retires the parked worker and refuses parking for every activation started so far: playback
-     * failure or another source's activation must not keep this worker alive.
-     */
+    /** Retires the parked worker and refuses parking for every activation started so far. */
     fun retireWorker() {
-        synchronized(clockLock) {
-            refusedThrough = maxOf(refusedThrough, startedRun)
-            parked.also { parked = null }
-        }?.close()
+        val retired =
+            synchronized(clockLock) {
+                refusedThrough = maxOf(refusedThrough, startedRun)
+                parked.also { parked = null }
+            }
+        closeStreamsOffMainIfMain(retired, null, cleanupExecutor)
     }
 
     /** Takes the parked worker only if it still serves this owner's current account generation. */
@@ -225,12 +208,27 @@ internal class RawAvRenderSession(
             outputGain = value
         }
 
-    /** Revokes old output before publishing a seek, even while the decoder thread is in an RPC. */
-    fun revokeAudioBefore(seek: Long): RawOutputFailure? =
-        applyControl("seek") {
-            audioSeekFloor = seek
-            closePcm()
-        }
+    /** Revokes old output before publishing a seek, detaching hardware teardown off Main. */
+    fun revokeAudioBefore(seek: Long): RawOutputFailure? = detachPcm(pauseFirst = false) { audioSeekFloor = seek }
+
+    /** Detaches [pcm] under [clockLock] and records any pending hardware teardown before dispatching. */
+    private fun detachPcm(
+        pauseFirst: Boolean,
+        updateClockState: () -> Unit,
+    ): RawOutputFailure? {
+        var task: java.util.concurrent.FutureTask<Unit>? = null
+        val selected =
+            synchronized(clockLock) {
+                updateClockState()
+                val current = pcm
+                pcm = null
+                if (current?.offMainTeardown == true) {
+                    task = hardwarePcmTeardownTask(current, pauseFirst).also { pendingPcmTeardown = it }
+                }
+                current
+            }
+        return teardownPcmSink(selected, pauseFirst, audioControlExecutor, task)
+    }
 
     /** Caller holds the clock lock, which also fences adoption and device writes. */
     private fun closePcm() {
@@ -649,6 +647,7 @@ internal class RawAvRenderSession(
         activation: Long,
     ): RawPcmSink? {
         val attributes = owner.intent().attributes
+        awaitPendingPcmTeardown(synchronized(clockLock) { pendingPcmTeardown }, audioControlExecutor)
         var created: RawPcmSink? = null
         var adopted = false
         try {

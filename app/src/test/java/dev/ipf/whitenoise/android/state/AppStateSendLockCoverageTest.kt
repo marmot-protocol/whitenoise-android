@@ -2,9 +2,11 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.conversationControllerSource
+import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.notificationDeliveryControllerSource
+import dev.ipf.whitenoise.android.ui.conversation.timelineAnchorKeys
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -91,7 +93,18 @@ class AppStateSendLockCoverageTest {
     @Test
     fun blockedDmAndPendingInviteGateOutboundActionsAndPickers() {
         val timelineRow = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/TimelineRow.kt")
-        assertTrue("readOnly = composerGate != ComposerGate.COMPOSER," in timelineRow)
+        val bubbleCall = timelineRow.substringAfter("TimelineRowMessageBubble(")
+        assertTrue("actionPolicy = composerGate.messageActionPolicy(controller)" in bubbleCall)
+        val actionPolicy =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerGate.kt")
+                .substringAfter("fun ComposerGate.messageActionPolicy(")
+                .substringBefore("/**")
+        assertTrue("readOnly = this != ComposerGate.COMPOSER" in actionPolicy)
+        assertTrue("restrictsLocalMessageActions || controller.restrictsLocalMessageActions" in actionPolicy)
+        val ttsWrapper =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/TimelineRowTtsHighlight.kt")
+                .functionBody("TimelineRowMessageBubble")
+        assertTrue("actionPolicy = actionPolicy," in ttsWrapper)
         val reactionMotion = timelineRow.functionBody("rememberTimelineReactionMotion")
         assertTrue("val readOnly = gate != ComposerGate.COMPOSER" in reactionMotion)
 
@@ -117,7 +130,15 @@ class AppStateSendLockCoverageTest {
         assertTrue("rememberDestinationBlockListMirror(" in pickerSource)
         val bubble =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt")
-        assertTrue("messageBubbleDeleteCapability(" in bubble)
+        val deleteCall =
+            "messageBubbleDeleteCapability(controller, record, deleted, item.id, readOnly, restrictLocalActions)"
+        assertTrue(deleteCall in bubble)
+        val forwardSheet =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageActions.kt")
+        assertTrue("!sourceActionsRestricted()" in forwardSheet.functionBody("ForwardMessageSheet"))
+        val automaticTranslation = "messageBubbleAutomaticTranslationEligible(item, mine, restrictLocalActions)"
+        assertTrue(automaticTranslation in bubble)
+        assertTrue("incomingRecordedAt = record.recordedAt.takeUnless { mine || restrictLocalActions }" in bubble)
         val forwardEligibility =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatListAvatarFetchEligibility.kt")
                 .functionBody("isForwardTargetDmPeerBlocked")
@@ -542,10 +563,16 @@ class AppStateSendLockCoverageTest {
             "viewport.initialAnchorLayout(position.index)" in savedRestore,
         )
         assertTrue("saved restoration retries on a new frame", "withFrameNanos { }" in savedRestore)
+        val views =
+            appModuleSource(
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTimelineViews.kt",
+            )
         assertTrue(
             "startup materialization and same-row media hydration must not restart durable history anchoring",
-            "val renderedTimelineAnchorKeys = remember(renderedTimeline)" in source &&
-                "renderedTimeline.map { it.presentationId to it.record.messageIdHex }" in source &&
+            "val renderedTimelineAnchorKeys = remember(renderedTimeline, controller.publishedTimelineAnchorKeys)" in
+                source &&
+                "timelineAnchorKeys(renderedTimeline, controller)" in source &&
+                "it.presentationId to it.record.messageIdHex" in views &&
                 "ConversationViewportRestorationEffects(" in source &&
                 "ConversationViewportStructureEffect(" in source &&
                 "coordinator.commitInitialAnchor(" in owner &&
@@ -557,6 +584,25 @@ class AppStateSendLockCoverageTest {
                 "LaunchedEffect(controller, renderedTimeline, olderHeaderCount" !in source &&
                 "LaunchedEffect(controller, renderedTimeline, olderHeaderCount" !in effects,
         )
+    }
+
+    /** Verifies `timelineAnchorKeys` emits detached `presentationId` before `messageIdHex` (not reversed). */
+    @Test
+    fun timelineAnchorKeysEmitPresentationIdBeforeMessageId() {
+        val messageId = "ab".repeat(32)
+        val record = timelineRecord(messageId, 10uL, "hello")
+        val row =
+            TimelineMessage(
+                id = "msg:$messageId",
+                presentationId = "optimistic-alias-1",
+                record = TimelineProjector.toAppMessageRecord(record),
+                status = MessageStatus.Sent,
+                timelineOrder = 10uL,
+                authoritativeOrder = 1uL,
+                projected = record,
+            )
+        val keys = timelineAnchorKeys(listOf(row), emptyList(), mayContainHiddenRows = true)
+        assertEquals(listOf("optimistic-alias-1" to messageId), keys)
     }
 
     /** Voice autoplay skips hidden agent and edit rows and group system rows when chaining to the next message. */
@@ -617,7 +663,7 @@ class AppStateSendLockCoverageTest {
             "timeline subscription close must wrap mutex acquisition and close in NonCancellable",
             "withContext(NonCancellable)" in close &&
                 close.indexOf("withContext(NonCancellable)") < close.indexOf("activeCallMutex.withLock") &&
-                close.indexOf("activeCallMutex.withLock") < close.indexOf("stream.close()"),
+                close.indexOf("activeCallMutex.withLock") < close.indexOf("releaseTimelineHandle(stream)"),
         )
     }
 

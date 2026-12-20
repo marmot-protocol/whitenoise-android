@@ -1,12 +1,7 @@
 package dev.ipf.whitenoise.android.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,7 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -88,7 +82,6 @@ import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.nostrEventRepeatRevision
 import dev.ipf.whitenoise.android.core.onlyRepeatsRepresentedEventsCached
 import dev.ipf.whitenoise.android.core.withoutRepeatsOfCached
-import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
 import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicHeight
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardTextActionsToMessageRow
 import dev.ipf.whitenoise.android.ui.conversation.messages.MAX_ROW_CUSTOM_ACTIONS
@@ -158,34 +151,22 @@ internal fun MarkdownMessageBody(
     // Stable ids of the events the bubble's cards represent. A reference to one of them only repeats its card, so it
     // is left out of the prose and a top-level paragraph of nothing else is not drawn (#3317).
     hiddenEventIds: Set<String> = emptySet(),
+    // When non-null, bounds composed blocks to a conservative prefix guaranteed to exceed this collapsed height.
+    collapsedMaxBodyHeight: Dp? = null,
 ) {
     val context = LocalContext.current
     val inAppLinks = LocalInAppLinkHandler.current
     var pendingLink by remember(document, context) { mutableStateOf<LinkAnnotation.Clickable?>(null) }
     val linkListener =
-        remember(document, context, onNostrProfileTap, deferLinkActivation, onWebLinkActivated, inAppLinks) {
-            LinkInteractionListener { annotation ->
-                val activate: () -> Unit = {
-                    when (annotation) {
-                        is LinkAnnotation.Url -> openMarkdownLink(context, annotation.url, onWebLinkActivated)
-                        is LinkAnnotation.Clickable ->
-                            when {
-                                annotation.tag.startsWith(CONFIRM_LINK_TAG_PREFIX) ->
-                                    pendingLink = annotation
-                                annotation.tag.startsWith(NOSTR_PROFILE_LINK_TAG_PREFIX) ->
-                                    onNostrProfileTap?.invoke(
-                                        annotation.tag.removePrefix(NOSTR_PROFILE_LINK_TAG_PREFIX),
-                                    )
-                                annotation.tag.startsWith(APP_LINK_TAG_PREFIX) ->
-                                    inAppLinks?.open?.invoke(annotation.tag.removePrefix(APP_LINK_TAG_PREFIX))
-                                else -> Unit
-                            }
-                        else -> Unit
-                    }
-                }
-                if (deferLinkActivation != null) deferLinkActivation(activate) else activate()
-            }
-        }
+        rememberMarkdownLinkListener(
+            document = document,
+            context = context,
+            onNostrProfileTap = onNostrProfileTap,
+            deferLinkActivation = deferLinkActivation,
+            onWebLinkActivated = onWebLinkActivated,
+            inAppLinks = inAppLinks,
+            onConfirmLink = { pendingLink = it },
+        )
     val bodyContext =
         rememberMarkdownBodyContext(
             document,
@@ -195,6 +176,7 @@ internal fun MarkdownMessageBody(
             hiddenEventIds,
             inAppLinks,
         )
+    val collapseBudget = rememberMarkdownCollapseBudget(collapsedMaxBodyHeight, hiddenEventIds)
     CompositionLocalProvider(
         LocalSelectableTextLayoutReporter provides onSelectableTextLayoutChanged,
         LocalMarkdownLinkTextLayoutReporter provides onLinkTextLayoutChanged,
@@ -214,6 +196,7 @@ internal fun MarkdownMessageBody(
             // Only the document's top-level blocks carry source blank-line
             // counts; nested lists, quotes and details keep uniform spacing.
             blankLinesBefore = document.blankLinesBefore,
+            collapseBudget = collapseBudget,
         )
     }
     MarkdownPendingLinkConfirmation(
@@ -342,7 +325,7 @@ private fun rememberMarkdownFallbackHighlightStyle(): TtsReadAloudHighlightStyle
 
 /** Text leaf used by the rendered Markdown document (dialog chrome excluded). */
 @Composable
-private fun MarkdownBodyText(
+internal fun MarkdownBodyText(
     leafId: String,
     text: AnnotatedString,
     modifier: Modifier = Modifier,
@@ -572,8 +555,9 @@ internal fun markdownLinkDestination(annotation: LinkAnnotation): String? =
     }
 
 /**
- * Lays out sibling [blocks] with paragraph spacing and authored blank lines, eliding past the sibling cap. At the top
- * level, a paragraph that only repeats events the cards represent is not drawn (#3317).
+ * Lays out sibling [blocks] with paragraph spacing and authored blank lines, eliding past the sibling cap and
+ * stopping once [collapseBudget] is exceeded. At the top level, a paragraph that only repeats events the cards
+ * represent is not drawn (#3317).
  */
 @Composable
 private fun MarkdownBlockList(
@@ -582,9 +566,10 @@ private fun MarkdownBlockList(
     depth: Int,
     modifier: Modifier = Modifier,
     onLastTextLayout: ((TextLayoutResult) -> Unit)? = null,
-    blankLinesBefore: ByteArray = ByteArray(0),
+    blankLinesBefore: ByteArray = EMPTY_BLANK_LINES,
     pathPrefix: String = "",
     sourceIndexOffset: Int? = null,
+    collapseBudget: MarkdownCollapseBudget? = null,
 ) {
     val visibleBlocks = markdownVisibleSiblings(blocks)
     val blocksElided = markdownSiblingsElided(blocks)
@@ -597,15 +582,20 @@ private fun MarkdownBlockList(
         remember(groups, ctx.hiddenEventIds, depth, nostrEventRepeatRevision(ctx.hiddenEventIds)) {
             groups.map { group -> depth == 0 && group.onlyRepeatsRepresentedEvents(ctx.hiddenEventIds) }
         }
+    val window =
+        remember(grouped, skipped, blankLinesBefore, depth, collapseBudget) {
+            markdownCollapsedBlockWindow(grouped, skipped, blankLinesBefore, depth, collapseBudget)
+        }
     val lastDrawnIndex = skipped.lastIndexOf(false)
+    val showElisionMarker = blocksElided && !window.cutByCollapse
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(MARKDOWN_BLOCK_SPACING)) {
         var drawnGroups = 0
-        groups.forEachIndexed { index, group ->
-            if (skipped[index]) return@forEachIndexed
+        for (index in 0 until window.groupCount) {
+            if (skipped[index]) continue
             // A collapsible has no stable trailing text line, so the inline
             // footer callback only rides the last drawn group when it is a plain block.
             val lastPlainCallback =
-                if (!blocksElided && index == lastDrawnIndex) onLastTextLayout else null
+                if (!showElisionMarker && !window.cutByCollapse && index == lastDrawnIndex) onLastTextLayout else null
             // One authored blank line is the ordinary paragraph break the Column
             // spacing already provides; each additional one adds a further gap so
             // two blank lines read differently from one (#1719). Leading blank
@@ -620,7 +610,7 @@ private fun MarkdownBlockList(
                 Spacer(Modifier.height(markdownBlankRunSpacerHeight(extraBlankLines)))
             }
             markdownRenderGroupView(
-                group = group,
+                group = groups[index],
                 index = index,
                 grouped = grouped,
                 ctx = ctx,
@@ -628,9 +618,10 @@ private fun MarkdownBlockList(
                 pathPrefix = pathPrefix,
                 sourceIndexOffset = sourceIndexOffset,
                 onLastTextLayout = lastPlainCallback,
+                collapseBudget = collapseBudget?.remainingAfter(window.consumedBeforeGroupPx.getOrElse(index) { 0 }),
             )
         }
-        if (blocksElided) {
+        if (showElisionMarker) {
             MarkdownElisionMarker(
                 leafId = markdownElisionLeafId(pathPrefix, sourceIndexOffset),
                 onTextLayout = onLastTextLayout,
@@ -639,6 +630,7 @@ private fun MarkdownBlockList(
     }
 }
 
+/** Renders one plain or grouped `<details>` entry inside [MarkdownBlockList]. */
 @Composable
 private fun markdownRenderGroupView(
     group: MarkdownRenderGroup,
@@ -649,6 +641,7 @@ private fun markdownRenderGroupView(
     pathPrefix: String,
     sourceIndexOffset: Int?,
     onLastTextLayout: ((TextLayoutResult) -> Unit)?,
+    collapseBudget: MarkdownCollapseBudget?,
 ) {
     when (group) {
         is MarkdownRenderGroup.Plain -> {
@@ -665,6 +658,7 @@ private fun markdownRenderGroupView(
                 depth = depth,
                 path = blockPath,
                 onTextLayout = onLastTextLayout,
+                collapseBudget = collapseBudget,
             )
         }
         is MarkdownRenderGroup.Details -> {
@@ -676,6 +670,7 @@ private fun markdownRenderGroupView(
                 depth = depth,
                 contentPathPrefix = pathPrefix,
                 contentSourceIndexOffset = (sourceIndexOffset ?: 0) + openerSourceIndex + 1,
+                collapseBudget = collapseBudget?.remainingAfter(collapseBudget.metrics.bodyLargeLinePx),
             )
         }
     }
@@ -707,28 +702,6 @@ internal fun markdownElisionLeafId(
 @Suppress("MaxLineLength")
 internal fun markdownTableHeaderCellElisionLeafId(rowPath: String): String = markdownElisionLeafId("$rowPath/h", sourceIndexOffset = null)
 
-/** Authored blank lines beyond the single one the paragraph gap already represents. */
-internal fun markdownExtraBlankLines(
-    blankLinesBefore: ByteArray,
-    sourceIndex: Int?,
-): Int {
-    val raw = sourceIndex?.let { blankLinesBefore.getOrNull(it) }?.toInt() ?: return 0
-    return (raw - 1).coerceIn(0, MARKDOWN_MAX_EXTRA_BLANK_LINES)
-}
-
-/**
- * Spacer height for [extraBlankLines] additional authored blank lines.
- *
- * The spacer is a [Column] child, so inserting it adds a *second* arrangement
- * gap between the two blocks (block → spacing → spacer → spacing → block). The
- * spacer therefore subtracts one [MARKDOWN_BLOCK_SPACING] so the total gap grows
- * by exactly [MARKDOWN_BLANK_LINE_HEIGHT] per extra line and stays linear —
- * without it the first extra line would cost one whole spacing more than each
- * one after it.
- */
-internal fun markdownBlankRunSpacerHeight(extraBlankLines: Int): Dp =
-    (MARKDOWN_BLANK_LINE_HEIGHT * extraBlankLines - MARKDOWN_BLOCK_SPACING).coerceAtLeast(0.dp)
-
 @Composable
 private fun MarkdownElisionMarker(
     leafId: String,
@@ -753,6 +726,7 @@ private fun MarkdownBlockView(
     depth: Int,
     path: String,
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
+    collapseBudget: MarkdownCollapseBudget? = null,
 ) {
     // Past the nesting cap, stop descending: render a plain ellipsis marker
     // instead of recursing into another quote/list level. Bounds the render
@@ -792,9 +766,11 @@ private fun MarkdownBlockView(
                 ctx.useDecorativeBackgrounds,
                 leafId = "$path/code",
             )
-        is MarkdownBlockFfi.Details -> MarkdownNativeDetailsView(block, ctx, depth, path)
-        is MarkdownBlockFfi.BlockQuote -> MarkdownBlockQuoteView(block.blocks, ctx, depth, path = "$path/q")
-        is MarkdownBlockFfi.ListBlock -> MarkdownListView(block, ctx, depth, path = path)
+        is MarkdownBlockFfi.Details -> MarkdownNativeDetailsView(block, ctx, depth, path, collapseBudget)
+        is MarkdownBlockFfi.BlockQuote ->
+            MarkdownBlockQuoteView(block.blocks, ctx, depth, path = "$path/q", collapseBudget = collapseBudget)
+        is MarkdownBlockFfi.ListBlock ->
+            MarkdownListView(block, ctx, depth, path = path, collapseBudget = collapseBudget)
         is MarkdownBlockFfi.Table -> MarkdownTableView(block, ctx, path = path)
         is MarkdownBlockFfi.MathBlock ->
             MarkdownMathBlockView(block.content, ctx.useDecorativeBackgrounds, leafId = "$path/math") {
@@ -811,10 +787,12 @@ private fun MarkdownNativeDetailsView(
     ctx: MarkdownBodyContext,
     depth: Int,
     path: String,
+    collapseBudget: MarkdownCollapseBudget? = null,
 ) {
     val summary = rememberMarkdownInlineText(block.summary, ctx)
     MarkdownDetailsScaffold(
-        stateKey = block,
+        ctx = ctx,
+        path = path,
         summary = null,
         initiallyExpanded = block.open,
         summaryInlineText = summary.takeIf { it.isNotEmpty() },
@@ -828,6 +806,7 @@ private fun MarkdownNativeDetailsView(
             blankLinesBefore = block.blankLinesBefore,
             pathPrefix = "$path/d",
             modifier = Modifier.padding(start = DETAILS_CONTENT_INDENT, top = 2.dp),
+            collapseBudget = collapseBudget?.remainingAfter(collapseBudget.metrics.bodyLargeLinePx),
         )
     }
 }
@@ -915,68 +894,14 @@ private fun MarkdownCodeBlockView(
 }
 
 /** Whether [this] is a paragraph holding nothing but repeats of the [represented] events. */
-private fun MarkdownRenderGroup.onlyRepeatsRepresentedEvents(represented: Set<String>): Boolean =
+internal fun MarkdownRenderGroup.onlyRepeatsRepresentedEvents(represented: Set<String>): Boolean =
     this is MarkdownRenderGroup.Plain &&
         block is MarkdownBlockFfi.Paragraph &&
         block.inlines.onlyRepeatsRepresentedEventsCached(represented)
 
 private val DETAILS_CONTENT_INDENT = Dimens.spaceXl + Dimens.spaceXs
 
-/** Keeps disclosure expansion local to its content, honoring the native open state and active TTS targets. */
-@Suppress("FunctionNaming", "LongParameterList")
-@Composable
-private fun MarkdownDetailsScaffold(
-    stateKey: Any?,
-    summary: String?,
-    initiallyExpanded: Boolean = false,
-    summaryInlineText: AnnotatedString? = null,
-    summaryLeafId: String? = null,
-    activeLeafPrefixes: List<String> = emptyList(),
-    content: @Composable () -> Unit,
-) {
-    val highlightResolver = LocalTtsLeafHighlightResolver.current
-    val activeInDetails =
-        remember(highlightResolver, activeLeafPrefixes) {
-            (highlightResolver as? TtsActiveLeafPrefixMatcher)?.hasActiveLeafUnder(activeLeafPrefixes) == true
-        }
-    var expanded by remember(stateKey, initiallyExpanded) { mutableStateOf(initiallyExpanded || activeInDetails) }
-    LaunchedEffect(activeInDetails) { if (activeInDetails) expanded = true }
-    val summaryText = summary?.let { markdownSafeDisplayText(it) } ?: stringResource(R.string.details)
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .clickable { expanded = !expanded }
-                .padding(vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            DisclosureChevron(expanded)
-            Spacer(Modifier.width(Dimens.spaceXs))
-            if (summaryLeafId != null) {
-                MarkdownBodyText(
-                    leafId = summaryLeafId,
-                    text = summaryInlineText ?: AnnotatedString(summaryText),
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                )
-            } else {
-                Text(
-                    summaryText,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        }
-        AnimatedVisibility(
-            visible = expanded,
-            enter = if (activeInDetails) EnterTransition.None else expandVertically(),
-            exit = shrinkVertically(),
-        ) {
-            content()
-        }
-    }
-}
-
-// Single-paragraph disclosure: content is the same paragraph's inline run, so
-// it keeps full inline treatment (formatting, links, mentions).
+/** Renders a single-paragraph disclosure with its inline formatting, links, and mentions. */
 @Suppress("FunctionNaming")
 @Composable
 private fun MarkdownDetailsView(
@@ -984,7 +909,7 @@ private fun MarkdownDetailsView(
     ctx: MarkdownBodyContext,
     path: String,
 ) {
-    MarkdownDetailsScaffold(stateKey = section, summary = section.summary, activeLeafPrefixes = listOf(path)) {
+    MarkdownDetailsScaffold(ctx = ctx, path = path, summary = section.summary, activeLeafPrefixes = listOf(path)) {
         MarkdownBodyText(
             leafId = path,
             text = rememberMarkdownInlineText(section.content, ctx),
@@ -994,8 +919,7 @@ private fun MarkdownDetailsView(
     }
 }
 
-// Multi-block disclosure: the enclosed blocks render through the normal block
-// renderer, so lists, code blocks, and quotes inside keep full treatment.
+/** Renders a grouped disclosure's body through the normal block renderer. */
 @Suppress("FunctionNaming")
 @Composable
 private fun MarkdownDetailsBlocksView(
@@ -1005,12 +929,14 @@ private fun MarkdownDetailsBlocksView(
     depth: Int,
     contentPathPrefix: String,
     contentSourceIndexOffset: Int,
+    collapseBudget: MarkdownCollapseBudget? = null,
 ) {
     val activeLeafPrefixes =
         remember(contentPathPrefix, contentSourceIndexOffset, content.size) {
             detailsBlockActiveLeafPrefixes(contentPathPrefix, contentSourceIndexOffset, content.size)
         }
-    MarkdownDetailsScaffold(stateKey = content, summary = summary, activeLeafPrefixes = activeLeafPrefixes) {
+    val openerPath = markdownRenderedBlockPath(contentPathPrefix, null, contentSourceIndexOffset - 1)
+    MarkdownDetailsScaffold(ctx = ctx, path = openerPath, summary = summary, activeLeafPrefixes = activeLeafPrefixes) {
         MarkdownBlockList(
             blocks = content,
             ctx = ctx,
@@ -1018,18 +944,21 @@ private fun MarkdownDetailsBlocksView(
             pathPrefix = contentPathPrefix,
             sourceIndexOffset = contentSourceIndexOffset,
             modifier = Modifier.padding(start = DETAILS_CONTENT_INDENT, top = 2.dp),
+            collapseBudget = collapseBudget,
         )
     }
 }
 
 private val BLOCK_QUOTE_BAR_WIDTH = 4.dp
 
+/** Renders a quoted block list beside its accent bar, honoring any active [collapseBudget]. */
 @Composable
 private fun MarkdownBlockQuoteView(
     blocks: List<MarkdownBlockFfi>,
     ctx: MarkdownBodyContext,
     depth: Int,
     path: String,
+    collapseBudget: MarkdownCollapseBudget? = null,
 ) {
     Row(Modifier.boundedIntrinsicHeight(IntrinsicSize.Min)) {
         Box(
@@ -1048,21 +977,29 @@ private fun MarkdownBlockQuoteView(
             depth = depth + 1,
             pathPrefix = path,
             modifier = Modifier.weight(1f),
+            collapseBudget = collapseBudget,
         )
     }
 }
 
+/** Renders a bullet, numbered, or task list, stopping once [collapseBudget] is exceeded. */
 @Composable
 private fun MarkdownListView(
     block: MarkdownBlockFfi.ListBlock,
     ctx: MarkdownBodyContext,
     depth: Int,
     path: String,
+    collapseBudget: MarkdownCollapseBudget? = null,
 ) {
     val visibleItems = markdownVisibleSiblings(block.items)
     val itemsElided = markdownSiblingsElided(block.items)
+    val window =
+        remember(block, visibleItems, depth, collapseBudget) {
+            markdownCollapsedListWindow(block, visibleItems, depth, collapseBudget)
+        }
     Column(verticalArrangement = Arrangement.spacedBy(if (block.tight) 2.dp else Dimens.spaceSm)) {
-        visibleItems.forEachIndexed { index, item ->
+        for (index in 0 until window.itemCount) {
+            val item = visibleItems[index]
             Row {
                 MarkdownBodyText(
                     leafId = "$path/m$index",
@@ -1085,10 +1022,11 @@ private fun MarkdownListView(
                     depth = depth + 1,
                     pathPrefix = "$path/i$index",
                     modifier = Modifier.weight(1f),
+                    collapseBudget = collapseBudget?.remainingAfter(window.consumedBeforeItemPx.getOrElse(index) { 0 }),
                 )
             }
         }
-        if (itemsElided) {
+        if (itemsElided && !window.cutByCollapse) {
             MarkdownElisionMarker(leafId = markdownElisionLeafId(path, sourceIndexOffset = null))
         }
     }
@@ -1204,9 +1142,19 @@ private fun rememberMarkdownInlineText(
     // the resolver can subscribe to profile state and invalidate the rendered
     // string when a profile arrives.
     val profileReferences = remember(inlines) { markdownInlineProfileReferenceBech32s(inlines) }
-    val profileNames = resolveProfileReferenceNames(profileReferences, ctx.mentionDisplayName)
+    val profileNames =
+        if (profileReferences.isEmpty()) {
+            emptyMap()
+        } else {
+            resolveProfileReferenceNames(profileReferences, ctx.mentionDisplayName)
+        }
     val chatLinkIds = remember(inlines) { markdownInlineChatLinkGroupIds(inlines) }
-    val chatLinkTitles = ctx.chatLinkTitle?.let { resolve -> chatLinkIds.associateWith(resolve) }.orEmpty()
+    val chatLinkTitles =
+        if (chatLinkIds.isEmpty()) {
+            emptyMap()
+        } else {
+            ctx.chatLinkTitle?.let { resolve -> chatLinkIds.associateWith(resolve) }.orEmpty()
+        }
     val timestampRevision = rememberTimestampRevision(remember(inlines) { markdownInlineTimestamps(inlines) })
     // Only top-level paragraphs may disappear; non-empty leaves keep their references.
     val repeatRev = nostrEventRepeatRevision(ctx.hiddenEventIds)
@@ -1237,6 +1185,7 @@ private fun rememberMarkdownInlineText(
             useDecorativeBackgrounds = ctx.useDecorativeBackgrounds,
             hiddenEventIds = hiddenEventIds,
             chatLinkTitle = chatLinkTitles::get,
+            hasProfileReferences = profileReferences.isNotEmpty(),
         )
     }
 }
@@ -1314,6 +1263,7 @@ internal fun markdownInlinesToAnnotatedString(
     useDecorativeBackgrounds: Boolean = true,
     hiddenEventIds: Set<String> = emptySet(),
     chatLinkTitle: ((String) -> String?)? = null,
+    hasProfileReferences: Boolean? = null,
 ): AnnotatedString =
     buildAnnotatedString {
         appendMarkdownInlines(
@@ -1329,7 +1279,8 @@ internal fun markdownInlinesToAnnotatedString(
             ),
             depth = 0,
         )
-        if (length > 0 && markdownInlineProfileReferenceBech32s(inlines).isNotEmpty()) {
+        val applyContentDirection = hasProfileReferences ?: markdownInlineProfileReferenceBech32s(inlines).isNotEmpty()
+        if (length > 0 && applyContentDirection) {
             addStyle(ParagraphStyle(textDirection = TextDirection.Content), 0, length)
         }
     }
@@ -1380,7 +1331,11 @@ private fun AnnotatedString.Builder.appendMarkdownInlines(
         when (inline) {
             is MarkdownInlineFfi.Text -> {
                 val content = markdownSafeDisplayText(inline.content, Int.MAX_VALUE)
-                append(EmojiShortcodes.annotate(AnnotatedString(content)))
+                if (':' in content) {
+                    append(EmojiShortcodes.annotate(AnnotatedString(content)))
+                } else {
+                    append(content)
+                }
             }
             // Chat keeps the author's line breaks: a soft break renders as a
             // newline (not the CommonMark collapse-to-space) to match how the
@@ -1730,28 +1685,6 @@ internal fun markdownDocumentToPreviewAnnotatedString(
         codeStyle = codeStyle,
         applyProfileDirection = applyProfileDirection,
     )
-
-/** Group ids of the chat links written out in [inlines], so the renderer can name chats the viewer is in. */
-internal fun markdownInlineChatLinkGroupIds(inlines: List<MarkdownInlineFfi>): Set<String> =
-    mutableSetOf<String>().also { collectChatLinkGroupIds(inlines, it, depth = 0) }
-
-private fun collectChatLinkGroupIds(
-    inlines: List<MarkdownInlineFfi>,
-    out: MutableSet<String>,
-    depth: Int,
-) {
-    if (markdownInlineDepthExceeded(depth)) return
-    markdownVisibleSiblings(inlines).forEach { inline ->
-        when (inline) {
-            is MarkdownInlineFfi.Autolink ->
-                (ChatLink.parse(inline.url) as? ChatLinkParse.Valid)?.let { out += it.groupIdHex }
-            is MarkdownInlineFfi.Emph -> collectChatLinkGroupIds(inline.children, out, depth + 1)
-            is MarkdownInlineFfi.Strong -> collectChatLinkGroupIds(inline.children, out, depth + 1)
-            is MarkdownInlineFfi.Strikethrough -> collectChatLinkGroupIds(inline.children, out, depth + 1)
-            else -> Unit
-        }
-    }
-}
 
 /**
  * A written-out app link. A chat the viewer is in shows its local name with the mention highlight, since a

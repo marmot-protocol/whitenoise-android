@@ -45,6 +45,7 @@ private val knownGrants: Map<String, Pair<RemoteSignerGrantGroup, Int>> =
     mapOf(
         "sign_event:13" to (RemoteSignerGrantGroup.Messages to R.string.remote_signer_grant_seal),
         "sign_event:450" to (RemoteSignerGrantGroup.Messages to R.string.remote_signer_grant_group_proof),
+        "sign_event:490" to (RemoteSignerGrantGroup.Messages to R.string.remote_signer_grant_group_proof),
         "sign_event:30443" to (RemoteSignerGrantGroup.Messages to R.string.remote_signer_grant_key_package),
         "nip44_encrypt" to (RemoteSignerGrantGroup.Messages to R.string.remote_signer_grant_encrypt),
         "nip44_decrypt" to (RemoteSignerGrantGroup.Messages to R.string.remote_signer_grant_decrypt),
@@ -78,9 +79,10 @@ internal fun RemoteSignerPermissionReview(
 ) {
     var expanded by rememberSaveable(permissions.version) { mutableStateOf(false) }
     val groups = remoteSignerGrantsByGroup(permissions.grants)
+    val groupSpacing = if (expanded) WhiteNoiseSpacing.Section else WhiteNoiseSpacing.Related
     Column(
         modifier.fillMaxWidth().testTag("remote_signer.review"),
-        verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+        verticalArrangement = Arrangement.spacedBy(groupSpacing),
     ) {
         Text(stringResource(R.string.remote_signer_review_body), style = MaterialTheme.typography.bodyLarge)
         groups.forEach { (group, grants) ->
@@ -90,9 +92,14 @@ internal fun RemoteSignerPermissionReview(
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.semantics { heading() },
                 )
-                val detail = group.detailRes?.let { stringResource(it) } ?: grants.joinToString { it.id }
-                if (!expanded) RemoteSignerReviewSupporting(detail)
-                if (expanded) grants.forEach { RemoteSignerGrantRow(it) }
+                if (expanded) {
+                    Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
+                        grants.forEach { RemoteSignerGrantRow(it) }
+                    }
+                } else {
+                    val detail = group.detailRes?.let { stringResource(it) } ?: grants.joinToString { it.id }
+                    RemoteSignerReviewSupporting(detail)
+                }
             }
         }
         TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("remote_signer.review.details")) {
@@ -106,11 +113,12 @@ internal fun RemoteSignerPermissionReview(
     }
 }
 
+/** Every permission shows its exact identifier once, even when we have no label for it yet. */
 @Suppress("FunctionNaming")
 @Composable
 private fun RemoteSignerGrantRow(grant: RemoteSignerGrant) {
     Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-        Text(grant.labelRes?.let { stringResource(it) } ?: grant.id, style = MaterialTheme.typography.bodyMedium)
+        grant.labelRes?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium) }
         Text(
             grant.id,
             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),

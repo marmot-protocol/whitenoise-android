@@ -17,15 +17,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.hideFromAccessibility
-import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
@@ -57,13 +54,6 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMediaTile
 import kotlinx.coroutines.flow.first
 
 internal fun Modifier.fileBubbleWidth(): Modifier = fillMaxWidth()
-
-internal fun Modifier.fileAttachmentFirstFrameVisibility(resolved: Boolean): Modifier =
-    if (resolved) {
-        this
-    } else {
-        alpha(0f).semantics { hideFromAccessibility() }
-    }
 
 /** Tags the optimistic upload card, which has no protocol message id yet. */
 internal const val PENDING_FILE_CARD_TEST_TAG = "pending_file_card"
@@ -174,8 +164,7 @@ internal fun MediaFileBubble(
         ) {
             controller.refreshAttachmentTransferState(messageIdHex, attachmentIndex)
         }
-    // Own-file metadata remains visible while its verified local source is being resolved.
-    // A stale native failure must not flash Retry during the outgoing cache handoff.
+    // A stale native failure must not flash Retry during the cache handoff.
     val observeNative = fileCardObservesNativeProgress(firstFrameCacheResolved, hostTransferState, awaitingDelivery)
     val presentationProgress =
         rememberFileCardNativeProgress(controller, messageIdHex, attachmentIndex, reference, observeNative)
@@ -183,9 +172,8 @@ internal fun MediaFileBubble(
     val heldUntilDelivered = ownFileHeldUntilDelivered(presentedState, awaitingDelivery)
     val transferState = if (heldUntilDelivered) AttachmentTransferState.Resolving else presentedState
     var reconciledCacheRevision by remember(controller, pillKey) { mutableStateOf(cacheRevision) }
-    // Later cache writes and evictions still reconcile the controller-owned
-    // state, but they never re-hide a card that already crossed the first-frame
-    // boundary. This probe never owns or cancels a running transfer.
+    // Later cache writes and evictions reconcile the controller-owned state without resetting first-frame
+    // readiness. This probe never owns or cancels a running transfer.
     LaunchedEffect(pillKey, mine, cacheRevision, firstFrameCacheResolved) {
         if (!firstFrameCacheResolved || cacheRevision == reconciledCacheRevision) return@LaunchedEffect
         controller.refreshAttachmentTransferState(messageIdHex, attachmentIndex)
@@ -383,7 +371,6 @@ internal fun MediaFileBubble(
             Modifier
                 .fileBubbleWidth()
                 .onGloballyPositioned { activationBounds[0] = it.motionBoundsOnScreen(view) }
-                .fileAttachmentFirstFrameVisibility(mine || firstFrameCacheResolved)
                 .testTag(fileAttachmentCardTestTag(messageIdHex, attachmentIndex))
                 // No highlight here: it is drawn inside the Surface's clip, so the outline is not clipped twice.
                 .combinedClickable(
@@ -426,17 +413,18 @@ internal fun MediaFileBubble(
                     },
                 ),
     ) {
+        val showTransferState = mine || firstFrameCacheResolved
         val cancel = { controller.cancelAttachmentTransfer(messageIdHex, attachmentIndex) }
         Box(Modifier.pressFeedbackInsideClip(cardPress), propagateMinConstraints = true) {
             MediaFileBubbleContent(
                 reference = reference,
                 presentation = presentation,
-                transferState = transferState,
+                transferState = transferState.takeIf { showTransferState },
                 timestampText = timestampText,
                 showStatus = showStatus,
                 status = status,
                 footerWarningText = footerWarningText,
-                openPending = opening,
+                openPending = opening && showTransferState,
                 nativeProgress = presentationProgress.takeUnless { heldUntilDelivered },
                 cancellationState = cancellationState,
                 untrustedSenderBlocked = controller.isUntrustedRemoteSender(mine, senderKey),
@@ -521,11 +509,8 @@ internal fun MediaFileBubble(
 }
 
 /**
- * Holds a received file card behind one definitive off-main cache result.
- * Resolving remains usable by transfer orchestration, but is never committed
- * as that card's first user-visible frame.
- * [resolve] must return normally for non-cancellation probe failures so the
- * card cannot remain hidden; only lifecycle cancellation may escape.
+ * Waits for the initial off-main availability check before enabling transfer actions.
+ * [resolve] must return normally after a probe failure so the card can settle to its fallback state.
  */
 @Composable
 internal fun rememberAttachmentFirstFrameCacheResolution(

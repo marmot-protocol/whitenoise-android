@@ -129,7 +129,7 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         composeRule
             .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
             .assertContentDescriptionEquals(
-                "Claude Code, ready. Agent options. Also working: Codex. Your messages mention Claude Code",
+                "Claude Code, ready. Agent options. Also working: Codex. Addressed to Claude Code",
             )
 
         entries = listOf(codex, claude.copy(status = AgentStatus.Working))
@@ -146,7 +146,7 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         composeRule.mainClock.advanceTimeByFrame()
         composeRule
             .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
-            .assertContentDescriptionEquals("Claude Code, ready. Agent options. Your messages mention Claude Code")
+            .assertContentDescriptionEquals("Claude Code, ready. Agent options. Addressed to Claude Code")
     }
 
     /** Single-agent popup: a changeable Model and Reasoning effort, then More settings; Mode moves to the overview. */

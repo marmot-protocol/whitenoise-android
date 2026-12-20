@@ -51,13 +51,10 @@ internal fun countUnreadIncoming(
     readAnchorMessageId: String?,
 ): Int {
     if (timeline.isEmpty()) return 0
-    val anchorIdx =
-        readAnchorMessageId?.let { id ->
-            timeline.indexOfFirst { it.record.messageIdHex == id }
-        } ?: -1
-    return timeline.drop(anchorIdx + 1).count {
-        it.isUnreadEligible()
-    }
+    return countUnreadIncomingAfterIndex(
+        timeline = timeline,
+        anchorIdx = timelineIndexOfMessageId(timeline, readAnchorMessageId),
+    )
 }
 
 /**
@@ -167,16 +164,16 @@ internal fun unreadReceivedMentionIds(
     readAnchorMessageId: String?,
     mentionsActiveAccount: (TimelineMessage) -> Boolean,
 ): List<String> {
-    if (timeline.isEmpty()) return emptyList()
-    val anchorIdx =
-        readAnchorMessageId?.let { id ->
-            timeline.indexOfFirst { it.record.messageIdHex == id }
-        } ?: -1
-    if (readAnchorMessageId != null && anchorIdx < 0) return emptyList()
-    return timeline
-        .drop(anchorIdx + 1)
-        .filter { it.isUnreadMention(mentionsActiveAccount) }
-        .map { it.record.messageIdHex }
+    val anchorIdx = timelineIndexOfMessageId(timeline, readAnchorMessageId)
+    if (timeline.isEmpty() || (readAnchorMessageId != null && anchorIdx < 0)) return emptyList()
+    val mentions = mutableListOf<String>()
+    for (index in (anchorIdx + 1) until timeline.size) {
+        val row = timeline[index]
+        if (row.isUnreadMention(mentionsActiveAccount)) {
+            mentions.add(row.record.messageIdHex)
+        }
+    }
+    return mentions
 }
 
 /** A received chat or thread row with an id that mentions the active account, as the unread mention count sees it. */

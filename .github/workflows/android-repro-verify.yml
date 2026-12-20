@@ -36,6 +36,10 @@ on:
       - 'config/android-release.properties'
       - 'config/compose-stability.conf'
       - 'scripts/release*'
+      - 'scripts/compare_signed_apk.py'
+      - 'scripts/test_signed_apk.py'
+      - 'scripts/verify_apk_signature.py'
+      - 'scripts/repro-apk-requirements.txt'
       - 'scripts/repro-ci.sh'
       - 'scripts/repro_sdk_inputs.py'
       - 'scripts/test_repro_sdk_inputs.py'
@@ -266,6 +270,19 @@ jobs:
             "$RUNNER_TEMP/repro-inputs/repro-first" \
             "$RUNNER_TEMP/repro-inputs/repro-second" \
             "$RUNNER_TEMP/repro-verify-evidence" | tee repro-verify.log
+
+      - name: Exercise signed APK comparison with a temporary test key
+        if: needs.changes.outputs.supplemental_campaigns == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/repro-python"
+          source "$RUNNER_TEMP/repro-python/bin/activate"
+          python3 -m pip install --only-binary=:all: --require-hashes -r scripts/repro-apk-requirements.txt
+          apk="whitenoise-production-zapstore-arm64-v8a-release-unsigned-${GITHUB_SHA:0:7}.apk"
+          ./scripts/test-repro-verify.sh --signed \
+            "$RUNNER_TEMP/repro-inputs/repro-first/$apk" \
+            "$RUNNER_TEMP/repro-inputs/repro-second/$apk"
 
       # master pushes verify reproducibility without retaining another 90-day APK.
       - name: Upload verified unsigned APK

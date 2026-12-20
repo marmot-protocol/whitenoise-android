@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.onboarding.remotesigner
 
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.Nip46ErrorFfi
 import dev.ipf.marmotkit.Nip46PermissionsFfi
 import dev.ipf.marmotkit.Nip46SessionFfiInterface
@@ -7,10 +8,11 @@ import dev.ipf.marmotkit.Nip46StateFfi
 import dev.ipf.marmotkit.Nip46StatusFfi
 import kotlinx.coroutines.CompletableDeferred
 
-/** The grant set MDK 0.17.0 requests, in its exact order. */
+/** The version 2 grant set MDK requests, in its exact order. */
 internal val mdkRemoteSignerGrants =
     listOf(
         "sign_event:450",
+        "sign_event:490",
         "sign_event:30443",
         "sign_event:13",
         "sign_event:22242",
@@ -75,7 +77,7 @@ internal class FakeRemoteSignerSession(
         return offerReply.await()
     }
 
-    override fun permissions(): Nip46PermissionsFfi = Nip46PermissionsFfi(1u, grants)
+    override fun permissions(): Nip46PermissionsFfi = Nip46PermissionsFfi(2u, grants)
 
     override suspend fun ping() = Unit
 
@@ -103,9 +105,10 @@ internal class FakeRemoteSignerHost(
     var failNextSession = false
     private var handedOut = 0
 
+    /** Session creation wraps malformed invitations in the public MarmotKit error. */
     override suspend fun newSession(configJson: String): Nip46SessionFfiInterface {
         configs += configJson
-        if (configJson.contains("not-a-link")) throw Nip46ErrorFfi.Invalid()
+        if (configJson.contains("not-a-link")) throw MarmotKitException.Nip46(Nip46ErrorFfi.Invalid())
         if (failNextSession) {
             failNextSession = false
             throw Nip46ErrorFfi.Unavailable()

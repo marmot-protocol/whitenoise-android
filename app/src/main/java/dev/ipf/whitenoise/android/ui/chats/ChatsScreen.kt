@@ -37,7 +37,6 @@ import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -70,7 +69,7 @@ import dev.ipf.whitenoise.android.state.folderQuery
 import dev.ipf.whitenoise.android.state.hasEarlierChats
 import dev.ipf.whitenoise.android.state.hasFolderWindows
 import dev.ipf.whitenoise.android.state.nativeFolderMembership
-import dev.ipf.whitenoise.android.state.returnChatListToTop
+import dev.ipf.whitenoise.android.state.returnChatListToTopFrame
 import dev.ipf.whitenoise.android.ui.account.RetainedAccountAvatarPixels
 import dev.ipf.whitenoise.android.ui.chats.newchat.LocalNewMessageLaunch
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewChatFlowHost
@@ -182,10 +181,10 @@ internal fun ChatsScreen(
     onSavePrivateKey: (() -> Unit)? = null,
     chatsActive: () -> Boolean = { true },
     searchNavigationOwner: () -> SearchNavigationOwner? = { SearchNavigationOwner(0L, 0, 0L) },
+    dismissBlockingDialogsSignal: Long = 0L,
 ) {
     recordInboxObservationEffect(appState)
     val groupTitleCopy = rememberGroupTitleCopy()
-    var showNewChatFlow by rememberSaveable { mutableStateOf(false) }
     val accountSheets = remember(appState.runtimeGeneration) { ChatListAccountSheets() }
     SideEffect { accountSheets.onAccountActivated = onPickerAccountActivated }
     // The list head when New Message opened, the row its keyed scroll anchor holds while the
@@ -203,10 +202,6 @@ internal fun ChatsScreen(
     val folderHandoff = rememberFolderHandoff(appState.activeAccountRef)
     val folderRouteAccount = appState.activeAccountRef
     val folderManagerRuntime = appState.runtimeGeneration
-    var folderManagerOpen by remember(folderRouteAccount, folderManagerRuntime) { mutableStateOf(false) }
-    LaunchedEffect(appState.signOutInProgress, appState.wipeInProgress) {
-        if (appState.signOutInProgress || appState.wipeInProgress) folderManagerOpen = false
-    }
     val selectedChatIds = remember { mutableStateSetOf<String>() }
     // #2925: a Select all bound to MDK's complete view; null for loaded-window selections.
     val completeSelectionState =
@@ -431,11 +426,7 @@ internal fun ChatsScreen(
         }
     val scopedSourceList =
         remember(sourceList, globalSearchState.chatTypeFilters, globalSearchState.chatFilters, effectiveFolderChatIds) {
-            globalSearchScopedChats(
-                sourceList,
-                globalSearchState,
-                effectiveFolderChatIds,
-            )
+            globalSearchScopedChats(sourceList, globalSearchState, effectiveFolderChatIds)
         }
     val messageSearchConstraints =
         remember(
@@ -445,7 +436,8 @@ internal fun ChatsScreen(
         ) {
             messageSearchConstraintsFor(globalSearchState)
         }
-    val globalSearchFolderOptions = accountFolders.map { GlobalSearchFolderOption(it.id, chatFolderDisplayName(it)) }
+    val searchFolders = if (globalSearchState.isOpen) accountFolders else emptyList()
+    val globalSearchFolderOptions = searchFolders.map { GlobalSearchFolderOption(it.id, chatFolderDisplayName(it)) }
     val globalSearchFolderNames =
         remember(globalSearchFolderOptions) { globalSearchFolderOptions.associate { it.id to it.name } }
     val selfLabel = stringResource(R.string.you)
@@ -498,7 +490,7 @@ internal fun ChatsScreen(
             appState = appState,
             controller = controller,
             titleCopy = groupTitleCopy,
-            enabled = searchOpen && searchActive,
+            enabled = searchOpen && searchActive && (!browsingAttachments || libraryChatScoped),
             seed = completeUnreadSnapshot,
             homeFolderId = selectedFolder?.id,
             folderFilters = globalSearchState.folderFilters,
@@ -784,24 +776,27 @@ internal fun ChatsScreen(
 
     /** Presents a profile from the visible list, remembering the list head for the return scroll. */
     fun presentProfileFromVisibleList(npub: String) {
-        val visibleHead =
-            if (showArchived || advancedFolder) null else chatListReturnHead(visibleItems)
+        val visibleHead = if (showArchived || advancedFolder) null else chatListReturnHead(visibleItems)
         onPresentProfile(npub, visibleHead)
     }
 
     // Capture the visible list before the new chat appears (#3529).
-    var newChatFlowLaunch by remember(appState.activeAccountRef, appState.runtimeGeneration) {
-        mutableStateOf<NewMessageFlowLaunch?>(null)
-    }
+    val blockingDialogs =
+        rememberChatListBlockingDialogs(
+            appState = appState,
+            visibleChatIds = visibleChatIds,
+            actionSheetChatId = actionSheetChatIdState,
+            signal = dismissBlockingDialogsSignal,
+        )
+    var showNewChatFlow by blockingDialogs.showNewChatFlow
+    var folderManagerOpen by blockingDialogs.folderManagerOpen
+    var newChatFlowLaunch by blockingDialogs.newChatFlowLaunch
     val openNewMessageFlow = {
         newChatFlowHead.captureNewChatFlowOriginHead()
         showNewChatFlow = true
     }
 
     stateBatch.SelectionRevalidationEffect(visibleChatIds, selectionMode)
-    LaunchedEffect(visibleChatIds, actionSheetChatId) {
-        if (actionSheetChatId != null && actionSheetChatId !in visibleChatIds) actionSheetChatId = null
-    }
     val selectedVisibleItems =
         remember(visibleItems, searchActive, selectedChatIds.size) {
             visibleItems.filter { visibleRowId(it) in selectedChatIds }
@@ -942,13 +937,18 @@ internal fun ChatsScreen(
         if (advancedFolder) controller.returnSmartFolderWindowsToTop()
     }
     val hasEarlierChats = !unreadOnly && !advancedFolder && controller.hasEarlierChats(chatListWindowView)
-    val jumpToTopVisible by
-        rememberChatListJumpToTopVisible(
-            chatListState = chatListState,
+    val wholeView = selectedFolderId == null || selectedFolderQuery?.wholeView == true
+    val jumpToTop =
+        rememberChatListJumpToTop(
+            listState = chatListState,
             controller = controller,
+            view = chatListWindowView,
+            datasetKey = chatListDatasetKey,
             viewportOwner = viewportOwner,
-            chatListWindowView = chatListWindowView,
+            gestureGeneration = gestureGeneration,
+            targetsPlainWindow = wholeView && !unreadOnly && !advancedFolder && !searchActive,
             hasEarlierChats = hasEarlierChats,
+            onScrollStarted = { programmaticViewportGeneration += 1L },
         )
     chatListBackwardPagingEffect(
         chatListState = chatListState,
@@ -1004,14 +1004,6 @@ internal fun ChatsScreen(
         },
         resumeBaseline = resumeBaseline,
     )
-    val headReorderInProgress =
-        rememberChatListHeadReorderGate(
-            activeHeadId = activeHeadId,
-            datasetKey = chatListDatasetKey,
-            isActiveList = ordinaryActiveList,
-            scrollCorrectionInProgress = headScrollCorrectionInProgress,
-            resumeBaseline = resumeBaseline,
-        )
     val rowPlacementDurationMillis =
         rememberChatListRowPlacementDurationMillis(
             orderedRowIds = if (searchActive) emptyList() else orderedVisibleChatIds,
@@ -1022,7 +1014,7 @@ internal fun ChatsScreen(
             },
             resumeBaseline = resumeBaseline,
         )
-    val rowPlacementInProgress =
+    val rowPlacement =
         rememberChatListRowPlacementGate(
             orderedRowIds = if (searchActive) emptyList() else orderedVisibleChatIds,
             pinnedBoundaryIndex = pinnedBoundary.takeUnless { searchActive },
@@ -1031,6 +1023,16 @@ internal fun ChatsScreen(
             accountRef = viewportOwner.accountRef,
             runtimeGeneration = viewportOwner.runtimeGeneration,
             resumeEpoch = resumeBaseline.epoch,
+            listState = chatListState,
+        )
+    val headReorderInProgress =
+        rememberChatListHeadReorderGate(
+            activeHeadId = activeHeadId,
+            datasetKey = chatListDatasetKey,
+            isActiveList = ordinaryActiveList,
+            scrollCorrectionInProgress = headScrollCorrectionInProgress,
+            placementStartedOutsideViewport = rowPlacement.startedOutsideViewport,
+            resumeBaseline = resumeBaseline,
         )
     SideEffect { pinFollow.scopeSource = { ChatPinFollowScope(chatListDatasetKey, gestureGeneration.longValue) } }
     val unpinnedVisibleIds =
@@ -1038,7 +1040,7 @@ internal fun ChatsScreen(
             visibleItems.filterNot { it.pinned() }.mapTo(mutableSetOf()) { chatPinFollowId(it.id) }
         }
     // Follow the pin once its rows settle. The longer tap guard still protects the moving viewport.
-    val headRowsMoving = headReorderInProgress && rowPlacementInProgress
+    val headRowsMoving = headReorderInProgress && rowPlacement.inProgress
     ChatPinFollowToTopEffect(
         listState = chatListState,
         request = pinFollow.request,
@@ -1059,7 +1061,7 @@ internal fun ChatsScreen(
         onScrollStarted = { programmaticViewportGeneration += 1L },
         onConsumed = pinFollow::consume,
     )
-    val chatListInteractionsEnabled = !headReorderInProgress && !rowPlacementInProgress
+    val chatListInteractionsEnabled = !headReorderInProgress && !rowPlacement.inProgress
     val archivedUnreadCount =
         remember(controller.archivedItems) {
             controller.archivedItems.count { it.hasUnread }
@@ -1696,21 +1698,9 @@ internal fun ChatsScreen(
                             else -> Unit
                         }
                         ChatListJumpToTopControl(
-                            visible = { jumpToTopVisible && !selectionMode },
+                            visible = { jumpToTop.visible.value && !selectionMode },
                             modifier = Modifier.matchParentSize(),
-                            onClick = {
-                                scope.launch {
-                                    programmaticViewportGeneration += 1L
-                                    // For a very deep scroll, animating every row to the top is a
-                                    // multi-second crawl. Snap to a near-top index first, then animate
-                                    // the final viewport so the motion stays short at any depth.
-                                    if (chatListState.firstVisibleItemIndex > CHAT_LIST_JUMP_TO_TOP_SNAP_INDEX) {
-                                        chatListState.scrollToItem(CHAT_LIST_JUMP_TO_TOP_SNAP_INDEX)
-                                    }
-                                    chatListState.animateScrollToItem(0)
-                                    controller.returnChatListToTop(chatListWindowView)
-                                }
-                            },
+                            onClick = jumpToTop.onClick,
                         )
                     }
                 }

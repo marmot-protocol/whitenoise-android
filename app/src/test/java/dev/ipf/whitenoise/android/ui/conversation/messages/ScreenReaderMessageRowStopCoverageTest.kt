@@ -426,12 +426,10 @@ class ScreenReaderMessageRowStopCoverageTest {
                 onEmojiUsed = {},
                 isActionMenuOpen = false,
                 onActionMenuOpenChange = {},
-                onQuickReactionsSave = {},
                 onReplyPreviewClick = {},
                 showSenderName = true,
                 showSenderAvatar = true,
                 collapseLongMessages = false,
-                readOnly = false,
                 parseMarkdown = { document },
             )
         }

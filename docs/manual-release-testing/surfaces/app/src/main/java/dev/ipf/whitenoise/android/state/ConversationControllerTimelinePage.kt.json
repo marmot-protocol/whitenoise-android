@@ -4,7 +4,15 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "A first page naming event cards stays unpublished until their cached state is read, on every open path",
+        "surface": "A first page naming event cards near the initial viewport stays unpublished up to its bounded hold while off-screen cards publish immediately and warm in the background",
+        "anchor": "internal fun ConversationController.markPagePublishedUnlessHeldForEventCards(",
+        "test_ids": [
+          "STB-002"
+        ],
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerTimelinePage.kt"
+      },
+      {
+        "surface": "Releasing a held first page publishes rows and readiness together once viewport-near cards settle or the tight hold budget expires",
         "anchor": "internal fun ConversationController.releaseInitialPageEventCardHold(",
         "test_ids": [
           "STB-002"

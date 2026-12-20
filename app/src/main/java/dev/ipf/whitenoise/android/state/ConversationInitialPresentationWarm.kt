@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.ChatListRowFfi
+import dev.ipf.marmotkit.ConversationAnchorKindFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCacheRead
@@ -20,6 +22,80 @@ import kotlinx.coroutines.launch
  */
 internal val NEWEST_TIMELINE_RECORD_FIRST: Comparator<TimelineMessageRecordFfi> =
     compareByDescending<TimelineMessageRecordFfi> { it.timelineAt }.thenByDescending { it.messageIdHex }
+
+/**
+ * Rows near the initial viewport whose public event cards may hold the first page unpublished (#2238, #5641).
+ *
+ * Preserves MDK's canonical page order in [records] so `anchor.index` and timestamp-inverted rows align with what
+ * the viewport renders. Limits the blank-screen hold to [maxRows] rows around the window's initial anchor (or the
+ * canonical tail for a tail open), so old off-screen `nostr:` links never stall first publication.
+ */
+internal fun initialPresentationEventCardHoldRecords(
+    records: List<TimelineMessageRecordFfi>,
+    frame: ConversationWindowFrame?,
+    chatListRow: ChatListRowFfi?,
+    maxRows: Int = INITIAL_PRESENTATION_EVENT_CARD_HOLD_WINDOW,
+): List<TimelineMessageRecordFfi> =
+    when {
+        maxRows <= 0 || records.isEmpty() -> emptyList()
+        records.size <= maxRows -> records
+        else -> {
+            val anchorIndex = initialPresentationHoldAnchorIndex(records, frame, chatListRow)
+            if (anchorIndex == null) {
+                records.takeLast(maxRows)
+            } else {
+                val start = (anchorIndex - maxRows / 2).coerceIn(0, records.size - maxRows)
+                records.subList(start, start + maxRows)
+            }
+        }
+    }
+
+/**
+ * Warm priority order for initial event cards in canonical page order: closest by ordinal distance to the opening
+ * anchor for anchored opens so visible unread or jumped-to cards land in the first cache batch, otherwise canonical
+ * newest first.
+ */
+internal fun initialPresentationEventCardOrder(
+    records: List<TimelineMessageRecordFfi>,
+    frame: ConversationWindowFrame?,
+    chatListRow: ChatListRowFfi?,
+): Comparator<TimelineMessageRecordFfi> {
+    if (records.isEmpty()) return NEWEST_TIMELINE_RECORD_FIRST
+    val ordinalById = HashMap<String, Int>(records.size)
+    records.forEachIndexed { index, record -> ordinalById[record.messageIdHex] = index }
+    val anchorIndex = initialPresentationHoldAnchorIndex(records, frame, chatListRow)
+    return if (anchorIndex == null) {
+        compareByDescending<TimelineMessageRecordFfi> { ordinalById[it.messageIdHex] ?: -1 }
+            .then(NEWEST_TIMELINE_RECORD_FIRST)
+    } else {
+        compareBy<TimelineMessageRecordFfi> { record ->
+            val ordinal = ordinalById[record.messageIdHex] ?: anchorIndex
+            kotlin.math.abs(ordinal - anchorIndex)
+        }.thenByDescending { ordinalById[it.messageIdHex] ?: -1 }
+    }
+}
+
+/** Index in canonical [records] order for a non-tail initial anchor, or null for a tail open. */
+private fun initialPresentationHoldAnchorIndex(
+    records: List<TimelineMessageRecordFfi>,
+    frame: ConversationWindowFrame?,
+    chatListRow: ChatListRowFfi?,
+): Int? {
+    val anchor = frame?.anchor
+    return when {
+        anchor == null ->
+            chatListRow?.firstUnreadMessageIdHex?.let { id ->
+                records.indexOfFirst { it.messageIdHex == id }.takeIf { it >= 0 }
+            }
+        anchor.kind == ConversationAnchorKindFfi.LATEST || anchor.kind == ConversationAnchorKindFfi.EMPTY -> null
+        anchor.kind == ConversationAnchorKindFfi.FIRST_UNREAD -> {
+            val firstUnreadId = frame.readState.firstUnreadMessageIdHex ?: chatListRow?.firstUnreadMessageIdHex
+            firstUnreadId?.let { id -> records.indexOfFirst { it.messageIdHex == id }.takeIf { it >= 0 } }
+                ?: anchor.index?.toInt()?.coerceIn(0, records.lastIndex)
+        }
+        else -> anchor.index?.toInt()?.coerceIn(0, records.lastIndex)
+    }
+}
 
 /** Newest visible sender metadata worth delaying the route for. */
 internal fun initialPresentationProfileSenders(
@@ -59,6 +135,7 @@ internal data class InitialPresentationWarmWork(
     val eventCardRecords: List<TimelineMessageRecordFfi> = emptyList(),
     val hydratedRecords: Deferred<List<TimelineMessageRecordFfi>>? = null,
     val displayThumbnails: List<InitialThumbnailTarget> = emptyList(),
+    val eventCardOrder: Comparator<TimelineMessageRecordFfi> = NEWEST_TIMELINE_RECORD_FIRST,
 ) {
     /** True when the short-budget half has sender profiles or display thumbnails to warm. */
     val hasQuickWork: Boolean get() = senders.isNotEmpty() || displayThumbnails.isNotEmpty()
@@ -224,26 +301,32 @@ internal suspend fun warmInitialEventCardSnapshots(
             .orEmpty()
             .associateBy(TimelineMessageRecordFfi::messageIdHex)
     val records = work.eventCardRecords.map { record -> hydrated[record.messageIdHex] ?: record }
-    return snapshots.warm(records, readCached = readCached)
+    return snapshots.warm(records, order = work.eventCardOrder, readCached = readCached)
 }
 
 internal const val INITIAL_PRESENTATION_PROFILE_WARM_BUDGET_MILLIS = 100L
 
 /**
- * How long a first page that names event cards may stay unpublished for their cached state, and how much longer
- * than usual a chat-list tap may wait for it.
+ * How long a first page with event cards near the initial viewport may stay unpublished for their cached state
+ * (#2238, #5641).
  *
- * The read is cache-only and never touches the network. Its one slow case is the first native read after a cold
- * start, which opens the account's encrypted cache and waits for the page's Markdown hydration. That can take several
- * hundred milliseconds on a cold device, far beyond the profile budget, while a warm reopen settles in a few. One
- * second covers the cold case and keeps the worst tap-to-route delay at the point where a tap still reads as
- * answered. Past it the page publishes anyway and each card resolves itself.
+ * The read is cache-only and never touches the network. Warm reads settle in a few milliseconds; capping the
+ * pre-publish hold at 200 ms keeps warm and moderately cold cards complete on frame 0 while preventing cold
+ * encrypted-cache opens from blank-screening the chat for a full second. Past the cap the page publishes and each
+ * card resolves itself.
  */
-internal const val INITIAL_PRESENTATION_EVENT_CARD_WARM_BUDGET_MILLIS = 1_000L
+internal const val INITIAL_PRESENTATION_EVENT_CARD_WARM_BUDGET_MILLIS = 200L
 private const val INITIAL_PRESENTATION_PROFILE_LIMIT = 12
 
 /**
- * How long a later page waits for its cached event cards before it is applied — the first page's card budget, so no
- * page waits longer for a card than an open does. A warm read settles in a few milliseconds, a cold one in tens.
+ * Number of rows around the initial viewport inspected before holding first-page publication for event cards.
+ * Matches one MDK event-card cache batch (`NOSTR_EVENT_CACHE_BATCH = 16`), so held viewport cards finish in a single
+ * cache batch without ever waiting behind off-screen batches.
  */
-internal const val LATER_PAGE_EVENT_CARD_WARM_BUDGET_MILLIS = INITIAL_PRESENTATION_EVENT_CARD_WARM_BUDGET_MILLIS
+internal const val INITIAL_PRESENTATION_EVENT_CARD_HOLD_WINDOW = 16
+
+/**
+ * How long a later page waits for its cached event cards before it is applied. Later pages keep the existing
+ * transcript visible during the read (no blank screen), so they retain the full 1-second cold-cache budget.
+ */
+internal const val LATER_PAGE_EVENT_CARD_WARM_BUDGET_MILLIS = 1_000L

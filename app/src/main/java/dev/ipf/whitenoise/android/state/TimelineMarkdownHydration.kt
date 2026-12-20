@@ -73,9 +73,10 @@ internal fun publishTimelineBeforeMarkdownHydration(
     publish: () -> Unit,
     hydrate: suspend (List<TimelineMessageRecordFfi>) -> List<TimelineMessageRecordFfi>,
     applyHydrated: (List<TimelineMessageRecordFfi>) -> Unit,
+    precomputedPending: List<TimelineMessageRecordFfi>? = null,
 ): Job? {
     publish()
-    val pending = records.filter(::needsTimelineMarkdownHydration)
+    val pending = precomputedPending ?: records.filter(::needsTimelineMarkdownHydration)
     if (pending.isEmpty()) return null
     return scope.launch { applyHydrated(hydrate(pending)) }
 }
@@ -88,21 +89,25 @@ private const val CHAT_MESSAGE_KIND = 9uL
  * this page's, which may be newer than the record that was parsed. Returns [this] when nothing changes.
  */
 internal fun TimelinePageFfi.withParsedRecords(parsed: List<TimelineMessageRecordFfi>): TimelinePageFfi {
+    if (messages === parsed || messages.none(::needsTimelineMarkdownHydration)) return this
     // Keyed by text as well as id, so an edited message never takes the parse of its earlier text.
     val byContent =
         parsed
             .filter { it.contentTokens.blocks.isNotEmpty() }
             .associateBy { it.messageIdHex to it.plaintext }
-    if (byContent.isEmpty()) return this
     var changed = false
     val merged =
-        messages.map { message ->
-            val tokens =
-                byContent[message.messageIdHex to message.plaintext]
-                    ?.takeIf { needsTimelineMarkdownHydration(message) }
-                    ?.contentTokens
-            if (tokens != null) changed = true
-            tokens?.let(message::withMarkdownTokens) ?: message
+        if (byContent.isEmpty()) {
+            messages
+        } else {
+            messages.map { message ->
+                val tokens =
+                    byContent[message.messageIdHex to message.plaintext]
+                        ?.takeIf { needsTimelineMarkdownHydration(message) }
+                        ?.contentTokens
+                if (tokens != null) changed = true
+                tokens?.let(message::withMarkdownTokens) ?: message
+            }
         }
     return if (changed) copy(messages = merged) else this
 }

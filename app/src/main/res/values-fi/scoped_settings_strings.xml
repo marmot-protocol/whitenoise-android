@@ -26,4 +26,5 @@
         <item quantity="one">%1$d kansio</item>
         <item quantity="other">%1$d kansiota</item>
     </plurals>
+    <string name="quick_reactions">Pikareaktiot</string>
 </resources>

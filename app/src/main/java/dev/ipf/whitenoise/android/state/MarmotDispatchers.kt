@@ -21,8 +21,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
  * leaves at least 4 for first-post enrichment even with all four parked. [marmotIo] runs only short local DB,
  * projection, and control-plane request/response calls (including short local admission calls under a group commit
  * lock) and never parks on a stream or slow network transfer. [marmotTransfer] isolates long-running media uploads,
- * Blossom downloads, sticker/emoji-set network transfers, and full relay `catchUpAccounts()` calls in their own
- * bounded lane so stalled transfers cannot head-of-line block [marmotIo].
+ * Blossom downloads, sticker/emoji-set network transfers, full relay `catchUpAccounts()` calls, and per-account
+ * maintenance pause/resume or backup passes in their own bounded lane so stalled transfers or queued account workers
+ * cannot head-of-line block [marmotIo].
  *
  * Lock ordering: short admission steps under a group commit lock run on [marmotIo], never [marmotTransfer]. When an
  * upload-then-publish flow (such as custom-emoji sends) runs its Blossom upload on [marmotTransfer], it suspends off

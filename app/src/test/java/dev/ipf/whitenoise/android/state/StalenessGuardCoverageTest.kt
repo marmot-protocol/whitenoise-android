@@ -215,7 +215,7 @@ class StalenessGuardCoverageTest {
                         "appState.runtimeGeneration == runtimeGeneration",
                     ),
                 "ConversationController.kt:performMediaUpload" to
-                    listOf("shouldAcceptMediaUploadForAccount", "mediaUploadSessionEpoch"),
+                    listOf("appState.trackInFlightMediaUpload", "currentCoroutineContext().ensureActive()"),
                 "ConversationController.kt:refreshManagementState" to
                     listOf("managementStateLifetime.advance", "managementStateLifetime.runIfCurrent"),
                 "ConversationControllerGroupRecovery.kt:runGroupConvergenceEventLoop" to
@@ -359,6 +359,9 @@ class StalenessGuardCoverageTest {
                 // Runs only inside bind()'s active attempt and checks isActiveBindEpoch(epoch) per event.
                 "ChatsController.kt:receiveLiveGroupUpdates" to
                     "bind-epoch-checked live group stream consumer",
+                // The paging mutex serializes the transfer. The monitor rechecks the handle, page and retirement.
+                "ConversationTimelineSession.kt:adoptWiderInitialTimeline" to
+                    "identity-checked startup handle transfer",
                 // Handle identity is compared under the subscription monitor before clearing.
                 "ConversationTimelineSession.kt:closeTimeline" to "identity-checked handle teardown",
                 // Delete rollback is conditional on its optimistic tombstone and the commit is group-serialized.

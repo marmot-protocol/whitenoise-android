@@ -162,7 +162,7 @@ class ComposerTranslationSendTest {
     @Test
     fun agentPreviewMustSettleForTheCurrentTranslationBeforeEitherSendAction() {
         val translation = translateMode()
-        val preview = mutableStateOf(ComposerAgentRecipientPreview(DRAFT, emptyList(), false) { true })
+        val preview = mutableStateOf(ComposerAgentRecipientPreview(DRAFT, emptyList()) { true })
         render(translation, agentRecipientPreview = { preview.value })
         val send = composeRule.onNodeWithContentDescription(context.getString(R.string.send))
         val editor = composeRule.onNode(hasSetTextAction())
@@ -171,17 +171,16 @@ class ComposerTranslationSendTest {
         editor.performImeAction()
         composeRule.runOnIdle {
             assertTrue(sent.isEmpty())
-            preview.value = ComposerAgentRecipientPreview("de:Hello", null, false) { true }
+            preview.value = ComposerAgentRecipientPreview("de:Hello", null) { true }
         }
-        composeRule.onNodeWithText(context.getString(R.string.composer_agent_recipients_checking)).assertExists()
         send.performClick()
         editor.performImeAction()
         composeRule.runOnIdle {
             assertTrue(sent.isEmpty())
-            preview.value = ComposerAgentRecipientPreview("de:Hello", listOf("Codex"), false) { true }
+            preview.value = ComposerAgentRecipientPreview("de:Hello", listOf("codex")) { true }
         }
 
-        composeRule.onNodeWithText("Addressed to Codex").assertExists()
+        composeRule.onNodeWithText("Addressed to", substring = true).assertDoesNotExist()
         send.performClick()
         composeRule.runOnIdle { assertEquals(listOf("de:Hello"), sent) }
     }

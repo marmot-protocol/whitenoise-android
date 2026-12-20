@@ -75,6 +75,7 @@
     <string name="link_device_ended_rejected">Questo accesso è stato rifiutato su uno dei tuoi dispositivi.</string>
     <string name="link_device_ended_link_failed">Entrambi i dispositivi hanno confermato, ma il collegamento non è terminato. Il dispositivo potrebbe restare in elenco fino al termine della pulizia.</string>
     <string name="link_device_action_failed">Impossibile completare questo passaggio del collegamento</string>
+    <string name="link_device_comparison_ready">Completa il collegamento di questo dispositivo.</string>
     <string name="link_device_in_progress">Collegamento in corso</string>
     <string name="link_request_title">Collegare un nuovo dispositivo?</string>
     <string name="link_request_other_profile">Un nuovo dispositivo chiede di essere collegato a %1$s. Passa a quel profilo per esaminare la richiesta.</string>
@@ -137,8 +138,9 @@
     <string name="sign_in_signed_out">Non ha più effettuato l’accesso</string>
     <string name="sign_in_question_new">Eri tu?</string>
     <string name="sign_in_question_before">Hai ancora questo dispositivo?</string>
-    <string name="sign_in_detail_new">Qualcuno ha effettuato l’accesso su un altro dispositivo. Se eri tu, puoi collegarlo. Se è una tua app che non vuoi collegare, tocca «È mio, non collegare». Se non eri tu, tocca «Non ero io».</string>
-    <string name="sign_in_detail_before">Questo dispositivo aveva effettuato l’accesso all’account prima di questo. Se lo hai ancora, collega questo dispositivo da lì oppure ricomincia da zero. Se non lo riconosci, tocca «Non lo riconosco».</string>
+    <string name="sign_in_detail_new">Qualcuno ha effettuato l’accesso su un altro dispositivo. Se eri tu, apri Impostazioni → Profilo → Dispositivi → Collega questo dispositivo sul nuovo dispositivo. Se è una tua app che non vuoi collegare, tocca «È mio, non collegare». Se non eri tu, tocca «Non ero io».</string>
+    <string name="sign_in_detail_before">Questo dispositivo aveva effettuato l’accesso all’account prima di questo. Se lo hai ancora, apri Impostazioni → Profilo → Dispositivi → Collega questo dispositivo qui o ricomincia da zero. Se non lo riconosci, tocca «Non lo riconosco».</string>
+    <string name="sign_in_detail_before_unlinked">Questo dispositivo aveva effettuato l’accesso all’account prima di questo. Se lo hai ancora, apri Impostazioni → Profilo → Dispositivi → Collega questo dispositivo sul dispositivo non collegato. Se non lo riconosci, tocca «Non lo riconosco».</string>
     <string name="sign_in_previously_linked">Un dispositivo collegato qui in precedenza manca dall’elenco attuale di questo dispositivo. Apri entrambi i dispositivi per verificare il collegamento.</string>
     <string name="sign_in_reject">Non ero io</string>
     <string name="sign_in_reject_confirm">Su tutti i tuoi dispositivi verrà indicato che questo accesso non era tuo e apparirà un avviso di sicurezza. Il dispositivo resterà connesso e la tua chiave non cambierà.</string>

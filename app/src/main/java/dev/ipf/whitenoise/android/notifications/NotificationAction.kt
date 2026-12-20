@@ -30,9 +30,9 @@ object NotificationActions {
     private const val EXTRA_NOTIFICATION_TAG = "dev.ipf.whitenoise.android.extra.NOTIFICATION_TAG"
     private const val EXTRA_NOTIFICATION_ID = "dev.ipf.whitenoise.android.extra.NOTIFICATION_ID"
     private const val EXTRA_INLINE_REACTION_CHOICES = "dev.ipf.whitenoise.android.extra.INLINE_REACTION_CHOICES"
-    private const val EXTRA_ACTION_SIGNATURE = "dev.ipf.whitenoise.android.extra.ACTION_SIGNATURE"
+    internal const val EXTRA_ACTION_SIGNATURE = "dev.ipf.whitenoise.android.extra.ACTION_SIGNATURE"
     private const val LEGACY_EXTRA_REACTION = "dev.ipf.whitenoise.android.extra.REACTION"
-    private const val URI_SCHEME = "whitenoise-notify"
+    internal const val URI_SCHEME = "whitenoise-notify"
 
     fun targetFromUpdate(
         update: NotificationUpdateFfi,
@@ -186,7 +186,7 @@ object NotificationActions {
             NotificationActionKind.MARK_READ -> ACTION_MARK_READ
         }
 
-    private fun kindForAction(action: String?): NotificationActionKind? =
+    internal fun kindForAction(action: String?): NotificationActionKind? =
         when (action) {
             ACTION_REPLY -> NotificationActionKind.REPLY
             ACTION_REACT -> NotificationActionKind.REACT
@@ -195,21 +195,39 @@ object NotificationActions {
         }
 }
 
+/**
+ * Cheap main-thread structural gate: checks only the action name, URI scheme, and presence of
+ * a non-blank signature extra without touching SharedPreferences or cryptographic state.
+ */
+internal fun hasPlausibleNotificationActionEnvelope(intent: Intent): Boolean =
+    NotificationActions.kindForAction(intent.action) != null &&
+        intent.data?.scheme == NotificationActions.URI_SCHEME &&
+        !intent.getStringExtra(NotificationActions.EXTRA_ACTION_SIGNATURE).isNullOrBlank()
+
+/** Destination-scoped request code so candidate actions for a newer message never mutate a visible card. */
+internal fun notificationActionRequestCode(
+    kind: NotificationActionKind,
+    notificationTag: String,
+    messageIdHex: String?,
+): Int = java.util.Objects.hash(NotificationActions.requestCode(kind, notificationTag), messageIdHex)
+
+/** Builds the destination-bound URI matching a signed notification action PendingIntent. */
 internal fun expectedNotificationActionUri(
     kind: NotificationActionKind,
     actionTarget: NotificationActionTarget,
     directReaction: String? = null,
 ): Uri {
-    val base = Uri.parse(NotificationActions.actionUriString(kind, actionTarget.notificationTag))
-    return if (directReaction != null) {
-        base
+    val builder =
+        Uri
+            .parse(NotificationActions.actionUriString(kind, actionTarget.notificationTag))
             .buildUpon()
-            .appendPath(requireNotNull(actionTarget.target.messageIdHex))
-            .appendPath(directReaction)
-            .build()
-    } else {
-        base
+    actionTarget.target.messageIdHex
+        ?.takeIf(String::isNotBlank)
+        ?.let(builder::appendPath)
+    if (directReaction != null) {
+        builder.appendPath(directReaction)
     }
+    return builder.build()
 }
 
 internal fun ByteArray.toLowercaseHexString(): String =

@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.chats
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +16,7 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -24,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
@@ -50,7 +49,6 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionCheckbox
 import dev.ipf.whitenoise.android.ui.common.chatRowBadgeDiameter
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.common.rememberedRelativeTime
-import dev.ipf.whitenoise.android.ui.common.selectionRowIcon
 import dev.ipf.whitenoise.android.ui.conversation.messages.OutgoingIndicatorIcon
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import kotlin.math.roundToInt
@@ -267,14 +265,12 @@ private fun ChatRowDeliveryGlyph(indicator: OutgoingMessageIndicator) {
     }
 }
 
-/** The row owns toggle semantics; its leading native checkbox is decorative and never a second target. */
+/** The row owns toggle semantics; its leading circular mark is decorative and never a second target. */
 @Suppress("FunctionNaming")
 @Composable
 internal fun ChatRowSelectionIndicator(selected: Boolean) {
     WhiteNoiseSelectionCheckbox(checked = selected, tag = CHAT_ROW_SELECTION_INDICATOR_TAG)
 }
-
-internal fun chatRowSelectionIcon(selected: Boolean): ImageVector = selectionRowIcon(selected)
 
 /** Only the measured leading strip moves; the real row owns selection semantics from the first frame. */
 @Composable
@@ -283,14 +279,20 @@ internal fun ChatRowSelectionStrip(
     selectionMode: Boolean,
     selected: Boolean,
 ) {
+    val initiallySelected = remember { selectionMode }
+    val everEnteredSelection = remember { booleanArrayOf(selectionMode) }
+    if (selectionMode) everEnteredSelection[0] = true
+    if (!everEnteredSelection[0]) return
     val animationsEnabled = rememberSystemAnimationsEnabled()
     val target = if (selectionMode) 1f else 0f
-    val progress =
-        animateFloatAsState(
-            target,
-            if (animationsEnabled) tween(160) else snap(),
-            label = "chat selection strip",
-        )
+    val progress = remember { Animatable(if (initiallySelected) 1f else 0f) }
+    LaunchedEffect(selectionMode, animationsEnabled) {
+        if (animationsEnabled) {
+            progress.animateTo(target, tween(SELECTION_STRIP_ANIMATION_MILLIS))
+        } else {
+            progress.snapTo(target)
+        }
+    }
     // Ordinary rows compose no checkbox; an exiting strip stays until its width reaches zero.
     val exiting by remember(progress) { derivedStateOf { progress.value > 0f } }
     if (!selectionMode && !exiting) return
@@ -308,3 +310,5 @@ internal fun ChatRowSelectionStrip(
         }
     }
 }
+
+private const val SELECTION_STRIP_ANIMATION_MILLIS = 160

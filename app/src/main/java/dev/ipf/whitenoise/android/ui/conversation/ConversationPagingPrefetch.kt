@@ -1,13 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.runtime.State
 import androidx.compose.runtime.snapshotFlow
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationPagingOrigin
 import dev.ipf.whitenoise.android.state.ConversationPagingTraceSection
-import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.isLoadingPage
 import dev.ipf.whitenoise.android.state.markPagingEvent
 import dev.ipf.whitenoise.android.state.parkFollowingWindowAt
@@ -24,18 +22,19 @@ internal suspend fun collectPagingEdgeStops(
     controller: ConversationController,
 ) {
     val edgeStops = PagingEdgeStopTracker()
+    val pagingRows = ConversationPagingRows(controller)
     snapshotFlow {
         val visible = listState.layoutInfo.visibleItemsInfo
         val oldestAnchoredIndex = visible.lastOrNull { conversationAnchorMessageId(it.key) != null }?.index
         oldestAnchoredIndex to listState.isScrollInProgress
     }.collect { (oldestVisibleIndex, scrolling) ->
-        val liveRenderedSize = controller.timeline.count(::conversationTimelineRowVisible)
+        val (liveRenderedSize, pendingAttachmentCount) = pagingRows.read(controller)
         if (liveRenderedSize == 0) return@collect
         val edgeListIndex =
             conversationTimelineListIndex(
                 timelineIndex = 0,
                 timelineSize = liveRenderedSize,
-                trailingRowCount = controller.conversationTrailingRowCount(liveRenderedSize),
+                trailingRowCount = controller.conversationTrailingRowCount(liveRenderedSize, pendingAttachmentCount),
             )
         if (edgeStops.observe(oldestVisibleIndex ?: -1, edgeListIndex, controller.hasMoreBefore, scrolling)) {
             markPagingEvent(ConversationPagingTraceSection.EDGE_STOP)
@@ -54,9 +53,10 @@ internal suspend fun collectNewerPagingRequests(
     seededTailState: ConversationSeededTailState,
     scrollCoordinator: ConversationScrollCoordinator,
 ) {
+    val pagingRows = ConversationPagingRows(controller)
     snapshotFlow {
         val anchored = seededTailState.initialTimelineAnchored.value
-        newestEdgeRequest(timelineViewport, controller, anchored, scrollCoordinator)
+        newestEdgeRequest(timelineViewport, controller, anchored, scrollCoordinator, pagingRows)
     }.distinctUntilChanged()
         .collect { request ->
             when (request) {
@@ -64,7 +64,7 @@ internal suspend fun collectNewerPagingRequests(
                 // Both wait for the window's lock, so each asks again under it whether the reader still wants it.
                 is NewestEdgeRequest.ReturnToLatest ->
                     controller.returnParkedWindowToLatest(request.revision) {
-                        newestMessageOnScreen(timelineViewport, controller)
+                        newestMessageOnScreen(timelineViewport, controller, pagingRows)
                     }
                 // Parks at the row it was asked for, and only if that is still the reader's newest row under the lock.
                 is NewestEdgeRequest.Park ->
@@ -85,11 +85,10 @@ internal suspend fun collectNewerPagingRequests(
 internal suspend fun collectOlderPagingRequests(
     listState: LazyListState,
     controller: ConversationController,
-    initialTimelineAnchored: State<Boolean>,
+    seededTailState: ConversationSeededTailState,
+    scrollCoordinator: ConversationScrollCoordinator? = null,
 ) {
-    // Every scroll frame rereads the demand; count the rendered rows once per timeline publication.
-    var countedTimeline: List<TimelineMessage>? = null
-    var renderedSize = 0
+    val pagingRows = ConversationPagingRows(controller)
     olderPagingRequests {
         // The reversed list emits the older-loading row, the top error row and the top spacer
         // after the messages, so they hold the highest indexes — exactly the oldest end, and
@@ -99,25 +98,21 @@ internal suspend fun collectOlderPagingRequests(
             listState.layoutInfo.visibleItemsInfo.lastOrNull { conversationAnchorMessageId(it.key) != null }
         // Observe the complete demand, including history flags and the initial anchor. A live
         // recovery may enable paging without changing visible keys or list geometry.
-        val timeline = controller.timeline
-        if (timeline !== countedTimeline) {
-            renderedSize = timeline.count(::conversationTimelineRowVisible)
-            countedTimeline = timeline
-        }
-        val liveRenderedSize = renderedSize
+        val (liveRenderedSize, pendingAttachmentCount) = pagingRows.read(controller)
         val oldestMessageListIndex =
             conversationTimelineListIndex(
                 timelineIndex = 0,
                 timelineSize = liveRenderedSize,
-                trailingRowCount = controller.conversationTrailingRowCount(liveRenderedSize),
+                trailingRowCount = controller.conversationTrailingRowCount(liveRenderedSize, pendingAttachmentCount),
             )
         ConversationOlderPagingDemand(
             anchorMessageId = conversationAnchorMessageId(oldestVisible?.key),
-            oldestLoadedMessageId = timeline.firstOrNull { !MessageProjector.isEdit(it.record) }?.id,
+            oldestLoadedMessageId = controller.timeline.firstOrNull { !MessageProjector.isEdit(it.record) }?.id,
             prefetch =
                 liveRenderedSize > 0 &&
+                    scrollCoordinator?.isJumpingToNewest != true &&
                     shouldPrefetchOlder(
-                        anchored = initialTimelineAnchored.value,
+                        anchored = seededTailState.initialTimelineAnchored.value,
                         hasMoreBefore = controller.hasMoreBefore,
                         pageInFlight = controller.isLoadingPage,
                         olderPageBlocked =

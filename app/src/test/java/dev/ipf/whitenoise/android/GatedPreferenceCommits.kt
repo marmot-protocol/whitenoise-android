@@ -56,6 +56,15 @@ internal class GatedPreferenceCommits(
             return this
         }
 
+        /** Forwards the set write while keeping this editor in the chain. */
+        override fun putStringSet(
+            key: String?,
+            values: Set<String>?,
+        ): SharedPreferences.Editor {
+            delegate.putStringSet(key, values)
+            return this
+        }
+
         /** Forwards the removal while keeping this editor in the chain. */
         override fun remove(key: String?): SharedPreferences.Editor {
             delegate.remove(key)

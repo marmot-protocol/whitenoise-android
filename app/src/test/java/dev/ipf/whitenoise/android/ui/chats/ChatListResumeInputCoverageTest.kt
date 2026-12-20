@@ -12,6 +12,7 @@ class ChatListResumeInputCoverageTest {
     private val chatsDir = "src/main/java/dev/ipf/whitenoise/android/ui/chats"
     private val screen = appModuleSource("$chatsDir/ChatsScreen.kt").functionBody("ChatsScreen")
 
+    /** The head and row guards all receive the same resume baseline or its epoch. */
     @Test fun chatsScreenFeedsTheResumeBaselineToEveryMotionGate() {
         assertTrue(
             "ChatsScreen must derive one resume baseline per composition",
@@ -35,7 +36,7 @@ class ChatListResumeInputCoverageTest {
         gatedCalls.forEach { (owner, call) ->
             assertTrue("$owner must receive the resume baseline", "resumeBaseline = resumeBaseline" in call)
         }
-        val placementGate = screen.propertyInitializerCall("rowPlacementInProgress")
+        val placementGate = screen.propertyInitializerCall("rowPlacement")
         assertTrue(
             "the row placement gate must follow the baseline-aware duration",
             "placementDurationMillis = rowPlacementDurationMillis" in placementGate,

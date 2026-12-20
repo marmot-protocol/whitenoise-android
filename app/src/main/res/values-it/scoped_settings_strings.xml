@@ -26,4 +26,5 @@
         <item quantity="one">%1$d cartella</item>
         <item quantity="other">%1$d cartelle</item>
     </plurals>
+    <string name="quick_reactions">Reazioni rapide</string>
 </resources>

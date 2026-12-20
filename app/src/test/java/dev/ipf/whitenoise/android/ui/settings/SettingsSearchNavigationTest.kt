@@ -63,7 +63,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class SettingsSearchNavigationTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private var capabilityCalls = 0
+    private val capabilityCalls = AtomicInteger()
     private val nativeAccessCalls = AtomicInteger()
     private val profileNameReads = AtomicInteger()
 
@@ -228,14 +228,17 @@ class SettingsSearchNavigationTest {
     }
 
     @Test fun typingDeletionAndClearDoNotRediscoverPlatformCapabilities() {
-        mount()
+        val appState = mount()
+        composeRule.waitUntil(timeoutMillis = 5000) {
+            appState.notificationDelivery.nativePushCapabilityCache.capability != null
+        }
         composeRule.waitForIdle()
-        val baseline = capabilityCalls
+        val baseline = capabilityCalls.get()
         search("f")
         listOf("fo", "font", "font s", "font", "").forEach { query ->
             composeRule.onNodeWithTag("settings.search.field").performTextReplacement(query)
         }
-        composeRule.runOnIdle { assertEquals(baseline, capabilityCalls) }
+        composeRule.runOnIdle { assertEquals(baseline, capabilityCalls.get()) }
         composeRule.onNodeWithText(context.getString(R.string.appearance)).assertIsDisplayed()
     }
 
@@ -385,13 +388,22 @@ class SettingsSearchNavigationTest {
         composeRule.onNodeWithTag("settings.search.result.Home.update_available").assertDoesNotExist()
     }
 
-    @Test fun runtimeAndLockRetireSearchSession() {
+    /** Replays a result click before recomposition can remove the retired search UI. */
+    @Test fun runtimeChangeRejectsTheOldResultAndLockRetiresSearchSession() {
         val appState = mount()
-        search("text size")
+        search("font size")
+        val staleAction =
+            composeRule
+                .onNodeWithTag("settings.search.result.Appearance.font_size")
+                .fetchSemanticsNode()
+                .config[SemanticsActions.OnClick]
+                .action!!
         composeRule.runOnIdle {
             val field = appState.javaClass.getDeclaredField("runtimeGeneration\$delegate").apply { isAccessible = true }
             (field.get(appState) as MutableIntState).intValue++
+            staleAction()
         }
+        composeRule.onNodeWithTag(SETTINGS_HOME_CONTENT_TAG).assertIsDisplayed()
         composeRule.onNodeWithTag("settings.search.field").assertDoesNotExist()
         search("font")
         composeRule.runOnIdle { appState.setAppLockScreenVisibleForTest(true) }
@@ -492,7 +504,7 @@ class SettingsSearchNavigationTest {
                 },
                 profileRefreshRequest = {},
                 nativePushCapabilityResolver = {
-                    capabilityCalls++
+                    capabilityCalls.incrementAndGet()
                     NativePushCapability.Available
                 },
             )

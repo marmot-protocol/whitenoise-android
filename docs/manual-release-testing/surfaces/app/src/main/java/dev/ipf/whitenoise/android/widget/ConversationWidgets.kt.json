@@ -42,6 +42,14 @@
         "test_ids": [
           "SET-035"
         ]
+      },
+      {
+        "surface": "The widget reads and closes one native window in its selected view",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/widget/ConversationWidgets.kt",
+        "anchor": "openChatListWindow(account, view, limit).use { it.snapshot() }",
+        "test_ids": [
+          "SET-035"
+        ]
       }
     ]
   },

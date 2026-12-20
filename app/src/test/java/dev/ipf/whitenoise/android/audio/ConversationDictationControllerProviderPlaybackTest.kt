@@ -50,6 +50,44 @@ class ConversationDictationControllerProviderPlaybackTest : ConversationDictatio
         assertTrue(platform.sessions.isEmpty())
     }
 
+    /** Slow off-main provider discovery timeout reports TimedOut instead of missing provider. */
+    @Test
+    fun slowProviderDiscoveryTimeoutReportsTimedOut() {
+        val platform = FakePlatform().apply { deferProviderPreparation = true }
+        val fixture = fixture(draft = TextFieldValue("Keep"), platform = platform)
+        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
+        assertTrue(fixture.controller.state is ConversationDictationState.CheckingProvider)
+        fixture.scheduler.advanceBy(ConversationDictationController.PROVIDER_READINESS_TIMEOUT_MILLIS)
+        val failed = fixture.controller.state as ConversationDictationState.Failed
+        assertEquals(ConversationDictationFailure.TimedOut, failed.reason)
+        assertTrue(platform.providerPreparationCancelled)
+    }
+
+    /** Exceptions thrown during post-discovery disclosure or start routing propagate instead of being swallowed. */
+    @Test
+    fun postSettledDisclosureExceptionPropagatesOutOfPrepareAndStartTarget() {
+        val platform = FakePlatform()
+        val fixture = fixture(draft = TextFieldValue("Keep"), platform = platform)
+        val target =
+            ConversationDictationTarget(
+                accountRef = ACCOUNT,
+                groupIdHex = GROUP,
+                capturedDraft = TextFieldValue("Keep"),
+                capturedDraftRevision = 0L,
+                mode = ConversationDictationMode.InApp,
+            )
+        val failure =
+            runCatching {
+                fixture.controller.prepareAndStartTarget(
+                    sessionId = 1L,
+                    target = target,
+                    disclosureAccepted = { throw IllegalStateException("disclosure boom") },
+                )
+            }.exceptionOrNull()
+        assertTrue("post-settled RuntimeException must propagate", failure is IllegalStateException)
+        assertEquals("disclosure boom", failure?.message)
+    }
+
     /** A stale reply must be rejected before a provider chooser can own the dictation gesture. */
     @Test
     fun invalidReplyDoesNotOfferProviderSelection() {

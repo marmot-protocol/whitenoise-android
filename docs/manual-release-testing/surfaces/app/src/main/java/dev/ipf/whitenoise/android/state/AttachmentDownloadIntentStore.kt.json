@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AttachmentDownloadIntentStore.kt",
+  "legacy_sha256": "b6fc1840f5f678904732c31a6d69fbf6e3458ea2c6fd3585b0a7a9668431eb6f",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Transient attachment failure follow-up survives platform interruptions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AttachmentDownloadIntentStore.kt",
+        "anchor": "fun hasSpentTransientRetry(",
+        "test_ids": [
+          "MED-022"
+        ]
+      },
+      {
+        "surface": "A mounted file card checks for a pending open without waiting on intent disk writes, and a file left behind by Back never opens",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AttachmentDownloadIntentStore.kt",
+        "anchor": "fun hasDispatchableOpenIntent(",
+        "test_ids": [
+          "MED-037"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

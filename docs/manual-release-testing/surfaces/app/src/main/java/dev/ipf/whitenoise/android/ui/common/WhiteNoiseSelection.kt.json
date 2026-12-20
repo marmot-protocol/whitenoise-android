@@ -8,7 +8,9 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseSelection.kt",
         "anchor": "fun WhiteNoiseSelectionCheckbox(",
         "test_ids": [
-          "NCH-014"
+          "NCH-014",
+          "CHL-011",
+          "MSG-012"
         ]
       },
       {

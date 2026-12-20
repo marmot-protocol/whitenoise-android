@@ -214,11 +214,12 @@ of queue enforcement and authorization.
 The screenshot precheck runs tooling, dependency/security contracts,
 the loopback ZSP v2 publisher, ktlint/detekt and Kotlin/Java compilation of Zapstore and
 Play main, unit-test and Android-test sources. Separate per-flavor runners use
-one active Gradle worker and a 5 GiB Kotlin daemon heap. Tooling owns benchmark
-source compilation in prechecks and benchmark assembly in full runs.
+one active Gradle worker and compile Kotlin in a single 7 GiB Gradle JVM.
+Tooling owns benchmark source compilation in prechecks and benchmark assembly
+in full runs.
 In `precheck`, `full`, and `compile-pr` lanes, the isolated compile matrix
 (`compile-tests`) compiles all three source sets (main, unit-test, and
-Android-test) for both Zapstore and Play on a warm Kotlin daemon instead of
+Android-test) for both Zapstore and Play in the same Gradle JVM instead of
 contending with Robolectric forks on shard 0. In `legacy-pr`, `compile-tests`
 compiles all three source sets for Zapstore only, while `secondary-variant`
 compiles and runs the Play flavor-sensitive path
@@ -417,8 +418,8 @@ Do not rely on a green draft run for readiness; wait for the ready run.
 The visual-description updater follows opening, reopening and pushes and displays at most
 four inline comparisons, retaining links and the bounded list of all changes.
 
-Compose compiler reports run after integration (`master` pushes, nightly and
-manual dispatch) and are skipped on PRs and merge groups. Independent unsigned
+Compose compiler reports run on eligible `develop` and `master` pushes, nightly
+runs, and manual dispatch and are skipped on PRs and merge groups. Independent unsigned
 APK reproduction remains a supplemental campaign. A complete raw diff permits
 its deferral for
 known ordinary Kotlin/Java source, main resources, committed goldens, the detekt

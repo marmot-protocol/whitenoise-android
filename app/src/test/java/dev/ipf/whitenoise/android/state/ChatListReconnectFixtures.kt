@@ -176,9 +176,11 @@ internal class ScriptedChatListSubscription(
     fun emitRows(
         rows: List<ChatListRowFfi>,
         anchor: ChatListAnchorOutcomeFfi = ChatListAnchorOutcomeFfi.Top,
+        hasMoreBefore: Boolean = false,
     ) {
         sequence += 1uL
-        check(updates.trySend(windowSnapshot(rows, sequence, view).copy(anchor = anchor)).isSuccess)
+        val update = windowSnapshot(rows, sequence, view).copy(anchor = anchor, hasMoreBefore = hasMoreBefore)
+        check(updates.trySend(update).isSuccess)
     }
 
     /** Ends the scripted stream. */

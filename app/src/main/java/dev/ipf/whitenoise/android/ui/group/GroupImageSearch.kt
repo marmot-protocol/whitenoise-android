@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -77,6 +76,7 @@ import dev.ipf.whitenoise.android.media.ImageSearchException
 import dev.ipf.whitenoise.android.media.ImageSearchResult
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.SheetTerminalMotion
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyVerticalGrid
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
@@ -509,19 +509,16 @@ internal fun ImageSearchSheet(
                     )
                 }
                 if (results.isNotEmpty()) {
+                    val uniqueResults = remember(results) { results.distinctBy { it.imageUrl } }
                     // Bounded height so the grid scrolls inside the sheet rather
                     // than fighting the sheet's own gesture for vertical scrolling.
                     WhiteNoiseLazyVerticalGrid(
                         columns = GridCells.Adaptive(minSize = 100.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 360.dp)
-                                .testTag(IMAGE_SEARCH_RESULTS_TAG),
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).testTag(IMAGE_SEARCH_RESULTS_TAG),
                     ) {
-                        items(results.distinctBy { it.imageUrl }, key = { it.imageUrl }) { hit ->
+                        items(uniqueResults, key = { it.imageUrl }) { hit ->
                             GroupImageSearchTile(
                                 hit = hit,
                                 isSelected = hit.imageUrl == trimmedUrl,
@@ -578,7 +575,7 @@ internal fun ImageSearchSheet(
                 ) {
                     Text(stringResource(R.string.cancel))
                 }
-                Button(
+                WhiteNoiseCompactButton(
                     // Persist the SANITIZED URL so any normalization
                     // (schemeless `//host/path` upgrade, trim) survives
                     // through to storage — saving the raw draft would
@@ -600,7 +597,7 @@ internal fun ImageSearchSheet(
                         CircularProgressIndicator(
                             modifier = Modifier.size(WhiteNoiseSizes.ProgressInline),
                             strokeWidth = WhiteNoiseSizes.ProgressInlineStroke,
-                            color = MaterialTheme.colorScheme.onPrimary,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     } else {
                         Text(resolvedApplyImageLabel)

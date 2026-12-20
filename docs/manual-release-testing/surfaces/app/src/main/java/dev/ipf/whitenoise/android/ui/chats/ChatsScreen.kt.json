@@ -159,9 +159,17 @@
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
         "surface": "Confirmed pin follows the settled rows before the tap guard ends",
-        "anchor": "val headRowsMoving = headReorderInProgress && rowPlacementInProgress",
+        "anchor": "val headRowsMoving = headReorderInProgress && rowPlacement.inProgress",
         "test_ids": [
           "CHL-006"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
+        "surface": "Account-wide browsing from a Home folder",
+        "anchor": "(!browsingAttachments || libraryChatScoped)",
+        "test_ids": [
+          "FIND-017"
         ]
       }
     ]

@@ -9,7 +9,18 @@
         "anchor": "fun ConversationBackHandler(",
         "test_ids": [
           "CON-013",
-          "CON-017"
+          "CON-017",
+          "PRO-016"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "In-chat search target supersedes a pending return to the reading position",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationNavigationState.kt",
+        "anchor": "fun launchSearchTarget(",
+        "test_ids": [
+          "FIND-011"
         ]
       }
     ]

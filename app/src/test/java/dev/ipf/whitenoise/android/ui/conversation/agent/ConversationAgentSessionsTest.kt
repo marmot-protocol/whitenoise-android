@@ -13,6 +13,7 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockedUserFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationTimelineSubscriptionHandle
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome
@@ -34,6 +35,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The chat's agent reads: which agents they cover, that every surface of a chat shares them, that a failed read keeps
@@ -55,6 +57,7 @@ class ConversationAgentSessionsTest {
     /** Clears every controller the test made. */
     @After
     fun tearDown() {
+        AgentItemReader.onDecodeForTest = null
         tracked.forEach { runCatching { it.onCleared() } }
         tracked.clear()
     }
@@ -118,6 +121,69 @@ class ConversationAgentSessionsTest {
         composeRule.runOnIdle { sessions.refresh() }
         awaitReads { (sessions.read(AGENT_ID)?.serial ?: 0L) >= since }
         assertTrue(checkNotNull(sessions.read(AGENT_ID)).serial > good.serial)
+    }
+
+    /** The native read supplies a newer turn once, while the transcript keeps its old one until it catches up. */
+    @Test
+    fun nativeReadReusesOnlyMatchingLoadedItems() {
+        val native = FakeAgentTimeline(rows)
+        val state = harness.appState("Claude", native.marmot())
+        val controller = harness.controller(state, group = true).also { tracked += it }
+        controller.timeline = rows
+        val turn =
+            checkNotNull(
+                controller.agentTimeline.rows
+                    .single { it.source.item.itemType == "turn" }
+                    .item,
+            )
+        val session =
+            checkNotNull(
+                controller.agentTimeline.rows
+                    .single { it.source.item.itemType == "session" }
+                    .item,
+            )
+        lateinit var sessions: ConversationAgentSessions
+        composeRule.setContent { sessions = rememberAgentSessionsOwner(controller) { listOf(AGENT_ID) } }
+        awaitReads { sessions.read(AGENT_ID) != null }
+        assertSame(turn, sessions.read(AGENT_ID)?.turn)
+        assertSame(session, sessions.read(AGENT_ID)?.session)
+
+        val revision = turn.version + 1
+        val projectedVersion = revision.toULong()
+        val turnDecodes = AtomicInteger()
+        AgentItemReader.onDecodeForTest = { if (it == turn.rowId) turnDecodes.incrementAndGet() }
+        native.records =
+            native.records.map { row ->
+                if (row.messageIdHex == turn.rowId) {
+                    row.copy(agentItem = row.agentItem?.copy(version = projectedVersion))
+                } else {
+                    row
+                }
+            }
+        composeRule.runOnIdle { sessions.refresh() }
+        awaitReads { sessions.read(AGENT_ID)?.turn?.version == revision }
+        val newer = checkNotNull(sessions.read(AGENT_ID)?.turn)
+        assertNotSame(turn, newer)
+        assertSame(session, sessions.read(AGENT_ID)?.session)
+        assertSame(
+            turn,
+            controller.agentTimeline.rows
+                .single { it.source.messageId == turn.rowId }
+                .item,
+        )
+
+        val nativeTurn = native.records.single { it.messageIdHex == turn.rowId }
+        composeRule.runOnIdle {
+            controller.timeline =
+                rows.map { if (it.record.messageIdHex == turn.rowId) it.copy(projected = nativeTurn) else it }
+        }
+        assertSame(
+            newer,
+            controller.agentTimeline.rows
+                .single { it.source.messageId == turn.rowId }
+                .item,
+        )
+        assertEquals(1, turnDecodes.get())
     }
 
     /** A screen that stops and starts again keeps the agent's last session and turn while the first reads fail. */
@@ -210,7 +276,7 @@ class ConversationAgentSessionsTest {
         }
         awaitReads { overviews?.singleOrNull()?.agentPubkeyHex == AGENT_ID }
         assertTrue(controller.membersVerified)
-        assertTrue(agentPageItems(page, emptySet()).any { it.agentPubkeyHex == AGENT_ID })
+        assertTrue(agentOverviewInputs(page.messages, System.currentTimeMillis()).any { it.sender == AGENT_ID })
         assertNotNull(sessions.read(AGENT_ID))
 
         composeRule.runOnIdle {

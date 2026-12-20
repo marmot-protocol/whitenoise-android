@@ -82,8 +82,15 @@ internal class ScriptedConversationTimelineSubscription(
     /** Observes controller settlement at the exact handle-close boundary. */
     var onClose: () -> Unit = {}
 
+    /** Scripts a native cancellation failure after recording the call. */
+    var onCancel: () -> Unit = {}
+
     val lifecycleEventOrder: List<String>
         get() = lifecycleEvents.toList()
+
+    /** Native release calls in observation order, separate from read and command calls. */
+    val releaseCallOrder: List<String>
+        get() = lifecycleEvents.filter { it == "cancel" || it == "close" }
 
     val snapshotCallCount: Int
         get() = lifecycleEvents.count { it == "snapshot" }
@@ -155,19 +162,34 @@ internal class ScriptedConversationTimelineSubscription(
     /** Windows for successive returns to the latest; a null entry, or a dry script, is a native not-ready reply. */
     val latestReplies = mutableListOf<InstalledConversationWindow?>()
 
+    /** Optional explicit outcomes for [returnToLatestOutcome], exercising retryable `NOT_READY`/`SUPERSEDED` paths. */
+    val latestOutcomes = mutableListOf<TimelinePageOutcome>()
+
     val returnToLatestCallCount: Int
         get() = lifecycleEvents.count { it == "returnToLatest" }
 
     /** Holds a return to the latest, as a slow engine answer does, while the screen keeps drawing. */
     var beforeLatestReply: suspend () -> Unit = {}
 
-    /** Installs the next scripted latest window, as a real handle does before its reply, and returns its page. */
-    override suspend fun returnToLatest(): TimelinePageFfi? {
+    /** Installs the next scripted latest window or outcome, preserving retryable delay reasons when scripted. */
+    override suspend fun returnToLatest(): TimelinePageOutcome {
         lifecycleEvents += "returnToLatest"
         beforeLatestReply()
-        val latest = latestReplies.removeFirstOrNull() ?: return null
-        installedWindow = latest
-        return latest.page
+        return if (latestOutcomes.isNotEmpty()) {
+            latestOutcomes.removeFirst().also { outcome ->
+                if (outcome is Advanced) {
+                    latestReplies.removeFirstOrNull()?.let { installedWindow = it }
+                }
+            }
+        } else {
+            val latest = latestReplies.removeFirstOrNull()
+            if (latest == null) {
+                TimelinePageOutcome.Unchanged(ConversationWindowUnchangedReason.TERMINAL, latestInstalledPage)
+            } else {
+                installedWindow = latest
+                Advanced(latest.page)
+            }
+        }
     }
 
     /** Returns the next scripted exact-message jump result. */
@@ -177,6 +199,12 @@ internal class ScriptedConversationTimelineSubscription(
         val outcome = jumpOutcomes.removeFirstOrNull() ?: ConversationJumpOutcome.Unsupported
         beforeJumpReply()
         return outcome
+    }
+
+    /** Records native cancellation before the handle can close. */
+    override suspend fun cancel() {
+        lifecycleEvents += "cancel"
+        onCancel()
     }
 
     /** Records closure and unblocks any pending live-window read. */

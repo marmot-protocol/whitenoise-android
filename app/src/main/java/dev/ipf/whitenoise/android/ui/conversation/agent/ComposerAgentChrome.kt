@@ -41,7 +41,6 @@ internal fun rememberComposerAgentChrome(
         textState = textState,
         hasPendingAttachments = attachments.hasPending,
         captureAttachmentOwner = attachments::captureHeldSendOwner,
-        hasAttachmentCollection = attachments.mediaSlots.size + attachments.documentUris.size > 1,
         onReviewAgentItem = onReviewAgentItem,
     )
 
@@ -54,7 +53,6 @@ internal fun rememberComposerAgentChrome(
     textState: ComposerTextState,
     hasPendingAttachments: Boolean,
     captureAttachmentOwner: () -> () -> Boolean,
-    hasAttachmentCollection: Boolean = false,
     onReviewAgentItem: (String) -> Unit,
 ): ComposerAgentChrome {
     val working = rememberWorkingAgentTurns(controller, controller.appState)
@@ -108,7 +106,7 @@ internal fun rememberComposerAgentChrome(
         } else {
             null
         }
-    val recipientPreview = rememberComposerAgentRecipientPreviewSlot(controller, target, hasAttachmentCollection)
+    val recipientPreview = rememberComposerAgentRecipientPreviewSlot(controller, target)
     return remember(status, stop, modelGate, recipientPreview) {
         ComposerAgentChrome(status, stop, modelGate, recipientPreview)
     }

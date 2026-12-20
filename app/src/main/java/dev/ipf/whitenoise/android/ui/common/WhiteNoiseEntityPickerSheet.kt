@@ -149,7 +149,7 @@ internal fun WhiteNoiseEntityPickerSheet(
     }
 }
 
-/** The scrolling rows of the sheet; a single choice closes the sheet before it reports the chosen id. */
+/** The scrolling rows of the sheet; a single choice reports the chosen id immediately while closing the sheet. */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun ColumnScope.WhiteNoiseEntityPickerList(

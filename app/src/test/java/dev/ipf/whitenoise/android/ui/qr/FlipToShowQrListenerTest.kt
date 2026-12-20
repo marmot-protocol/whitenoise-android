@@ -2,12 +2,14 @@ package dev.ipf.whitenoise.android.ui.qr
 
 import android.app.KeyguardManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.hardware.Sensor
 import android.hardware.SensorManager
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -40,6 +42,7 @@ class FlipToShowQrListenerTest {
     private val gravity: Sensor = ShadowSensor.newInstance(Sensor.TYPE_GRAVITY)
     private val accelerometer: Sensor = ShadowSensor.newInstance(Sensor.TYPE_ACCELEROMETER)
     private val host = TestHost()
+    private var listenerContext by mutableStateOf<Context?>(null)
     private var active by mutableStateOf(true)
     private var owner by mutableStateOf("alice")
     private var focused by mutableStateOf(true)
@@ -55,7 +58,12 @@ class FlipToShowQrListenerTest {
         shadowOf(sensors).addSensor(gravity)
         host.registry.currentState = Lifecycle.State.RESUMED
         rule.setContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides host, LocalWindowInfo provides window) {
+            val activeContext = listenerContext ?: LocalContext.current
+            CompositionLocalProvider(
+                LocalContext provides activeContext,
+                LocalLifecycleOwner provides host,
+                LocalWindowInfo provides window,
+            ) {
                 FlipToShowQrListener(
                     active = { active },
                     owner = { owner },
@@ -186,6 +194,7 @@ class FlipToShowQrListenerTest {
         rule.runOnIdle { active = false }
         rule.waitForIdle()
         shadowOf(sensors).removeSensor(gravity)
+        resetFlipToShowQrSensorCacheForTest()
         assertFalse(context.hasFlipToShowQrSensor())
         rule.runOnIdle { active = true }
         rule.waitForIdle()
@@ -197,6 +206,7 @@ class FlipToShowQrListenerTest {
         rule.waitForIdle()
         shadowOf(sensors).removeSensor(gravity)
         shadowOf(sensors).addSensor(accelerometer)
+        resetFlipToShowQrSensorCacheForTest()
         assertTrue(context.hasFlipToShowQrSensor())
         rule.runOnIdle { active = true }
         rule.waitForIdle()
@@ -205,6 +215,36 @@ class FlipToShowQrListenerTest {
         tilt(20f, 180f, 480, sensor = accelerometer)
         hold(180f, 440, sensor = accelerometer)
         assertEquals(1, opens)
+    }
+
+    /** An Activity-scoped context resolves SensorManager via applicationContext and shares the static cache. */
+    @Test fun activityContextResolvesSensorsViaApplicationContextAndSharesCache() {
+        rule.runOnIdle { active = false }
+        rule.waitForIdle()
+        resetFlipToShowQrSensorCacheForTest()
+        var activitySensorLookups = 0
+        val activityContext =
+            object : ContextWrapper(context) {
+                override fun getApplicationContext(): Context = context.applicationContext
+
+                override fun getSystemService(name: String): Any? {
+                    if (name == Context.SENSOR_SERVICE) {
+                        activitySensorLookups++
+                        error("FlipToShowQrListener must resolve SENSOR_SERVICE via applicationContext")
+                    }
+                    return super.getSystemService(name)
+                }
+            }
+        assertEquals(null, activityContext.cachedFlipToShowQrSensorSupport())
+        assertTrue(activityContext.applicationSensorManager() === sensors)
+        rule.runOnIdle {
+            listenerContext = activityContext
+            active = true
+        }
+        rule.waitForIdle()
+        assertEquals(0, activitySensorLookups)
+        assertTrue(listening())
+        assertEquals(true, activityContext.cachedFlipToShowQrSensorSupport())
     }
 
     private fun listening(): Boolean = shadowOf(sensors).listeners.isNotEmpty()

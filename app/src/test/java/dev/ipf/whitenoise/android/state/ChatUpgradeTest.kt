@@ -1,9 +1,14 @@
 package dev.ipf.whitenoise.android.state
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ReInitSuccessorStatusFfi
 import dev.ipf.whitenoise.android.notifications.ConversationAlertPreferences
+import dev.ipf.whitenoise.android.notifications.ConversationNotificationChannels
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
+import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.ACCOUNT
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.OTHER_ACCOUNT
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.appState
@@ -360,4 +365,115 @@ class ChatUpgradeTest {
             assertFalse(controller.group.isRetired)
             assertNull(controller.group.successorStatus)
         }
+
+    /**
+     * Repeat cold starts with settled notification channels perform zero chat-list reads and zero
+     * Keystore writes; a channel remembered for Account A never wakes Account B; an unmatched new
+     * channel triggers one read then settles; account wipe clears unmatched hashes too (#5654).
+     */
+    @Test
+    fun settledBootstrapSkipsRepeatChatListReadsAndHandlesNewChannels() =
+        runTest {
+            val context = RuntimeEnvironment.getApplication()
+            val nm = context.getSystemService(NotificationManager::class.java)
+            val acctA = AccountSummaryFfi("acct-a", "11".repeat(32), true, false, false, true, false)
+            val acctB = AccountSummaryFfi("acct-b", "22".repeat(32), true, false, false, true, false)
+            val coldApp = coldBootstrapAppState(context)
+            createTestConversationChannel(nm, "acct-a", "aa01")
+            createTestConversationChannel(nm, "acct-a", "orphan-hash")
+
+            val boot1Reads = mutableListOf<String>()
+            coldApp.indexLegacyAlertGroups(listOf(acctA, acctB)) { owner ->
+                boot1Reads += owner
+                if (owner == "acct-a") listOf("aa01") else listOf("bb01")
+            }
+            assertEquals(listOf("acct-a", "acct-b"), boot1Reads)
+            assertTrue(
+                coldApp.conversationAlertPreferences.resources
+                    .unmatchedHashes("acct-a")
+                    .isNotEmpty(),
+            )
+
+            // Boot 2: zero reads and zero Keystore writes.
+            val revisionBeforeBoot2 = ChatUpgradeResources.revision
+            val boot2Reads = mutableListOf<String>()
+            coldApp.indexLegacyAlertGroups(listOf(acctA, acctB)) { owner ->
+                boot2Reads += owner
+                if (owner == "acct-a") listOf("aa01") else listOf("bb01")
+            }
+            assertEquals(emptyList<String>(), boot2Reads)
+            assertEquals(revisionBeforeBoot2, ChatUpgradeResources.revision)
+
+            // Account A creates a channel and remembers its group id: Account B must NOT wake.
+            createTestConversationChannel(nm, "acct-a", "aa02")
+            coldApp.conversationAlertPreferences.resources.remember("acct-a", listOf("aa02")) { true }
+            val crossAccountReads = mutableListOf<String>()
+            coldApp.indexLegacyAlertGroups(listOf(acctA, acctB)) { owner ->
+                crossAccountReads += owner
+                emptyList()
+            }
+            assertEquals(emptyList<String>(), crossAccountReads)
+
+            // A brand-new unknown channel triggers one scan, then settles again.
+            createTestConversationChannel(nm, "acct-a", "aa03")
+            val newChannelReads = mutableListOf<String>()
+            coldApp.indexLegacyAlertGroups(listOf(acctA, acctB)) { owner ->
+                newChannelReads += owner
+                if (owner == "acct-a") listOf("aa01", "aa02", "aa03") else listOf("bb01")
+            }
+            assertEquals(listOf("acct-a"), newChannelReads)
+            val afterSettleReads = mutableListOf<String>()
+            coldApp.indexLegacyAlertGroups(listOf(acctA, acctB)) { owner ->
+                afterSettleReads += owner
+                emptyList()
+            }
+            assertEquals(emptyList<String>(), afterSettleReads)
+
+            // Wiping Account A removes its unmatched hashes too.
+            assertTrue(coldApp.conversationAlertPreferences.clearAccount("acct-a"))
+            assertTrue(
+                coldApp.conversationAlertPreferences.resources
+                    .unmatchedHashes("acct-a")
+                    .isEmpty(),
+            )
+        }
+
+    /** Verifies unmatched hash markers stay isolated from upgrade entries across remember, begin, and complete. */
+    @Test
+    fun unmatchedHashMarkersStayIsolatedAcrossResourceMutations() {
+        val resources = ChatUpgradeResources(RuntimeEnvironment.getApplication())
+        resources.replaceUnmatchedHashes("acct-u", setOf("c:orphan-ch", "d:orphan-dir")) { true }
+        resources.remember("acct-u", listOf("old-group")) { true }
+        assertEquals("new-group", resources.begin("acct-u", "old-group", "new-group") { true })
+        resources.complete("acct-u", "old-group", "new-group") { true }
+        assertEquals(mapOf("old-group" to "new-group"), resources.entries("acct-u"))
+        assertEquals(setOf("old-group"), resources.predecessors("acct-u", "new-group"))
+        assertEquals(emptySet<String>(), resources.pending("acct-u"))
+        assertEquals(setOf("c:orphan-ch", "d:orphan-dir"), resources.unmatchedHashes("acct-u"))
+    }
+
+    private fun coldBootstrapAppState(context: android.content.Context): WhiteNoiseAppState =
+        WhiteNoiseAppState(
+            context = context,
+            draftStore = DraftStore.forContext(context),
+            accountIdHexResolver = { null },
+            accounts = emptyList(),
+            activeAccountRef = null,
+        )
+
+    private fun createTestConversationChannel(
+        nm: NotificationManager,
+        owner: String,
+        groupId: String,
+    ) {
+        val shortcut = checkNotNull(conversationShortcutId(owner, groupId))
+        val channelId =
+            ConversationNotificationChannels.conversationChannelId(
+                NotificationChannelSpec.GROUP_MESSAGES.id,
+                shortcut,
+            )
+        val channel = NotificationChannel(channelId, "Chat $groupId", NotificationManager.IMPORTANCE_DEFAULT)
+        channel.setConversationId(NotificationChannelSpec.GROUP_MESSAGES.id, shortcut)
+        nm.createNotificationChannel(channel)
+    }
 }

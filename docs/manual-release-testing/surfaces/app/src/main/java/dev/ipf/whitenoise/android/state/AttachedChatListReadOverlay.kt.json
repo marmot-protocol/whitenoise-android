@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AttachedChatListReadOverlay.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Detached visible mark-read overlay lifecycle, Mark unread serialization behind in-flight reads, and background unread rollback on failure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AttachedChatListReadOverlay.kt",
+        "anchor": "internal fun AttachedChatList.beginVisibleReadIntent(",
+        "test_ids": [
+          "CHL-008"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

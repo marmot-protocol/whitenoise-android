@@ -42,6 +42,14 @@
         "test_ids": [
           "MED-016"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentExternalOpen.kt",
+        "surface": "Refresh document checks on reopen",
+        "anchor": "resolveVerification?.invoke()",
+        "test_ids": [
+          "MED-089"
+        ]
       }
     ]
   },

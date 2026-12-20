@@ -615,7 +615,10 @@ class AuthorizationBoundaryTest(unittest.TestCase):
             )
             for label, tag_name, ref, sha, allowed in ancestry_cases:
                 with self.subTest(case=label):
+                    output = tmp_path / 'github-env'
+                    output.write_text('')
                     env = {
+                        'GITHUB_ENV': str(output),
                         'PATH': os.environ['PATH'],
                         'TAG_NAME': tag_name,
                         'GITHUB_REF': ref,
@@ -629,6 +632,8 @@ class AuthorizationBoundaryTest(unittest.TestCase):
                         text=True,
                     )
                     self.assertEqual(allowed, result.returncode == 0, f'{label}: {result.stderr}')
+                    expected = git(work, 'rev-parse', f'{tag_name}^{{commit}}') if allowed else None
+                    self.assertEqual(output.read_text(), f'VERIFIED_TAG_COMMIT={expected}\n' if allowed else '')
 
     def test_ci_permissions_pyyaml_install_is_hash_pinned(self):
         """android-ci installs PyYAML with strict pip hash verification and binary-only wheels."""

@@ -5,6 +5,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -18,8 +20,8 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import dev.ipf.marmotkit.ContentReportFfi
+import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
-import dev.ipf.whitenoise.android.core.RecentEmojiList
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageReportRegistry
 import dev.ipf.whitenoise.android.state.TimelineMessage
@@ -27,12 +29,29 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.MarkdownLinkLayoutRegistry
 import dev.ipf.whitenoise.android.ui.MarkdownLinkTextLayoutReporter
 import dev.ipf.whitenoise.android.ui.SelectableTextLayoutReporter
+import dev.ipf.whitenoise.android.ui.documentMentionsAccount
 import kotlinx.coroutines.Job
 import kotlin.math.roundToInt
 
 // MessageBubble groups its per-message state by reset key instead of remembering each value separately (#3150).
 // Every separately remembered value added about 100 bytecode units to the bubble, and at 16,383 units
 // (UINT16_MAX / 4) or more ART refuses to compile a method at all, so each row composed in the interpreter.
+
+/** Builds a derived state indicating whether [document] mentions [selfAccountIdHex] on an eligible received row. */
+internal fun createMentionedSelfState(
+    mine: Boolean,
+    deleted: Boolean,
+    persistedFailure: Boolean,
+    document: MarkdownDocumentFfi,
+    selfAccountIdHex: String?,
+    appState: WhiteNoiseAppState,
+): State<Boolean> =
+    derivedStateOf {
+        !mine &&
+            !deleted &&
+            !persistedFailure &&
+            documentMentionsAccount(document, selfAccountIdHex, appState::accountIdHexForMention)
+    }
 
 /** One message's surface state, with its owed group report kept app-wide under the account, group and message. */
 @Composable
@@ -89,7 +108,6 @@ internal fun TearDownDeletedMessageSurfaces(
             surfaces.editHistoryOpen = false
             surfaces.reactionSheetOpen = false
             surfaces.customizeReactionsOpen = false
-            surfaces.configureReactionSlot = null
             surfaces.deleteDialogOpen = false
             surfaces.messageShareInFlight = false
         }
@@ -176,9 +194,6 @@ internal class MessageBubbleSurfaceState(
     /** The emoji filter the reactor sheet opens on; null opens on All. */
     var reactionSheetEmoji by mutableStateOf<String?>(null)
     var customizeReactionsOpen by mutableStateOf(false)
-    var configureReactionsDraft by mutableStateOf<List<String>>(emptyList())
-    var doubleTapReactionDraft by mutableStateOf<String?>(null)
-    var configureReactionSlot by mutableStateOf<Int?>(null)
     var deleteDialogOpen by mutableStateOf(false)
     var deleteInFlight by mutableStateOf(false)
     var attachmentSaveInFlight by mutableStateOf(false)
@@ -233,15 +248,6 @@ internal class MessageBubbleSurfaceState(
         if (closeSheet) closeReport()
         reportGroupResult = null
         reportGroupRefused = false
-    }
-
-    /** Puts an emoji picked for configure [slot] in the draft, replacing that slot or appending the next (#3279). */
-    fun pickConfigureReaction(
-        slot: Int,
-        emoji: String,
-    ) {
-        configureReactionsDraft = RecentEmojiList.withQuickChoiceAt(configureReactionsDraft, slot, emoji)
-        doubleTapReactionDraft = doubleTapReactionDraft?.takeIf { it in configureReactionsDraft }
     }
 }
 

@@ -10,7 +10,4 @@
     <string name="agent_selector_description_other_waiting_for_you">%1$s. %2$s waiting for you</string>
     <!-- Spoken description of the composer's agent button while it shows another agent and one waits for someone else. %1$s is the shown agent's description and %2$s is the waiting agent's name. -->
     <string name="agent_selector_description_other_waiting">%1$s. %2$s waiting for an answer</string>
-    <string name="composer_agent_recipients">Addressed to %1$s</string>
-    <string name="composer_agent_split_caption">If attachments are split, this caption goes with the first message.</string>
-    <string name="composer_agent_recipients_checking">Checking agent recipients…</string>
 </resources>

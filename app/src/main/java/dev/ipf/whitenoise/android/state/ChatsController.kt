@@ -586,10 +586,6 @@ class ChatsController private constructor(
         connectionOwner.refresh(presentAttempt = false, source = PerformancePhase.CONNECTION_FOREGROUND)
     }
 
-    /** Keeps a disconnected aggregate relay sample distinct from a foreground lifecycle edge. */
-    internal fun revalidateConnectionReadinessOnRelaySample() =
-        connectionOwner.refresh(presentAttempt = false, source = PerformancePhase.CONNECTION_RELAY_SAMPLE)
-
     /** Invalidates an account-owned attempt without attributing teardown to transport failure. */
     fun invalidateConnectionReadiness() = connectionOwner.invalidate()
 
@@ -829,7 +825,7 @@ class ChatsController private constructor(
                     }
                     val readinessCatchUp = pendingReadinessCatchUp
                     pendingReadinessCatchUp = null
-                    readinessCatchUp?.let(connectionOwner::observe)
+                    connectionOwner.observeOrReconcileReopen(readinessCatchUp)
                     folderSourceChanged =
                         streamLiveChatUpdates(
                             accountRef = accountRef,
@@ -1086,17 +1082,7 @@ class ChatsController private constructor(
      * applying it here keeps badges and reopen dividers current even when no
      * OS notification was posted (issue #1251).
      */
-    fun applyChatListRow(row: ChatListRowFfi) {
-        if (accountRef == null) return
-        val key = chatRowKey(row.groupIdHex)
-        val current = optimisticChatListPreviewByGroup[key]?.baselineRow ?: chatRowsByGroup[key]
-        if (current == null) {
-            foldChatRow(row)
-            return
-        }
-        val merged = mergeMarkReadChatListRow(current, row) ?: return
-        foldChatRow(merged)
-    }
+    fun applyChatListRow(row: ChatListRowFfi) = applyMarkReadChatListRow(row)
 
     /**
      * Flip the archived flag on `groupIdHex` from the chat-list surface
@@ -1413,16 +1399,7 @@ class ChatsController private constructor(
     internal suspend fun markUnread(
         item: ChatListItem,
         owner: ChatListActionOwner? = captureChatListActionOwner(),
-    ): Boolean {
-        if (owner == null || !chatListActionIsCurrent(owner)) return false
-        val account = owner.accountRef
-        return !item.removedFromGroup(appState.activeAccount?.accountIdHex) &&
-            runAdmittedChatListAction(
-                owner,
-                "markUnread",
-                command = { setChatManuallyUnread(account, item.group.groupIdHex, true) },
-            ) { row -> applyChatListActionRow(row) }
-    }
+    ): Boolean = commitMarkUnread(item, owner)
 
     /** Pin or unpin one chat; newly pinned chats enter at the top of the pinned block. */
     internal suspend fun setPinned(
@@ -1524,29 +1501,8 @@ class ChatsController private constructor(
     @Volatile internal var stagedChatListFrame: ChatListFrameMark? = null
 
     /** The window frame whose rows [items] last published; snapshot state, so a pin follow can wait on it. */
-    private var presentedChatListFrame by mutableStateOf<ChatListFrameMark?>(null)
-
-    /**
-     * Returns [view] to its top and marks the frame a caller should wait for with [chatListFramePresented]: the
-     * one holding the restored head, or, when the command installed nothing itself (a newer frame from the
-     * receive loop already won, or MDK answered stale), the live set's current frame, which may still sit in
-     * the projection debounce. Null only when no live window set remains to wait on.
-     */
-    internal suspend fun returnChatListToTopFrame(view: ChatListViewFfi): ChatListFrameMark? {
-        val windows = chatListWindows
-        val account = accountRef
-        return when {
-            windows == null || account == null -> null
-            windows.returnToTop(view) == null -> windows.currentFrameMarkIfLive()
-            else ->
-                ChatListFrameMark(windows, windows.frame().revision)
-                    .takeIf { applyChatListWindowRows(account, windows) }
-        }
-    }
-
-    /** This set's current frame while it is still open and still the controller's window set, else null. */
-    internal fun ChatListWindowSet.currentFrameMarkIfLive(): ChatListFrameMark? =
-        takeIf { !closed && chatListWindows === it }?.let { ChatListFrameMark(it, it.frame().revision) }
+    internal var presentedChatListFrame by mutableStateOf<ChatListFrameMark?>(null)
+        private set
 
     /**
      * Whether [items] now shows [mark]'s frame or a newer one from the same window set. A replaced or
@@ -1634,23 +1590,18 @@ class ChatsController private constructor(
         if (isCleared) return
         val unreadAccountRef = accountRef
         val attentionReady = unreadAccountRef == null || appState.hasReadyAccountAttentionTotal(unreadAccountRef)
-        if (!presentationLifetime.isHostStarted && attentionReady) {
-            pendingStoppedRecompute = true
-            presentationLifetime.beginVisiblePublication()
-            return
-        }
-        pendingStoppedRecompute = false
+        if (deferHiddenRecompute(attentionReady)) return
         forwardTargetsRevision += 1L
         val unreadAccountIdHex = boundAccountIdHex()
         val projected = currentProjectedItems(unreadAccountIdHex)
-        if (unreadAccountRef != null) {
+        if (!attentionReady) {
             appState.updateAccountUnreadProjection(
                 accountRef = unreadAccountRef,
                 unreadCount = accountUnreadCount(projected, unreadAccountIdHex),
                 hasManualUnread = accountHasManualUnread(projected, unreadAccountIdHex),
             )
         }
-        // Hidden behind an open chat: defer projection rebuild and enrichment until the list returns (#6).
+        // Hidden without a Ready total, the projection only fed the unread fallback; publication waits for return (#6).
         if (!presentationLifetime.beginVisiblePublication()) return
         val (visible, archived) =
             partitionProjectedChatListItems(projected, unreadAccountRef, CHAT_LIST_AVATAR_WARM_ROWS)

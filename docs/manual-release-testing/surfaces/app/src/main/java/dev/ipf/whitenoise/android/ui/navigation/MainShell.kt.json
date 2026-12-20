@@ -107,6 +107,14 @@
         "test_ids": [
           "CHL-017"
         ]
+      },
+      {
+        "surface": "Profile-sheet conversation open action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt",
+        "anchor": "profileOpenGroupAction(",
+        "test_ids": [
+          "PRO-016"
+        ]
       }
     ]
   },

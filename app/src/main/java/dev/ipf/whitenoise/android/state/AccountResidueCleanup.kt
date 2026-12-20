@@ -32,6 +32,19 @@ internal fun clearProcessImageCaches() {
     ImageSearchCache.shared.clear()
 }
 
+/**
+ * Clears account-scoped stored avatars, group avatars, and search images across an interactive signed-in
+ * switch while preserving the public-profile pixel lifetime so top-bar avatars do not flicker.
+ */
+internal fun clearProcessImageCachesForInteractiveSwitch() {
+    AvatarImageLoader.clearStoredAvatarsWithPrefix(
+        dev.ipf.whitenoise.android.core.STORED_AVATAR_KEY_PREFIX,
+        retirePublicProfileLifetime = false,
+    )
+    GroupAvatarImageLoader.clear()
+    ImageSearchCache.shared.clear()
+}
+
 /** Plain sign-out: clears owned sensitive clipboard copies, stops queued actions and retires session media. */
 internal suspend fun WhiteNoiseAppState.clearSignedOutAccountResidue(accountRef: String): Boolean {
     ImageSearchCache.shared.clear()
@@ -53,6 +66,7 @@ internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
     wipedShareAccount: String?,
     knownGroupIds: Set<String>,
 ): WipeFailureItem? {
+    evictWipedAccountSwitchCaches(wipedRef)
     ImageSearchCache.shared.clear()
     attemptResidueCleanup("clipboard") { clearOwnedSensitiveClipboard(appContext) }
     val editorCleanup = purgeWipedAccountSources(wipedRef, wipedShareAccount)
@@ -60,6 +74,7 @@ internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
     val wipingLastAccount = accounts.none { !departing.label(it.label) }
     var deviceResidueFailure: WipeFailureItem? = null
     withContext(NonCancellable + Dispatchers.IO) {
+        EnforcedAttachmentPolicyAccounts.forgetAccount(wipedRef, removePersisted = false)
         attemptResidueCleanup("notification routing") {
             val groupIds = knownGroupIds + conversationVibrationPreferences.groupIdsForAccount(wipedRef)
             conversationNotificationRouting.forgetShortcuts(groupChannelShortcutIds(wipedRef, groupIds))
@@ -104,8 +119,10 @@ internal suspend fun WhiteNoiseAppState.removeWipedScopedSettings(
     scopedSettings.saveOrder.withLock {
         val match = AccountResidueMatch.departing(account, shareAccount)
         runCatchingCancellable {
+            val welcome = runCatchingCancellable { firstRunChats.forgetWipedAccount(account) }
             removeWipedLegacyAutoRead(match)
             removeScopedSettings(match).getOrThrow()
+            welcome.getOrThrow()
         }
     }
 

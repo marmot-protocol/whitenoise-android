@@ -161,7 +161,21 @@ private fun rememberMembershipVisit(
     return remember(owner) { MembershipVisitState(owner) }
 }
 
-/** Each row loads independently; only a changed row retires its own confirmation and controller. */
+/**
+ * Whether [item] may permit removing a member based on the local group record, avoiding
+ * unnecessary controller creation for non-admin, pending, disbanding, or retired groups.
+ */
+internal fun mayAllowMembershipRemoval(
+    item: ChatListItem,
+    activeAccountHex: String?,
+): Boolean =
+    !activeAccountHex.isNullOrBlank() &&
+        !item.group.pendingConfirmation &&
+        !item.group.disbanding &&
+        !item.group.isRetired &&
+        item.group.admins.any { it.equals(activeAccountHex, ignoreCase = true) }
+
+/** Each eligible row loads independently; non-admin or terminal groups skip controller instantiation. */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun MembershipControllersEffect(
@@ -171,7 +185,11 @@ private fun MembershipControllersEffect(
     person: String?,
     groups: List<ChatListItem>,
 ) {
+    val activeAccountHex =
+        appState.accounts.firstOrNull { it.label == account }?.accountIdHex
+            ?: appState.activeAccount?.accountIdHex
     groups.forEach { item ->
+        if (!mayAllowMembershipRemoval(item, activeAccountHex)) return@forEach
         key(item.group.groupIdHex) {
             MembershipControllerEffect(state, appState, account, person, item)
         }

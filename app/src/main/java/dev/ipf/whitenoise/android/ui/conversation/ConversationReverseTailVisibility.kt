@@ -31,7 +31,7 @@ internal fun conversationReverseTailVisibilityCommitted(
         initialTimelineAnchored = anchoredForPaint,
         anchorTailImmediately = anchorTailImmediately,
         seededTailAlignmentCommitted = seededTailAlignmentCommitted,
-        viewportMeasured = tailPending && timelineViewport.readingLayoutInfo().viewportSize.height > 0,
+        viewportMeasured = tailPending && timelineViewport.readingHeightPx() > 0,
         canScrollTowardNewest = tailPending && listState.canScrollBackward,
     )
 }
