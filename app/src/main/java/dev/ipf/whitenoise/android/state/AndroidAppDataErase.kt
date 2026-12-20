@@ -11,13 +11,6 @@ import dev.ipf.whitenoise.android.notifications.genericNotificationShortcut
 import dev.ipf.whitenoise.android.ui.common.clearOwnedSensitiveClipboard
 import dev.ipf.whitenoise.android.widget.ConversationWidgets
 
-/** Result of the final Android-owned part of Erase all app data. */
-internal enum class DeviceEraseResult {
-    Requested,
-    Refused,
-    AwaitingWindow,
-}
-
 /**
  * Clears what Android keeps for White Noise once the app can finish its platform cleanup (#3661). Surfaces that
  * live outside the app's storage go first: owned sensitive clipboard contents, posted notifications, notification
@@ -32,24 +25,20 @@ internal fun clearAndroidAppData(
         context.getSystemService(ActivityManager::class.java)?.clearApplicationUserData() == true
     },
 ): DeviceEraseResult {
-    if (!clearPlatformSurfaces(context, hasWindowFocus)) return DeviceEraseResult.AwaitingWindow
+    clearPlatformSurfaces(context)
+    if (!clearOwnedSensitiveClipboard(context, hasWindowFocus)) return DeviceEraseResult.AwaitingWindow
     return if (clearStorage()) DeviceEraseResult.Requested else DeviceEraseResult.Refused
 }
 
 /** Counts the focused activity or any of its modal windows in the app process. */
 internal fun hasFocusedEraseWindow(): Boolean = WindowInspector.getGlobalWindowViews().any { it.hasWindowFocus() }
 
-/** Cleans the clipboard while it is accessible, then removes the remaining platform surfaces. */
-private fun clearPlatformSurfaces(
-    context: Context,
-    hasWindowFocus: () -> Boolean,
-): Boolean {
-    if (!clearOwnedSensitiveClipboard(context, hasWindowFocus)) return false
+/** Redacts Android-owned surfaces even if storage cleanup must wait for focus. */
+private fun clearPlatformSurfaces(context: Context) {
     runCatching { NotificationManagerCompat.from(context).cancelAll() }
     runCatching { ConversationWidgets.redact(context) }
     runCatching { removeEveryShortcut(context) }
     runCatching { deleteEveryNotificationChannel(context) }
-    return true
 }
 
 /**

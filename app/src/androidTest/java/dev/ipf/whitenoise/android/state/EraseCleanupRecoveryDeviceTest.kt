@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -51,7 +52,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class EraseCleanupRecoveryDeviceTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    /** A recorded relay failure is shown before the app can ask Android to clear its storage. */
+    /** A recorded relay failure waits for one confirmation, including a retry after focus deferral. */
     @Test
     fun savedRelayFailureKeepsFinishAvailable() =
         withEmptyAccountState { state ->
@@ -65,12 +66,26 @@ class EraseCleanupRecoveryDeviceTest {
                 },
             )
             assertEquals(report, state.eraseAllAppData.outcome)
-            compose.setContent { WhiteNoiseTheme { EraseAllAppDataChrome(state) } }
+            val attempts = AtomicInteger()
+            compose.setContent {
+                WhiteNoiseTheme {
+                    EraseAllAppDataChrome(state, finish = {
+                        if (attempts.incrementAndGet() == 1) DeviceEraseResult.AwaitingWindow else DeviceEraseResult.Requested
+                    })
+                }
+            }
             compose.onNodeWithText(FAILED_ACCOUNT_NAME).assertIsDisplayed()
             compose.onNodeWithText(RELAY_FAILURE).assertExists()
-            compose.onNodeWithTag(ERASE_ALL_APP_DATA_FINISH_TAG).assertExists()
+            assertEquals(0, attempts.get())
+            compose.onNodeWithTag(ERASE_ALL_APP_DATA_FINISH_TAG).performClick()
+            compose.waitUntil(5_000) { attempts.get() == 2 }
+            compose.runOnIdle {
+                assertTrue(state.eraseAllAppData.deviceClearRequested)
+                assertNull(state.eraseAllAppData.outcome)
+            }
         }
 
+    /** A clean checkpoint stays pending while the activity is unfocused and finishes once focus returns. */
     @Test
     fun savedCleanEraseResumesWhenTheActivityRegainsWindowFocus() =
         withEmptyAccountState { state ->
@@ -113,6 +128,7 @@ class EraseCleanupRecoveryDeviceTest {
             compose.runOnIdle { assertTrue(state.eraseAllAppData.deviceClearRequested) }
         }
 
+    /** Starts with an isolated, empty native runtime and releases it after each test. */
     private fun withEmptyAccountState(block: suspend (WhiteNoiseAppState) -> Unit) =
         runBlocking {
             val context = InstrumentationRegistry.getInstrumentation().targetContext

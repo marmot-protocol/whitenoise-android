@@ -61,9 +61,10 @@ internal fun EraseAllAppDataChrome(
     if (outcome.everyAccountErased) {
         EraseAllCleanupSheet(
             outcome = outcome,
-            onFinish = { launchFinishEraseAllCleanup(appState) },
+            onFinish = { launchFinishEraseAllCleanup(appState, finish = finish) },
             finishUnconfirmed = erase.cleanupFinishUnconfirmed,
             finishing = erase.running,
+            awaitingWindow = erase.cleanupFinishAwaitingWindow,
         )
     } else {
         EraseAllKeptAccountsSheet(
@@ -121,8 +122,13 @@ internal fun EraseAllCleanupSheet(
     onFinish: () -> Unit,
     finishUnconfirmed: Boolean = false,
     finishing: Boolean = false,
+    awaitingWindow: Boolean = false,
 ) {
     WhiteNoiseModalBottomSheet(onDismissRequest = {}, dragHandle = null, interactionEnabled = false) {
+        val windowFocused = LocalWindowInfo.current.isWindowFocused
+        LaunchedEffect(awaitingWindow, windowFocused) {
+            if (awaitingWindow && windowFocused) onFinish()
+        }
         Spacer(Modifier.height(WhiteNoiseSpacing.FormField))
         EraseAllOutcomeContent(
             title = stringResource(R.string.erase_all_app_data_issues_title),

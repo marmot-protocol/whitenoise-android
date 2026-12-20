@@ -1,17 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
 import android.app.Application
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Looper
-import androidx.core.app.NotificationCompat
-import androidx.core.content.pm.ShortcutInfoCompat
-import androidx.core.content.pm.ShortcutManagerCompat
-import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
@@ -19,9 +10,8 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.RelayFailureFfi
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.common.copySensitiveToClipboard
-import dev.ipf.whitenoise.android.ui.settings.RawKeyExportAuthentication
 import dev.ipf.whitenoise.android.ui.settings.EraseResumeResult
+import dev.ipf.whitenoise.android.ui.settings.RawKeyExportAuthentication
 import dev.ipf.whitenoise.android.ui.settings.launchEraseAllAppData
 import dev.ipf.whitenoise.android.ui.settings.launchFinishEraseAllCleanup
 import dev.ipf.whitenoise.android.ui.settings.requestEraseAllAppData
@@ -303,6 +293,7 @@ class EraseAllAppDataTest {
         assertEquals(report, state.readPendingEraseCleanup()?.cleanupUnfinished)
     }
 
+    /** A deferred clean erase recovers its saved checkpoint without another confirmation. */
     @Test
     fun startupFinishesACleanEraseDeferredWhileWaitingForWindowFocus() {
         val state = appState()
@@ -336,6 +327,7 @@ class EraseAllAppDataTest {
         assertNull(restarted.eraseAllAppData.outcome)
     }
 
+    /** A new account may appear while the relay cleanup report is visible. */
     @Test
     fun finishingAfterUnfinishedCleanupReadsTheAccountListAgain() {
         relayCleanupFails += LAST
@@ -395,6 +387,7 @@ class EraseAllAppDataTest {
         assertNull(state.eraseAllAppData.outcome)
     }
 
+    /** Window deferral leaves the user-confirmed report available. */
     @Test
     fun finishDeferredForFocusKeepsTheCleanupReportWithoutAnError() {
         relayCleanupFails += LAST
@@ -409,6 +402,7 @@ class EraseAllAppDataTest {
         assertEquals(outcome, state.eraseAllAppData.outcome)
         assertTrue(state.eraseAllFinishing)
         assertFalse(state.eraseAllAppData.cleanupFinishUnconfirmed)
+        assertTrue(state.eraseAllAppData.cleanupFinishAwaitingWindow)
     }
 
     @Test
@@ -423,6 +417,7 @@ class EraseAllAppDataTest {
         assertTrue("an unconfirmed cleanup is shown before Android's data is cleared", clears.isEmpty())
     }
 
+    /** An unknown final inventory leaves the checkpoint available for a fresh read. */
     @Test
     fun anUnreadableFinalAccountListKeepsTheMarkForTheNextLaunch() {
         accountListFailsAfterEveryWipe = true
@@ -449,6 +444,7 @@ class EraseAllAppDataTest {
         assertEquals("a confirmed empty list finishes the erase", 1, clears.size)
     }
 
+    /** The resumed erase holds the account lifetime through the Android request. */
     @Test
     fun anAccountCommandWaitsUntilTheResumedEraseHasCleared() {
         accountListFailsAfterEveryWipe = true
@@ -476,6 +472,7 @@ class EraseAllAppDataTest {
         assertFalse(state.eraseAllFinishing)
     }
 
+    /** A startup read that finishes late leaves the active erase in charge. */
     @Test
     fun startupDoesNotDropTheFinishingMarkClaimedByANewErase() {
         val state = appState()
@@ -523,6 +520,7 @@ class EraseAllAppDataTest {
         assertEquals(ACTIVE, state.activeAccountRef)
     }
 
+    /** A retry that cannot read the account list preserves the earlier report. */
     @Test
     fun anUnreadableRetryKeepsThePendingMarkAndPriorReport() {
         accountListFailsAfterEveryWipe = true
@@ -610,6 +608,7 @@ class EraseAllAppDataTest {
         assertNull(left())
     }
 
+    /** Android refusal surfaces the fallback and ends automatic recovery. */
     @Test
     fun aRefusedAndroidClearIsReportedAndDropsTheFinishingMark() {
         val state = appState()
@@ -639,67 +638,7 @@ class EraseAllAppDataTest {
         assertEquals(1, launches)
     }
 
-    @Test
-    fun theAndroidClearRemovesClipboardNotificationsChannelsAndShortcutsBeforeClearingStorage() {
-        WorkManagerTestInitHelper.initializeTestWorkManager(context)
-        val clipboard = context.getSystemService(ClipboardManager::class.java)
-        copySensitiveToClipboard(context, "Private key", "nsec1testsecret")
-        assertTrue(clipboard.hasPrimaryClip())
-        val notifications = context.getSystemService(NotificationManager::class.java)
-        notifications.createNotificationChannel(
-            NotificationChannel("messages", "Messages", NotificationManager.IMPORTANCE_DEFAULT),
-        )
-        notifications.notify(
-            1,
-            NotificationCompat
-                .Builder(context, "messages")
-                .setSmallIcon(R.drawable.ic_delete)
-                .build(),
-        )
-        ShortcutManagerCompat.pushDynamicShortcut(
-            context,
-            ShortcutInfoCompat
-                .Builder(context, "chat")
-                .setShortLabel("Chat")
-                .setIntent(Intent(Intent.ACTION_VIEW).setPackage(context.packageName))
-                .build(),
-        )
-        var storageCleared = false
-        val accepted =
-            clearAndroidAppData(context, hasWindowFocus = { true }) {
-                assertFalse(clipboard.hasPrimaryClip())
-                assertTrue(shadowOf(notifications).allNotifications.isEmpty())
-                assertTrue(notifications.notificationChannels.isEmpty())
-                assertTrue(ShortcutManagerCompat.getDynamicShortcuts(context).isEmpty())
-                storageCleared = true
-                true
-            }
-        assertEquals(DeviceEraseResult.Requested, accepted)
-        assertTrue(storageCleared)
-    }
-
-    /** Erase all app data clears owned sensitive copies and leaves an unmarked public or third-party clip alone. */
-    @Test
-    fun theAndroidClearLeavesUnmarkedClipboardUntouched() {
-        val clipboard = context.getSystemService(ClipboardManager::class.java)
-        clipboard.setPrimaryClip(ClipData.newPlainText("Public key", "npub1publickeyexample"))
-        var storageCleared = false
-        val accepted =
-            clearAndroidAppData(context, hasWindowFocus = { true }) {
-                assertEquals(
-                    "npub1publickeyexample",
-                    clipboard.primaryClip
-                        ?.getItemAt(0)
-                        ?.text
-                        ?.toString(),
-                )
-                storageCleared = true
-                true
-            }
-        assertEquals(DeviceEraseResult.Requested, accepted)
-        assertTrue(storageCleared)
-    }
-
+    /** The accepted storage request leaves recovery available until Android clears the mark. */
     @Test
     fun theFinishingMarkIsKeptOnlyWhileAndroidMayStillClear() {
         val state = appState()

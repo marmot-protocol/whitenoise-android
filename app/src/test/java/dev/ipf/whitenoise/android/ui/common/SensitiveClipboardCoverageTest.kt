@@ -83,7 +83,7 @@ class SensitiveClipboardCoverageTest {
         assertEquals(CLIPBOARD_UNCONDITIONAL_CLEAR_FUNCTIONS, clipboardFunctions)
 
         assertTrue(
-            "clearOwnedSensitiveClipboard(" in appModuleSource(ERASE_ALL).functionBody("clearPlatformSurfaces"),
+            "clearOwnedSensitiveClipboard(" in appModuleSource(ERASE_ALL).functionBody("clearAndroidAppData"),
         )
         val cleanup = appModuleSource(RESIDUE_CLEANUP)
         assertTrue("clearOwnedSensitiveClipboard(" in cleanup.functionBody("clearSignedOutAccountResidue"))

@@ -159,6 +159,7 @@ internal fun launchEraseAllAppData(
     val previousOutcome = erase.outcome
     erase.outcome = null
     erase.cleanupFinishUnconfirmed = false
+    erase.cleanupFinishAwaitingWindow = false
     erase.running = true
     appState.wipeInProgress = true
     appState.launchMutation {
@@ -230,12 +231,15 @@ internal suspend fun resumeEraseAllAppData(
     if (!appState.eraseAllFinishing) return EraseResumeResult.Handled
     return appState.withAccountLifetime {
         val erase = appState.eraseAllAppData
-        if (!appState.eraseAllFinishing || erase.deviceClearRequested) return@withAccountLifetime EraseResumeResult.Handled
+        if (!appState.eraseAllFinishing || erase.deviceClearRequested) {
+            return@withAccountLifetime EraseResumeResult.Handled
+        }
         if (appState.phase != AppPhase.Onboarding && appState.phase != AppPhase.Ready) {
             return@withAccountLifetime EraseResumeResult.Unconfirmed
         }
         // Hold the lifetime from the read to the clear so a new account cannot appear between them.
-        val accountsRemain = appState.accountsLeftAfterErase() ?: return@withAccountLifetime EraseResumeResult.Unconfirmed
+        val accountsRemain =
+            appState.accountsLeftAfterErase() ?: return@withAccountLifetime EraseResumeResult.Unconfirmed
         // A confirmed run may claim the mark while startup's MDK read is suspended.
         if (onlyWhenIdle && (erase.running || erase.outcome != null)) {
             return@withAccountLifetime EraseResumeResult.Unconfirmed
@@ -245,14 +249,23 @@ internal suspend fun resumeEraseAllAppData(
         } else if (onlyWhenIdle && restoreEraseCleanupReport(appState)) {
             return@withAccountLifetime EraseResumeResult.Handled
         } else {
-            when (finish()) {
-                DeviceEraseResult.Requested -> erase.deviceClearRequested = true
-                DeviceEraseResult.Refused -> appState.present(R.string.toast_couldnt_clear_app_data, copyable = true)
-                DeviceEraseResult.AwaitingWindow -> return@withAccountLifetime EraseResumeResult.AwaitingWindow
-            }
+            return@withAccountLifetime reportDeviceEraseResult(appState, finish())
         }
         EraseResumeResult.Handled
     }
+}
+
+/** Records the Android result while the account lifetime is still held. */
+private fun reportDeviceEraseResult(
+    appState: WhiteNoiseAppState,
+    result: DeviceEraseResult,
+): EraseResumeResult {
+    when (result) {
+        DeviceEraseResult.Requested -> appState.eraseAllAppData.deviceClearRequested = true
+        DeviceEraseResult.Refused -> appState.present(R.string.toast_couldnt_clear_app_data, copyable = true)
+        DeviceEraseResult.AwaitingWindow -> return EraseResumeResult.AwaitingWindow
+    }
+    return EraseResumeResult.Handled
 }
 
 /** Restores unfinished or unconfirmed cleanup before allowing the user to finish erasing. */
@@ -274,10 +287,15 @@ internal fun launchFinishEraseAllCleanup(
     erase.running = true
     appState.launchMutation {
         runAccountWipeMutation(
-            onUnconfirmed = { erase.cleanupFinishUnconfirmed = true },
+            onUnconfirmed = {
+                erase.cleanupFinishAwaitingWindow = false
+                erase.cleanupFinishUnconfirmed = true
+            },
             onFinished = { erase.running = false },
         ) {
-            when (resumeEraseAllAppData(appState, finish = finish)) {
+            val result = resumeEraseAllAppData(appState, finish = finish)
+            erase.cleanupFinishAwaitingWindow = result == EraseResumeResult.AwaitingWindow
+            when (result) {
                 EraseResumeResult.Handled -> erase.outcome = null
                 EraseResumeResult.Unconfirmed -> erase.cleanupFinishUnconfirmed = true
                 EraseResumeResult.AwaitingWindow -> Unit
