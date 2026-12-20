@@ -663,29 +663,15 @@ class WhiteNoiseAppState private constructor(
     internal val network =
         AppNetworkConnectivity(
             context = appContext,
-            host =
-                object : AppNetworkConnectivityHost {
-                    override val appInForeground get() = this@WhiteNoiseAppState.appInForeground
-
-                    override suspend fun readRelayHealth() = marmotIo { relayHealth() }
-
-                    @Suppress("MaxLineLength")
-                    override fun schedulePendingPushWakeCatchUpDrain() = pushWakeRecovery.schedulePendingPushWakeCatchUpDrain()
-
-                    override fun requestNetworkPermissionRefresh() {
-                        attachmentPermissionRefresh.requestNetworkPermissionRefresh()
-                    }
-
-                    override fun onUsableInternetRestoring() = pushWakeRecovery.resumePushWakeEpisodeFromLifecycle()
-
-                    @Suppress("MaxLineLength")
-                    override fun onUsableInternetRestored(generation: Long) = notificationNetworkRecovery.noteNetworkRestored(generation)
-                },
+            host = createNetworkConnectivityHost(),
         )
 
     /** Publishes a runtime, invalidates obsolete permission work, and seeds synchronization for retained accounts. */
     private fun publishMarmotRuntime(runtime: AppMarmotRuntime) {
-        if (marmotRuntime !== runtime) AvatarImageLoader.clearStoredAvatars()
+        if (marmotRuntime !== runtime) {
+            AvatarImageLoader.clearStoredAvatars()
+            network.invalidateRelayHealth()
+        }
         marmotRuntime = runtime
         StartupDiagnostics.bindNative(runtime.marmot)
         hostPerformance.publishEmitter(runtime, runtimeGeneration, runtimeHostPerformanceEmitter(runtime))
@@ -705,6 +691,7 @@ class WhiteNoiseAppState private constructor(
         AvatarImageLoader.clearStoredAvatars()
         hostPerformance.clearEmitter(runtime)
         marmotRuntime = null
+        network.invalidateRelayHealth()
         attachmentPermissionRefresh.invalidateRuntime(null)
         maintenanceLifecycle.onRuntimeCleared(runtime.marmot)
     }
@@ -2152,6 +2139,7 @@ class WhiteNoiseAppState private constructor(
     private fun applyDestructiveWipeRuntimeState(state: DestructiveAccountWipeRuntimeState) {
         if (runtimeGeneration != state.runtimeGeneration) {
             AvatarImageLoader.clearStoredAvatars()
+            network.invalidateRelayHealth()
             diagnostics.observations.reset()
             notificationDelivery.nativePushFallback.invalidateAll()
         }
@@ -4019,7 +4007,7 @@ class WhiteNoiseAppState private constructor(
         get() = network.validatedConnectivityRecoveryGeneration
 
     /** Coordinates retained receiver-gated catch-up outside the main state source. */
-    private val notificationNetworkRecovery =
+    internal val notificationNetworkRecovery =
         NotificationNetworkRecoveryCoordinator(
             scope = notificationScope,
             shouldContinue = { !networkNotificationRecoverySuppressed && hasValidatedInternet() },
@@ -4122,6 +4110,7 @@ class WhiteNoiseAppState private constructor(
                 refreshAppSelfUpdateInstallPermission()
             }
         } else {
+            network.invalidateRelayHealth()
             notificationOpenPriority.onBackgrounded()
             receivedVoiceTranscripts.clear()
             appLock.onAppBackgrounded()

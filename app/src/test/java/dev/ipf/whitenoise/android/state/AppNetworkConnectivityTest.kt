@@ -32,6 +32,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class AppNetworkConnectivityTest {
     private val host = RecordingHost()
     private val recoveryClock = TestCoroutineScheduler()
+    private var nowMs = 10_000L
     private var backupReports = 0
     private val connectivity =
         AppNetworkConnectivity(
@@ -39,6 +40,7 @@ class AppNetworkConnectivityTest {
             host = host,
             recoveryScope = CoroutineScope(StandardTestDispatcher(recoveryClock)),
             reportHistoryBackupConditions = { backupReports++ },
+            monotonicClock = { nowMs },
         )
 
     /**
@@ -308,12 +310,151 @@ class AppNetworkConnectivityTest {
         assertTrue(racedConnectivity.isSystemSaverRestrictingAutomaticDownloads())
     }
 
+    /** VPN without a physical upstream, captive portal, and lost prior validation report confirmed no-internet. */
+    @Test
+    fun confirmedOsOfflineSignalsAndGrapheneRelayVeto() =
+        runBlocking {
+            connectivity.notePhysicalNetwork(handle = WIFI, physicalAvailable = false, validatedAvailable = false)
+            connectivity.noteActiveNetworkSnapshot(
+                isOnline = true,
+                identityChanged = true,
+                defaultCapabilities = DefaultNetworkCapabilities(isVpn = true, isValidated = true),
+            )
+            assertTrue(
+                "VPN without physical upstream is offline",
+                connectivity.connectivitySignals.value.hasConfirmedNoInternet,
+            )
+
+            // Physical upstream returns beneath VPN: usable route restored.
+            connectivity.notePhysicalNetwork(handle = WIFI, physicalAvailable = true, validatedAvailable = false)
+            assertFalse(
+                "VPN with physical upstream is usable even if OS probes are blocked",
+                connectivity.connectivitySignals.value.hasConfirmedNoInternet,
+            )
+
+            // Non-VPN captive portal reports offline until relays connect.
+            connectivity.noteActiveNetworkSnapshot(
+                isOnline = true,
+                identityChanged = true,
+                defaultCapabilities = DefaultNetworkCapabilities(isVpn = false, hasCaptivePortal = true),
+            )
+            assertTrue(connectivity.connectivitySignals.value.hasConfirmedNoInternet)
+
+            // Validation gained then lost on the same non-VPN handle reports offline.
+            connectivity.noteActiveNetworkSnapshot(
+                isOnline = true,
+                identityChanged = true,
+                defaultCapabilities = DefaultNetworkCapabilities(isVpn = false, isValidated = true),
+            )
+            assertFalse(connectivity.connectivitySignals.value.hasConfirmedNoInternet)
+            connectivity.noteActiveNetworkSnapshot(
+                isOnline = true,
+                defaultCapabilities = DefaultNetworkCapabilities(isVpn = false, isValidated = false),
+            )
+            assertTrue(connectivity.connectivitySignals.value.hasConfirmedNoInternet)
+        }
+
+    /** Foreground relay wakes run on route restore and handoff edges, rate-limited so bursts never hammer relays. */
+    @Test
+    fun foregroundRelayWakeFiresOnRestoreAndHandoffWithRateLimit() {
+        connectivity.noteActiveNetworkSnapshot(isOnline = true, identityChanged = true)
+        assertEquals(1, host.foregroundRelayWakes)
+
+        // Immediate handle switch within the rate-limit window does not double-wake.
+        connectivity.noteActiveNetworkSnapshot(isOnline = true, identityChanged = true)
+        assertEquals(1, host.foregroundRelayWakes)
+
+        // After the rate-limit window, a Wi-Fi <-> cellular handoff wakes disconnected relays immediately.
+        nowMs += FOREGROUND_RELAY_WAKE_MIN_INTERVAL_MILLIS
+        connectivity.noteActiveNetworkSnapshot(isOnline = true, identityChanged = true)
+        assertEquals(2, host.foregroundRelayWakes)
+    }
+
+    /** VPN enabled over validated Wi-Fi tracks upstream loss, and full physical outage clears stale loss on return. */
+    @Test
+    fun vpnUpstreamValidationSyncsOnActivationAndClearsAcrossPhysicalOutage() {
+        // Validated Wi-Fi is already present before the VPN tunnel becomes the default network.
+        connectivity.notePhysicalNetwork(handle = WIFI, physicalAvailable = true, validatedAvailable = true)
+        connectivity.noteActiveNetworkSnapshot(
+            isOnline = true,
+            identityChanged = true,
+            defaultCapabilities = DefaultNetworkCapabilities(isVpn = true, isValidated = true),
+        )
+        assertFalse(connectivity.connectivitySignals.value.hasConfirmedNoInternet)
+
+        // Wi-Fi stays associated but loses OS validation: VPN inherits upstream validation loss immediately.
+        connectivity.notePhysicalNetwork(handle = WIFI, physicalAvailable = true, validatedAvailable = false)
+        assertTrue(connectivity.connectivitySignals.value.hasConfirmedNoInternet)
+
+        // Full physical outage removes the upstream, then an unvalidated physical link returns (pre-probe).
+        connectivity.notePhysicalNetwork(handle = WIFI, physicalAvailable = false, validatedAvailable = false)
+        assertTrue(connectivity.connectivitySignals.value.hasConfirmedNoInternet)
+        connectivity.notePhysicalNetwork(handle = WIFI, physicalAvailable = true, validatedAvailable = false)
+        assertFalse(
+            "physical reconnect beneath VPN must not inherit stale validationLost before OS probes run",
+            connectivity.connectivitySignals.value.hasConfirmedNoInternet,
+        )
+    }
+
+    /** A relay sample started before a default-network handoff is rejected atomically under lock. */
+    @Test
+    fun staleRelaySampleAfterRouteHandoffIsRejectedAtomically() =
+        runBlocking {
+            connectivity.noteActiveNetworkSnapshot(isOnline = true, identityChanged = true)
+            host.duringRead = {
+                connectivity.noteActiveNetworkSnapshot(
+                    isOnline = true,
+                    identityChanged = true,
+                    defaultCapabilities = DefaultNetworkCapabilities(isVpn = false, hasCaptivePortal = true),
+                )
+            }
+            connectivity.refreshRelayConnectivity()
+            val signals = connectivity.connectivitySignals.value
+            assertFalse(signals.relayHealthObserved)
+            assertTrue(signals.hasConfirmedNoInternet)
+        }
+
+    /** Invalidation clears relay evidence, fences in-flight reads, and preserves networkGeneration. */
+    @Test
+    fun invalidateRelayHealthClearsConnectedEvidenceAndRejectsInFlightSample() =
+        runBlocking {
+            connectivity.noteActiveNetworkSnapshot(isOnline = true, identityChanged = true)
+            val generationBefore = connectivity.captureNetworkGeneration()
+            var nowMs = 1_000L
+            val cooldown = ForegroundCatchUpCooldown(elapsedRealtimeMs = { nowMs })
+            val beforeKey = AccountCatchUpKey("personal", runtimeGeneration = 4, networkGeneration = generationBefore)
+            cooldown.recordSuccess(beforeKey)
+
+            host.duringRead = { connectivity.invalidateRelayHealth() }
+            connectivity.refreshRelayConnectivity()
+
+            val afterInvalidation = connectivity.connectivitySignals.value
+            assertFalse(afterInvalidation.relayHealthObserved)
+            assertFalse(afterInvalidation.relaysConfirmedConnected)
+            assertFalse(afterInvalidation.relaysConnected)
+            assertEquals(generationBefore, connectivity.captureNetworkGeneration())
+
+            nowMs += 2_000L
+            val afterKey =
+                AccountCatchUpKey(
+                    accountRef = "personal",
+                    runtimeGeneration = 4,
+                    networkGeneration = connectivity.captureNetworkGeneration(),
+                )
+            assertTrue(cooldown.shouldSkip(afterKey, pendingPushWakeGeneration = 0L))
+        }
+
     /** Records recovery callbacks with the generation visible at each one and serves a fully disconnected pool. */
     private inner class RecordingHost : AppNetworkConnectivityHost {
         override var appInForeground = true
         val edges = mutableListOf<String>()
         var healthReads = 0
+        var foregroundRelayWakes = 0
         var duringRead: () -> Unit = {}
+
+        override fun wakeDisconnectedRelaysForForegroundConnectivity() {
+            foregroundRelayWakes++
+        }
 
         /** Serves a pool with no connected relay after running the test's in-flight action. */
         override suspend fun readRelayHealth(): RelayHealthFfi {
