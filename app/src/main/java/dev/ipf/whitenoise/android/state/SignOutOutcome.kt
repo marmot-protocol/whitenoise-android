@@ -11,6 +11,15 @@ internal data class SignOutOutcome(
     val phase: AppPhase,
 )
 
+/**
+ * True while a confirmed sign-out hands over to a remaining signed-in profile. Sign-out reaches
+ * onboarding before that profile activates, so the root shows loading in place of the signed-out welcome.
+ */
+internal fun WhiteNoiseAppState.signOutHandoverPending(): Boolean {
+    val anotherProfileSignedIn = accounts.any { it.isSignedInSigningAccount() }
+    return signOutInProgress && anotherProfileSignedIn
+}
+
 /** Rethrows cancellation after Android cleanup, preserving the native cancellation as the primary cause. */
 internal suspend fun rethrowSignOutCancellation(
     native: CancellationException?,

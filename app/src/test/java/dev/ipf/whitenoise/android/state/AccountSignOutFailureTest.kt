@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.marmotkit.AppGroupHydrationQuarantineReasonFfi
 import dev.ipf.marmotkit.AppQuarantinedGroupFfi
@@ -33,6 +34,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Native acknowledgement loss must never masquerade as durable local sign-out. */
@@ -70,6 +72,34 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
             assertEquals(otherAccountRef, state.activeAccountRef)
             assertEquals(AppPhase.Ready, state.phase)
             assertTrue(state.accounts.first { it.label == accountRef }.signedOut)
+        }
+
+    /** With another signed-in account, the root never renders the signed-out welcome between the two sessions. */
+    @Test
+    fun signOutWithSignedInSuccessorNeverRendersSignedOutWelcome() =
+        runBlocking {
+            additionalAccounts =
+                listOf(externalSignerAccount().copy(label = otherAccountRef, accountIdHex = "dd".repeat(32)))
+            val state = appState(profileReader = { null })
+            markReady(state)
+            val welcomeRendered = welcomeRenderedDuringUiSignOut(state)
+            assertFalse(welcomeRendered)
+            assertEquals(otherAccountRef, state.activeAccountRef)
+            assertEquals(AppPhase.Ready, state.phase)
+            assertFalse(state.signOutHandoverPending())
+        }
+
+    /** Signing out the last account still lands on the welcome screen. */
+    @Test
+    fun lastAccountSignOutStillRendersWelcome() =
+        runBlocking {
+            val state = appState()
+            markReady(state)
+            val welcomeRendered = welcomeRenderedDuringUiSignOut(state)
+            assertTrue(welcomeRendered)
+            assertNull(state.activeAccountRef)
+            assertEquals(AppPhase.Onboarding, state.phase)
+            assertFalse(state.signOutHandoverPending())
         }
 
     /** The default UI path shows failure while startup sees the same still-signed-in native account. */
@@ -410,6 +440,23 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
                 delay(1L)
             }
         }
+    }
+
+    /** Runs the Settings sign-out and reports whether any state write left the root on the onboarding welcome. */
+    private suspend fun welcomeRenderedDuringUiSignOut(state: WhiteNoiseAppState): Boolean {
+        val rendered = AtomicBoolean(false)
+        val observer =
+            Snapshot.registerGlobalWriteObserver {
+                if (state.phase == AppPhase.Onboarding && !state.signOutHandoverPending()) rendered.set(true)
+            }
+        try {
+            dev.ipf.whitenoise.android.ui.settings
+                .signOutActiveAccount(state, deleteKeyPackages = true)
+            awaitUiSignOut(state)
+        } finally {
+            observer.dispose()
+        }
+        return rendered.get()
     }
 
     /** Read the fake's durable native state independently of Android's post-operation account cache. */
