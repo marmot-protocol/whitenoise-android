@@ -108,18 +108,26 @@ internal class ManageStorageController(
 
     private val current: Boolean get() = !closed && access?.isCurrent() == true
 
-    /** Reads Keep media and the first page of chats again, and usage too unless [readUsage] is false. */
-    fun refresh(readUsage: Boolean = true) {
+    /**
+     * Reads Keep media and the first page of chats again, and usage too unless disabled by [readUsage],
+     * [readKeepMedia], or [readChats] for focused attachment-list routes.
+     */
+    fun refresh(
+        readUsage: Boolean = true,
+        readKeepMedia: Boolean = true,
+        readChats: Boolean = true,
+    ) {
         if (!current) return retire()
+        if (!readUsage && !readKeepMedia && !readChats) return
         loadJob?.cancel()
         pageJob?.cancel()
-        replaceChatCursor(null)
+        if (readChats) replaceChatCursor(null)
         // A cancelled load never clears its own loading flags, so the replacement starts from idle.
         mutable.value =
             state.value.copy(
-                chats = emptyList(),
-                chatsComplete = false,
-                chatsFailed = false,
+                chats = if (readChats) emptyList() else state.value.chats,
+                chatsComplete = if (readChats) false else state.value.chatsComplete,
+                chatsFailed = if (readChats) false else state.value.chatsFailed,
                 chatsLoading = false,
                 usageLoading = false,
             )
@@ -129,8 +137,8 @@ internal class ManageStorageController(
                 // so they overlap; a replaced refresh cancels all of them together.
                 coroutineScope {
                     if (readUsage) launch { reloadUsage() }
-                    launch { reloadKeepMedia() }
-                    launch { loadChatPage() }
+                    if (readKeepMedia) launch { reloadKeepMedia() }
+                    if (readChats) launch { loadChatPage() }
                 }
             }
     }
@@ -144,13 +152,24 @@ internal class ManageStorageController(
         pageJob = scope.launch { loadChatPage() }
     }
 
-    /** Runs [action] when nothing else is running, then reports what it did and refreshes everything. */
-    fun perform(action: StorageAction) {
+    /**
+     * Runs [action] when nothing else is running, then reports what it did and refreshes the requested slices
+     * ([readKeepMedia], [readChats]). When entry skipped the initial usage scan, reads a baseline usage right
+     * before executing [action] so the first removal still reports freed space accurately.
+     */
+    fun perform(
+        action: StorageAction,
+        readKeepMedia: Boolean = true,
+        readChats: Boolean = true,
+    ) {
         if (!current || state.value.busy) return
         // A figure kept after a failed or unfinished read is stale, so it never anchors the freed space.
-        val before = state.value.takeUnless { it.usageFailed || it.usageLoading }?.usage
+        val cachedBefore = state.value.takeUnless { it.usageFailed || it.usageLoading }?.usage
+        val needsBaselineUsage = cachedBefore == null && !state.value.usageFailed && !state.value.usageLoading
         mutable.value = state.value.copy(action = action, outcome = null)
         scope.launch {
+            val before = if (needsBaselineUsage) runCatchingAction { requireNotNull(access).usage() } else cachedBefore
+            if (!current) return@launch retire()
             val outcome = runCatchingAction { requireNotNull(access).execute(action) }
             if (!current) return@launch retire()
             val after = reloadUsage()
@@ -160,7 +179,7 @@ internal class ManageStorageController(
                     outcome = outcome?.let { describe(action, it, before, after) } ?: StorageOutcome.Failed,
                     revision = state.value.revision + 1,
                 )
-            refresh(readUsage = false)
+            refresh(readUsage = false, readKeepMedia = readKeepMedia, readChats = readChats)
         }
     }
 

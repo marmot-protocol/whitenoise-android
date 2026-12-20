@@ -75,6 +75,7 @@
     <string name="link_device_ended_rejected">Tämä kirjautuminen hylättiin yhdellä laitteistasi.</string>
     <string name="link_device_ended_link_failed">Molemmat laitteet vahvistivat, mutta linkitys ei valmistunut. Laite voi näkyä luettelossa, kunnes siivous on valmis.</string>
     <string name="link_device_action_failed">Linkityksen vaihetta ei voitu suorittaa</string>
+    <string name="link_device_comparison_ready">Viimeistele tämän laitteen linkitys.</string>
     <string name="link_device_in_progress">Linkitys käynnissä</string>
     <string name="link_request_title">Linkitetäänkö uusi laite?</string>
     <string name="link_request_other_profile">Uusi laite pyytää linkitystä profiiliin %1$s. Vaihda siihen profiiliin tarkistaaksesi pyynnön.</string>
@@ -137,8 +138,9 @@
     <string name="sign_in_signed_out">Ei enää kirjautuneena</string>
     <string name="sign_in_question_new">Olitko se sinä?</string>
     <string name="sign_in_question_before">Onko tämä laite yhä sinulla?</string>
-    <string name="sign_in_detail_new">Joku kirjautui sisään toisella laitteella. Jos se olit sinä, voit linkittää sen laitteen. Jos se on oma sovelluksesi, jota et halua linkittää, napauta Oma, älä linkitä. Jos se et ollut sinä, napauta En ollut minä.</string>
-    <string name="sign_in_detail_before">Tällä laitteella oli kirjauduttu tiliin ennen tätä laitetta. Jos laite on yhä sinulla, linkitä tämä laite siitä käsin tai aloita alusta. Jos et tunnista sitä, napauta En tunnista tätä.</string>
+    <string name="sign_in_detail_new">Joku kirjautui sisään toisella laitteella. Jos se olit sinä, avaa uudella laitteella Asetukset → Tili → Laitteet → Linkitä tämä laite. Jos se on oma sovelluksesi, jota et halua linkittää, napauta Oma, älä linkitä. Jos se et ollut sinä, napauta En ollut minä.</string>
+    <string name="sign_in_detail_before">Tällä laitteella oli kirjauduttu tiliin ennen tätä laitetta. Jos laite on yhä sinulla, avaa tässä laitteessa Asetukset → Tili → Laitteet → Linkitä tämä laite tai aloita alusta. Jos et tunnista sitä, napauta En tunnista tätä.</string>
+    <string name="sign_in_detail_before_unlinked">Tällä laitteella oli kirjauduttu tiliin ennen tätä laitetta. Jos laite on yhä sinulla, avaa linkittämättömässä laitteessa Asetukset → Tili → Laitteet → Linkitä tämä laite. Jos et tunnista sitä, napauta En tunnista tätä.</string>
     <string name="sign_in_previously_linked">Aiemmin tähän linkitetty laite puuttuu tämän laitteen nykyisestä luettelosta. Avaa molemmat laitteet tarkistaaksesi linkityksen.</string>
     <string name="sign_in_reject">En ollut minä</string>
     <string name="sign_in_reject_confirm">Tämä merkitsee kirjautumisen vieraaksi kaikilla laitteillasi ja näyttää tietoturvavaroituksen. Laite pysyy kirjautuneena, eikä avaimesi muutu.</string>
