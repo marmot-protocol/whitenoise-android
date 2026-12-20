@@ -144,7 +144,7 @@ internal val WhiteNoiseAppState.canStartEraseAllAppData: Boolean
 internal fun launchEraseAllAppData(
     appState: WhiteNoiseAppState,
     eraseEveryAccount: suspend () -> EraseAllOutcome? = { appState.eraseEveryAccount() },
-    finish: () -> DeviceEraseResult = { appState.finishErasingDevice() },
+    finish: suspend () -> DeviceEraseResult = { appState.finishErasingDevice() },
     mark: () -> Boolean = { appState.markEraseAllFinishing() },
 ) {
     if (!appState.canStartEraseAllAppData) return
@@ -226,7 +226,7 @@ internal enum class EraseResumeResult {
 internal suspend fun resumeEraseAllAppData(
     appState: WhiteNoiseAppState,
     onlyWhenIdle: Boolean = false,
-    finish: () -> DeviceEraseResult = { appState.finishErasingDevice() },
+    finish: suspend () -> DeviceEraseResult = { appState.finishErasingDevice() },
 ): EraseResumeResult {
     if (!appState.eraseAllFinishing) return EraseResumeResult.Handled
     return appState.withAccountLifetime {
@@ -280,7 +280,7 @@ private fun restoreEraseCleanupReport(appState: WhiteNoiseAppState): Boolean {
 /** Rechecks the account list after the cleanup report was read. An inconclusive check leaves Finish available. */
 internal fun launchFinishEraseAllCleanup(
     appState: WhiteNoiseAppState,
-    finish: () -> DeviceEraseResult = { appState.finishErasingDevice() },
+    finish: suspend () -> DeviceEraseResult = { appState.finishErasingDevice() },
 ) {
     val erase = appState.eraseAllAppData
     if (erase.running || erase.outcome?.everyAccountErased != true) return

@@ -8,7 +8,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import dev.ipf.whitenoise.android.notifications.ConversationShortcutWrites
 import dev.ipf.whitenoise.android.notifications.genericNotificationShortcut
-import dev.ipf.whitenoise.android.ui.common.clearOwnedSensitiveClipboard
+import dev.ipf.whitenoise.android.ui.common.clearOwnedSensitiveClipboardBeforeStorageClear
 import dev.ipf.whitenoise.android.widget.ConversationWidgets
 
 /**
@@ -18,7 +18,7 @@ import dev.ipf.whitenoise.android.widget.ConversationWidgets
  * Settings → Clear storage does: preferences, caches, files, databases, keystore entries and the cached push token.
  * Android stops the process once it has accepted, so this does not return in that case on a device.
  */
-internal fun clearAndroidAppData(
+internal suspend fun clearAndroidAppData(
     context: Context,
     hasWindowFocus: () -> Boolean = ::hasFocusedEraseWindow,
     clearStorage: () -> Boolean = {
@@ -26,7 +26,8 @@ internal fun clearAndroidAppData(
     },
 ): DeviceEraseResult {
     clearPlatformSurfaces(context)
-    if (!clearOwnedSensitiveClipboard(context, hasWindowFocus)) return DeviceEraseResult.AwaitingWindow
+    val clipboardReady = clearOwnedSensitiveClipboardBeforeStorageClear(context, hasWindowFocus)
+    if (!clipboardReady) return DeviceEraseResult.AwaitingWindow
     return if (clearStorage()) DeviceEraseResult.Requested else DeviceEraseResult.Refused
 }
 

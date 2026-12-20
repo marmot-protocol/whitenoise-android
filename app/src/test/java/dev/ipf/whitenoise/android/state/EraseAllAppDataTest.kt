@@ -10,6 +10,7 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.RelayFailureFfi
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.useTestWorkManager
 import dev.ipf.whitenoise.android.ui.settings.EraseResumeResult
 import dev.ipf.whitenoise.android.ui.settings.RawKeyExportAuthentication
 import dev.ipf.whitenoise.android.ui.settings.launchEraseAllAppData
@@ -296,6 +297,7 @@ class EraseAllAppDataTest {
     /** A deferred clean erase recovers its saved checkpoint without another confirmation. */
     @Test
     fun startupFinishesACleanEraseDeferredWhileWaitingForWindowFocus() {
+        useTestWorkManager(context)
         val state = appState()
         launchEraseAllAppData(state, finish = {
             state.finishErasingDevice {
@@ -645,17 +647,18 @@ class EraseAllAppDataTest {
 
     /** The accepted storage request leaves recovery available until Android clears the mark. */
     @Test
-    fun theFinishingMarkIsKeptOnlyWhileAndroidMayStillClear() {
-        val state = appState()
-        assertTrue(state.markEraseAllFinishing())
-        assertEquals(DeviceEraseResult.Refused, state.finishErasingDevice { DeviceEraseResult.Refused })
-        assertFalse(state.eraseAllFinishing)
-        assertTrue(state.markEraseAllFinishing())
-        assertEquals(DeviceEraseResult.Requested, state.finishErasingDevice { DeviceEraseResult.Requested })
-        assertTrue(state.eraseAllFinishing)
-        state.forgetEraseAllFinishing()
-        assertFalse(state.eraseAllFinishing)
-    }
+    fun theFinishingMarkIsKeptOnlyWhileAndroidMayStillClear() =
+        runBlocking {
+            val state = appState()
+            assertTrue(state.markEraseAllFinishing())
+            assertEquals(DeviceEraseResult.Refused, state.finishErasingDevice { DeviceEraseResult.Refused })
+            assertFalse(state.eraseAllFinishing)
+            assertTrue(state.markEraseAllFinishing())
+            assertEquals(DeviceEraseResult.Requested, state.finishErasingDevice { DeviceEraseResult.Requested })
+            assertTrue(state.eraseAllFinishing)
+            state.forgetEraseAllFinishing()
+            assertFalse(state.eraseAllFinishing)
+        }
 
     private companion object {
         const val FIRST = "first"

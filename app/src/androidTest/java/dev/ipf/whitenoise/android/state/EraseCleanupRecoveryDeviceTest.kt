@@ -27,6 +27,7 @@ import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.ui.common.clearOwnedSensitiveClipboardBeforeStorageClear
 import dev.ipf.whitenoise.android.ui.settings.ERASE_ALL_APP_DATA_FINISH_TAG
 import dev.ipf.whitenoise.android.ui.settings.EraseAllAppDataChrome
 import dev.ipf.whitenoise.android.ui.settings.EraseResumeResult
@@ -89,7 +90,7 @@ class EraseCleanupRecoveryDeviceTest {
             }
         }
 
-    /** A pending erase resumes when a dialog gains focus while the activity stays unfocused. */
+    /** A pending erase checks the Android clipboard when a dialog gains focus while the activity stays unfocused. */
     @Test
     fun savedCleanEraseResumesWhenAnotherAppWindowGetsFocus() =
         withEmptyAccountState { state ->
@@ -108,6 +109,12 @@ class EraseCleanupRecoveryDeviceTest {
                         EraseAllAppDataChrome(state, finish = {
                             if (secondDialogFocused.get() && hasFocusedEraseWindow()) {
                                 assertFalse(compose.activity.hasWindowFocus())
+                                assertTrue(
+                                    clearOwnedSensitiveClipboardBeforeStorageClear(
+                                        compose.activity.applicationContext,
+                                        ::hasFocusedEraseWindow,
+                                    ),
+                                )
                                 requests.incrementAndGet()
                                 DeviceEraseResult.Requested
                             } else {

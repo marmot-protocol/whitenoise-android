@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.state.DeviceEraseResult
 import dev.ipf.whitenoise.android.state.EraseAllOutcome
 import dev.ipf.whitenoise.android.state.ErasedAccount
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.eraseAllFinishing
 import dev.ipf.whitenoise.android.state.finishErasingDevice
 import dev.ipf.whitenoise.android.state.hasFocusedEraseWindow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
@@ -42,7 +43,7 @@ import kotlinx.coroutines.delay
 
 internal const val ERASE_ALL_APP_DATA_RETRY_TAG = "erase_all_app_data.retry"
 internal const val ERASE_ALL_APP_DATA_FINISH_TAG = "erase_all_app_data.finish"
-private const val ERASE_FOCUS_RETRY_INTERVAL_MS = 200L
+private const val ERASE_FOCUS_RETRY_INTERVAL_MS = 1_000L
 
 /**
  * App-root part of Erase all app data (#3661): the outcome sheet, and the finish of a run whose process died after
@@ -51,7 +52,7 @@ private const val ERASE_FOCUS_RETRY_INTERVAL_MS = 200L
 @Composable
 internal fun EraseAllAppDataChrome(
     appState: WhiteNoiseAppState,
-    finish: () -> DeviceEraseResult = { appState.finishErasingDevice() },
+    finish: suspend () -> DeviceEraseResult = { appState.finishErasingDevice() },
 ) {
     val erase = appState.eraseAllAppData
     // Composed with the chrome, not the sheet, so closing the sheet for a retry does not cancel the credential check.

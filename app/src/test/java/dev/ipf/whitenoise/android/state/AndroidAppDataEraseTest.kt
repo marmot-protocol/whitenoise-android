@@ -9,9 +9,12 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
-import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.SensitiveClipboardTest.HidingClipboardShadow
 import dev.ipf.whitenoise.android.ui.common.copySensitiveToClipboard
+import dev.ipf.whitenoise.android.ui.common.pendingSensitiveClear
+import dev.ipf.whitenoise.android.ui.common.useTestWorkManager
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -30,67 +33,111 @@ class AndroidAppDataEraseTest {
 
     /** Focus-independent surfaces are cleared immediately. Clipboard cleanup and storage wait for focus. */
     @Test
-    fun platformSurfacesAreRedactedBeforeADeferredStorageClear() {
-        WorkManagerTestInitHelper.initializeTestWorkManager(context)
-        val clipboard = context.getSystemService(ClipboardManager::class.java)
-        copySensitiveToClipboard(context, "Clipboard fixture", "Synthetic clipboard text")
-        assertTrue(clipboard.hasPrimaryClip())
-        val notifications = context.getSystemService(NotificationManager::class.java)
-        notifications.createNotificationChannel(
-            NotificationChannel("messages", "Messages", NotificationManager.IMPORTANCE_DEFAULT),
-        )
-        notifications.notify(
-            1,
-            NotificationCompat
-                .Builder(context, "messages")
-                .setSmallIcon(R.drawable.ic_delete)
-                .build(),
-        )
-        ShortcutManagerCompat.pushDynamicShortcut(
-            context,
-            ShortcutInfoCompat
-                .Builder(context, "chat")
-                .setShortLabel("Chat")
-                .setIntent(Intent(Intent.ACTION_VIEW).setPackage(context.packageName))
-                .build(),
-        )
-        val deferred = clearAndroidAppData(context, hasWindowFocus = { false }) { error("storage clear must wait") }
-        assertEquals(DeviceEraseResult.AwaitingWindow, deferred)
-        assertTrue(clipboard.hasPrimaryClip())
-        assertTrue(shadowOf(notifications).allNotifications.isEmpty())
-        assertTrue(notifications.notificationChannels.isEmpty())
-        assertTrue(ShortcutManagerCompat.getDynamicShortcuts(context).isEmpty())
+    fun platformSurfacesAreRedactedBeforeADeferredStorageClear() =
+        runBlocking {
+            useTestWorkManager(context)
+            val clipboard = context.getSystemService(ClipboardManager::class.java)
+            copySensitiveToClipboard(context, "Clipboard fixture", "Synthetic clipboard text")
+            assertTrue(clipboard.hasPrimaryClip())
+            val notifications = context.getSystemService(NotificationManager::class.java)
+            notifications.createNotificationChannel(
+                NotificationChannel("messages", "Messages", NotificationManager.IMPORTANCE_DEFAULT),
+            )
+            notifications.notify(
+                1,
+                NotificationCompat
+                    .Builder(context, "messages")
+                    .setSmallIcon(R.drawable.ic_delete)
+                    .build(),
+            )
+            ShortcutManagerCompat.pushDynamicShortcut(
+                context,
+                ShortcutInfoCompat
+                    .Builder(context, "chat")
+                    .setShortLabel("Chat")
+                    .setIntent(Intent(Intent.ACTION_VIEW).setPackage(context.packageName))
+                    .build(),
+            )
+            val deferred = clearAndroidAppData(context, hasWindowFocus = { false }) { error("storage clear must wait") }
+            assertEquals(DeviceEraseResult.AwaitingWindow, deferred)
+            assertTrue(clipboard.hasPrimaryClip())
+            assertTrue(shadowOf(notifications).allNotifications.isEmpty())
+            assertTrue(notifications.notificationChannels.isEmpty())
+            assertTrue(ShortcutManagerCompat.getDynamicShortcuts(context).isEmpty())
 
-        var storageCleared = false
-        val accepted =
-            clearAndroidAppData(context, hasWindowFocus = { true }) {
-                assertFalse(clipboard.hasPrimaryClip())
-                storageCleared = true
-                true
-            }
-        assertEquals(DeviceEraseResult.Requested, accepted)
-        assertTrue(storageCleared)
-    }
+            var storageCleared = false
+            val accepted =
+                clearAndroidAppData(context, hasWindowFocus = { true }) {
+                    assertFalse(clipboard.hasPrimaryClip())
+                    storageCleared = true
+                    true
+                }
+            assertEquals(DeviceEraseResult.Requested, accepted)
+            assertTrue(storageCleared)
+        }
 
     /** Erase all app data clears owned sensitive copies and leaves an unmarked public or third-party clip alone. */
     @Test
-    fun theAndroidClearLeavesUnmarkedClipboardUntouched() {
-        val clipboard = context.getSystemService(ClipboardManager::class.java)
-        clipboard.setPrimaryClip(ClipData.newPlainText("Public key", "npub1publickeyexample"))
-        var storageCleared = false
-        val accepted =
-            clearAndroidAppData(context, hasWindowFocus = { true }) {
-                assertEquals(
-                    "npub1publickeyexample",
-                    clipboard.primaryClip
-                        ?.getItemAt(0)
-                        ?.text
-                        ?.toString(),
-                )
-                storageCleared = true
-                true
+    fun theAndroidClearLeavesUnmarkedClipboardUntouched() =
+        runBlocking {
+            val clipboard = context.getSystemService(ClipboardManager::class.java)
+            clipboard.setPrimaryClip(ClipData.newPlainText("Public key", "npub1publickeyexample"))
+            var storageCleared = false
+            val accepted =
+                clearAndroidAppData(context, hasWindowFocus = { true }) {
+                    assertEquals(
+                        "npub1publickeyexample",
+                        clipboard.primaryClip
+                            ?.getItemAt(0)
+                            ?.text
+                            ?.toString(),
+                    )
+                    storageCleared = true
+                    true
+                }
+            assertEquals(DeviceEraseResult.Requested, accepted)
+            assertTrue(storageCleared)
+        }
+
+    /** A missing description cannot cancel an outstanding app-owned clipboard clear. */
+    @Test
+    @Config(shadows = [HidingClipboardShadow::class])
+    fun unavailableClipboardDescriptionKeepsPendingCleanup() =
+        runBlocking {
+            useTestWorkManager(context)
+            val clipboard = context.getSystemService(ClipboardManager::class.java)
+            copySensitiveToClipboard(context, "Clipboard fixture", "Synthetic clipboard text")
+            val pending = pendingSensitiveClear(context).id
+
+            HidingClipboardShadow.hidden = true
+            try {
+                val deferred =
+                    clearAndroidAppData(context, hasWindowFocus = { true }) {
+                        error("storage clear must wait")
+                    }
+                assertEquals(DeviceEraseResult.AwaitingWindow, deferred)
+                assertEquals(pending, pendingSensitiveClear(context).id)
+            } finally {
+                HidingClipboardShadow.hidden = false
             }
-        assertEquals(DeviceEraseResult.Requested, accepted)
-        assertTrue(storageCleared)
-    }
+
+            val replacement = ClipData.newPlainText("Replacement fixture", "Replacement text")
+            clipboard.setPrimaryClip(replacement)
+            val accepted =
+                clearAndroidAppData(context, hasWindowFocus = { true }) {
+                    assertEquals("Replacement text", clipboard.primaryClip?.getItemAt(0)?.text)
+                    true
+                }
+            assertEquals(DeviceEraseResult.Requested, accepted)
+        }
+
+    /** An empty clipboard with no pending cleanup does not delay a focused erase. */
+    @Test
+    fun emptyClipboardAllowsStorageClear() =
+        runBlocking {
+            useTestWorkManager(context)
+            val clipboard = context.getSystemService(ClipboardManager::class.java)
+            assertFalse(clipboard.hasPrimaryClip())
+            assertEquals(DeviceEraseResult.Requested, clearAndroidAppData(context, hasWindowFocus = { true }) { true })
+        }
 }
