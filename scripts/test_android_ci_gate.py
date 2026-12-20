@@ -391,15 +391,15 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('app/build/reports/', upload)
 
     def test_compile_deadline_reserves_early_failure_artifact_upload(self):
-        """Test-source compilation uses the Gradle supervisor and stops early enough to upload dumps and profiles."""
-        anchor = self.named_step(self.compile_tests, 'Reserve compile diagnostics and upload time')
-        self.assertIn('time.monotonic() + 23 * 60', anchor)
-        self.assertIn('UNIT_TEST_DEADLINE_MONOTONIC=', anchor)
-        self.assertIn('>> "$GITHUB_ENV"', anchor)
-        self.assertLess(self.compile_tests.index('      - name: Reserve compile'),
-                        self.compile_tests.index('      - name: Checkout'))
+        """Test-source compilation starts its full 25-minute deadline inside the compile step with outer headroom."""
+        self.assertNotIn('Reserve compile diagnostics and upload time', self.compile_tests)
+        self.assertIn("needs.changes.outputs.full_matrix != 'true' && 51 || 38", self.compile_tests)
         step = self.named_step(self.compile_tests, 'Compile main and test source sets')
-        self.assertIn('timeout-minutes: 25', step)
+        self.assertIn('timeout-minutes: 28', step)
+        self.assertIn('UNIT_TEST_DEADLINE_MONOTONIC=', step)
+        self.assertIn('time.monotonic() + 25 * 60', step)
+        self.assertLess(step.index('UNIT_TEST_DEADLINE_MONOTONIC='),
+                        step.index('python3 scripts/run_unit_tests_with_diagnostics.py --'))
         self.assertIn('python3 scripts/run_unit_tests_with_diagnostics.py --', step)
         self.assertIn('-I scripts/compile-task-timings.init.gradle', step)
         init_script = (ROOT / 'scripts/compile-task-timings.init.gradle').read_text()
@@ -1483,8 +1483,8 @@ class AndroidCiGateTest(unittest.TestCase):
                 **os.environ,
                 'RUNNER_TEMP': directory,
                 'GRADLE_USER_HOME': str(gradle_home),
-                'UNIT_TEST_DEADLINE_MONOTONIC': str(time.monotonic() + 30),
             }
+            env.pop('UNIT_TEST_DEADLINE_MONOTONIC', None)
             result = subprocess.run(
                 ['bash', '-euo', 'pipefail', '-c', script.replace('${{ matrix.flavor }}', 'Play')],
                 cwd=directory, capture_output=True, text=True, env=env,
@@ -1586,8 +1586,8 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('--max-workers=1', step)
         self.assertIn('--no-daemon', step)
         self.assertNotIn('assemble', step)
-        self.assertIn('timeout-minutes: 25', step)
-        self.assertIn("needs.changes.outputs.full_matrix != 'true' && 48 || 35", self.compile_tests)
+        self.assertIn('timeout-minutes: 28', step)
+        self.assertIn("needs.changes.outputs.full_matrix != 'true' && 51 || 38", self.compile_tests)
         checkout = self.named_step(self.compile_tests, 'Checkout')
         self.assertIn('fetch-depth: 2', checkout)
         changed = self.named_step(self.compile_tests, 'Verify changed JVM test classes')

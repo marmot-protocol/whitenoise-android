@@ -1042,19 +1042,13 @@ jobs:
     if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none'
     name: Compile test sources (${{ matrix.flavor }})
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.base_ref == 'develop' && needs.changes.outputs.full_matrix != 'true' && 48 || 35 }}
+    timeout-minutes: ${{ github.base_ref == 'develop' && needs.changes.outputs.full_matrix != 'true' && 51 || 38 }}
     strategy:
       # Isolate each distribution's compiler lifetime and keep both diagnostics.
       fail-fast: false
       matrix:
         flavor: ${{ fromJSON(github.event_name == 'pull_request' && needs.changes.outputs.ci_mode == 'legacy-pr' && '["Zapstore"]' || '["Zapstore", "Play"]') }}
     steps:
-      # Include setup time and let the supervisor dump threads and clean up before the 25-minute compile step limit.
-      - name: Reserve compile diagnostics and upload time
-        shell: bash
-        run: |
-          python3 -c 'import time; print("UNIT_TEST_DEADLINE_MONOTONIC=" + str(time.monotonic() + 23 * 60))' >> "$GITHUB_ENV"
-
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1098,7 +1092,8 @@ jobs:
       # heap within the runner's memory budget. The warmed JVM also compiles
       # androidTest before the Robolectric shards start.
       - name: Compile main and test source sets
-        timeout-minutes: 25
+        # Keep the full 25-minute compile budget after setup/cache restore, with 3 minutes of step headroom for thread dumps and cleanup.
+        timeout-minutes: 28
         run: |
           tasks=(
             :app:compileDev${{ matrix.flavor }}DebugKotlin
@@ -1115,6 +1110,8 @@ jobs:
               -exec touch -a -t 200001010000 {} +
           fi
           touch "$RUNNER_TEMP/compile-started"
+          UNIT_TEST_DEADLINE_MONOTONIC="$(python3 -c 'import time; print(time.monotonic() + 25 * 60)')"
+          export UNIT_TEST_DEADLINE_MONOTONIC
           python3 scripts/run_unit_tests_with_diagnostics.py -- \
             ./gradlew "${tasks[@]}" -I scripts/compile-task-timings.init.gradle \
               --max-workers=1 --build-cache --profile --no-daemon --stacktrace \
