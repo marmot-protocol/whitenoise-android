@@ -1,8 +1,85 @@
+@file:Suppress("TooManyFunctions")
+
 package dev.ipf.whitenoise.android.audio
 
 import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.CALLER_AUDIO_PROBE_TIMEOUT_MILLIS
 import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.FOREGROUND_READINESS_TIMEOUT_MILLIS
 import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.PROVIDER_READINESS_TIMEOUT_MILLIS
+
+/**
+ * Resolves the dictation provider and continues into disclosure or capture routing.
+ *
+ * Synchronous platforms complete inline without entering [ConversationDictationState.CheckingProvider];
+ * asynchronous platforms enter the bounded readiness phase while discovery runs off Main.
+ */
+internal fun ConversationDictationController.prepareAndStartTarget(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+    disclosureAccepted: (DictationDisclosureIdentity?) -> Boolean,
+) {
+    var settled = false
+    var asyncPending = false
+
+    /** Completes provider preparation once and routes to disclosure or capture. */
+    fun complete(prepared: Boolean) {
+        val checking = state as? ConversationDictationState.CheckingProvider
+        val stillCurrent = !asyncPending || checking?.sessionId == sessionId
+        if (settled || !stillCurrent) return
+        settled = true
+        if (asyncPending) {
+            recognitionDeadlines.clearSession()
+            readinessHandle?.cancel()
+            readinessHandle = null
+        }
+        val pendingDisclosure =
+            if (prepared) pendingDisclosureForCurrentProvider(sessionId, target, disclosureAccepted) else null
+        when {
+            !prepared -> state = ConversationDictationState.ProviderSelectionRequired(sessionId, target)
+            pendingDisclosure != null -> state = pendingDisclosure
+            else -> startTarget(sessionId, target)
+        }
+    }
+
+    val handle =
+        runCatching {
+            platform.prepareProviderSelectionAsync(::complete)
+        }.getOrElse { failure ->
+            if (failure !is RuntimeException || settled) throw failure
+            complete(false)
+            ConversationDictationTimeoutHandle {}
+        }
+    if (!settled) {
+        asyncPending = true
+        armProviderSelectionTimeout(sessionId, target, handle) {
+            if (!settled) {
+                settled = true
+                true
+            } else {
+                false
+            }
+        }
+    } else {
+        handle.cancel()
+    }
+}
+
+/** Enters CheckingProvider and fails with TimedOut if off-main provider discovery does not settle in time. */
+private fun ConversationDictationController.armProviderSelectionTimeout(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+    handle: ConversationDictationTimeoutHandle,
+    claimTimeout: () -> Boolean,
+) {
+    beginProviderCheck(sessionId, target)
+    armSessionTimeout(sessionId, PROVIDER_READINESS_TIMEOUT_MILLIS, "provider_selection") {
+        val checking = state as? ConversationDictationState.CheckingProvider
+        if (checking?.sessionId == sessionId && claimTimeout()) {
+            emitReadiness(ConversationDictationReadinessPhase.TimedOut)
+            fail(sessionId, target, ConversationDictationFailure.TimedOut)
+        }
+    }
+    readinessHandle = handle
+}
 
 /** Routes a captured target to either app-owned recognition or provider compatibility UI. */
 internal fun ConversationDictationController.startTarget(

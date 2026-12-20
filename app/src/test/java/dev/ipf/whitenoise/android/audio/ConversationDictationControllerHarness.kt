@@ -282,9 +282,20 @@ open class ConversationDictationControllerHarness {
         /** Simulates a platform that cannot even start the question, such as a recognizer refusal. */
         var callerAudioProbeFailure: RuntimeException? = null
 
+        var deferProviderPreparation = false
+        var providerPreparationCancelled = false
+            private set
+
         override fun pinnedProviderStillAvailable(): Boolean = pinnedProviderPresent
 
         override fun prepareProviderSelection(): Boolean = !needsProviderChoice
+
+        override fun prepareProviderSelectionAsync(onPrepared: (Boolean) -> Unit): ConversationDictationTimeoutHandle =
+            if (deferProviderPreparation) {
+                ConversationDictationTimeoutHandle { providerPreparationCancelled = true }
+            } else {
+                super.prepareProviderSelectionAsync(onPrepared)
+            }
 
         override fun speechProviderPackage(): String? = providerPackage
 

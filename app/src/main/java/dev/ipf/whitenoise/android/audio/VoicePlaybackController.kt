@@ -109,17 +109,11 @@ object VoicePlaybackController {
     private val playbackRequests = StalenessGuard()
     private val ephemeralHold = VoicePlaybackEphemeralHold()
 
-    // play() suspends while isolated voice playback prepares on IO; serialize callers so
-    // only one prepared player can ever reach start()/assignment.
+    // play() suspends while isolated voice playback prepares on IO; serialize callers.
     private val playSerializer = VoicePlaybackRequestSerializer()
 
     private var resumeOnAudioFocusGain = false
-
-    /** Platform headphone-disconnect source; tests replace it before playback starts. */
     internal var noisyRoutes: NoisyAudioRouteRegistrar = NoisyAudioRouteRegistrar.None
-
-    // Armed from a play request until focus is abandoned, so a disconnect
-    // during prepare or a transient-loss pause cannot leave speech on the speaker.
     private val noisyListener = NoisyAudioRouteListener({ noisyRoutes }) { pause() }
     private var duckedForAudioFocusLoss = false
     private val speechAudioAttributes: AudioAttributes =
@@ -216,11 +210,25 @@ object VoicePlaybackController {
         return probed
     }
 
+    /** Resolves and caches the initial playback duration for [file] without running an extra metadata probe. */
     private fun recordPlayerDuration(
         file: File,
         mp: VoicePlaybackPlayer,
         generation: Long,
-    ): Int = mp.duration.also { durationCache.putIfCurrent(file.absolutePath, it, generation) }
+    ): Int = durationCache.resolveInitialDuration(file.absolutePath, mp.duration, generation)
+
+    /** Applies a live stream duration update for the active player and records it in [durationCache]. */
+    private fun applyLiveDuration(
+        sourcePlayer: VoicePlaybackPlayer,
+        file: File,
+        durationMs: Int,
+        generation: Long,
+    ) {
+        if (player === sourcePlayer && durationMs > 0) {
+            durationCache.putIfCurrent(file.absolutePath, durationMs, generation)
+            if (_state.value.durationMs != durationMs) _state.value = _state.value.copy(durationMs = durationMs)
+        }
+    }
 
     /** Clears cached clip durations and invalidates any in-flight probes across account or wipe boundaries. */
     fun clearDurationCache() = durationCache.clear()
@@ -288,8 +296,8 @@ object VoicePlaybackController {
             val activePlayer = player ?: return PlaybackStartResult.StartFailed
             if (!startCurrentPlayer(activePlayer)) return PlaybackStartResult.StartFailed
             currentOwnerKey = ownerKey
-            _state.value =
-                _state.value.copy(key = key, isPlaying = true, durationMs = activePlayer.duration, source = source)
+            val durationMs = activePlayer.positiveDurationOr(_state.value.durationMs)
+            _state.value = _state.value.copy(key = key, isPlaying = true, durationMs = durationMs, source = source)
             startTicker()
             return PlaybackStartResult.Resumed
         }
@@ -350,12 +358,10 @@ object VoicePlaybackController {
             }
         }
         mp.setOnSeekCompleteListener { p -> scope.launch { settlePendingSeek(p) } }
+        mp.setOnDurationChangedListener { p, ms -> scope.launch { applyLiveDuration(p, file, ms, durationGeneration) } }
         mp.setOnErrorListener { p, what, extra ->
             scope.launch {
                 Log.w(TAG, "Voice playback error what=$what extra=$extra")
-                // Same stale-callback guard as completion (#470): only the active
-                // player's error tears playback down; a superseded player has
-                // already been released by the play() that replaced it.
                 if (player === p) {
                     val failedKey = currentKey
                     releasePlayerInternal()
@@ -379,17 +385,7 @@ object VoicePlaybackController {
         currentOwnerKey = ownerKey
         val reportedDurationMs = recordPlayerDuration(file, mp, durationGeneration)
         applySpeedToActive()
-        _state.value =
-            PlaybackState(
-                key = key,
-                isPlaying = true,
-                positionMs = 0,
-                durationMs = reportedDurationMs,
-                speed = currentSpeed,
-                source = source,
-                sessionId = sessionId,
-                ready = true,
-            )
+        _state.value = PlaybackState(key, true, 0, reportedDurationMs, currentSpeed, source, sessionId, ready = true)
         startTicker()
         return PlaybackStartResult.Started
     }
@@ -499,7 +495,7 @@ object VoicePlaybackController {
         _state.value =
             _state.value.copy(
                 isPlaying = true,
-                durationMs = runCatching { mp.duration }.getOrDefault(_state.value.durationMs),
+                durationMs = mp.positiveDurationOr(_state.value.durationMs),
             )
         startTicker()
     }
@@ -560,11 +556,10 @@ object VoicePlaybackController {
         if (resumeOnAudioFocusGain) abandonFocus()
         clearAudioFocusInterruption(restoreVolume = true)
         if (!requestFocus() || !startCurrentPlayer(active)) return false
-        val reportedDuration = runCatching { active.duration }.getOrDefault(0)
         _state.value =
             _state.value.copy(
                 isPlaying = true,
-                durationMs = reportedDuration.takeIf { it > 0 } ?: _state.value.durationMs,
+                durationMs = active.positiveDurationOr(_state.value.durationMs),
             )
         startTicker()
         return true
@@ -682,7 +677,7 @@ object VoicePlaybackController {
                 _state.value =
                     pausedState.copy(
                         isPlaying = true,
-                        durationMs = runCatching { activePlayer.duration }.getOrDefault(pausedState.durationMs),
+                        durationMs = activePlayer.positiveDurationOr(pausedState.durationMs),
                     )
                 startTicker()
                 true
@@ -699,8 +694,7 @@ object VoicePlaybackController {
         val mp = player?.takeIf { currentKey == key } ?: return false
         // Guard mp.duration against Error-state IllegalStateException or non-positive codec length; fall back
         // to the cached duration and skip seeking if no valid duration is known.
-        val duration =
-            runCatching { mp.duration }.getOrNull()?.takeIf { it > 0 } ?: _state.value.durationMs
+        val duration = mp.positiveDurationOr(_state.value.durationMs)
         // A player in an invalid state rejects the seek; only an accepted seek moves the published playhead.
         val clamped = positionMs.coerceIn(0, duration.coerceAtLeast(0))
         val seeked = duration > 0 && runCatching { mp.seekTo(clamped) }.isSuccess
