@@ -27,12 +27,14 @@ import dev.ipf.marmotkit.MediaAttachmentRejectionKindFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.NoPointer
 import dev.ipf.marmotkit.RelayPolicyFfi
+import dev.ipf.marmotkit.SecretStore
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.marmotkit.parseMediaImetaTag
 import dev.ipf.whitenoise.android.core.MessageAttachments
+import dev.ipf.whitenoise.android.state.ChatListWindowSet
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftPersistence
@@ -47,6 +49,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubble
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
@@ -432,6 +435,90 @@ internal class FixtureTeardownHandle {
     var chatsController: ChatsController? = null
     var chatsBindJob: Job? = null
     var controller: ConversationController? = null
+
+    /** Captures live chat windows, clears controllers, and cancels all fixture scopes on the Main dispatcher. */
+    suspend fun cancelOwnersOnMain(): ChatListWindowSet? =
+        withContext(Dispatchers.Main.immediate) {
+            val windows = chatsController?.chatListWindows
+            chatsBindJob?.cancel()
+            chatsController?.onCleared()
+            appState?.attachChatsController(null)
+            controller?.onCleared()
+            appState?.mutationsScope?.cancel()
+            appState?.profileScope?.cancel()
+            windows
+        }
+
+    /** Awaits completion of all cancelled fixture jobs and native chat-list window release. */
+    suspend fun awaitRetirement(chatWindows: ChatListWindowSet?) {
+        val recomputeJob =
+            chatsController
+                ?.recomputeScope
+                ?.coroutineContext
+                ?.get(Job)
+        val controllerJob =
+            controller
+                ?.controllerScope
+                ?.coroutineContext
+                ?.get(Job)
+        val mutationsJob =
+            appState
+                ?.mutationsScope
+                ?.coroutineContext
+                ?.get(Job)
+        val profileJob =
+            appState
+                ?.profileScope
+                ?.coroutineContext
+                ?.get(Job)
+        chatsBindJob?.join()
+        recomputeJob?.join()
+        controllerJob?.join()
+        mutationsJob?.join()
+        profileJob?.join()
+        chatWindows?.awaitReleased()
+    }
+}
+
+/** Keeps generated fixture credentials out of the Android platform keychain. */
+internal class FixtureMemorySecretStore : SecretStore {
+    private val keys = mutableMapOf<Pair<String, String>, String>()
+
+    /** Checks whether this fixture stored a key for [label]. */
+    @Synchronized
+    override fun hasSecretForLabel(label: String): Boolean = keys.keys.any { it.first == label }
+
+    /** Checks whether this fixture stored a key for [accountIdHex]. */
+    @Synchronized
+    override fun hasSecretForAccountId(accountIdHex: String): Boolean = keys.keys.any { it.second == accountIdHex }
+
+    /** Stores [secretKeyHex] in memory for ([label], [accountIdHex]). */
+    @Synchronized
+    override fun writeSecret(
+        label: String,
+        accountIdHex: String,
+        secretKeyHex: String,
+    ) {
+        keys[label to accountIdHex] = secretKeyHex
+    }
+
+    /** Loads the in-memory secret for ([label], [accountIdHex]). */
+    @Synchronized
+    override fun loadSecret(
+        label: String,
+        accountIdHex: String,
+    ): String =
+        keys[label to accountIdHex]
+            ?: throw MarmotKitException.SecretNotFound("Generated fixture credential missing")
+
+    /** Removes the in-memory secret for ([label], [accountIdHex]). */
+    @Synchronized
+    override fun removeSecret(
+        label: String,
+        accountIdHex: String,
+    ) {
+        keys.remove(label to accountIdHex)
+    }
 }
 
 /** Starts an isolated loopback Nostr relay, Blossom server, and Marmot runtime for [block]. */
@@ -449,6 +536,7 @@ internal fun runWithLoopbackMediaRuntime(
                             newGroupMediaEndpoints = listOf(blossom.baseUrl),
                         ),
                     relayPolicy = RelayPolicyFfi.ALLOW_LOOPBACK_RELAYS_AND_BLOBS,
+                    secretStore = FixtureMemorySecretStore(),
                     attachmentAcquisitionMode = AttachmentAcquisitionModeFfi.HOST_MANAGED,
                 )
             Marmot.newWithConfiguration(root.absolutePath, relays, options).use { marmot ->

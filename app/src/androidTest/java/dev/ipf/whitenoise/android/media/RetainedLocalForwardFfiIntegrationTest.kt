@@ -52,14 +52,11 @@ import dev.ipf.whitenoise.android.state.resolveLocalForwardAttachmentIndicesWith
 import dev.ipf.whitenoise.android.state.validateLiveMediaForwardPayload
 import dev.ipf.whitenoise.android.ui.conversation.messages.FORWARD_CHAT_PICKER_SCREEN_TEST_TAG
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -103,10 +100,12 @@ class RetainedLocalForwardFfiIntegrationTest {
                     MarmotOptions(
                         deployment = marmotDeploymentWhiteNoise(),
                         relayPolicy = RelayPolicyFfi.ALLOW_LOOPBACK,
+                        secretStore = FixtureMemorySecretStore(),
                         attachmentAcquisitionMode = AttachmentAcquisitionModeFfi.HOST_MANAGED,
                     )
                 Marmot.newWithConfiguration(root.absolutePath, relays, options).use { marmot ->
                     val teardown = FixtureTeardownHandle()
+                    var primaryFailure: Throwable? = null
                     try {
                         val seeded =
                             runBlocking {
@@ -115,8 +114,11 @@ class RetainedLocalForwardFfiIntegrationTest {
                                 }
                             }
                         verifyUnretainedBubbleBlocksLiveForward(context, seeded, teardown)
+                    } catch (failure: Throwable) {
+                        primaryFailure = failure
+                        throw failure
                     } finally {
-                        teardownFixture(teardown, marmot)
+                        teardownFixture(teardown, marmot, primaryFailure)
                     }
                 }
             }
@@ -135,6 +137,7 @@ class RetainedLocalForwardFfiIntegrationTest {
         try {
             runWithLoopbackMediaRuntime(root) { relays, blossom, marmot ->
                 val teardown = FixtureTeardownHandle()
+                var primaryFailure: Throwable? = null
                 try {
                     val seeded =
                         runBlocking {
@@ -151,8 +154,11 @@ class RetainedLocalForwardFfiIntegrationTest {
                             }
                         }
                     confirmRetainedForwardThroughLivePicker(context, seeded, teardown, blossom, marmot, pngBytes)
+                } catch (failure: Throwable) {
+                    primaryFailure = failure
+                    throw failure
                 } finally {
-                    teardownFixture(teardown, marmot)
+                    teardownFixture(teardown, marmot, primaryFailure)
                 }
             }
         } finally {
@@ -449,6 +455,7 @@ class RetainedLocalForwardFfiIntegrationTest {
                     context = context,
                     draftStore = DraftStore(NoOpDrafts),
                     accountIdHexResolver = { null },
+                    profileReader = { null },
                     accounts = accounts,
                     activeAccountRef = accountLabel,
                     initialMarmotRuntime = AppMarmotRuntime(root.absolutePath, wrapped),
@@ -491,32 +498,47 @@ class RetainedLocalForwardFfiIntegrationTest {
             ProbeCapture(set, candidates, nativeOnly, outcome)
         }
 
-    /** Unmounts Compose host, retires live subscriptions/controllers, and closes MDK under [NonCancellable]. */
+    /** Unmounts Compose host, retires live subscriptions/scopes/windows, and closes MDK under [NonCancellable]. */
+    @Suppress("TooGenericExceptionCaught")
     private fun teardownFixture(
         teardown: FixtureTeardownHandle,
         marmot: Marmot,
+        primaryFailure: Throwable?,
     ) {
-        runCatching { composeRule.runOnUiThread { teardown.mounted.value = false } }
-        runCatching { composeRule.waitForIdle() }
+        var cleanupFailure: Throwable? = null
+
+        fun recordCleanupFailure(failure: Throwable) {
+            val existing = cleanupFailure
+            if (existing == null) cleanupFailure = failure else existing.addSuppressed(failure)
+        }
+        try {
+            composeRule.runOnUiThread { teardown.mounted.value = false }
+            composeRule.waitForIdle()
+        } catch (failure: Throwable) {
+            recordCleanupFailure(failure)
+        }
         runBlocking<Unit> {
-            withContext(NonCancellable + Dispatchers.Main.immediate) {
-                teardown.chatsBindJob?.cancel()
-                teardown.chatsController?.onCleared()
-                teardown.appState?.attachChatsController(null)
-                teardown.controller?.onCleared()
-                teardown.appState?.mutationsScope?.cancel()
-            }
             withContext(NonCancellable) {
-                val controllerJob =
-                    teardown.controller
-                        ?.controllerScope
-                        ?.coroutineContext
-                        ?.get(Job)
-                withTimeoutOrNull(5_000L) { teardown.chatsBindJob?.join() }
-                withTimeoutOrNull(5_000L) { controllerJob?.join() }
-                marmot.shutdownAndClose()
+                try {
+                    val chatWindows = teardown.cancelOwnersOnMain()
+                    withTimeout(TEARDOWN_TIMEOUT_MS) { teardown.awaitRetirement(chatWindows) }
+                } catch (failure: Throwable) {
+                    recordCleanupFailure(failure)
+                } finally {
+                    try {
+                        marmot.shutdownAndClose()
+                    } catch (failure: Throwable) {
+                        recordCleanupFailure(failure)
+                    }
+                }
             }
         }
+        val failure = cleanupFailure ?: return
+        if (primaryFailure != null) primaryFailure.addSuppressed(failure) else throw failure
+    }
+
+    private companion object {
+        private const val TEARDOWN_TIMEOUT_MS = 10_000L
     }
 
     /** Holds a seeded native fixture and its bound state/controller/adapter tuple. */
