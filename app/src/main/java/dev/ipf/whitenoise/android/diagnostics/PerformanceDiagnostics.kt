@@ -433,6 +433,7 @@ internal class PerformanceDiagnosticEmitter(
 internal object PerformanceDiagnostics {
     internal val lazyFileStore = LazyPerformanceDiagnosticFileStore()
     private val fileStore: PerformanceDiagnosticFileStore?
+        @Suppress("MissingUseCall") // Owned by lazyFileStore and closed in resetForTest().
         get() = lazyFileStore.getOrCreate()
     internal val emitter =
         PerformanceDiagnosticEmitter(
@@ -485,6 +486,7 @@ internal object PerformanceDiagnostics {
      * Removes the stored performance session; when [wipeFilesDir] is set, stops any active session first so later
      * events cannot recreate `filesDir/diagnostics` and falls back to direct symlink-safe removal (#5398).
      */
+    @Suppress("MissingUseCall") // Owned by lazyFileStore and closed in resetForTest().
     fun clearStoredLog(wipeFilesDir: File? = null): Boolean =
         synchronized(emitter) {
             if (wipeFilesDir != null) emitter.stop()

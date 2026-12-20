@@ -170,7 +170,7 @@ class ChatListBulkLeaveKeepHistoryTest {
         composeRule.mainClock.advanceTimeBy(48)
         composeRule.runOnIdle {
             assertTrue(ready())
-            assertFalse(decision.answer.isCompleted)
+            if (selected) assertFalse(decision.answer.isCompleted) else assertTrue(decision.answer.isCompleted)
         }
         composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()

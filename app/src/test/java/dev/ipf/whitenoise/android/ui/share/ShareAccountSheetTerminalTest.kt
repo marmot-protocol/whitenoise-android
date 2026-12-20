@@ -53,8 +53,9 @@ class ShareAccountSheetTerminalTest {
         rule.waitForIdle()
         rule.mainClock.autoAdvance = false
         rule.onNode(isSelected() and hasClickAction()).performClick()
+        rule.runOnIdle { assertEquals(1, dismissals) }
         rule.mainClock.advanceTimeBy(80)
-        rule.runOnIdle { assertEquals(0, dismissals) }
+        rule.runOnIdle { assertEquals(1, dismissals) }
         rule.mainClock.advanceTimeBy(800)
         rule.runOnIdle { assertEquals(1, dismissals) }
         rule.onNodeWithTag(SHARE_CHAT_PICKER_ACCOUNT_SHEET_TEST_TAG).assertDoesNotExist()

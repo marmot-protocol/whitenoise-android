@@ -54,6 +54,7 @@ internal object DictationDiagnostics {
 
     /** Updates recording consent and initializes the background recorder lazily only when enabled. */
     @Synchronized
+    @Suppress("MissingUseCall") // Process-scoped singleton recorder; closed in attach().
     fun setEnabled(enabled: Boolean) {
         if (enabled) {
             ensureRecorder()?.setEnabled(true)
@@ -73,13 +74,16 @@ internal object DictationDiagnostics {
     }
 
     /** Called on the export IO dispatcher; a barrier includes accepted events before the snapshot. */
+    @Suppress("MissingUseCall") // Process-scoped singleton recorder; closed in attach().
     fun snapshot(): Map<String, ByteArray> = ensureRecorder()?.snapshot().orEmpty()
 
     /** Clears retained dictation diagnostic files on disk, resolving storage lazily if not yet initialized. */
+    @Suppress("MissingUseCall") // Process-scoped singleton recorder; closed in attach().
     fun clear(): Boolean = ensureRecorder()?.clear() ?: false
 
     /** Returns the attached recorder, constructing it lazily with an off-main directory provider. */
     @Synchronized
+    @Suppress("MissingUseCall") // Singleton takes ownership of the recorder and closes it in attach().
     private fun ensureRecorder(): DictationDiagnosticRecorder? =
         recorder ?: storageContext?.let { context ->
             DictationDiagnosticRecorder(

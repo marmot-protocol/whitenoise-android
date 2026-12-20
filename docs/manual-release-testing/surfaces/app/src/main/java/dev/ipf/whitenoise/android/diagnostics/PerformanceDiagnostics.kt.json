@@ -19,6 +19,14 @@
           "SEC-009",
           "SEC-010"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/diagnostics/PerformanceDiagnostics.kt",
+        "surface": "Process-scoped lazy performance diagnostics clear reuses active store without premature close",
+        "anchor": "fun clearStoredLog(wipeFilesDir: File? = null): Boolean",
+        "test_ids": [
+          "SEC-010"
+        ]
       }
     ]
   },
