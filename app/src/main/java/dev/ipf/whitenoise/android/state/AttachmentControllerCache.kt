@@ -109,8 +109,8 @@ internal suspend fun ConversationController.retainedDocumentAsset(
     messageIdHex: String,
     attachmentIndex: Int,
 ): dev.ipf.marmotkit.AttachmentLocalAssetFfi? {
-    val account = boundAccountRef ?: throw CancellationException("Document owner retired")
-    if (!ownsRetainedForegroundPresentation) throw CancellationException("Document owner retired")
+    val account = boundAccountRef
+    if (account == null || !ownsRetainedForegroundPresentation) throw CancellationException("Document owner retired")
     val request = attachmentSourceRequest(account, messageIdHex, attachmentIndex)
     val asset = appState.retainedAsset(request)
     if (!ownsRetainedForegroundPresentation ||
