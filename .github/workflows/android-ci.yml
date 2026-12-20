@@ -1116,7 +1116,8 @@ jobs:
           fi
           touch "$RUNNER_TEMP/compile-started"
           python3 scripts/run_unit_tests_with_diagnostics.py -- \
-            ./gradlew "${tasks[@]}" --max-workers=1 --build-cache --profile --no-daemon --stacktrace \
+            ./gradlew "${tasks[@]}" -I scripts/compile-task-timings.init.gradle \
+              --max-workers=1 --build-cache --profile --no-daemon --stacktrace \
               -Pkotlin.compiler.execution.strategy=in-process \
               '-Dorg.gradle.jvmargs=-Xmx7g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8 -Didea.max.intellisense.filesize=8192'
 

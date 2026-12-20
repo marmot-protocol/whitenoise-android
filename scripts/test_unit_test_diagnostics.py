@@ -159,49 +159,6 @@ class UnitTestDiagnosticsTest(unittest.TestCase):
         self.assertIn('Thread dump discarded: target identity changed or exited.', dumps)
         self.assertNotIn('PID 50', dumps)
 
-    def test_task_timing_recorder_persists_completed_and_active_tasks(self):
-        """Persist incremental task durations and keep the last started task active on incomplete termination."""
-        recorder = runner.TaskTimingRecorder(self.directory)
-        recorder.feed(b'> Task :app:compileDevPlayDebugKotlin FROM-CACHE\n', now=10.0)
-        recorder.feed(b'ordinary compiler output\n> Task :app:compileDevPlayDebugUnitTest', now=12.5)
-        recorder.feed(b'Kotlin\n', now=12.5)
-        incremental = json.loads((self.directory / 'task-timings.json').read_text())
-        self.assertFalse(incremental['completed'])
-        self.assertEqual(incremental['active_task'], ':app:compileDevPlayDebugUnitTestKotlin')
-        self.assertEqual(incremental['tasks'][0]['task'], ':app:compileDevPlayDebugKotlin')
-        self.assertEqual(incremental['tasks'][0]['outcome'], 'FROM-CACHE')
-        self.assertEqual(incremental['tasks'][0]['elapsed_seconds'], 2.5)
-        self.assertIsNone(incremental['tasks'][1]['finished_monotonic'])
-
-        recorder.finish(now=40.0, completed=False)
-        final = json.loads((self.directory / 'task-timings.json').read_text())
-        self.assertFalse(final['completed'])
-        self.assertEqual(final['active_task'], ':app:compileDevPlayDebugUnitTestKotlin')
-        self.assertEqual(final['tasks'][1]['elapsed_seconds'], 27.5)
-        self.assertIsNone(final['tasks'][1]['finished_monotonic'])
-
-    def test_deadline_retains_incremental_task_timings_when_child_is_killed(self):
-        """Keep incremental task timings on disk even when a hung child ignores SIGTERM and never completes."""
-        source = (
-            'import signal,sys,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); '
-            'print("> Task :app:compileDevPlayDebugKotlin FROM-CACHE", flush=True); '
-            'time.sleep(0.05); '
-            'print("> Task :app:compileDevPlayDebugUnitTestKotlin", flush=True); '
-            'time.sleep(30)'
-        )
-        self.assertEqual(self.run_fake(source, 0.25), 124)
-        timings = json.loads((self.directory / 'task-timings.json').read_text())
-        self.assertFalse(timings['completed'])
-        self.assertEqual(timings['active_task'], ':app:compileDevPlayDebugUnitTestKotlin')
-        self.assertEqual([t['task'] for t in timings['tasks']], [
-            ':app:compileDevPlayDebugKotlin',
-            ':app:compileDevPlayDebugUnitTestKotlin',
-        ])
-        self.assertEqual(timings['tasks'][0]['outcome'], 'FROM-CACHE')
-        self.assertIsNotNone(timings['tasks'][0]['finished_monotonic'])
-        self.assertGreater(timings['tasks'][1]['elapsed_seconds'], 0.0)
-        self.assertIsNone(timings['tasks'][1]['finished_monotonic'])
-
     def test_reparented_session_child_is_cleaned_after_parent_exit(self):
         # Grandchild retains the owned session after direct parent exits.
         source = ('import subprocess,sys,signal; signal.signal(signal.SIGTERM,signal.SIG_IGN); subprocess.Popen([sys.executable,"-c",'
