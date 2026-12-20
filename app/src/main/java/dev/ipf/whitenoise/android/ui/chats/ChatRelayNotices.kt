@@ -37,22 +37,41 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Duration.Companion.minutes
 
-/** Retains notices across configuration changes and app lock for the active account and runtime. */
-internal class ChatRelayNoticesOwner {
-    private var owner: Pair<String?, Int>? = null
-    private var notices = ChatRelayNotices()
+/** Retains each signed-in account's notices for the lifetime of the runtime. */
+internal class ChatRelayNoticesOwner(
+    private val now: () -> Long = SystemClock::elapsedRealtime,
+) {
+    private var runtime: Int? = null
+    private var activeAccount: String? = null
+    private val signedOut = ChatRelayNotices(now)
+    private val byAccount = mutableMapOf<String, ChatRelayNotices>()
 
-    /** Returns the current account's notices and drops them when the account or runtime changes. */
+    /** Returns the account's own warning, baseline and refresh timer. */
     fun forAccount(
         account: String?,
         runtime: Int,
     ): ChatRelayNotices {
-        val nextOwner = account to runtime
-        if (owner != nextOwner) {
-            owner = nextOwner
-            notices = ChatRelayNotices()
-        }
-        return notices
+        retainRuntime(runtime)
+        return account?.let { byAccount.getOrPut(it) { ChatRelayNotices(now) } } ?: signedOut
+    }
+
+    /** Drops removed accounts and closes the previous account's Settings review when switching. */
+    fun retainAccounts(
+        account: String?,
+        signedInAccounts: Collection<String>,
+        runtime: Int,
+    ) {
+        retainRuntime(runtime)
+        if (activeAccount != account) activeAccount?.let(byAccount::get)?.closeReview()
+        activeAccount = account
+        byAccount.keys.removeAll { it != account && it !in signedInAccounts }
+    }
+
+    private fun retainRuntime(runtime: Int) {
+        if (this.runtime == runtime) return
+        this.runtime = runtime
+        activeAccount = null
+        byAccount.clear()
     }
 }
 

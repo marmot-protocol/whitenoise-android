@@ -66,6 +66,22 @@ class AccountRelaySettingsEditTest {
             )
         }
 
+    /** A pre-existing relay's default port is not a new local edit when native normalizes it. */
+    @Test
+    fun inboxEditDoesNotClaimExistingRelayWithExplicitDefaultPort() =
+        runTest {
+            val fixture =
+                RelayFixture(
+                    inbox = listOf(INBOX, "$OTHER_INBOX:443"),
+                    classifyEndpoint = { it.removeSuffix(":443") },
+                )
+            val localEdits = mutableListOf<RelayListChange>()
+            fixture.app.addAccountRelay(ACCOUNT, RelayListKind.Inbox, ADDED, localEdits::add)
+
+            assertEquals(listOf(setOf(INBOX, OTHER_INBOX, ADDED)), fixture.inboxWrites)
+            assertEquals(listOf(RelayListChange(RelayListKind.Inbox, setOf(ADDED), emptySet())), localEdits)
+        }
+
     /** Removing the last allowed posting relay is refused when the other posting relay is retired. */
     @Test
     fun removalThatLeavesOnlyReadOnlyRelaysIsRefused() =
@@ -187,8 +203,10 @@ class AccountRelaySettingsEditTest {
     private class RelayFixture(
         failFullRead: Boolean = false,
         posting: List<String> = listOf(POSTING, OTHER_POSTING),
+        inbox: List<String> = listOf(INBOX, OTHER_INBOX),
         retired: Set<String> = emptySet(),
         activeAccountRef: String? = null,
+        classifyEndpoint: (String) -> String = { it },
         onPublishRelayLists: () -> Unit = {},
         onSetInbox: () -> Unit = {},
     ) {
@@ -200,7 +218,7 @@ class AccountRelaySettingsEditTest {
                 defaultRelays = emptyList(),
                 bootstrapRelays = emptyList(),
                 nip65 = RelayListFfi(kind = 10_002uL, relays = posting),
-                inbox = RelayListFfi(kind = 10_050uL, relays = listOf(INBOX, OTHER_INBOX)),
+                inbox = RelayListFfi(kind = 10_050uL, relays = inbox),
             )
         val nip65Writes = mutableListOf<Set<String>>()
         val inboxWrites = mutableListOf<Set<String>>()
@@ -224,7 +242,7 @@ class AccountRelaySettingsEditTest {
                                 } else {
                                     RelayEndpointPolicyFfi.ALLOWED
                                 }
-                            RelayEndpointClassificationFfi(endpoint, endpoint, policy)
+                            RelayEndpointClassificationFfi(endpoint, classifyEndpoint(endpoint), policy)
                         }
                     "setAccountNip65Relays" -> {
                         val written = (args!![1] as List<*>).map { it as String }

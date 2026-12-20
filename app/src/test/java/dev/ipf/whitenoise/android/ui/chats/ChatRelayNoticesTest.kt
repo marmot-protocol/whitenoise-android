@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.RelayWarningKindFfi
 import dev.ipf.marmotkit.RelayWarningSeverityFfi
 import dev.ipf.whitenoise.android.state.RelayListChange
 import dev.ipf.whitenoise.android.state.RelayListKind
+import dev.ipf.whitenoise.android.state.relayListChange
 import dev.ipf.whitenoise.android.state.relayListChanges
 import dev.ipf.whitenoise.android.ui.settings.RelayOperationState
 import dev.ipf.whitenoise.android.ui.settings.health
@@ -97,7 +98,12 @@ class ChatRelayNoticesTest {
             val operations = RelayOperationState()
             notices.readHealth { RelayHealthObservation(original) }
             // After another client replaced BACKUP, Settings adds a different relay and removes PRIMARY.
-            operations.recordListEdit(RelayListChange(RelayListKind.Inbox, setOf(LOCAL), emptySet()))
+            // The directory preserves the explicit default port, while the publish result omits it.
+            relayListChange(
+                RelayListKind.Inbox,
+                setOf(PRIMARY, "$REPLACEMENT:443"),
+                setOf(PRIMARY, REPLACEMENT, LOCAL),
+            )?.let(operations::recordListEdit)
             operations.recordListEdit(RelayListChange(RelayListKind.Inbox, emptySet(), setOf(PRIMARY)))
             val bothEdited = health(rows = listOf(healthRow(REPLACEMENT), healthRow(LOCAL), profileReader))
             notices.readHealth { RelayHealthObservation(bothEdited, operations.localEdits) }
@@ -111,6 +117,46 @@ class ChatRelayNoticesTest {
                 listOf(RelayListChange(RelayListKind.Inbox, setOf(PRIMARY), setOf(LOCAL))),
                 notices.pendingChanges,
             )
+        }
+
+    @Test
+    fun accountSwitchRetainsUnreadChangesAndRefreshCooldown() =
+        runTest {
+            val owner = ChatRelayNoticesOwner(now = { 0L })
+            val accounts = listOf("alice", "bob")
+            owner.retainAccounts("alice", accounts, runtime = 1)
+            val alice = owner.forAccount("alice", runtime = 1)
+            alice.readHealth { RelayHealthObservation(original) }
+            alice.readHealth { RelayHealthObservation(updated) }
+            alice.refreshIfDue { true }
+
+            owner.retainAccounts("bob", accounts, runtime = 1)
+            val bob = owner.forAccount("bob", runtime = 1)
+            assertTrue(bob.pendingChanges.isEmpty())
+            assertTrue(bob.refreshDue())
+
+            owner.retainAccounts("alice", accounts, runtime = 1)
+            val returning = owner.forAccount("alice", runtime = 1)
+            returning.readHealth { RelayHealthObservation(updated) }
+            assertEquals(listOf(inboxChange), returning.pendingChanges)
+            assertFalse(returning.refreshDue())
+            returning.openReview()
+
+            owner.retainAccounts("bob", accounts, runtime = 1)
+            assertNull(owner.forAccount("alice", runtime = 1).review)
+        }
+
+    @Test
+    fun accountRemovedOrRuntimeReplacedClearsRefreshCooldown() =
+        runTest {
+            val owner = ChatRelayNoticesOwner(now = { 0L })
+            owner.forAccount("alice", runtime = 1).refreshIfDue { true }
+            owner.forAccount("bob", runtime = 1).refreshIfDue { true }
+
+            owner.retainAccounts("bob", listOf("bob"), runtime = 1)
+            assertTrue(owner.forAccount("alice", runtime = 1).refreshDue())
+            assertFalse(owner.forAccount("bob", runtime = 1).refreshDue())
+            assertTrue(owner.forAccount("bob", runtime = 2).refreshDue())
         }
 
     @Test
@@ -138,6 +184,8 @@ class ChatRelayNoticesTest {
         val rootWithSlash = original.copy(rows = original.rows - healthRow(PRIMARY) + healthRow("$PRIMARY/"))
         assertTrue(relayListChanges(original, rootWithSlash).isEmpty())
         val withPath = health(rows = listOf(healthRow("$PRIMARY/inbox")))
+        val withExplicitPort = health(rows = listOf(healthRow("$PRIMARY:443/inbox")))
+        assertTrue(relayListChanges(withPath, withExplicitPort).isEmpty())
         val withPathAndSlash = health(rows = listOf(healthRow("$PRIMARY/inbox/")))
         assertEquals(1, relayListChanges(withPath, withPathAndSlash).size)
         val unknownInbox = original.copy(inboxList = RelayListPresenceFfi.UNKNOWN, rows = listOf(profileReader))

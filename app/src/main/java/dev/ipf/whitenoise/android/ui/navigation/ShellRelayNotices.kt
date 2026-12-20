@@ -5,12 +5,12 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.chats.ChatRelayNotices
 import dev.ipf.whitenoise.android.ui.chats.ChatRelayWarningBanner
 
-/** Releases account-owned UI state when onboarding replaces the shell after sign-out. */
+/** Retains account-owned UI state across selection changes and releases it on sign-out. */
 internal fun MainShellStateHolder.retainAccountUi(appState: WhiteNoiseAppState) {
     val account = appState.activeAccountRef
     val runtime = appState.runtimeGeneration
     pendingCameraCaptureFiles.retainOwner("$runtime:$account")
-    if (account == null) relayNotices.forAccount(null, runtime)
+    relayNotices.retainAccounts(account, appState.accounts.map { it.label }, runtime)
 }
 
 /** The Chats notice can open Settings only while the same chat list still owns navigation. */
