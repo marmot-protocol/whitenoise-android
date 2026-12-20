@@ -166,6 +166,36 @@ class EnforcedAttachmentPolicyAccountsTest {
         assertEquals(listOf(acct), tracker.pendingSignedIn(newRuntime, listOf(acct)))
     }
 
+    /** Verifies a policy read completing after Sign Out & Wipe cleanup cannot write the wiped marker back. */
+    @Test
+    fun latePolicyReadCompletingAfterWipeCannotRestorePersistedMarker() =
+        runTest {
+            val prefs =
+                RuntimeEnvironment
+                    .getApplication()
+                    .getSharedPreferences("enforced_policy_wipe_race", Context.MODE_PRIVATE)
+            prefs.edit().clear().commit()
+            val tracker = EnforcedAttachmentPolicyAccounts { prefs }
+            val wiped = summary("wiped-acct", "dd".repeat(32), signedOut = false)
+            var capturedGeneration = 0L
+            val pending = tracker.pendingSignedIn(runtime, listOf(wiped)) { capturedGeneration = it }
+            assertEquals(listOf(wiped), pending)
+
+            // Simulate a post-create policy read still suspended when wipe confirms removal and clears prefs.
+            enforceAppOwnedAttachmentAcquisitionPolicy(
+                accountRefs = pending.map(AccountSummaryFfi::label),
+                readPolicy = {
+                    tracker.forget(listOf(wiped.label))
+                    prefs.edit().remove(attachmentPolicyEnforcedKey(wiped.label)).commit()
+                    AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
+                },
+                writePolicy = { _, _ -> },
+                onEnforced = { tracker.confirmAccount(runtime, wiped, capturedGeneration) },
+            )
+            assertFalse(prefs.contains(attachmentPolicyEnforcedKey(wiped.label)))
+            assertEquals(listOf(wiped), tracker.pendingSignedIn(runtime, listOf(wiped)))
+        }
+
     /** Verifies version changes, reused labels, removals, and direct creation/import forget force re-checks. */
     @Test
     fun persistedMarkerFailsClosedOnVersionChangeIdentityChangeOrRemoval() =
