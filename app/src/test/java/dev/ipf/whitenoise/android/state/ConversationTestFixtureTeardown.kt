@@ -9,6 +9,7 @@ internal suspend fun clearAndAwaitConversationTestFixture(vararg controllers: Co
         controllers
             .flatMap { controller ->
                 listOf(
+                    controller.appState.ttsAutoReadWatcher,
                     fixtureScopeJob(controller, "controllerScope"),
                     fixtureScopeJob(controller, "inviteStreamScope"),
                     fixtureScopeJob(fixtureField(controller, "attachmentPresentation"), "scope"),

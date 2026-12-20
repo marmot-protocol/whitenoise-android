@@ -409,6 +409,7 @@ private suspend fun ConversationController.hydrateTimelineMarkdown(records: List
 /** Applies off-main parsed Markdown tokens to currently shown rows and republishes in place when possible. */
 internal fun ConversationController.applyHydratedTimelineMarkdown(records: List<TimelineMessageRecordFfi>) {
     assertMainThread { "applyHydratedTimelineMarkdown" }
+    val canReplacePublishedRows = publishedTimelineMatchesIndexRevision
     val baseSnapshot = cachedWindowIndexSnapshot?.takeIf { it.revision == timelineIndexRevision.value }
     val previousItemCount = timelineItemsById.size
     val previousRecordCount = timelineRecords.size
@@ -429,7 +430,10 @@ internal fun ConversationController.applyHydratedTimelineMarkdown(records: List<
     } else {
         cachedWindowIndexSnapshot = null
     }
-    if (!tryPublishHydratedRowsInPlace(hydratedById.keys, previousItemCount, previousRecordCount)) {
+    val publishedInPlace =
+        canReplacePublishedRows &&
+            tryPublishHydratedRowsInPlace(hydratedById.keys, previousItemCount, previousRecordCount)
+    if (!publishedInPlace) {
         publishTimelineFromIndexes()
     }
 }

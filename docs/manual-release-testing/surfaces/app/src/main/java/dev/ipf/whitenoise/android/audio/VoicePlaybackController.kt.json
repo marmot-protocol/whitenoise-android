@@ -18,6 +18,14 @@
         "test_ids": [
           "MED-050"
         ]
+      },
+      {
+        "surface": "Voice playback rejects stale deferred autoplay generations",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/VoicePlaybackController.kt",
+        "anchor": "internal fun currentPlaybackGeneration(",
+        "test_ids": [
+          "MED-008"
+        ]
       }
     ]
   },

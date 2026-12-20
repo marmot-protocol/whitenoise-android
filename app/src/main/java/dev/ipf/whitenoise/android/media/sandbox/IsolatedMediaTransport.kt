@@ -34,7 +34,7 @@ internal class IsolatedMediaTransport(
      * counts against its source: a worker then had at least its own watchdog's time to answer.
      */
     private val claimAllowanceMs: Long = MediaDecodePolicy.DEADLINE_MS - MediaDecodePolicy.WATCHDOG_MS,
-) : MediaDecodeTransport,
+) : InspectingMediaDecodeTransport,
     MediaWorkerReadiness,
     java.io.Closeable {
     /** Admission for single-use requests, which share one serialized lane. */
@@ -151,12 +151,24 @@ internal class IsolatedMediaTransport(
         edge: Int,
         oriented: Boolean,
         operation: Int,
-    ): Bitmap? =
+    ): Bitmap? = decodeStill(bytes, MediaDecodeRequest(edge, oriented, operation))?.bitmap
+
+    override fun decodeWithInspection(
+        bytes: ByteArray,
+        edge: Int,
+        oriented: Boolean,
+    ): DecodedImage? = decodeStill(bytes, MediaDecodeRequest(edge, oriented, MediaDecodePolicy.DECODE))
+
+    private fun decodeStill(
+        bytes: ByteArray,
+        spec: MediaDecodeRequest,
+    ): DecodedImage? =
         serialized(MediaTrustScope.current()) { ticket ->
-            val capacity = MediaDecodePolicy.outputCapacity(edge) ?: return@serialized null
-            val spec = MediaDecodeRequest(edge, oriented, operation)
+            val capacity = MediaDecodePolicy.outputCapacity(spec.edge) ?: return@serialized null
             request(ticket, MediaBytesSource(bytes), spec, "media-pixels", capacity) { result, output ->
-                copyPixels(ticket, result, output, edge)
+                copyPixels(ticket, result, output, spec.edge)?.let {
+                    DecodedImage(it, validatedDecodedSourceInspection(result))
+                }
             }
         }
 
@@ -183,28 +195,9 @@ internal class IsolatedMediaTransport(
                             pdfPage = page,
                         )
                     val reply = exchange(ticket, input, output, spec) ?: return@withOutput null
-                    val count = reply.getInt("pdfPages")
-                    if (reply.getInt("pdfStatus") != 0 ||
-                        count !in 1..PdfPagePolicy.MAX_PAGES ||
-                        page >= count ||
-                        PdfPagePolicy.size(
-                            reply.getInt("pdfWidth").toDouble(),
-                            reply.getInt("pdfHeight").toDouble(),
-                            edge,
-                        ) == null
-                    ) {
-                        return@withOutput null
-                    }
-                    if (render &&
-                        PdfPagePolicy.bytes(
-                            reply.getInt("width"),
-                            reply.getInt("height"),
-                        ) == null
-                    ) {
-                        return@withOutput null
-                    }
+                    if (!validPdfReply(reply, page, edge, render)) return@withOutput null
                     val bitmap = if (render) copyPixels(ticket, reply, output, edge) ?: return@withOutput null else null
-                    PdfResult(count, reply.getInt("pdfWidth"), reply.getInt("pdfHeight"), bitmap)
+                    PdfResult(reply.getInt("pdfPages"), reply.getInt("pdfWidth"), reply.getInt("pdfHeight"), bitmap)
                 }
             }
         }
@@ -286,15 +279,7 @@ internal class IsolatedMediaTransport(
             }
             val spec = MediaDecodeRequest(1, false, operation)
             request(ticket, MediaBytesSource(bytes), spec, "media-inspection", Int.SIZE_BYTES) { result, _ ->
-                val width = result.getInt("width")
-                val height = result.getInt("height")
-                validatedImageInspection(
-                    width,
-                    height,
-                    result.getString("mime").orEmpty(),
-                    result.getInt("orientation"),
-                    svg = operation == MediaDecodePolicy.VIEWER_SVG_INSPECT,
-                )
+                validatedInspectionReply(result, svg = operation == MediaDecodePolicy.VIEWER_SVG_INSPECT)
             }
         }
 
@@ -395,7 +380,7 @@ internal class IsolatedMediaTransport(
             return if (current(ticket)) {
                 result
             } else {
-                (result as? Bitmap)?.recycle()
+                recycleDecodedResult(result)
                 null
             }
         } finally {

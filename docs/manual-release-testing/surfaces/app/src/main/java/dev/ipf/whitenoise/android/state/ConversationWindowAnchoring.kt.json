@@ -18,6 +18,14 @@
         "test_ids": [
           "CON-077"
         ]
+      },
+      {
+        "surface": "Jump to newest retries transient stale or not-ready returnToLatest responses and skips blocking pre-commit event-card warming",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationWindowAnchoring.kt",
+        "anchor": "internal suspend fun ConversationController.returnToLatestOn(",
+        "test_ids": [
+          "CON-098"
+        ]
       }
     ]
   },

@@ -64,8 +64,12 @@ internal interface ConversationTimelineSubscriptionHandle {
     /** Recenters on a retained message, preserving whether MDK advanced, delayed, or rejected the target. */
     suspend fun jumpToMessage(messageIdHex: String): ConversationJumpOutcome = ConversationJumpOutcome.Unsupported
 
-    /** Resumes following the tail; null when the seam has no window or nothing newer was installed. */
-    suspend fun returnToLatest(): TimelinePageFfi? = null
+    /** Resumes following the tail while preserving retryable delay reasons (`NOT_READY`, `SUPERSEDED`). */
+    suspend fun returnToLatest(): TimelinePageOutcome =
+        TimelinePageOutcome.Unchanged(
+            reason = ConversationWindowUnchangedReason.TERMINAL,
+            current = latestInstalledPage,
+        )
 
     /** Wakes pending window operations before [close]; a no-op on seams without a window. */
     suspend fun cancel() = Unit

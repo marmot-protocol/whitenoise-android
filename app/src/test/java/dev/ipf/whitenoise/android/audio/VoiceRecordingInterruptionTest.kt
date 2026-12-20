@@ -234,6 +234,7 @@ class VoiceRecordingInterruptionTest {
                 assertTrue(completed.isEmpty())
 
                 assertTrue(controller.resume())
+                runCurrent()
                 assertEquals(1, ttsSurrenders)
                 assertFalse(controller.isPaused)
                 assertEquals(1, session.resumes)
@@ -247,6 +248,114 @@ class VoiceRecordingInterruptionTest {
                 assertEquals(1, session.stops)
                 assertEquals(1, completed.size)
                 assertFalse(controller.isPaused)
+            }
+        }
+
+    /** Rapid pause-resume-pause before the recorder thread drains applies only net state transitions. */
+    @Test
+    fun rapidPauseResumePauseSkipsRedundantNativeTransitions() =
+        runTest {
+            val recorderThread = HeldDispatcher()
+            withRecording(recorderDispatcher = recorderThread) {
+                controller.start()
+                runCurrent()
+                recorderThread.runQueued()
+                runCurrent()
+                val session = sessions.single()
+
+                controller.pauseCapture()
+                assertTrue(controller.resume())
+                runCurrent()
+                recorderThread.runQueued()
+                runCurrent()
+                assertEquals("cancelled pause before dispatch must not pause natively", 0, session.pauses)
+                assertEquals("redundant resume must not call native resume", 0, session.resumes)
+
+                controller.pauseCapture()
+                assertTrue(controller.resume())
+                controller.pauseCapture()
+                runCurrent()
+                recorderThread.runQueued()
+                runCurrent()
+                assertEquals("pause-resume-pause must call native pause once", 1, session.pauses)
+                assertEquals("pause-resume-pause must not call native resume", 0, session.resumes)
+            }
+        }
+
+    /** Cancelling finalization while pause() is blocked on recorderDispatcher waits for pause() before cancel(). */
+    @Test
+    fun cancellingFinalizeWaitsForInFlightPauseBeforeCallingCancel() =
+        runTest {
+            val recorderThread = HeldDispatcher()
+            withRecording(recorderDispatcher = recorderThread) {
+                controller.start()
+                runCurrent()
+                recorderThread.runQueued()
+                runCurrent()
+                val session = sessions.single()
+
+                // Queue pause() on recorderThread without running it yet, then stop() + cancel() during tail wait.
+                controller.pauseCapture()
+                runCurrent()
+                controller.stop()
+                runCurrent()
+                controller.cancel()
+                runCurrent()
+
+                assertEquals("cancel() must not run while pause() is still pending", 0, session.cancels)
+                // Run the cleanup first, as a second IO thread could; it must wait for the queued pause().
+                recorderThread.runLast()
+                assertEquals("cancel() must wait until pause() finishes its coroutine", 0, session.cancels)
+                recorderThread.runNext()
+                assertEquals(1, session.pauses)
+                runCurrent()
+                recorderThread.runQueued()
+                runCurrent()
+
+                assertEquals(listOf("pause", "cancel"), session.events)
+                assertEquals(1, session.cancels)
+                assertFalse(controller.isFinalizing)
+                assertFalse(coordinator.isOwnedBy(controller))
+            }
+        }
+
+    /** Stop after Pause skips the tail even while an earlier Resume is still finishing on the recorder thread. */
+    @Test
+    fun stopAfterPendingPauseSkipsTheTailBehindAnInFlightResume() =
+        runTest {
+            val recorderThread = HeldDispatcher()
+            withRecording(recorderDispatcher = recorderThread) {
+                controller.start()
+                runCurrent()
+                recorderThread.runQueued()
+                runCurrent()
+                controller.lock()
+                val session = sessions.single()
+                controller.pauseCapture()
+                runCurrent()
+                recorderThread.runQueued()
+                runCurrent()
+                assertEquals(1, session.pauses)
+
+                // Resume stays queued on the recorder thread through Pause and Stop.
+                assertTrue(controller.resume())
+                runCurrent()
+                controller.pauseCapture()
+                controller.stop()
+                runCurrent()
+                val stoppedAt = testScheduler.currentTime
+                while (recorderThread.hasQueued) {
+                    recorderThread.runQueued()
+                    runCurrent()
+                }
+
+                assertEquals(
+                    "Stop must follow the in-flight resume without a tail",
+                    listOf("pause", "resume", "stop", "cancel"),
+                    session.events,
+                )
+                assertEquals(stoppedAt, testScheduler.currentTime)
+                assertEquals(1, completed.size)
             }
         }
 
@@ -501,6 +610,14 @@ class VoiceRecordingInterruptionTest {
         fun runQueued() {
             while (queued.isNotEmpty()) queued.removeFirst().run()
         }
+
+        fun runNext() {
+            if (queued.isNotEmpty()) queued.removeFirst().run()
+        }
+
+        fun runLast() {
+            if (queued.isNotEmpty()) queued.removeLast().run()
+        }
     }
 
     private class Session(
@@ -514,6 +631,7 @@ class VoiceRecordingInterruptionTest {
         var pauses = 0
         var resumes = 0
         var cancels = 0
+        val events = mutableListOf<String>()
 
         /** Creates deterministic captured bytes without invoking the platform encoder, or throws [startFailure]. */
         override fun start() {
@@ -524,6 +642,7 @@ class VoiceRecordingInterruptionTest {
         /** Counts finalization and optionally simulates an unsaveable capture or disposal race. */
         override fun stop(): VoiceRecordingResult? {
             stops++
+            events.add("stop")
             onStop?.invoke()
             if (!saveable) {
                 file.delete()
@@ -534,15 +653,18 @@ class VoiceRecordingInterruptionTest {
 
         override fun pause() {
             pauses++
+            events.add("pause")
         }
 
         override fun resume() {
             resumes++
+            events.add("resume")
         }
 
         /** Deletes an unfinished fake capture while leaving an already finalized result to its owner. */
         override fun cancel() {
             cancels++
+            events.add("cancel")
             if (stops == 0) file.delete()
         }
     }

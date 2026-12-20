@@ -20,6 +20,14 @@
         ]
       },
       {
+        "surface": "ConversationInboundVisibilityCoverEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationForegroundPresentation.kt",
+        "anchor": "fun ConversationInboundVisibilityCoverEffect(",
+        "test_ids": [
+          "CON-002"
+        ]
+      },
+      {
         "surface": "ConversationWindowVisibleEffect",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationForegroundPresentation.kt",
         "anchor": "fun ConversationWindowVisibleEffect(",
@@ -29,6 +37,14 @@
       }
     ],
     "source_coverage": [
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationForegroundPresentation.kt",
+        "surface": "Settings routes suspend inbound message visibility timing",
+        "anchor": "fun ConversationInboundVisibilityCoverEffect(",
+        "test_ids": [
+          "CON-002"
+        ]
+      },
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationForegroundPresentation.kt",
         "surface": "Local content and IME geometry share the existing presentation deadline",

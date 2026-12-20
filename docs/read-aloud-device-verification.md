@@ -17,18 +17,24 @@ One engine must actually deliver usable `onRangeStart` callbacks; the other must
 actually complete speech without them. A source comment or advertised feature
 is insufficient. The opt-in instrumented case
 `TtsRealEnginePositionAndroidTest` accepts `ttsEngine` and `ttsExpectedRanges`
-arguments, uses the selected installed engine through the production adapter,
-and verifies body word coordinates after sender narration. It leaves the default
-engine unchanged. Run it once with each engine, recording actual test output.
-Missing arguments skip the case and cannot count as physical proof.
+arguments and runs the selected installed engine through the production adapter.
+With `ttsExpectedRanges=true`, it verifies mapped body word coordinates after
+sender narration. With `ttsExpectedRanges=false`, it verifies that playback
+identifies the active body sentence passage without fabricating word spans. It
+leaves the default engine unchanged. Run it once with each engine, recording
+actual test output. Missing arguments skip the case and cannot count as
+physical proof.
 
 ## Synthetic speaker controls
 
 For the two-member narration check, run
 `TtsRealEnginePositionAndroidTest#twoMemberPlaybackSubmitsOnlyChangedSpeakerPrefixes`
 with the same explicit engine/range arguments. It verifies four actual platform
-submissions: A, A, B and A. It waits for all four completions; its aggregate word
-mapping assertions do not independently qualify every message's highlight.
+submissions: A, A, B and A. It waits for all four completions and verifies that
+each utterance publishes its active body sentence passage (with mapped word
+coordinates when `ttsExpectedRanges=true`, or no word spans when
+`ttsExpectedRanges=false`); aggregate word checks do not independently qualify
+every message's word highlight.
 
 For an unknown emoji-name pronunciation report, run the opt-in
 `TtsSpeakerSynthesisDeviceTest#exportSyntheticSpeakerNameAudioControls` with
@@ -48,9 +54,10 @@ Use disposable messages containing several sentences, Markdown, links,
 mentions, accented text, supplementary Unicode, replies, and long collapsed
 messages. Include incoming and outgoing messages from different senders.
 
-- [ ] Start read-aloud in the visible conversation. Words match the actual
-  spoken body, without treating the sender prefix as message text. Sentence
-  highlighting remains usable when word timing is estimated.
+- [ ] Start read-aloud in the visible conversation. On engines with usable range
+  callbacks, words match the actual spoken body without treating the sender
+  prefix as message text. On engines without range callbacks, the active
+  sentence stays highlighted without fabricated word highlights.
 - [ ] Pause freezes progress; Resume retains the same session and location.
   Stop and natural completion clear the highlight and controls.
 - [ ] Follow reveals the current sentence beneath the player. A direct drag
