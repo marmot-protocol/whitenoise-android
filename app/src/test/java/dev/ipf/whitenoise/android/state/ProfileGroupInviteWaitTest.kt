@@ -29,6 +29,7 @@ import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.time.Duration
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.intrinsics.intercepted
@@ -42,6 +43,8 @@ import kotlin.coroutines.resume
 @Config(sdk = [36])
 class ProfileGroupInviteWaitTest {
     private val invites = Collections.synchronizedList(mutableListOf<String>())
+    private val groupBInviteAccounts = Collections.synchronizedList(mutableListOf<String>())
+    private val groupBAcknowledged = AtomicBoolean()
     private val initialAdminInvites = Collections.synchronizedList(mutableListOf<Pair<String, List<*>>>())
     private val promotions = Collections.synchronizedList(mutableListOf<String>())
 
@@ -122,20 +125,27 @@ class ProfileGroupInviteWaitTest {
             assertFalse(invitesOwner.retry())
         }
 
-    /** A new account must not dispatch the previous account's invite after an acknowledged refusal. */
+    /** The confirmed retry spends its acknowledgement for the original account and progress stops at the switch. */
     @Test
-    fun backgroundInviteStopsAdmittedRetryWhenAccountChanges() =
+    fun backgroundInviteSettlesOnlyAdmittedGroupWhenAccountChanges() =
         runBlocking {
             val acknowledgement = CompletableDeferred<Continuation<Unit>>()
             val state = appState(acknowledgement = acknowledgement)
             val resumeAcknowledgement = startAdmittedInvite(state, acknowledgement)
+            val owner = state.profileGroupInvites
+            val oldSnapshot = checkNotNull(owner.state.value)
             try {
                 state.switchMediaSessionForTest("other-account")
+                assertFalse(owner.isVisible(oldSnapshot.id))
             } finally {
                 resumeAcknowledgement.resume(Unit)
             }
-            awaitWithMainLooper { state.profileGroupInvites.state.value == null }
-            assertEquals(listOf(GROUP_A, GROUP_B), invites)
+            val retrySettled = start { state.withGroupCommitLock(ConversationTimelineTestIds.ACCOUNT_REF, GROUP_B) {} }
+            awaitWithMainLooper { retrySettled.isCompleted && owner.state.value == null }
+            retrySettled.await()
+            assertEquals(listOf(GROUP_A, GROUP_B, GROUP_B), invites)
+            assertEquals(List(2) { ConversationTimelineTestIds.ACCOUNT_REF }, groupBInviteAccounts)
+            assertFalse(groupBAcknowledged.get())
         }
 
     /** A confirmed retry can settle after Cancel while the same account and runtime own the invite. */
@@ -153,6 +163,7 @@ class ProfileGroupInviteWaitTest {
             }
             awaitWithMainLooper { owner.state.value?.isTerminal == true }
             assertEquals(listOf(GROUP_A, GROUP_B, GROUP_B), invites)
+            assertFalse(groupBAcknowledged.get())
             val results = checkNotNull(owner.state.value).groups.map { it.result }
             val accepted = ProfileGroupInviteResult.Accepted(InviteAcceptance.SENDING)
             assertEquals(listOf(accepted, accepted, ProfileGroupInviteResult.Cancelled), results)
@@ -479,19 +490,26 @@ class ProfileGroupInviteWaitTest {
                 "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
                 "groupCommitDelivery" -> null
                 "acknowledgeGroupCatchingUp" -> {
-                    @Suppress("UNCHECKED_CAST")
-                    val continuation = arguments?.last() as Continuation<Unit>
-                    check(checkNotNull(acknowledgement).complete(continuation.intercepted()))
-                    COROUTINE_SUSPENDED
+                    check(groupBAcknowledged.compareAndSet(false, true))
+                    if (acknowledgement == null) {
+                        Unit
+                    } else {
+                        @Suppress("UNCHECKED_CAST")
+                        val continuation = arguments?.last() as Continuation<Unit>
+                        check(acknowledgement.complete(continuation.intercepted()))
+                        COROUTINE_SUSPENDED
+                    }
                 }
                 "inviteMembersDetailed", "inviteMembersDetailedWithInitialAdmins" -> {
-                    val group = arguments?.get(1) as String
+                    val args = checkNotNull(arguments)
+                    val group = args[1] as String
                     val shouldFail = group in failFirstAttempt && group !in invites
                     if (name == "inviteMembersDetailedWithInitialAdmins") {
-                        initialAdminInvites += group to (checkNotNull(arguments)[3] as List<*>)
+                        initialAdminInvites += group to (args[3] as List<*>)
                     }
                     invites += group
-                    if (group == GROUP_B && acknowledgement?.isCompleted != true) {
+                    if (group == GROUP_B) groupBInviteAccounts += args[0] as String
+                    if (group == GROUP_B && !groupBAcknowledged.getAndSet(false)) {
                         failSuspendedNativeCall(arguments, MarmotKitException.GroupCatchingUp(group))
                     } else if (shouldFail) {
                         failSuspendedNativeCall(arguments, IllegalStateException("test invite failure"))

@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -29,7 +30,9 @@ internal enum class GroupChangeCaution {
 }
 
 /** Marks the retry that follows recorded acknowledgements, see [isAdmittedGroupChange]. */
-private object AdmittedGroupChange : AbstractCoroutineContextElement(AdmittedGroupChangeKey)
+private class AdmittedGroupChange(
+    val runtime: MarmotInterface?,
+) : AbstractCoroutineContextElement(AdmittedGroupChangeKey)
 
 /** The context key of [AdmittedGroupChange]. */
 private object AdmittedGroupChangeKey : CoroutineContext.Key<AdmittedGroupChange>
@@ -41,6 +44,13 @@ private object AdmittedGroupChangeKey : CoroutineContext.Key<AdmittedGroupChange
  * settled before acknowledging.
  */
 internal suspend fun isAdmittedGroupChange(): Boolean = currentCoroutineContext()[AdmittedGroupChangeKey] != null
+
+/** An acknowledged retry must use the runtime that recorded its acknowledgements. */
+internal suspend fun MarmotInterface.requireAdmittedGroupChangeRuntime(): MarmotInterface {
+    val expected = currentCoroutineContext()[AdmittedGroupChangeKey]?.runtime
+    if (expected != null && this !== expected) throw CancellationException("Group change runtime was replaced")
+    return this
+}
 
 /** The caution MDK's refusal carries, or null when this is not an overridable group-change refusal. */
 internal fun Throwable.groupChangeCaution(): GroupChangeCaution? =
@@ -165,9 +175,12 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
     change: suspend () -> T,
 ): T {
     val generation = runtimeGeneration
+    val runtime = marmotOrNull()
     val reviewedMembers = affectedMemberIds.map { resolveReviewedMemberRef(it) }
     val reviewedAdmins = initialAdminIds.map { resolveReviewedMemberRef(it) }.toSet()
-    val wanted = { activeAccountRef == accountRef && runtimeGeneration == generation && stillWanted() }
+    val wanted = {
+        activeAccountRef == accountRef && runtimeGeneration == generation && marmotOrNull() === runtime && stillWanted()
+    }
     return withGroupCommitLockHeld(accountRef, groupIdHex) {
         admitGroupChange(
             ask = { cautions ->
@@ -194,18 +207,23 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
                     else -> GroupChangeAnswer.Continue
                 }
             },
-            acknowledge = { caution ->
-                marmotIo {
-                    when (caution) {
-                        GroupChangeCaution.CatchingUp -> acknowledgeGroupCatchingUp(accountRef, groupIdHex)
-                        GroupChangeCaution.Undelivered -> acknowledgeGroupCommitUndelivered(accountRef, groupIdHex)
+            acknowledge = { cautions ->
+                wanted() && marmotIo {
+                    if (this !== runtime || !wanted()) return@marmotIo false
+                    for (caution in cautions) {
+                        when (caution) {
+                            GroupChangeCaution.CatchingUp -> acknowledgeGroupCatchingUp(accountRef, groupIdHex)
+                            GroupChangeCaution.Undelivered -> acknowledgeGroupCommitUndelivered(accountRef, groupIdHex)
+                        }
                     }
+                    true
                 }
             },
             // MDK checks catching up first, so an owed commit's refusal hides behind it until the retry. A read that
             // fails counts as owed: asking once too often costs a question, asking too rarely leaves consent behind.
             hiddenBehind = { caution -> hiddenGroupChangeCautions(caution, accountRef, groupIdHex) },
             stillWanted = wanted,
+            runtime = runtime,
             change = change,
         )
     }
@@ -267,40 +285,39 @@ internal enum class GroupChangeAnswer {
  * MDK keeps an acknowledgement until an attempt spends it, even when the other caution then refuses that attempt. So
  * every caution the retry will meet, including those [hiddenBehind] the reported one, is asked about in one session
  * before any is acknowledged, and read again once the user has answered, because answering takes time. The change
- * must still be [stillWanted] just before acknowledging. Once the user continues, the acknowledgements and their
- * retry run together even if the caller is cancelled meanwhile, so none is left for some later change.
+ * must still be [stillWanted] just before acknowledging. [acknowledge] may also return false if it cannot start on
+ * the original runtime. Once acknowledgement starts, it and the retry run together despite caller cancellation.
  *
  * What the app cannot see is out of reach: MDK has no read-only catching-up check, so a group that starts catching up
  * while the user answers an undelivered question refuses the retry with the undelivered acknowledgement already kept.
  */
 internal suspend fun <T> admitGroupChange(
     ask: suspend (List<GroupChangeCaution>) -> GroupChangeAnswer,
-    acknowledge: suspend (GroupChangeCaution) -> Unit,
+    acknowledge: suspend (List<GroupChangeCaution>) -> Boolean,
     hiddenBehind: suspend (GroupChangeCaution) -> List<GroupChangeCaution> = { emptyList() },
     stillWanted: () -> Boolean = { true },
+    runtime: MarmotInterface? = null,
     change: suspend () -> T,
 ): T {
     val asked = mutableSetOf<GroupChangeCaution>()
-    var consented = emptyList<GroupChangeCaution>()
+    var attempt = change
     while (true) {
         val refusal =
             try {
-                val admitted = consented
-                return if (admitted.isEmpty()) {
-                    change()
-                } else {
-                    withContext(NonCancellable + AdmittedGroupChange) {
-                        admitted.forEach { acknowledge(it) }
-                        change()
-                    }
-                }
+                return attempt()
             } catch (refused: MarmotKitException) {
                 refused
             }
         val caution = refusal.groupChangeCaution()
         if (caution == null || !asked.add(caution)) throw refusal
-        consented = consentToEvery(listOf(caution), refusal, asked, ask, hiddenBehind)
+        val consented = consentToEvery(listOf(caution), refusal, asked, ask, hiddenBehind)
         if (!stillWanted()) throw GroupChangeDeclinedException(refusal)
+        attempt = {
+            withContext(NonCancellable) {
+                if (!acknowledge(consented)) throw GroupChangeDeclinedException(refusal)
+                withContext(AdmittedGroupChange(runtime)) { change() }
+            }
+        }
     }
 }
 

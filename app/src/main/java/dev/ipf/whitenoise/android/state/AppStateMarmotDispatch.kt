@@ -8,7 +8,7 @@ import kotlinx.coroutines.withContext
 internal suspend fun <T> WhiteNoiseAppState.dispatchMarmot(
     dispatcher: CoroutineDispatcher,
     block: suspend MarmotInterface.() -> T,
-): T = withContext(dispatcher) { marmot().block() }
+): T = withContext(dispatcher) { marmot().requireAdmittedGroupChangeRuntime().block() }
 
 /** Measures one bridge attempt on [dispatcher] only if it began under the current analytics permission. */
 internal suspend fun <T> WhiteNoiseAppState.dispatchMarmot(
@@ -18,7 +18,7 @@ internal suspend fun <T> WhiteNoiseAppState.dispatchMarmot(
 ): T {
     val ticket = diagnostics.observations.ticket()
     return withContext(dispatcher) {
-        val runtime = marmot()
+        val runtime = marmot().requireAdmittedGroupChangeRuntime()
         marmotBridgeTracer.trace(
             traceSection,
             recordTiming = { name, durationMs, outcome ->

@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.group.groupChangeConfirmationText
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -133,7 +134,7 @@ class GroupChangeAdmissionTest {
                             wanted = false
                             GroupChangeAnswer.Continue
                         },
-                        acknowledge = { acknowledged += it },
+                        acknowledge = { acknowledged.addAll(it) },
                         stillWanted = { wanted },
                         change = { attempts.attempt() },
                     )
@@ -141,6 +142,49 @@ class GroupChangeAdmissionTest {
             assertTrue("$failure", failure is GroupChangeDeclinedException)
             assertTrue(acknowledged.isEmpty())
             assertEquals(1, attempts.count)
+        }
+
+    /** A lost account or runtime at native dispatch declines the retry with the original refusal. */
+    @Test
+    fun aRefusedAcknowledgementDoesNotDispatchTheRetry() =
+        runTest {
+            val refusal = MarmotKitException.GroupCatchingUp(GROUP)
+            val attempts = scripted(refusal)
+            val failure =
+                runCatching {
+                    admitGroupChange(
+                        ask = { GroupChangeAnswer.Continue },
+                        acknowledge = { false },
+                        change = { attempts.attempt() },
+                    )
+                }.exceptionOrNull() as GroupChangeDeclinedException
+            assertSame(refusal, failure.refusal)
+            assertTrue(acknowledged.isEmpty())
+            assertEquals(1, attempts.count)
+        }
+
+    /** A runtime swap cannot retarget the retry after the original runtime acknowledged it. */
+    @Test
+    fun anAcknowledgedRetryRequiresTheOriginalRuntime() =
+        runTest {
+            val runtime = ConversationActionFixtures.native { _, _ -> error("Unexpected call on original runtime") }
+            val replacement = ConversationActionFixtures.native { _, _ -> error("Unexpected call on replacement runtime") }
+            val refusal = MarmotKitException.GroupCatchingUp(GROUP)
+            val failure =
+                runCatching {
+                    admitGroupChange(
+                        ask = { GroupChangeAnswer.Continue },
+                        acknowledge = { acknowledged.addAll(it) },
+                        runtime = runtime,
+                        change = {
+                            if (!isAdmittedGroupChange()) throw refusal
+                            assertSame(runtime, runtime.requireAdmittedGroupChangeRuntime())
+                            replacement.requireAdmittedGroupChangeRuntime()
+                        },
+                    )
+                }.exceptionOrNull()
+            assertTrue("$failure", failure is CancellationException)
+            assertEquals(listOf(GroupChangeCaution.CatchingUp), acknowledged)
         }
 
     /** Only the retry after acknowledging is marked admitted, so only it skips the change's own ownership guards. */
@@ -151,7 +195,7 @@ class GroupChangeAdmissionTest {
             val admitted = mutableListOf<Boolean>()
             admitGroupChange(
                 ask = { GroupChangeAnswer.Continue },
-                acknowledge = { acknowledged += it },
+                acknowledge = { acknowledged.addAll(it) },
                 change = {
                     admitted += isAdmittedGroupChange()
                     attempts.attempt()
@@ -171,7 +215,7 @@ class GroupChangeAdmissionTest {
                 runCatching {
                     admitGroupChange(
                         ask = { GroupChangeAnswer.Unavailable },
-                        acknowledge = { acknowledged += it },
+                        acknowledge = { acknowledged.addAll(it) },
                         change = { attempts.attempt() },
                     )
                 }.exceptionOrNull()
@@ -192,7 +236,7 @@ class GroupChangeAdmissionTest {
                         ask = { GroupChangeAnswer.Continue },
                         acknowledge = {
                             acknowledging.await()
-                            acknowledged += it
+                            acknowledged.addAll(it)
                         },
                         change = { attempts.attempt() },
                     )
@@ -329,7 +373,7 @@ class GroupChangeAdmissionTest {
                 asked += cautions
                 if (proceed) GroupChangeAnswer.Continue else GroupChangeAnswer.Wait
             },
-            acknowledge = { acknowledged += it },
+            acknowledge = { acknowledged.addAll(it) },
             change = { attempts.attempt() },
         )
 
@@ -346,7 +390,7 @@ class GroupChangeAdmissionTest {
                 sessions += listOf(cautions)
                 answers[sessions.size - 1]
             },
-            acknowledge = { acknowledged += it },
+            acknowledge = { acknowledged.addAll(it) },
             hiddenBehind = { hidden(it) },
             change = { attempts.attempt() },
         )

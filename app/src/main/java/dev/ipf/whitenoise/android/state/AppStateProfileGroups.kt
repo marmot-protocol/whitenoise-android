@@ -104,7 +104,8 @@ internal fun WhiteNoiseAppState.startProfileGroupInvites(
     val account = activeAccountRef
     val activation = account?.let(accountSwitchHandoff::captureForAccount)
     if (ref.isEmpty() || account == null || activation == null) return false
-    val runtime = runtimeGeneration
+    val generation = runtimeGeneration
+    val runtime = marmotOrNull() ?: return false
     val targets =
         selectedGroups
             .map { it.copy(groupIdHex = it.groupIdHex.trim()) }
@@ -112,7 +113,8 @@ internal fun WhiteNoiseAppState.startProfileGroupInvites(
             .distinctBy { it.groupIdHex.lowercase() }
     val stillOwned = {
         activeAccountRef == account &&
-            runtimeGeneration == runtime &&
+            runtimeGeneration == generation &&
+            marmotOrNull() === runtime &&
             accountSwitchHandoff.isCurrent(activation) &&
             !signOutInProgress &&
             !wipeInProgress &&
@@ -148,8 +150,8 @@ internal fun WhiteNoiseAppState.startProfileGroupInvites(
  * Invites [ref] to one group of a profile fan-out. Returns null when the user chose to wait on that group's
  * change question, so only that group stays uninvited; cancellation still propagates and stops the fan-out.
  * Waiting for the group's lock can outlast [account] or the runtime, so [stillWanted] is checked under the lock
- * and again before dispatch. An admitted retry can finish after Cancel while the original activation and runtime
- * still own it.
+ * and again before dispatch. Once acknowledged, the retry finishes on the original runtime so the acknowledgement
+ * cannot carry over to another change. [stillOwned] keeps an earlier account's result out of the current UI.
  */
 @Suppress("LongParameterList")
 private suspend fun WhiteNoiseAppState.inviteProfileToGroup(
@@ -178,7 +180,7 @@ private suspend fun WhiteNoiseAppState.inviteProfileToGroup(
                     val admitted = isAdmittedGroupChange()
                     val result =
                         marmotIo(MarmotTraceSection.INVITE_MEMBERS) {
-                            if (!stillOwned() || (!admitted && !stillWanted())) return@marmotIo null
+                            if (!admitted && !stillWanted()) return@marmotIo null
                             if (makeAdmin) {
                                 inviteMembersDetailedWithInitialAdmins(account, groupIdHex, members, admins)
                             } else {
