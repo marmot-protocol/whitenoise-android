@@ -1466,7 +1466,7 @@ internal fun ConversationScreen(
             collectPagingEdgeStops(listState, controller)
         }
         LaunchedEffect(listState, controller) {
-            collectOlderPagingRequests(listState, controller, seededTailState.initialTimelineAnchored)
+            collectOlderPagingRequests(listState, controller, seededTailState, scrollCoordinator)
         }
         // Loading the authoritative unread boundary can shift a capped subscription
         // window away from the newest edge. Page forward again as the reader reaches

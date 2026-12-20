@@ -289,6 +289,78 @@ class ConversationJumpToNewestRouteCoverageTest {
         }
     }
 
+    /** Tapping Jump to newest with newer rows unloaded pauses automatic prefetch and lands on the latest window. */
+    @Test
+    @Suppress("LongMethod") // Exercises unloaded jump, mid-jump dual-edge prefetch suppression, and tail settle.
+    fun tappingNewestWithUnloadedTailSkipsAutomaticPrefetchAndLandsDirectly() {
+        val context = mountAtLiveTail(opening = ConversationAnchorKindFfi.LATEST, historyRows = 60)
+        val scripted = checkNotNull(timeline)
+        val conversation = checkNotNull(controller)
+        parkInHistory(scripted)
+        val parked = checkNotNull(scripted.installedWindow)
+        val unloaded = parked.page.copy(hasMoreBefore = false, hasMoreAfter = true)
+        val unloadedFrame = parked.frame.next(parked.frame.anchor.kind)
+        scripted.installedWindow = InstalledConversationWindow(unloaded, unloadedFrame)
+        scripted.emitWindow(unloaded)
+        awaitConversationCondition {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
+            conversation.hasMoreAfterTimeline
+        }
+
+        val newest = routeRecord("d7".repeat(32), 500uL, "Newest message outside loaded window")
+        val latestPage = timelinePage(*(history.drop(1) + newest).toTypedArray())
+        val returnStarted = CompletableDeferred<Unit>()
+        val releaseReturn = CompletableDeferred<Unit>()
+        scripted.latestReplies.clear()
+        scripted.latestReplies +=
+            InstalledConversationWindow(latestPage, unloadedFrame.next(ConversationAnchorKindFfi.LATEST, by = 2uL))
+        scripted.beforeLatestReply = {
+            returnStarted.complete(Unit)
+            releaseReturn.await()
+        }
+        try {
+            val label = context.getString(R.string.jump_to_newest)
+            composeRule.onNode(hasContentDescription(label, substring = true)).performClick()
+            awaitConversationCondition {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
+                returnStarted.isCompleted
+            }
+            val forwardsDuringJump = scripted.forwardsCallCount
+            val backwardsDuringJump = scripted.backwardsCallCount
+            // Arm both older and newer prefetch flags mid-jump; neither collector may fire while Jump to newest runs.
+            val bothEdges = unloaded.copy(hasMoreBefore = true, hasMoreAfter = true)
+            val bothEdgesFrame = unloadedFrame.next(parked.frame.anchor.kind)
+            scripted.installedWindow = InstalledConversationWindow(bothEdges, bothEdgesFrame)
+            scripted.emitWindow(bothEdges)
+            awaitConversationCondition {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
+                conversation.hasMoreBefore && conversation.hasMoreAfterTimeline
+            }
+            settle(10)
+            assertEquals(
+                "automatic newer prefetch must pause during Jump to newest",
+                forwardsDuringJump,
+                scripted.forwardsCallCount,
+            )
+            assertEquals(
+                "automatic older prefetch must pause during Jump to newest",
+                backwardsDuringJump,
+                scripted.backwardsCallCount,
+            )
+            releaseReturn.complete(Unit)
+            // Advance Compose's paused frame clock so the jump coroutine resumes on AndroidUiDispatcher and measures.
+            settle(90)
+            assertFalse(conversation.hasMoreAfterTimeline)
+            assertTrue(conversation.window.followsLatest)
+            assertTailShows(newest)
+            assertEquals(1, scripted.returnToLatestCallCount)
+            assertEquals(forwardsDuringJump, scripted.forwardsCallCount)
+            assertEquals(backwardsDuringJump, scripted.backwardsCallCount)
+        } finally {
+            releaseReturn.complete(Unit)
+        }
+    }
+
     /** The real @ button opens the older of two unread mentions before a second frame can scroll. */
     @Test
     fun tappingMentionShowsTheOldestUnreadMentionOnTheNextFrame() {
