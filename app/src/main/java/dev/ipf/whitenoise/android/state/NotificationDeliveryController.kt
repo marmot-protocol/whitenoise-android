@@ -108,7 +108,7 @@ internal class NotificationDeliveryController(
     internal val pushWakeStorageDispatcher: CoroutineDispatcher,
     internal val pushServerConfigProvider: () -> PushServerConfig?,
     internal val fcmTokenReaderOverride: (suspend () -> String?)?,
-    private val nativePushCapabilityResolver: (PushServerConfig?) -> NativePushCapability,
+    internal val nativePushCapabilityResolver: (PushServerConfig?) -> NativePushCapability,
     internal val nativePushFallbackPlatform: NativePushFallbackPlatform,
     internal val pushTokenStore: PushTokenStore,
     internal val localNotificationPresenter: LocalNotificationPresenter,
@@ -189,6 +189,8 @@ internal class NotificationDeliveryController(
     var notificationBatteryPolicy by mutableStateOf(NotificationBatteryPolicy.Unknown)
         internal set
 
+    internal val nativePushCapabilityCache = NativePushCapabilityCache()
+
     internal var scheduleNativePushRegistrationSync: () -> Boolean = {
         NativePushRegistrationSyncScheduler.schedule(appContext)
     }
@@ -238,11 +240,11 @@ internal class NotificationDeliveryController(
         notificationDeliveryMode(
             settings = localNotificationSettings,
             persistentConnectionEnabled = backgroundConnectionEnabled,
-            nativePushCapability = nativePushCapability(),
+            nativePushCapability = observedNativePushCapability(),
         )
 
     /** Refreshes Android's live battery policy only on an explicit lifecycle or UI edge. */
-    private val batteryPolicyRefresh =
+    internal val batteryPolicyRefresh =
         NotificationBatteryPolicyRefresh(
             scope = notificationScope,
             readDispatcher = Dispatchers.IO,
@@ -252,8 +254,8 @@ internal class NotificationDeliveryController(
 
     fun refreshNotificationBatteryPolicy() = batteryPolicyRefresh.refreshNow()
 
-    /** App resume needs no synchronous answer: only the settings screen renders it, and it refreshes on resume. */
-    fun refreshNotificationBatteryPolicyInBackground() = batteryPolicyRefresh.refreshInBackground()
+    /** App resume needs no synchronous answer: warms battery policy and cold push capability off-main. */
+    fun refreshNotificationBatteryPolicyInBackground() = refreshBatteryAndWarmPushCapability()
 
     /**
      * Applies one latest-wins delivery choice. Replacement delivery is confirmed before the prior
@@ -404,7 +406,8 @@ internal class NotificationDeliveryController(
 
     /** Returns the first unmet native-push prerequisite without reaching later SDKs. */
     @Suppress("MaxLineLength")
-    internal fun nativePushCapability(config: PushServerConfig? = pushServerConfigProvider()): NativePushCapability = nativePushCapabilityResolver(config)
+    internal fun nativePushCapability(config: PushServerConfig? = pushServerConfigProvider()): NativePushCapability =
+        nativePushCapabilityResolver(config).also { nativePushCapabilityCache.capability = it }
 
     /** Atomically persists a rotated token and pending sync flag while advancing rotation order (#5384). */
     internal fun recordRotatedTokenAndPendingSync(token: String): Boolean {

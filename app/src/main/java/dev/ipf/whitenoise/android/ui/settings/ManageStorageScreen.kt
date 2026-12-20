@@ -28,7 +28,12 @@ internal const val LARGEST_ATTACHMENTS_LIST = "*"
 
 /** A new controller for every account, runtime or eligibility change, so no figure crosses accounts. */
 @Composable
-internal fun rememberManageStorageController(appState: WhiteNoiseAppState): ManageStorageController {
+internal fun rememberManageStorageController(
+    appState: WhiteNoiseAppState,
+    readUsage: Boolean = true,
+    readKeepMedia: Boolean = true,
+    readChats: Boolean = true,
+): ManageStorageController {
     val scope = rememberCoroutineScope()
     val eligible = appState.manageStorageEligible()
     val controller =
@@ -36,7 +41,9 @@ internal fun rememberManageStorageController(appState: WhiteNoiseAppState): Mana
             ManageStorageController(appState.manageStorageAccess(), scope)
         }
     DisposableEffect(controller) { onDispose { controller.close() } }
-    LaunchedEffect(controller) { controller.refresh() }
+    LaunchedEffect(controller, readUsage, readKeepMedia, readChats) {
+        controller.refresh(readUsage = readUsage, readKeepMedia = readKeepMedia, readChats = readChats)
+    }
     return controller
 }
 
@@ -52,11 +59,16 @@ internal fun ManageStorageScreen(
     openList: String? = null,
     onOpenList: (String) -> Unit = {},
 ) {
-    val controller = rememberManageStorageController(appState)
+    val isOverview = openList == null
+    val readChats = isOverview || openList != LARGEST_ATTACHMENTS_LIST
+    val controller =
+        rememberManageStorageController(
+            appState = appState,
+            readUsage = isOverview,
+            readKeepMedia = isOverview,
+            readChats = readChats,
+        )
     val state by controller.state.collectAsStateWithLifecycle()
-    val documentDestination = rememberStorageDocumentDestinationState()
-    val onSelectDocumentDestination =
-        rememberStorageDocumentDestinationHandler(appState, documentDestination.preference)
     val context = LocalContext.current
     LaunchedEffect(state.outcome) {
         state.outcome?.let {
@@ -64,7 +76,10 @@ internal fun ManageStorageScreen(
             controller.outcomeShown()
         }
     }
-    if (openList == null) {
+    if (isOverview) {
+        val documentDestination = rememberStorageDocumentDestinationState()
+        val onSelectDocumentDestination =
+            rememberStorageDocumentDestinationHandler(appState, documentDestination.preference)
         ManageStorageContent(
             appState = appState,
             state = state,
@@ -73,7 +88,7 @@ internal fun ManageStorageScreen(
                 ManageStorageActions(
                     ownerKey = controller,
                     onRefresh = controller::refresh,
-                    onAction = controller::perform,
+                    onAction = { controller.perform(it) },
                     onOpenList = onOpenList,
                     onLoadMoreChats = controller::loadMoreChats,
                     documentDestination = documentDestination,
@@ -86,7 +101,7 @@ internal fun ManageStorageScreen(
             storage = state,
             groupIdHex = openList.takeUnless { it == LARGEST_ATTACHMENTS_LIST },
             onBack = onBack,
-            onAction = controller::perform,
+            onAction = { controller.perform(it, readKeepMedia = false, readChats = readChats) },
         )
     }
 }

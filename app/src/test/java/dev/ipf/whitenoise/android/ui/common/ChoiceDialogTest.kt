@@ -59,14 +59,13 @@ class ChoiceDialogTest {
         composeRule.onAllNodes(isSelectable()).assertCountEquals(3)
         composeRule.onNodeWithText("Default").assertIsSelected()
         composeRule.onNodeWithText("Large").performClick()
-        composeRule.runOnIdle { assertEquals(emptyList<String>(), selections) }
-        composeRule.mainClock.advanceTimeBy(96)
-        composeRule.onNodeWithText("Font size", useUnmergedTree = true).assertExists()
-        composeRule.mainClock.advanceTimeBy(320)
-        composeRule.onNodeWithText("Font size").assertDoesNotExist()
         composeRule.runOnIdle {
             assertEquals(listOf("Large"), selections)
             assertEquals(0, dismissals)
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onNodeWithText("Font size").assertDoesNotExist()
+        composeRule.runOnIdle {
             shown.value = true
             androidx.compose.runtime.snapshots.Snapshot
                 .sendApplyNotifications()

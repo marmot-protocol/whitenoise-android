@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.media.pdf.PdfMetadataScrubber
 import dev.ipf.whitenoise.android.media.sharedPlaintextSuffix
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
+import dev.ipf.whitenoise.android.state.CollectionAdmission
 import dev.ipf.whitenoise.android.state.CollectionDraftSourceFiles
 import dev.ipf.whitenoise.android.state.CollectionItemState
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -22,11 +23,15 @@ import dev.ipf.whitenoise.android.state.captureDraftSource
 import dev.ipf.whitenoise.android.state.consumeCollectionDraftFiles
 import dev.ipf.whitenoise.android.state.deferRestoredTaggedCaptionCleanup
 import dev.ipf.whitenoise.android.state.isRetired
+import dev.ipf.whitenoise.android.state.reconcilePendingAcceptedReplyCleanups
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sendOwnedDraftIds
+import dev.ipf.whitenoise.android.state.shouldAcceptMediaUploadForAccount
 import dev.ipf.whitenoise.android.ui.conversation.media.FILE_BACKED_DISK_RESERVE_BYTES
 import dev.ipf.whitenoise.android.ui.conversation.media.prepareStagingDirectory
 import dev.ipf.whitenoise.android.ui.conversation.media.usableSpaceFor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 
@@ -72,13 +77,50 @@ internal suspend fun WhiteNoiseAppState.finishCollectionDraftCleanup(operationId
     }
 }
 
-/** Resolves collection and single-file admission records before opening a sendable native shelf. */
+/** Result of journaling a collection operation while keeping Main-confined route checks on Main. */
+internal enum class CollectionAdmissionResult {
+    ADMITTED,
+    ROUTE_CHANGED,
+    STORAGE_FAILED,
+}
+
+/**
+ * Journals [operation] on IO while keeping Main-confined [canQueue] rechecks on the caller's thread.
+ * If the route or caption changed during the IO handoff, the unstarted operation is discarded before
+ * settlement so no stale-route send begins and no Compose state is read off-Main.
+ */
+@Suppress("LongParameterList") // Account, upload epoch, operation, admission fence, and Main route guard.
+internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
+    account: String,
+    sessionEpoch: Long,
+    operation: AttachmentCollectionOperation,
+    admission: CollectionAdmission,
+    canQueue: () -> Boolean,
+): CollectionAdmissionResult {
+    if (!canQueue()) return CollectionAdmissionResult.ROUTE_CHANGED
+    val canStart = {
+        val active = activeAccountRef
+        shouldAcceptMediaUploadForAccount(account, sessionEpoch, active, mediaUploadSessionEpoch())
+    }
+    val started = withContext(Dispatchers.IO) { attachmentCollections.start(operation, admission, canStart) }
+    return when {
+        !started -> CollectionAdmissionResult.STORAGE_FAILED
+        canQueue() -> CollectionAdmissionResult.ADMITTED
+        else -> {
+            attachmentCollections.discard(operation.id)
+            CollectionAdmissionResult.ROUTE_CHANGED
+        }
+    }
+}
+
+/** Resolves collection, single-file, and deferred accepted-reply cleanups before opening a sendable native shelf. */
 internal suspend fun WhiteNoiseAppState.reconcileDraftSends(
     account: String,
     controller: ConversationController,
 ) {
     val group = controller.group
     if (!group.isRetired && !group.unrecoverable) {
+        reconcilePendingAcceptedReplyCleanups(account, group.groupIdHex)
         restoreCollectionOperations(account, group.groupIdHex, readable = { canReadCollectionUri(appContext, it) })
     }
 }

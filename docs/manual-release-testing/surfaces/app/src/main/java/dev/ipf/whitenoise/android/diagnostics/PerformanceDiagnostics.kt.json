@@ -10,6 +10,23 @@
         "test_ids": [
           "SET-021"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/diagnostics/PerformanceDiagnostics.kt",
+        "surface": "Lazy performance diagnostics storage bind preserves export and clear after restart",
+        "anchor": "fun bind(context: Context)",
+        "test_ids": [
+          "SEC-009",
+          "SEC-010"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/diagnostics/PerformanceDiagnostics.kt",
+        "surface": "Process-scoped lazy performance diagnostics clear reuses active store without premature close",
+        "anchor": "fun clearStoredLog(wipeFilesDir: File? = null): Boolean",
+        "test_ids": [
+          "SEC-010"
+        ]
       }
     ]
   },

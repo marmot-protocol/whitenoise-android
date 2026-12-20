@@ -114,29 +114,31 @@ class PopupSurfaceLifetimeTest {
         }
     }
 
-    @Test fun growingSurfaceTakesInputHalfGrownButOtherSurfacesWaitForSettlement() {
-        lateinit var grown: PopupSurfaceMotion
-        lateinit var measured: PopupSurfaceMotion
+    /** Default popup surfaces accept taps immediately during entry while explicit opt-outs wait to settle. */
+    @Test fun defaultSurfaceAcceptsEntryInputImmediatelyWhileOptOutWaitsForSettlement() {
+        lateinit var defaultSurface: PopupSurfaceMotion
+        lateinit var settleOnly: PopupSurfaceMotion
         rule.mainClock.autoAdvance = false
         rule.setContent {
             CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
-                grown = rememberPopupSurfaceMotion(true, {}, inputDuringEntry = true)
-                measured = rememberPopupSurfaceMotion(true, {})
+                defaultSurface = rememberPopupSurfaceMotion(true, {})
+                settleOnly = rememberPopupSurfaceMotion(true, {}, inputDuringEntry = false)
             }
         }
         rule.mainClock.advanceTimeByFrame()
         publish {
-            assertFalse(grown.acceptsInput)
-            assertFalse(measured.acceptsInput)
+            assertEquals(true, defaultSurface.presence.value < 1f)
+            assertEquals(true, defaultSurface.acceptsInput)
+            assertFalse(settleOnly.acceptsInput)
         }
         rule.mainClock.advanceTimeBy(100)
         publish {
-            assertEquals(true, grown.presence.value < 1f)
-            assertEquals(true, grown.acceptsInput)
-            assertFalse(measured.acceptsInput)
+            assertEquals(true, defaultSurface.presence.value < 1f)
+            assertEquals(true, defaultSurface.acceptsInput)
+            assertFalse(settleOnly.acceptsInput)
         }
         rule.mainClock.advanceTimeBy(400)
-        publish { assertEquals(true, measured.acceptsInput) }
+        publish { assertEquals(true, settleOnly.acceptsInput) }
     }
 
     @Test fun dismissalCapturesAcceptedCallbackInsteadOfItsReplacement() {
@@ -290,7 +292,8 @@ class PopupSurfaceLifetimeTest {
         }
     }
 
-    @Test fun measurementHoldsTheSameClockAndActionsUntilNativeBodySettles() {
+    /** Unready presentations hold both presence and input until presentationReady becomes true. */
+    @Test fun measurementHoldsTheSameClockAndActionsUntilPresentationIsReady() {
         lateinit var surface: PopupSurfaceMotion
         val ready = mutableStateOf(false)
         rule.mainClock.autoAdvance = false
@@ -307,7 +310,7 @@ class PopupSurfaceLifetimeTest {
             ready.value = true
         }
         rule.mainClock.advanceTimeByFrame()
-        publish { assertFalse(surface.acceptsInput) }
+        publish { assertEquals(true, surface.acceptsInput) }
         rule.mainClock.advanceTimeBy(400)
         publish {
             assertEquals(1f, surface.presence.value)

@@ -11,8 +11,6 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
 import dev.ipf.whitenoise.android.ui.settings.AddRelaySheet
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -30,7 +28,8 @@ import org.robolectric.annotation.GraphicsMode
 class AsyncSheetMotionTest {
     @get:Rule val rule = createComposeRule()
 
-    @Test fun reportOutcomeWaitsForHideAndFinishesOnce() {
+    /** Accepted report outcome dispatches dismissal immediately once and never double-fires. */
+    @Test fun repeatedReportSuccessDismissesImmediatelyOnce() {
         val shown = mutableStateOf(true)
         val busy = mutableStateOf(false)
         var finish: (() -> Unit)? = null
@@ -61,13 +60,13 @@ class AsyncSheetMotionTest {
             requireNotNull(finish).invoke()
             requireNotNull(finish).invoke()
         }
-        rule.mainClock.advanceTimeBy(80)
-        rule.runOnIdle { assertEquals(0, dismissals) }
+        rule.runOnIdle { assertEquals(1, dismissals) }
         rule.mainClock.advanceTimeBy(800)
         rule.runOnIdle { assertEquals(1, dismissals) }
         rule.onNodeWithTag(REPORT_SHEET_TEST_TAG).assertDoesNotExist()
     }
 
+    /** Failed relay submit keeps input open until explicit success dispatches one dismissal. */
     @Test fun partialRelayOutcomeRetainsInputUntilExplicitSuccess() {
         val shown = mutableStateOf(true)
         val busy = mutableStateOf(false)
@@ -108,8 +107,7 @@ class AsyncSheetMotionTest {
         rule.waitForIdle()
         rule.mainClock.autoAdvance = false
         rule.runOnIdle { requireNotNull(finish).invoke() }
-        rule.mainClock.advanceTimeBy(80)
-        rule.runOnIdle { assertEquals(0, dismissals) }
+        rule.runOnIdle { assertEquals(1, dismissals) }
         rule.mainClock.advanceTimeBy(800)
         rule.runOnIdle { assertEquals(1, dismissals) }
     }
@@ -134,7 +132,8 @@ class AsyncSheetMotionTest {
         rule.onNodeWithTag(REPORT_SHEET_TEST_TAG).assertExists()
     }
 
-    @Test fun acceptedReportExitCannotBeInterruptedByUpwardDrag() {
+    /** Accepted report dismissal completes immediately once and removes the sheet from composition. */
+    @Test fun acceptedReportRemovesTheSheetOnTheNextFrame() {
         val shown = mutableStateOf(true)
         var finish: (() -> Unit)? = null
         var dismissals = 0
@@ -152,8 +151,9 @@ class AsyncSheetMotionTest {
         rule.onNodeWithTag("message.report.send").performClick()
         rule.mainClock.autoAdvance = false
         rule.runOnIdle { requireNotNull(finish).invoke() }
+        rule.runOnIdle { assertEquals(1, dismissals) }
         rule.mainClock.advanceTimeByFrame()
-        rule.onNodeWithTag(REPORT_SHEET_TEST_TAG).performTouchInput { swipeUp(durationMillis = 64) }
+        rule.onNodeWithTag(REPORT_SHEET_TEST_TAG).assertDoesNotExist()
         rule.mainClock.advanceTimeBy(800)
         rule.runOnIdle { assertEquals(1, dismissals) }
         rule.onNodeWithTag(REPORT_SHEET_TEST_TAG).assertDoesNotExist()

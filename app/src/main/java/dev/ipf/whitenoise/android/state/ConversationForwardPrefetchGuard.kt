@@ -102,6 +102,20 @@ internal class AutomaticPagingGuards {
     val newer = AutomaticPagingGuard(CONVERSATION_AUTOMATIC_NEWER_PAGE_ATTEMPTS)
     val older = AutomaticPagingGuard(CONVERSATION_AUTOMATIC_OLDER_PAGE_ATTEMPTS)
 
+    /** A rebuilt window lets prefetch try again from a new place in history (#2727). */
+    fun onPageApplied(
+        replaceWindow: Boolean,
+        mode: WindowApplyMode,
+        revision: ConversationWindowRevisionFfi?,
+    ) {
+        if (replaceWindow) {
+            reset()
+        } else {
+            older.onWindowApplied(revision)
+            if (mode == WindowApplyMode.REPLACE) newer.reset()
+        }
+    }
+
     /** Releases both directions; a live replacement is the recovery either prefetch was waiting for. */
     fun reset() {
         newer.reset()

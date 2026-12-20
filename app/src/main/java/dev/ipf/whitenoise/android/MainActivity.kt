@@ -195,7 +195,7 @@ class MainActivity : AppCompatActivity() {
         pinTapGate.replayWhenDecided(lifecycleScope, launchReplay.continuing(::consumeIntent))
         installAppUnlockPrompt()
         enableEdgeToEdge()
-        window.applyPreComposeWindowBackground(appState.themeMode, initialSystemDarkTheme)
+        applyPreComposeWindowTheme(appState.themeMode, initialSystemDarkTheme)
         // Overlap the process-owned bootstrap with the first composition; WhiteNoiseApp's effect joins this attempt.
         lifecycleScope.launch { appState.bootstrap() }
         installComposeContent()
@@ -247,7 +247,7 @@ class MainActivity : AppCompatActivity() {
             val bubbleTheme = BubbleTheme.resolve(state.themeMode, systemDarkTheme)
             // Apply the in-app theme before drawing Compose to keep the window and icons legible.
             DisposableEffect(state.themeMode, systemDarkTheme) {
-                window.applyPreComposeWindowBackground(state.themeMode, systemDarkTheme)
+                applyPreComposeWindowTheme(state.themeMode, systemDarkTheme)
                 onDispose { }
             }
             DisposableEffect(darkTheme, LocalConfiguration.current) {

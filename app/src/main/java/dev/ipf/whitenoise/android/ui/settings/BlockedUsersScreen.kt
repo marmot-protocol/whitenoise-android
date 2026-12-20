@@ -1,6 +1,10 @@
 package dev.ipf.whitenoise.android.ui.settings
 
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -13,6 +17,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.BlockedUserFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
@@ -23,6 +28,7 @@ import dev.ipf.whitenoise.android.state.setUserBlocked
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 internal const val BLOCKED_USERS_CONTENT_TAG = "blocked-users-content"
 
@@ -36,53 +42,69 @@ internal fun BlockedUsersScreen(
     val mirror = appState.runtimeMirrors.blocks
     var busyUser by remember { mutableStateOf<String?>(null) }
     SettingsScaffold(title = stringResource(R.string.blocked_users), onBack = onBack) {
-        SettingsList(modifier = Modifier.testTag(BLOCKED_USERS_CONTENT_TAG)) {
-            item { SettingsExplainer(stringResource(R.string.blocked_users_detail)) }
+        SettingsList(
+            modifier = Modifier.testTag(BLOCKED_USERS_CONTENT_TAG),
+            verticalArrangement = Arrangement.Top,
+        ) {
+            item(key = "blocked_users.detail") { SettingsExplainer(stringResource(R.string.blocked_users_detail)) }
             when {
-                !mirror.available -> item { SettingsExplainer(stringResource(R.string.block_list_unavailable)) }
-                mirror.users.isEmpty() -> item { SettingsExplainer(stringResource(R.string.blocked_users_empty)) }
-                else ->
-                    item {
-                        BlockedUsersGroup(
-                            appState = appState,
-                            users = mirror.users,
-                            busyUser = busyUser,
-                            onUnblock = { user ->
-                                val account = appState.activeAccountRef ?: return@BlockedUsersGroup
-                                busyUser = user.publicKey
-                                appState.launchMutation {
-                                    try {
-                                        val outcome = appState.setUserBlocked(account, user.publicKey, blocked = false)
-                                        blockOutcomeMessage(outcome)?.let(appState::present)
-                                    } finally {
-                                        busyUser = null
-                                    }
-                                }
-                            },
+                !mirror.available ->
+                    item(key = "blocked_users.unavailable") {
+                        SettingsExplainer(
+                            stringResource(R.string.block_list_unavailable),
+                            modifier = Modifier.padding(top = WhiteNoiseSpacing.Related),
                         )
                     }
+                mirror.users.isEmpty() ->
+                    item(key = "blocked_users.empty") {
+                        SettingsExplainer(
+                            stringResource(R.string.blocked_users_empty),
+                            modifier = Modifier.padding(top = WhiteNoiseSpacing.Related),
+                        )
+                    }
+                else ->
+                    blockedUsersItems(
+                        appState = appState,
+                        users = mirror.users,
+                        busyUser = busyUser,
+                        onUnblock = { user ->
+                            val account = appState.activeAccountRef ?: return@blockedUsersItems
+                            busyUser = user.publicKey
+                            appState.launchMutation {
+                                try {
+                                    val outcome = appState.setUserBlocked(account, user.publicKey, blocked = false)
+                                    blockOutcomeMessage(outcome)?.let(appState::present)
+                                } finally {
+                                    busyUser = null
+                                }
+                            }
+                        },
+                    )
             }
         }
     }
 }
 
 /**
- * One person row per blocked user, drawn like every other people list: their picture, name and short key, with
+ * One lazy person row per blocked user, drawn like every other people list: their picture, name and short key, with
  * Unblock on the right. Holding a row explains what unblocking does.
  */
-@Suppress("FunctionNaming")
-@Composable
-private fun BlockedUsersGroup(
+private fun LazyListScope.blockedUsersItems(
     appState: WhiteNoiseAppState,
     users: List<BlockedUserFfi>,
     busyUser: String?,
     onUnblock: (BlockedUserFfi) -> Unit,
 ) {
-    val unblockExplanation = stringResource(R.string.explanation_privacy_blocked_unblock)
-    val unblockLabel = stringResource(R.string.profile_unblock)
-    Column(Modifier.testTag("blocked_users.group")) {
-        users.forEachIndexed { index, user ->
-            val title = appState.chatMemberTitle(user.publicKey)
+    itemsIndexed(users, key = { _, user -> "blocked_users.${user.publicKey}" }) { index, user ->
+        val unblockExplanation = stringResource(R.string.explanation_privacy_blocked_unblock)
+        val unblockLabel = stringResource(R.string.profile_unblock)
+        val title = appState.chatMemberTitle(user.publicKey)
+        Box(
+            modifier =
+                Modifier
+                    .padding(top = if (index == 0) WhiteNoiseSpacing.Related else 0.dp)
+                    .then(if (index == 0) Modifier.testTag("blocked_users.group") else Modifier),
+        ) {
             PersonRow(
                 title = title,
                 subtitle = appState.shortNpub(user.publicKey).takeIf { it.isNotBlank() && it != title },

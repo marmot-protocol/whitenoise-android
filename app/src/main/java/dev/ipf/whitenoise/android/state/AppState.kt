@@ -76,8 +76,6 @@ import dev.ipf.whitenoise.android.media.editor.EditorSourceStore
 import dev.ipf.whitenoise.android.media.editor.MarmotMessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftMutationResult
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
-import dev.ipf.whitenoise.android.media.publicJpegPreviewPreferences
-import dev.ipf.whitenoise.android.media.remoteGiphyAutoLoadPreferences
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationRouting
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPreferences
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
@@ -342,10 +340,8 @@ class WhiteNoiseAppState private constructor(
     )
 
     internal val appContext = context.applicationContext
-    internal val publicJpegPreviewPreferences =
-        publicJpegPreviewPreferences(appContext) { isLocalContactAccount(accounts, it) }
-    internal val remoteGiphyAutoLoadPreferences =
-        remoteGiphyAutoLoadPreferences(appContext) { isLocalContactAccount(accounts, it) }
+    internal val publicJpegPreviewPreferences by lazy { createPublicJpegPreviewPreferences() }
+    internal val remoteGiphyAutoLoadPreferences by lazy { createRemoteGiphyAutoLoadPreferences() }
     internal val publicJpegPreviewLoader =
         dev.ipf.whitenoise.android.media
             .PublicJpegPreviewLoader()
@@ -356,21 +352,17 @@ class WhiteNoiseAppState private constructor(
     internal val preferences =
         preferencesOverride ?: appContext.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
     internal val firstRunChats = FirstRunChats(preferences, appContext.takeIf { startPlatformServices })
-    internal val contactPictureStore =
-        createContactPictureStore().also {
-            dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
-                .attach(it) { activeAccountRef }
-            AvatarImageLoader.attachActiveAccount { activeAccountRef }
-        }
+    internal val contactPictureStore = createContactPictureStore().also(::attachProcessStoreHooks)
     internal val notificationContactRowPictures = NotificationContactRowPictures()
-    internal val localGroupDeleteCleanupJournal =
+    internal val localGroupDeleteCleanupJournal by lazy {
         LocalGroupDeleteCleanupJournal(appContext.noBackupFilesDir.resolve("local-group-delete-cleanup"))
+    }
     internal val localGroupDeleteCleanupMutex = Mutex()
     internal val defaultDisappearingMessagesPreferences =
         DefaultDisappearingMessagesPreferences(appContext, preferences)
     internal val swipePreferences = SwipePreferences(preferences)
     internal val privateKeyReminders = PrivateKeyReminders(preferences)
-    internal val conversationDictationPreferences = ConversationDictationPreferences(appContext)
+    internal val conversationDictationPreferences by lazy { ConversationDictationPreferences(appContext) }
     internal val receivedVoiceTranscripts = ReceivedVoiceTranscripts()
     internal val microphoneCaptureCoordinator = MicrophoneCaptureCoordinator()
     internal val voiceNotesLazy = lazy { createVoiceNoteSessionOwner() }
@@ -382,7 +374,7 @@ class WhiteNoiseAppState private constructor(
     internal val dictation: AppConversationDictation =
         AppConversationDictation(
             appContext = appContext,
-            preferences = conversationDictationPreferences,
+            preferences = { conversationDictationPreferences },
             microphoneCaptureCoordinator = microphoneCaptureCoordinator,
             host =
                 object : AppConversationDictationHost {
@@ -3629,6 +3621,7 @@ class WhiteNoiseAppState private constructor(
     /** Retires only the signed-out account's transient drafts and controllers, preserving a replacement account. */
     private suspend fun clearSignedOutAccountMemory(account: String): Boolean {
         accounts.firstOrNull { it.label == account }?.let { privateKeyReminders.forget(it.accountIdHex) }
+        withContext(Dispatchers.IO) { EnforcedAttachmentPolicyAccounts.forgetAccount(account) }
         runtimeMirrors.groupSync.forgetAccount(account)
         receivedVoiceTranscripts.forgetAccount(account)
         attachmentCollections.forgetAccount(account)

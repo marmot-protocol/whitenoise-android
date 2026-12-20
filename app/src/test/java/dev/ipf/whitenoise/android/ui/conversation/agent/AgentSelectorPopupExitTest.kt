@@ -105,26 +105,23 @@ class AgentSelectorPopupExitTest {
         rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
-    /** A second tap during page entry must not activate a still invisible setting. */
-    @Test fun incomingOptionIgnoresTapsUntilItsFadeRevealsIt() {
+    /** An incoming option accepts taps immediately once visible during page entry without double-firing. */
+    @Test fun incomingOptionDispatchesOnceDuringEntry() {
         val expanded = mutableStateOf(true)
-        var chosen: String? = null
-        renderPopup(expanded, mutableStateOf(true)) { chosen = it }
+        val chosen = mutableListOf<String>()
+        renderPopup(expanded, mutableStateOf(true)) { chosen += it }
         rule.mainClock.autoAdvance = false
         try {
             rule.onNodeWithText("Model").performClick()
             rule.mainClock.advanceTimeBy(48)
-            // Use the physical position of the composed but transparent row, bypassing accessibility lookup.
             val option = rule.onNodeWithText("deep", useUnmergedTree = true)
             option.performTouchInput { click() }
-            rule.onNodeWithText("deep").assertDoesNotExist()
-            rule.mainClock.advanceTimeBy(160)
-            assertEquals(null, chosen)
-            assertTrue(expanded.value)
-            rule.onNodeWithText("deep").assertIsDisplayed()
-            option.performTouchInput { click() }
+            rule.runOnIdle {
+                assertEquals(listOf("deep"), chosen)
+                assertEquals(false, expanded.value)
+            }
             rule.mainClock.advanceTimeBy(320)
-            assertEquals("deep", chosen)
+            assertEquals(listOf("deep"), chosen)
             assertEquals(false, expanded.value)
         } finally {
             rule.mainClock.autoAdvance = true
