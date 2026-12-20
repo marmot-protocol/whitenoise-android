@@ -9,7 +9,6 @@ import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatCreateOpenTiming
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.MarmotTraceSection
-import dev.ipf.whitenoise.android.state.SubmittedMemberLabel
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatListItemFromAuthoritativeGroupDetails
 import dev.ipf.whitenoise.android.state.chatListItemFromProjection
@@ -30,6 +29,9 @@ internal class GroupCreationSession(
     /** Remembers the partial outcome until the newly created group can open. */
     private var skippedMembers: AppText? = null
 
+    /** Raw MDK member outcomes kept until the committed retry ID is saved and labels can resolve off-main. */
+    private var memberOutcomes: List<MemberResolutionOutcomeFfi>? = null
+
     /** Whether [skippedMembers] came from MDK's member report rather than being unknown until the roster is read. */
     private var memberReportCaptured = false
 
@@ -38,18 +40,13 @@ internal class GroupCreationSession(
         private set
     val diagnostics = DmCreationInteraction(operation = CreationOperation.GROUP_CREATE)
 
-    /** Records MDK's skipped-member report using [appState] names, picker labels, and off-main npubs on cold caches. */
-    suspend fun acceptCreatedGroup(
-        result: DetailedGroupCreationResultFfi,
-        appState: WhiteNoiseAppState,
-        submittedLabels: Map<String, SubmittedMemberLabel> = emptyMap(),
-    ): String {
+    /** Records MDK's committed group row and raw member report synchronously before saving the retry ID. */
+    fun acceptCreatedGroup(result: DetailedGroupCreationResultFfi): String {
         val groupId = result.created?.groupIdHex ?: throw groupMemberSelectionFailure(result.memberOutcomes)
         ensureCurrent()
-        val skipped = result.memberOutcomes.skippedGroupMembersDetailFor(appState, submittedLabels)
-        ensureCurrent()
         createdRow = result.created?.chatListRow?.takeIf { it.groupIdHex == groupId }
-        skippedMembers = skipped
+        memberOutcomes = result.memberOutcomes
+        skippedMembers = null
         memberReportCaptured = true
         return groupId
     }
@@ -65,9 +62,30 @@ internal class GroupCreationSession(
         if (groupId == null) throw groupMemberSelectionFailure(memberOutcomes)
         ensureCurrent()
         createdRow = row?.takeIf { it.groupIdHex == groupId }
+        this.memberOutcomes = null
         skippedMembers = memberOutcomes.skippedGroupMembersDetail(shortKey = shortKey, displayName = displayName)
         memberReportCaptured = true
         return groupId
+    }
+
+    /**
+     * Resolves and consumes the not-added notice after the committed retry ID is already saved.
+     * Checks [ensureCurrent] after any off-main display-key lookup before clearing the captured report.
+     */
+    suspend fun takeSkippedMembers(
+        appState: WhiteNoiseAppState,
+        submission: NewGroupSubmission,
+        memberIds: List<String>,
+    ): AppText? {
+        val outcomes = memberOutcomes
+        if (outcomes != null) {
+            val skipped = currentValue { outcomes.skippedGroupMembersDetailFor(appState, submission.memberLabels) }
+            memberOutcomes = null
+            skippedMembers = null
+            memberReportCaptured = false
+            return skipped
+        }
+        return takeSkippedMembers(submission.members, memberIds, appState::displayName)
     }
 
     /**

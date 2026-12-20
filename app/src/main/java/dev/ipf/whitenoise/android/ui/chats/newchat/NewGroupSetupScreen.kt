@@ -89,7 +89,7 @@ private suspend fun createOrRecoverNewGroup(
                         owner.ensureCurrent()
                         createGroupWithOptionsDetailed(account, name, members, options)
                     }
-                owner.acceptCreatedGroup(result, appState, submission.memberLabels)
+                owner.acceptCreatedGroup(result)
             }.also {
                 diagnostic.record(DmCreationPhase.CREATE, DmCreationOutcome.SUCCESS)
                 if (owner.isCurrent()) {
@@ -152,7 +152,7 @@ private suspend fun runNewGroupCreateMutation(
                     appState = appState,
                     accountRef = account,
                     groupIdHex = groupIdHex,
-                    submittedMembers = submission.members,
+                    submission = submission,
                     showCreatedToast = !isRetryLoad,
                     createRequestToken = createRequestToken,
                     onCreateCompletedOpen = onCreateCompletedOpen,
@@ -178,7 +178,7 @@ private suspend fun openCreatedGroupAfterCanonicalCreate(
     appState: WhiteNoiseAppState,
     accountRef: String,
     groupIdHex: String,
-    submittedMembers: List<String>,
+    submission: NewGroupSubmission,
     showCreatedToast: Boolean,
     createRequestToken: Long,
     onCreateCompletedOpen: (ChatListItem, Long) -> Unit,
@@ -194,8 +194,8 @@ private suspend fun openCreatedGroupAfterCanonicalCreate(
                 loadCreatedGroupForOwner(appState, accountRef, groupIdHex, owner)
             }
         diagnostic.record(DmCreationPhase.PROJECTION, DmCreationOutcome.SUCCESS)
+        val skipped = owner.takeSkippedMembers(appState, submission, memberIds)
         onRetryGroupIdCleared()
-        val skipped = owner.takeSkippedMembers(submittedMembers, memberIds, appState::displayName)
         val title = createdGroupNoticeTitle(showCreatedToast, skipped)
         if (title != null) {
             appState.presentConversationTransient(
