@@ -289,7 +289,9 @@ internal class ConversationTimelineSession(
             retain = window != null && window.page === page && window.addsAgentStartupContextTo(original)
             return if (retain) InitialTimelineSnapshot(handle, page) else null
         } finally {
-            if (!retain) releaseTimelineHandle(handle)
+            if (!retain) {
+                withContext(NonCancellable) { releaseTimelineHandle(handle) }
+            }
         }
     }
 
