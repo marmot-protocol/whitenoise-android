@@ -143,12 +143,7 @@ private fun liveViewerForwardItem(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
 ): TimelineMessage? {
-    val current =
-        attached &&
-            owner.matchesPageSource(page, controller) &&
-            appState.activeAccountRef == owner.accountRef &&
-            appState.runtimeGeneration == owner.runtimeGeneration &&
-            controller.group.groupIdHex == owner.conversationId
+    val current = attached && owner.canForwardPage(page, controller, appState)
     return controller
         .takeIf { current && !it.restrictsLocalMessageActions }
         ?.timeline

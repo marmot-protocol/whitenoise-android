@@ -1,16 +1,32 @@
 package dev.ipf.whitenoise.android.state
 
+import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.core.ForwardAttachmentSource
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
+import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
+import dev.ipf.whitenoise.android.ui.conversation.BatchMessageSelection
+import dev.ipf.whitenoise.android.ui.conversation.ConversationBatchActionStates
+import dev.ipf.whitenoise.android.ui.conversation.ConversationBatchDeleteStates
+import dev.ipf.whitenoise.android.ui.conversation.ConversationBatchForwardHost
+import dev.ipf.whitenoise.android.ui.conversation.ConversationBatchSelection
+import dev.ipf.whitenoise.android.ui.conversation.canSubmitBatchForward
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
+import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback
 import dev.ipf.whitenoise.android.ui.conversation.messages.LocalForwardNativeFreshnessIntervalMs
 import dev.ipf.whitenoise.android.ui.conversation.messages.RestoredForwardRequestHost
+import dev.ipf.whitenoise.android.ui.conversation.projectSelectableMessages
+import dev.ipf.whitenoise.android.ui.conversation.rememberConversationBatchSelectionUiState
 import org.junit.After
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -113,6 +129,86 @@ class ForwardLocalAttachmentRound13RegressionTest {
             releaseA.countDown()
             composeRule.mainClock.autoAdvance = true
         }
+    }
+
+    /**
+     * Removing the sole selected text message while the batch picker is open immediately blocks submission and
+     * retires the picker + persisted request without waiting for [BatchForwardSnapshotEffect].
+     */
+    @Test
+    fun deletingSoleSelectedTextBlocksBatchConfirmationAndRetiresPicker() {
+        val textId = "e1".repeat(32)
+        val textRecord = timelineRecord(textId, 4uL, plaintext = "hello world")
+        val conversation =
+            createForwardLocalProbeController(controllers = controllers, extraRecords = listOf(textRecord)) {
+                emptyList()
+            }
+        val store = ForwardTestPendingStore.install(conversation)
+        ForwardTestPendingStore.attachDestinationChats(conversation, chatsControllers, listOf("dest-a"))
+        conversation.appState.accountListLoaded = true
+        val selection = requireNotNull(projectSelectableMessages(conversation.timeline, conversation, 10uL)[textId])
+        val snapshot = listOf<ForwardMessagePayload>(requireNotNull(selection.action.forwardPayload))
+        val selected = mutableStateMapOf(textId to selection)
+        val actionStates = ConversationBatchActionStates()
+        val batch = mountBatchForwardHost(conversation, selected, actionStates)
+        composeRule.runOnIdle {
+            actionStates.forwardSnapshot.value = snapshot
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.waitForIdle()
+        val reqId = requireNotNull(actionStates.forwardRequestId.value)
+        store.save(ForwardTestPendingStore.pendingRequest(reqId, conversation, snapshot, "dest-a"))
+        assertTrue(canSubmitBatchForward(snapshot, conversation, actionStates) { batch.ui.forwardPayloads })
+        assertNotNull(store.current)
+
+        composeRule.runOnIdle {
+            selected.remove(textId)
+            Snapshot.sendApplyNotifications()
+        }
+        assertFalse(
+            "empty live selection must immediately block batch confirmation",
+            canSubmitBatchForward(snapshot, conversation, actionStates) { batch.ui.forwardPayloads },
+        )
+        composeRule.waitForIdle()
+        assertNull("empty live selection must retire batch forward snapshot", actionStates.forwardSnapshot.value)
+        assertNull("empty live selection must discard persisted forward request", store.current)
+        composeRule.onNodeWithTag("forward.confirm").assertDoesNotExist()
+    }
+
+    /** Mounts [ConversationBatchForwardHost] without [BatchForwardSnapshotEffect] and returns its batch state. */
+    private fun mountBatchForwardHost(
+        conversation: ConversationController,
+        selected: androidx.compose.runtime.snapshots.SnapshotStateMap<String, BatchMessageSelection>,
+        actionStates: ConversationBatchActionStates,
+    ): ConversationBatchSelection {
+        var batchRef: ConversationBatchSelection? = null
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        composeRule.setContent {
+            val uiState =
+                rememberConversationBatchSelectionUiState(
+                    selectedMessages = selected,
+                    chatId = conversation.group.groupIdHex,
+                    activeAccountRef = conversation.boundAccountRef,
+                    runtimeGeneration = conversation.appState.runtimeGeneration,
+                    composerGate = ComposerGate.COMPOSER,
+                    restrictLocalActions = false,
+                    appState = conversation.appState,
+                )
+            val batch =
+                ConversationBatchSelection(
+                    selectionMode = selected.isNotEmpty(),
+                    uiState = uiState,
+                    selectedMessages = selected,
+                    actionStates = actionStates,
+                    deleteStates = remember { ConversationBatchDeleteStates() },
+                    clipboard = remember { ClipboardCopier(context, {}, {}) },
+                    documentSaveFallback = remember { DocumentSaveFallback { _, _, _, _ -> } },
+                )
+            batchRef = batch
+            ConversationBatchForwardHost(batch, conversation, conversation.appState)
+        }
+        composeRule.waitForIdle()
+        return requireNotNull(batchRef)
     }
 
     /** Installs destination chats, saves the restored A/B request, and mounts [RestoredForwardRequestHost]. */

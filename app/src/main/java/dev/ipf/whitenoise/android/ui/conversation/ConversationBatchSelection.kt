@@ -132,6 +132,7 @@ internal fun ConversationBatchForwardHost(
         controller = controller,
         selectedMessages = batch.selectedMessages,
         actionStates = batch.actionStates,
+        liveForwardPayloads = { batch.ui.forwardPayloads },
         onDismiss = {
             batch.forwardSnapshot = null
             batch.selectedMessages.clear()
@@ -368,6 +369,15 @@ internal class ConversationBatchActionStates {
         }
         return result
     }
+
+    /** True when [payloads] remain valid against the live selection provider (if supplied). */
+    fun isSelectionValid(
+        payloads: List<ForwardMessagePayload>?,
+        liveForwardPayloads: (() -> List<ForwardMessagePayload>)?,
+    ): Boolean {
+        val live = liveForwardPayloads?.invoke() ?: return true
+        return batchForwardSnapshotFor(payloads, live) != null
+    }
 }
 
 /** Hosts the batch forward picker while gating confirmation on live probe settlement and payload validity. */
@@ -378,9 +388,11 @@ internal fun BatchForwardSheetHost(
     controller: ConversationController,
     selectedMessages: SnapshotStateMap<String, BatchMessageSelection>,
     actionStates: ConversationBatchActionStates,
+    liveForwardPayloads: (() -> List<ForwardMessagePayload>)? = null,
     onDismiss: () -> Unit,
 ) {
     val payloads = actionStates.forwardSnapshot.value
+    val selectionValid = actionStates.isSelectionValid(payloads, liveForwardPayloads)
     val mediaStates =
         payloads
             ?.filterIsInstance<ForwardMessagePayload.Media>()
@@ -388,7 +400,7 @@ internal fun BatchForwardSheetHost(
             .orEmpty()
     val hasInvalidMedia = mediaStates.any { it == ForwardMediaSourceState.Invalid }
     val hasPendingMedia = mediaStates.any { it == ForwardMediaSourceState.Pending }
-    val liveValid = payloads != null && !hasInvalidMedia && !controller.restrictsLocalMessageActions
+    val liveValid = payloads != null && selectionValid && !hasInvalidMedia && !controller.restrictsLocalMessageActions
     LaunchedEffect(payloads, liveValid) {
         if (payloads == null || !liveValid) {
             actionStates.forwardRequestId.value?.let(appState.forwardRequestPersistence::discard)
@@ -423,7 +435,10 @@ internal fun BatchForwardSheetHost(
         originGroupIdHex = controller.group.groupIdHex,
         newRequestId = requestId,
         confirmEnabled = !actionStates.forwardProbeInFlight.value && !hasPendingMedia && !awaitingNative,
-        canSubmit = { canSubmitBatchForward(payloads, controller, actionStates) },
+        canSubmit = {
+            actionStates.forwardSnapshot.value == payloads &&
+                canSubmitBatchForward(payloads, controller, actionStates, liveForwardPayloads)
+        },
         verifySubmit = verifySubmit,
         sourceActionsRestricted = { controller.restrictsLocalMessageActions },
         onDismiss = {
@@ -438,10 +453,13 @@ internal fun canSubmitBatchForward(
     payloads: List<ForwardMessagePayload>,
     controller: ConversationController,
     actionStates: ConversationBatchActionStates,
+    liveForwardPayloads: (() -> List<ForwardMessagePayload>)? = null,
 ): Boolean {
     val account = controller.boundAccountRef
     val ownerReady =
         payloads.isNotEmpty() &&
+            actionStates.isSelectionValid(payloads, liveForwardPayloads) &&
+            !controller.restrictsLocalMessageActions &&
             !actionStates.forwardProbeInFlight.value &&
             account != null &&
             controller.appState.activeAccountRef == account
