@@ -369,22 +369,23 @@ class VoicePlaybackControllerCancellationTest {
                 VoicePlaybackController.PlaybackStartResult.Started,
                 runBlocking { VoicePlaybackController.play("previous-note", File("previous.amr"), "chat-1") },
             )
-            val dispatcher = QueuedDispatcher()
+            val beforeManualGen = VoicePlaybackController.currentPlaybackGeneration()
+            val serializerMutex = playSerializerMutex()
+            runBlocking { serializerMutex.lock() }
             var manualResult: VoicePlaybackController.PlaybackStartResult? = null
             val manualJob =
-                CoroutineScope(dispatcher).launch {
+                CoroutineScope(Dispatchers.Default).launch {
                     manualResult = VoicePlaybackController.play("manual-note", entry.file, ownerKey = "chat-1")
                 }
-            dispatcher.runNext()
-            dispatcher.awaitQueued()
-            val claimedBeforeValidation = VoicePlaybackController.currentPlaybackGeneration()
-            previousPlayer.triggerCompletion()
-            shadowOf(Looper.getMainLooper()).idle()
-            assertEquals(claimedBeforeValidation, capturedAutoplayGen)
-            while (!manualJob.isCompleted) {
-                dispatcher.awaitQueued()
-                dispatcher.drain()
+            try {
+                val claimed = awaitGenerationChange(beforeManualGen, "manual play must claim a generation first")
+                previousPlayer.triggerCompletion()
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(claimed, capturedAutoplayGen)
+            } finally {
+                if (serializerMutex.isLocked) serializerMutex.unlock()
             }
+            runBlocking { manualJob.join() }
             assertEquals(VoicePlaybackController.PlaybackStartResult.Started, manualResult)
 
             val autoplayResult =
@@ -517,13 +518,16 @@ private fun heldFactory(
         player()
     }
 
-/** Reports whether the controller's play serializer is still held. */
-private fun serializerLocked(): Boolean {
+/** Returns the controller's play serializer mutex for deterministic lock-boundary tests. */
+private fun playSerializerMutex(): Mutex {
     val serializer = checkNotNull(controllerField("playSerializer"))
     val field = serializer.javaClass.getDeclaredField("mutex")
     field.isAccessible = true
-    return (field.get(serializer) as Mutex).isLocked
+    return field.get(serializer) as Mutex
 }
+
+/** Reports whether the controller's play serializer is still held. */
+private fun serializerLocked(): Boolean = playSerializerMutex().isLocked
 
 /** Publishes a replacement session through the controller state flow. */
 @Suppress("UNCHECKED_CAST")
