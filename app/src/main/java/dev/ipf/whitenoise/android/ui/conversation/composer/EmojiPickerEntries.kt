@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -10,6 +11,13 @@ import dev.ipf.whitenoise.android.ui.EmojiEntry
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+/** Lazily pre-warms [EmojiData] off Main once per composer mount so opening the picker is instant. */
+@Composable
+internal fun prewarmEmojiDataEffect() {
+    val context = LocalContext.current
+    LaunchedEffect(context) { EmojiData.prewarm(context) }
+}
 
 /** Loads localized emoji entries with warm-cache initial value and purpose-aware filtering. */
 @Composable

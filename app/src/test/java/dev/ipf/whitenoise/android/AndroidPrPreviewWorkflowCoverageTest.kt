@@ -71,5 +71,65 @@ class AndroidPrPreviewWorkflowCoverageTest {
         )
     }
 
+    /** Preview signing runs inside the protected preview-signing environment and no other workflow reads its keys. */
+    @Test
+    fun previewSigningSecretsStayBehindThePreviewSigningEnvironment() {
+        val publisher = workflowSource("android-pr-preview-publish.yml")
+        val jobsLines = publisher.substringAfter("\njobs:\n", missingDelimiterValue = "").lines()
+        val jobKeyPattern = Regex("""^  ([A-Za-z0-9_-]+):(?:\s*(?:#.*)?)?$""")
+        val stepsKeyPattern = Regex("""^    steps:(?:\s*(?:#.*)?)?$""")
+        val jobKeys = jobsLines.mapNotNull { jobKeyPattern.matchEntire(it)?.groupValues?.get(1) }
+        assertTrue(
+            "android-pr-preview-publish.yml must define only prepare and publish jobs",
+            jobKeys == listOf("prepare", "publish"),
+        )
+
+        val prepareIndex = jobsLines.indexOfFirst { jobKeyPattern.matchEntire(it)?.groupValues?.get(1) == "prepare" }
+        val publishIndex = jobsLines.indexOfFirst { jobKeyPattern.matchEntire(it)?.groupValues?.get(1) == "publish" }
+        val prepareLines = jobsLines.subList(prepareIndex + 1, publishIndex)
+        val publishHeaderLines =
+            jobsLines
+                .drop(publishIndex + 1)
+                .takeWhile { line -> !stepsKeyPattern.matches(line) && !Regex("""^  [^\s#]""").containsMatchIn(line) }
+
+        val envLinePattern = Regex("""^    environment:\s*android-preview-signing(?:\s*(?:#.*)?)?$""")
+        assertTrue(
+            "publish job header must declare the protected android-preview-signing environment",
+            publishHeaderLines.any(envLinePattern::matches),
+        )
+        assertFalse(
+            "prepare job must not enter a signing environment",
+            prepareLines.any { it.startsWith("    environment:") },
+        )
+        assertFalse(
+            "prepare job must not reference preview signing secrets",
+            prepareLines.any { "PR_PREVIEW_" in it },
+        )
+
+        val forbiddenInSiblings =
+            listOf(
+                "android-preview-signing",
+                "PR_PREVIEW_KEYSTORE",
+                "PR_PREVIEW_KEY_ALIAS",
+                "PR_PREVIEW_KEY_PASSWORD",
+                "PR_PREVIEW_CERT_SHA256",
+            )
+        val otherWorkflows =
+            repositoryFile(".github/workflows")
+                .listFiles { file -> file.isFile && (file.name.endsWith(".yml") || file.name.endsWith(".yaml")) }
+                .orEmpty()
+                .filterNot { it.name == "android-pr-preview-publish.yml" }
+        assertTrue("expected sibling workflows to scan", otherWorkflows.isNotEmpty())
+        for (workflow in otherWorkflows) {
+            val content = workflow.readText()
+            for (token in forbiddenInSiblings) {
+                assertFalse(
+                    "${workflow.name} must not reference $token",
+                    token in content,
+                )
+            }
+        }
+    }
+
     private fun workflowSource(name: String): String = repositorySource(".github/workflows/$name")
 }

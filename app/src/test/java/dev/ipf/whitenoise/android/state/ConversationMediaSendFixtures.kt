@@ -99,7 +99,7 @@ internal suspend fun finishMediaFixture(
     val scopes = fixtureScopes(controller) + fixtureScopes(state) + (chats?.let(::fixtureScopes) ?: emptyList())
     controller.onCleared()
     chats?.onCleared()
-    val jobs = scopes.map { it.coroutineContext.job }.distinct()
+    val jobs = (listOf(state.ttsAutoReadWatcher) + scopes.map { it.coroutineContext.job }).distinct()
     jobs.forEach { it.cancel() }
     jobs.forEach { it.join() }
 }

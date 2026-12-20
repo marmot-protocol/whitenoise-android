@@ -160,6 +160,23 @@ class ConversationVisibleReadWindowTest {
             assertTrue(controller.window.followsLatest)
         }
 
+    /** Automatic parked returns stay single-attempt on NOT_READY so they do not hold the guard across retries. */
+    @Test
+    fun aParkedWindowReturnDoesNotRetryTransientNotReadyUnderTheGuard() =
+        withWindow(ConversationAnchorKindFfi.FIRST_UNREAD) { _, controller, subscription ->
+            val parked = checkNotNull(subscription.installedWindow)
+            val seen = parked.frame.revision
+            val latestWindow = parked.copy(frame = frame(ConversationAnchorKindFfi.LATEST))
+            subscription.latestOutcomes +=
+                TimelinePageOutcome.Unchanged(ConversationWindowUnchangedReason.NOT_READY, parked.page)
+            subscription.latestOutcomes += TimelinePageOutcome.Advanced(latestWindow.page)
+            subscription.latestReplies += latestWindow
+
+            assertFalse(offMain { controller.returnParkedWindowToLatest(seen) })
+            assertEquals(1, subscription.returnToLatestCallCount)
+            assertFalse(controller.window.followsLatest)
+        }
+
     /**
      * A park that waited for the window's lock must not act on a newer window, such as one a Jump to newest installed
      * meanwhile, nor once the reader has left history; only the following window it was asked for parks.

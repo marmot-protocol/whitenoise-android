@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -100,7 +101,7 @@ private fun WhiteNoiseAppState.legacyAutoReadSurvivors(match: AccountResidueMatc
  * seen. The watcher shares the state dispatcher and exception handling. It stays outside finite mutations and stops
  * when the state cancels its mutation scope.
  */
-internal fun WhiteNoiseAppState.watchTtsAutoReadChanges() {
+internal fun WhiteNoiseAppState.watchTtsAutoReadChanges(): Job {
     val suffix = ":${TTS_AUTO_READ_SETTING.id}"
     val scope = CoroutineScope(mutationsScope.coroutineContext + SupervisorJob())
     val watcher =
@@ -112,4 +113,5 @@ internal fun WhiteNoiseAppState.watchTtsAutoReadChanges() {
                 .collect { readAloud.onTtsAutoReadChanged() }
         }
     mutationsScope.coroutineContext.job.invokeOnCompletion { watcher.cancel() }
+    return watcher
 }

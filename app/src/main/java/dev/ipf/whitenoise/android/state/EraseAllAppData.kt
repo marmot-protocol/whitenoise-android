@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,7 +39,15 @@ internal class EraseAllAppDataState {
     var running by mutableStateOf(false)
     var outcome by mutableStateOf<EraseAllOutcome?>(null)
     var cleanupFinishUnconfirmed by mutableStateOf(false)
+    var cleanupFinishAwaitingWindow by mutableStateOf(false)
     var deviceClearRequested = false
+}
+
+/** Result of the final Android-owned part of Erase all app data. */
+internal enum class DeviceEraseResult {
+    Requested,
+    Refused,
+    AwaitingWindow,
 }
 
 /**
@@ -134,12 +141,13 @@ internal fun WhiteNoiseAppState.forgetEraseAllFinishing() {
 }
 
 /**
- * Clears everything Android keeps for White Noise once every account is gone, and returns whether Android accepted.
+ * Keeps the finishing mark while waiting for a window or for Android to clear storage after accepting the request.
  * The existing finishing mark lets the next launch retry if the process dies before the clear. A refused clear
  * drops the mark because the user is directed to Android Settings to finish.
  */
-internal fun WhiteNoiseAppState.finishErasingDevice(clear: (Context) -> Boolean = ::clearAndroidAppData): Boolean {
-    val cleared = runCatching { clear(appContext) }.getOrDefault(false)
-    if (!cleared) forgetEraseAllFinishing()
-    return cleared
-}
+internal suspend fun WhiteNoiseAppState.finishErasingDevice(clear: (suspend () -> DeviceEraseResult)? = null) =
+    runCatchingCancellable { clear?.invoke() ?: clearAndroidAppData(appContext) }
+        .getOrDefault(DeviceEraseResult.Refused)
+        .also { result ->
+            if (result == DeviceEraseResult.Refused) forgetEraseAllFinishing()
+        }

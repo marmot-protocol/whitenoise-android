@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.medialibrary
 
+import androidx.annotation.MainThread
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -61,17 +62,16 @@ internal class GroupAttachmentPager(
     override val holdDuringChange = false
 
     /**
-     * Reads [slots] from MDK's attachment history with this owner's reader but none of its rows or cursor, which a
-     * refresh empties and a restart cuts to the first page, and returns [project] of the entries found. Stops at the
-     * page that completes the set. The read's version is held through [project] and compared again afterwards, so a
-     * removal during the projection counts like one between pages: it restarts the read once from the head, and a
-     * history that keeps changing fails rather than returning a slot that is gone. Additions never remove a slot, so
-     * they don't restart it.
+     * Projects [slots] from version-validated loaded rows when possible. Missing or invalidated rows use an
+     * independent history read that stops once it finds all requested slots. Both paths check the native version
+     * after [project]. A removal can cause another projection, so [project] must have no side effects.
      */
+    @MainThread
     internal suspend fun <T : Any> projectSlots(
         slots: Set<Pair<String, UInt>>,
         project: suspend (List<AttachmentEntryFfi>) -> T,
     ): T {
+        projectLoadedSlots(slots, project)?.let { return it }
         repeat(SLOT_READ_ATTEMPTS) { reader.readSlots(slots, ::checkCurrent, project)?.let { return it } }
         throw IOException("Attachment history changed during the slot read")
     }

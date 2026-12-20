@@ -119,14 +119,19 @@ class MediaDecodeService : Service() {
             writeInspection(bytes, operation, response)
             return response
         }
+        var sourceInspection: ImageInspection? = null
         val bitmap =
             when (operation) {
                 MediaDecodePolicy.DECODE ->
-                    PlatformMediaDecoder.decode(
-                        bytes,
-                        data.getInt("edge"),
-                        data.getBoolean("oriented"),
-                    )
+                    PlatformMediaDecoder
+                        .decodeWithInspection(
+                            bytes,
+                            data.getInt("edge"),
+                            data.getBoolean("oriented"),
+                        )?.let { decoded ->
+                            sourceInspection = decoded.inspection
+                            decoded.bitmap
+                        }
                 MediaDecodePolicy.SVG -> PlatformMediaDecoder.svg(bytes)
                 MediaDecodePolicy.VIEWER_SVG_REGION ->
                     ViewerSvgDecoder.region(
@@ -147,7 +152,7 @@ class MediaDecodeService : Service() {
                     )
                 else -> null
             } ?: return response
-        WorkerBitmapOutput.normalize(bitmap)?.usePixels(output, data.getInt("edge"), response)
+        WorkerBitmapOutput.normalize(bitmap)?.usePixels(output, data.getInt("edge"), response, sourceInspection)
         return response
     }
 
@@ -177,6 +182,7 @@ class MediaDecodeService : Service() {
         output: SharedMemory,
         edge: Int,
         response: Bundle,
+        sourceInspection: ImageInspection? = null,
     ) {
         try {
             if (!WorkerBitmapOutput.accepts(this)) return
@@ -187,6 +193,12 @@ class MediaDecodeService : Service() {
                 copyPixelsToBuffer(buffer)
                 response.putInt("width", width)
                 response.putInt("height", height)
+                sourceInspection?.let { info ->
+                    response.putInt("sourceWidth", info.width)
+                    response.putInt("sourceHeight", info.height)
+                    response.putString("mime", info.mime)
+                    response.putInt("orientation", info.orientation)
+                }
                 response.putBoolean("success", true)
             } finally {
                 SharedMemory.unmap(buffer)

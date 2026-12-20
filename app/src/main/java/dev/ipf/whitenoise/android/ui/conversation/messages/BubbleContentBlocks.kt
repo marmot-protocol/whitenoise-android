@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -38,14 +37,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
@@ -69,7 +65,6 @@ import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
 import dev.ipf.whitenoise.android.ui.TtsLeafHighlightResolver
 import dev.ipf.whitenoise.android.ui.TtsSentenceActions
 import dev.ipf.whitenoise.android.ui.TtsSentenceLayoutReporter
-import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.common.rememberedMessageBubbleTime
 import dev.ipf.whitenoise.android.ui.conversation.ConversationUiTrace
 import dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptWithFooter
@@ -101,6 +96,7 @@ import dev.ipf.whitenoise.android.ui.conversation.share.UserShareViewAction
 import dev.ipf.whitenoise.android.ui.conversation.share.VCARD_MIME_TYPE
 import dev.ipf.whitenoise.android.ui.conversation.share.openSharedLocation
 import dev.ipf.whitenoise.android.ui.conversation.traceConversationUiSection
+import dev.ipf.whitenoise.android.ui.rememberMarkdownCollapsedCut
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import dev.ipf.whitenoise.android.ui.ttsSentenceAccessibilityActions
 
@@ -559,7 +555,6 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
     val layoutDirection = LocalLayoutDirection.current
     var lastLineLayout by remember(record.messageIdHex, bodyText) { mutableStateOf<TextLayoutResult?>(null) }
     val readMoreLabel = stringResource(R.string.message_read_more)
-    val readMoreStyle = SpanStyle(color = bubbleContentColor, fontWeight = FontWeight.Bold)
     if (bodyText != null) {
         val markdownDocument =
             messageMarkdownDocumentForDisplayedBody(
@@ -608,10 +603,14 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
         val maxBodyHeightDp =
             with(density) { (lineHeightPx * MESSAGE_COLLAPSE_LINE_LIMIT).toDp() }
         val maxBodyHeightPx = with(density) { maxBodyHeightDp.roundToPx() }
+        val collapsedMarkdownHeight =
+            maxBodyHeightDp.takeIf { collapsible && renderMarkdownBody && showMessageTextBody }
+        val markdownBlocksCut =
+            rememberMarkdownCollapsedCut(markdownDocument, collapsedMarkdownHeight, representedEventIds)
         val heightTracker = remember(record.messageIdHex, bodyText) { BubbleBodyHeightTracker() }
         val ttsActiveForRow =
             ttsLeafHighlightResolver != null || ttsSentenceLayoutReporter != null || ttsSentenceActions != null
-        val exceedsCollapseLimit = heightTracker.exceedsCollapseLimit
+        val exceedsCollapseLimit = heightTracker.exceedsCollapseLimit || markdownBlocksCut
         val bodyIsCollapsed = collapsible && exceedsCollapseLimit
         val bodyCollapsePending = heightTracker.isCollapsePending(collapsible, ttsActiveForRow)
         val presentedTtsLeafHighlightResolver =
@@ -709,6 +708,7 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                             ttsSentenceLayoutReporter = presentedTtsSentenceLayoutReporter,
                             searchHighlight = searchHighlight,
                             hiddenEventIds = representedEventIds,
+                            collapsedMaxBodyHeight = collapsedMarkdownHeight,
                         )
                     }
                 }
@@ -792,22 +792,7 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
             }
         }
         val readMoreFooter: @Composable () -> Unit = {
-            val (originModifier, expand) =
-                rememberMeasuredControlClick { origin ->
-                    onExpandAt?.invoke(origin) ?: onExpand()
-                }
-            Text(
-                readMoreLabel,
-                style = MaterialTheme.typography.bodyLarge,
-                color = readMoreStyle.color,
-                fontWeight = readMoreStyle.fontWeight,
-                modifier =
-                    Modifier.then(originModifier).clickable(
-                        onClickLabel = readMoreLabel,
-                        role = Role.Button,
-                        onClick = expand,
-                    ),
-            )
+            BubbleReadMoreAction(readMoreLabel, bubbleContentColor, onExpand, onExpandAt)
         }
         val bodyModifier =
             messageBubbleBodyModifier(
@@ -835,6 +820,7 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                     footer = {},
                     modifier = Modifier.fillMaxWidth(),
                     lastLineWidth = readLastLineWidth,
+                    forceCollapsed = markdownBlocksCut,
                 ) {
                     selectionWrapper(movableMessageTextBody)
                 }
@@ -855,6 +841,7 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                 lastLineWidth = { readLastLineWidth().takeIf { eventReferences.isEmpty() } },
                 lastLineBaseline = { readLastLineBaseline().takeIf { eventReferences.isEmpty() } },
                 allowInline = allowInlineFooter,
+                forceCollapsed = markdownBlocksCut,
             ) {
                 selectableMessageBody()
             }

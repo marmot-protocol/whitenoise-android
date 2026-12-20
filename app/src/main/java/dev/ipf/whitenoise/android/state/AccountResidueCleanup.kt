@@ -60,6 +60,7 @@ internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
     val wipingLastAccount = accounts.none { !departing.label(it.label) }
     var deviceResidueFailure: WipeFailureItem? = null
     withContext(NonCancellable + Dispatchers.IO) {
+        EnforcedAttachmentPolicyAccounts.forgetAccount(wipedRef, removePersisted = false)
         attemptResidueCleanup("notification routing") {
             val groupIds = knownGroupIds + conversationVibrationPreferences.groupIdsForAccount(wipedRef)
             conversationNotificationRouting.forgetShortcuts(groupChannelShortcutIds(wipedRef, groupIds))
