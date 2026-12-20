@@ -321,15 +321,19 @@ fun WhiteNoiseTheme(
             else -> LightColorScheme
         }
     val amoledActive = darkTheme && amoled
+    val amoledBaseScheme =
+        remember(baseColorScheme, amoledActive) {
+            baseColorScheme.withAmoledPalette(amoledActive)
+        }
     val colorScheme =
-        baseColorScheme
-            .withAmoledPalette(amoledActive)
-            .withAccountAccent(accentColorArgb, amoledActive)
+        remember(baseColorScheme, amoledActive, accentColorArgb) {
+            amoledBaseScheme.withAccountAccent(accentColorArgb, amoledActive)
+        }
 
     CompositionLocalProvider(
         LocalAmoledSurfaceTheme provides amoledActive,
         LocalStatusColors provides if (darkTheme) DarkStatusColors else LightStatusColors,
-        LocalMessageBubbleBaseColorScheme provides baseColorScheme.withAmoledPalette(amoledActive),
+        LocalMessageBubbleBaseColorScheme provides amoledBaseScheme,
         // One settings observer for the whole theme; chat rows and pills read it instead of registering their own.
         LocalSystemAnimationsEnabled provides observeSystemAnimationsEnabled(),
     ) {

@@ -12,6 +12,7 @@ internal data class RecoveryStampedTimelineWindow(
     val page: TimelinePageFfi,
     val recoveryGeneration: Long?,
     val receivedAtElapsedMs: Long,
+    val resumedAtElapsedMs: Long,
     val productObservationTicket: Long?,
     val foregroundHandoff: CompletableDeferred<Boolean>,
 )
@@ -28,11 +29,6 @@ internal fun WhiteNoiseAppState.conversationWindowPresentationTiming() =
 
 /** Records the first shown conversation frame after its authoritative timeline is published. */
 internal fun ConversationController.markWindowVisibleForPresentationTiming() = windowPresentationTiming.windowVisible()
-
-/** Settles the newest live inbound-message timing only after Compose has produced a visible frame. */
-internal fun ConversationController.markInboundMessageVisibleForHostPerformance() {
-    inboundVisibleHostAttempt.success()
-}
 
 /** Records the first frame for which this conversation's composer is actually available. */
 internal fun ConversationController.markComposerReadyForPresentationTiming() = windowPresentationTiming.composerReady()

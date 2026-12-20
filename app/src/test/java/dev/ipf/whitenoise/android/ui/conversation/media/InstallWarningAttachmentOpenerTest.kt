@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AttachmentDeclaredMatchFfi
 import dev.ipf.marmotkit.AttachmentKindFfi
+import dev.ipf.marmotkit.AttachmentLocalAssetFfi
 import dev.ipf.marmotkit.AttachmentOpenClassFfi
 import dev.ipf.marmotkit.AttachmentVerificationFfi
 import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
@@ -25,8 +26,11 @@ import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.DiskByteCacheLease
 import dev.ipf.whitenoise.android.media.verifiedMime
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
+import dev.ipf.whitenoise.android.state.cacheKey
+import dev.ipf.whitenoise.android.state.evictCachedAttachment
 import dev.ipf.whitenoise.android.state.resolveAttachmentPlaintext
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
 import dev.ipf.whitenoise.android.ui.settings.privacyAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
@@ -283,6 +287,7 @@ class InstallWarningAttachmentOpenerTest {
             assertTrue("missing verification must refuse materialization", missingVerdict is java.io.IOException)
         }
 
+    /** A warm PDF must use fresh metadata without requesting its bytes from the source. */
     @Test fun reopeningVerifiedDocumentPreservesNativeVerdictAcrossCacheHits() =
         runBlocking {
             val context = ApplicationProvider.getApplicationContext<Application>()
@@ -307,7 +312,13 @@ class InstallWarningAttachmentOpenerTest {
                     val leaseFile = folder.newFile("lease1.pdf").apply { writeBytes(byteArrayOf(5, 6, 7, 8)) }
                     AttachmentPlaintext.Lease(DiskByteCacheLease(leaseFile), pdfVerdict)
                 }
-            val second =
+            val refreshed = pdfVerdict.copy(fileName = "current.pdf")
+            var lookups = 0
+            var sources = 0
+            var invalidate = false
+
+            /** Count source acquisitions separately from the descriptor query for this open. */
+            suspend fun reopen(verdict: AttachmentVerificationFfi?) =
                 materializeDocumentAttachmentSource(
                     context = context,
                     accountRef = "acct-verify-hit",
@@ -315,14 +326,100 @@ class InstallWarningAttachmentOpenerTest {
                     attachmentIndex = 0,
                     reference = reference,
                     requireVerification = true,
+                    resolveVerification = {
+                        lookups++
+                        if (invalidate) {
+                            AttachmentCachePublication.fenceMessagePublications(listOf("22".repeat(32)))
+                            assertTrue(first.delete())
+                        }
+                        AttachmentLocalAssetFfi("fresh", 4uL, verdict)
+                    },
                 ) {
-                    val leaseFile = folder.newFile("lease2.pdf").apply { writeBytes(byteArrayOf(5, 6, 7, 8)) }
-                    AttachmentPlaintext.Lease(DiskByteCacheLease(leaseFile), pdfVerdict)
+                    sources++
+                    AttachmentPlaintext.Bytes(byteArrayOf(5, 6, 7, 8), verdict)
                 }
+
+            val second = reopen(refreshed)
             assertEquals("application/pdf", first.documentVerification?.verifiedMime)
-            assertEquals("application/pdf", second.documentVerification?.verifiedMime)
+            assertEquals(refreshed, second.documentVerification)
             assertEquals(first.path, second.path)
+            assertEquals(1, lookups)
+            assertEquals("No body reads or source leases on a warm open", 0, sources)
+
+            assertTrue(runCatching { reopen(null) }.exceptionOrNull() is java.io.IOException)
+            assertEquals(1, sources)
+            assertTrue(first.delete())
+            assertEquals(first.path, reopen(refreshed).path)
+            assertEquals(2, sources)
+            assertTrue(first.isFile)
+            val mismatch = pdfVerdict.copy(declaredMatch = AttachmentDeclaredMatchFfi.DIFFERS)
+            assertEquals(mismatch, reopen(mismatch).documentVerification)
+            assertEquals(3, sources)
+            invalidate = true
+            assertTrue(runCatching { reopen(refreshed) }.exceptionOrNull() is java.io.IOException)
+            assertEquals(3, sources)
         }
+
+    /** A saved viewer file alone cannot make the library's download action complete. */
+    @Test fun firstDownloadTapRequeuesAnEvictedSourceEvenWhenTheSavedViewerRemains() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        MediaDownloadIntegrationFixture().use { fixture ->
+            val controller = fixture.groupController()
+            val request = MediaDownloadIntegrationFixture.request(0)
+            val ref = MediaDownloadIntegrationFixture.reference(0)
+            val id = request.messageIdHex
+            assertTrue(fixture.state.cacheMediaPlaintext(request.cacheKey(), byteArrayOf(1, 2, 3, 4)))
+
+            /** Save and the library's download action both fetch without an external-open verdict. */
+            fun download(): File {
+                val file =
+                    scope.async {
+                        materializeDocumentFile(context, controller, id, 0, ref, null, requireVerification = false)
+                    }
+                return await(file)
+            }
+
+            val saved = download()
+            assertTrue(saved.isFile)
+            assertNull(saved.documentVerification)
+            await(scope.async { controller.evictCachedAttachment(id, 0) })
+            assertFalse(await(scope.async { controller.hasCachedAttachmentAfterHydration(id, 0) }))
+            fixture.state.clearInteractiveAttachmentDownloadIntent(request)
+            assertFalse(fixture.state.hasInteractive(request))
+
+            assertEquals(saved.path, download().path)
+            assertTrue(fixture.state.hasInteractive(request))
+        }
+    }
+
+    /** Exercise both the controller and the native descriptor boundary on a real cache hit. */
+    @Test fun warmViewerSkipsNativeBodyAndRejectsAnAccountSwitchDuringLookup() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        MediaDownloadIntegrationFixture().use { fixture ->
+            fixture.retainNatively(0, byteArrayOf(1, 2, 3, 4))
+            val controller = fixture.groupController()
+            val request = MediaDownloadIntegrationFixture.request(0)
+            val id = request.messageIdHex
+            val reference = MediaDownloadIntegrationFixture.reference(0)
+
+            /** Use the same controller path as the bubble and the attachment library. */
+            fun view() = await(scope.async { materializeDocumentFile(context, controller, id, 0, reference, null) })
+
+            val first = view()
+            assertTrue(fixture.nativeAssetReads.get() > 0)
+            fixture.state.clearInteractiveAttachmentDownloadIntent(request)
+            fixture.nativeAssetReads.set(0)
+            var probes = 0
+            fixture.onLocalAssetProbe = { probes++ }
+            assertEquals(first.path, view().path)
+            assertTrue(probes > 0)
+            assertFalse(fixture.state.hasInteractive(request))
+            assertEquals(0, fixture.nativeAssetReads.get())
+            fixture.onLocalAssetProbe = { fixture.activateAccount("replacement") }
+            assertTrue(runCatching { view() }.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+            assertEquals(0, fixture.nativeAssetReads.get())
+        }
+    }
 
     @Test fun hostCacheHitResolvesNativeVerdictForExternalOpenAndLetsSaveExportLocalCopy() =
         runBlocking {
@@ -603,7 +700,7 @@ class InstallWarningAttachmentOpenerTest {
      * The dialog hands its answer over from an effect after it closes, so each pass advances a Compose frame as well as
      * the main looper. `waitUntil` alone idles only the looper, and the answer would then never arrive.
      */
-    private fun await(result: Deferred<OpenAttachmentResult>): OpenAttachmentResult {
+    private fun <T> await(result: Deferred<T>): T {
         val deadline = System.nanoTime() + AWAIT_TIMEOUT_NANOS
         while (!result.isCompleted && System.nanoTime() < deadline) {
             composeRule.mainClock.advanceTimeByFrame()

@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.notifications.NotificationMessagePreloadState
 import dev.ipf.whitenoise.android.notifications.NotificationRouteFirstFrameGate
 import dev.ipf.whitenoise.android.notifications.NotificationRouteTrace
@@ -33,8 +35,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.resumeWithException
 
 /**
  * The notification-open seam itself (#3309): a production router over the real app state, with the shell's
@@ -237,6 +243,270 @@ class NotificationOpenRouteSeamTest {
         assertTrue(shell.droppedAcknowledgements.isEmpty())
     }
 
+    /** A ReInit-upgraded notification card resolves to the stitched successor, rebinds landing, and clears the tap. */
+    @Test fun anUpgradedConversationNotificationOpensTheAuthenticatedSuccessorAndAcknowledgesOriginalTarget() {
+        val successorGroupId = "99".repeat(32)
+        val upgradedMarmot =
+            fakeProjectionMarmot(
+                chatListRow = { _, _ -> NotificationScenario.chatListRow(successorGroupId) },
+                groupDetails = { _, _ -> NotificationRouteHarness.groupDetails() },
+            )
+        val upgradedAppState = NotificationRouteHarness.appState(context, upgradedMarmot)
+        try {
+            val activeTap = NotificationRouteHarness.routedTarget(NotificationRouteHarness.SOURCE_ACCOUNT)
+            val activeTarget = requireNotNull(activeTap.notificationTarget)
+            val activeRequestId = activeTap.notificationRequestId
+            val activeRequest = mutableStateOf(NotificationOpenRequest(activeTarget, activeRequestId))
+            val activeShell = RecordingShell(activeRequest)
+            val activeFirstFrame = NotificationFirstFramePriority { upgradedAppState.runtimeGeneration }
+            val activeState =
+                NotificationOpenRouteState(
+                    routingSlot = mutableStateOf(true),
+                    armedRequestIdSlot = mutableLongStateOf(0L),
+                    runtimeSlots = NotificationRuntimeRouteSlots(),
+                    inviteSlots = NotificationInviteRouteSlots(),
+                    preloadSlot = NotificationPreloadSlot(notificationMessagePreloadKey(activeTarget, activeRequestId)),
+                    currency =
+                        NotificationOpenCurrency(
+                            activeRequest,
+                            mutableIntStateOf(upgradedAppState.runtimeGeneration),
+                        ) { upgradedAppState.runtimeGeneration },
+                )
+            val activeRouter =
+                NotificationOpenRouter(
+                    upgradedAppState,
+                    ChatsController(upgradedAppState),
+                    activeFirstFrame,
+                    activeState,
+                    activeShell,
+                )
+
+            runBlocking { activeRouter.route(activeTarget, activeRequestId) }
+
+            assertEquals(successorGroupId, activeShell.selectedChatId)
+            assertEquals(successorGroupId, activeShell.selectedOpenContext.notificationTarget?.groupIdHex)
+            assertEquals(activeTarget.messageIdHex, activeShell.selectedOpenContext.notificationTarget?.messageIdHex)
+            assertEquals(NotificationOpenRequest(null, activeRequestId), activeRequest.value)
+            assertEquals(
+                listOf("arm", "open:$successorGroupId", "handled:$activeRequestId"),
+                activeShell.calls.toList(),
+            )
+        } finally {
+            upgradedAppState.mutationsScope.cancel()
+        }
+    }
+
+    /** A definitively unknown group settles as unavailable instead of sticking pending indefinitely. */
+    @Test fun anAuthoritativelyUnavailableConversationAbandonsTheTapInsteadOfStayingPending() {
+        val missingMarmot =
+            fakeProjectionMarmot(
+                chatListRow = { _, _ -> null },
+                groupDetails = { _, groupId -> throw MarmotKitException.UnknownGroup(groupId) },
+            )
+        val missingAppState = NotificationRouteHarness.appState(context, missingMarmot)
+        try {
+            val activeTap = NotificationRouteHarness.routedTarget(NotificationRouteHarness.SOURCE_ACCOUNT)
+            val activeTarget = requireNotNull(activeTap.notificationTarget)
+            val activeRequestId = activeTap.notificationRequestId
+            val activeRequest = mutableStateOf(NotificationOpenRequest(activeTarget, activeRequestId))
+            val activeShell = RecordingShell(activeRequest)
+            val activeFirstFrame = NotificationFirstFramePriority { missingAppState.runtimeGeneration }
+            val activeState =
+                NotificationOpenRouteState(
+                    routingSlot = mutableStateOf(true),
+                    armedRequestIdSlot = mutableLongStateOf(0L),
+                    runtimeSlots = NotificationRuntimeRouteSlots(),
+                    inviteSlots = NotificationInviteRouteSlots(),
+                    preloadSlot = NotificationPreloadSlot(notificationMessagePreloadKey(activeTarget, activeRequestId)),
+                    currency =
+                        NotificationOpenCurrency(
+                            activeRequest,
+                            mutableIntStateOf(missingAppState.runtimeGeneration),
+                        ) { missingAppState.runtimeGeneration },
+                )
+            val activeRouter =
+                NotificationOpenRouter(
+                    missingAppState,
+                    ChatsController(missingAppState),
+                    activeFirstFrame,
+                    activeState,
+                    activeShell,
+                )
+
+            runBlocking { activeRouter.route(activeTarget, activeRequestId) }
+
+            assertNull(activeShell.selectedChatId)
+            assertFalse(activeState.routing)
+            assertEquals(NotificationOpenRequest(null, activeRequestId), activeRequest.value)
+            assertEquals(listOf("arm", "fallBack", "handled:$activeRequestId"), activeShell.calls.toList())
+        } finally {
+            missingAppState.mutationsScope.cancel()
+        }
+    }
+
+    /** A missing projection whose authoritative group still exists stays inconclusive instead of showing gone. */
+    @Test fun anUnprojectedConversationWhoseGroupStillExistsStaysInconclusive() {
+        val unprojectedMarmot =
+            fakeProjectionMarmot(
+                chatListRow = { _, _ -> null },
+                groupDetails = { _, _ -> NotificationRouteHarness.groupDetails() },
+            )
+        val unprojectedAppState = NotificationRouteHarness.appState(context, unprojectedMarmot)
+        try {
+            val activeTap = NotificationRouteHarness.routedTarget(NotificationRouteHarness.SOURCE_ACCOUNT)
+            val activeTarget = requireNotNull(activeTap.notificationTarget)
+            val activeRequestId = activeTap.notificationRequestId
+            val activeRequest = mutableStateOf(NotificationOpenRequest(activeTarget, activeRequestId))
+            val activeShell = RecordingShell(activeRequest)
+            val activeFirstFrame = NotificationFirstFramePriority { unprojectedAppState.runtimeGeneration }
+            val activeState =
+                NotificationOpenRouteState(
+                    routingSlot = mutableStateOf(true),
+                    armedRequestIdSlot = mutableLongStateOf(0L),
+                    runtimeSlots = NotificationRuntimeRouteSlots(),
+                    inviteSlots = NotificationInviteRouteSlots(),
+                    preloadSlot = NotificationPreloadSlot(notificationMessagePreloadKey(activeTarget, activeRequestId)),
+                    currency =
+                        NotificationOpenCurrency(
+                            activeRequest,
+                            mutableIntStateOf(unprojectedAppState.runtimeGeneration),
+                        ) { unprojectedAppState.runtimeGeneration },
+                )
+            val activeRouter =
+                NotificationOpenRouter(
+                    unprojectedAppState,
+                    ChatsController(unprojectedAppState),
+                    activeFirstFrame,
+                    activeState,
+                    activeShell,
+                )
+
+            runBlocking { activeRouter.route(activeTarget, activeRequestId) }
+
+            assertNull(activeShell.selectedChatId)
+            assertFalse(activeState.routing)
+            assertEquals(NotificationOpenRequest(activeTarget, activeRequestId), activeRequest.value)
+            assertEquals(listOf("arm"), activeShell.calls.toList())
+        } finally {
+            unprojectedAppState.mutationsScope.cancel()
+        }
+    }
+
+    /** A signed-out account's pending tap must abandon instead of re-activating or signing the account back in. */
+    @Test fun aPendingNotificationForASignedOutAccountIsAbandonedWithoutActivatingIt() {
+        setAppStateField(
+            "setAccounts",
+            List::class.java,
+            appState.accounts.map { account ->
+                if (account.label == NotificationRouteHarness.TARGET_ACCOUNT) {
+                    account.copy(signedOut = true)
+                } else {
+                    account
+                }
+            },
+        )
+        runBlocking { router.route(target, requestId) }
+
+        assertEquals(NotificationRouteHarness.SOURCE_ACCOUNT, appState.activeAccountRef)
+        assertFalse(state.routing)
+        assertEquals(NotificationOpenRequest(null, requestId), request.value)
+        assertEquals(listOf("arm", "fallBack", "handled:$requestId"), shell.calls.toList())
+    }
+
+    /** Returning to another account after a completed switch abandons the tap without a blank surface. */
+    @Test fun returningToAnotherAccountAfterACompletedSwitchAbandonsTheStaleTapWithoutBlankSurface() {
+        state.runtimeSlots.accountSwitchRequestId = requestId
+        state.runtimeSlots.accountSwitchInFlightRequestId = null
+        state.routing = false
+
+        runBlocking { router.route(target, requestId) }
+
+        assertEquals(NotificationRouteHarness.SOURCE_ACCOUNT, appState.activeAccountRef)
+        assertFalse(state.routing)
+        assertEquals(NotificationOpenRequest(null, requestId), request.value)
+        assertEquals(listOf("arm", "fallBack", "handled:$requestId"), shell.calls.toList())
+    }
+
+    /** Process-retained early-open ownership survives recreating composition route slots across Activity recreation. */
+    @Test fun processRetainedEarlyOpenRequestIdSurvivesRuntimeSlotRecreation() {
+        val processState = MainShellProcessState(appState)
+        try {
+            val priority = processState.notificationFirstFrame
+            val firstSlots =
+                NotificationRuntimeRouteSlots(
+                    readProcessEarlyOpenRequestId = { priority.earlyOpenRequestId(appState.runtimeGeneration) },
+                    writeProcessEarlyOpenRequestId = { priority.setEarlyOpenRequestId(appState.runtimeGeneration, it) },
+                )
+            firstSlots.earlyOpenRequestId = requestId
+
+            val recreatedSlots =
+                NotificationRuntimeRouteSlots(
+                    readProcessEarlyOpenRequestId = { priority.earlyOpenRequestId(appState.runtimeGeneration) },
+                    writeProcessEarlyOpenRequestId = { priority.setEarlyOpenRequestId(appState.runtimeGeneration, it) },
+                )
+            assertEquals(requestId, recreatedSlots.earlyOpenRequestId)
+            assertEquals(0L, priority.earlyOpenRequestId(appState.runtimeGeneration + 1))
+        } finally {
+            processState.release()
+        }
+    }
+
+    /** Builds a minimal Marmot fake answering exact projection and authoritative group detail reads. */
+    private fun fakeProjectionMarmot(
+        chatListRow: (String, String) -> Any?,
+        groupDetails: (String, String) -> Any,
+    ): MarmotInterface =
+        Proxy.newProxyInstance(
+            MarmotInterface::class.java.classLoader,
+            arrayOf(MarmotInterface::class.java),
+        ) { proxy, method, arguments ->
+            when (method.name.substringBefore('-')) {
+                "recordHostTiming" -> dev.ipf.marmotkit.ProductRecordResultFfi.IGNORED_DISABLED
+                "chatListRow" ->
+                    invokeSuspendProxy(arguments) { chatListRow(arguments!![0] as String, arguments[1] as String) }
+                "groupDetails" ->
+                    invokeSuspendProxy(arguments) { groupDetails(arguments!![0] as String, arguments[1] as String) }
+                "toString" -> "FakeProjectionMarmot"
+                "hashCode" -> System.identityHashCode(proxy)
+                "equals" -> proxy === arguments?.firstOrNull()
+                else -> error("Unexpected Marmot call: ${method.name}")
+            }
+        } as MarmotInterface
+
+    /** Runs a suspend Proxy stub, delivering checked exceptions via the trailing Continuation like UniFFI. */
+    @Suppress("UNCHECKED_CAST")
+    private fun invokeSuspendProxy(
+        arguments: Array<out Any?>?,
+        block: () -> Any?,
+    ): Any? =
+        try {
+            block()
+        } catch (failure: Throwable) {
+            val continuation = arguments?.lastOrNull() as? Continuation<Any?> ?: throw failure
+            continuation.resumeWithException(failure)
+            COROUTINE_SUSPENDED
+        }
+
+    /** Abandoning an early open (Back) or retiring switch ownership stops a held activation from hijacking. */
+    @Test fun abandonEarlyOpenAndRetireSwitchOwnershipStopHeldActivationFromHijacking() {
+        val retiredWork = openEarlyWhileActivationIsHeld()
+        assertEquals(requestId, firstFrame.earlyOpenRequestId(appState.runtimeGeneration))
+
+        firstFrame.abandonEarlyOpen(requestId)
+        assertEquals(0L, firstFrame.earlyOpenRequestId(appState.runtimeGeneration))
+        activationHold.read(0).release.countDown()
+        awaitCondition("held activation never finished") { retiredWork.all(Job::isCompleted) }
+        repeat(SETTLE_POLLS) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(POLL_MILLIS)
+        }
+        assertEquals(
+            "abandoned early open must not hijack active account when activation finishes",
+            NotificationRouteHarness.SOURCE_ACCOUNT,
+            appState.activeAccountRef,
+        )
+    }
+
     /** Runs one routing pass for the inactive-account tap and waits until its exact preload is held. */
     private fun startRetiredSwitch() {
         runBlocking { router.route(target, requestId) }
@@ -348,7 +618,11 @@ class NotificationOpenRouteSeamTest {
         NotificationOpenRouteState(
             routingSlot = mutableStateOf(true),
             armedRequestIdSlot = mutableLongStateOf(0L),
-            runtimeSlots = NotificationRuntimeRouteSlots(),
+            runtimeSlots =
+                NotificationRuntimeRouteSlots(
+                    readProcessEarlyOpenRequestId = { firstFrame.earlyOpenRequestId(composedRuntime.value) },
+                    writeProcessEarlyOpenRequestId = { firstFrame.setEarlyOpenRequestId(composedRuntime.value, it) },
+                ),
             inviteSlots = NotificationInviteRouteSlots(),
             preloadSlot = NotificationPreloadSlot(notificationMessagePreloadKey(target, requestId)),
             currency = NotificationOpenCurrency(request, composedRuntime) { appState.runtimeGeneration },

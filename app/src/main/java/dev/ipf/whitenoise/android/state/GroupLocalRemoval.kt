@@ -18,9 +18,8 @@ internal fun WhiteNoiseAppState.removeComposerExpansionForGroup(
     agentMessageTargetPreferences.clearGroup(accountRef, groupIdHex)
 }
 
-/** Schedule read-only replay after startup, live refresh or an uncertain native response. */
+/** Schedule read-only replay after startup, live refresh or an uncertain native response off-main (#5663). */
 internal fun WhiteNoiseAppState.schedulePendingLocalGroupDeleteCleanup(retryTransport: Boolean = false) {
-    if (!localGroupDeleteCleanupJournal.hasPending()) return
     mutationsScope.launch(Dispatchers.IO) {
         val delays = if (retryTransport) LOCAL_GROUP_DELETE_RECONCILIATION_DELAYS_MS else listOf(0L)
         for (pauseMillis in delays) {

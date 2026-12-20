@@ -97,11 +97,9 @@ internal fun SharedPhotoShare.backOr(leave: () -> Unit): () -> Unit =
 internal typealias SelectedPhotoResolver = suspend (List<SharedMediaTile>) -> List<SharedMediaTile>
 
 /**
- * Resolves selected photos from MDK's attachment history, not from the rows the gallery shows: a refresh empties those
- * while it reloads and a restart keeps only the first page, so a present photo would look removed. Slots MDK no longer
- * lists are simply absent from the result, which the availability check then reports. The tiles are projected while
- * the read's version is held, and a removal during that projection reads the history again, so the final check before
- * the share sheet never returns a photo deleted after its page was read.
+ * Resolves selected photos using loaded entries whose native version is still valid, or a fresh history read during
+ * refresh or after invalidation. The native version is checked after projecting the tiles. Slots MDK no longer lists
+ * are absent from the result, which the availability check then reports.
  */
 internal fun GroupAttachmentPager.selectedPhotoResolver(accountId: () -> String?): SelectedPhotoResolver =
     { photos ->

@@ -124,6 +124,13 @@ internal class PushWakeRecoveryController(
             trigger = PerformanceTrigger.CHAT_LIST_READINESS,
         )
 
+    /** Launches a fresh catch-up queued strictly after any currently running drain. */
+    internal fun launchFreshCatchUpAccounts(): Deferred<AccountCatchUpResult> =
+        launchAccountCatchUp(
+            mustStartAfter = accountCatchUpCoordinator.captureStartSequence(),
+            trigger = PerformanceTrigger.CHAT_LIST_READINESS,
+        )
+
     /** Builds the current catch-up identity and serializes its native work process-wide. */
     private fun launchAccountCatchUp(
         mustStartAfter: Long?,

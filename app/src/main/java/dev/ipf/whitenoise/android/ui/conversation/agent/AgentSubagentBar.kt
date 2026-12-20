@@ -9,13 +9,12 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentItem
-import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.SubagentBarState
 import dev.ipf.whitenoise.android.core.agent.isSubagentTask
 import dev.ipf.whitenoise.android.core.agent.subagentBarState
+import dev.ipf.whitenoise.android.state.AgentTimelineRow
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
-import dev.ipf.whitenoise.android.state.isUsableAgentItem
 
 /** The subagent half of the running bar: its summary and which waiting requests it took over from the Review row. */
 @Immutable
@@ -41,7 +40,8 @@ internal fun rememberSubagentBar(
     val timeline = controller.timeline
     val account = controller.conversationAccountRef
     val blocks = controller.appState.runtimeMirrors.blocks
-    val rawTasks = remember(timeline) { timeline.subagentTasks() }
+    val agentRows = controller.agentTimeline.rows
+    val rawTasks = remember(agentRows) { agentRows.subagentTasks() }
     val tasks = rawTasks.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
     val allowedWaiting = waiting.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
     val waitingTasks = remember(timeline, allowedWaiting) { timeline.subagentWaiting(allowedWaiting) }
@@ -53,12 +53,10 @@ internal fun rememberSubagentBar(
     }
 }
 
-private fun List<TimelineMessage>.subagentTasks(): List<AgentItem> =
+/** Selects usable task rows before decoding them for the subagent bar. */
+private fun List<AgentTimelineRow>.subagentTasks(): List<AgentItem> =
     mapNotNull { row ->
-        row.projected
-            ?.takeIf { it.isUsableAgentItem("task") }
-            ?.let { AgentItemReader.read(row.record, it) }
-            ?.takeIf { it.isSubagentTask() }
+        if (row.source.isUsableItem("task")) row.item?.takeIf { it.isSubagentTask() } else null
     }
 
 /** Pairs each waiting request that sits in a subagent thread with its task id, in the order of [waiting]. */

@@ -27,6 +27,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountRecoveryStatusFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.state.AccountCatchUpOutcome
 import dev.ipf.whitenoise.android.state.AccountCatchUpResult
@@ -411,8 +412,8 @@ class ChatListConnectivityLifecycleTest {
         assertEquals(ConnectivityBannerState.Connecting, fixture.renderedStates.last())
         val staleRead = fixture.takeRead()
 
-        // A chat-list window or group update (a draft edit, a mute expiry) only proves the connection.
-        composeRule.runOnUiThread { fixture.owner.noteLiveUpdate(fixture.owner.state) }
+        // A connected catch-up return proves transport readiness, not message recovery.
+        composeRule.runOnUiThread { fixture.owner.observe(fixture.owner.launchCatchUp()) }
         composeRule.waitForIdle()
         assertEquals(ChatListConnectionPhase.Ready, fixture.owner.state.phase)
         fixture.assertCatchingUp()
@@ -441,7 +442,7 @@ class ChatListConnectivityLifecycleTest {
             fixture.owner.refresh(presentAttempt = true)
         }
         composeRule.waitForIdle()
-        assertEquals(1, fixture.catchUpRequests)
+        assertEquals(2, fixture.catchUpRequests)
         assertEquals(ChatListConnectionPhase.Ready, fixture.owner.state.phase)
         fixture.assertCatchingUp()
 
@@ -508,7 +509,7 @@ class ChatListConnectivityLifecycleTest {
 
         composeRule.runOnUiThread {
             fixture.owner.beginSessionAttempt(ACCOUNT, bindEpoch = 1L)
-            fixture.owner.noteLiveUpdate(fixture.owner.state)
+            fixture.owner.observe(fixture.owner.launchCatchUp())
         }
         composeRule.waitForIdle()
         fixture.assertCatchingUp()
@@ -556,7 +557,7 @@ class ChatListConnectivityLifecycleTest {
         assertEquals(ConnectivityBannerState.Connecting, fixture.renderedStates.last())
         // The cap starts while the list first renders catching up, somewhere inside this window.
         val earliestStart = SystemClock.uptimeMillis()
-        composeRule.runOnUiThread { fixture.owner.noteLiveUpdate(fixture.owner.state) }
+        composeRule.runOnUiThread { fixture.owner.observe(fixture.owner.launchCatchUp()) }
         composeRule.waitForIdle()
         val latestStart = SystemClock.uptimeMillis()
         val attempt = fixture.owner.state.evidenceEpoch
@@ -790,7 +791,7 @@ class ChatListConnectivityLifecycleTest {
             assertEquals("an offline foreground cannot revalidate", 0, foregroundRevalidations)
         }
 
-        /** Starts a session attempt, lets the list show Connecting, then proves the connection with a live update. */
+        /** Starts a session attempt, lets the list show Connecting, then proves transport with connected catch-up. */
         fun reconnect(
             account: String,
             bindEpoch: Long,
@@ -798,7 +799,7 @@ class ChatListConnectivityLifecycleTest {
             composeRule.runOnUiThread { owner.beginSessionAttempt(account, bindEpoch) }
             composeRule.waitForIdle()
             assertEquals(ConnectivityBannerState.Connecting, renderedStates.last())
-            composeRule.runOnUiThread { owner.noteLiveUpdate(owner.state) }
+            composeRule.runOnUiThread { owner.observe(owner.launchCatchUp()) }
             composeRule.waitForIdle()
         }
 
@@ -937,6 +938,65 @@ class ChatListConnectivityLifecycleTest {
         fun handle(event: Lifecycle.Event) {
             registry.handleLifecycleEvent(event)
         }
+    }
+
+    /** Local SQLite chat-list streams must never mark network transport ready or clear a relay outage. */
+    @Test fun localLiveStreamsCannotMarkTransportReady() {
+        val streamSource =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatsControllerLiveStream.kt")
+        assertFalse(
+            "local SQLite stream emissions must not call noteLiveUpdate",
+            streamSource.contains("noteLiveUpdate"),
+        )
+        assertFalse(
+            "local SQLite stream emissions must not call readyFromLiveUpdate",
+            streamSource.contains("readyFromLiveUpdate"),
+        )
+    }
+
+    /** RelayConnectedFollowUpEffect handles drops, reconnects, and already-connected mounts across recomposition. */
+    @Test fun relayConnectedFollowUpReconcilesDropsReconnectsAndFreshMounts() {
+        val lifecycleOwner = StartedLifecycleOwner()
+        val disconnected =
+            ConnectivitySignals(
+                hasActiveNetwork = true,
+                hasValidatedInternet = true,
+                relaysConnected = false,
+                relayHealthObserved = true,
+                relayTotalCount = 3,
+                relayConnectedCount = 0,
+            )
+        val connected = disconnected.copy(relaysConnected = true, relayConnectedCount = 2)
+        val signals = MutableStateFlow(connected)
+        var connectedEdges = 0
+        var disconnectedEdges = 0
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                RelayConnectedFollowUpEffect(
+                    effectOwner = Unit,
+                    activeAccountRef = ACCOUNT,
+                    runtimeGeneration = RUNTIME_GENERATION,
+                    connectivitySignals = signals,
+                    onRelaysConnected = { connectedEdges += 1 },
+                    onRelaysDisconnected = { disconnectedEdges += 1 },
+                )
+            }
+        }
+        composeRule.runOnIdle {
+            assertEquals("already-connected mount reconciles immediately", 1, connectedEdges)
+            assertEquals(0, disconnectedEdges)
+            // Duplicate connected emission with more relays must not re-fire.
+            signals.value = connected.copy(relayConnectedCount = 3)
+        }
+        composeRule.runOnIdle {
+            assertEquals(1, connectedEdges)
+            signals.value = disconnected
+        }
+        composeRule.runOnIdle {
+            assertEquals(1, disconnectedEdges)
+            signals.value = connected
+        }
+        composeRule.runOnIdle { assertEquals(2, connectedEdges) }
     }
 
     private companion object {

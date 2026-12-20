@@ -32,12 +32,12 @@ internal suspend fun widgetTapIntent(
     val request = state?.let { tapRequest(context, row) }
     if (state != null && request != null && canOpenWidget(request, state, keyguard)) {
         val generation = state.runtimeGeneration
-        val valid = validateNativeTarget(request, state)
-        if (valid && targetStillCurrent(context, request, state, keyguard, generation)) {
-            val key = "widget:${request.widget}:${request.account}:${request.group}"
+        val resolvedGroupId = resolveNativeTargetGroupId(request, state)
+        if (resolvedGroupId != null && targetStillCurrent(context, request, state, keyguard, generation)) {
+            val key = "widget:${request.widget}:${request.account}:$resolvedGroupId"
             NotificationNavigation.applyToIntent(
                 root,
-                NotificationTarget(request.account, request.group, null, NotificationTargetKind.MESSAGE),
+                NotificationTarget(request.account, resolvedGroupId, null, NotificationTargetKind.MESSAGE),
                 key,
                 NotificationTapTokens.create(context).tokenFor(key, request.account),
             )
@@ -69,23 +69,26 @@ private fun canOpenWidget(
     return widgetUnlocked(state, keyguard) && configuredAccount
 }
 
-/** True when native code still lists the tapped account and that account still holds the tapped chat. */
-private suspend fun validateNativeTarget(
+/** Returns the verified group id (including an authenticated ReInit successor) when account and chat still exist. */
+private suspend fun resolveNativeTargetGroupId(
     request: WidgetTapRequest,
     state: WhiteNoiseAppState,
-): Boolean =
+): String? =
     try {
-        // The check's own deadline yields false, an enclosing deadline or cancellation still propagates.
+        // The check's own deadline yields null, an enclosing deadline or cancellation still propagates.
         withTimeoutOrNull(WIDGET_READ_TIMEOUT_MS) {
             state.marmotIo {
-                listAccounts().any { it.label == request.account } &&
-                    groupDetails(request.account, request.group).group.groupIdHex == request.group
+                if (listAccounts().none { it.label == request.account && !it.signedOut }) {
+                    null
+                } else {
+                    groupDetails(request.account, request.group).group.groupIdHex.takeIf { it.isNotBlank() }
+                }
             }
-        } == true
+        }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
-        false
+        null
     }
 
 /**

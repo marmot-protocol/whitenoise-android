@@ -155,6 +155,7 @@ class GroupEmojiImagePickerTest {
         composeRule.onNodeWithText("Use emoji image").assertIsNotEnabled()
     }
 
+    /** Cancelling dispatches dismissal immediately once while keeping footer geometry and no apply progress. */
     @Test
     @Config(qualifiers = "en-w360dp-h780dp-mdpi")
     fun cancelKeepsFooterGeometryAndDoesNotStartApplyProgress() {
@@ -174,13 +175,14 @@ class GroupEmojiImagePickerTest {
         val before = label.fetchSemanticsNode().boundsInRoot.size
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.runOnIdle { assertEquals(1, dismissCalls) }
         composeRule.mainClock.advanceTimeBy(16)
         composeRule.waitForIdle()
         assertEquals(before, label.fetchSemanticsNode().boundsInRoot.size)
         composeRule
             .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
             .assertCountEquals(0)
-        composeRule.runOnIdle { assertEquals(0, dismissCalls) }
+        composeRule.runOnIdle { assertEquals(1, dismissCalls) }
         composeRule.mainClock.autoAdvance = true
         composeRule.runOnIdle { assertEquals(1, dismissCalls) }
     }

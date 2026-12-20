@@ -13,6 +13,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.invitationInFlight
 import dev.ipf.whitenoise.android.state.inviteMembers
 import dev.ipf.whitenoise.android.ui.chats.newchat.ContactPickerScreen
@@ -61,6 +62,7 @@ internal fun GroupDetailsAddMembersRoute(
     }
 
     val reviewGroup = rememberAddMembersReviewGroup(inputs)
+    val excludeAccountIdHexes = rememberAddMembersExcludedIds(controller)
     inputs.detailsRoute {
         ContactPickerScreen(
             reviewGroup = reviewGroup,
@@ -94,8 +96,7 @@ internal fun GroupDetailsAddMembersRoute(
             // Leaving never interrupts a background invitation, so Back stays available while Confirm waits.
             backEnabled = true,
             autoSelectResolvedIdentifier = true,
-            excludeAccountIdHexes =
-                (controller.presentedMembers.map { it.memberIdHex } + controller.pendingInviteMemberRefs).toSet(),
+            excludeAccountIdHexes = excludeAccountIdHexes,
             footer = { if (inviteProjection?.shouldWarn == true) LargeGroupInviteWarningBanner() },
         )
     }
@@ -119,6 +120,19 @@ private fun GroupDetailsActions.submitSelectedInvites(
         action = GroupMutationAction.InviteMember,
         mutation = { inputs.controller.inviteMembers(refs, initialAdminRefs = admins, onCommitReserved = onReserved) },
     )
+}
+
+/** Memoizes the set of existing members and pending invitees excluded from the Add members picker. */
+@Composable
+private fun rememberAddMembersExcludedIds(controller: ConversationController): Set<String> {
+    val presentedMembers = controller.presentedMembers
+    val pendingInviteMemberRefs = controller.pendingInviteMemberRefs
+    return remember(presentedMembers, pendingInviteMemberRefs) {
+        buildSet(presentedMembers.size + pendingInviteMemberRefs.size) {
+            presentedMembers.forEach { add(it.memberIdHex) }
+            addAll(pendingInviteMemberRefs)
+        }
+    }
 }
 
 /** Set when this picker leaves, whether by its own exit or by leaving composition. */
@@ -149,9 +163,10 @@ private fun addMembersInviteProjection(inputs: GroupDetailsSheetInputs) =
 @Composable
 private fun rememberAddMembersReviewGroup(inputs: GroupDetailsSheetInputs): MemberReviewGroup {
     val reviewAvatar = rememberConversationGroupAvatar(inputs.appState, inputs.controller)
+    val reviewTitle = rememberLiveConversationTitle(inputs.appState, inputs.controller, inputs.groupTitleCopy)
     return MemberReviewGroup(
         inputs.controller.group.groupIdHex,
-        inputs.conversationTitle,
+        reviewTitle,
         reviewAvatar.pictureUrl,
         reviewAvatar.image,
         groupAnimation = reviewAvatar.groupAnimation,

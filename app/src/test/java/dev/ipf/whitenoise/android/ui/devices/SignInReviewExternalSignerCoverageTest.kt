@@ -154,6 +154,7 @@ class SignInReviewExternalSignerCoverageTest {
                     management = management,
                     auth = DeviceLinkActionAuth { _, _ -> },
                     mine = alerts.mine(ACCOUNT_ID),
+                    linkHere = true,
                     reviewingSlot = reviewingSlot.value,
                     repairing = false,
                     onRepaired = {},

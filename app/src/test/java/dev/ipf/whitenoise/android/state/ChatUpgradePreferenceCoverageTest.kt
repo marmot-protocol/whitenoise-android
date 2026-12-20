@@ -158,6 +158,8 @@ class ChatUpgradePreferenceCoverageTest {
                     "agentMessageTargetPreferences.chatGroupIds(owner)",
                 ),
             ActionColorPreferences.PREFIX to Decision.NotPerChat("per-account global action color"),
+            ATTACHMENT_POLICY_ENFORCED_KEY_PREFIX to
+                Decision.NotPerChat("per-account attachment acquisition policy marker"),
             LegacyBubbleColors.CHAT_PREFIX to
                 Decision.Migrated(
                     "moveChatSettings(owner, previousId, target, current)",
@@ -242,6 +244,22 @@ class ChatUpgradePreferenceCoverageTest {
         assertTrue(
             "restoreChatUpgrades must discover chats with canonical scoped values",
             "scopedSettings.chatIds(" in upgrade.functionBody("restoreChatUpgrades"),
+        )
+    }
+
+    /** Settled cold-start bootstrap skips chat-list reads when active hashes are accounted for (#5654). */
+    @Test
+    fun coldStartBootstrapGatesChatListReadsOnUnaccountedInventory() {
+        val notifUpgrades =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/NotificationChatUpgrades.kt")
+        val body = notifUpgrades.substringAfter("readIds: suspend (String) -> List<String>")
+        assertTrue(
+            "indexLegacyAlertGroups must gate readIds on inventory.needsIds(owner, globallyMatched, resources)",
+            "inventory.needsIds(owner, globallyMatched, resources)" in body,
+        )
+        assertTrue(
+            "indexLegacyAlertGroups must persist settled unmatched hashes after a complete scan",
+            "inventory.settleUnmatched(owner, globallyMatched, resources)" in body,
         )
     }
 

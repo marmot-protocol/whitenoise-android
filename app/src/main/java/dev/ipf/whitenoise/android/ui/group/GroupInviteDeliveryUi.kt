@@ -27,6 +27,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 private const val INVITE_DELIVERY_SUBSCRIPTION_RETRY_MS = 2_000L
 private const val INVITE_DELIVERY_RECONCILE_MS = 30_000L
@@ -100,7 +101,10 @@ internal fun rememberGroupInviteDeliveries(
     }
     // An actual roster change can settle or withdraw an invitation, so the records are read again beside it. The
     // authoritative roster is the key: an optimistic removal changes nothing in MDK until it settles.
-    val rosterIds = controller.members.mapTo(HashSet()) { it.memberIdHex.lowercase() }
+    val rosterIds =
+        remember(controller.members) {
+            controller.members.mapTo(HashSet(controller.members.size)) { it.memberIdHex.lowercase() }
+        }
     LaunchedEffect(owned, rosterIds) { owned?.refresh() }
     return owned
 }
@@ -112,21 +116,42 @@ internal data class GroupPendingInvite(
 )
 
 /**
- * In-flight invitations first, then Waiting invitees no row already shows. Both are checked against the authoritative
- * roster: a member whose removal is pending remains in that roster. Someone removed after the records were read
- * gets no queued row until the next read.
+ * In-flight invitations first, then Waiting invitees no row already shows, deduplicated case-insensitively
+ * so every emitted `(queued, memberRef)` key is unique for lazy-list rendering.
  */
 internal fun groupPendingInvites(
     controller: ConversationController,
     deliveries: GroupInviteDeliveries?,
+): List<GroupPendingInvite> =
+    groupPendingInvites(
+        pendingRefs = controller.pendingInviteMemberRefs,
+        rosterIds = controller.members.map { it.memberIdHex },
+        deliveries = deliveries,
+    )
+
+/**
+ * Deduplicates [pendingRefs] and queued [deliveries] against [rosterIds] so neither duplicate pending refs
+ * nor overlapping queued rows can emit colliding `(queued, memberRef)` keys.
+ */
+internal fun groupPendingInvites(
+    pendingRefs: List<String>,
+    rosterIds: List<String>,
+    deliveries: GroupInviteDeliveries?,
 ): List<GroupPendingInvite> {
-    val pending = controller.pendingInviteMemberRefs
-    val roster = controller.members.map { it.memberIdHex }
+    val seenPending = HashSet<String>(pendingRefs.size)
+    val distinctPending = pendingRefs.filter { seenPending.add(it.lowercase(Locale.ROOT)) }
     val queued =
         deliveries
-            ?.let { queuedInviteesWithoutRow(it.deliveries, roster + it.rosterAtRead, pending) }
+            ?.let { queuedInviteesWithoutRow(it.deliveries, rosterIds + it.rosterAtRead, distinctPending) }
             .orEmpty()
-    return pending.map { GroupPendingInvite(it, queued = false) } + queued.map { GroupPendingInvite(it, queued = true) }
+    val seenQueued = HashSet<String>(queued.size)
+    val distinctQueued =
+        queued.filter { ref ->
+            val key = ref.lowercase(Locale.ROOT)
+            key !in seenPending && seenQueued.add(key)
+        }
+    return distinctPending.map { GroupPendingInvite(it, queued = false) } +
+        distinctQueued.map { GroupPendingInvite(it, queued = true) }
 }
 
 /**

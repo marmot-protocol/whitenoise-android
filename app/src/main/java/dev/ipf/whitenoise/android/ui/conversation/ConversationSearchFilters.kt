@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
@@ -20,6 +21,7 @@ import dev.ipf.whitenoise.android.ui.chats.SearchFolderContext
 import dev.ipf.whitenoise.android.ui.chats.applyGlobalSearchChatScope
 import dev.ipf.whitenoise.android.ui.chats.chatFolderDisplayName
 import dev.ipf.whitenoise.android.ui.chats.globalSearchScopedChats
+import dev.ipf.whitenoise.android.ui.chats.needsChatOrSenderOptions
 import dev.ipf.whitenoise.android.ui.chats.rememberGlobalSearchFilterOptions
 import dev.ipf.whitenoise.android.ui.chats.rememberSearchFolderContext
 import dev.ipf.whitenoise.android.ui.chats.restrictToChatIds
@@ -52,7 +54,54 @@ internal data class ConversationSearchControls(
     val includesConversation: Boolean,
 )
 
-/** Reuses home pickers and membership resolution, bound to the conversation's actual account. */
+private val CLOSED_CONVERSATION_SEARCH_CONTROLS =
+    ConversationSearchControls(GlobalSearchFilterOptions(), emptyMap(), includesConversation = true)
+
+private data class ConversationSearchLists(
+    val choices: List<ChatListItem>,
+    val scoped: List<ChatListItem>,
+    val folderOptions: List<GlobalSearchFolderOption>,
+    val folderNames: Map<String, String>,
+)
+
+/** Memoizes conversation-scoped chat lists and folder labels for an open in-chat search. */
+@Composable
+private fun rememberConversationSearchLists(
+    ownedController: ChatsController?,
+    folders: SearchFolderContext,
+    chat: ChatListItem,
+    state: GlobalSearchState,
+): ConversationSearchLists {
+    val activeItems = ownedController?.items.orEmpty()
+    val archivedItems = ownedController?.archivedItems.orEmpty()
+    // A notification can open a valid conversation before the list projects it.
+    val source =
+        remember(activeItems, archivedItems, chat) {
+            (activeItems + archivedItems + chat).distinctBy { it.id }
+        }
+    val folderIds =
+        remember(state.folderFilters, folders) {
+            state.folderFilters.takeIf { it.isNotEmpty() }?.flatMapTo(mutableSetOf()) { folders.resolveChatIds(it) }
+        }
+    val choices =
+        remember(source, state.chatTypeFilters, folderIds) {
+            restrictToChatIds(applyGlobalSearchChatScope(source, state.chatTypeFilters, emptySet()), folderIds)
+        }
+    val scoped =
+        remember(source, state.chatTypeFilters, state.chatFilters, folderIds) {
+            globalSearchScopedChats(source, state, folderIds)
+        }
+    val rawFolderOptions = folders.folders.map { GlobalSearchFolderOption(it.id, chatFolderDisplayName(it)) }
+    val folderOptions = remember(rawFolderOptions) { rawFolderOptions }
+    val folderNames = remember(folderOptions) { folderOptions.associate { it.id to it.name } }
+    return ConversationSearchLists(choices, scoped, folderOptions, folderNames)
+}
+
+/**
+ * Reuses home pickers and membership resolution, bound to the conversation's actual account.
+ * Returns immediately while search is closed so the conversation screen skips folder projections
+ * and avoids subscribing to global profile revisions.
+ */
 @Composable
 internal fun rememberConversationSearchControls(
     appState: WhiteNoiseAppState,
@@ -63,6 +112,7 @@ internal fun rememberConversationSearchControls(
     titleCopy: GroupTitleCopy,
     state: GlobalSearchState,
 ): ConversationSearchControls {
+    if (!state.isOpen) return CLOSED_CONVERSATION_SEARCH_CONTROLS
     val ownedController = chatsController?.takeIf { it.boundAccountRef == accountRef && accountRef != null }
     val folders =
         if (ownedController != null) {
@@ -70,36 +120,34 @@ internal fun rememberConversationSearchControls(
         } else {
             SearchFolderContext(emptyList()) { emptySet() }
         }
-    // A notification can open a valid conversation before the list projects it.
-    val source = (ownedController?.let { it.items + it.archivedItems }.orEmpty() + chat).distinctBy { it.id }
-    val folderIds =
-        state.folderFilters.takeIf { it.isNotEmpty() }?.flatMapTo(mutableSetOf()) { folders.resolveChatIds(it) }
-    val choices = restrictToChatIds(applyGlobalSearchChatScope(source, state.chatTypeFilters, emptySet()), folderIds)
-    val scoped = globalSearchScopedChats(source, state, folderIds)
-    LaunchedEffect(ownedController, state.isOpen, scoped) {
-        if (state.isOpen) ownedController?.requestMemberSnapshots(scoped.map { it.group.groupIdHex })
+    val lists = rememberConversationSearchLists(ownedController, folders, chat, state)
+    val needsOptions = state.needsChatOrSenderOptions()
+    LaunchedEffect(ownedController, needsOptions, lists.scoped) {
+        if (needsOptions) ownedController?.requestMemberSnapshots(lists.scoped.map { it.group.groupIdHex })
     }
-    val folderOptions = folders.folders.map { GlobalSearchFolderOption(it.id, chatFolderDisplayName(it)) }
     val options =
         rememberGlobalSearchFilterOptions(
-            appState,
-            GlobalSearchFilterScope(
-                folders = folderOptions,
-                chatChoices = choices,
-                senderChats = scoped,
-                titleCopy = titleCopy,
-                selfId = selfId,
-                selfLabel = stringResource(R.string.you),
-                accountRef = accountRef,
-                accountScope = state.accountScopeToken,
-            ),
-            enabled = state.isOpen,
+            appState = appState,
+            scope =
+                GlobalSearchFilterScope(
+                    folders = lists.folderOptions,
+                    chatChoices = lists.choices,
+                    senderChats = lists.scoped,
+                    titleCopy = titleCopy,
+                    selfId = selfId,
+                    selfLabel = stringResource(R.string.you),
+                    accountRef = accountRef,
+                    accountScope = state.accountScopeToken,
+                ),
+            enabled = needsOptions,
+            state = state,
         )
-    return ConversationSearchControls(
-        options,
-        folderOptions.associate { it.id to it.name },
-        scoped.any { canonicalChatListGroupId(it.id) == canonicalChatListGroupId(chat.id) },
-    )
+    val includesConversation =
+        remember(lists.scoped, chat.id) {
+            val targetId = canonicalChatListGroupId(chat.id)
+            lists.scoped.any { canonicalChatListGroupId(it.id) == targetId }
+        }
+    return ConversationSearchControls(options, lists.folderNames, includesConversation)
 }
 
 /** Clear is a filter operation; the conversation's explicit scope remains selected. */

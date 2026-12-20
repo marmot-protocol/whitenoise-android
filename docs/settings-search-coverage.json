@@ -589,10 +589,6 @@
         {
           "declaration": "\"choose_photo\"",
           "represented_by": "CustomEmoji.choose_photo"
-        },
-        {
-          "declaration": "entry.shortcode",
-          "excluded": "Shortcodes, imported images and per-image removal identify user content. Import management remains indexed."
         }
       ]
     },

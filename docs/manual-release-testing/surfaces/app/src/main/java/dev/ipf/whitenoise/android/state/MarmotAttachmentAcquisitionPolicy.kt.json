@@ -12,7 +12,7 @@
         ]
       },
       {
-        "surface": "Per-runtime record of accounts whose attachment policy is already enforced",
+        "surface": "Persisted versioned and identity-bound record of accounts whose attachment policy is already enforced",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/MarmotAttachmentAcquisitionPolicy.kt",
         "anchor": "internal class EnforcedAttachmentPolicyAccounts",
         "test_ids": [

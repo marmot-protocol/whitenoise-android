@@ -4,6 +4,7 @@
         <item name="android:windowBackground">@color/pre_compose_window_background</item>
         <item name="android:colorBackground">@color/pre_compose_window_background</item>
         <item name="android:windowSplashScreenBackground">@color/pre_compose_window_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_mark</item>
         <item name="android:statusBarColor">@color/pre_compose_window_background</item>
         <item name="android:navigationBarColor">@color/pre_compose_window_background</item>
         <item name="android:windowLightStatusBar">@bool/pre_compose_light_system_bars</item>
@@ -14,6 +15,7 @@
         <item name="android:windowBackground">@color/pre_compose_window_background_light</item>
         <item name="android:colorBackground">@color/pre_compose_window_background_light</item>
         <item name="android:windowSplashScreenBackground">@color/pre_compose_window_background_light</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_mark_light</item>
         <item name="android:statusBarColor">@color/pre_compose_window_background_light</item>
         <item name="android:navigationBarColor">@color/pre_compose_window_background_light</item>
         <item name="android:windowLightStatusBar">true</item>
@@ -24,6 +26,7 @@
         <item name="android:windowBackground">@color/pre_compose_window_background_dark</item>
         <item name="android:colorBackground">@color/pre_compose_window_background_dark</item>
         <item name="android:windowSplashScreenBackground">@color/pre_compose_window_background_dark</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_mark_dark</item>
         <item name="android:statusBarColor">@color/pre_compose_window_background_dark</item>
         <item name="android:navigationBarColor">@color/pre_compose_window_background_dark</item>
         <item name="android:windowLightStatusBar">false</item>
@@ -34,6 +37,7 @@
         <item name="android:windowBackground">@color/pre_compose_window_background_amoled</item>
         <item name="android:colorBackground">@color/pre_compose_window_background_amoled</item>
         <item name="android:windowSplashScreenBackground">@color/pre_compose_window_background_amoled</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_mark_dark</item>
         <item name="android:statusBarColor">@color/pre_compose_window_background_amoled</item>
         <item name="android:navigationBarColor">@color/pre_compose_window_background_amoled</item>
         <item name="android:windowLightStatusBar">false</item>

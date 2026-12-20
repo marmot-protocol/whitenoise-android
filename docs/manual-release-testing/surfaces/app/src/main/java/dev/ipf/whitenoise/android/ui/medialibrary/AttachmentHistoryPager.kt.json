@@ -13,6 +13,15 @@
           "FIND-017",
           "GRP-018"
         ]
+      },
+      {
+        "surface": "Validate loaded attachment rows before sharing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/AttachmentHistoryPager.kt",
+        "anchor": "protected suspend fun <T : Any> projectLoadedSlots(",
+        "test_ids": [
+          "MED-075",
+          "MED-076"
+        ]
       }
     ]
   },

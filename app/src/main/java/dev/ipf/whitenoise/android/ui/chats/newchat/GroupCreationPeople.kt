@@ -1,8 +1,10 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
+import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
@@ -51,4 +53,52 @@ internal fun GroupCreationPersonRow(
         onClick = onClick,
         onLongClick = profileClick.takeIf { onLongClick != null },
     )
+}
+
+/** Memoizes [NewMessagePerson] rows so unrelated recompositions skip re-mapping the directory. */
+@Composable
+@Suppress("LongParameterList")
+internal fun rememberNewMessagePeople(
+    appState: WhiteNoiseAppState,
+    identifierQuery: Boolean,
+    resolutionHex: String?,
+    resolvedHex: String?,
+    matches: List<RecipientSearch.Candidate>,
+    addressFallback: Boolean,
+    addressResultLabel: String,
+): List<NewMessagePerson> {
+    val profileRevision = appState.profileRevisionForCompose
+    return remember(
+        identifierQuery,
+        resolutionHex,
+        resolvedHex,
+        matches,
+        addressFallback,
+        addressResultLabel,
+        profileRevision,
+    ) {
+        val displayed =
+            if (identifierQuery && resolutionHex != null) {
+                resolvedHex
+                    ?.let {
+                        listOf(RecipientSearch.Candidate(it, appState.displayName(it), appState.npubForDisplay(it)))
+                    }.orEmpty()
+            } else {
+                matches
+            }
+        displayed.map { person ->
+            NewMessagePerson(
+                candidate = person.copy(npub = appState.npubForDisplay(person.accountIdHex).ifBlank(person::npub)),
+                subtitle =
+                    if (addressFallback) {
+                        addressResultLabel
+                    } else {
+                        appState.shortNpub(person.accountIdHex).takeIf { it.isNotBlank() }
+                    },
+                avatarUrl =
+                    appState.contactAvatarSource(person.accountIdHex)
+                        ?: ProfileSanitizer.protocolImageUrl(person.searchProfile?.picture),
+            )
+        }
+    }
 }

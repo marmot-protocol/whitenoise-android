@@ -76,8 +76,6 @@ import dev.ipf.whitenoise.android.media.editor.EditorSourceStore
 import dev.ipf.whitenoise.android.media.editor.MarmotMessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftMutationResult
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
-import dev.ipf.whitenoise.android.media.publicJpegPreviewPreferences
-import dev.ipf.whitenoise.android.media.remoteGiphyAutoLoadPreferences
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationRouting
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPreferences
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
@@ -342,10 +340,8 @@ class WhiteNoiseAppState private constructor(
     )
 
     internal val appContext = context.applicationContext
-    internal val publicJpegPreviewPreferences =
-        publicJpegPreviewPreferences(appContext) { isLocalContactAccount(accounts, it) }
-    internal val remoteGiphyAutoLoadPreferences =
-        remoteGiphyAutoLoadPreferences(appContext) { isLocalContactAccount(accounts, it) }
+    internal val publicJpegPreviewPreferences by lazy { createPublicJpegPreviewPreferences() }
+    internal val remoteGiphyAutoLoadPreferences by lazy { createRemoteGiphyAutoLoadPreferences() }
     internal val publicJpegPreviewLoader =
         dev.ipf.whitenoise.android.media
             .PublicJpegPreviewLoader()
@@ -356,21 +352,17 @@ class WhiteNoiseAppState private constructor(
     internal val preferences =
         preferencesOverride ?: appContext.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
     internal val firstRunChats = FirstRunChats(preferences, appContext.takeIf { startPlatformServices })
-    internal val contactPictureStore =
-        createContactPictureStore().also {
-            dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
-                .attach(it) { activeAccountRef }
-            AvatarImageLoader.attachActiveAccount { activeAccountRef }
-        }
+    internal val contactPictureStore = createContactPictureStore().also(::attachProcessStoreHooks)
     internal val notificationContactRowPictures = NotificationContactRowPictures()
-    internal val localGroupDeleteCleanupJournal =
+    internal val localGroupDeleteCleanupJournal by lazy {
         LocalGroupDeleteCleanupJournal(appContext.noBackupFilesDir.resolve("local-group-delete-cleanup"))
+    }
     internal val localGroupDeleteCleanupMutex = Mutex()
     internal val defaultDisappearingMessagesPreferences =
         DefaultDisappearingMessagesPreferences(appContext, preferences)
     internal val swipePreferences = SwipePreferences(preferences)
     internal val privateKeyReminders = PrivateKeyReminders(preferences)
-    internal val conversationDictationPreferences = ConversationDictationPreferences(appContext)
+    internal val conversationDictationPreferences by lazy { ConversationDictationPreferences(appContext) }
     internal val receivedVoiceTranscripts = ReceivedVoiceTranscripts()
     internal val microphoneCaptureCoordinator = MicrophoneCaptureCoordinator()
     internal val voiceNotesLazy = lazy { createVoiceNoteSessionOwner() }
@@ -382,7 +374,7 @@ class WhiteNoiseAppState private constructor(
     internal val dictation: AppConversationDictation =
         AppConversationDictation(
             appContext = appContext,
-            preferences = conversationDictationPreferences,
+            preferences = { conversationDictationPreferences },
             microphoneCaptureCoordinator = microphoneCaptureCoordinator,
             host =
                 object : AppConversationDictationHost {
@@ -663,29 +655,15 @@ class WhiteNoiseAppState private constructor(
     internal val network =
         AppNetworkConnectivity(
             context = appContext,
-            host =
-                object : AppNetworkConnectivityHost {
-                    override val appInForeground get() = this@WhiteNoiseAppState.appInForeground
-
-                    override suspend fun readRelayHealth() = marmotIo { relayHealth() }
-
-                    @Suppress("MaxLineLength")
-                    override fun schedulePendingPushWakeCatchUpDrain() = pushWakeRecovery.schedulePendingPushWakeCatchUpDrain()
-
-                    override fun requestNetworkPermissionRefresh() {
-                        attachmentPermissionRefresh.requestNetworkPermissionRefresh()
-                    }
-
-                    override fun onUsableInternetRestoring() = pushWakeRecovery.resumePushWakeEpisodeFromLifecycle()
-
-                    @Suppress("MaxLineLength")
-                    override fun onUsableInternetRestored(generation: Long) = notificationNetworkRecovery.noteNetworkRestored(generation)
-                },
+            host = createNetworkConnectivityHost(),
         )
 
     /** Publishes a runtime, invalidates obsolete permission work, and seeds synchronization for retained accounts. */
     private fun publishMarmotRuntime(runtime: AppMarmotRuntime) {
-        if (marmotRuntime !== runtime) AvatarImageLoader.clearStoredAvatars()
+        if (marmotRuntime !== runtime) {
+            AvatarImageLoader.clearStoredAvatars()
+            network.invalidateRelayHealth()
+        }
         marmotRuntime = runtime
         StartupDiagnostics.bindNative(runtime.marmot)
         hostPerformance.publishEmitter(runtime, runtimeGeneration, runtimeHostPerformanceEmitter(runtime))
@@ -705,6 +683,7 @@ class WhiteNoiseAppState private constructor(
         AvatarImageLoader.clearStoredAvatars()
         hostPerformance.clearEmitter(runtime)
         marmotRuntime = null
+        network.invalidateRelayHealth()
         attachmentPermissionRefresh.invalidateRuntime(null)
         maintenanceLifecycle.onRuntimeCleared(runtime.marmot)
     }
@@ -2152,6 +2131,7 @@ class WhiteNoiseAppState private constructor(
     private fun applyDestructiveWipeRuntimeState(state: DestructiveAccountWipeRuntimeState) {
         if (runtimeGeneration != state.runtimeGeneration) {
             AvatarImageLoader.clearStoredAvatars()
+            network.invalidateRelayHealth()
             diagnostics.observations.reset()
             notificationDelivery.nativePushFallback.invalidateAll()
         }
@@ -3634,6 +3614,7 @@ class WhiteNoiseAppState private constructor(
     /** Retires only the signed-out account's transient drafts and controllers, preserving a replacement account. */
     private suspend fun clearSignedOutAccountMemory(account: String): Boolean {
         accounts.firstOrNull { it.label == account }?.let { privateKeyReminders.forget(it.accountIdHex) }
+        withContext(Dispatchers.IO) { EnforcedAttachmentPolicyAccounts.forgetAccount(account) }
         runtimeMirrors.groupSync.forgetAccount(account)
         receivedVoiceTranscripts.forgetAccount(account)
         attachmentCollections.forgetAccount(account)
@@ -4019,7 +4000,7 @@ class WhiteNoiseAppState private constructor(
         get() = network.validatedConnectivityRecoveryGeneration
 
     /** Coordinates retained receiver-gated catch-up outside the main state source. */
-    private val notificationNetworkRecovery =
+    internal val notificationNetworkRecovery =
         NotificationNetworkRecoveryCoordinator(
             scope = notificationScope,
             shouldContinue = { !networkNotificationRecoverySuppressed && hasValidatedInternet() },
@@ -4122,6 +4103,7 @@ class WhiteNoiseAppState private constructor(
                 refreshAppSelfUpdateInstallPermission()
             }
         } else {
+            network.invalidateRelayHealth()
             notificationOpenPriority.onBackgrounded()
             receivedVoiceTranscripts.clear()
             appLock.onAppBackgrounded()
@@ -4698,18 +4680,12 @@ class WhiteNoiseAppState private constructor(
     }
 
     /**
-     * Read the notification target's exact pre-read chat-list row. Failure or a
-     * missing row intentionally fails the targeted fast path so navigation waits
-     * for the broad authoritative list instead of opening with a fabricated zero
-     * unread count.
+     * Read the notification target's exact pre-read chat-list row, including verified ReInit successors.
      */
     private suspend fun loadNotificationChatListProjection(
         accountRef: String,
         groupIdHex: String,
-    ): ChatListRowFfi =
-        marmotIo(MarmotTraceSection.CHAT_ROW_READ) { chatListRow(accountRef, groupIdHex) }
-            ?.takeIf { it.groupIdHex.equals(groupIdHex, ignoreCase = true) }
-            ?: throw NoSuchElementException("notification chat-list projection unavailable")
+    ): ChatListRowFfi = readNotificationChatListProjection(accountRef, groupIdHex)
 
     private suspend fun loadAuthoritativeChatListItem(
         accountRef: String,
@@ -4874,16 +4850,16 @@ class WhiteNoiseAppState private constructor(
     private suspend fun MarmotInterface.configurePrivacyRuntime() =
         configureAndroidPrivacyRuntime(this, auditUploadConsent, auditLogSettingsMutex) { configureTelemetryRuntime() }
 
-    // Keep platform callbacks at the end of instance initialization. These
-    // coroutines can execute immediately on another thread and must not observe
-    // fields declared later in this class before their initializers have run.
+    internal val ttsAutoReadWatcher: Job
+
+    // Start callbacks last so coroutines on other threads see initialized fields.
     init {
         // DateTimeFormatState owns the live values every formatter reads; this state persists them.
         val storedTimeFormat = preferences.getString(AppHostSettings.TIME_FORMAT_KEY, null)
         val storedDateFormat = preferences.getString(AppHostSettings.DATE_FORMAT_KEY, null)
         DateTimeFormatState.timeFormat = TimeFormatPreference.fromPreference(storedTimeFormat)
         DateTimeFormatState.dateFormat = DateFormatPreference.fromPreference(storedDateFormat)
-        watchTtsAutoReadChanges()
+        ttsAutoReadWatcher = watchTtsAutoReadChanges()
         if (startPlatformServices) {
             mutationsScope.launch { notificationPreviewSettings.recover() }
             mutationsScope.launch {

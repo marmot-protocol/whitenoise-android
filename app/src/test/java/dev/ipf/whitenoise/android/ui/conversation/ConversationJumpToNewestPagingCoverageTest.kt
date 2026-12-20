@@ -5,10 +5,12 @@ import dev.ipf.marmotkit.ConversationAnchorKindFfi
 import dev.ipf.marmotkit.ConversationAnchorOutcomeFfi
 import dev.ipf.marmotkit.ConversationWindowRevisionFfi
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ConversationWindowUnchangedReason
 import dev.ipf.whitenoise.android.state.InstalledConversationWindow
 import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
+import dev.ipf.whitenoise.android.state.TimelinePageOutcome
 import dev.ipf.whitenoise.android.state.awaitConversationCondition
 import dev.ipf.whitenoise.android.state.conversationTimelineGroupRoster
 import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
@@ -122,6 +124,45 @@ class ConversationJumpToNewestPagingCoverageTest {
         val (conversation, subscription) = parkedConversation()
         assertFalse(offMain { conversation.loadToNewestEdge() })
         assertEquals(1, subscription.forwardsCallCount)
+        assertTrue(conversation.hasMoreAfterTimeline)
+    }
+
+    /** Transient stale and not-ready answers retry returnToLatest directly instead of paging forward (#5763). */
+    @Test
+    fun aTransientStaleOrNotReadyReturnRetriesDirectlyWithoutForwardPaging() {
+        val (conversation, subscription) = parkedConversation()
+        val parked = checkNotNull(subscription.installedWindow)
+        val latestWindow = latest(parked)
+        subscription.latestOutcomes +=
+            TimelinePageOutcome.Unchanged(ConversationWindowUnchangedReason.SUPERSEDED, parked.page)
+        subscription.latestOutcomes +=
+            TimelinePageOutcome.Unchanged(ConversationWindowUnchangedReason.NOT_READY, parked.page)
+        subscription.latestOutcomes += TimelinePageOutcome.Advanced(latestWindow.page)
+        subscription.latestReplies += latestWindow
+
+        assertTrue(offMain { conversation.loadToNewestEdge() })
+        assertEquals(3, subscription.returnToLatestCallCount)
+        assertEquals("direct return retries must avoid sequential forward paging", 0, subscription.forwardsCallCount)
+        assertFalse(conversation.hasMoreAfterTimeline)
+        assertTrue(conversation.window.followsLatest)
+    }
+
+    /** A retryable return stops retrying as soon as the reader takes over. */
+    @Test
+    fun aRetryableReturnStopsRetryingWhenTheReaderTakesOver() {
+        val (conversation, subscription) = parkedConversation()
+        val parked = checkNotNull(subscription.installedWindow)
+        val latestWindow = latest(parked)
+        val wanted = AtomicBoolean(true)
+        subscription.latestOutcomes +=
+            TimelinePageOutcome.Unchanged(ConversationWindowUnchangedReason.SUPERSEDED, parked.page)
+        subscription.latestOutcomes += TimelinePageOutcome.Advanced(latestWindow.page)
+        subscription.latestReplies += latestWindow
+        subscription.beforeLatestReply = { wanted.set(false) }
+
+        assertFalse(offMain { conversation.loadToNewestEdge(stillWanted = wanted::get) })
+        assertEquals(1, subscription.returnToLatestCallCount)
+        assertEquals(0, subscription.forwardsCallCount)
         assertTrue(conversation.hasMoreAfterTimeline)
     }
 

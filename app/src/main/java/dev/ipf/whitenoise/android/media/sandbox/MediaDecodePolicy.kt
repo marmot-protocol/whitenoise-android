@@ -100,7 +100,8 @@ internal object MediaDecodePolicy {
         }
 }
 
-internal data class ImageInspection(
+/** Validated image bounds, MIME type, and EXIF orientation read inside the isolated decoder worker. */
+data class ImageInspection(
     val width: Int,
     val height: Int,
     val mime: String,

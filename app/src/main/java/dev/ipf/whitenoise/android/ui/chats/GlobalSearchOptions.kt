@@ -19,6 +19,19 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/**
+ * Whether chat or sender filter options and member snapshots are needed for this search state.
+ * Plain text search and non-participant filters do not need roster fan-out or picker projections.
+ */
+internal fun GlobalSearchState.needsChatOrSenderOptions(): Boolean =
+    isOpen &&
+        (
+            openFilterCategory == GlobalSearchFilterCategory.Chat ||
+                openFilterCategory == GlobalSearchFilterCategory.Sender ||
+                chatFilters.isNotEmpty() ||
+                senderFilters.isNotEmpty()
+        )
+
 private class GlobalSearchOptionsRequest
 
 private class GlobalSearchOptionsBoundaryOwner
@@ -84,10 +97,12 @@ internal fun rememberGlobalSearchFilterOptions(
     appState: WhiteNoiseAppState,
     scope: GlobalSearchFilterScope,
     enabled: Boolean = true,
+    state: GlobalSearchState? = null,
 ): GlobalSearchFilterOptions {
-    // Read only while open: a closed search must not recompose its caller on every profile update.
-    val profileRevision = if (enabled) appState.profileRevisionForCompose else null
-    return rememberProjectedGlobalSearchFilterOptions(scope, profileRevision, enabled) {
+    val active = state?.needsChatOrSenderOptions() ?: enabled
+    // Read only while chat/sender options are active so closed or plain-text search skips profile invalidations.
+    val profileRevision = if (active) appState.profileRevisionForCompose else null
+    return rememberProjectedGlobalSearchFilterOptions(scope, profileRevision, active) {
         globalSearchFilterOptions(appState, it)
     }
 }
@@ -102,16 +117,30 @@ internal fun rememberProjectedGlobalSearchFilterOptions(
 ): GlobalSearchFilterOptions {
     if (!enabled) return GlobalSearchFilterOptions(folders = scope.folders, loading = true)
 
+    val chatIds =
+        remember(scope.chatChoices) {
+            scope.chatChoices.mapTo(HashSet(scope.chatChoices.size)) { canonicalChatListGroupId(it.id) }
+        }
+    val senderChatIds =
+        remember(scope.senderChats) {
+            scope.senderChats.mapTo(HashSet(scope.senderChats.size)) { canonicalChatListGroupId(it.id) }
+        }
     val boundary =
         GlobalSearchOptionsBoundary(
             scope.accountScope,
             scope.accountRef,
             scope.selfId,
-            scope.chatChoices.mapTo(mutableSetOf()) { canonicalChatListGroupId(it.id) },
-            scope.senderChats.mapTo(mutableSetOf()) { canonicalChatListGroupId(it.id) },
+            chatIds,
+            senderChatIds,
         )
-    val choices = scope.chatChoices.map { it.choiceKey() }.toSet()
-    val rosters = scope.senderChats.associate { canonicalChatListGroupId(it.id) to it.memberSnapshot }
+    val choices =
+        remember(scope.chatChoices) {
+            scope.chatChoices.mapTo(HashSet(scope.chatChoices.size)) { it.choiceKey() }
+        }
+    val rosters =
+        remember(scope.senderChats) {
+            scope.senderChats.associate { canonicalChatListGroupId(it.id) to it.memberSnapshot }
+        }
     val boundaryOwner = remember(boundary) { GlobalSearchOptionsBoundaryOwner() }
     val request =
         remember(boundaryOwner, choices, rosters, scope.folders, scope.titleCopy, scope.selfLabel, profileRevision) {
@@ -132,8 +161,8 @@ internal fun rememberProjectedGlobalSearchFilterOptions(
 }
 
 /**
- * Requests member snapshots through the controller's bounded roster loader and
- * refreshes selected chat and sender labels from the projected [options] while search is open.
+ * Requests member snapshots through the controller's bounded roster loader when chat/sender filters
+ * need them, and refreshes selected chat and sender labels from the projected [options] while open.
  */
 @Composable
 @NonRestartableComposable
@@ -144,16 +173,21 @@ internal fun GlobalSearchOptionEffects(
     scopedSourceList: List<ChatListItem>,
     options: GlobalSearchFilterOptions,
     onGlobalSearchStateChange: ((GlobalSearchState) -> GlobalSearchState) -> Unit,
+    state: GlobalSearchState? = null,
 ) {
-    LaunchedEffect(controller, isOpen, scopedSourceList) {
-        if (!isOpen) return@LaunchedEffect
+    val requestSnapshots = state?.needsChatOrSenderOptions() ?: isOpen
+    LaunchedEffect(controller, requestSnapshots, scopedSourceList) {
+        if (!requestSnapshots) return@LaunchedEffect
         controller.requestMemberSnapshots(scopedSourceList.map { it.group.groupIdHex })
     }
     LaunchedEffect(isOpen, options) {
         if (!isOpen) return@LaunchedEffect
-        onGlobalSearchStateChange {
+        onGlobalSearchStateChange { current ->
+            if (current.chatFilters.isEmpty() && current.senderFilters.isEmpty()) {
+                return@onGlobalSearchStateChange current
+            }
             GlobalSearchTransitions.reconcileLabels(
-                it,
+                current,
                 options.chats.associate { choice -> choice.id to choice.title },
                 options.senders.associate { choice -> choice.id to choice.title },
             )

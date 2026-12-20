@@ -9,8 +9,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.EmojiLabel
@@ -53,7 +56,7 @@ internal fun ConfirmDialog(
         icon = icon,
         confirmButton = {
             TextButton(
-                onClick = { if (closeOnConfirm) close(onConfirm) else onConfirm() },
+                onClick = { if (closeOnConfirm) closeNow(onConfirm) else onConfirm() },
                 enabled = confirmEnabled,
                 modifier = confirmModifier.testTag(confirmTag),
                 colors =
@@ -101,3 +104,24 @@ private fun ConfirmText(
 ) {
     if (emoji) EmojiLabel(text) else Text(text)
 }
+
+/**
+ * Extends a dialog row by [overhang] past both horizontal edges of its parent without subcomposition,
+ * keeping the centered overhang geometry of `requiredWidth(maxWidth + overhang * 2)`.
+ */
+internal fun Modifier.dialogRowOverhang(overhang: Dp = ChoiceDialogDefaults.RowOverhang): Modifier =
+    layout { measurable, constraints ->
+        val overhangPx = overhang.roundToPx()
+        val parentWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
+        val childConstraints =
+            if (constraints.hasBoundedWidth) {
+                val expandedWidth = parentWidth + overhangPx * 2
+                constraints.copy(minWidth = expandedWidth, maxWidth = expandedWidth)
+            } else {
+                constraints
+            }
+        val placeable = measurable.measure(childConstraints)
+        val reportedWidth = constraints.constrainWidth(parentWidth)
+        val xOffset = (reportedWidth - placeable.width) / 2
+        layout(reportedWidth, placeable.height) { placeable.placeRelative(xOffset, 0) }
+    }

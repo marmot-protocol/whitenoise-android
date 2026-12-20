@@ -635,9 +635,13 @@ class AndroidCiGateTest(unittest.TestCase):
     def test_pr_tooling_uses_the_verified_checkout_base(self):
         """Guide and source-size checks use the same verified base as PR classification."""
         manual = self.named_step(self.tooling_contracts, 'Validate manual release guide')
+        assemble = self.named_step(self.tooling_contracts, 'Assemble the source-bound manual testing guide')
         size = self.named_step(self.tooling_contracts, 'Check the source file size baseline only shrinks')
         self.assertIn('PR_BASE_SHA: ${{ needs.changes.outputs.pr_base }}', manual)
         self.assertIn('${PR_BASE_SHA:?', manual)
+        self.assertEqual(self.tooling_contracts.count('python3 scripts/check_manual_test_guide.py'), 1)
+        self.assertIn('--output-dir build/manual-release-testing', manual)
+        self.assertNotIn('check_manual_test_guide.py', assemble)
         self.assertIn('BASE_SHA: ${{ needs.changes.outputs.pr_base || github.event.merge_group.base_sha }}', size)
 
     def test_classifier_and_lookup_run_first_and_isolated_before_other_pr_code(self):
@@ -754,17 +758,29 @@ class AndroidCiGateTest(unittest.TestCase):
                 # Report, compile-handoff, post-merge --no-build-cache, and PR-only jobs stay read-only.
                 self.assertIn('cache-read-only: true\n', step)
             elif step in self.tests_job:
-                # Single unit-shard writer (Zapstore shard 0) avoids duplicate Play transforms/build-cache writes.
+                # Single unit-shard writer (Zapstore shard 0, non-schedule) avoids duplicate writes and ReserveCacheError.
                 self.assertIn(
-                    "cache-read-only: ${{ matrix.flavor != 'Zapstore' || matrix.shard != 0 || (" + shared + ') }}',
+                    "cache-read-only: ${{ matrix.flavor != 'Zapstore' || matrix.shard != 0 || github.event_name == 'schedule' || ("
+                    + shared
+                    + ') }}',
                     step,
                 )
             elif step in self.build_contracts:
-                self.assertIn('cache-read-only: ${{ ' + shared + ' }}', step)
+                # Single phase writer (tooling, non-schedule) prevents tooling+baseline ReserveCacheError races.
+                self.assertIn(
+                    "cache-read-only: ${{ matrix.phase != 'tooling' || github.event_name == 'schedule' || ("
+                    + shared
+                    + ') }}',
+                    step,
+                )
                 # Negative Gradle fixture builds in tooling must not disable Gradle User Home cache cleanup.
                 self.assertIn('cache-cleanup: always\n', step)
             else:
-                self.assertIn('cache-read-only: ${{ ' + shared + ' }}', step)
+                # Both lint flavors write their per-flavor matrix cache on shared-branch pushes; schedule stays read-only.
+                self.assertIn(
+                    "cache-read-only: ${{ github.event_name == 'schedule' || (" + shared + ') }}',
+                    step,
+                )
         self.assertNotIn('uses: actions/cache@', self.workflow)
         self.assertEqual(self.workflow.count('uses: actions/cache/restore@'), 8)
         self.assertEqual(self.workflow.count('uses: actions/cache/save@'), 2)
@@ -1454,7 +1470,10 @@ class AndroidCiGateTest(unittest.TestCase):
             tasks = [line for line in result.stdout.splitlines() if line.startswith(':app:')]
             self.assertEqual(len(tasks), 6)
             self.assertTrue(any('AndroidTest' in task for task in tasks))
-            self.assertIn('-Pkotlin.daemon.jvmargs=-Xmx5g', result.stdout.splitlines())
+            arguments = result.stdout.splitlines()
+            self.assertIn('-Pkotlin.compiler.execution.strategy=in-process', arguments)
+            gradle_jvmargs = next(arg for arg in arguments if arg.startswith('-Dorg.gradle.jvmargs='))
+            self.assertEqual(gradle_jvmargs.split('=', 1)[1].split()[0], '-Xmx7g')
             pkg = subprocess.run(
                 ['bash', '-euo', 'pipefail', '-c', package_script],
                 cwd=directory, capture_output=True, text=True, env=env,
