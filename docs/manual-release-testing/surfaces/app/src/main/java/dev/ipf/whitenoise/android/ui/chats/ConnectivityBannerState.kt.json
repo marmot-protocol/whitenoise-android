@@ -28,6 +28,50 @@
         "test_ids": [
           "CHL-050"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ConnectivityBannerState.kt",
+        "surface": "Offline status label",
+        "anchor": "R.string.connectivity_offline",
+        "test_ids": [
+          "CHL-030"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ConnectivityBannerState.kt",
+        "surface": "Connecting status label",
+        "anchor": "R.string.connectivity_connecting",
+        "test_ids": [
+          "CHL-030"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ConnectivityBannerState.kt",
+        "surface": "Connected confirmation label",
+        "anchor": "R.string.connectivity_connected",
+        "test_ids": [
+          "CHL-030",
+          "CHL-050"
+        ]
+      },
+      {
+        "surface": "ChatListConnectivityEffects",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ConnectivityBannerState.kt",
+        "anchor": "fun ChatListConnectivityEffects(",
+        "test_ids": [
+          "CHL-030",
+          "CHL-050"
+        ]
+      },
+      {
+        "surface": "ConnectivityIndicatorGlyph",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ConnectivityBannerState.kt",
+        "anchor": "fun ConnectivityIndicatorGlyph(",
+        "test_ids": [
+          "CHL-001",
+          "CHL-030",
+          "CHL-050"
+        ]
       }
     ],
     "source_coverage": [

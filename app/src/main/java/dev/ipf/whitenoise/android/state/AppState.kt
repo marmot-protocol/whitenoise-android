@@ -58,7 +58,6 @@ import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.core.MarmotClientRootGate
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
-import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.core.TimeFormatPreference
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.core.scopedProfileFetcher
@@ -665,29 +664,15 @@ class WhiteNoiseAppState private constructor(
     internal val network =
         AppNetworkConnectivity(
             context = appContext,
-            host =
-                object : AppNetworkConnectivityHost {
-                    override val appInForeground get() = this@WhiteNoiseAppState.appInForeground
-
-                    override suspend fun readRelayHealth() = marmotIo { relayHealth() }
-
-                    @Suppress("MaxLineLength")
-                    override fun schedulePendingPushWakeCatchUpDrain() = pushWakeRecovery.schedulePendingPushWakeCatchUpDrain()
-
-                    override fun requestNetworkPermissionRefresh() {
-                        attachmentPermissionRefresh.requestNetworkPermissionRefresh()
-                    }
-
-                    override fun onUsableInternetRestoring() = pushWakeRecovery.resumePushWakeEpisodeFromLifecycle()
-
-                    @Suppress("MaxLineLength")
-                    override fun onUsableInternetRestored(generation: Long) = notificationNetworkRecovery.noteNetworkRestored(generation)
-                },
+            host = createNetworkConnectivityHost(),
         )
 
     /** Publishes a runtime, invalidates obsolete permission work, and seeds synchronization for retained accounts. */
     private fun publishMarmotRuntime(runtime: AppMarmotRuntime) {
-        if (marmotRuntime !== runtime) AvatarImageLoader.clearStoredAvatars()
+        if (marmotRuntime !== runtime) {
+            AvatarImageLoader.clearStoredAvatars()
+            network.invalidateRelayHealth()
+        }
         marmotRuntime = runtime
         StartupDiagnostics.bindNative(runtime.marmot)
         hostPerformance.publishEmitter(runtime, runtimeGeneration, runtimeHostPerformanceEmitter(runtime))
@@ -707,6 +692,7 @@ class WhiteNoiseAppState private constructor(
         AvatarImageLoader.clearStoredAvatars()
         hostPerformance.clearEmitter(runtime)
         marmotRuntime = null
+        network.invalidateRelayHealth()
         attachmentPermissionRefresh.invalidateRuntime(null)
         maintenanceLifecycle.onRuntimeCleared(runtime.marmot)
     }
@@ -1576,11 +1562,10 @@ class WhiteNoiseAppState private constructor(
             currentNotificationUpdateReadScope(update.accountRef, update.groupIdHex)?.directConversation
                 ?: isStoredDirectChat(update)
 
-        override suspend fun mediaKind(update: NotificationUpdateFfi): ReplyMediaKind =
-            resolveNotificationMediaKind(
-                update,
-                ::notificationMessageRecord,
-            )
+        override suspend fun mediaKind(update: NotificationUpdateFfi) = notificationMediaKind(update)
+
+        /** Resolves the reacted-to target message id while the reaction record is still fresh. */
+        override suspend fun reactionTargetMessageId(update: NotificationUpdateFfi) = reactionTargetId(update)
 
         /** Projects only identities that can currently sign notification actions. */
         override fun signedInAccountIds(): Set<String> = accounts.signedInSigningAccountIds()
@@ -2165,6 +2150,7 @@ class WhiteNoiseAppState private constructor(
             AvatarImageLoader.clearStoredAvatars()
             shortcutSwitchWarmCache.clear()
             actionColors.clear()
+            network.invalidateRelayHealth()
             diagnostics.observations.reset()
             notificationDelivery.nativePushFallback.invalidateAll()
         }
@@ -4013,7 +3999,7 @@ class WhiteNoiseAppState private constructor(
         get() = network.validatedConnectivityRecoveryGeneration
 
     /** Coordinates retained receiver-gated catch-up outside the main state source. */
-    private val notificationNetworkRecovery =
+    internal val notificationNetworkRecovery =
         NotificationNetworkRecoveryCoordinator(
             scope = notificationScope,
             shouldContinue = { !networkNotificationRecoverySuppressed && hasValidatedInternet() },
@@ -4116,6 +4102,7 @@ class WhiteNoiseAppState private constructor(
                 refreshAppSelfUpdateInstallPermission()
             }
         } else {
+            network.invalidateRelayHealth()
             notificationOpenPriority.onBackgrounded()
             clearBackgroundTransientCaches()
             appLock.onAppBackgrounded()

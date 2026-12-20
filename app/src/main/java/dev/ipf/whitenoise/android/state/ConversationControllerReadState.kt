@@ -102,7 +102,8 @@ private suspend fun ConversationController.visibleReadStart(
     val visitStart = awaitVisitStartRead(account)
     val stillVisible =
         conversationAccountRef == account && appState.isConversationReadVisible(account, group.groupIdHex)
-    val consumeManualReminder = shouldConsumeManualUnreadReminder(account)
+    val consumeManualReminder =
+        !manualUnreadReminderConsumed && appState.hasManualUnreadReminder(account, group.groupIdHex, latestChatListRow)
     val duplicate = trimmed == lastSubmittedReadMessageId && !consumeManualReminder
     return visitStart?.takeIf { stillVisible && !duplicate }?.let { it to consumeManualReminder }
 }
@@ -261,11 +262,6 @@ private fun ConversationController.foldVisibleReadRow(
         applyAuthoritativeChatListRow(accountRef, folded)
     }
 }
-
-/** Retries an unconsumed native manual reminder only while this account's conversation is visibly owned. */
-private fun ConversationController.shouldConsumeManualUnreadReminder(accountRef: String): Boolean =
-    !manualUnreadReminderConsumed &&
-        appState.hasManualUnreadReminder(accountRef, group.groupIdHex, latestChatListRow)
 
 /**
  * Anchors local disappearing expiry for [messageId] and every older loaded row in display order, then bumps

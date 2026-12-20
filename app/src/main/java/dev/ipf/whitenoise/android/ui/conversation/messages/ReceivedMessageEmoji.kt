@@ -80,33 +80,42 @@ private fun rememberReceivedEmojiInScope(
     val record = item.record
     val attachments =
         rememberMessageAttachments(record.tags, record.messageIdHex, record.sourceEpoch, item.projected?.media)
-    val mine = controller.isMessageMine(record)
-    val allowNetwork =
-        shouldMaterializeAttachmentAutomatically(
-            mine = mine,
-            mediaAutoDownloadAllowed = appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image),
-            automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(record.sender),
-        )
-    val defined = rememberDefinedEmoji(controller, record, attachments)
-    val messageArt by produceState(emptyMap<String, EmojiArt>(), record.messageIdHex, defined, allowNetwork) {
-        value =
-            loadReceivedEmojiArtwork(defined, attachments.accepted) { (index, reference) ->
-                emojiArt(controller.mediaTrustDomain) {
-                    imageAttachmentBytes(
-                        controller = controller,
-                        messageIdHex = record.messageIdHex,
-                        attachmentIndex = index,
-                        reference = reference,
-                        mine = mine,
-                        priority = AttachmentDownloadPriority.Automatic,
-                        allowNetwork = allowNetwork,
-                    )
+    val defined =
+        if (attachments.accepted.isEmpty()) {
+            emptyMap()
+        } else {
+            rememberDefinedEmoji(controller, record, attachments)
+        }
+    return if (defined.isEmpty()) {
+        ReceivedEmoji.None
+    } else {
+        val mine = controller.isMessageMine(record)
+        val allowNetwork =
+            shouldMaterializeAttachmentAutomatically(
+                mine = mine,
+                mediaAutoDownloadAllowed = appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image),
+                automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(record.sender),
+            )
+        val messageArt by produceState(emptyMap<String, EmojiArt>(), record.messageIdHex, defined, allowNetwork) {
+            value =
+                loadReceivedEmojiArtwork(defined, attachments.accepted) { (index, reference) ->
+                    emojiArt(controller.mediaTrustDomain) {
+                        imageAttachmentBytes(
+                            controller = controller,
+                            messageIdHex = record.messageIdHex,
+                            attachmentIndex = index,
+                            reference = reference,
+                            mine = mine,
+                            priority = AttachmentDownloadPriority.Automatic,
+                            allowNetwork = allowNetwork,
+                        )
+                    }
                 }
-            }
-    }
-    // Reaction chips stay literal `:code:` text until MDK can resolve a reaction's attachment (mdk#2151).
-    return remember(defined, messageArt) {
-        ReceivedEmoji(art = messageArt, attachmentIndexes = defined.keys)
+        }
+        // Reaction chips stay literal `:code:` text until MDK can resolve a reaction's attachment (mdk#2151).
+        remember(defined, messageArt) {
+            ReceivedEmoji(art = messageArt, attachmentIndexes = defined.keys)
+        }
     }
 }
 
@@ -137,21 +146,25 @@ private fun rememberDefinedEmoji(
     attachments: MessageAttachmentSet,
 ): Map<Int, List<String>> {
     // Conversation-window rows omit event tags, so only a message that could define emoji is re-read.
+    val hasEmojiTags = remember(record.tags) { Nip30Emoji.hasEmojiTags(record.tags) }
     val mayDefineEmoji =
-        remember(record.plaintext, attachments) {
-            attachments.accepted.any { MediaReferenceSupport.isImageMedia(it.value) } &&
+        remember(record.plaintext, attachments, hasEmojiTags) {
+            !hasEmojiTags &&
+                attachments.accepted.any { MediaReferenceSupport.isImageMedia(it.value) } &&
                 ShortcodeInText.containsMatchIn(record.plaintext)
         }
-    val defined by produceState(emptyMap(), record.messageIdHex, record.tags, attachments, mayDefineEmoji) {
-        val tags =
-            when {
-                Nip30Emoji.hasEmojiTags(record.tags) -> record.tags
-                mayDefineEmoji -> controller.messageTags(record.messageIdHex).orEmpty()
-                else -> emptyList()
+    return when {
+        !hasEmojiTags && !mayDefineEmoji -> emptyMap()
+        hasEmojiTags ->
+            remember(record.tags, attachments) {
+                Nip30Emoji.attachmentShortcodes(record.tags, attachments.accepted)
             }
-        value = Nip30Emoji.attachmentShortcodes(tags, attachments.accepted)
+        else ->
+            produceState(emptyMap(), record.messageIdHex, record.tags, attachments, mayDefineEmoji) {
+                val tags = controller.messageTags(record.messageIdHex).orEmpty()
+                value = Nip30Emoji.attachmentShortcodes(tags, attachments.accepted)
+            }.value
     }
-    return defined
 }
 
 /**

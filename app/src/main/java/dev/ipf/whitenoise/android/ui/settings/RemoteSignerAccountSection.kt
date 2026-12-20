@@ -74,9 +74,20 @@ internal class RemoteSignerAccountActions(
                 RemoteSignerHealth.PermissionReview -> listOf(RemoteSignerAccountAction.ReviewPermissions)
                 RemoteSignerHealth.Unreachable, RemoteSignerHealth.Declined, RemoteSignerHealth.Disconnected ->
                     listOf(RemoteSignerAccountAction.Retry, RemoteSignerAccountAction.PairAgain)
+                RemoteSignerHealth.DisconnectIncomplete -> emptyList()
                 RemoteSignerHealth.PairingEnded -> listOf(RemoteSignerAccountAction.PairAgain)
                 RemoteSignerHealth.Paired, RemoteSignerHealth.Connecting, RemoteSignerHealth.Reconnecting -> emptyList()
-            } + listOfNotNull(RemoteSignerAccountAction.Disconnect.takeIf { hasSession && status.health.canDisconnect })
+            } +
+                listOfNotNull(
+                    RemoteSignerAccountAction.Disconnect.takeIf {
+                        status.health.canDisconnect &&
+                            (
+                                hasSession ||
+                                    status.health == RemoteSignerHealth.Unreachable ||
+                                    status.health == RemoteSignerHealth.DisconnectIncomplete
+                            )
+                    },
+                )
 }
 
 /** Status line for [health]; healthy states read as plain status, others say what still works. */
@@ -90,6 +101,7 @@ internal fun remoteSignerStatusRes(health: RemoteSignerHealth): Int =
         RemoteSignerHealth.Unreachable -> R.string.remote_signer_status_unreachable
         RemoteSignerHealth.Declined -> R.string.remote_signer_status_declined
         RemoteSignerHealth.Disconnected -> R.string.remote_signer_status_disconnected
+        RemoteSignerHealth.DisconnectIncomplete -> R.string.remote_signer_status_disconnect_incomplete
         RemoteSignerHealth.PairingEnded -> R.string.remote_signer_status_ended
     }
 
@@ -150,7 +162,7 @@ internal fun RemoteSignerAccountDialogs(
             confirmLabel = stringResource(R.string.remote_signer_disconnect_confirm),
             onConfirm = {
                 onDismiss()
-                appState.disconnectRemoteSigner(account)
+                appState.launchMutation { appState.disconnectRemoteSigner(account) }
             },
             onDismiss = onDismiss,
             destructive = true,
@@ -207,8 +219,7 @@ internal fun LazyListScope.remoteSignerAccountItems(actions: RemoteSignerAccount
         SettingsCallout(
             title = stringResource(R.string.remote_signer_signed_in),
             text = stringResource(R.string.remote_signer_owns_key) + "\n" + remoteSignerStatusText(actions),
-            // A signer that is offline or reconnecting is routine; only an ended pairing reads as an error.
-            isError = health == RemoteSignerHealth.PairingEnded,
+            isError = health == RemoteSignerHealth.PairingEnded || health == RemoteSignerHealth.DisconnectIncomplete,
             modifier = Modifier.testTag("profile_keys.remote_signer_info"),
         )
     }

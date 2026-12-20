@@ -35,6 +35,25 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ConnectivityBannerEffects.kt",
         "anchor": "fun ActiveNetworkRefreshEffect(",
         "test_ids": [
+          "INT-008",
+          "CHL-030"
+        ]
+      },
+      {
+        "surface": "RelayLivenessPushEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ConnectivityBannerEffects.kt",
+        "anchor": "fun RelayLivenessPushEffect(",
+        "test_ids": [
+          "CHL-030",
+          "INT-008"
+        ]
+      },
+      {
+        "surface": "RelayConnectedFollowUpEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ConnectivityBannerEffects.kt",
+        "anchor": "fun RelayConnectedFollowUpEffect(",
+        "test_ids": [
+          "CHL-030",
           "INT-008"
         ]
       }

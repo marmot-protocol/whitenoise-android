@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AppMessageRecordFfi
@@ -10,7 +9,6 @@ import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
-import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.MdkReferenceDecoder
 import dev.ipf.whitenoise.android.core.nostrEventReferenceTokens
@@ -27,18 +25,11 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
-/** Read a raw message record from the in-memory window or recent store tail. */
+/** Read a raw message record from the in-memory window, recent store tail, or kind-7 reaction history. */
 internal suspend fun ConversationController.lookupMessageRecord(messageIdHex: String): AppMessageRecordFfi? {
     messageById[messageIdHex]?.let { return it.takeUnless(AppMessageRecordFfi::invalidated) }
     val account = conversationAccountRef ?: return null
-    return runCatchingCancellable {
-        withContext(Dispatchers.IO) {
-            appState.marmotIo { messages(account, group.groupIdHex, 120u, null) }
-        }
-    }.onFailure {
-        if (BuildConfig.DEBUG) Log.w("DMConversation", "lookup message failed", it)
-    }.getOrNull()
-        ?.validRawMessage(messageIdHex)
+    return withContext(Dispatchers.IO) { lookupMessageRecordFromStore(account, messageIdHex) }
 }
 
 /**

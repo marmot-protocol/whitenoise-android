@@ -2933,6 +2933,7 @@
     <string name="remote_signer_status_unreachable">O assinador está offline. Você pode ler, mas o envio só volta quando ele estiver online.</string>
     <string name="remote_signer_status_declined">O teu aplicativo de assinatura recusou o último pedido.</string>
     <string name="remote_signer_status_disconnected">O assinador está desconectado. Você pode ler, mas o envio só volta quando ele se reconectar.</string>
+    <string name="remote_signer_status_disconnect_incomplete">Não foi possível desligar o app de assinatura. Tente novamente.</string>
     <string name="remote_signer_status_ended">Pareamento encerrado. Pareie novamente para continuar assinando.</string>
     <string name="remote_signer_action_retry">Conexão de retest</string>
     <string name="remote_signer_action_review">Permissões de revisão</string>

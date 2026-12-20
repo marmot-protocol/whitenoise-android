@@ -11,15 +11,18 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
@@ -57,6 +60,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 /**
  * The production Links tab lists only links the chat's link check accepts, and opens them only after the chat's
@@ -254,6 +258,55 @@ class MediaLibraryLinkOpenCoverageTest {
             composeRule.onNodeWithText("new.example").assertIsDisplayed()
             composeRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("old.example"))
             composeRule.onNodeWithText("old.example").assertIsDisplayed()
+        } finally {
+            pages.close()
+            controller.onCleared()
+        }
+    }
+
+    /** A fallback to Links starts its history without changing the last chosen attachment tab. */
+    @Test fun attachmentTabsDeferTheFullHistoryUntilLinksOpens() {
+        val group = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP)
+        val controller = ConversationController(fixture.state, group, startOnConstruction = false)
+        val older =
+            record(group.groupIdHex, "01", 10uL)
+                .copy(contentTokens = mdParagraphDoc(mdAutolink("https://old.example/page")))
+        val pages =
+            SharedLinksHistoryFixture(recentLinkPage(group.groupIdHex), TimelinePageFfi(listOf(older), false, false))
+        fixture.onTimelineMessages = pages::page
+        val initialCategories = setOf(AttachmentCategoryFfi.IMAGE, AttachmentCategoryFfi.AUDIO)
+        var attachmentCategories by mutableStateOf(initialCategories)
+        val media = composeRule.onNodeWithTag("shared.category.Media")
+        val voice = composeRule.onNodeWithTag("shared.category.Voice")
+        val links = composeRule.onNodeWithTag("shared.category.Links")
+        try {
+            composeRule.setUiOtherContent {
+                SharedLinksTestRoute(controller, fixture.state, attachmentCategories) {}
+            }
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("Shared in chat").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Shared in chat").performClick()
+            media.assertIsSelected()
+            voice.performClick().assertIsSelected()
+            val startedOnAttachmentTab = pages.fullReadStarted.await(500, TimeUnit.MILLISECONDS)
+            assertFalse("Attachment tabs started the full scan", startedOnAttachmentTab)
+
+            composeRule.runOnIdle { attachmentCategories = emptySet() }
+            composeRule.waitUntil(5_000) { pages.fullReadStarted.count == 0L }
+            composeRule.onNodeWithText("new.example").assertIsDisplayed()
+            pages.releaseFullRead.countDown()
+            composeRule.waitUntil(5_000) { pages.olderPageStarted.count == 0L }
+            composeRule.runOnIdle { attachmentCategories = initialCategories }
+            voice.assertIsSelected()
+            links.performClick().assertIsSelected()
+            pages.releaseOlderPage.countDown()
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("Loading shared content…").fetchSemanticsNodes().isEmpty()
+            }
+            composeRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("old.example"))
+            composeRule.onNodeWithText("old.example").assertIsDisplayed()
+            assertEquals(2, pages.headReadCount)
         } finally {
             pages.close()
             controller.onCleared()

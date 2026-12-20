@@ -96,6 +96,20 @@ class NotificationProfilesScreenshotTest : ShotsComposeTest() {
         captureWeekdays("notification_profile_editor_weekdays_rtl_large_font")
     }
 
+    /** Selected and unselected weekdays on the black theme surface. */
+    @Test fun editorWeekdaysAmoled() {
+        captureEditor(null, scheduleForm(), ShotsLook.Amoled)
+        captureWeekdays("notification_profile_editor_weekdays_amoled")
+    }
+
+    /** Busy editors retain the selected state without adding an active affordance. */
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w396dp-h1200dp-mdpi")
+    fun editorWeekdaysBusyAmoled() {
+        captureEditor(null, scheduleForm().copy(busy = true), ShotsLook.AmoledLargeRtl)
+        captureWeekdays("notification_profile_editor_weekdays_busy_amoled_rtl_large")
+    }
+
     /** A schedule without days explains the problem and cannot be saved. */
     @Test fun editorNoDaysBlocksSave() {
         captureEditor(
