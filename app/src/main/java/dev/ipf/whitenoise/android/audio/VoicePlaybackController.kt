@@ -246,19 +246,21 @@ object VoicePlaybackController {
         ownerKey: String? = null,
         source: VoicePlaybackSource? = null,
         expectedGeneration: Long? = null,
-    ): PlaybackStartResult {
-        val claimedGeneration = if (expectedGeneration == null) nextPlaybackGeneration() else null
-        return playSerializer.withSerializedPlayback {
-            ephemeralHold.withPreparedFile(file, { player != null }) {
-                val fence = expectedGeneration ?: claimedGeneration
+    ): PlaybackStartResult =
+        ephemeralHold.withQueuedFile(file) { onHandedOff ->
+            val claimedGeneration = if (expectedGeneration == null) nextPlaybackGeneration() else null
+            val fence = expectedGeneration ?: claimedGeneration
+            playSerializer.withSerializedPlayback {
                 if (fence != null && !playbackRequests.isCurrent(fence)) {
                     PlaybackStartResult.Superseded
                 } else {
-                    playLocked(key, file, ownerKey, source, claimedGeneration)
+                    onHandedOff()
+                    ephemeralHold.withPreparedFile(file, { player != null }) {
+                        playLocked(key, file, ownerKey, source, claimedGeneration)
+                    }
                 }
             }
         }
-    }
 
     /** Prepares one player and publishes it only while this request remains newest. */
     private suspend fun playLocked(

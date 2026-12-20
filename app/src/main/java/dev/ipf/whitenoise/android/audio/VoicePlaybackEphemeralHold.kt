@@ -13,7 +13,42 @@ import java.io.File
  * while playing or paused and is deleted immediately off-main when playback stops, completes, errors, or fails.
  */
 internal class VoicePlaybackEphemeralHold {
+    @Volatile
     private var activeFile: File? = null
+    private val queuedFilesLock = Any()
+    private val queuedFileCounts = HashMap<String, Int>()
+
+    /** Tracks a queued play on [file] so a superseded request never retires a file another queued play needs. */
+    suspend fun withQueuedFile(
+        file: File,
+        block: suspend (onHandedOff: () -> Unit) -> VoicePlaybackController.PlaybackStartResult,
+    ): VoicePlaybackController.PlaybackStartResult {
+        val path = file.absolutePath.takeIf { isEphemeralPlaybackFileName(file.name) }
+        if (path != null) {
+            synchronized(queuedFilesLock) { queuedFileCounts[path] = (queuedFileCounts[path] ?: 0) + 1 }
+        }
+        var handedOff = false
+        return try {
+            block { handedOff = true }
+        } finally {
+            if (path != null) {
+                val stillQueued =
+                    synchronized(queuedFilesLock) {
+                        val remaining = (queuedFileCounts[path] ?: 0) - 1
+                        if (remaining > 0) {
+                            queuedFileCounts[path] = remaining
+                            true
+                        } else {
+                            queuedFileCounts.remove(path)
+                            false
+                        }
+                    }
+                if (!handedOff && !stillQueued && path != activeFile?.absolutePath) {
+                    EphemeralPlaybackStore.retireIfUnadopted(file)
+                }
+            }
+        }
+    }
 
     /**
      * Atomically holds an ephemeral [file] across validation and preparation inside one `try/finally` so cancellation

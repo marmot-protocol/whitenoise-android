@@ -270,11 +270,7 @@ class VoicePlaybackControllerCancellationTest {
                         file = File("manual.amr"),
                     )
                 }
-            val deadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-            while (VoicePlaybackController.currentPlaybackGeneration() == generationWhileAutoplayPrepares) {
-                assertTrue("manual play never recorded its generation before waiting", System.nanoTime() < deadlineNs)
-                Thread.yield()
-            }
+            awaitGenerationChange(generationWhileAutoplayPrepares, "manual play never recorded its generation")
             releaseAutoplayPrepare.countDown()
 
             assertEquals(VoicePlaybackController.PlaybackStartResult.Superseded, autoplayRequest.await())
@@ -286,6 +282,74 @@ class VoicePlaybackControllerCancellationTest {
             assertFalse(manualPlayer.released)
             assertEquals("manual-note", VoicePlaybackController.state.value.key)
         }
+
+    /** A stale queued manual play must not retire an ephemeral file still needed by a newer queued play. */
+    @Test
+    fun staleQueuedManualPlayDoesNotRetireEphemeralFileNeededByNewerPlay() =
+        runBlocking {
+            attachWithNoisyRoutes()
+            val blockerPlayer = PreparedProbePlayer()
+            val targetPlayer = PreparedProbePlayer()
+            val blockerPreparing = CountDownLatch(1)
+            val releaseBlocker = CountDownLatch(1)
+            val cacheRoot = RuntimeEnvironment.getApplication().cacheDir
+            val slot = EphemeralPlaybackSlot(cacheRoot, "voice_notes", "b".repeat(64), 0, 2uL)
+            val entry = EphemeralPlaybackStore.beginPublication(slot)
+            try {
+                entry.file.parentFile?.mkdirs()
+                entry.file.writeBytes(byteArrayOf(5, 6, 7, 8))
+                assertTrue(EphemeralPlaybackStore.commitPublication(entry))
+                setControllerField(
+                    "playerFactory",
+                    VoicePlaybackPlayer.Factory { _, file ->
+                        if (file.name == "blocker.amr") {
+                            blockerPreparing.countDown()
+                            releaseBlocker.awaitSignal("blocker prepare was never released")
+                            blockerPlayer
+                        } else {
+                            targetPlayer
+                        }
+                    },
+                )
+
+                val blocker =
+                    async(Dispatchers.Default) { VoicePlaybackController.play("blocker", File("blocker.amr")) }
+                blockerPreparing.awaitSignal("blocker never entered preparation")
+                val genAfterBlocker = VoicePlaybackController.currentPlaybackGeneration()
+
+                val firstTap = async(Dispatchers.Default) { VoicePlaybackController.play("shared-note", entry.file) }
+                val genAfterFirst = awaitGenerationChange(genAfterBlocker, "first tap never recorded its generation")
+
+                val secondTap = async(Dispatchers.Default) { VoicePlaybackController.play("shared-note", entry.file) }
+                awaitGenerationChange(genAfterFirst, "second tap never recorded its generation")
+
+                releaseBlocker.countDown()
+                assertEquals(VoicePlaybackController.PlaybackStartResult.Superseded, blocker.await())
+                assertEquals(VoicePlaybackController.PlaybackStartResult.Superseded, firstTap.await())
+                assertEquals(VoicePlaybackController.PlaybackStartResult.Started, secondTap.await())
+                assertEquals(1, targetPlayer.startCount)
+                assertEquals("shared-note", VoicePlaybackController.state.value.key)
+                assertTrue("ephemeral file must survive stale queued request", entry.file.exists())
+            } finally {
+                VoicePlaybackController.stop()
+                EphemeralPlaybackStore.forgetUnder(cacheRoot)
+                entry.file.delete()
+            }
+        }
+}
+
+/** Spins briefly until [VoicePlaybackController.currentPlaybackGeneration] advances past [previous]. */
+private fun awaitGenerationChange(
+    previous: Long,
+    message: String,
+): Long {
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+    while (true) {
+        val current = VoicePlaybackController.currentPlaybackGeneration()
+        if (current != previous) return current
+        assertTrue(message, System.nanoTime() < deadline)
+        Thread.yield()
+    }
 }
 
 /** Records release and start calls on a prepared player that never begins playing. */
