@@ -199,6 +199,7 @@ internal object DmCreationDiagnostics {
     }
 
     /** Uses the same audit recording/disclosure grant and immediate revoke fence as other local diagnostics. */
+    @Suppress("MissingUseCall") // Long-lived singleton recorder owned by DmCreationDiagnostics.
     @Synchronized
     fun setEnabled(enabled: Boolean) {
         if (!enabled) this.enabled = false
@@ -241,9 +242,11 @@ internal object DmCreationDiagnostics {
     }
 
     /** Called by the existing user-approved archive exporter on its IO dispatcher. */
+    @Suppress("MissingUseCall") // Long-lived singleton recorder owned by DmCreationDiagnostics.
     fun snapshot(): Map<String, ByteArray> = ensureRecorder()?.snapshot().orEmpty()
 
     /** Clear retires pending frame tickets, fences prior interactions, and removes the bounded history. */
+    @Suppress("MissingUseCall") // Long-lived singleton recorder owned by DmCreationDiagnostics.
     fun clear(): Boolean {
         wipeGeneration.incrementAndGet()
         synchronized(pendingFrames) { pendingFrames.clear() }
@@ -251,6 +254,7 @@ internal object DmCreationDiagnostics {
     }
 
     /** Returns the attached recorder, constructing it lazily with an off-main directory provider. */
+    @Suppress("MissingUseCall") // Long-lived singleton recorder owned by DmCreationDiagnostics.
     @Synchronized
     private fun ensureRecorder(): DictationDiagnosticRecorder? =
         recorder ?: storageContext?.let { context ->

@@ -53,6 +53,7 @@ internal object DictationDiagnostics {
     }
 
     /** Updates recording consent and initializes the background recorder lazily only when enabled. */
+    @Suppress("MissingUseCall") // Long-lived singleton recorder owned by DictationDiagnostics.
     @Synchronized
     fun setEnabled(enabled: Boolean) {
         if (enabled) {
@@ -73,12 +74,15 @@ internal object DictationDiagnostics {
     }
 
     /** Called on the export IO dispatcher; a barrier includes accepted events before the snapshot. */
+    @Suppress("MissingUseCall") // Long-lived singleton recorder owned by DictationDiagnostics.
     fun snapshot(): Map<String, ByteArray> = ensureRecorder()?.snapshot().orEmpty()
 
     /** Clears retained dictation diagnostic files on disk, resolving storage lazily if not yet initialized. */
+    @Suppress("MissingUseCall") // Long-lived singleton recorder owned by DictationDiagnostics.
     fun clear(): Boolean = ensureRecorder()?.clear() ?: false
 
     /** Returns the attached recorder, constructing it lazily with an off-main directory provider. */
+    @Suppress("MissingUseCall") // Long-lived singleton recorder owned by DictationDiagnostics.
     @Synchronized
     private fun ensureRecorder(): DictationDiagnosticRecorder? =
         recorder ?: storageContext?.let { context ->

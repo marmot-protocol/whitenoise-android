@@ -140,6 +140,7 @@ internal class LazyPerformanceDiagnosticFileStore {
     fun existingOrNull(): PerformanceDiagnosticFileStore? = store
 
     /** Returns the store for a bound context without resolving `filesDir` on the caller thread. */
+    @Suppress("MissingUseCall") // Store is owned by LazyPerformanceDiagnosticFileStore and closed in resetForTest().
     fun getOrCreate(): PerformanceDiagnosticFileStore? {
         store?.let { return it }
         return synchronized(lock) {
