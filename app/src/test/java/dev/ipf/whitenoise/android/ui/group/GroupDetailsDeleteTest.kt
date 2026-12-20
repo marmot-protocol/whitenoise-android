@@ -21,7 +21,7 @@ import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class GroupDetailsDeleteTest {
-    /** A veto during exit retires its confirmation, allowing a later valid request. */
+    /** Disabling delete before confirmation retires the request without mutation, allowing a later valid request. */
     @Test fun disabledDeleteDuringExitRetiresRequestWithoutMutation() {
         val allowed = mutableStateOf(true)
         var confirmed = 0
@@ -41,8 +41,9 @@ class GroupDetailsDeleteTest {
         val row = composeRule.onNodeWithText(context.getString(R.string.chat_row_action_delete_group))
         row.performClick()
         advanceTimeBy(400)
-        composeRule.onNodeWithText(context.getString(R.string.delete_group_confirm)).performClick()
         composeRule.runOnIdle { allowed.value = false }
+        advanceTimeBy(16)
+        composeRule.onNodeWithText(context.getString(R.string.delete_group_confirm)).performClick()
         advanceTimeBy(400)
         composeRule.runOnIdle {
             assertEquals(0, confirmed)

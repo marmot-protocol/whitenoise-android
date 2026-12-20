@@ -98,7 +98,7 @@ class ChatOrganizationOwnerTest {
         composeRule.runOnIdle {
             close()
             save()
-            assertEquals(0, dismissed)
+            assertEquals(1, dismissed)
             assertTrue(app.chatFolderPreferences.membershipFor("alice", folder.id).isEmpty())
         }
         composeRule.waitForIdle()

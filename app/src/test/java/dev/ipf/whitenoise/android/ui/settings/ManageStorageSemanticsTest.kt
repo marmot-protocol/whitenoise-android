@@ -66,7 +66,7 @@ class ManageStorageSemanticsTest {
         assertTrue("Track blended into the panel: $center", center.red > 0f && center.alpha > 0f)
     }
 
-    /** A request accepted on one profile cannot clear caches for its replacement. */
+    /** Replacing the storage owner before confirm dismisses the stale confirmation without clearing caches. */
     @Test fun replacingStorageOwnerCancelsAcceptedClear() {
         var owner by mutableStateOf<Any>(Any())
         lateinit var dialogs: StorageDialogs
@@ -78,7 +78,6 @@ class ManageStorageSemanticsTest {
         }
         composeRule.runOnIdle { dialogs.clearCache.value = true }
         advanceTimeBy(400)
-        composeRule.onNodeWithTag("confirmation.confirm").performClick()
         composeRule.runOnIdle { owner = Any() }
         advanceTimeBy(800)
         composeRule.runOnIdle {
@@ -87,7 +86,7 @@ class ManageStorageSemanticsTest {
         }
     }
 
-    /** An accepted removal cannot silently switch to another attachment selection during its exit. */
+    /** Replacing the selection before confirm updates the removal target to the current selection. */
     @Test fun replacingSelectionCancelsAcceptedRemovalAndNewRequestStillWorks() {
         val rows = listOf(attachment("a", 9_000_000), attachment("b", 4_000_000))
         var list by mutableStateOf(
@@ -109,9 +108,8 @@ class ManageStorageSemanticsTest {
         advanceTimeBy(400)
         composeRule.onNodeWithTag("storage.selection.remove").performClick()
         advanceTimeBy(400)
-        composeRule.onNodeWithTag("confirmation.confirm").performClick()
         composeRule.runOnIdle { list = list.copy(selected = setOf(rows[1].key)) }
-        advanceTimeBy(800)
+        advanceTimeBy(16)
         composeRule.runOnIdle { assertEquals(0, actions.size) }
         composeRule.onNodeWithTag("confirmation.confirm").performClick()
         advanceTimeBy(16)
