@@ -406,6 +406,7 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('app/build/reports/unit-test-diagnostics/task-timings.jsonl', init_script)
         self.assertIn('gradle.taskGraph.beforeTask', init_script)
         self.assertIn('gradle.taskGraph.afterTask', init_script)
+        self.assertIn('state.skipped', init_script)
         self.assertIn('--profile', step)
         self.assertIn('--no-daemon', step)
         self.assertNotIn('continue-on-error', step)

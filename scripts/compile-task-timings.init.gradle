@@ -52,7 +52,7 @@ gradle.taskGraph.afterTask { Task task, TaskState state ->
     def elapsedMs = startNanos == null ? null : Math.max(0L, TimeUnit.NANOSECONDS.toMillis(nowNanos - startNanos))
     def outcome = state.failure != null
         ? 'FAILED'
-        : (!state.didWork ? (state.skipMessage ?: 'SKIPPED') : 'EXECUTED')
+        : (state.skipped ? (state.skipMessage ?: 'SKIPPED') : 'EXECUTED')
     writeRecord([
         event: 'finish',
         task: task.path,
