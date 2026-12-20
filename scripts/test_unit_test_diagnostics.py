@@ -85,9 +85,79 @@ class UnitTestDiagnosticsTest(unittest.TestCase):
         self.assertIn('Bounded thread dump unavailable', (self.directory / 'thread-dumps.txt').read_text())
 
     def test_kotlin_daemon_is_not_reported_as_executor(self):
+        """Capture invocation-owned Kotlin compiler daemon stacks under their own role, never as a Test Executor."""
+        executable = self.directory / 'jcmd'
+        executable.write_text('#!/bin/sh\necho synthetic-kotlin-daemon-stack\n')
+        executable.chmod(0o755)
+        with mock.patch.dict(os.environ, {'PATH': str(self.directory) + os.pathsep + os.environ['PATH']}):
+            self.assertEqual(self.run_fake('import time; time.sleep(30)', 0.2,
+                                           ('org.jetbrains.kotlin.daemon.KotlinCompileDaemon',)), 124)
+        dumps = (self.directory / 'thread-dumps.txt').read_text()
+        self.assertIn('Kotlin compiler daemon PID ', dumps)
+        self.assertIn('synthetic-kotlin-daemon-stack', dumps)
+        self.assertNotIn('Gradle Test Executor', dumps)
+        self.assertNotIn('Gradle daemon', dumps)
+
+    def test_bare_kotlin_daemon_substring_without_main_class_is_not_dumped(self):
+        """Require the KotlinCompileDaemon main class token rather than matching arbitrary substrings."""
         self.assertEqual(self.run_fake('import time; time.sleep(30)', 0.2,
                                        ('KotlinCompileDaemon',)), 124)
         self.assertIn('No invocation-owned', (self.directory / 'thread-dumps.txt').read_text())
+
+    def test_kotlin_daemon_is_dumped_after_setsid_and_foreign_daemon_is_excluded(self):
+        """Dump an invocation-owned detached Kotlin daemon while leaving foreign Kotlin daemons untouched."""
+        executable = self.directory / 'jcmd'
+        executable.write_text('#!/bin/sh\necho synthetic-detached-kotlin-stack\n')
+        executable.chmod(0o755)
+        code = 'import os,time; os.setsid(); time.sleep(30)'
+        source = ('import subprocess,sys,time; subprocess.Popen([sys.executable,"-c",'
+                  f'{code!r},"org.jetbrains.kotlin.daemon.KotlinCompileDaemon"]); time.sleep(30)')
+        foreign = subprocess.Popen(
+            [sys.executable, '-c', 'import time; time.sleep(30)', 'org.jetbrains.kotlin.daemon.KotlinCompileDaemon'],
+            start_new_session=True,
+        )
+        try:
+            with mock.patch.dict(os.environ, {'PATH': str(self.directory) + os.pathsep + os.environ['PATH']}):
+                self.assertEqual(self.run_fake(source, 2), 124)
+            dumps = (self.directory / 'thread-dumps.txt').read_text()
+            self.assertIn('Kotlin compiler daemon PID ', dumps)
+            self.assertIn('synthetic-detached-kotlin-stack', dumps)
+            self.assertNotIn(f'PID {foreign.pid} ', dumps)
+            self.assertIsNone(foreign.poll())
+        finally:
+            foreign.kill()
+            foreign.wait()
+
+    def test_collect_diagnostics_captures_each_owned_worker_role_distinctly(self):
+        """Classify Gradle daemon, Test Executor, and Kotlin compiler daemon dumps distinctly and reject PID reuse."""
+        gradle = {'pid': 10, 'start': '100', 'command': 'java org.gradle.launcher.daemon.bootstrap.GradleDaemon 9.9.4'}
+        executor = {'pid': 20, 'start': '200', 'command': 'java GradleWorkerMain Gradle Test Executor 1'}
+        kotlin = {'pid': 30, 'start': '300', 'command': 'java org.jetbrains.kotlin.daemon.KotlinCompileDaemon --run'}
+        exited_kotlin = {'pid': 40, 'start': '400', 'command': 'java org.jetbrains.kotlin.daemon.KotlinCompileDaemon'}
+        unrelated = {'pid': 50, 'start': '500', 'command': 'python3 -c KotlinCompileDaemon'}
+        owned = [gradle, executor, kotlin, exited_kotlin, unrelated]
+        invocation = mock.Mock()
+        invocation.processes.side_effect = [
+            owned,
+            owned, owned,
+            owned, owned,
+            owned, owned,
+            owned, [gradle, executor, kotlin, unrelated],
+        ]
+
+        def write_fake_dump(cmd, **kwargs):
+            """Write a deterministic synthetic stack line for [cmd]'s target PID."""
+            kwargs['stdout'].write(f'stack-for-{cmd[1]}\n')
+
+        with mock.patch.object(runner.subprocess, 'run', side_effect=write_fake_dump):
+            runner.collect_diagnostics(invocation, self.directory)
+        dumps = (self.directory / 'thread-dumps.txt').read_text()
+        self.assertIn('Gradle daemon PID 10 start 100\nstack-for-10\n', dumps)
+        self.assertIn('Gradle Test Executor PID 20 start 200\nstack-for-20\n', dumps)
+        self.assertIn('Kotlin compiler daemon PID 30 start 300\nstack-for-30\n', dumps)
+        self.assertNotIn('stack-for-40', dumps)
+        self.assertIn('Thread dump discarded: target identity changed or exited.', dumps)
+        self.assertNotIn('PID 50', dumps)
 
     def test_reparented_session_child_is_cleaned_after_parent_exit(self):
         # Grandchild retains the owned session after direct parent exits.

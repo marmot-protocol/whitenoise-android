@@ -1,0 +1,64 @@
+// Persist incremental per-task start and finish timings so a hung build killed by the CI
+// supervisor still leaves task-level timing evidence alongside thread dumps (#5688).
+import groovy.json.JsonOutput
+import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+
+def timingLock = new Object()
+def startedNanos = new ConcurrentHashMap<String, Long>()
+def outputFile = null
+
+def writeRecord = { Map<String, Object> entry ->
+    def target = outputFile
+    if (target == null) return
+    synchronized (timingLock) {
+        try {
+            target.parentFile?.mkdirs()
+            target.append(JsonOutput.toJson(entry) + '\n', 'UTF-8')
+        } catch (Throwable error) {
+            System.err.println("compile-task-timings: failed to record ${entry.event} for ${entry.task}: ${error}")
+        }
+    }
+}
+
+gradle.taskGraph.whenReady {
+    def rootDir = gradle.rootProject.rootDir
+    outputFile = new File(rootDir, 'app/build/reports/unit-test-diagnostics/task-timings.jsonl')
+    synchronized (timingLock) {
+        try {
+            outputFile.parentFile?.mkdirs()
+            outputFile.write('', 'UTF-8')
+        } catch (Throwable error) {
+            System.err.println("compile-task-timings: failed to initialize ${outputFile}: ${error}")
+        }
+    }
+}
+
+gradle.taskGraph.beforeTask { Task task ->
+    def nowNanos = System.nanoTime()
+    startedNanos.put(task.path, nowNanos)
+    writeRecord([
+        event: 'start',
+        task: task.path,
+        utc: Instant.now().toString(),
+        monotonic_ms: TimeUnit.NANOSECONDS.toMillis(nowNanos),
+    ])
+}
+
+gradle.taskGraph.afterTask { Task task, TaskState state ->
+    def nowNanos = System.nanoTime()
+    def startNanos = startedNanos.remove(task.path)
+    def elapsedMs = startNanos == null ? null : Math.max(0L, TimeUnit.NANOSECONDS.toMillis(nowNanos - startNanos))
+    def outcome = state.failure != null
+        ? 'FAILED'
+        : (state.skipped ? (state.skipMessage ?: 'SKIPPED') : 'EXECUTED')
+    writeRecord([
+        event: 'finish',
+        task: task.path,
+        outcome: outcome,
+        elapsed_ms: elapsedMs,
+        utc: Instant.now().toString(),
+        monotonic_ms: TimeUnit.NANOSECONDS.toMillis(nowNanos),
+    ])
+}
