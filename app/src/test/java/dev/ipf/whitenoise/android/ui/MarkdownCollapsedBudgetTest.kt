@@ -416,14 +416,21 @@ class MarkdownCollapsedBudgetTest {
         assertTrue("Expected 35..50 re-collapsed paragraphs, got $recollapsedNodes", recollapsedNodes in 35..50)
     }
 
-    /** A disclosure outside the collapsed preview stays open when the same message is reopened. */
-    @Test fun productionBubbleRestoresOpenedDetailsBeyondCollapsedBudget() {
+    /** A reopened message restores both disclosure choices outside its collapsed preview. */
+    @Test fun productionBubbleRestoresDisclosureChoicesBeyondCollapsedBudget() {
         val fixture =
             swipeTestSurface(ApplicationProvider.getApplicationContext(), reacted = false, mine = false, media = false)
         val lines =
             (0 until 60).map { "Paragraph $it" } +
                 listOf("<details><summary>Tail disclosure</summary>", "Tail disclosure content", "</details>")
-        val document = MarkdownDocumentFfi(lines.map(::paragraph), false, ByteArray(0))
+        val authoredOpen =
+            MarkdownBlockFfi.Details(
+                summary = listOf(MarkdownInlineFfi.Text("Initially open disclosure")),
+                open = true,
+                body = listOf(paragraph("Initially visible content")),
+                blankLinesBefore = byteArrayOf(0),
+            )
+        val document = MarkdownDocumentFfi(lines.map(::paragraph) + authoredOpen, false, ByteArray(0))
         val item =
             fixture.item.copy(
                 record = fixture.item.record.copy(plaintext = lines.joinToString("\n\n"), contentTokens = document),
@@ -440,8 +447,14 @@ class MarkdownCollapsedBudgetTest {
         }
         val disclosure = composeRule.onNodeWithText("Tail disclosure")
         val content = composeRule.onNodeWithText("Tail disclosure content")
+        val authoredOpenSummary = composeRule.onNodeWithText("Initially open disclosure")
+        val authoredOpenContent = composeRule.onNodeWithText("Initially visible content")
         disclosure.assertDoesNotExist()
+        authoredOpenSummary.assertDoesNotExist()
         visibleReadMore().performClick()
+        authoredOpenContent.assertExists()
+        authoredOpenSummary.performClick()
+        authoredOpenContent.assertDoesNotExist()
         content.assertDoesNotExist()
         disclosure.performClick()
         content.assertExists()
@@ -450,9 +463,12 @@ class MarkdownCollapsedBudgetTest {
         composeRule.onNodeWithTag(bubbleTag, useUnmergedTree = true).performTouchInput { longClick() }
         composeRule.onNodeWithText("Show less").performClick()
         disclosure.assertDoesNotExist()
+        authoredOpenSummary.assertDoesNotExist()
         visibleReadMore().performClick()
         disclosure.assertExists()
         content.assertExists()
+        authoredOpenSummary.assertExists()
+        authoredOpenContent.assertDoesNotExist()
     }
 
     /** Reopening an explicitly closed parent restores the nested disclosure's authored default. */
