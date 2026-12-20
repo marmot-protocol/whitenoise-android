@@ -15,6 +15,7 @@ import dev.ipf.whitenoise.android.state.authoritativeEditHistory
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.dismissReports
 import dev.ipf.whitenoise.android.state.localForwardSlots
+import dev.ipf.whitenoise.android.state.nativeOnlyForwardSlots
 import dev.ipf.whitenoise.android.state.ownsForwardProbe
 import dev.ipf.whitenoise.android.state.reportsFor
 import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
@@ -190,8 +191,13 @@ private fun MessageBubbleForwardSheetHost(
     val verifySubmit: (suspend () -> Boolean)? =
         if (payloadsNeedNativeSubmitVerification(payloads, controller)) {
             {
-                val slots = (openForwardPayload as? ForwardMessagePayload.Media)?.localForwardSlots().orEmpty()
-                val missing = slots.filterNot { controller.hasCachedAttachment(it.messageIdHex, it.attachmentIndex) }
+                val mediaPayload = openForwardPayload as? ForwardMessagePayload.Media
+                val slots = mediaPayload?.localForwardSlots().orEmpty()
+                val nativeOnly = mediaPayload?.nativeOnlyForwardSlots().orEmpty()
+                val missing =
+                    slots.filter { slot ->
+                        slot in nativeOnly || !controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex)
+                    }
                 if (missing.isEmpty()) {
                     true
                 } else {
@@ -204,7 +210,7 @@ private fun MessageBubbleForwardSheetHost(
                             controller.ownsForwardProbe(account, generation, groupIdHex) &&
                             appState.mediaCacheRevision.value == revision
                     }
-                    val outcome = probeBatchSlotsWithRetry(controller, missing, sameContext)
+                    val outcome = probeBatchSlotsWithRetry(controller, missing, nativeOnly, sameContext)
                     val available = sameContext() && outcome.authoritative && outcome.available.containsAll(missing)
                     if (!available && outcome.authoritative && sameContext()) {
                         retireInvalidBubbleForward(appState, surfaces, onActionMenuOpenChange)

@@ -332,20 +332,25 @@ internal fun createForwardLocalProbeController(
     allMethods: CopyOnWriteArrayList<String> = CopyOnWriteArrayList(),
     sourceMessageIdHex: String? = null,
     extraRecords: List<TimelineMessageRecordFfi> = emptyList(),
+    overrideRecords: List<TimelineMessageRecordFfi>? = null,
+    overrideMarmot: MarmotInterface? = null,
     onOpenMessageWindow: ((String) -> TimelineMessageRecordFfi?)? = null,
     onWindowAllocated: ((ForwardTestMessageWindow) -> Unit)? = null,
     onAttachmentHistoryPage: (() -> AttachmentPageReadFfi)? = null,
     onLocalAssets: suspend (List<AttachmentLocalTargetFfi>) -> List<AttachmentLocalAssetFfi>,
 ): ConversationController {
     val group = conversationTimelineTestGroup()
-    val base = timelineRecord(FORWARD_TEST_MEDIA_ID, 2uL, plaintext = "")
-    val mediaRecord =
-        base.copy(
-            media = MessageAttachments.acceptedOutcomes(listOf(FORWARD_TEST_LOCATORLESS_PHOTO)),
-            sourceEpoch = FORWARD_TEST_LOCATORLESS_PHOTO.sourceEpoch,
-            sourceMessageIdHex = sourceMessageIdHex ?: base.sourceMessageIdHex,
-        )
-    val allRecords = listOf(mediaRecord) + extraRecords
+    val allRecords =
+        overrideRecords ?: run {
+            val base = timelineRecord(FORWARD_TEST_MEDIA_ID, 2uL, plaintext = "")
+            val mediaRecord =
+                base.copy(
+                    media = MessageAttachments.acceptedOutcomes(listOf(FORWARD_TEST_LOCATORLESS_PHOTO)),
+                    sourceEpoch = FORWARD_TEST_LOCATORLESS_PHOTO.sourceEpoch,
+                    sourceMessageIdHex = sourceMessageIdHex ?: base.sourceMessageIdHex,
+                )
+            listOf(mediaRecord) + extraRecords
+        }
     val subscription = ScriptedConversationTimelineSubscription(timelinePage(*allRecords.toTypedArray()))
     val scripted = ScriptedConversationLiveSubscriptions(listOf(subscription), group)
     val appState = conversationTimelineTestAppState(scripted.subscriptions)
@@ -362,7 +367,7 @@ internal fun createForwardLocalProbeController(
         .apply { isAccessible = true }
         .set(appState, disk)
     val boundary =
-        buildForwardProbeMarmotBoundary(
+        overrideMarmot ?: buildForwardProbeMarmotBoundary(
             allMethods,
             onOpenMessageWindow,
             onWindowAllocated,

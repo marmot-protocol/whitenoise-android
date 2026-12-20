@@ -140,33 +140,30 @@ internal class DiskByteCache(
     }
 
     /**
-     * Yes/no probe — true iff bytes for [key] are currently indexed on
-     * disk. Doesn't read the file, doesn't promote LRU, doesn't fall
-     * through to anywhere. Lets a caller decide UI affordances (e.g. show
-     * a download chevron only on miss) without paying the read cost.
-     *
-     * Before the first hydration this reports a miss WITHOUT stat-ing the
-     * backing file: contains() is reached from composition (via
-     * `ConversationController.hasCachedAttachment`), and an inline
-     * `File.isFile`/`length()` would put the deferred directory I/O (#100)
-     * back on the caller's thread. A cold-start false only means the bubble
-     * shows its download affordance until the first real get/put hydrates
-     * the index off-thread. See #983.
+     * Non-blocking membership check against the hydrated index without stat-ing disk or promoting LRU (#100, #983).
+     * Reports false before the first off-thread hydration so composition callers never perform directory I/O.
      */
     fun contains(key: String): Boolean {
         val hashed = fileNameFor(key)
         return synchronized(this) { hydrated && index.containsKey(hashed) }
     }
 
-    /**
-     * Definitive off-main probe. Unlike [contains], this waits for cold-start
-     * hydration and for any in-flight publication before reporting a miss, so a
-     * same-key replacement detached during its directory sync still reads as
-     * present. It never decrypts the entry.
-     */
-    fun containsAfterHydration(key: String): Boolean {
+    /** Definitive off-main probe awaiting hydration and in-flight publications without decrypting. */
+    fun containsAfterHydration(key: String): Boolean = presenceAfterHydration(key) == DiskByteCachePresence.Present
+
+    /** Like [containsAfterHydration], separating unresolved startup-read envelopes from misses. */
+    internal fun presenceAfterHydration(key: String): DiskByteCachePresence {
         ensureHydrated()
-        return synchronized(publicationLock) { contains(key) }
+        val hashed = fileNameFor(key)
+        return synchronized(publicationLock) {
+            synchronized(this) {
+                when {
+                    hydrated && index.containsKey(hashed) -> DiskByteCachePresence.Present
+                    hydrated && unresolvedEnvelopes.contains(hashed) -> DiskByteCachePresence.Unresolved
+                    else -> DiskByteCachePresence.Absent
+                }
+            }
+        }
     }
 
     /** The plaintext size recorded for [key] in the index, read without decrypting anything, or null on a miss. */

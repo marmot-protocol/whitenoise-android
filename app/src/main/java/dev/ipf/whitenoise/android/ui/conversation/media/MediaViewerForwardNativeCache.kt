@@ -5,6 +5,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.FORWARD_INDETERMINATE_RETRY_BASE_DELAY_MS
@@ -13,10 +14,34 @@ import dev.ipf.whitenoise.android.state.PendingForwardRequest
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.forwardLocalCandidateIndices
+import dev.ipf.whitenoise.android.state.forwardNativeOnlyCandidateIndices
 import dev.ipf.whitenoise.android.state.resolveLocalForwardAttachmentIndicesWithStatus
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
 import dev.ipf.whitenoise.android.ui.conversation.messages.LocalForwardNativeFreshnessIntervalMs
+import dev.ipf.whitenoise.android.ui.conversation.messages.MessageAttachmentSet
 import kotlinx.coroutines.delay
+
+/** The viewer forwards a complete native source message, never a renumbered subset of its album. */
+@Suppress("LongParameterList")
+internal fun mediaViewerForwardEligibility(
+    page: MediaViewerPage,
+    item: TimelineMessage,
+    references: List<MediaAttachmentReferenceFfi>,
+    available: Boolean,
+    cachedAttachmentIndices: Set<Int>,
+    nowSeconds: ULong,
+    editedText: String? = null,
+): ForwardEligibility? =
+    mediaViewerForwardEligibility(
+        page = page,
+        item = item,
+        attachments = MessageAttachmentSet.of(references),
+        available = available,
+        cachedAttachmentIndices = cachedAttachmentIndices,
+        retainedLocalOnlyIndices = emptySet(),
+        nowSeconds = nowSeconds,
+        editedText = editedText,
+    )
 
 /** Remembers a viewer-scoped native-retained forward availability cache bound to [controller]. */
 @Composable
@@ -53,11 +78,12 @@ internal class MediaViewerForwardNativeCache(
     private val resolvedByMessage = mutableStateMapOf<String, NativeProbeEntry>()
     private val activeMountCounts = mutableMapOf<String, Int>()
 
-    /** Locator-less attachment indices on [item] currently absent from Android's host caches. */
+    /** Locator-less and rejected local-only attachment indices on [item] requiring native verification. */
     fun missingHostIndicesFor(item: TimelineMessage): List<Int> {
         val messageIdHex = item.record.messageIdHex
-        return controller.forwardLocalCandidateIndices(item).filterNot { index ->
-            controller.hasCachedAttachment(messageIdHex, index)
+        val nativeOnly = controller.forwardNativeOnlyCandidateIndices(item)
+        return controller.forwardLocalCandidateIndices(item).filter { index ->
+            index in nativeOnly || !controller.hasCachedAttachment(messageIdHex, index)
         }
     }
 
@@ -65,19 +91,21 @@ internal class MediaViewerForwardNativeCache(
      * Pure read returning host-cached plus settled native-retained indices for [candidateIndices] at the exact
      * `(accountRef, runtimeGeneration, revision)` key. Never launches side effects during composition or clicks.
      */
+    @Suppress("LongParameterList")
     fun cachedIndicesFor(
         messageIdHex: String,
         candidateIndices: List<Int>,
         accountRef: String?,
         runtimeGeneration: Int,
         revision: Long,
+        nativeOnlyIndices: Set<Int> = emptySet(),
     ): Set<Int> {
         if (candidateIndices.isEmpty()) return emptySet()
         val hostCached =
             candidateIndices.filterTo(mutableSetOf()) { index ->
-                controller.hasCachedAttachment(messageIdHex, index)
+                index !in nativeOnlyIndices && controller.hasCachedAttachment(messageIdHex, index)
             }
-        val missing = candidateIndices.filterNot(hostCached::contains)
+        val missing = candidateIndices.filter { it in nativeOnlyIndices || it !in hostCached }
         val probed =
             if (missing.isEmpty()) {
                 null
@@ -114,6 +142,7 @@ internal class MediaViewerForwardNativeCache(
             missing.isEmpty() -> true
             else -> {
                 val messageIdHex = requireNotNull(item).record.messageIdHex
+                val nativeOnly = controller.forwardNativeOnlyCandidateIndices(item)
                 val revision = controller.appState.mediaCacheRevision.value
                 val key = NativeProbeKey(accountRef, runtimeGeneration, revision, missing)
                 val sameContext = {
@@ -121,7 +150,7 @@ internal class MediaViewerForwardNativeCache(
                         controller.appState.runtimeGeneration == runtimeGeneration &&
                         controller.appState.mediaCacheRevision.value == revision
                 }
-                val outcome = probeWithRetry(messageIdHex, key, sameContext)
+                val outcome = probeWithRetry(messageIdHex, key, nativeOnly, sameContext)
                 if (sameContext()) {
                     resolvedByMessage[messageIdHex] = NativeProbeEntry(key, outcome.available, outcome.authoritative)
                     outcome.authoritative && outcome.available.containsAll(missing)
@@ -160,11 +189,12 @@ internal class MediaViewerForwardNativeCache(
                 }
             }
         }
+        val nativeOnly = controller.forwardNativeOnlyCandidateIndices(item)
         val missing = missingHostIndicesFor(item)
         if (missing.isEmpty()) return
         val key = NativeProbeKey(accountRef, runtimeGeneration, revision, missing)
-        LaunchedEffect(messageIdHex, key, freshnessIntervalMs) {
-            runViewerProbeLifecycle(messageIdHex, key, freshnessIntervalMs)
+        LaunchedEffect(messageIdHex, key, nativeOnly, freshnessIntervalMs) {
+            runViewerProbeLifecycle(messageIdHex, key, nativeOnly, freshnessIntervalMs)
         }
     }
 
@@ -172,6 +202,7 @@ internal class MediaViewerForwardNativeCache(
     private suspend fun runViewerProbeLifecycle(
         messageIdHex: String,
         key: NativeProbeKey,
+        nativeOnly: Set<Int>,
         freshnessIntervalMs: Long,
     ) {
         val sameContext = {
@@ -179,14 +210,14 @@ internal class MediaViewerForwardNativeCache(
                 controller.appState.runtimeGeneration == key.runtimeGeneration &&
                 controller.appState.mediaCacheRevision.value == key.revision
         }
-        var outcome = probeWithRetry(messageIdHex, key, sameContext)
+        var outcome = probeWithRetry(messageIdHex, key, nativeOnly, sameContext)
         if (!sameContext()) return
         resolvedByMessage[messageIdHex] = NativeProbeEntry(key, outcome.available, outcome.authoritative)
         var keepRefreshing = (outcome.available.isNotEmpty() || !outcome.authoritative) && freshnessIntervalMs > 0L
         while (keepRefreshing) {
             delay(freshnessIntervalMs)
             if (sameContext()) {
-                outcome = probeWithRetry(messageIdHex, key, sameContext)
+                outcome = probeWithRetry(messageIdHex, key, nativeOnly, sameContext)
                 if (sameContext()) {
                     resolvedByMessage[messageIdHex] = NativeProbeEntry(key, outcome.available, outcome.authoritative)
                     keepRefreshing = outcome.available.isNotEmpty() || !outcome.authoritative
@@ -203,9 +234,10 @@ internal class MediaViewerForwardNativeCache(
     private suspend fun probeWithRetry(
         messageIdHex: String,
         key: NativeProbeKey,
+        nativeOnly: Set<Int>,
         sameContext: () -> Boolean,
     ): dev.ipf.whitenoise.android.state.ForwardLocalProbeOutcome {
-        var outcome = controller.resolveLocalForwardAttachmentIndicesWithStatus(messageIdHex, key.missing)
+        var outcome = controller.resolveLocalForwardAttachmentIndicesWithStatus(messageIdHex, key.missing, nativeOnly)
         var attempt = 0
         while (
             !outcome.authoritative &&
@@ -214,7 +246,7 @@ internal class MediaViewerForwardNativeCache(
         ) {
             delay(FORWARD_INDETERMINATE_RETRY_BASE_DELAY_MS * (attempt + 1))
             if (!sameContext()) break
-            outcome = controller.resolveLocalForwardAttachmentIndicesWithStatus(messageIdHex, key.missing)
+            outcome = controller.resolveLocalForwardAttachmentIndicesWithStatus(messageIdHex, key.missing, nativeOnly)
             attempt++
         }
         return outcome
@@ -237,7 +269,8 @@ internal fun prospectiveViewerForwardEligibility(
 ): ForwardEligibility? {
     if (page == null || item == null) return null
     val allLocal = controller.forwardLocalCandidateIndices(item).toSet()
-    return viewerForwardEligibilityWithCache(page, item, owner, controller, atSeconds, allLocal)
+    val nativeOnly = controller.forwardNativeOnlyCandidateIndices(item)
+    return viewerForwardEligibilityWithCache(page, item, owner, controller, atSeconds, allLocal, nativeOnly)
 }
 
 /**

@@ -406,7 +406,7 @@ class MessageProjectorTest {
         val payload = (result as ForwardEligibility.Eligible).payload as ForwardMessagePayload.Media
         assertEquals("edited caption", payload.caption)
         assertEquals(listOf(0, 1), payload.attachments.map(ForwardAttachmentSource::attachmentIndex))
-        assertEquals(listOf("photo.jpg", "notes.pdf"), payload.attachments.map { it.reference.fileName })
+        assertEquals(listOf("photo.jpg", "notes.pdf"), payload.attachments.map { it.reference?.fileName })
     }
 
     @Test
@@ -429,7 +429,8 @@ class MessageProjectorTest {
             "voice.ogg",
             payload.attachments
                 .single()
-                .reference.fileName,
+                .reference
+                ?.fileName,
         )
     }
 

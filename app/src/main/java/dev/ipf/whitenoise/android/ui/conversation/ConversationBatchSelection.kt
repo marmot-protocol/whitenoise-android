@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.state.ForwardNativeSlotVerdict
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.localForwardSlots
 import dev.ipf.whitenoise.android.state.matchesForwardMediaPayload
+import dev.ipf.whitenoise.android.state.nativeOnlyForwardSlots
 import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.state.validateLiveMediaForwardPayload
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
@@ -258,12 +259,12 @@ internal class ConversationBatchActionStates {
         revision: Long,
     ): Boolean =
         payloads.any { payload ->
-            (payload as? ForwardMessagePayload.Media)
-                ?.localForwardSlots()
-                ?.any { slot ->
-                    !controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex) &&
-                        !hasSettledNativeSlot(slot, accountRef, runtimeGeneration, revision)
-                } == true
+            val media = payload as? ForwardMessagePayload.Media ?: return@any false
+            val nativeOnly = media.nativeOnlyForwardSlots()
+            media.localForwardSlots().any { slot ->
+                (slot in nativeOnly || !controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex)) &&
+                    !hasSettledNativeSlot(slot, accountRef, runtimeGeneration, revision)
+            }
         }
 
     /** Removes retained off-window metadata and cached native verdicts for [messageId]. */
@@ -466,25 +467,42 @@ internal fun canSubmitBatchForward(
     val generation = controller.appState.runtimeGeneration
     val liveRevision = controller.appState.mediaCacheRevision.value
     return payloads.all { payload ->
-        if (payload !is ForwardMessagePayload.Media) {
-            true
-        } else {
-            val visibleLive =
-                controller.validateLiveMediaForwardPayload(payload, allowOffWindowRetained = false)
-            val retainedOffWindow =
-                visibleLive == ForwardMediaSourceState.Pending &&
-                    actionStates.retainedOffWindowMediaByMessage[payload.sourceMessageIdHex]
-                        ?.let { matchesForwardMediaPayload(it, payload) } == true &&
-                    controller.validateLiveMediaForwardPayload(payload, allowOffWindowRetained = true) ==
-                    ForwardMediaSourceState.Valid
-            val sourceValid = visibleLive == ForwardMediaSourceState.Valid || retainedOffWindow
-            sourceValid &&
-                payload.localForwardSlots().all { slot ->
-                    controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex) ||
-                        actionStates.hasSettledNativeSlot(slot, account, generation, liveRevision)
-                }
-        }
+        payload !is ForwardMessagePayload.Media ||
+            isBatchMediaPayloadForwardable(
+                payload = payload,
+                controller = controller,
+                actionStates = actionStates,
+                account = account,
+                generation = generation,
+                liveRevision = liveRevision,
+            )
     }
+}
+
+/** Verifies one batch media payload still matches live or retained off-window state and settled local slots. */
+@Suppress("LongParameterList")
+private fun isBatchMediaPayloadForwardable(
+    payload: ForwardMessagePayload.Media,
+    controller: ConversationController,
+    actionStates: ConversationBatchActionStates,
+    account: String,
+    generation: Int,
+    liveRevision: Long,
+): Boolean {
+    val visibleLive = controller.validateLiveMediaForwardPayload(payload, allowOffWindowRetained = false)
+    val retainedOffWindow =
+        visibleLive == ForwardMediaSourceState.Pending &&
+            actionStates.retainedOffWindowMediaByMessage[payload.sourceMessageIdHex]
+                ?.let { matchesForwardMediaPayload(it, payload) } == true &&
+            controller.validateLiveMediaForwardPayload(payload, allowOffWindowRetained = true) ==
+            ForwardMediaSourceState.Valid
+    val sourceValid = visibleLive == ForwardMediaSourceState.Valid || retainedOffWindow
+    val nativeOnly = payload.nativeOnlyForwardSlots()
+    return sourceValid &&
+        payload.localForwardSlots().all { slot ->
+            (slot !in nativeOnly && controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex)) ||
+                actionStates.hasSettledNativeSlot(slot, account, generation, liveRevision)
+        }
 }
 
 /** Batch delete state, which also starts over when the conversation controller changes. */

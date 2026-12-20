@@ -5,8 +5,8 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.MessageProjector
-import dev.ipf.whitenoise.android.core.forwardMediaNeedsLocalBytes
 import dev.ipf.whitenoise.android.core.usesPersistedFailurePresentation
+import dev.ipf.whitenoise.android.media.canForwardLocalOnly
 
 /** Identifies one attachment slot on a conversation message for batched local-availability probing. */
 internal data class ForwardLocalAttachmentSlot(
@@ -39,13 +39,6 @@ internal const val FORWARD_INDETERMINATE_RETRY_LIMIT = 2
 internal const val FORWARD_INDETERMINATE_RETRY_BASE_DELAY_MS = 250L
 internal const val FORWARD_NATIVE_FRESHNESS_INTERVAL_MS = 60_000L
 
-/** Local-bytes attachment slots on a media forward payload whose availability must be confirmed locally. */
-internal fun ForwardMessagePayload.Media.localForwardSlots(): List<ForwardLocalAttachmentSlot> =
-    attachments.mapNotNull { attachment ->
-        ForwardLocalAttachmentSlot(sourceMessageIdHex, attachment.attachmentIndex)
-            .takeIf { forwardMediaNeedsLocalBytes(attachment.reference) }
-    }
-
 /** Tri-state live non-cache source validation for an open or restored media forward payload. */
 internal enum class ForwardMediaSourceState {
     /** Authoritative timeline state for this source message has not been established yet. */
@@ -77,13 +70,16 @@ internal enum class ForwardMediaSourceState {
                 invalid || !committed -> Invalid
                 else -> {
                     val record = liveItem.record
-                    val references = controller.mediaReferencesFor(liveItem)
+                    val attachments = controller.attachmentSetFor(liveItem)
                     val eligibility =
                         MessageProjector.forwardEligibility(
                             message = record,
-                            mediaReferences = references,
+                            accepted = attachments.accepted,
+                            rejected = attachments.rejected,
                             editedText = liveEdit?.latestText?.takeIf { record.kind == FORWARD_CHAT_MESSAGE_KIND },
-                            cachedAttachmentIndices = references.indices.toSet(),
+                            cachedAttachmentIndices = attachments.accepted.mapTo(mutableSetOf()) { it.index },
+                            retainedLocalOnlyIndices = attachments.nativeOnlyForwardCandidateIndices(),
+                            nativeSourceMessageIdHex = liveItem.projected?.sourceMessageIdHex,
                             nowSeconds = nowSeconds,
                         )
                     val live = (eligibility as? ForwardEligibility.Eligible)?.payload as? ForwardMessagePayload.Media
@@ -108,8 +104,13 @@ internal fun matchesForwardMediaPayload(
         live.expiresAtSeconds == expected.expiresAtSeconds &&
         live.attachments.size == expected.attachments.size &&
         live.attachments.zip(expected.attachments).all { (left, right) ->
+            val nativeSourceMatches =
+                left.nativeSourceMessageIdHex == null ||
+                    right.nativeSourceMessageIdHex == null ||
+                    left.nativeSourceMessageIdHex.equals(right.nativeSourceMessageIdHex, ignoreCase = true)
             left.attachmentIndex == right.attachmentIndex &&
-                left.reference.copy(displayName = "") == right.reference.copy(displayName = "")
+                left.reference?.copy(displayName = "") == right.reference?.copy(displayName = "") &&
+                nativeSourceMatches
         }
 
 /**
@@ -140,12 +141,6 @@ internal fun ConversationController.validateLiveMediaForwardPayload(
 private const val FORWARD_MILLIS_PER_SECOND = 1000L
 private const val FORWARD_CHAT_MESSAGE_KIND = 9uL
 
-/** Indices on [item] whose forward eligibility depends on local bytes rather than remote locators. */
-internal fun ConversationController.forwardLocalCandidateIndices(item: TimelineMessage): List<Int> =
-    attachmentsFor(item).mapNotNull { entry ->
-        entry.index.takeIf { forwardMediaNeedsLocalBytes(entry.value) }
-    }
-
 /**
  * Checks which [candidateIndices] of [messageIdHex] have readable local bytes in Android's host cache or
  * MarmotKit's retained attachment store without starting network downloads or returning attachment bytes to Kotlin.
@@ -153,7 +148,13 @@ internal fun ConversationController.forwardLocalCandidateIndices(item: TimelineM
 internal suspend fun ConversationController.resolveLocalForwardAttachmentIndices(
     messageIdHex: String,
     candidateIndices: List<Int>,
-): Set<Int> = resolveLocalForwardAttachmentIndicesWithStatus(messageIdHex, candidateIndices).available
+    nativeOnlyIndices: Set<Int> = emptySet(),
+): Set<Int> =
+    resolveLocalForwardAttachmentIndicesWithStatus(
+        messageIdHex = messageIdHex,
+        candidateIndices = candidateIndices,
+        nativeOnlyIndices = nativeOnlyIndices,
+    ).available
 
 /**
  * Like [resolveLocalForwardAttachmentIndices], also reporting whether every native query completed cleanly so
@@ -162,10 +163,13 @@ internal suspend fun ConversationController.resolveLocalForwardAttachmentIndices
 internal suspend fun ConversationController.resolveLocalForwardAttachmentIndicesWithStatus(
     messageIdHex: String,
     candidateIndices: List<Int>,
+    nativeOnlyIndices: Set<Int> = emptySet(),
 ): ForwardLocalProbeOutcome {
     if (candidateIndices.isEmpty()) return ForwardLocalProbeOutcome(emptySet(), authoritative = true)
     val slots = candidateIndices.distinct().map { ForwardLocalAttachmentSlot(messageIdHex, it) }
-    val outcome = resolveLocalForwardAttachmentSlotsWithStatus(slots)
+    val nativeOnlySlots =
+        nativeOnlyIndices.mapTo(mutableSetOf()) { ForwardLocalAttachmentSlot(messageIdHex, it) }
+    val outcome = resolveLocalForwardAttachmentSlotsWithStatus(slots, nativeOnlySlots)
     return ForwardLocalProbeOutcome(
         available = outcome.available.mapTo(mutableSetOf()) { it.attachmentIndex },
         authoritative = outcome.authoritative,
@@ -173,18 +177,20 @@ internal suspend fun ConversationController.resolveLocalForwardAttachmentIndices
 }
 
 /**
- * Resolves local forward availability across [slots] in one off-main pass: checks host memory and disk caches first,
- * then batches any remaining slots through `attachmentLocalAssets` in chunks of [NATIVE_ATTACHMENT_TARGET_LIMIT].
- * Never triggers network acquisition or returns plaintext bytes to Kotlin, and discards late results after an
- * account or runtime change.
+ * Resolves local forward availability across [slots] in one off-main pass: checks host memory and disk caches first
+ * for reference-backed slots, then batches any remaining slots (and all [nativeOnlySlots]) through
+ * `attachmentLocalAssets` in chunks of [NATIVE_ATTACHMENT_TARGET_LIMIT]. Never triggers network acquisition or
+ * returns plaintext bytes to Kotlin, and discards late results after an account or runtime change.
  */
-@Suppress("MaxLineLength") // Single-parameter signature kept on one line by ktlint.
-internal suspend fun ConversationController.resolveLocalForwardAttachmentSlots(slots: List<ForwardLocalAttachmentSlot>): Set<ForwardLocalAttachmentSlot> =
-    resolveLocalForwardAttachmentSlotsWithStatus(slots).available
+internal suspend fun ConversationController.resolveLocalForwardAttachmentSlots(
+    slots: List<ForwardLocalAttachmentSlot>,
+    nativeOnlySlots: Set<ForwardLocalAttachmentSlot> = emptySet(),
+): Set<ForwardLocalAttachmentSlot> = resolveLocalForwardAttachmentSlotsWithStatus(slots, nativeOnlySlots).available
 
-/** Slot-level availability probe returning both verified slots and whether all native batches succeeded cleanly. */
+/** Slot-level availability probe returning both verified slots and whether all host/native checks settled cleanly. */
 internal suspend fun ConversationController.resolveLocalForwardAttachmentSlotsWithStatus(
     slots: List<ForwardLocalAttachmentSlot>,
+    nativeOnlySlots: Set<ForwardLocalAttachmentSlot> = emptySet(),
 ): ForwardLocalSlotProbeOutcome {
     val account = boundAccountRef
     if (slots.isEmpty() || account == null || appState.activeAccountRef != account) {
@@ -195,17 +201,21 @@ internal suspend fun ConversationController.resolveLocalForwardAttachmentSlotsWi
     val uniqueSlots = slots.distinct()
     val available =
         uniqueSlots.filterTo(mutableSetOf()) { slot ->
-            hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex)
+            slot !in nativeOnlySlots && hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex)
         }
     val missingAfterSync = uniqueSlots.filterNot(available::contains)
+    val hostCandidates = missingAfterSync.filterNot(nativeOnlySlots::contains)
+    val directNativeSlots = missingAfterSync.filter(nativeOnlySlots::contains)
+    val hostProbe = probeHydratedHostSlots(account, groupIdHex, hostCandidates, available)
+    val stillMissing = hostProbe.stillMissing + directNativeSlots
     var authoritative = true
-    if (missingAfterSync.isNotEmpty()) {
-        val stillMissing = probeHydratedHostSlots(account, groupIdHex, missingAfterSync, available)
-        if (stillMissing.isNotEmpty()) {
-            authoritative =
-                ownsForwardProbe(account, generation, groupIdHex) &&
-                probeNativeRetainedSlots(account, generation, groupIdHex, stillMissing, available)
-        }
+    if (stillMissing.isNotEmpty()) {
+        authoritative =
+            ownsForwardProbe(account, generation, groupIdHex) &&
+            probeNativeRetainedSlots(account, generation, groupIdHex, stillMissing, nativeOnlySlots, available)
+    }
+    if (hostProbe.unresolvedSlots.any { it !in available }) {
+        authoritative = false
     }
     val stillOwned = ownsForwardProbe(account, generation, groupIdHex)
     return ForwardLocalSlotProbeOutcome(
@@ -224,44 +234,20 @@ internal fun ConversationController.ownsForwardProbe(
         appState.runtimeGeneration == generation &&
         group.groupIdHex == groupIdHex
 
-/** Hydrates host disk availability for [slots] off-main and returns those still absent from host storage. */
-private suspend fun ConversationController.probeHydratedHostSlots(
-    account: String,
-    groupIdHex: String,
-    slots: List<ForwardLocalAttachmentSlot>,
-    available: MutableSet<ForwardLocalAttachmentSlot>,
-): List<ForwardLocalAttachmentSlot> {
-    val stillMissing = mutableListOf<ForwardLocalAttachmentSlot>()
-    for (slot in slots) {
-        val request =
-            AttachmentTransferRequest(
-                accountRef = account,
-                groupIdHex = groupIdHex,
-                messageIdHex = slot.messageIdHex,
-                attachmentIndex = slot.attachmentIndex,
-                sourceMessageIdHex = nativeAttachmentSourceId(slot.messageIdHex),
-            )
-        val inHost =
-            runCatchingCancellable { appState.hasHostCachedAttachmentAfterHydration(request) }
-                .getOrDefault(false)
-        if (inHost) available += slot else stillMissing += slot
-    }
-    return stillMissing
-}
-
 /**
  * Queries MarmotKit's retained attachment metadata in bounded batches without starting downloads or returning
- * plaintext bytes to Kotlin. Presence requires a non-null verification verdict (matching
- * `NativeAttachmentLocalAccess`); `AppStateForwardTransport` enforces `requireForwardable()` on the forward
- * path just like locator-backed attachments. Off-window targets are resolved in one native history scan rather
- * than scanning history per attachment. Returns false if any history scan or native chunk failed transiently.
+ * plaintext bytes to Kotlin. Presence requires a non-null verification verdict (and [canForwardLocalOnly] for
+ * rejected-descriptor slots without a remote reference); `AppStateForwardTransport` enforces verification on
+ * the forward path as well. Off-window targets are resolved in one native history scan rather than scanning
+ * history per attachment. Returns false if any history scan or native chunk failed transiently.
  */
-@Suppress("ReturnCount") // Early exits fail closed on owner loss without starting further FFI work.
+@Suppress("ReturnCount", "LongParameterList") // Early exits fail closed on owner loss before further FFI work.
 private suspend fun ConversationController.probeNativeRetainedSlots(
     account: String,
     generation: Int,
     groupIdHex: String,
     slots: List<ForwardLocalAttachmentSlot>,
+    nativeOnlySlots: Set<ForwardLocalAttachmentSlot>,
     available: MutableSet<ForwardLocalAttachmentSlot>,
 ): Boolean {
     val resolved = resolveForwardNativeTargets(account, generation, groupIdHex, slots) ?: return false
@@ -280,7 +266,12 @@ private suspend fun ConversationController.probeNativeRetainedSlots(
         }
         chunk.forEachIndexed { index, entry ->
             val asset = assets[index]
-            if (asset.reference != null && asset.verification != null) {
+            val verification = asset.verification
+            val usable =
+                asset.reference != null &&
+                    verification != null &&
+                    (entry.slot !in nativeOnlySlots || verification.canForwardLocalOnly())
+            if (usable) {
                 available += entry.slot
             }
         }

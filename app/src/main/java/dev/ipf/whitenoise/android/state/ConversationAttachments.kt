@@ -5,6 +5,16 @@ import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.core.IndexedAttachment
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.media.sandbox.MediaRefusalLedger
+import dev.ipf.whitenoise.android.ui.conversation.messages.MessageAttachmentSet
+
+/** Accepted and rejected attachments of a timeline row keyed by protocol index; the projected outcome list wins. */
+internal fun ConversationController.attachmentSetFor(item: TimelineMessage): MessageAttachmentSet =
+    item.projected?.media?.let { outcomes ->
+        MessageAttachmentSet(
+            accepted = MessageAttachments.accepted(outcomes),
+            rejected = MessageAttachments.rejected(outcomes),
+        )
+    } ?: MessageAttachmentSet(accepted = attachmentsFor(item.record), rejected = emptyList())
 
 /** Accepted attachments of a timeline row keyed by protocol index; the projected outcome list wins. */
 fun ConversationController.attachmentsFor(item: TimelineMessage): List<IndexedAttachment> =

@@ -11,7 +11,9 @@ import dev.ipf.whitenoise.android.state.ForwardLocalSlotProbeOutcome
 import dev.ipf.whitenoise.android.state.ForwardMediaSourceState
 import dev.ipf.whitenoise.android.state.ForwardNativeSlotVerdict
 import dev.ipf.whitenoise.android.state.forwardLocalCandidateIndices
+import dev.ipf.whitenoise.android.state.forwardNativeOnlyCandidateIndices
 import dev.ipf.whitenoise.android.state.localForwardSlots
+import dev.ipf.whitenoise.android.state.nativeOnlyForwardSlots
 import dev.ipf.whitenoise.android.state.resolveLocalForwardAttachmentSlotsWithStatus
 import dev.ipf.whitenoise.android.state.validateLiveMediaForwardPayload
 import kotlinx.coroutines.delay
@@ -41,10 +43,12 @@ internal suspend fun reconcileBatchNativeSlotsOffMain(
             (observedRevision == null || liveRevision == observedRevision)
     }
     val epochBeforeProbe = probeState.confirmProbeEpoch
+    val nativeOnlySlots =
+        collectBatchNativeOnlySlots(selectedMessages.keys, selectedMessages, timeline, controller, probeState)
     probeState.forwardProbeInFlight.value = true
     val outcome =
         try {
-            probeBatchSlotsWithRetry(controller, liveMissingSlots, sameContext)
+            probeBatchSlotsWithRetry(controller, liveMissingSlots, nativeOnlySlots, sameContext)
         } finally {
             probeState.forwardProbeInFlight.value = false
         }
@@ -109,11 +113,20 @@ private suspend fun refreshMountedBatchNativeSlots(
     var keepRefreshing = initialKeepRefreshing && freshnessIntervalMs > 0L
     while (keepRefreshing) {
         delay(freshnessIntervalMs)
+        val nativeOnlySlots =
+            if (sameContext()) {
+                collectBatchNativeOnlySlots(selectedMessages.keys, selectedMessages, timeline, controller, probeState)
+            } else {
+                emptySet()
+            }
         val currentMissing =
             if (sameContext()) {
                 liveMissingSlots.filter { slot ->
                     slot.messageIdHex in selectedMessages &&
-                        !controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex)
+                        (
+                            slot in nativeOnlySlots ||
+                                !controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex)
+                        )
                 }
             } else {
                 emptyList()
@@ -122,7 +135,7 @@ private suspend fun refreshMountedBatchNativeSlots(
             keepRefreshing = false
         } else {
             val epochBeforeProbe = probeState.confirmProbeEpoch
-            val outcome = probeBatchSlotsWithRetry(controller, currentMissing, sameContext)
+            val outcome = probeBatchSlotsWithRetry(controller, currentMissing, nativeOnlySlots, sameContext)
             if (sameContext()) {
                 if (probeState.confirmProbeEpoch == epochBeforeProbe) {
                     applyBatchProbeOutcome(
@@ -181,9 +194,10 @@ private fun preservedBatchNativeIndices(
 internal suspend fun probeBatchSlotsWithRetry(
     controller: ConversationController,
     slots: List<ForwardLocalAttachmentSlot>,
+    nativeOnlySlots: Set<ForwardLocalAttachmentSlot> = emptySet(),
     sameContext: () -> Boolean,
 ): ForwardLocalSlotProbeOutcome {
-    var outcome = controller.resolveLocalForwardAttachmentSlotsWithStatus(slots)
+    var outcome = controller.resolveLocalForwardAttachmentSlotsWithStatus(slots, nativeOnlySlots)
     var attempt = 0
     while (
         !outcome.authoritative &&
@@ -192,7 +206,7 @@ internal suspend fun probeBatchSlotsWithRetry(
     ) {
         delay(FORWARD_INDETERMINATE_RETRY_BASE_DELAY_MS * (attempt + 1))
         if (!sameContext()) break
-        outcome = controller.resolveLocalForwardAttachmentSlotsWithStatus(slots)
+        outcome = controller.resolveLocalForwardAttachmentSlotsWithStatus(slots, nativeOnlySlots)
         attempt++
     }
     return outcome
@@ -258,7 +272,31 @@ private fun applyBatchProbeOutcome(
     )
 }
 
-/** Collects locator-less media slots missing from host caches across both visible and off-window selected rows. */
+/** Collects slots across [selectedIds] that lack a parsed remote descriptor and require native retention. */
+internal fun collectBatchNativeOnlySlots(
+    selectedIds: Set<String>,
+    selectedMessages: Map<String, BatchMessageSelection>,
+    timeline: ConversationTimelineSelectionIndex,
+    controller: ConversationController,
+    probeState: ConversationBatchActionStates,
+): Set<ForwardLocalAttachmentSlot> =
+    buildSet {
+        selectedIds.forEach { id ->
+            val row = timeline.visibleRowsByMessageId[id]
+            if (row != null) {
+                controller.forwardNativeOnlyCandidateIndices(row).forEach { index ->
+                    add(ForwardLocalAttachmentSlot(id, index))
+                }
+            } else {
+                val retainedMedia =
+                    (selectedMessages[id]?.action?.forwardPayload as? ForwardMessagePayload.Media)
+                        ?: probeState.retainedOffWindowMediaByMessage[id]
+                retainedMedia?.nativeOnlyForwardSlots()?.let(::addAll)
+            }
+        }
+    }
+
+/** Collects locator-less and rejected local-only media slots requiring native verification across selected rows. */
 internal fun collectMissingBatchNativeForwardSlots(
     selectedIds: Set<String>,
     selectedMessages: Map<String, BatchMessageSelection>,
@@ -273,8 +311,9 @@ internal fun collectMissingBatchNativeForwardSlots(
             val visible = timeline.selectableMessages[id]
             if (row != null && visible != null) {
                 if (!visible.action.forwardingUsesMediaCache) return@forEach
+                val nativeOnly = controller.forwardNativeOnlyCandidateIndices(row)
                 controller.forwardLocalCandidateIndices(row).forEach { index ->
-                    if (!controller.hasCachedAttachment(id, index)) {
+                    if (index in nativeOnly || !controller.hasCachedAttachment(id, index)) {
                         add(ForwardLocalAttachmentSlot(id, index))
                     }
                 }
@@ -286,8 +325,11 @@ internal fun collectMissingBatchNativeForwardSlots(
                             ?.action
                             ?.forwardPayload as? ForwardMessagePayload.Media
                     ) ?: probeState.retainedOffWindowMediaByMessage[id]
+                val nativeOnly = retainedMedia?.nativeOnlyForwardSlots().orEmpty()
                 retainedMedia?.localForwardSlots()?.forEach { slot ->
-                    if (!controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex)) {
+                    val needsNative =
+                        slot in nativeOnly || !controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex)
+                    if (needsNative) {
                         add(slot)
                     }
                 }
@@ -311,7 +353,13 @@ internal fun updateRetainedBatchMediaForVisibleRow(
     }
     val retained = probeState.retainedOffWindowMediaByMessage[id]
     val temporaryCacheMiss =
-        refreshed.action.forwardBlockedReason == ForwardBlockedReason.UnavailableAttachment &&
+        (
+            refreshed.action.forwardBlockedReason == ForwardBlockedReason.UnavailableAttachment ||
+                (
+                    retained?.nativeOnlyForwardSlots()?.isNotEmpty() == true &&
+                        refreshed.action.forwardBlockedReason == ForwardBlockedReason.MalformedAttachment
+                )
+        ) &&
             (
                 retained == null ||
                     controller.validateLiveMediaForwardPayload(
@@ -348,9 +396,10 @@ internal fun reconcileOffWindowSelection(
     if (sourceState == ForwardMediaSourceState.Invalid) {
         probeState.clearMessageNativeState(messageId)
     }
+    val nativeOnly = media.nativeOnlyForwardSlots()
     val bytesReady =
         media.localForwardSlots().all { slot ->
-            controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex) ||
+            (slot !in nativeOnly && controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex)) ||
                 slot.attachmentIndex in nativeIndices
         }
     return if (sourceState == ForwardMediaSourceState.Valid && bytesReady) {

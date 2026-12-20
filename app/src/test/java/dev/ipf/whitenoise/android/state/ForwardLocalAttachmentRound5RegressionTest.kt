@@ -102,8 +102,8 @@ class ForwardLocalAttachmentRound5RegressionTest {
         val encoded = encodePendingForwardRequest(request)
         val decoded = requireNotNull(decodePendingForwardRequest(encoded))
         val decodedMedia = decoded.payloads.single() as ForwardMessagePayload.Media
-        assertEquals("Holiday Photo 1.png", decodedMedia.attachments[0].reference.displayName)
-        assertEquals("Holiday Photo 2.png", decodedMedia.attachments[1].reference.displayName)
+        assertEquals("Holiday Photo 1.png", decodedMedia.attachments[0].reference?.displayName)
+        assertEquals("Holiday Photo 2.png", decodedMedia.attachments[1].reference?.displayName)
         assertEquals(albumPayload, decodedMedia)
 
         // Legacy persisted JSON without displayName must still decode and match live MDK rows with displayName.
@@ -114,7 +114,7 @@ class ForwardLocalAttachmentRound5RegressionTest {
         }
         val legacyDecoded = requireNotNull(decodePendingForwardRequest(legacyJson.toString().encodeToByteArray()))
         val legacyMedia = legacyDecoded.payloads.single() as ForwardMessagePayload.Media
-        assertEquals("", legacyMedia.attachments[0].reference.displayName)
+        assertEquals("", legacyMedia.attachments[0].reference?.displayName)
         assertTrue(matchesForwardMediaPayload(albumPayload, legacyMedia))
     }
 

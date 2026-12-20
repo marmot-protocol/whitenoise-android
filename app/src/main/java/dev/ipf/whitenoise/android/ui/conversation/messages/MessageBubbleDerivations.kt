@@ -17,12 +17,13 @@ import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.core.TimelineProjector
-import dev.ipf.whitenoise.android.core.forwardMediaNeedsLocalBytes
 import dev.ipf.whitenoise.android.core.pollCopyText
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.forwardLocalCandidateIndices
+import dev.ipf.whitenoise.android.state.nativeOnlyForwardCandidateIndices
 import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.collectLatest
@@ -108,18 +109,23 @@ internal class BubbleLocalForwardCacheState(
     val readCurrent: () -> Set<Int>,
 )
 
-/** Observes host and native retained availability only for locator-less attachments on [messageId]. */
+/** Observes host and native retained availability only for locator-less or rejected local-only bubble attachments. */
 @Composable
 private fun rememberBubbleLocalForwardCacheState(
     messageId: String,
     cacheOnlyIndices: List<Int>,
+    nativeOnlyIndices: Set<Int>,
     controller: ConversationController,
     appState: WhiteNoiseAppState,
 ): BubbleLocalForwardCacheState {
     val freshnessIntervalMs = LocalForwardNativeFreshnessIntervalMs.current
     val readHostCache =
-        remember(messageId, cacheOnlyIndices, controller) {
-            { cacheOnlyIndices.filterTo(mutableSetOf()) { controller.hasCachedAttachment(messageId, it) } }
+        remember(messageId, cacheOnlyIndices, nativeOnlyIndices, controller) {
+            {
+                cacheOnlyIndices.filterTo(mutableSetOf()) { index ->
+                    index !in nativeOnlyIndices && controller.hasCachedAttachment(messageId, index)
+                }
+            }
         }
     val cachedSources = remember(readHostCache) { mutableStateOf<Set<Int>>(readHostCache()) }
     val probedNative = remember(readHostCache) { mutableStateOf<BubbleNativeProbeVerdict?>(null) }
@@ -130,6 +136,7 @@ private fun rememberBubbleLocalForwardCacheState(
                 probeBubbleLocalForwardRevision(
                     messageId,
                     cacheOnlyIndices,
+                    nativeOnlyIndices,
                     revision,
                     freshnessIntervalMs,
                     controller,
@@ -182,13 +189,10 @@ internal fun rememberMessageBubbleForwardAvailability(
     val deadline =
         if (expiry != null) rememberForwardEligibilityNowSeconds(listOf(expiry)) else 0uL
     val messageId = item.record.messageIdHex
-    val cacheOnlyIndices =
-        remember(attachments) {
-            attachments.accepted.mapNotNull { entry ->
-                entry.index.takeIf { forwardMediaNeedsLocalBytes(entry.value) }
-            }
-        }
-    val cacheState = rememberBubbleLocalForwardCacheState(messageId, cacheOnlyIndices, controller, appState)
+    val cacheOnlyIndices = remember(attachments) { attachments.forwardLocalCandidateIndices() }
+    val nativeOnlyIndices = remember(attachments) { attachments.nativeOnlyForwardCandidateIndices() }
+    val cacheState =
+        rememberBubbleLocalForwardCacheState(messageId, cacheOnlyIndices, nativeOnlyIndices, controller, appState)
     return remember(item, editState, deleted, invalidated, persistedFailure, attachments, cacheState, deadline) {
         fun resolve(cached: Set<Int>) =
             messageBubbleForwardEligibility(
@@ -199,6 +203,7 @@ internal fun rememberMessageBubbleForwardAvailability(
                 persistedFailure = persistedFailure,
                 attachments = attachments,
                 cachedAttachmentIndices = cached,
+                retainedLocalOnlyIndices = cached.intersect(nativeOnlyIndices),
                 nowSeconds = (System.currentTimeMillis() / MILLIS_PER_SECOND).toULong(),
             )
         MessageBubbleForwardAvailability(
@@ -214,6 +219,7 @@ internal fun rememberMessageBubbleForwardAvailability(
                     fallbackPersistedFailure = persistedFailure,
                     fallbackAttachments = attachments,
                     cachedAttachmentIndices = cacheState.readCurrent(),
+                    retainedLocalOnlyIndices = cacheState.readCurrent().intersect(nativeOnlyIndices),
                 )
             },
         )
@@ -239,6 +245,7 @@ internal fun messageBubbleForwardEligibility(
     attachments: MessageAttachmentSet,
     cachedAttachmentIndices: Set<Int>,
     nowSeconds: ULong,
+    retainedLocalOnlyIndices: Set<Int> = emptySet(),
 ): ForwardEligibility {
     val record = item.record
     val failedCommittedMessage = persistedFailure && !MessageProjector.isPendingMedia(record)
@@ -263,9 +270,12 @@ internal fun messageBubbleForwardEligibility(
         else ->
             MessageProjector.forwardEligibility(
                 message = record,
-                mediaReferences = attachments.references,
+                accepted = attachments.accepted,
+                rejected = attachments.rejected,
                 editedText = editState?.latestText?.takeIf { record.kind == CHAT_MESSAGE_KIND },
                 cachedAttachmentIndices = cachedAttachmentIndices,
+                retainedLocalOnlyIndices = retainedLocalOnlyIndices,
+                nativeSourceMessageIdHex = item.projected?.sourceMessageIdHex,
                 nowSeconds = nowSeconds,
             )
     }

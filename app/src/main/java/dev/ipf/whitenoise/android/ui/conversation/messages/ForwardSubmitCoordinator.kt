@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.FORWARD_NATIVE_FRESHNESS_INTERVAL_MS
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.localForwardSlots
+import dev.ipf.whitenoise.android.state.nativeOnlyForwardSlots
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -27,9 +28,11 @@ internal fun payloadsNeedNativeSubmitVerification(
     controller: ConversationController,
 ): Boolean =
     payloads.any { payload ->
-        (payload as? ForwardMessagePayload.Media)
-            ?.localForwardSlots()
-            ?.any { slot -> !controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex) } == true
+        val media = payload as? ForwardMessagePayload.Media ?: return@any false
+        val nativeOnly = media.nativeOnlyForwardSlots()
+        media.localForwardSlots().any { slot ->
+            slot in nativeOnly || !controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex)
+        }
     }
 
 /**

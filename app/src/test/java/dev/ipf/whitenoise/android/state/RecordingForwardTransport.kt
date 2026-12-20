@@ -107,10 +107,10 @@ internal class RecordingForwardTransport(
             plaintextBytes =
                 materializedBytes
                     ?: ByteArray(materializedByteCount) { source.attachmentIndex.toByte() },
-            mediaType = source.reference.mediaType,
-            fileName = source.reference.fileName,
-            dim = source.reference.dim,
-            thumbhash = source.reference.thumbhash,
+            mediaType = source.reference?.mediaType ?: "application/octet-stream",
+            fileName = source.reference?.fileName ?: "attachment-${source.attachmentIndex}.bin",
+            dim = source.reference?.dim,
+            thumbhash = source.reference?.thumbhash,
         )
     }
 

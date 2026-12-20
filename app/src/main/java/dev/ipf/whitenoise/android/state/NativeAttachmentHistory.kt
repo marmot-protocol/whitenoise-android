@@ -28,17 +28,10 @@ internal data class NativeAttachmentHistoryMatch(
 internal fun AttachmentEntryFfi.matchingAttachment(
     request: AttachmentTransferRequest,
 ): NativeAttachmentHistoryMatch? {
-    if (!messageIdHex.equals(request.messageIdHex, ignoreCase = true)) return null
-    if (
-        request.sourceMessageIdHex != null &&
-        !sourceMessageIdHex.equals(request.sourceMessageIdHex, ignoreCase = true)
-    ) {
-        return null
-    }
+    val target = matchingAttachmentTarget(request) ?: return null
     val accepted = attachment as? MediaAttachmentOutcomeFfi.Accepted ?: return null
-    if (accepted.attachmentIndex.toInt() != request.attachmentIndex) return null
     return NativeAttachmentHistoryMatch(
-        target = NativeAttachmentTarget(messageIdHex, sourceMessageIdHex, accepted.attachmentIndex.toInt()),
+        target = target,
         reference = accepted.reference,
         category = category,
         sender = sender,
@@ -126,7 +119,7 @@ internal fun AttachmentEntryFfi.isSharedAccepted(): Boolean =
  * supplies the result once history is exhausted.
  */
 @Suppress("ReturnCount") // The bounded restart loop returns each terminal native outcome directly.
-private suspend fun <T : Any> WhiteNoiseAppState.scanNativeAttachmentHistory(
+internal suspend fun <T : Any> WhiteNoiseAppState.scanNativeAttachmentHistory(
     accountRef: String,
     groupIdHex: String,
     restartBudget: Int,

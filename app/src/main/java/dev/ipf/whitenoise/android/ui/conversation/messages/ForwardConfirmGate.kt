@@ -17,9 +17,9 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PendingForwardRequest
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.attachmentSetFor
 import dev.ipf.whitenoise.android.state.isForwardOwnerSignedIn
 import dev.ipf.whitenoise.android.state.matchesForwardMediaPayload
-import dev.ipf.whitenoise.android.state.mediaReferencesFor
 import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.ui.share.DestinationPickerConfirmButton
 
@@ -197,6 +197,7 @@ internal fun resolveLiveBubbleForwardPayload(
     fallbackPersistedFailure: Boolean,
     fallbackAttachments: MessageAttachmentSet,
     cachedAttachmentIndices: Set<Int>,
+    retainedLocalOnlyIndices: Set<Int> = emptySet(),
 ): ForwardMessagePayload? {
     val id = fallbackItem.record.messageIdHex
     val liveItem = controller.timeline.firstOrNull { it.record.messageIdHex == id } ?: fallbackItem
@@ -210,7 +211,7 @@ internal fun resolveLiveBubbleForwardPayload(
         if (liveItem === fallbackItem) {
             fallbackAttachments
         } else {
-            MessageAttachmentSet.of(controller.mediaReferencesFor(liveItem))
+            controller.attachmentSetFor(liveItem)
         }
     val eligibility =
         messageBubbleForwardEligibility(
@@ -221,6 +222,7 @@ internal fun resolveLiveBubbleForwardPayload(
             persistedFailure = liveFailure,
             attachments = liveAttachments,
             cachedAttachmentIndices = cachedAttachmentIndices,
+            retainedLocalOnlyIndices = retainedLocalOnlyIndices,
             nowSeconds = (System.currentTimeMillis() / BUBBLE_FORWARD_MILLIS_PER_SECOND).toULong(),
         )
     return (eligibility as? ForwardEligibility.Eligible)?.payload

@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.state.ForwardNativeSlotVerdict
 import dev.ipf.whitenoise.android.state.ForwardOffWindowSourceOutcome
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.localForwardSlots
+import dev.ipf.whitenoise.android.state.nativeOnlyForwardSlots
 import dev.ipf.whitenoise.android.state.validateLiveMediaForwardPayload
 import dev.ipf.whitenoise.android.ui.conversation.messages.validatePendingRestoredSources
 
@@ -48,11 +49,14 @@ internal suspend fun verifyBatchForwardForSubmit(
         }
     if (!verifyOffWindow()) return false
     val revision = appState.mediaCacheRevision.value
+    val nativeOnlySlots = mediaPayloads.flatMapTo(mutableSetOf()) { it.nativeOnlyForwardSlots() }
     val missing =
         mediaPayloads
             .flatMap { it.localForwardSlots() }
             .distinct()
-            .filterNot { controller.hasCachedAttachment(it.messageIdHex, it.attachmentIndex) }
+            .filter { slot ->
+                slot in nativeOnlySlots || !controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex)
+            }
     val sameContext = {
         appState.activeAccountRef == account &&
             appState.runtimeGeneration == generation &&
@@ -63,6 +67,7 @@ internal suspend fun verifyBatchForwardForSubmit(
         verifyBatchNativeSlotsForSubmit(
             mediaPayloads,
             missing,
+            nativeOnlySlots,
             controller,
             appState,
             account,
@@ -86,6 +91,7 @@ internal suspend fun verifyBatchForwardForSubmit(
 private suspend fun verifyBatchNativeSlotsForSubmit(
     mediaPayloads: List<ForwardMessagePayload.Media>,
     missing: List<ForwardLocalAttachmentSlot>,
+    nativeOnlySlots: Set<ForwardLocalAttachmentSlot>,
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     account: String,
@@ -97,7 +103,7 @@ private suspend fun verifyBatchNativeSlotsForSubmit(
 ): Boolean {
     if (missing.isEmpty()) return true
     val observerMissEpochBefore = actionStates.observerMissEpoch
-    val outcome = probeBatchSlotsWithRetry(controller, missing, sameContext)
+    val outcome = probeBatchSlotsWithRetry(controller, missing, nativeOnlySlots, sameContext)
     if (!sameContext()) return false
     if (observerInvalidatedBatchSelection(mediaPayloads, selectedMessages, actionStates, observerMissEpochBefore)) {
         return false

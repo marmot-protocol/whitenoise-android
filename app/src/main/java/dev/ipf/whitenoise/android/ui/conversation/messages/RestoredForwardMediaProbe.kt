@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.state.ForwardOffWindowSourceOutcome
 import dev.ipf.whitenoise.android.state.PendingForwardRequest
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.localForwardSlots
+import dev.ipf.whitenoise.android.state.nativeOnlyForwardSlots
 import dev.ipf.whitenoise.android.state.resolveLocalForwardAttachmentSlotsWithStatus
 import kotlinx.coroutines.delay
 
@@ -75,6 +76,7 @@ internal data class RestoredProbeVerdict(
             missingSlots: List<ForwardLocalAttachmentSlot>,
             existing: RestoredProbeVerdict?,
             forceRefresh: Boolean = false,
+            nativeOnlySlots: Set<ForwardLocalAttachmentSlot> = emptySet(),
         ): RestoredProbeVerdict? {
             val sameContext = {
                 appState.activeAccountRef == account &&
@@ -88,7 +90,7 @@ internal data class RestoredProbeVerdict(
                     existing.matches(account, generation, queriedRevision, missingSlots) &&
                     existing.authoritative
             if (alreadyAuthoritative) return existing
-            var outcome = controller.resolveLocalForwardAttachmentSlotsWithStatus(missingSlots)
+            var outcome = controller.resolveLocalForwardAttachmentSlotsWithStatus(missingSlots, nativeOnlySlots)
             var attempt = 0
             while (
                 !outcome.authoritative &&
@@ -97,7 +99,7 @@ internal data class RestoredProbeVerdict(
             ) {
                 delay(FORWARD_INDETERMINATE_RETRY_BASE_DELAY_MS * (attempt + 1))
                 if (!sameContext()) break
-                outcome = controller.resolveLocalForwardAttachmentSlotsWithStatus(missingSlots)
+                outcome = controller.resolveLocalForwardAttachmentSlotsWithStatus(missingSlots, nativeOnlySlots)
                 attempt++
             }
             return if (sameContext()) {
@@ -116,15 +118,19 @@ internal data class RestoredProbeVerdict(
     }
 }
 
-/** Returns locator-less slots on [mediaPayloads] currently absent from Android's host caches. */
+/** Returns locator-less and rejected local-only slots on [mediaPayloads] requiring native verification. */
 internal fun missingRestoredForwardSlots(
     controller: ConversationController,
     mediaPayloads: List<ForwardMessagePayload.Media>,
-): List<ForwardLocalAttachmentSlot> =
-    mediaPayloads
+): List<ForwardLocalAttachmentSlot> {
+    val nativeOnly = mediaPayloads.flatMapTo(mutableSetOf()) { it.nativeOnlyForwardSlots() }
+    return mediaPayloads
         .flatMap { it.localForwardSlots() }
         .distinct()
-        .filterNot { controller.hasCachedAttachment(it.messageIdHex, it.attachmentIndex) }
+        .filter { slot ->
+            slot in nativeOnly || !controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex)
+        }
+}
 
 /** Runs restored native probing and refreshes positive native-only verdicts while mounted. */
 @Suppress("LongParameterList")
@@ -137,6 +143,7 @@ internal suspend fun observeRestoredProbeLifecycle(
     missingSlots: List<ForwardLocalAttachmentSlot>,
     freshnessIntervalMs: Long,
     trackers: RestoredForwardTrackers,
+    nativeOnlySlots: Set<ForwardLocalAttachmentSlot> = emptySet(),
 ) {
     var invalidationEpochBefore = trackers.probeInvalidationEpoch
     var current =
@@ -148,6 +155,7 @@ internal suspend fun observeRestoredProbeLifecycle(
             queriedRevision,
             missingSlots,
             trackers.probeVerdict.value,
+            nativeOnlySlots = nativeOnlySlots,
         )
     if (!trackers.publishProbeVerdict(current, missingSlots, invalidationEpochBefore)) return
     var keepRefreshing = current?.needsFreshnessRefresh() == true && freshnessIntervalMs > 0L
@@ -169,6 +177,7 @@ internal suspend fun observeRestoredProbeLifecycle(
                     missingSlots,
                     trackers.probeVerdict.value,
                     forceRefresh = true,
+                    nativeOnlySlots = nativeOnlySlots,
                 )
             val published = trackers.publishProbeVerdict(current, missingSlots, invalidationEpochBefore)
             keepRefreshing = published && current?.needsFreshnessRefresh() == true
@@ -241,6 +250,7 @@ internal class RestoredForwardTrackers(
         revision: Long,
         missingSlots: List<ForwardLocalAttachmentSlot>,
         freshnessMs: Long,
+        nativeOnlySlots: Set<ForwardLocalAttachmentSlot> = emptySet(),
     ) = observeRestoredProbeLifecycle(
         appState,
         controller,
@@ -250,6 +260,7 @@ internal class RestoredForwardTrackers(
         missingSlots,
         freshnessMs,
         this,
+        nativeOnlySlots,
     )
 
     /** Revalidates live owner, authoritative media state and settled local bytes on confirmation. */
@@ -299,6 +310,7 @@ internal suspend fun verifyRestoredForwardForSubmit(
         return false
     }
     val liveRevision = appState.mediaCacheRevision.value
+    val nativeOnlySlots = mediaPayloads.flatMapTo(mutableSetOf()) { it.nativeOnlyForwardSlots() }
     val liveMissing = missingRestoredForwardSlots(controller, mediaPayloads)
     if (liveMissing.isEmpty()) return true
     val probeInvalidationBefore = trackers.probeInvalidationEpoch
@@ -312,6 +324,7 @@ internal suspend fun verifyRestoredForwardForSubmit(
             liveMissing,
             trackers.probeVerdict.value,
             forceRefresh = true,
+            nativeOnlySlots = nativeOnlySlots,
         )
     if (!trackers.publishProbeVerdict(refreshed, liveMissing, probeInvalidationBefore)) return false
     if (refreshed != null && !refreshed.authoritative) {
@@ -371,6 +384,10 @@ internal fun rememberRestoredForwardValidation(
             generation,
             timelineVersion,
         ) ?: liveSourceState
+    val nativeOnlySlots =
+        remember(mediaPayloads) {
+            mediaPayloads.flatMapTo(mutableSetOf()) { it.nativeOnlyForwardSlots() }
+        }
     val missingSlots = missingRestoredForwardSlots(controller, mediaPayloads)
     val settledForContext = trackers.probeVerdict.value?.matches(account, generation, revision, missingSlots) == true
     val probeActive =
@@ -380,7 +397,7 @@ internal fun rememberRestoredForwardValidation(
     val probeKey = listOf(request.requestId, account, generation, revision, missingSlots, probeActive, freshnessMs)
     LaunchedEffect(probeKey, trackers.probeRecoveryEpoch.intValue) {
         if (probeActive) {
-            trackers.observeProbe(account, generation, revision, missingSlots, freshnessMs)
+            trackers.observeProbe(account, generation, revision, missingSlots, freshnessMs, nativeOnlySlots)
         }
     }
     val gate =
@@ -470,8 +487,9 @@ internal fun canSubmitRestoredForward(
     return ownerMatches &&
         effectiveSourceState == ForwardMediaSourceState.Valid &&
         mediaPayloads.all { payload ->
+            val nativeOnly = payload.nativeOnlyForwardSlots()
             payload.localForwardSlots().all { slot ->
-                controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex) ||
+                (slot !in nativeOnly && controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex)) ||
                     probeVerdict?.authorizes(account, generation, liveRevision, slot) == true
             }
         }

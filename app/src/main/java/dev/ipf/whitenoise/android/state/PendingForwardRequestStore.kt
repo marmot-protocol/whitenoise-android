@@ -275,6 +275,7 @@ private const val KEY_EXPIRES_AT = "expiresAtSeconds"
 private const val KEY_ATTACHMENTS = "attachments"
 private const val KEY_ATTACHMENT_INDEX = "attachmentIndex"
 private const val KEY_REFERENCE = "reference"
+private const val KEY_NATIVE_SOURCE_MESSAGE = "nativeSourceMessageIdHex"
 private const val KEY_LOCATORS = "locators"
 private const val KEY_LOCATOR_KIND = "kind"
 private const val KEY_LOCATOR_VALUE = "value"
@@ -361,7 +362,11 @@ private fun encodePayload(payload: ForwardMessagePayload): JSONObject =
                         payload.attachments.map { attachment ->
                             JSONObject()
                                 .put(KEY_ATTACHMENT_INDEX, attachment.attachmentIndex)
-                                .put(KEY_REFERENCE, encodeReference(attachment.reference))
+                                .put(KEY_REFERENCE, attachment.reference?.let(::encodeReference) ?: JSONObject.NULL)
+                                .put(
+                                    KEY_NATIVE_SOURCE_MESSAGE,
+                                    attachment.nativeSourceMessageIdHex ?: JSONObject.NULL,
+                                )
                         },
                     ),
                 )
@@ -388,7 +393,13 @@ private fun decodePayload(json: JSONObject): ForwardMessagePayload =
                         val attachment = attachments.getJSONObject(index)
                         ForwardAttachmentSource(
                             attachmentIndex = attachment.getInt(KEY_ATTACHMENT_INDEX),
-                            reference = decodeReference(attachment.getJSONObject(KEY_REFERENCE)),
+                            reference =
+                                if (attachment.isNull(KEY_REFERENCE)) {
+                                    null
+                                } else {
+                                    decodeReference(attachment.getJSONObject(KEY_REFERENCE))
+                                },
+                            nativeSourceMessageIdHex = attachment.optNullableString(KEY_NATIVE_SOURCE_MESSAGE),
                         )
                     },
             )

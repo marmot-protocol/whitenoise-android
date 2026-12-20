@@ -7,7 +7,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.core.MessageProjector
@@ -16,9 +15,11 @@ import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.PendingForwardRequest
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.attachmentSetFor
 import dev.ipf.whitenoise.android.state.forwardLocalCandidateIndices
-import dev.ipf.whitenoise.android.state.mediaReferencesFor
+import dev.ipf.whitenoise.android.state.forwardNativeOnlyCandidateIndices
 import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
+import dev.ipf.whitenoise.android.ui.conversation.messages.MessageAttachmentSet
 import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
 import java.util.UUID
 
@@ -94,20 +95,21 @@ private fun ConversationMediaViewerOwner.canForwardPage(
         appState.runtimeGeneration == runtimeGeneration &&
         controller.group.groupIdHex == conversationId
 
-/** The viewer forwards a complete native source message, never a renumbered subset of its album. */
+/** Outcome-aware viewer eligibility supporting albums that mix accepted references and retained local-only slots. */
 @Suppress("LongParameterList")
 internal fun mediaViewerForwardEligibility(
     page: MediaViewerPage,
     item: TimelineMessage,
-    references: List<MediaAttachmentReferenceFfi>,
+    attachments: MessageAttachmentSet,
     available: Boolean,
     cachedAttachmentIndices: Set<Int>,
+    retainedLocalOnlyIndices: Set<Int>,
     nowSeconds: ULong,
     editedText: String? = null,
 ): ForwardEligibility? {
     val sourceMatches =
         item.record.messageIdHex == page.messageIdHex &&
-            references.getOrNull(page.attachmentIndex) == page.reference
+            attachments.accepted.firstOrNull { it.index == page.attachmentIndex }?.value == page.reference
     val recordEpoch = item.record.sourceEpoch?.takeIf { it > 0uL }
     val epochMatches = recordEpoch == null || recordEpoch == page.reference.sourceEpoch
     val committed = item.status == MessageStatus.Sent || item.status == MessageStatus.Received
@@ -118,9 +120,12 @@ internal fun mediaViewerForwardEligibility(
     val eligibility =
         MessageProjector.forwardEligibility(
             message = item.record,
-            mediaReferences = references,
+            accepted = attachments.accepted,
+            rejected = attachments.rejected,
             editedText = editedText,
             cachedAttachmentIndices = cachedAttachmentIndices,
+            retainedLocalOnlyIndices = retainedLocalOnlyIndices,
+            nativeSourceMessageIdHex = item.projected?.sourceMessageIdHex,
             nowSeconds = nowSeconds,
         )
     // Only missing local bytes offer a recovery step in the viewer.
@@ -159,8 +164,9 @@ internal fun viewerForwardEligibilityWithCache(
     controller: ConversationController,
     atSeconds: ULong,
     cachedIndices: Set<Int>,
+    retainedLocalOnlyIndices: Set<Int> = emptySet(),
 ): ForwardEligibility? {
-    val references = controller.mediaReferencesFor(item)
+    val attachments = controller.attachmentSetFor(item)
     val available =
         item.record.groupIdHex == owner.conversationId &&
             controller.isMessageMine(item.record) == page.mine &&
@@ -169,9 +175,10 @@ internal fun viewerForwardEligibilityWithCache(
     return mediaViewerForwardEligibility(
         page,
         item,
-        references,
+        attachments,
         available,
         cachedIndices,
+        retainedLocalOnlyIndices,
         atSeconds,
         controller.editsByTarget[page.messageIdHex]?.latestText,
     )
@@ -190,15 +197,25 @@ private fun viewerForwardEligibilityAtRevision(
     revision: Long,
 ): ForwardEligibility? {
     val item = liveViewerForwardItem(page, attached, owner, controller, appState) ?: return null
+    val nativeOnly = controller.forwardNativeOnlyCandidateIndices(item)
     val cached =
         nativeCache.cachedIndicesFor(
             messageIdHex = item.record.messageIdHex,
             candidateIndices = controller.forwardLocalCandidateIndices(item),
+            nativeOnlyIndices = nativeOnly,
             accountRef = appState.activeAccountRef,
             runtimeGeneration = appState.runtimeGeneration,
             revision = revision,
         )
-    return viewerForwardEligibilityWithCache(page, item, owner, controller, atSeconds, cached)
+    return viewerForwardEligibilityWithCache(
+        page,
+        item,
+        owner,
+        controller,
+        atSeconds,
+        cached,
+        retainedLocalOnlyIndices = cached.intersect(nativeOnly),
+    )
 }
 
 /** Evaluates the open viewer picker's live submission gate against the live cache revision and clock. */

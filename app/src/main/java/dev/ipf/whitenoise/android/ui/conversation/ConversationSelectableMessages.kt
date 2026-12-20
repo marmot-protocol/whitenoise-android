@@ -12,9 +12,11 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.FORWARD_NATIVE_FRESHNESS_INTERVAL_MS
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
-import dev.ipf.whitenoise.android.state.attachmentsFor
+import dev.ipf.whitenoise.android.state.attachmentSetFor
+import dev.ipf.whitenoise.android.state.forwardLocalCandidateIndices
 import dev.ipf.whitenoise.android.state.isOptimisticMessageId
 import dev.ipf.whitenoise.android.state.mediaReferencesFor
+import dev.ipf.whitenoise.android.state.nativeOnlyForwardCandidateIndices
 import kotlinx.coroutines.flow.collectLatest
 import java.util.IdentityHashMap
 
@@ -66,6 +68,7 @@ internal class SelectableMessageProjector(
 private fun TimelineMessage.reusesSelectionProjection(selection: BatchMessageSelection?): Boolean =
     (status == MessageStatus.Received || status == MessageStatus.Sent) &&
         selection?.action?.hasSaveableMedia != true &&
+        selection?.action?.hasForwardableLocalMediaCandidates != true &&
         !isOptimisticMessageId(record.messageIdHex)
 
 /**
@@ -226,9 +229,9 @@ private fun reconcileSingleSelectedEntry(
     return refreshed
 }
 
-/** Only delivered messages with accepted media can gain or lose Forward as cached bytes change. */
+/** Delivered messages with accepted media or local-only rejected slots can gain or lose Forward with retention. */
 internal val BatchMessageActionItem.forwardingUsesMediaCache: Boolean
-    get() = hasSaveableMedia && !pendingSend
+    get() = (hasSaveableMedia || hasForwardableLocalMediaCandidates) && !pendingSend
 
 /** Visible rows only need a yes or no. Resolve delete capabilities only for a placeholder. */
 internal fun TimelineMessage.canJoinMessageBatch(controller: ConversationController): Boolean {
@@ -335,6 +338,7 @@ private fun liveSelectableMessage(
                 canDeleteForEveryone =
                     controller.deleteCapabilityFor(record, alreadyDeleted = false).canDeleteForEveryone,
                 hasSaveableMedia = mediaReferences.isNotEmpty(),
+                hasForwardableLocalMediaCandidates = controller.forwardLocalCandidateIndices(item).isNotEmpty(),
                 forwardPayload = (forwardEligibility as? ForwardEligibility.Eligible)?.payload,
                 forwardBlockedReason = (forwardEligibility as? ForwardEligibility.Blocked)?.reason,
                 pendingSend = item.isPendingSend,
@@ -347,7 +351,7 @@ private fun liveSelectableMessage(
 
 /**
  * Forward eligibility of a message whose text is still valid. A pending send forwards its accepted text,
- * and a delivered message forwards its attachments only once they are cached on this device.
+ * and a delivered message forwards its attachments only once they are cached or natively retained on this device.
  */
 @Suppress("LongParameterList")
 private fun batchForwardEligibility(
@@ -367,18 +371,22 @@ private fun batchForwardEligibility(
             nowSeconds = eligibilityNowSeconds,
         )
     } else {
+        val attachments = controller.attachmentSetFor(item)
+        val nativeOnlyIndices = attachments.nativeOnlyForwardCandidateIndices()
         MessageProjector.forwardEligibility(
             message = record,
-            mediaReferences = mediaReferences,
+            accepted = attachments.accepted,
+            rejected = attachments.rejected,
             editedText = editedText,
             cachedAttachmentIndices =
-                controller
-                    .attachmentsFor(item)
+                attachments.accepted
                     .map { it.index }
                     .filterTo(mutableSetOf()) { attachmentIndex ->
                         attachmentIndex in extraCachedIndices ||
                             controller.hasCachedAttachment(record.messageIdHex, attachmentIndex)
                     },
+            retainedLocalOnlyIndices = extraCachedIndices.intersect(nativeOnlyIndices),
+            nativeSourceMessageIdHex = item.projected?.sourceMessageIdHex,
             nowSeconds = eligibilityNowSeconds,
         )
     }

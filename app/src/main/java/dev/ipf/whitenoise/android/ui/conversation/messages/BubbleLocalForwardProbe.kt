@@ -28,6 +28,7 @@ internal data class BubbleNativeProbeVerdict(
 internal suspend fun probeBubbleLocalForwardRevision(
     messageId: String,
     cacheOnlyIndices: List<Int>,
+    nativeOnlyIndices: Set<Int>,
     revision: Long,
     freshnessIntervalMs: Long,
     controller: ConversationController,
@@ -40,7 +41,7 @@ internal suspend fun probeBubbleLocalForwardRevision(
     val account = appState.activeAccountRef
     val generation = appState.runtimeGeneration
     val hostCached = readHostCache()
-    val missing = cacheOnlyIndices.filterNot(hostCached::contains)
+    val missing = cacheOnlyIndices.filter { it in nativeOnlyIndices || it !in hostCached }
     if (missing.isEmpty()) {
         isProbing.value = false
         probedNative.value = BubbleNativeProbeVerdict(account, generation, revision, emptySet(), authoritative = true)
@@ -56,7 +57,7 @@ internal suspend fun probeBubbleLocalForwardRevision(
     }
     val outcome =
         try {
-            probeBubbleWithBoundedRetry(controller, messageId, missing, sameContext)
+            probeBubbleWithBoundedRetry(controller, messageId, missing, nativeOnlyIndices, sameContext)
         } finally {
             isProbing.value = false
         }
@@ -78,6 +79,7 @@ internal suspend fun probeBubbleLocalForwardRevision(
     refreshMountedBubbleNativeVerdict(
         messageId,
         cacheOnlyIndices,
+        nativeOnlyIndices,
         account,
         generation,
         revision,
@@ -118,6 +120,7 @@ private fun seedBubbleProvisionalSources(
 private suspend fun refreshMountedBubbleNativeVerdict(
     messageId: String,
     cacheOnlyIndices: List<Int>,
+    nativeOnlyIndices: Set<Int>,
     account: String?,
     generation: Int,
     revision: Long,
@@ -134,11 +137,17 @@ private suspend fun refreshMountedBubbleNativeVerdict(
     var keepRefreshing = (outcome.available.isNotEmpty() || !outcome.authoritative) && freshnessIntervalMs > 0L
     while (keepRefreshing) {
         delay(freshnessIntervalMs)
-        val currentMissing = if (sameContext()) cacheOnlyIndices.filterNot(readHostCache()::contains) else emptyList()
+        val currentMissing =
+            if (sameContext()) {
+                val host = readHostCache()
+                cacheOnlyIndices.filter { it in nativeOnlyIndices || it !in host }
+            } else {
+                emptyList()
+            }
         if (currentMissing.isEmpty()) {
             keepRefreshing = false
         } else {
-            outcome = probeBubbleWithBoundedRetry(controller, messageId, currentMissing, sameContext)
+            outcome = probeBubbleWithBoundedRetry(controller, messageId, currentMissing, nativeOnlyIndices, sameContext)
             if (sameContext()) {
                 applyBubbleProbeOutcome(
                     account,
@@ -163,9 +172,10 @@ private suspend fun probeBubbleWithBoundedRetry(
     controller: ConversationController,
     messageId: String,
     missing: List<Int>,
+    nativeOnlyIndices: Set<Int>,
     sameContext: () -> Boolean,
 ): ForwardLocalProbeOutcome {
-    var outcome = controller.resolveLocalForwardAttachmentIndicesWithStatus(messageId, missing)
+    var outcome = controller.resolveLocalForwardAttachmentIndicesWithStatus(messageId, missing, nativeOnlyIndices)
     var attempt = 0
     while (
         !outcome.authoritative &&
@@ -174,7 +184,7 @@ private suspend fun probeBubbleWithBoundedRetry(
     ) {
         delay(FORWARD_INDETERMINATE_RETRY_BASE_DELAY_MS * (attempt + 1))
         if (!sameContext()) break
-        outcome = controller.resolveLocalForwardAttachmentIndicesWithStatus(messageId, missing)
+        outcome = controller.resolveLocalForwardAttachmentIndicesWithStatus(messageId, missing, nativeOnlyIndices)
         attempt++
     }
     return outcome

@@ -232,11 +232,11 @@ internal suspend fun ConversationController.resolveForwardNativeTargets(
     if (!ownsForwardProbe(account, generation, groupIdHex)) return null
     val historyMatches =
         runCatchingCancellable {
-            appState.findNativeAttachments(account, groupIdHex, pendingHistory.map { it.second })
+            appState.findNativeAttachmentTargets(account, groupIdHex, pendingHistory.map { it.second })
         }.getOrNull()
     historyMatches?.let { found ->
         pendingHistory.forEach { (slot, request) ->
-            found[request]?.target?.let { direct += ResolvedForwardNativeSlot(slot, it) }
+            found[request]?.let { direct += ResolvedForwardNativeSlot(slot, it) }
         }
     }
     return ResolvedForwardTargetBatch(direct, authoritative = historyMatches != null)

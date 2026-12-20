@@ -20,6 +20,8 @@ internal data class BatchMessageActionItem(
     val forwardableText: String?,
     /** True when the message has at least one attachment the single-message save path can persist. */
     val hasSaveableMedia: Boolean = false,
+    /** True when the message has local-only or rejected slots whose forwarding depends on local retention. */
+    val hasForwardableLocalMediaCandidates: Boolean = false,
     /**
      * Whether this message can be removed for the whole group — the authored
      * message, or another member's message the selecting user may moderate

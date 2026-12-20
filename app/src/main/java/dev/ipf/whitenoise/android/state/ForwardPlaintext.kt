@@ -24,6 +24,18 @@ internal class ForwardPlaintext(
             thumbhash = if (opaque) null else reference.thumbhash,
         )
     }
+
+    /** Own the copy for a local-only retained slot, deriving MIME and filename strictly from MDK verification. */
+    fun prepareLocalOnly(): PendingAttachment {
+        val verified = verification ?: throw UnverifiedForwardException()
+        return PendingAttachment(
+            plaintextBytes = bytes.copyOf(),
+            mediaType = verified.verifiedMime,
+            fileName = verified.fileName,
+            dim = null,
+            thumbhash = null,
+        )
+    }
 }
 
 /** An over-budget sentinel carries no lease or verdict and must retain its typed size refusal off Main. */
