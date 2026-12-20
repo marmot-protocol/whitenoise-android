@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.AttachmentTransferStatusFfi
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.mainSourceFile
+import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentMaterializationIntent
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
@@ -189,6 +190,36 @@ class NativeAttachmentTransfersTest {
                 nativeAttachmentCancellationOutcome(current) { false },
             )
         }
+
+    /** Native `POLICY_BLOCKED` and host `UntrustedSender` deferrals stay calm `Remote`/`Idle`, never Failed. */
+    @Test
+    fun policyBlockedAndUntrustedDeferralNeverMarkTransferOrAutomaticMaterializationAsFailed() {
+        val blocked = NativeAttachmentTerminalException(AttachmentTransferStateFfi.POLICY_BLOCKED)
+        assertEquals(AttachmentTransferState.Remote, blocked.failedTransferState())
+
+        val deferred =
+            AttachmentAutomaticPolicyDeferredException(
+                type = MediaAutoDownloadType.Image,
+                hold = AutomaticAttachmentHold.UntrustedSender,
+            )
+        assertEquals(AttachmentTransferState.Remote, deferred.failedTransferState())
+
+        var failed = false
+        assertEquals(
+            AttachmentMaterializationIntent.Idle,
+            AttachmentMaterializationIntent.Automatic.afterMaterializationFailure(blocked) { failed = true },
+        )
+        assertEquals(
+            AttachmentMaterializationIntent.Idle,
+            AttachmentMaterializationIntent.Automatic.afterMaterializationFailure(deferred) { failed = true },
+        )
+        assertFalse(failed)
+
+        val manualNext =
+            AttachmentMaterializationIntent.Interactive.afterMaterializationFailure(blocked) { failed = true }
+        assertEquals(AttachmentMaterializationIntent.Interactive, manualNext)
+        assertTrue(failed)
+    }
 
     private fun status(state: AttachmentTransferStateFfi) =
         AttachmentTransferStatusFfi(
