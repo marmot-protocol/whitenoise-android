@@ -487,7 +487,8 @@ internal class SettingsPageMorph {
         contours.forEach { drawContinuousContour(it, host) }
     }
 
-    private fun unoutlinedBodyIsVisible(
+    /** Returns whether unoutlined body content is painted at [time] for the current entry path. */
+    internal fun unoutlinedBodyIsVisible(
         time: Float,
         borderlessEntry: Boolean,
     ): Boolean = entryStart > 0f || geometryFraction(time) >= CONTENT_HANDOFF_FRACTION || borderlessEntry

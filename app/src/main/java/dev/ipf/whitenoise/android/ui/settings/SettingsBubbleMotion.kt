@@ -101,7 +101,7 @@ internal class SettingsSnapshotPolicy(
 private const val MIN_SHRINK_FROM = 0.001f
 
 /** A container growing from a measured control rectangle keeps that control's rounded-row corners at first. */
-private val SettingsRowContainerCornerRadius = 20.dp
+internal val SettingsRowContainerCornerRadius = 20.dp
 
 /**
  * How a borderless container leg continues an interrupted one: [shrinking] Back reverses a container

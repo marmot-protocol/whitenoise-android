@@ -64,11 +64,8 @@ internal class SettingsPageSettledCapture {
         settled = frame
     }
 
-    /** Returns whether committed snapshot state makes [frame] uncertain or stale for an outgoing navigation replay. */
-    fun isSnapshotStaleForNavigation(frame: PresentedFrame): Boolean {
-        val advancedBeyondNav = snapshotGeneration > frame.snapshotGeneration + 1L
-        return drawDirty || advancedBeyondNav
-    }
+    /** Returns whether a draw-read snapshot mutation invalidated the cached settled picture. */
+    val isDrawDirty: Boolean get() = drawDirty
 
     /** Clears any retained settled picture. */
     fun reset() {
@@ -121,7 +118,7 @@ internal fun SettingsPageMorph.isStalePicture(
             (
                 settled.bodyTop != bodyTop ||
                     settled.nativeFrameVersion != settledCapture.nativeFrameVersion ||
-                    settledCapture.isSnapshotStaleForNavigation(settled)
+                    settledCapture.isDrawDirty
             )
     return retained.inputs != inputs || (host != Rect.Zero && retained.host != host) || settledStale
 }

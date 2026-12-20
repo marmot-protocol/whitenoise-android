@@ -375,7 +375,7 @@ internal fun <T> rememberRouteMotionModifier(
         }
         return trackHost
             .settingsBubbleArrivalPointerGate(opening, motion, { progress.value }, landing, resume)
-            .settingsTransitionAccessibilityGate(motion, progress) { motion && progress.value < 1f }
+            .settingsTransitionAccessibilityGate(opening, motion, progress) { opening && motion && progress.value < 1f }
             .settingsBubbleMotion(
                 opening = opening,
                 progress = { progress.value },

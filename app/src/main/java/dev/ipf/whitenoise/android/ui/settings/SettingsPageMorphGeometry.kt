@@ -217,15 +217,17 @@ internal fun SettingsContour.containsClippedPoint(point: Offset): Boolean {
 }
 
 /**
- * Returns whether [screenPoint] falls inside an entering outlined group whose moving contour at [time]
- * does not yet uncover that point. Points outside outlined groups follow [SettingsPageMorph.incomingBodyVisible].
+ * Returns whether [screenPoint] lands on an entering outlined group not yet uncovered by its moving
+ * contour at [time], or on an unoutlined body region before [SettingsPageMorph.unoutlinedBodyIsVisible].
  */
 internal fun SettingsPageMorph.isOutlinedBodyPointClipped(
     screenPoint: Offset,
     time: Float,
 ): Boolean {
     val targets = targetContours ?: return true
-    if (targets.none { it.containsClippedPoint(screenPoint) }) return false
+    if (targets.none { it.containsClippedPoint(screenPoint) }) {
+        return !unoutlinedBodyIsVisible(time, borderlessEntry = targets.isEmpty() && leaving == null)
+    }
     return renderedContours(time).none { it.containsClippedPoint(screenPoint) }
 }
 

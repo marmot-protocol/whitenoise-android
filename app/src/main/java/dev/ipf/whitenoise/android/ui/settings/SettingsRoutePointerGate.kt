@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
@@ -18,6 +19,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
 import dev.ipf.whitenoise.android.ui.common.SURFACE_MORPH_OUTLINE_HANDOVER_START
@@ -206,6 +208,7 @@ internal fun settingsBorderlessPointIsHidden(
     hostWidth: Float,
     hostHeight: Float,
     resume: SettingsContainerResume,
+    originCornerRadiusPx: Float = 0f,
 ): Boolean {
     val p = progress.coerceIn(0f, 1f)
     if (p >= 1f || origin == null) return false
@@ -215,7 +218,9 @@ internal fun settingsBorderlessPointIsHidden(
     val bodyAlpha = settingsResumedBodyAlpha(settingsContainerBodyAlpha(p), p, resume.resumedFrom)
     if (bodyAlpha <= 0f) return true
     val containerBounds = lerp(origin, Rect(0f, top, hostWidth, hostHeight), p)
-    return !containerBounds.contains(position)
+    val startRadius = minOf(originCornerRadiusPx, minOf(origin.width, origin.height) / 2f)
+    val radius = (startRadius * (1f - p)).coerceAtMost(minOf(containerBounds.width, containerBounds.height) / 2f)
+    return !RoundRect(containerBounds, CornerRadius(radius)).containsUniformRoundRectPoint(position)
 }
 
 /**
@@ -228,8 +233,9 @@ internal fun Modifier.settingsBorderlessPointerGate(
     origin: Rect?,
     progress: () -> Float,
     resume: SettingsContainerResume,
-): Modifier =
-    settingsHiddenRegionPointerGate { position ->
+): Modifier {
+    val originCornerRadiusPx = with(LocalDensity.current) { SettingsRowContainerCornerRadius.toPx() }
+    return settingsHiddenRegionPointerGate { position ->
         val page = morph.page
         if (page == null || origin == null) {
             false
@@ -243,6 +249,8 @@ internal fun Modifier.settingsBorderlessPointerGate(
                 hostWidth = host.width,
                 hostHeight = host.height,
                 resume = resume,
+                originCornerRadiusPx = originCornerRadiusPx,
             )
         }
     }
+}
