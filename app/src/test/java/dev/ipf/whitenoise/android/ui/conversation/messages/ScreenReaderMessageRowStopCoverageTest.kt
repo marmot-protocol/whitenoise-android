@@ -327,13 +327,13 @@ class ScreenReaderMessageRowStopCoverageTest {
     @Test
     fun plainTextLinkKeysAndReadAloudRankingReachTheRow() {
         val compactMarkdown =
-            appModuleSource("$UI/MarkdownRenderer.kt").replace(Regex("""\s+"""), "")
+            appModuleSource("$UI/MarkdownBodyTextHelpers.kt").replace(Regex("""\s+"""), "")
         assertTrue(compactMarkdown.contains("destinations.take(linkActions.size).map{\"\$COPY_LINK_KEY_PREFIX\$it\"}"))
         // Without the keys argument the row falls back to labels, which one link per paragraph cannot show.
         assertTrue(
             compactMarkdown.contains(
-                "ForwardTextActionsToMessageRow(speech.row+linkActions," +
-                    "rowActionKeys(speech.row,linkDestinations,linkActions))",
+                "ForwardTextActionsToMessageRow(rowActions," +
+                    "markdownRowActionKeys(speech.row,linkDestinations,linkActions))",
             ),
         )
         val compactBubble = appModuleSource("$MESSAGES/MessageBubble.kt").replace(Regex("""\s+"""), "")
