@@ -12,6 +12,7 @@ import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.NoPointer
+import org.junit.Assert.assertTrue
 
 /** Models the native slot/cursor contract without loading JNI or pretending to test SQLite eligibility. */
 internal class GroupAttachmentFixture(
@@ -73,6 +74,12 @@ internal class GroupAttachmentFixture(
             it.removals = removals
             versions += it
         }
+}
+
+/** Every cursor and version the fixture handed out was closed exactly once. */
+internal fun assertAllHandlesClosed(source: GroupAttachmentFixture) {
+    assertTrue(source.cursors.all { it.closes == 1 })
+    assertTrue(source.versions.all { it.closes == 1 })
 }
 
 /** Opaque test cursor that records deterministic native-handle disposal. */
