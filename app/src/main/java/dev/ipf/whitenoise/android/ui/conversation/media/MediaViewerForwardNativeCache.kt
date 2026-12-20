@@ -77,6 +77,8 @@ internal class MediaViewerForwardNativeCache(
 ) {
     private val resolvedByMessage = mutableStateMapOf<String, NativeProbeEntry>()
     private val activeMountCounts = mutableMapOf<String, Int>()
+    private val probeSeqByMessage = mutableMapOf<String, Long>()
+    private var nextProbeSeq = 0L
 
     /** Locator-less and rejected local-only attachment indices on [item] requiring native verification. */
     fun missingHostIndicesFor(item: TimelineMessage): List<Int> {
@@ -150,9 +152,10 @@ internal class MediaViewerForwardNativeCache(
                         controller.appState.runtimeGeneration == runtimeGeneration &&
                         controller.appState.mediaCacheRevision.value == revision
                 }
+                val seq = ++nextProbeSeq
                 val outcome = probeWithRetry(messageIdHex, key, nativeOnly, sameContext)
                 if (sameContext()) {
-                    resolvedByMessage[messageIdHex] = NativeProbeEntry(key, outcome.available, outcome.authoritative)
+                    publishProbeOutcome(messageIdHex, seq, key, outcome)
                     outcome.authoritative && outcome.available.containsAll(missing)
                 } else {
                     false
@@ -184,6 +187,7 @@ internal class MediaViewerForwardNativeCache(
                 if (remaining <= 0) {
                     activeMountCounts.remove(messageIdHex)
                     resolvedByMessage.remove(messageIdHex)
+                    probeSeqByMessage.remove(messageIdHex)
                 } else {
                     activeMountCounts[messageIdHex] = remaining
                 }
@@ -210,23 +214,39 @@ internal class MediaViewerForwardNativeCache(
                 controller.appState.runtimeGeneration == key.runtimeGeneration &&
                 controller.appState.mediaCacheRevision.value == key.revision
         }
-        var outcome = probeWithRetry(messageIdHex, key, nativeOnly, sameContext)
+        val initialSeq = ++nextProbeSeq
+        val initialOutcome = probeWithRetry(messageIdHex, key, nativeOnly, sameContext)
         if (!sameContext()) return
-        resolvedByMessage[messageIdHex] = NativeProbeEntry(key, outcome.available, outcome.authoritative)
-        var keepRefreshing = (outcome.available.isNotEmpty() || !outcome.authoritative) && freshnessIntervalMs > 0L
+        publishProbeOutcome(messageIdHex, initialSeq, key, initialOutcome)
+        var keepRefreshing = freshnessIntervalMs > 0L
         while (keepRefreshing) {
             delay(freshnessIntervalMs)
             if (sameContext()) {
-                outcome = probeWithRetry(messageIdHex, key, nativeOnly, sameContext)
+                val seq = ++nextProbeSeq
+                val outcome = probeWithRetry(messageIdHex, key, nativeOnly, sameContext)
                 if (sameContext()) {
-                    resolvedByMessage[messageIdHex] = NativeProbeEntry(key, outcome.available, outcome.authoritative)
-                    keepRefreshing = outcome.available.isNotEmpty() || !outcome.authoritative
+                    publishProbeOutcome(messageIdHex, seq, key, outcome)
+                    keepRefreshing = freshnessIntervalMs > 0L
                 } else {
                     keepRefreshing = false
                 }
             } else {
                 keepRefreshing = false
             }
+        }
+    }
+
+    /** Publishes [outcome] only when no newer probe for [messageIdHex] has already settled. */
+    private fun publishProbeOutcome(
+        messageIdHex: String,
+        seq: Long,
+        key: NativeProbeKey,
+        outcome: dev.ipf.whitenoise.android.state.ForwardLocalProbeOutcome,
+    ) {
+        val currentSeq = probeSeqByMessage[messageIdHex] ?: 0L
+        if (seq >= currentSeq) {
+            probeSeqByMessage[messageIdHex] = seq
+            resolvedByMessage[messageIdHex] = NativeProbeEntry(key, outcome.available, outcome.authoritative)
         }
     }
 
@@ -256,6 +276,7 @@ internal class MediaViewerForwardNativeCache(
     fun clear() {
         activeMountCounts.clear()
         resolvedByMessage.clear()
+        probeSeqByMessage.clear()
     }
 }
 

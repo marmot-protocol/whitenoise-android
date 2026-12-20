@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.state.forwardLocalCandidateIndices
 import dev.ipf.whitenoise.android.state.forwardNativeOnlyCandidateIndices
 import dev.ipf.whitenoise.android.state.localForwardSlots
 import dev.ipf.whitenoise.android.state.nativeOnlyForwardSlots
+import dev.ipf.whitenoise.android.state.nativeSourceMessageIdsByMessage
 import dev.ipf.whitenoise.android.state.resolveLocalForwardAttachmentSlotsWithStatus
 import dev.ipf.whitenoise.android.state.validateLiveMediaForwardPayload
 import kotlinx.coroutines.delay
@@ -45,10 +46,11 @@ internal suspend fun reconcileBatchNativeSlotsOffMain(
     val epochBeforeProbe = probeState.confirmProbeEpoch
     val nativeOnlySlots =
         collectBatchNativeOnlySlots(selectedMessages.keys, selectedMessages, timeline, controller, probeState)
+    val sourceIds = batchSourceMessageIds(selectedMessages, probeState)
     probeState.forwardProbeInFlight.value = true
     val outcome =
         try {
-            probeBatchSlotsWithRetry(controller, liveMissingSlots, nativeOnlySlots, sameContext)
+            probeBatchSlotsWithRetry(controller, liveMissingSlots, nativeOnlySlots, sourceIds, sameContext)
         } finally {
             probeState.forwardProbeInFlight.value = false
         }
@@ -69,13 +71,6 @@ internal suspend fun reconcileBatchNativeSlotsOffMain(
             probeState,
         )
     }
-    val settledRevision = observedRevision ?: controller.appState.mediaCacheRevision.value
-    val shouldStartRefresh =
-        if (staleAgainstConfirm) {
-            probeState.needsNativeRefresh(liveMissingSlots, owner, settledRevision)
-        } else {
-            outcome.available.isNotEmpty() || !outcome.authoritative
-        }
     refreshMountedBatchNativeSlots(
         controller,
         selectedMessages,
@@ -86,7 +81,7 @@ internal suspend fun reconcileBatchNativeSlotsOffMain(
         observedRevision,
         owner,
         provisionalNative,
-        shouldStartRefresh,
+        initialKeepRefreshing = freshnessIntervalMs > 0L,
         probeState,
         freshnessIntervalMs,
         sameContext,
@@ -135,7 +130,8 @@ private suspend fun refreshMountedBatchNativeSlots(
             keepRefreshing = false
         } else {
             val epochBeforeProbe = probeState.confirmProbeEpoch
-            val outcome = probeBatchSlotsWithRetry(controller, currentMissing, nativeOnlySlots, sameContext)
+            val sourceIds = batchSourceMessageIds(selectedMessages, probeState)
+            val outcome = probeBatchSlotsWithRetry(controller, currentMissing, nativeOnlySlots, sourceIds, sameContext)
             if (sameContext()) {
                 if (probeState.confirmProbeEpoch == epochBeforeProbe) {
                     applyBatchProbeOutcome(
@@ -151,11 +147,8 @@ private suspend fun refreshMountedBatchNativeSlots(
                         outcome,
                         probeState,
                     )
-                    keepRefreshing = outcome.available.isNotEmpty() || !outcome.authoritative
-                } else {
-                    val settledRevision = observedRevision ?: controller.appState.mediaCacheRevision.value
-                    keepRefreshing = probeState.needsNativeRefresh(currentMissing, owner, settledRevision)
                 }
+                keepRefreshing = freshnessIntervalMs > 0L
             } else {
                 keepRefreshing = false
             }
@@ -195,9 +188,11 @@ internal suspend fun probeBatchSlotsWithRetry(
     controller: ConversationController,
     slots: List<ForwardLocalAttachmentSlot>,
     nativeOnlySlots: Set<ForwardLocalAttachmentSlot> = emptySet(),
+    sourceMessageIdByMessage: Map<String, String> = emptyMap(),
     sameContext: () -> Boolean,
 ): ForwardLocalSlotProbeOutcome {
-    var outcome = controller.resolveLocalForwardAttachmentSlotsWithStatus(slots, nativeOnlySlots)
+    var outcome =
+        controller.resolveLocalForwardAttachmentSlotsWithStatus(slots, nativeOnlySlots, sourceMessageIdByMessage)
     var attempt = 0
     while (
         !outcome.authoritative &&
@@ -206,7 +201,8 @@ internal suspend fun probeBatchSlotsWithRetry(
     ) {
         delay(FORWARD_INDETERMINATE_RETRY_BASE_DELAY_MS * (attempt + 1))
         if (!sameContext()) break
-        outcome = controller.resolveLocalForwardAttachmentSlotsWithStatus(slots, nativeOnlySlots)
+        outcome =
+            controller.resolveLocalForwardAttachmentSlotsWithStatus(slots, nativeOnlySlots, sourceMessageIdByMessage)
         attempt++
     }
     return outcome
@@ -215,6 +211,16 @@ internal suspend fun probeBatchSlotsWithRetry(
 /** Groups available native slots by message id for batch selection projection. */
 private fun batchIndicesByMessage(slots: Set<ForwardLocalAttachmentSlot>): Map<String, Set<Int>> =
     slots.groupBy({ it.messageIdHex }, { it.attachmentIndex }).mapValues { (_, indices) -> indices.toSet() }
+
+/** Maps selected and retained off-window batch media payloads to their carried native source message IDs. */
+private fun batchSourceMessageIds(
+    selectedMessages: Map<String, BatchMessageSelection>,
+    probeState: ConversationBatchActionStates,
+): Map<String, String> =
+    (
+        selectedMessages.values.mapNotNull { it.action.forwardPayload as? ForwardMessagePayload.Media } +
+            probeState.retainedOffWindowMediaByMessage.values
+    ).nativeSourceMessageIdsByMessage()
 
 /** Records batch slot verdicts and reconciles selection without dropping open indeterminate pickers. */
 @Suppress("LongParameterList")
@@ -352,14 +358,17 @@ internal fun updateRetainedBatchMediaForVisibleRow(
         return
     }
     val retained = probeState.retainedOffWindowMediaByMessage[id]
+    val localCandidateBlocked =
+        refreshed.action.forwardBlockedReason == ForwardBlockedReason.UnavailableAttachment ||
+            (
+                refreshed.action.forwardBlockedReason == ForwardBlockedReason.MalformedAttachment &&
+                    (
+                        retained?.nativeOnlyForwardSlots()?.isNotEmpty() == true ||
+                            (retained == null && refreshed.action.hasForwardableLocalMediaCandidates)
+                    )
+            )
     val temporaryCacheMiss =
-        (
-            refreshed.action.forwardBlockedReason == ForwardBlockedReason.UnavailableAttachment ||
-                (
-                    retained?.nativeOnlyForwardSlots()?.isNotEmpty() == true &&
-                        refreshed.action.forwardBlockedReason == ForwardBlockedReason.MalformedAttachment
-                )
-        ) &&
+        localCandidateBlocked &&
             (
                 retained == null ||
                     controller.validateLiveMediaForwardPayload(

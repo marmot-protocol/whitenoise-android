@@ -84,7 +84,6 @@ internal suspend fun probeBubbleLocalForwardRevision(
         generation,
         revision,
         freshnessIntervalMs,
-        outcome,
         controller,
         readHostCache,
         cachedSources,
@@ -125,7 +124,6 @@ private suspend fun refreshMountedBubbleNativeVerdict(
     generation: Int,
     revision: Long,
     freshnessIntervalMs: Long,
-    initialOutcome: ForwardLocalProbeOutcome,
     controller: ConversationController,
     readHostCache: () -> Set<Int>,
     cachedSources: MutableState<Set<Int>>,
@@ -133,8 +131,7 @@ private suspend fun refreshMountedBubbleNativeVerdict(
     isProbing: MutableState<Boolean>,
     sameContext: () -> Boolean,
 ) {
-    var outcome = initialOutcome
-    var keepRefreshing = (outcome.available.isNotEmpty() || !outcome.authoritative) && freshnessIntervalMs > 0L
+    var keepRefreshing = freshnessIntervalMs > 0L
     while (keepRefreshing) {
         delay(freshnessIntervalMs)
         val currentMissing =
@@ -147,7 +144,8 @@ private suspend fun refreshMountedBubbleNativeVerdict(
         if (currentMissing.isEmpty()) {
             keepRefreshing = false
         } else {
-            outcome = probeBubbleWithBoundedRetry(controller, messageId, currentMissing, nativeOnlyIndices, sameContext)
+            val outcome =
+                probeBubbleWithBoundedRetry(controller, messageId, currentMissing, nativeOnlyIndices, sameContext)
             if (sameContext()) {
                 applyBubbleProbeOutcome(
                     account,
@@ -159,7 +157,7 @@ private suspend fun refreshMountedBubbleNativeVerdict(
                     probedNative,
                     isProbing,
                 )
-                keepRefreshing = (outcome.available.isNotEmpty() || !outcome.authoritative) && freshnessIntervalMs > 0L
+                keepRefreshing = freshnessIntervalMs > 0L
             } else {
                 keepRefreshing = false
             }

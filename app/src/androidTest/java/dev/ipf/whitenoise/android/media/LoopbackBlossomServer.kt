@@ -11,20 +11,33 @@ import java.net.Socket
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /** Minimal in-process HTTP/1.1 loopback Blossom server supporting PUT /upload and GET/HEAD /<sha256>.bin. */
 internal class LoopbackBlossomServer : Closeable {
     private val server = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
     private val blobs = ConcurrentHashMap<String, ByteArray>()
+    private val activeSockets = ConcurrentHashMap.newKeySet<Socket>()
     private val running = AtomicBoolean(true)
+    val rejectDownloads = AtomicBoolean(false)
+    val downloadRequests = AtomicInteger(0)
     val baseUrl: String = "http://127.0.0.1:${server.localPort}"
 
     private val worker =
         thread(isDaemon = true, name = "loopback-blossom") {
             while (running.get()) {
                 val socket = runCatching { server.accept() }.getOrNull() ?: break
-                thread(isDaemon = true) { handle(socket) }
+                activeSockets += socket
+                thread(isDaemon = true) {
+                    try {
+                        socket.soTimeout = SOCKET_TIMEOUT_MS
+                        handle(socket)
+                    } finally {
+                        activeSockets.remove(socket)
+                        runCatching { socket.close() }
+                    }
+                }
             }
         }
 
@@ -93,12 +106,17 @@ internal class LoopbackBlossomServer : Closeable {
         writeResponse(out, "200 OK", "application/json", json)
     }
 
-    /** Serves a stored ciphertext blob by SHA-256 hex path prefix. */
+    /** Serves a stored ciphertext blob by SHA-256 hex path prefix unless downloads are disabled. */
     private fun handleDownload(
         method: String,
         path: String,
         out: OutputStream,
     ) {
+        downloadRequests.incrementAndGet()
+        if (rejectDownloads.get()) {
+            writeResponse(out, "404 Not Found", "text/plain", ByteArray(0))
+            return
+        }
         val key = path.removePrefix("/").substringBefore('.')
         val blob = blobs[key]
         if (blob == null) {
@@ -161,10 +179,16 @@ internal class LoopbackBlossomServer : Closeable {
         out.flush()
     }
 
-    /** Stops accepting new loopback requests and closes the listening socket. */
+    /** Stops accepting new loopback requests and closes both listener and in-flight sockets. */
     override fun close() {
         running.set(false)
         runCatching { server.close() }
+        activeSockets.forEach { runCatching { it.close() } }
+        activeSockets.clear()
         worker.join(2_000L)
+    }
+
+    private companion object {
+        const val SOCKET_TIMEOUT_MS = 5_000
     }
 }

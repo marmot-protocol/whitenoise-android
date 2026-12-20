@@ -11,6 +11,9 @@ import dev.ipf.whitenoise.android.state.ForwardOffWindowSourceOutcome
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.validateLiveMediaForwardPayload
 import dev.ipf.whitenoise.android.state.validateOffWindowMediaForwardPayload
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.yield
 
@@ -213,14 +216,23 @@ internal suspend fun validatePendingRestoredSources(
     pendingPayloads: List<ForwardMessagePayload.Media>,
 ): RestoredSourceVerdict? {
     val timelineVersionBefore = controller.timelineVersioned.version
+    val isOwned = { appState.activeAccountRef == account && appState.runtimeGeneration == generation }
+    val results =
+        coroutineScope {
+            pendingPayloads
+                .map { payload ->
+                    async {
+                        payload.sourceMessageIdHex to RestoredSourceVerdict.validateSingle(controller, payload, isOwned)
+                    }
+                }.awaitAll()
+        }
     val outcomes = linkedMapOf<String, ForwardOffWindowSourceOutcome>()
     val verifiedViaMdk = mutableSetOf<String>()
-    val isOwned = { appState.activeAccountRef == account && appState.runtimeGeneration == generation }
-    for (payload in pendingPayloads) {
-        val settled = RestoredSourceVerdict.validateSingle(controller, payload, isOwned) ?: return null
-        outcomes[payload.sourceMessageIdHex] = settled.first
-        if (settled.second && settled.first == ForwardOffWindowSourceOutcome.Valid) {
-            verifiedViaMdk += payload.sourceMessageIdHex
+    for ((messageIdHex, settled) in results) {
+        val pair = settled ?: return null
+        outcomes[messageIdHex] = pair.first
+        if (pair.second && pair.first == ForwardOffWindowSourceOutcome.Valid) {
+            verifiedViaMdk += messageIdHex
         }
     }
     val timelineStable = controller.timelineVersioned.version == timelineVersionBefore

@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.dismissReports
 import dev.ipf.whitenoise.android.state.localForwardSlots
 import dev.ipf.whitenoise.android.state.nativeOnlyForwardSlots
+import dev.ipf.whitenoise.android.state.nativeSourceMessageIdsByMessage
 import dev.ipf.whitenoise.android.state.ownsForwardProbe
 import dev.ipf.whitenoise.android.state.reportsFor
 import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
@@ -210,7 +211,8 @@ private fun MessageBubbleForwardSheetHost(
                             controller.ownsForwardProbe(account, generation, groupIdHex) &&
                             appState.mediaCacheRevision.value == revision
                     }
-                    val outcome = probeBatchSlotsWithRetry(controller, missing, nativeOnly, sameContext)
+                    val sourceIds = listOfNotNull(mediaPayload).nativeSourceMessageIdsByMessage()
+                    val outcome = probeBatchSlotsWithRetry(controller, missing, nativeOnly, sourceIds, sameContext)
                     val available = sameContext() && outcome.authoritative && outcome.available.containsAll(missing)
                     if (!available && outcome.authoritative && sameContext()) {
                         retireInvalidBubbleForward(appState, surfaces, onActionMenuOpenChange)

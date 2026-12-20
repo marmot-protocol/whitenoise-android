@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.state.ForwardOffWindowSourceOutcome
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.localForwardSlots
 import dev.ipf.whitenoise.android.state.nativeOnlyForwardSlots
+import dev.ipf.whitenoise.android.state.nativeSourceMessageIdsByMessage
 import dev.ipf.whitenoise.android.state.validateLiveMediaForwardPayload
 import dev.ipf.whitenoise.android.ui.conversation.messages.validatePendingRestoredSources
 
@@ -78,8 +79,8 @@ internal suspend fun verifyBatchForwardForSubmit(
             actionStates,
         )
     if (!slotsOk) return false
-    if (missing.isEmpty()) return sameContext() && verifyOffWindow()
     verifiedOffWindow.clear()
+    if (missing.isEmpty()) return sameContext() && verifyOffWindow()
     return sameContext() &&
         verifyOffWindow() &&
         sameContext() &&
@@ -103,7 +104,9 @@ private suspend fun verifyBatchNativeSlotsForSubmit(
 ): Boolean {
     if (missing.isEmpty()) return true
     val observerMissEpochBefore = actionStates.observerMissEpoch
-    val outcome = probeBatchSlotsWithRetry(controller, missing, nativeOnlySlots, sameContext)
+    val sourceMessageIdByMessage = mediaPayloads.nativeSourceMessageIdsByMessage()
+    val outcome =
+        probeBatchSlotsWithRetry(controller, missing, nativeOnlySlots, sourceMessageIdByMessage, sameContext)
     if (!sameContext()) return false
     if (observerInvalidatedBatchSelection(mediaPayloads, selectedMessages, actionStates, observerMissEpochBefore)) {
         return false

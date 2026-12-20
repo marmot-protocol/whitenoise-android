@@ -85,5 +85,12 @@ internal fun forwardMediaNeedsLocalBytes(reference: MediaAttachmentReferenceFfi)
  * and duplicate-field tags ([MediaAttachmentRejectionKindFfi.DUPLICATE_FIELD]) are never admitted.
  */
 internal fun isLocalRetainedForwardCandidate(rejection: MediaAttachmentRejectionFfi): Boolean =
-    rejection.kind != MediaAttachmentRejectionKindFfi.INVALID_STRUCTURE &&
-        rejection.kind != MediaAttachmentRejectionKindFfi.DUPLICATE_FIELD
+    when (rejection.kind) {
+        MediaAttachmentRejectionKindFfi.MISSING_FIELD,
+        MediaAttachmentRejectionKindFfi.MALFORMED_FIELD,
+        MediaAttachmentRejectionKindFfi.UNSUPPORTED_FORMAT,
+        -> true
+        MediaAttachmentRejectionKindFfi.INVALID_STRUCTURE,
+        MediaAttachmentRejectionKindFfi.DUPLICATE_FIELD,
+        -> false
+    }

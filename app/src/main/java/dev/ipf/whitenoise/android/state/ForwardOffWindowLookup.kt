@@ -102,6 +102,9 @@ internal suspend fun ConversationController.validateOffWindowMediaForwardPayload
             appState.runtimeGeneration == generation &&
             group.groupIdHex == groupIdHex
     if (!stillOwned) return ForwardOffWindowSourceOutcome.Indeterminate
+    if (!isTimelineMessageVisible(payload.sourceMessageIdHex, appState.hiddenMessageIdsInGroup(account, groupIdHex))) {
+        return ForwardOffWindowSourceOutcome.Invalid
+    }
     return evaluateOffWindowLookupResult(lookup, payload, nowSeconds)
 }
 
@@ -208,6 +211,7 @@ internal suspend fun ConversationController.resolveForwardNativeTargets(
     generation: Int,
     groupIdHex: String,
     slots: List<ForwardLocalAttachmentSlot>,
+    sourceMessageIdByMessage: Map<String, String> = emptyMap(),
 ): ResolvedForwardTargetBatch? {
     val direct = mutableListOf<ResolvedForwardNativeSlot>()
     val pendingHistory = mutableListOf<Pair<ForwardLocalAttachmentSlot, AttachmentTransferRequest>>()
@@ -219,7 +223,8 @@ internal suspend fun ConversationController.resolveForwardNativeTargets(
                 groupIdHex = groupIdHex,
                 messageIdHex = slot.messageIdHex,
                 attachmentIndex = slot.attachmentIndex,
-                sourceMessageIdHex = nativeAttachmentSourceId(slot.messageIdHex),
+                sourceMessageIdHex =
+                    nativeAttachmentSourceId(slot.messageIdHex) ?: sourceMessageIdByMessage[slot.messageIdHex],
             )
         val immediate = runCatching { request.nativeTarget() }.getOrNull()
         if (immediate != null) {

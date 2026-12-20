@@ -24,6 +24,15 @@ internal fun ForwardMessagePayload.Media.nativeOnlyForwardSlots(): Set<ForwardLo
             .takeIf { !attachment.allowsHostCache }
     }
 
+/** Maps each payload's display message ID to its carried native source message ID when available. */
+internal fun Collection<ForwardMessagePayload.Media>.nativeSourceMessageIdsByMessage(): Map<String, String> =
+    buildMap {
+        for (payload in this@nativeSourceMessageIdsByMessage) {
+            val nativeSourceId = payload.attachments.firstNotNullOfOrNull { it.nativeSourceMessageIdHex }
+            if (nativeSourceId != null) put(payload.sourceMessageIdHex, nativeSourceId)
+        }
+    }
+
 /** Attachment indices on [MessageAttachmentSet] whose forwarding depends on local bytes rather than locators. */
 internal fun MessageAttachmentSet.forwardLocalCandidateIndices(): List<Int> =
     buildList {

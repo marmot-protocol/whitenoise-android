@@ -124,7 +124,11 @@ internal fun ConversationController.validateLiveMediaForwardPayload(
     nowSeconds: ULong = (System.currentTimeMillis() / FORWARD_MILLIS_PER_SECOND).toULong(),
 ): ForwardMediaSourceState {
     val id = payload.sourceMessageIdHex
-    val removed = id in deletedMessageIds || id in pendingTimelineRemovedMessageIds
+    val hidden =
+        boundAccountRef?.let { account ->
+            !isTimelineMessageVisible(id, appState.hiddenMessageIdsInGroup(account, group.groupIdHex))
+        } == true
+    val removed = id in deletedMessageIds || id in pendingTimelineRemovedMessageIds || hidden
     val expired = payload.expiresAtSeconds?.let { it > 0uL && nowSeconds >= it } == true
     val liveEdit = editsByTarget[id]
     val captionEdited = liveEdit != null && liveEdit.latestText.takeIf { it.isNotBlank() } != payload.caption
@@ -185,12 +189,19 @@ internal suspend fun ConversationController.resolveLocalForwardAttachmentIndices
 internal suspend fun ConversationController.resolveLocalForwardAttachmentSlots(
     slots: List<ForwardLocalAttachmentSlot>,
     nativeOnlySlots: Set<ForwardLocalAttachmentSlot> = emptySet(),
-): Set<ForwardLocalAttachmentSlot> = resolveLocalForwardAttachmentSlotsWithStatus(slots, nativeOnlySlots).available
+    sourceMessageIdByMessage: Map<String, String> = emptyMap(),
+): Set<ForwardLocalAttachmentSlot> =
+    resolveLocalForwardAttachmentSlotsWithStatus(
+        slots = slots,
+        nativeOnlySlots = nativeOnlySlots,
+        sourceMessageIdByMessage = sourceMessageIdByMessage,
+    ).available
 
 /** Slot-level availability probe returning both verified slots and whether all host/native checks settled cleanly. */
 internal suspend fun ConversationController.resolveLocalForwardAttachmentSlotsWithStatus(
     slots: List<ForwardLocalAttachmentSlot>,
     nativeOnlySlots: Set<ForwardLocalAttachmentSlot> = emptySet(),
+    sourceMessageIdByMessage: Map<String, String> = emptyMap(),
 ): ForwardLocalSlotProbeOutcome {
     val account = boundAccountRef
     if (slots.isEmpty() || account == null || appState.activeAccountRef != account) {
@@ -212,7 +223,15 @@ internal suspend fun ConversationController.resolveLocalForwardAttachmentSlotsWi
     if (stillMissing.isNotEmpty()) {
         authoritative =
             ownsForwardProbe(account, generation, groupIdHex) &&
-            probeNativeRetainedSlots(account, generation, groupIdHex, stillMissing, nativeOnlySlots, available)
+            probeNativeRetainedSlots(
+                account = account,
+                generation = generation,
+                groupIdHex = groupIdHex,
+                slots = stillMissing,
+                nativeOnlySlots = nativeOnlySlots,
+                sourceMessageIdByMessage = sourceMessageIdByMessage,
+                available = available,
+            )
     }
     if (hostProbe.unresolvedSlots.any { it !in available }) {
         authoritative = false
@@ -248,9 +267,11 @@ private suspend fun ConversationController.probeNativeRetainedSlots(
     groupIdHex: String,
     slots: List<ForwardLocalAttachmentSlot>,
     nativeOnlySlots: Set<ForwardLocalAttachmentSlot>,
+    sourceMessageIdByMessage: Map<String, String>,
     available: MutableSet<ForwardLocalAttachmentSlot>,
 ): Boolean {
-    val resolved = resolveForwardNativeTargets(account, generation, groupIdHex, slots) ?: return false
+    val resolved =
+        resolveForwardNativeTargets(account, generation, groupIdHex, slots, sourceMessageIdByMessage) ?: return false
     var allSucceeded = resolved.authoritative
     resolved.targets.chunked(NATIVE_ATTACHMENT_TARGET_LIMIT).forEach { chunk ->
         if (!ownsForwardProbe(account, generation, groupIdHex)) return false
