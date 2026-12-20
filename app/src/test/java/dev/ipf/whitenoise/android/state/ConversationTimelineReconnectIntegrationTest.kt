@@ -215,13 +215,13 @@ class ConversationTimelineReconnectIntegrationTest {
                     }
                 awaitConversationCondition { controller.accountTeardownRequested }
                 assertFalse(teardown.isCompleted)
-                assertEquals(0, timeline.closeCallCount)
+                assertTrue(timeline.releaseCallOrder.isEmpty())
                 pageReply.complete(Unit)
                 awaitConversationCondition { page.isCompleted && teardown.isCompleted }
                 assertFalse(page.await())
                 teardown.await()
                 controller.onCleared()
-                assertEquals(1, timeline.closeCallCount)
+                assertEquals(listOf("cancel", "close"), timeline.releaseCallOrder)
                 assertEquals(listOf(ConversationTimelineTestIds.MESSAGE_A), timelineMessageIds(controller))
                 assertEquals(null, controller.timelineSubscription)
                 assertEquals(null, controller.window.readySubscription)
