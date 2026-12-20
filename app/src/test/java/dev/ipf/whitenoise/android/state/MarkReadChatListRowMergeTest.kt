@@ -168,6 +168,37 @@ class MarkReadChatListRowMergeTest {
         assertEquals(150uL, merged.lastReadTimelineAt)
     }
 
+    /** Preserves MDK's unread and mention fields when a later MLS epoch arrives with an earlier timestamp. */
+    @Test
+    fun preservesLaterEpochEarlierTimestampUnreadAndMentionsFromMarkRead() {
+        val current =
+            row(
+                messageId = "message-7",
+                lastMessageAt = 200uL,
+                unreadCount = 1uL,
+                lastReadTimelineAt = 50uL,
+                lastReadMessageIdHex = "message-0",
+            )
+        val incoming =
+            row(
+                messageId = "message-8",
+                lastMessageAt = 150uL,
+                unreadCount = 1uL,
+                unreadMentionCount = 1uL,
+                lastReadTimelineAt = 200uL,
+                lastReadMessageIdHex = "message-7",
+            )
+        val merged = requireNotNull(mergeMarkReadChatListRow(current, incoming))
+        assertEquals("message-8", merged.lastMessage?.messageIdHex)
+        assertEquals(1uL, merged.unreadCount)
+        assertEquals(true, merged.hasUnread)
+        assertEquals("message-8", merged.firstUnreadMessageIdHex)
+        assertEquals(1uL, merged.unreadMentionCount)
+        assertEquals(true, merged.unreadMention)
+        assertEquals("message-7", merged.lastReadMessageIdHex)
+        assertEquals(200uL, merged.lastReadTimelineAt)
+    }
+
     private val idA = "a".repeat(64)
     private val idB = "b".repeat(64)
 

@@ -49,7 +49,7 @@ Production and staging release lint run once each in separate required jobs.
 APK assembly in this verifier and PR runtime builds excludes those duplicate
 lint tasks; the reproducibility gate also requires both lint jobs to succeed.
 The local script verifies packaging determinism without running release lint.
-Tag/manual runs publish the verified unsigned APK, `SHA256SUMS`, and a toolchain
+Scheduled, tag, and manual runs publish the verified unsigned APK, `SHA256SUMS`, and a toolchain
 report as workflow artifacts. Both build jobs transfer unverified APKs through
 one-day workflow artifacts, including on pull requests; these are comparison
 inputs, not release candidates. Pull requests do not publish the verified artifact.

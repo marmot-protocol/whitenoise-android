@@ -8,7 +8,8 @@
         "source": "app/src/main/res/values/agent_setup_strings.xml",
         "anchor": "name=\"ai_agents_setup_prompt\"",
         "test_ids": [
-          "SET-016"
+          "SET-016",
+          "SET-038"
         ]
       }
     ]

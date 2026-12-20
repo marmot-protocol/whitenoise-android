@@ -15,6 +15,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -27,7 +30,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
@@ -176,20 +179,21 @@ internal fun MediaSupplementEnvelope(
     supplement: @Composable ColumnScope.() -> Unit,
 ) {
     val mediaItemGap = 6.dp
-    SubcomposeLayout(modifier) { constraints ->
+    // Standard two-child Layout avoids SubcomposeLayout subcomposition during LazyColumn measure.
+    Layout(
+        modifier = modifier,
+        content = {
+            Column(
+                horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
+                verticalArrangement = Arrangement.spacedBy(mediaItemGap),
+                content = media,
+            )
+            Column(content = supplement)
+        },
+    ) { measurables, constraints ->
         val relaxedConstraints = constraints.copy(minWidth = 0, minHeight = 0)
-        val mediaPlaceable =
-            subcompose(MediaEnvelopeSlot.Media) {
-                Column(
-                    horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
-                    verticalArrangement = Arrangement.spacedBy(mediaItemGap),
-                    content = media,
-                )
-            }.single().measure(relaxedConstraints)
-        val supplementMeasurable =
-            subcompose(MediaEnvelopeSlot.Supplement) {
-                Column(content = supplement)
-            }.single()
+        val mediaPlaceable = measurables[0].measure(relaxedConstraints)
+        val supplementMeasurable = measurables[1]
         val supplementWidth = supplementMeasurable.maxIntrinsicWidth(Constraints.Infinity)
         val captionWidthCap = ConversationMessageMetrics.RichContentCanvasWidth.roundToPx()
         val envelopeWidth =
@@ -203,7 +207,6 @@ internal fun MediaSupplementEnvelope(
                     maxWidth = envelopeWidth,
                 ),
             )
-
         val measuredHeight = mediaPlaceable.height + supplementPlaceable.height
         layout(envelopeWidth, constraints.constrainHeight(measuredHeight)) {
             val mediaX = ((envelopeWidth - mediaPlaceable.width) / 2).coerceAtLeast(0)
@@ -211,11 +214,6 @@ internal fun MediaSupplementEnvelope(
             supplementPlaceable.placeRelative(0, mediaPlaceable.height)
         }
     }
-}
-
-private enum class MediaEnvelopeSlot {
-    Media,
-    Supplement,
 }
 
 /** Spacing between a bubble's stacked content blocks, shared with the focused preview's own stacks. */
@@ -374,4 +372,39 @@ internal fun messageMentionRailBounds(
         right = left + safeRailWidth,
         bottom = (frameSize.height - safeVerticalInset).coerceAtLeast(safeVerticalInset),
     )
+}
+
+/**
+ * Tracks a text bubble's collapse threshold without forcing frame-2 recomposition on short rows,
+ * while preserving the last measured height off-snapshot if TTS activates after initial layout.
+ */
+internal class BubbleBodyHeightTracker {
+    private var lastMeasuredHeightPx: Int = -1
+    private var measuredBodyHeightPx by mutableStateOf<Int?>(null)
+
+    /** Whether the most recently measured body height exceeds the collapse threshold. */
+    var exceedsCollapseLimit by mutableStateOf(false)
+        private set
+
+    /** Records [heightPx] and updates snapshot state only on threshold crossing or active TTS measurement. */
+    fun onHeightMeasured(
+        heightPx: Int,
+        maxBodyHeightPx: Int,
+        ttsActiveForRow: Boolean,
+    ) {
+        lastMeasuredHeightPx = heightPx
+        val exceeds = heightPx > maxBodyHeightPx
+        if (exceedsCollapseLimit != exceeds) exceedsCollapseLimit = exceeds
+        if (ttsActiveForRow && measuredBodyHeightPx != heightPx) measuredBodyHeightPx = heightPx
+    }
+
+    /** Returns whether collapse resolution is still pending for an active TTS row. */
+    fun isCollapsePending(
+        collapsible: Boolean,
+        ttsActiveForRow: Boolean,
+    ): Boolean {
+        if (!collapsible || !ttsActiveForRow) return false
+        val measured = measuredBodyHeightPx ?: lastMeasuredHeightPx.takeIf { it >= 0 }
+        return measured == null
+    }
 }

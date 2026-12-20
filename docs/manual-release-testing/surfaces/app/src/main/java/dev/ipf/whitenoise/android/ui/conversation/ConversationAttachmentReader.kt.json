@@ -14,6 +14,14 @@
     ],
     "source_coverage": [
       {
+        "surface": "Empty and oversized document rejection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationAttachmentReader.kt",
+        "anchor": "private fun readRawDocument(",
+        "test_ids": [
+          "MED-011"
+        ]
+      },
+      {
         "surface": "Draft reads copy a large video or file to a private file for the draft",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationAttachmentReader.kt",
         "anchor": "val fileBacked = if (toFile) fileBackedBudget(staging) else null",

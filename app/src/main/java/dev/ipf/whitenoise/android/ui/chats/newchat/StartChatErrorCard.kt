@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactButton
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 /** Resolves plain, resource or plural text for display. */
@@ -79,19 +79,19 @@ internal fun StartChatErrorCard(
             when {
                 error.missingInbox -> {
                     val instructions = stringResource(R.string.new_message_inbox_instructions)
-                    Button(onClick = { onCopy(instructions) }) {
+                    WhiteNoiseCompactButton(onClick = { onCopy(instructions) }) {
                         Text(stringResource(R.string.new_message_copy_inbox_instructions))
                     }
                 }
                 error.invitation -> {
-                    Button(onClick = onInvite) {
+                    WhiteNoiseCompactButton(onClick = onInvite) {
                         val shareIcon = painterResource(R.drawable.ic_share)
                         Icon(shareIcon, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.send_invite))
                     }
                 }
-                else -> Button(onClick = onRetry) { Text(retryLabel) }
+                else -> WhiteNoiseCompactButton(onClick = onRetry) { Text(retryLabel) }
             }
             if (error.missingInbox || error.invitation) {
                 TextButton(onClick = onRetry) { Text(retryLabel) }

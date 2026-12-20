@@ -379,6 +379,7 @@ class ForwardLocalAttachmentLifecycleTest {
                     activeAccountRef = conversation.appState.activeAccountRef,
                     runtimeGeneration = conversation.appState.runtimeGeneration,
                     composerGate = ComposerGate.COMPOSER,
+                    restrictLocalActions = false,
                     appState = conversation.appState,
                 )
             val batch =

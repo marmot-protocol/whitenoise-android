@@ -17,7 +17,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationBatchSelection.kt",
         "anchor": "fun BatchForwardSnapshotEffect(",
         "test_ids": [
-          "MSG-012"
+          "MSG-012",
+          "MSG-055"
         ]
       },
       {
@@ -26,6 +27,14 @@
         "anchor": "fun ConversationBatchDeleteConfirmation(",
         "test_ids": [
           "MSG-012"
+        ]
+      },
+      {
+        "surface": "ConversationBatchForwardHost",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationBatchSelection.kt",
+        "anchor": "fun ConversationBatchForwardHost(",
+        "test_ids": [
+          "MSG-055"
         ]
       }
     ]

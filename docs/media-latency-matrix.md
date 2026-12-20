@@ -16,7 +16,7 @@ The first emulator results are in [the preliminary baseline](media-latency-preli
 | Small | 64 KiB | 20 | `allowMediaSizeMatrix=true` |
 | Medium | 1 MiB | 5 | `allowMediaSizeMatrix=true` |
 | Large | 8 MiB | 3 | `allowMediaSizeMatrix=true` |
-| Near the app's 32 MiB send ceiling | 30 MiB | 1 | Also set `allowNearLimitMediaProbe=true` |
+| Large opt-in probe | 30 MiB | 1 | Also set `allowNearLimitMediaProbe=true` |
 
 Each repetition times a bounded in-memory import copy, one MarmotKit upload,
 and one cold `downloadMedia` call. It samples Java and native allocated heaps
@@ -47,11 +47,11 @@ isolated package before installing. The commands below install in place and
 run instrumentation directly; they never uninstall either package.
 
 ```sh
-test -z "$(git status --porcelain)"
+test -z "$(git status --porcelain)" || exit 1
 ./gradlew --init-script scripts/media-latency.init.gradle \
   :app:assembleDevZapstoreDebug :app:assembleDevZapstoreDebugAndroidTest \
-  -Pandroid.injected.build.abi=arm64-v8a
-python3 - <<'PY'
+  -Pandroid.injected.build.abi=arm64-v8a || exit 1
+python3 - <<'PY' || exit 1
 import json
 from pathlib import Path
 for path, expected in [
@@ -64,14 +64,15 @@ for path, expected in [
     assert actual == expected, (path, actual)
 PY
 adb -s emulator-5554 install -r -t \
-  app/build/intermediates/apk/devZapstore/debug/app-dev-zapstore-arm64-v8a-debug.apk
+  app/build/intermediates/apk/devZapstore/debug/app-dev-zapstore-arm64-v8a-debug.apk || exit 1
 adb -s emulator-5554 install -r -t \
-  app/build/intermediates/apk/androidTest/devZapstore/debug/app-dev-zapstore-debug-androidTest.apk
+  app/build/intermediates/apk/androidTest/devZapstore/debug/app-dev-zapstore-debug-androidTest.apk || exit 1
+probe_dir=$(mktemp -d "${TMPDIR:-/tmp}/wn-media-probe.XXXXXX") || exit 1
 adb -s emulator-5554 shell am instrument -w -r \
   -e class dev.ipf.whitenoise.android.media.MediaAttachmentLatencyProbe#measureSyntheticSizeMatrix \
   -e allowMediaProbe true -e allowMediaSizeMatrix true \
   dev.ipf.whitenoise.android.medialatency.test/androidx.test.runner.AndroidJUnitRunner \
-  > /private/tmp/wn-2785-media-probe.txt
+  > "$probe_dir/media-probe.txt"
 ```
 
 Add `-e allowNearLimitMediaProbe true` only for the 30 MiB case on a test
@@ -88,13 +89,13 @@ when instrumentation fails, then exits nonzero. Keep the raw test output
 private; it is not needed in a pull request.
 
 ```sh
-python3 scripts/media_latency_report.py /private/tmp/wn-2785-media-probe.txt \
+python3 scripts/media_latency_report.py "$probe_dir/media-probe.txt" \
   --source-sha "$(git rev-parse HEAD)" \
   --mdk-sha "$(sed -n 's/^mdk-sha=//p' app/src/main/marmotkit/MARMOT_VERSION)" \
   --app-apk-sha256 "$(shasum -a 256 app/build/intermediates/apk/devZapstore/debug/app-dev-zapstore-arm64-v8a-debug.apk | cut -d ' ' -f 1)" \
   --test-apk-sha256 "$(shasum -a 256 app/build/intermediates/apk/androidTest/devZapstore/debug/app-dev-zapstore-debug-androidTest.apk | cut -d ' ' -f 1)" \
   --device-class emulator --network-profile wifi_unshaped \
-  --output /private/tmp/wn-2785-media-report.json
+  --output "$probe_dir/media-report.json"
 ```
 
 The report contains aggregate timing, sampled heap peaks, native phase

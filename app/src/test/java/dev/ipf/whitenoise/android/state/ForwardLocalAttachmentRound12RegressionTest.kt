@@ -508,6 +508,7 @@ class ForwardLocalAttachmentRound12RegressionTest {
                     conversation.boundAccountRef,
                     conversation.appState.runtimeGeneration,
                     ComposerGate.COMPOSER,
+                    false,
                     conversation.appState,
                 )
             val batch =

@@ -417,8 +417,8 @@ Do not rely on a green draft run for readiness; wait for the ready run.
 The visual-description updater follows opening, reopening and pushes and displays at most
 four inline comparisons, retaining links and the bounded list of all changes.
 
-Compose compiler reports run after integration (`master` pushes, nightly and
-manual dispatch) and are skipped on PRs and merge groups. Independent unsigned
+Compose compiler reports run on eligible `develop` and `master` pushes, nightly
+runs, and manual dispatch and are skipped on PRs and merge groups. Independent unsigned
 APK reproduction remains a supplemental campaign. A complete raw diff permits
 its deferral for
 known ordinary Kotlin/Java source, main resources, committed goldens, the detekt

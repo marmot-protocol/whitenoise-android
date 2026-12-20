@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ProfileGroupLastMessageLookup.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Latest eligible group-member message lookup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ProfileGroupLastMessageLookup.kt",
+        "anchor": "findLatestGroupMemberMessage(",
+        "test_ids": [
+          "PRO-016"
+        ]
+      },
+      {
+        "surface": "Bounded newest-eligible scan",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ProfileGroupLastMessageLookup.kt",
+        "anchor": "readLatestGroupMemberMessage(",
+        "test_ids": [
+          "PRO-016"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -36,7 +37,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -56,7 +56,6 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.LocalComposerPlacehol
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -178,10 +177,10 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
     /** The mention hint in the AMOLED theme. */
     @Test fun mentionHintDark() = recordMentionHint(true, "dark", listOf(claude), requiredVisiblePrefix = "@ to ask")
 
-    /** Records the recipient names and split-caption cue in the light theme. */
+    /** A draft addressed to two agents shows both on the agent button with the @, and no line above the text. */
     @Test fun recipientPreviewLight() = recordRecipientPreview(dark = false, fontScale = 1f, suffix = "light")
 
-    /** Checks recipient names and Send at large font scale in RTL AMOLED. */
+    /** Checks the addressed agents and Send at large font scale in RTL AMOLED. */
     @Test fun recipientPreviewAmoledRtl() = recordRecipientPreview(true, 1.8f, "amoled_rtl_large", rtl = true)
 
     /** A group with several mention-only agents keeps the full instruction visible at 360 dp. */
@@ -357,7 +356,7 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
         )
     }
 
-    /** Captures the recipient cue, attachment preview, composer and Send together. */
+    /** Captures the addressed agents on the agent button with the composer and Send. */
     private fun recordRecipientPreview(
         dark: Boolean,
         fontScale: Float,
@@ -371,27 +370,15 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
             popup = {},
             dark = dark,
             fontScale = fontScale,
-            recipientNames = listOf(codex.name, claude.name),
+            recipients = listOf(codex.pubkeyHex, claude.pubkeyHex),
             recipientLayoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            captionedCollection = rtl,
         )
-        rule.onNodeWithText("Addressed to", substring = true, useUnmergedTree = true).assertIsDisplayed()
-        val splitCaption = context.getString(R.string.composer_agent_split_caption)
-        val captionScope = rule.onNodeWithText(splitCaption, useUnmergedTree = true)
-        if (rtl) {
-            captionScope.assertIsDisplayed()
-            val layouts = mutableListOf<TextLayoutResult>()
-            assertTrue(
-                captionScope
-                    .fetchSemanticsNode()
-                    .config[SemanticsActions.GetTextLayoutResult]
-                    .action
-                    ?.invoke(layouts) == true,
-            )
-            assertEquals(ResolvedTextDirection.Ltr, layouts.single().getParagraphDirection(0))
-        } else {
-            captionScope.assertDoesNotExist()
-        }
+        rule.onNodeWithText("Addressed to", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        rule
+            .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
+            .assertContentDescriptionEquals("Codex, working. Agent options. Addressed to Codex and Claude Code")
+        rule.onNodeWithTag(AGENT_SELECTOR_ALSO_WORKING_TAG, useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithTag(AGENT_SELECTOR_MENTION_BADGE_TAG, useUnmergedTree = true).assertIsDisplayed()
         val root = rule.onNodeWithTag(ROOT_TAG).fetchSemanticsNode().boundsInRoot
         val send = rule.onNodeWithContentDescription(context.getString(R.string.send)).fetchSemanticsNode().boundsInRoot
         val sendAtTrailingEdge = if (rtl) send.center.x < root.center.x else send.center.x > root.center.x
@@ -409,9 +396,8 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
         dark: Boolean = false,
         fontScale: Float = 1f,
         placeholderProvider: (@Composable () -> String?)? = null,
-        recipientNames: List<String> = emptyList(),
+        recipients: List<String> = emptyList(),
         recipientLayoutDirection: LayoutDirection? = null,
-        captionedCollection: Boolean = false,
     ) {
         rule.setContent {
             val baseDensity = LocalDensity.current
@@ -427,8 +413,7 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
                         subtitle = subtitle,
                         entries = entries,
                         popup = popup,
-                        recipientNames = recipientNames,
-                        captionedCollection = captionedCollection,
+                        recipients = recipients,
                     )
                 }
             }
@@ -443,8 +428,7 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
         subtitle: String?,
         entries: List<AgentSelectorEntry>,
         popup: @Composable () -> Unit,
-        recipientNames: List<String>,
-        captionedCollection: Boolean,
+        recipients: List<String>,
     ) {
         val slot: ComposerAgentSlot =
             remember(entries) {
@@ -470,16 +454,12 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
                     onCancelReply = {},
                     onSend = { _, _ -> },
                     initialDraft =
-                        TextFieldValue(if (recipientNames.isEmpty()) "" else "Please review the latest results"),
+                        TextFieldValue(if (recipients.isEmpty()) "" else "Please review the latest results"),
                     appState = appState,
                     onPickFromGallery = {},
                     agentSelector = slot,
                     agentRecipientPreview = { text ->
-                        if (recipientNames.isEmpty()) {
-                            null
-                        } else {
-                            ComposerAgentRecipientPreview(text, recipientNames, captionedCollection) { true }
-                        }
+                        if (recipients.isEmpty()) null else ComposerAgentRecipientPreview(text, recipients) { true }
                     },
                 )
             },

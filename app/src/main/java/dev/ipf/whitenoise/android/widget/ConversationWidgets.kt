@@ -10,20 +10,16 @@ import android.content.IntentFilter
 import android.os.PowerManager
 import androidx.annotation.VisibleForTesting
 import androidx.core.content.ContextCompat
-import dev.ipf.marmotkit.ChatListViewFfi
-import dev.ipf.marmotkit.ChatListWindowSubscription
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.notifications.prepareEmojiLabels
-import dev.ipf.whitenoise.android.state.FfiChatListWindowHandle
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -484,19 +480,10 @@ internal object ConversationWidgets {
                 emptyMap()
             }
         return widgetAccountRows(choice, accounts) { account ->
-            var handle: ChatListWindowSubscription? = null
-            try {
+            widgetWindowRows(account, choice.unreadOnly, accountDisplayTitles[account]) { view, limit ->
                 state.marmotIo {
-                    handle = openChatListWindow(account, ChatListViewFfi.CHATS, WIDGET_NATIVE_PAGE_SIZE)
-                    widgetWindowRows(
-                        account,
-                        choice.unreadOnly,
-                        FfiChatListWindowHandle(checkNotNull(handle)),
-                        accountDisplayTitle = accountDisplayTitles[account],
-                    )
+                    openChatListWindow(account, view, limit).use { it.snapshot() }
                 }
-            } finally {
-                withContext(NonCancellable + Dispatchers.IO) { handle?.close() }
             }
         }
     }

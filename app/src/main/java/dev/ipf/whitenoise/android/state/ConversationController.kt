@@ -120,17 +120,6 @@ internal fun duplicateSignatureKeyDisplayName(
     displayName: (String) -> String,
 ): String = refs.firstOrNull()?.let(displayName).orEmpty()
 
-// Cap on how many subscription windows one coalesced batch can absorb. A
-// runaway producer shouldn't be able to wedge the UI behind an unbounded
-// drain loop; this keeps latency-to-first-paint bounded.
-private const val TIMELINE_BATCH_CAP = 32
-
-// Window to wait for additional subscription windows to coalesce into the
-// current batch. 6ms is roughly the slack on a 120Hz frame budget (8.33ms)
-// minus the apply+publish work, so we soak up updates that arrive within
-// one frame without delaying the next paint.
-private const val TIMELINE_BATCH_DRAIN_MS = 6L
-
 internal fun groupWithPublicAvatar(
     group: AppGroupRecordFfi,
     avatarUrl: String?,
@@ -780,6 +769,9 @@ class ConversationController(
     internal val timelineVersioned = VersionedState(initialTimeline)
     var timeline by timelineVersioned
         internal set
+
+    /** Shared presentation of the agent rows in this account and chat's loaded window. */
+    internal val agentTimeline = AgentTimelinePresentation { timeline }
 
     /** Publication-coupled scan guards, detached anchor keys, and last publish mode updated with [timeline]. */
     internal var publishedTimelineMayContainHiddenRows: Boolean = hadInitialTimelineSeed
@@ -2562,19 +2554,6 @@ class ConversationController(
 
     /** Pages the subscription window newer; true when the window actually advanced. */
     suspend fun loadNewerTimelinePage(origin: PagingOrigin = PagingOrigin.EXPLICIT): Boolean = loadNewerPage(origin)
-
-    /**
-     * Page the exact chat-list first-unread boundary into the initial window.
-     * Unlike interactive reply navigation, entry positioning must not silently
-     * substitute a newer row after an arbitrary page cap. The subscription
-     * loader's no-progress and exhaustion guards still bound this traversal.
-     */
-    suspend fun loadConversationEntryUnreadMessageAvailable(messageIdHex: String): Boolean {
-        while (!timelineRecords.containsKey(messageIdHex) && hasMoreBefore) {
-            if (!loadOlderPage()) break
-        }
-        return timelineRecords.containsKey(messageIdHex)
-    }
 
     /**
      * Move the bounded window toward a message at a known timeline position, paging in whichever direction it lies —

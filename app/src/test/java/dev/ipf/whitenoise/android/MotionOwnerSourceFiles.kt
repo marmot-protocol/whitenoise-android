@@ -51,7 +51,7 @@ private val motionOwnerParts: Map<String, List<String>> =
                 "GroupManagementScreen.kt",
             ),
         "ConversationMediaDraft.kt" to listOf("ConversationMediaDraftPhotos.kt"),
-        "SettingsScreen.kt" to listOf("SettingsAppUpdates.kt"),
+        "SettingsScreen.kt" to listOf("SettingsAppUpdates.kt", "SettingsSearchSession.kt"),
         "AccountKeysScreen.kt" to listOf("ProfileKeyClipboard.kt"),
         "DiagnosticsScreen.kt" to listOf("DiagnosticsState.kt"),
         "RelaysScreen.kt" to listOf("RelayDescriptions.kt"),

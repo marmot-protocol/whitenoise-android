@@ -21,7 +21,7 @@
         ]
       },
       {
-        "surface": "Automatic history paging uses the oldest visible message as its anchor",
+        "surface": "Automatic history paging uses the oldest visible message as its anchor while collection rows are pending",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationPagingPrefetch.kt",
         "anchor": "internal suspend fun collectOlderPagingRequests(",
         "test_ids": [
@@ -37,11 +37,12 @@
         ]
       },
       {
-        "surface": "An unread jump can resume automatic paging toward the newest messages",
+        "surface": "Automatic paging resumes toward the latest after an unread jump and while collection rows settle",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationPagingPrefetch.kt",
         "anchor": "internal suspend fun collectNewerPagingRequests(",
         "test_ids": [
-          "CON-003"
+          "CON-003",
+          "CON-077"
         ]
       },
       {

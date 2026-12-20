@@ -5,7 +5,4 @@
     <string name="agent_selector_description_also_working">%1$s. Também trabalhando: %2$s</string>
     <string name="agent_selector_description_other_waiting_for_you">%1$s. %2$s aguardando você</string>
     <string name="agent_selector_description_other_waiting">%1$s. %2$s aguardando uma resposta</string>
-    <string name="composer_agent_recipients">Dirigido a %1$s</string>
-    <string name="composer_agent_split_caption">Se os anexos forem enviados em várias mensagens, apenas a primeira inclui esta legenda.</string>
-    <string name="composer_agent_recipients_checking">Verificando os agentes destinatários…</string>
 </resources>

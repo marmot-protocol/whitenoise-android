@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageAvailability
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.isDerivedStateKind
+import dev.ipf.whitenoise.android.state.loadConversationEntryUnreadMessageAvailable
 import dev.ipf.whitenoise.android.state.loadMessageAvailability
 
 /** Frames a hidden landing may spend retrying an unmeasurable row before the ordinary entry takes over. */
@@ -288,7 +289,9 @@ internal class ConversationEntryPositioning(
             resolveConversationEntryUnreadMessageId(
                 snapshot = inputs.entryUnread,
                 timeline = { controller.timeline },
-                loadUntilMessageAvailable = controller::loadConversationEntryUnreadMessageAvailable,
+                loadUntilMessageAvailable = { id ->
+                    controller.loadConversationEntryUnreadMessageAvailable(id, inputs.entryUnread.readAnchorMessageId)
+                },
             )
         if (!owner.isActive) return
         var rendered = renderedTimeline()

@@ -35,6 +35,14 @@
           "ACC-001",
           "SYS-006"
         ]
+      },
+      {
+        "surface": "Group context owned by one profile presentation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/PendingProfileSheet.kt",
+        "anchor": "pendingProfileGroupContext",
+        "test_ids": [
+          "PRO-016"
+        ]
       }
     ]
   }

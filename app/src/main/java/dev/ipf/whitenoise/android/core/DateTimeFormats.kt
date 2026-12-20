@@ -1,14 +1,24 @@
 package dev.ipf.whitenoise.android.core
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.LocaleManagerCompat
+import java.lang.ref.WeakReference
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.IllformedLocaleException
 import java.util.Locale
+import kotlin.math.abs
 
 /**
  * The user's clock choice, independent of the app language (#3602).
@@ -88,11 +98,68 @@ object DateTimeFormatState {
     /** The phone's region (e.g. "GB"), applied to an app language that names none. */
     var deviceRegion by mutableStateOf<String?>(null)
 
+    private const val WALL_CLOCK_JUMP_THRESHOLD_MS = 60_000L
+
+    /** Incremented when a wall-clock jump is observed so settled calendar timestamps re-check their cutoff. */
+    var wallClockRevision by mutableIntStateOf(0)
+        private set
+
+    private var lastBootWallMillis: Long? = null
+    private var lastLocalDate: LocalDate? = null
+    private var lastZoneId: ZoneId? = null
+    private var observedAppContext: WeakReference<Context>? = null
+
     val display: DateTimeDisplay
         get() = DateTimeDisplay(timeFormat.use24Hour(system24Hour), dateFormat, deviceRegion)
 
+    /** Bumps [wallClockRevision] when a wall-clock, date, or timezone change is detected. */
+    internal fun notifyWallClockJump() {
+        wallClockRevision += 1
+    }
+
+    /** Registers a process-scoped receiver so foreground clock, date, and timezone changes refresh calendar labels. */
+    fun observeWallClock(context: Context) {
+        val appContext = context.applicationContext ?: context
+        if (observedAppContext?.get() === appContext) return
+        val filter =
+            IntentFilter().apply {
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+                addAction(Intent.ACTION_DATE_CHANGED)
+            }
+        val receiver =
+            object : BroadcastReceiver() {
+                override fun onReceive(
+                    context: Context?,
+                    intent: Intent?,
+                ) {
+                    notifyWallClockJump()
+                }
+            }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            appContext.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            appContext.registerReceiver(receiver, filter)
+        }
+        observedAppContext = WeakReference(appContext)
+    }
+
     /** Reads the platform inputs; call at start-up, on configuration changes and on resume. */
     fun refreshSystem(context: Context) {
+        val bootWallMillis = System.currentTimeMillis() - SystemClock.elapsedRealtime()
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val clockJumped =
+            lastBootWallMillis != null && abs(bootWallMillis - lastBootWallMillis!!) >= WALL_CLOCK_JUMP_THRESHOLD_MS
+        val dateOrZoneChanged =
+            (lastLocalDate != null && lastLocalDate != today) || (lastZoneId != null && lastZoneId != zone)
+        lastBootWallMillis = bootWallMillis
+        lastLocalDate = today
+        lastZoneId = zone
+        if (clockJumped || dateOrZoneChanged) {
+            wallClockRevision += 1
+        }
         deviceRegion = LocaleManagerCompat.getSystemLocales(context)[0]?.country?.takeIf { it.isNotEmpty() }
         system24Hour =
             when (Settings.System.getString(context.contentResolver, Settings.System.TIME_12_24)) {

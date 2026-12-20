@@ -44,7 +44,6 @@ private data class GlobalSearchOptionsBoundary(
     val accountScope: String,
     val accountRef: String?,
     val selfId: String?,
-    val enabled: Boolean,
     val chatIds: Set<String>,
     val senderChatIds: Set<String>,
 )
@@ -101,12 +100,13 @@ internal fun rememberProjectedGlobalSearchFilterOptions(
     enabled: Boolean = true,
     project: suspend (GlobalSearchFilterScope) -> GlobalSearchFilterOptions,
 ): GlobalSearchFilterOptions {
+    if (!enabled) return GlobalSearchFilterOptions(folders = scope.folders, loading = true)
+
     val boundary =
         GlobalSearchOptionsBoundary(
             scope.accountScope,
             scope.accountRef,
             scope.selfId,
-            enabled,
             scope.chatChoices.mapTo(mutableSetOf()) { canonicalChatListGroupId(it.id) },
             scope.senderChats.mapTo(mutableSetOf()) { canonicalChatListGroupId(it.id) },
         )
@@ -119,14 +119,13 @@ internal fun rememberProjectedGlobalSearchFilterOptions(
         }
     var result by remember { mutableStateOf<GlobalSearchOptionsResult?>(null) }
     LaunchedEffect(request) {
-        if (!enabled) return@LaunchedEffect
         val options =
             withContext(Dispatchers.Default) {
                 project(scope)
             }
         result = GlobalSearchOptionsResult(request, boundaryOwner, options)
     }
-    return result?.takeIf { it.boundary === boundaryOwner && enabled }?.let {
+    return result?.takeIf { it.boundary === boundaryOwner }?.let {
         it.options.copy(folders = scope.folders, loading = it.request !== request)
     }
         ?: GlobalSearchFilterOptions(folders = scope.folders, loading = true)

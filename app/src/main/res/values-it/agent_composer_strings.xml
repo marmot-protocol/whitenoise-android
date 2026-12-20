@@ -5,7 +5,4 @@
     <string name="agent_selector_description_also_working">%1$s. Al lavoro anche: %2$s</string>
     <string name="agent_selector_description_other_waiting_for_you">%1$s. %2$s ti sta aspettando</string>
     <string name="agent_selector_description_other_waiting">%1$s. %2$s in attesa di una risposta</string>
-    <string name="composer_agent_recipients">Indirizzato a %1$s</string>
-    <string name="composer_agent_split_caption">Se gli allegati vengono divisi in più messaggi, solo il primo include questa didascalia.</string>
-    <string name="composer_agent_recipients_checking">Verifica degli agenti destinatari…</string>
 </resources>

@@ -2533,6 +2533,13 @@
     <string name="profile_actions">Profiilin toiminnot</string>
     <string name="profile_groups_section">Ryhmät</string>
     <string name="group_actions">Ryhmän toiminnot</string>
+    <string name="profile_last_message_section">Tässä ryhmässä</string>
+    <string name="profile_last_message">Viimeisin viesti</string>
+    <string name="profile_last_message_loading">Etsitään tämän laitteen viesteistä…</string>
+    <string name="profile_last_message_none">Tämän henkilön viestejä tässä ryhmässä ei ole saatavilla tällä laitteella.</string>
+    <string name="profile_last_message_unavailable">Tämän henkilön viestejä ei voitu lukea.</string>
+    <string name="profile_last_message_attachment">Liite</string>
+    <string name="profile_last_message_description">Viimeisin viesti lähetettiin %1$s: %2$s</string>
     <string name="remove_from_group">Poista ryhmästä</string>
     <string name="make_admin_question">Nimitetäänkö %1$s ylläpitäjäksi?</string>
     <string name="remove_admin_question">Poistetaanko käyttäjän %1$s ylläpitäjän oikeudet?</string>
@@ -3017,6 +3024,7 @@
     <string name="remote_signer_status_unreachable">Allekirjoittaja ei ole verkossa. Lukeminen toimii yhä; lähettäminen odottaa, kunnes se palaa.</string>
     <string name="remote_signer_status_declined">Allekirjoittajasi hylkäsi viimeisimmän pyynnön.</string>
     <string name="remote_signer_status_disconnected">Allekirjoittajan yhteys katkesi. Lukeminen toimii yhä; lähettäminen odottaa, kunnes se palaa.</string>
+    <string name="remote_signer_status_disconnect_incomplete">Yhteyttä allekirjoittajaan ei voitu katkaista. Yritä uudelleen.</string>
     <string name="remote_signer_status_ended">Pariliitos päättyi. Muodosta pariliitos uudelleen, jotta allekirjoittaminen voi jatkua.</string>
     <string name="remote_signer_action_retry">Yritä yhdistää uudelleen</string>
     <string name="remote_signer_action_review">Tarkista käyttöoikeudet</string>

@@ -29,9 +29,10 @@ as a production relay.
 
 ```bash
 python3 -m unittest discover -s tools/attachment-fixture -p 'test_*.py'
+fixture_dir=$(mktemp -d "${TMPDIR:-/tmp}/wn-attachment-fixture.XXXXXX") || exit 1
 python3 tools/attachment-fixture/host_baseline.py \
-  --root /private/tmp/attachment-host-run \
-  --output /private/tmp/attachment-host-report.json
+  --root "$fixture_dir/run" \
+  --output "$fixture_dir/report.json"
 bash scripts/run-controlled-attachment-fixture.sh emulator-5554 Play
 # Require a genuine shipping Android-controller send and exact retained native reads:
 bash scripts/run-controlled-attachment-fixture.sh emulator-5554 Play reference-api30-arm64 controller

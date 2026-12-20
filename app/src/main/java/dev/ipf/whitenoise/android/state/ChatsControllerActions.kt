@@ -67,6 +67,28 @@ internal fun ChatsController.applyChatListActionRow(row: ChatListRowFfi?) {
     if (row != null && containsGroup(row.groupIdHex)) applyChatListRow(row) else scheduleRecompute()
 }
 
+/**
+ * Serializes explicit Mark unread behind any in-flight visible mark-read for the same account and
+ * group so MDK persists the manual unread reminder after the departing read commits (#5602).
+ */
+@Suppress("ReturnCount")
+internal suspend fun ChatsController.commitMarkUnread(
+    item: ChatListItem,
+    owner: ChatListActionOwner?,
+): Boolean {
+    if (owner == null || !chatListActionIsCurrent(owner)) return false
+    if (item.removedFromGroup(appState.activeAccount?.accountIdHex)) return false
+    val account = owner.accountRef
+    val gid = item.group.groupIdHex
+    appState.attachedChatList.awaitInFlightVisibleReads(account)
+    if (!chatListActionIsCurrent(owner)) return false
+    return runAdmittedChatListAction(
+        owner,
+        "markUnread",
+        command = { setChatManuallyUnread(account, gid, true) },
+    ) { row -> applyChatListActionRow(row) }
+}
+
 /** Boxes a native result so a null row still counts as admitted. */
 internal class AdmittedChatListAction<T>(
     val value: T,

@@ -2448,6 +2448,13 @@
     <string name="profile_actions">Acciones de perfil</string>
     <string name="profile_groups_section">Grupos</string>
     <string name="group_actions">Acciones del grupo</string>
+    <string name="profile_last_message_section">En este grupo</string>
+    <string name="profile_last_message">Último mensaje</string>
+    <string name="profile_last_message_loading">Buscando entre los mensajes de este dispositivo…</string>
+    <string name="profile_last_message_none">En este dispositivo no hay mensajes disponibles de esta persona en este grupo.</string>
+    <string name="profile_last_message_unavailable">No se pudieron leer los mensajes de esta persona.</string>
+    <string name="profile_last_message_attachment">Archivo adjunto</string>
+    <string name="profile_last_message_description">Último mensaje enviado el %1$s: %2$s</string>
     <string name="remove_from_group">Eliminar del grupo</string>
     <string name="make_admin_question">¿Conceder admin a %1$s?</string>
     <string name="remove_admin_question">¿Quitar a %1$s como admin?</string>
@@ -2926,6 +2933,7 @@
     <string name="remote_signer_status_unreachable">La aplicación de firma está sin conexión. Puedes leer los mensajes. El envío se reanudará cuando vuelva a estar en línea.</string>
     <string name="remote_signer_status_declined">Su aplicación de firma rechazó la última solicitud.</string>
     <string name="remote_signer_status_disconnected">La aplicación de firma se ha desconectado. Puedes leer los mensajes. El envío se reanudará cuando se vuelva a conectar.</string>
+    <string name="remote_signer_status_disconnect_incomplete">No se pudo desconectar la aplicación de firma. Vuelve a intentarlo.</string>
     <string name="remote_signer_status_ended">Vinculación finalizada. Vuelve a vincular la aplicación de firma para seguir firmando.</string>
     <string name="remote_signer_action_retry">Prueba de nuevo</string>
     <string name="remote_signer_action_review">Permisos de revisión</string>

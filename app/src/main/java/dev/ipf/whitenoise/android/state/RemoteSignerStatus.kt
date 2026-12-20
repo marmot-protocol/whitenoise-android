@@ -29,6 +29,9 @@ internal enum class RemoteSignerHealth {
     /** The connection was interrupted; reconnecting or pairing again restores signing. */
     Disconnected,
 
+    /** Signing stopped, but removing the local pairing needs another attempt. */
+    DisconnectIncomplete,
+
     /** This device's pairing was revoked or ended; pairing again restores signing. */
     PairingEnded,
     ;
@@ -65,7 +68,13 @@ internal fun Nip46StatusFfi.toAccountStatus(): RemoteSignerAccountStatus {
                 }
             Nip46StateFfi.PERMISSION_APPROVAL -> RemoteSignerHealth.PermissionReview
             Nip46StateFfi.DISCONNECTED -> RemoteSignerHealth.Disconnected
-            Nip46StateFfi.CANCELLED, Nip46StateFfi.LOGGED_OUT -> RemoteSignerHealth.PairingEnded
+            Nip46StateFfi.CANCELLED -> RemoteSignerHealth.PairingEnded
+            Nip46StateFfi.LOGGED_OUT ->
+                if (lastError is Nip46ErrorFfi.Storage) {
+                    RemoteSignerHealth.DisconnectIncomplete
+                } else {
+                    RemoteSignerHealth.PairingEnded
+                }
             Nip46StateFfi.UNAVAILABLE -> lastError.toHealth()
         }
     return if (health == RemoteSignerHealth.ApprovalNeeded) {

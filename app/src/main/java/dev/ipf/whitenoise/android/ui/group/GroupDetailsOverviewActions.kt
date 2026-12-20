@@ -190,7 +190,7 @@ private fun ChatSettingsPreferencesGroup(
                     value = folderSummary,
                     onClick = onOpenFolders,
                     modifier = Modifier.testTag("chat_info.folders"),
-                    leading = null,
+                    leading = { SettingsLeadingIcon(R.drawable.ic_folder) },
                 )
             }
         }
@@ -403,7 +403,7 @@ private fun SettingsGroupScope.notificationsRow(
                     inputs.sheets.controller.group.groupIdHex,
                     inputs.conversationNotifyMode,
                 ),
-            leading = null,
+            leading = { SettingsLeadingIcon(R.drawable.ic_settings_notifications) },
         )
     }
 }

@@ -1081,7 +1081,6 @@ internal fun ComposerBar(
                         baseAccessoryContent,
                         activeTranslation,
                         textState,
-                        modelCheck,
                         dictationInComposer,
                     )
                 val commandsSuppressed = {

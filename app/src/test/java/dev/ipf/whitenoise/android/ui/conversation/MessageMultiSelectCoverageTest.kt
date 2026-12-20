@@ -100,9 +100,10 @@ class MessageMultiSelectCoverageTest {
                 ?.get(1)
                 .orEmpty()
 
+        val stateKeys = listOf("orderedSelections", "profileRevisionForCompose", "composerGate", "restrictLocalActions")
         assertTrue(
-            "The remembered UI state follows selected rows, profile names, and the composer gate",
-            listOf("orderedSelections", "profileRevisionForCompose", "composerGate").all { it in keys },
+            "The remembered UI state follows selected rows, profile names and action policy",
+            stateKeys.all { it in keys },
         )
         assertTrue(
             "Selection consumers derive labels and actions only when their state is read",
@@ -122,7 +123,7 @@ class MessageMultiSelectCoverageTest {
         )
         assertTrue(
             source.contains(
-                "actionAvailability = batchSelectionActionAvailability(actionItems, composerGate)",
+                "batchSelectionActionAvailability(actionItems, composerGate, restrictLocalActions)",
             ),
         )
     }
@@ -140,29 +141,30 @@ class MessageMultiSelectCoverageTest {
 
     @Test
     fun forwardingClearsSelectionThroughThePickerDismissalBoundary() {
-        val screenSource = source("ConversationScreen.kt").replace(Regex("\\s+"), " ")
+        val source = source("ConversationScreen.kt").replace(Regex("\\s+"), " ")
         val batchSource = source("ConversationBatchSelection.kt").replace(Regex("\\s+"), " ")
-        val hostCall =
-            screenSource
-                .substringAfter("BatchForwardSheetHost(")
-                .substringBefore("batchInfoSelection?.let")
-        val hostBody =
+        val forwardHost =
+            batchSource
+                .substringAfter("internal fun ConversationBatchForwardHost(")
+                .substringBefore("/**")
+        val sheetHost =
             batchSource
                 .substringAfter("internal fun BatchForwardSheetHost(")
                 .substringBefore("internal fun canSubmitBatchForward(")
 
-        assertTrue("onDismiss = { batchForwardSnapshot = null selectedMessages.clear() }" in hostCall)
+        assertTrue("ConversationBatchForwardHost(batch, controller, appState)" in source)
+        assertTrue("onDismiss = { batch.forwardSnapshot = null batch.selectedMessages.clear() }" in forwardHost)
         // The picker forwards the payloads captured when it opened, not the live selection.
-        assertTrue("payloads = payloads" in hostBody)
-        assertTrue("actionStates = batchActionStates" in screenSource)
-        assertTrue("var forwardSnapshot by actionStates.forwardSnapshot" in screenSource)
-        assertTrue("batch.forwardSnapshot = batch.ui.forwardPayloads" in screenSource)
-        assertTrue("sourceAccountRef = controller.boundAccountRef" in hostBody)
+        assertTrue("payloads = payloads" in sheetHost)
+        assertTrue("actionStates = batchActionStates" in source)
+        assertTrue("var forwardSnapshot by actionStates.forwardSnapshot" in source)
+        assertTrue("batch.forwardSnapshot = batch.ui.forwardPayloads" in source)
+        assertTrue("sourceAccountRef = controller.boundAccountRef" in sheetHost)
         assertFalse(
-            Regex("onForward.*selectedMessages\\.clear\\(\\)").containsMatchIn(hostCall),
+            Regex("onForward.*selectedMessages\\.clear\\(\\)").containsMatchIn(forwardHost),
         )
         assertFalse(
-            Regex("onForward.*selectedMessages\\.clear\\(\\)").containsMatchIn(hostBody),
+            Regex("onForward.*selectedMessages\\.clear\\(\\)").containsMatchIn(sheetHost),
         )
     }
 
@@ -181,7 +183,7 @@ class MessageMultiSelectCoverageTest {
         assertTrue(source.contains("messageBubbleSelectionGutterWidth"))
         assertTrue(source.contains("if (mine) Spacer(Modifier.weight(1f))"))
         assertTrue(!source.contains(".matchParentSize()"))
-        assertTrue(actionMenu.contains("canSelect = !actionsReadOnly && batchSelectable"))
+        assertTrue(actionMenu.contains("canSelect = !localActionsRestricted && batchSelectable"))
         assertTrue(actionMenu.contains("val batchSelectable = inputs.batchSelectable"))
         assertTrue(
             source.replace(Regex("\\s+"), " ").contains(
@@ -239,7 +241,7 @@ class MessageMultiSelectCoverageTest {
         assertFalse(state.contains("deleteForMeInFlight") || source.contains("deleteForMeInFlight"))
         assertFalse(state.contains("deleteForEveryoneInFlight") || source.contains("deleteForEveryoneInFlight"))
         assertTrue(state.contains("var deleteInFlight by mutableStateOf(false)"))
-        assertTrue(source.split("if (surfaces.deleteInFlight) return").size - 1 == 2)
+        assertTrue(source.split(Regex("if \\(surfaces\\.deleteInFlight(?: \\|\\| [^)]*)?\\) return")).size - 1 == 2)
         assertTrue(source.split("surfaces.deleteInFlight = true").size - 1 == 2)
         assertTrue(source.split("surfaces.deleteInFlight = false").size - 1 == 2)
     }

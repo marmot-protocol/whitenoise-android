@@ -27,7 +27,7 @@ import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companio
 import dev.ipf.whitenoise.android.state.automaticAttachmentDownloadSuppressed
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.appString
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
-import dev.ipf.whitenoise.android.ui.conversation.messages.awaitFileCardsVisible
+import dev.ipf.whitenoise.android.ui.conversation.messages.awaitFileCardActionsReady
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -81,9 +81,8 @@ class LargeFileCardStateTest {
         composeRule.setContent { WhiteNoiseTheme { LargeFileCard(mine = false) } }
         awaitDescribed(appString(R.string.media_tap_to_download))
 
-        // "Tap to download" can be described while the card is still hidden and disabled, waiting on its off-main
-        // cache probe, and a tap then does nothing — so tap only once the card is shown and enabled.
-        composeRule.awaitFileCardsVisible(expectedCards = 1)
+        // Wait for the card action before dispatching the tap.
+        composeRule.awaitFileCardActionsReady(expectedCards = 1)
         composeRule
             .onNodeWithTag(fileAttachmentCardTestTag(request(0).messageIdHex, 0))
             .assertIsEnabled()

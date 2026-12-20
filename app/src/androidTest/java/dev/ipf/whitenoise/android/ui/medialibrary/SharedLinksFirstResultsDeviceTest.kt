@@ -10,16 +10,19 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
 import dev.ipf.marmotkit.MarmotInterface
@@ -43,12 +46,14 @@ import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.lang.reflect.Proxy
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 /** Touch input and loading status on the mounted Links route while a local history page is held. */
 @PullRequestDeviceSmoke
@@ -57,7 +62,7 @@ class SharedLinksFirstResultsDeviceTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
 
-    /** Holds the continuation until the first link opens its confirmation and dispatches its source. */
+    /** Attachment tabs defer the full read, then the first link remains actionable while older pages are held. */
     @Test
     fun keepsKnownLinkActionableUntilOlderPageArrives() {
         val context = compose.activity.applicationContext
@@ -68,17 +73,27 @@ class SharedLinksFirstResultsDeviceTest {
             compose.runOnIdle {
                 ConversationController(app, conversationTimelineTestGroup(), startOnConstruction = false)
             }
+        val attachmentCategories = setOf(AttachmentCategoryFfi.IMAGE, AttachmentCategoryFfi.AUDIO)
         var mounted by mutableStateOf(true)
         var jumpedTo: String? = null
         try {
             compose.setContent {
                 WhiteNoiseTheme {
-                    if (mounted) SharedLinksTestRoute(controller, app) { jumpedTo = it }
+                    if (mounted) {
+                        SharedLinksTestRoute(controller, app, attachmentCategories) {
+                            jumpedTo = it
+                        }
+                    }
                 }
             }
             val shared = compose.activity.getString(R.string.shared_content_in_chat)
             compose.waitUntil(WAIT_MS) { compose.onAllNodesWithText(shared).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText(shared).assertIsDisplayed().performTouchInput { click() }
+            compose.onNodeWithTag("shared.category.Media").assertIsSelected()
+            compose.onNodeWithTag("shared.category.Voice").performTouchInput { click() }.assertIsSelected()
+            val startedOnAttachmentTab = pages.fullReadStarted.await(500, TimeUnit.MILLISECONDS)
+            assertFalse("Attachment tabs started the full scan", startedOnAttachmentTab)
+            compose.onNodeWithTag("shared.category.Links").performTouchInput { click() }.assertIsSelected()
             pages.releaseFullRead.countDown()
             compose.waitUntil(WAIT_MS) { pages.olderPageStarted.count == 0L }
 

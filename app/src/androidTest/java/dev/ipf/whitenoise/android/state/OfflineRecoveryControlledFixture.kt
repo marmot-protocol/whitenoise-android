@@ -763,7 +763,6 @@ private fun ControlledConversationRow(
         showSenderName = false,
         showSenderAvatar = false,
         collapseLongMessages = false,
-        readOnly = false,
         parseMarkdown = { entry.record.contentTokens },
     )
 }

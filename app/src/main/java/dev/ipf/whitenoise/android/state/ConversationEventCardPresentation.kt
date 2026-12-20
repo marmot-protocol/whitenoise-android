@@ -16,10 +16,13 @@ import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardSnapshots
 import dev.ipf.whitenoise.android.ui.conversation.nostr.mayRenderNostrEventCard
 import dev.ipf.whitenoise.android.ui.conversation.nostr.readCachedPublicEventCards
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicLong
@@ -39,6 +42,40 @@ internal class ConversationEventCardPresentation(
     private val initialPresentationReady: () -> Boolean,
     val eventCardSnapshots: NostrEventCardSnapshots = NostrEventCardSnapshots(),
 ) {
+    /** Viewport-near card ids for the current held initial page so their Markdown hydrates first. */
+    internal var heldInitialCardIds: Set<String> = emptySet()
+
+    /** Completes as soon as viewport-near card Markdown finishes hydrating and applying. */
+    internal var priorityHydratedRecords: Deferred<List<TimelineMessageRecordFfi>>? = null
+
+    private var backgroundEventCardWarmJob: Job? = null
+
+    /**
+     * Replaces any earlier off-screen initial-page card warm with [work] on [scope] so superseded pre-ready pages
+     * cannot stack duplicate background cache reads, and waits for [awaitInitialPresentationReady] so off-screen
+     * batches never contend on `marmotIo` with the blocking viewport-near warm (#5641).
+     */
+    fun scheduleBackgroundEventCards(
+        scope: CoroutineScope?,
+        work: InitialPresentationWarmWork,
+        awaitInitialPresentationReady: suspend () -> Unit,
+    ) {
+        backgroundEventCardWarmJob?.cancel()
+        backgroundEventCardWarmJob =
+            if (scope == null || work.eventCardRecords.isEmpty()) {
+                null
+            } else {
+                scope.launch {
+                    awaitInitialPresentationReady()
+                    runCatchingCancellable {
+                        warmInitialEventCardSnapshots(work, eventCardSnapshots) { batch ->
+                            appState.readCachedPublicEventCards(conversationAccountRef, batch)
+                        }
+                    }
+                }
+            }
+    }
+
     /**
      * Holds the first page for its cached event cards (#2238) and records how long the read took, so a device run
      * can measure the cold encrypted-cache open. The line carries only a duration and a reference count.

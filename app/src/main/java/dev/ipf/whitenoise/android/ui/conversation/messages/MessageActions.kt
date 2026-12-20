@@ -54,6 +54,7 @@ import dev.ipf.whitenoise.android.state.ForwardTargetProgress
 import dev.ipf.whitenoise.android.state.PendingForwardRequest
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isForwardOwnerSignedIn
+import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
@@ -468,6 +469,7 @@ internal fun ForwardMessageSheet(
     confirmEnabled: Boolean = true,
     canSubmit: () -> Boolean = { true },
     verifySubmit: (suspend () -> Boolean)? = null,
+    sourceActionsRestricted: () -> Boolean = { false },
 ) {
     // Plain remember on purpose: the encrypted store owns recreation, and no request IDs enter saved-state Bundle.
     val requestId =
@@ -486,7 +488,7 @@ internal fun ForwardMessageSheet(
             requestId = requestId,
             sourceAccountRef = sourceAccountRef,
             payloads = payloads,
-            canSubmit = canSubmit,
+            canSubmit = { !sourceActionsRestricted() && canSubmit() },
             verifySubmit = verifySubmit,
             onDismiss = onDismiss,
         )
@@ -583,7 +585,7 @@ internal fun RestoredForwardRequestHost(
             )
         }) { appState.presentTransient(R.string.forward_restore_discarded) }
     }
-    restoration.visible?.let { request ->
+    restoration.visible?.takeUnless { controller.restrictsLocalMessageActions }?.let { request ->
         RestoredForwardMediaSheetHost(appState, controller, request, restoration)
     }
 }

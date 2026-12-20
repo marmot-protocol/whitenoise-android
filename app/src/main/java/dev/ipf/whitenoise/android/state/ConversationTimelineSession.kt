@@ -45,6 +45,7 @@ internal class ConversationTimelineSession(
     private val initialSnapshotRead = SingleFlightBoundedInitialSnapshotRead<TimelinePageFfi?>()
     private val retrySignal = Channel<Unit>(Channel.CONFLATED)
     private var startJob: Job? = null
+    private var readStateInitializationJob: Job? = null
 
     // staleness-exempt: captured subscription-start token, not a counter owner.
     private var lastStartedGeneration: Long? = null
@@ -100,13 +101,69 @@ internal class ConversationTimelineSession(
     /** Keeps launched read children inside the caller's load-error boundary and clears the retired scope. */
     suspend fun runReadScope(block: suspend CoroutineScope.() -> Unit) =
         coroutineScope {
-            currentScope = this
+            synchronized(lock) { currentScope = this }
             try {
                 block()
             } finally {
-                currentScope = null
+                // Keep readStateInitializationJob tracked until its native call actually completes so visible reads
+                // still wait for a canceled initialization during reconnect shutdown (#5641).
+                synchronized(lock) { currentScope = null }
             }
         }
+
+    /** Launches background read-state initialization inside the active read scope without overlapping runs. */
+    fun launchReadStateInitialization(block: suspend () -> Unit) {
+        val readScope =
+            synchronized(lock) {
+                if (canAdmitReadStateInitialization()) currentScope else null
+            } ?: return
+        val candidate =
+            readScope.launch(start = CoroutineStart.LAZY) {
+                block()
+            }
+        val admitted =
+            synchronized(lock) {
+                if (!canAdmitReadStateInitialization() || candidate.isCompleted) {
+                    false
+                } else {
+                    readStateInitializationJob = candidate
+                    true
+                }
+            }
+        if (admitted) {
+            candidate.invokeOnCompletion {
+                synchronized(lock) {
+                    if (readStateInitializationJob === candidate) readStateInitializationJob = null
+                }
+            }
+            candidate.start()
+        } else {
+            candidate.cancel()
+        }
+    }
+
+    /** Whether a new read-state initialization job may be admitted under [lock]. */
+    private fun canAdmitReadStateInitialization(): Boolean =
+        !accountTeardownRequested &&
+            !cleared &&
+            readStateInitializationJob?.isCompleted != false
+
+    /**
+     * Suspends cancellably until any in-flight initial read-state initialization finishes so visible reads never
+     * overtake `initializeChatReadState`, including while a canceled initialization is still returning from MDK
+     * during reconnect shutdown (#5641).
+     */
+    suspend fun awaitReadStateInitialization() {
+        while (true) {
+            val pending = synchronized(lock) { readStateInitializationJob?.takeIf { !it.isCompleted } } ?: return
+            pending.join()
+        }
+    }
+
+    /** Cancels any in-flight background read-state initialization while keeping it tracked until completion. */
+    fun cancelReadStateInitialization() {
+        synchronized(lock) { readStateInitializationJob }?.cancel()
+    }
 
     /** Reconnects local projections with the existing backoff and explicit retry signal. */
     suspend fun runReconnectLoop(attempt: suspend () -> Pair<Boolean, Boolean>) {

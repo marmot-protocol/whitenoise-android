@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.state.ForwardNativeSlotVerdict
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.localForwardSlots
 import dev.ipf.whitenoise.android.state.matchesForwardMediaPayload
+import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.state.validateLiveMediaForwardPayload
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
@@ -51,33 +52,48 @@ internal fun rememberConversationBatchSelectionUiState(
     activeAccountRef: String?,
     runtimeGeneration: Int,
     composerGate: ComposerGate,
+    restrictLocalActions: Boolean,
     appState: WhiteNoiseAppState,
 ): State<ConversationBatchSelectionUiState> {
     val orderedSelections =
         remember(chatId, activeAccountRef, runtimeGeneration, selectedMessages) {
             derivedStateOf(structuralEqualityPolicy()) { orderedBatchSelections(selectedMessages.values) }
         }
-    return remember(orderedSelections, appState, appState.profileRevisionForCompose, composerGate) {
+    return remember(
+        orderedSelections,
+        appState,
+        appState.profileRevisionForCompose,
+        composerGate,
+        restrictLocalActions,
+    ) {
         derivedStateOf(structuralEqualityPolicy()) {
-            val selections = orderedSelections.value
+            val selections =
+                if (composerGate == ComposerGate.COMPOSER) {
+                    orderedSelections.value
+                } else {
+                    orderedSelections.value.map { selection ->
+                        selection.copy(action = selection.action.copy(canDeleteForEveryone = false))
+                    }
+                }
             val actionItems =
                 selections.map { selection ->
                     selection.action.copy(senderDisplayName = appState.displayName(selection.action.senderId))
                 }
-            val forwardPayloads = batchForwardPayloads(actionItems)
+            val forwardPayloads =
+                if (restrictLocalActions) emptyList() else batchForwardPayloads(actionItems)
             ConversationBatchSelectionUiState(
                 selections = selections,
                 actionItems = actionItems,
                 copyText = batchCopyText(actionItems),
                 forwardPayloads = forwardPayloads,
                 forwardBlockedReason =
-                    if (forwardPayloads.isEmpty()) {
+                    if (!restrictLocalActions && forwardPayloads.isEmpty()) {
                         actionItems.firstNotNullOfOrNull(BatchMessageActionItem::forwardBlockedReason)
                     } else {
                         null
                     },
                 deleteBreakdown = batchDeleteBreakdown(actionItems),
-                actionAvailability = batchSelectionActionAvailability(actionItems, composerGate),
+                actionAvailability = batchSelectionActionAvailability(actionItems, composerGate, restrictLocalActions),
             )
         }
     }
@@ -101,6 +117,56 @@ internal fun BatchForwardSnapshotEffect(batch: ConversationBatchSelection) {
     LaunchedEffect(payloads) {
         batch.forwardSnapshot = batchForwardSnapshotFor(batch.forwardSnapshot, payloads)
     }
+}
+
+/** Hosts the captured batch payloads only while the source still allows forwarding. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun ConversationBatchForwardHost(
+    batch: ConversationBatchSelection,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+) {
+    BatchForwardSheetHost(
+        appState = appState,
+        controller = controller,
+        selectedMessages = batch.selectedMessages,
+        actionStates = batch.actionStates,
+        onDismiss = {
+            batch.forwardSnapshot = null
+            batch.selectedMessages.clear()
+        },
+    )
+}
+
+/** Keeps failed deletes selected for retry only while message selection is still allowed. */
+internal fun restoreBatchDeleteSelection(
+    selectedMessages: MutableMap<String, BatchMessageSelection>,
+    retryState: BatchDeleteRetryState,
+    restrictLocalActions: Boolean,
+) {
+    selectedMessages.clear()
+    if (restrictLocalActions) return
+    retryState.failedAttempts.forEach { attempt ->
+        val selection = attempt.selection
+        selectedMessages[selection.action.messageId] = selection
+    }
+}
+
+/** Keeps unresolved selections and reconciles completed deletes when the batch is cancelled. */
+internal fun reconcileCancelledBatchDelete(
+    selectedMessages: MutableMap<String, BatchMessageSelection>,
+    completedOutcomes: List<BatchDeleteOperationOutcome>,
+    priorRetryState: BatchDeleteRetryState?,
+    restrictLocalActions: Boolean,
+): BatchDeleteRetryState? {
+    completedOutcomes.filter(BatchDeleteOperationOutcome::succeeded).forEach { outcome ->
+        selectedMessages.remove(outcome.attempt.selection.action.messageId)
+    }
+    if (restrictLocalActions) return null
+    val completedResult = BatchDeleteResult(completedOutcomes)
+    val retryState = priorRetryState?.afterRetry(completedResult) ?: BatchDeleteRetryState.from(completedResult)
+    return retryState.takeIf { it.failures.isNotEmpty() }
 }
 
 /** Reads the current selection in the confirmation's scope while the dialog is open. */
@@ -132,7 +198,7 @@ internal data class ConversationBatchSelection(
     val selectionMode: Boolean,
     private val uiState: State<ConversationBatchSelectionUiState>,
     val selectedMessages: SnapshotStateMap<String, BatchMessageSelection>,
-    private val actionStates: ConversationBatchActionStates,
+    internal val actionStates: ConversationBatchActionStates,
     private val deleteStates: ConversationBatchDeleteStates,
     val clipboard: ClipboardCopier,
     val documentSaveFallback: DocumentSaveFallback,
@@ -322,7 +388,7 @@ internal fun BatchForwardSheetHost(
             .orEmpty()
     val hasInvalidMedia = mediaStates.any { it == ForwardMediaSourceState.Invalid }
     val hasPendingMedia = mediaStates.any { it == ForwardMediaSourceState.Pending }
-    val liveValid = payloads != null && !hasInvalidMedia
+    val liveValid = payloads != null && !hasInvalidMedia && !controller.restrictsLocalMessageActions
     LaunchedEffect(payloads, liveValid) {
         if (payloads == null || !liveValid) {
             actionStates.forwardRequestId.value?.let(appState.forwardRequestPersistence::discard)
@@ -359,6 +425,7 @@ internal fun BatchForwardSheetHost(
         confirmEnabled = !actionStates.forwardProbeInFlight.value && !hasPendingMedia && !awaitingNative,
         canSubmit = { canSubmitBatchForward(payloads, controller, actionStates) },
         verifySubmit = verifySubmit,
+        sourceActionsRestricted = { controller.restrictsLocalMessageActions },
         onDismiss = {
             actionStates.forwardRequestId.value = null
             onDismiss()

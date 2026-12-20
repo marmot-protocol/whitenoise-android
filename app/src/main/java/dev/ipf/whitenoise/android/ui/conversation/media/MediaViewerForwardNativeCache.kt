@@ -227,6 +227,19 @@ internal class MediaViewerForwardNativeCache(
     }
 }
 
+/** Computes prospective viewer eligibility assuming every locator-less attachment slot is locally present. */
+internal fun prospectiveViewerForwardEligibility(
+    page: MediaViewerPage?,
+    item: TimelineMessage?,
+    owner: ConversationMediaViewerOwner,
+    controller: ConversationController,
+    atSeconds: ULong,
+): ForwardEligibility? {
+    if (page == null || item == null) return null
+    val allLocal = controller.forwardLocalCandidateIndices(item).toSet()
+    return viewerForwardEligibilityWithCache(page, item, owner, controller, atSeconds, allLocal)
+}
+
 /**
  * Keeps an active viewer forward picker visible while a same-source native re-probe settles after a cache trim,
  * disabling confirmation until settled, revalidating live state on submission, and discarding immediately if the
@@ -245,6 +258,7 @@ internal fun MediaViewerForwardRequestHost(
     revision: Long,
     canSubmit: () -> Boolean,
     onDiscard: () -> Unit,
+    sourceActionsRestricted: () -> Boolean = { false },
 ) {
     if (activeRequest == null) return
     val account = appState.activeAccountRef
@@ -280,6 +294,7 @@ internal fun MediaViewerForwardRequestHost(
             confirmEnabled = !awaitingProbe,
             canSubmit = canSubmit,
             verifySubmit = verifySubmit,
+            sourceActionsRestricted = sourceActionsRestricted,
             onDismiss = onDiscard,
         )
     }

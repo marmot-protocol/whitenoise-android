@@ -548,10 +548,16 @@ internal fun ConversationController.installWindowFrame(
     }
 
 /** Wakes retained screen observers after the first authoritative page of this subscription is installed. */
-internal fun ConversationController.publishReadyTimelineSubscription(handle: ConversationTimelineSubscriptionHandle) {
-    synchronized(liveSubscriptionLock) {
-        if (!accountTeardownRequested && timelineSubscription === handle) window.readySubscription = handle
-    }
+internal fun ConversationController.publishReadyTimelineSubscription(
+    handle: ConversationTimelineSubscriptionHandle,
+    reconcileReadState: Boolean = true,
+) {
+    val newlyReady =
+        synchronized(liveSubscriptionLock) {
+            if (accountTeardownRequested || timelineSubscription !== handle) return
+            (window.readySubscription !== handle).also { window.readySubscription = handle }
+        }
+    if (reconcileReadState) reconcileReadySubscriptionReadState(handle, newlyReady)
 }
 
 /**

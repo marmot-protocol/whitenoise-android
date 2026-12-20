@@ -294,9 +294,11 @@ internal data class BatchSelectionActionAvailability(
     }
 }
 
+/** Derives the selection bar actions for the current outbound and local message policies. */
 internal fun batchSelectionActionAvailability(
     items: List<BatchMessageActionItem>,
     composerGate: ComposerGate,
+    restrictLocalActions: Boolean = composerGate.restrictsLocalMessageActions,
 ): BatchSelectionActionAvailability {
     if (items.isEmpty() || items.any(BatchMessageActionItem::deleted)) {
         return BatchSelectionActionAvailability(
@@ -314,7 +316,7 @@ internal fun batchSelectionActionAvailability(
     val committedOnly = items.none(BatchMessageActionItem::pendingSend)
     return BatchSelectionActionAvailability(
         canCopy = items.all { !it.copyableText.isNullOrBlank() },
-        canForward = forwardPayloads.isNotEmpty(),
+        canForward = !restrictLocalActions && forwardPayloads.isNotEmpty(),
         canSave = committedOnly && items.all(BatchMessageActionItem::hasSaveableMedia),
         canReply = committedOnly && single && composerGate == ComposerGate.COMPOSER,
         canInfo = committedOnly && single,

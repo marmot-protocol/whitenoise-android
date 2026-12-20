@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -10,13 +11,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -24,6 +35,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.DiskByteCache
 import dev.ipf.whitenoise.android.media.DiskByteCacheKeyProvider
 import dev.ipf.whitenoise.android.state.AttachmentTransferCoordinator
@@ -145,58 +157,115 @@ class ReceivedFileCachedFirstFrameTest {
         }
     }
 
+    /** Holds disk hydration to check that the card exposes metadata before enabling its action. */
     @Test
-    fun productionFileBubblePublishesColdL2HitWithoutHydratingPlaintext() {
+    fun receivedFilesShowMetadataWhileCheckingAndEnableActionsAfterwards() {
         val cases =
             listOf(
                 productionCase("documents-off", autoDownloadAllowed = false),
                 productionCase("documents-on", autoDownloadAllowed = true),
+                productionCase("uncached-document", autoDownloadAllowed = false, retained = false),
             )
-        composeRule.setThemed {
-            Column {
-                cases.forEach { case ->
-                    MediaFileBubble(
-                        messageIdHex = case.messageIdHex,
-                        attachmentIndex = 0,
-                        reference = case.reference,
-                        controller = case.controller,
-                        appState = case.appState,
-                        senderKey = SENDER_ID,
-                        senderDisplayName = "Sender",
-                        mine = false,
-                    )
+        val pendingBounds =
+            try {
+                composeRule.setThemed {
+                    Column {
+                        cases.forEach { case ->
+                            MediaFileBubble(
+                                messageIdHex = case.messageIdHex,
+                                attachmentIndex = 0,
+                                reference = case.reference,
+                                controller = case.controller,
+                                appState = case.appState,
+                                senderKey = SENDER_ID,
+                                senderDisplayName = "Sender",
+                                mine = false,
+                                timestampText = "09:41",
+                            )
+                        }
+                    }
                 }
+                val bounds = cases.associate { it.cardTag to assertPendingFileCard(it) }
+                assertNoPendingTransferUi(cases.size)
+                bounds
+            } finally {
+                cases.forEach { it.releaseHydration.countDown() }
+            }
+        assertResolvedFileCards(cases, pendingBounds)
+    }
+
+    /** Reads the visible card while the availability check is still blocked. */
+    private fun assertPendingFileCard(case: ProductionCase): Rect {
+        assertTrue(
+            "cold hydration must start for ${case.fileName}",
+            case.hydrationEntered.await(5, TimeUnit.SECONDS),
+        )
+        assertEquals(AttachmentTransferState.Resolving, case.transferState.value)
+        val card =
+            composeRule
+                .onNodeWithTag(case.cardTag, useUnmergedTree = true)
+                .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.HideFromAccessibility))
+                .assertIsNotEnabled()
+        composeRule.onNodeWithText(case.fileName).assertIsDisplayed()
+        return card.fetchSemanticsNode().boundsInRoot
+    }
+
+    /** Pending cards communicate file type and timestamp before exposing transfer controls or status. */
+    private fun assertNoPendingTransferUi(expectedCards: Int) {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        composeRule.onAllNodesWithText("09:41", useUnmergedTree = true).assertCountEquals(expectedCards)
+        composeRule
+            .onAllNodesWithText(context.getString(R.string.attachment_type_pdf), useUnmergedTree = true)
+            .assertCountEquals(expectedCards)
+        listOf(
+            R.string.media_preparing_attachment,
+            R.string.media_preparing_download,
+            R.string.media_downloading,
+            R.string.media_tap_to_download,
+        ).forEach { label ->
+            val text = context.getString(label)
+            composeRule.onAllNodesWithText(text, useUnmergedTree = true).assertCountEquals(0)
+            composeRule.onAllNodesWithContentDescription(text, useUnmergedTree = true).assertCountEquals(0)
+        }
+        val cancelLabel = context.getString(R.string.media_cancel_download)
+        val cancelAction =
+            SemanticsMatcher("offers Cancel download") { node ->
+                node.config.getOrNull(SemanticsActions.OnClick)?.label == cancelLabel
+            }
+        composeRule.onAllNodes(cancelAction, useUnmergedTree = true).assertCountEquals(0)
+        val progress = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
+        composeRule.onAllNodes(progress, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    /** The same cards become actionable for Open or Download while preserving bounds and cache-hit behavior. */
+    private fun assertResolvedFileCards(
+        cases: List<ProductionCase>,
+        pendingBounds: Map<String, Rect>,
+    ) {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            cases.all { case ->
+                val expected = if (case.retained) AttachmentTransferState.Available else AttachmentTransferState.Remote
+                val enabledCard = hasTestTag(case.cardTag) and isEnabled()
+                case.transferState.value == expected &&
+                    composeRule.onAllNodes(enabledCard).fetchSemanticsNodes().size == 1
             }
         }
+        val download = context.getString(R.string.media_tap_to_download)
+        val pdf = context.getString(R.string.attachment_type_pdf_description)
+        composeRule.onAllNodesWithContentDescription(download, useUnmergedTree = true).assertCountEquals(1)
+        composeRule.onAllNodesWithContentDescription(pdf, useUnmergedTree = true).assertCountEquals(2)
         cases.forEach { case ->
-            assertTrue(
-                "cold hydration must start for ${case.fileName}",
-                case.hydrationEntered.await(5, TimeUnit.SECONDS),
-            )
-            assertEquals(AttachmentTransferState.Resolving, case.transferState.value)
-            composeRule
-                .onNodeWithTag(fileAttachmentCardTestTag(case.messageIdHex, 0), useUnmergedTree = true)
-                .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility))
-        }
-        cases.forEach { it.releaseHydration.countDown() }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            cases.all { it.transferState.value == AttachmentTransferState.Available }
-        }
-        composeRule.waitForIdle()
-        cases.forEach { case ->
-            composeRule
-                .onNodeWithTag(fileAttachmentCardTestTag(case.messageIdHex, 0), useUnmergedTree = true)
-                .assert(
-                    SemanticsMatcher("is no longer hidden after definitive cache readiness") { node ->
-                        !node.config.contains(SemanticsProperties.HideFromAccessibility)
-                    },
-                )
-            composeRule.onNodeWithText(case.fileName).assertExists()
+            val card = composeRule.onNodeWithTag(case.cardTag, useUnmergedTree = true).assertIsEnabled()
+            assertEquals(pendingBounds.getValue(case.cardTag), card.fetchSemanticsNode().boundsInRoot)
+            composeRule.onNodeWithText(case.fileName).assertIsDisplayed()
             assertFalse(
                 "first-frame availability must not hydrate production L1",
                 case.controller.hasCachedAttachmentInMemory(case.messageIdHex, 0),
             )
-            assertEquals("a cached first frame must not cross the MDK boundary", 0, case.marmotCalls.get())
+            if (case.retained) {
+                assertEquals("a cached first frame must not cross the MDK boundary", 0, case.marmotCalls.get())
+            }
             case.controller.releaseAttachmentTransferState(case.messageIdHex, 0)
         }
     }
@@ -330,16 +399,26 @@ class ReceivedFileCachedFirstFrameTest {
         keys.forEach { key -> composeRule.onAllNodesWithTag(key).assertCountEquals(1) }
     }
 
+    /** Mounts a production card backed by a real disk cache whose first listing can be held by the test. */
     private fun productionCase(
         suffix: String,
         autoDownloadAllowed: Boolean,
+        retained: Boolean = true,
     ): ProductionCase {
         val directory = Files.createTempDirectory("received-file-production-$suffix").toFile()
         productionCacheDirs += directory
-        val messageIdHex = (if (autoDownloadAllowed) "11" else "10") + "00".repeat(31)
+        val messageIdPrefix =
+            when {
+                !retained -> "12"
+                autoDownloadAllowed -> "11"
+                else -> "10"
+            }
+        val messageIdHex = messageIdPrefix + "00".repeat(31)
         val fileName = "$suffix.pdf"
         val cacheKey = mediaCacheKey(ACCOUNT_REF, GROUP_ID, messageIdHex, 0)
-        DiskByteCache(directory, maxBytes = 1024, keyProvider = keyProvider).put(cacheKey, ByteArray(40) { 7 })
+        if (retained) {
+            DiskByteCache(directory, maxBytes = 1024, keyProvider = keyProvider).put(cacheKey, ByteArray(40) { 7 })
+        }
         val hydrationEntered = CountDownLatch(1)
         val releaseHydration = CountDownLatch(1)
         val coldCache =
@@ -364,6 +443,7 @@ class ReceivedFileCachedFirstFrameTest {
             controller = controller,
             messageIdHex = messageIdHex,
             fileName = fileName,
+            retained = retained,
             reference = fileReference(fileName),
             transferState = transferState,
             marmotCalls = marmotCalls,
@@ -410,12 +490,15 @@ class ReceivedFileCachedFirstFrameTest {
         val controller: ConversationController,
         val messageIdHex: String,
         val fileName: String,
+        val retained: Boolean,
         val reference: MediaAttachmentReferenceFfi,
         val transferState: kotlinx.coroutines.flow.StateFlow<AttachmentTransferState>,
         val marmotCalls: AtomicInteger,
         val hydrationEntered: CountDownLatch,
         val releaseHydration: CountDownLatch,
-    )
+    ) {
+        val cardTag = fileAttachmentCardTestTag(messageIdHex, 0)
+    }
 
     private class BlockingListFilesDir(
         private val delegate: File,
@@ -424,9 +507,10 @@ class ReceivedFileCachedFirstFrameTest {
     ) : File(delegate.path) {
         override fun mkdirs(): Boolean = delegate.mkdirs()
 
+        /** Blocks the disk cache's index scan until the pending card has been tested. */
         override fun listFiles(): Array<File>? {
             hydrationEntered.countDown()
-            releaseHydration.await(5, TimeUnit.SECONDS)
+            check(releaseHydration.await(20, TimeUnit.SECONDS)) { "The test did not release disk hydration" }
             return delegate.listFiles()
         }
     }

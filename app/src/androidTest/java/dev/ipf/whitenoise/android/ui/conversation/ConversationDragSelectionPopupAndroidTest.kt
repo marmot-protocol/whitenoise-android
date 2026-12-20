@@ -19,10 +19,18 @@ import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.marmotkit.MarkdownBlockFfi
@@ -41,6 +49,7 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.conversation.messages.FORWARD_CHAT_PICKER_SCREEN_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_ACTION_MENU_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
@@ -80,6 +89,69 @@ class ConversationDragSelectionPopupAndroidTest {
     @Test
     fun hydratedOwnRowsKeepSelectionDuringHeldPopupHandoff() {
         assertHeldSelection(ownRows(hydrated = true), scenario = "hydrated-sent-overflow")
+    }
+
+    /** Select from retained history, then open and dismiss the real batch Forward picker. */
+    @Test
+    fun frozenConversationOpensForwardFromRetainedMessage() {
+        val group = conversationTimelineTestGroup().copy(unrecoverable = true)
+        val members = conversationTimelineMemberSnapshot()
+        val message = timelineRecord("7".repeat(64), 1uL, "Retained group message")
+        val page = timelinePage(message)
+        val scripted =
+            ScriptedConversationLiveSubscriptions(listOf(ScriptedConversationTimelineSubscription(page)), group)
+        val appState = conversationTimelineTestAppState(scripted.subscriptions)
+        val controller =
+            ConversationController(
+                appState = appState,
+                initialGroup = group,
+                initialMemberSnapshot = members,
+                startOnConstruction = false,
+            )
+        try {
+            composeRule.runOnUiThread {
+                runBlocking { controller.applyTimelinePage(page, replaceWindow = true, updatePagination = true) }
+                controller.markAuthoritativeTimelinePublishedForTest()
+            }
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    ConversationScreen(
+                        appState = appState,
+                        chat = ChatListItem(group, null, null, 1, memberSnapshot = members),
+                        controller = controller,
+                        onBack = {},
+                    )
+                }
+            }
+            composeRule.onNode(hasSetTextAction()).assertDoesNotExist()
+            composeRule
+                .onNodeWithText("Retained group message", useUnmergedTree = true)
+                .performTouchInput { longClick() }
+            composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertIsDisplayed()
+            composeRule.onNodeWithText(composeRule.activity.getString(R.string.reply)).assertDoesNotExist()
+            composeRule
+                .onNodeWithText(composeRule.activity.getString(R.string.more_message_actions))
+                .performScrollTo()
+                .performClick()
+            composeRule.onNodeWithText(composeRule.activity.getString(R.string.select)).performScrollTo().performClick()
+            composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertDoesNotExist()
+            composeRule
+                .onNodeWithText(composeRule.activity.getString(R.string.conversation_select_messages))
+                .assertIsDisplayed()
+            composeRule
+                .onNodeWithContentDescription(composeRule.activity.getString(R.string.forward))
+                .performClick()
+            val picker = hasTestTag(FORWARD_CHAT_PICKER_SCREEN_TEST_TAG)
+            composeRule.onNode(picker).assertIsDisplayed()
+            val close = composeRule.activity.getString(R.string.close)
+            composeRule.onNode(hasContentDescription(close) and hasAnyAncestor(picker)).performClick()
+            // Return window focus before retiring the controller and destroying the host Activity.
+            val host = composeRule.activity
+            composeRule.waitUntil(timeoutMillis = 5_000) { composeRule.runOnUiThread { host.hasWindowFocus() } }
+            composeRule.onNode(picker).assertDoesNotExist()
+        } finally {
+            retireController(controller, originalCallback = null)
+        }
     }
 
     /** Keeps every input identical between fallback and hydrated own-row rendering. */

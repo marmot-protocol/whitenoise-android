@@ -2642,6 +2642,13 @@
     <string name="profile_actions">Profile actions</string>
     <string name="profile_groups_section">Groups</string>
     <string name="group_actions">Group actions</string>
+    <string name="profile_last_message_section">In this group</string>
+    <string name="profile_last_message">Last message</string>
+    <string name="profile_last_message_loading">Looking through this device\'s messages…</string>
+    <string name="profile_last_message_none">No messages from this person in this group are available on this device.</string>
+    <string name="profile_last_message_unavailable">Couldn\'t read this person\'s messages.</string>
+    <string name="profile_last_message_attachment">Attachment</string>
+    <string name="profile_last_message_description">Last message sent %1$s: %2$s</string>
     <string name="remove_from_group">Remove from group</string>
     <string name="make_admin_question">Make %1$s an admin?</string>
     <string name="remove_admin_question">Remove %1$s as an admin?</string>
@@ -3135,6 +3142,7 @@
     <string name="remote_signer_status_unreachable">Signer offline. Reading still works; sending waits until it’s back.</string>
     <string name="remote_signer_status_declined">Your signer declined the last request.</string>
     <string name="remote_signer_status_disconnected">Signer disconnected. Reading still works; sending waits until it’s back.</string>
+    <string name="remote_signer_status_disconnect_incomplete">Couldn’t disconnect the signer. Try again.</string>
     <string name="remote_signer_status_ended">Pairing ended. Pair again to keep signing.</string>
     <string name="remote_signer_action_retry">Retry connection</string>
     <string name="remote_signer_action_review">Review permissions</string>

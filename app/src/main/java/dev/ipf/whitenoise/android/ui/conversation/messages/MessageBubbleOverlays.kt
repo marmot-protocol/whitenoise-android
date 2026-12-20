@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.state.dismissReports
 import dev.ipf.whitenoise.android.state.localForwardSlots
 import dev.ipf.whitenoise.android.state.ownsForwardProbe
 import dev.ipf.whitenoise.android.state.reportsFor
+import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.state.teamReportingAvailable
 import dev.ipf.whitenoise.android.ui.common.allowedAvatarSource
 import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerPurpose
@@ -224,6 +225,7 @@ private fun MessageBubbleForwardSheetHost(
         confirmEnabled = inputs.forwardConfirmEnabled,
         canSubmit = inputs.canConfirmForward,
         verifySubmit = verifySubmit,
+        sourceActionsRestricted = { controller.restrictsLocalMessageActions },
         onDismiss = {
             surfaces.forwardRequestId = null
             surfaces.forwardSheetOpen = false

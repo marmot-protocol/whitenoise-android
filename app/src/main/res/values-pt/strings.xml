@@ -2448,6 +2448,13 @@
     <string name="profile_actions">Ações do perfil</string>
     <string name="profile_groups_section">Grupos</string>
     <string name="group_actions">Ações do grupo</string>
+    <string name="profile_last_message_section">Neste grupo</string>
+    <string name="profile_last_message">Última mensagem</string>
+    <string name="profile_last_message_loading">Procurando nas mensagens deste dispositivo…</string>
+    <string name="profile_last_message_none">Nenhuma mensagem desta pessoa neste grupo está disponível neste dispositivo.</string>
+    <string name="profile_last_message_unavailable">Não foi possível ler as mensagens desta pessoa.</string>
+    <string name="profile_last_message_attachment">Anexo</string>
+    <string name="profile_last_message_description">Última mensagem enviada em %1$s: %2$s</string>
     <string name="remove_from_group">Remover do grupo</string>
     <string name="make_admin_question">Tornar %1$s admin?</string>
     <string name="remove_admin_question">Remover %1$s como admin?</string>
@@ -2926,6 +2933,7 @@
     <string name="remote_signer_status_unreachable">O assinador está offline. Você pode ler, mas o envio só volta quando ele estiver online.</string>
     <string name="remote_signer_status_declined">O teu aplicativo de assinatura recusou o último pedido.</string>
     <string name="remote_signer_status_disconnected">O assinador está desconectado. Você pode ler, mas o envio só volta quando ele se reconectar.</string>
+    <string name="remote_signer_status_disconnect_incomplete">Não foi possível desligar o app de assinatura. Tente novamente.</string>
     <string name="remote_signer_status_ended">Pareamento encerrado. Pareie novamente para continuar assinando.</string>
     <string name="remote_signer_action_retry">Conexão de retest</string>
     <string name="remote_signer_action_review">Permissões de revisão</string>

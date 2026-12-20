@@ -313,14 +313,13 @@ internal fun messageBubbleTtsLinkTapCoordinator(
 
 /**
  * Whether [item] may be sent to automatic offline translation without an explicit per-message tap.
- * Own sends, read-only previews and disappearing messages stay manual-only so ephemeral plaintext
- * does not cross the AIDL boundary automatically.
+ * Own sends, blocked DMs, pending invite previews and disappearing messages stay manual-only.
  */
 internal fun messageBubbleAutomaticTranslationEligible(
     item: TimelineMessage,
     mine: Boolean,
-    readOnly: Boolean,
-): Boolean = !mine && !readOnly && !isDisappearingTimelineMessage(item)
+    restrictLocalActions: Boolean,
+): Boolean = !mine && !restrictLocalActions && !isDisappearingTimelineMessage(item)
 
 /** Whether [item] carries any disappearing-message retention policy or expiry deadline. */
 private fun isDisappearingTimelineMessage(item: TimelineMessage): Boolean =

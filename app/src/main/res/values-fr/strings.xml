@@ -2448,6 +2448,13 @@
     <string name="profile_actions">Actions du profil</string>
     <string name="profile_groups_section">Groupes</string>
     <string name="group_actions">Actions du groupe</string>
+    <string name="profile_last_message_section">Dans ce groupe</string>
+    <string name="profile_last_message">Dernier message</string>
+    <string name="profile_last_message_loading">Recherche dans les messages de cet appareil…</string>
+    <string name="profile_last_message_none">Aucun message de cette personne dans ce groupe n’est disponible sur cet appareil.</string>
+    <string name="profile_last_message_unavailable">Impossible de lire les messages de cette personne.</string>
+    <string name="profile_last_message_attachment">Pièce jointe</string>
+    <string name="profile_last_message_description">Dernier message envoyé le %1$s : %2$s</string>
     <string name="remove_from_group">Retirer du groupe</string>
     <string name="make_admin_question">Nommer %1$s admin ?</string>
     <string name="remove_admin_question">Retirer le rôle admin à %1$s ?</string>
@@ -2926,6 +2933,7 @@
     <string name="remote_signer_status_unreachable">Application de signature hors ligne. Vous pouvez lire les messages. L’envoi reprendra à son retour en ligne.</string>
     <string name="remote_signer_status_declined">Votre application de signature a refusé la dernière demande.</string>
     <string name="remote_signer_status_disconnected">Application de signature déconnectée. Vous pouvez lire les messages. L’envoi reprendra après la reconnexion.</string>
+    <string name="remote_signer_status_disconnect_incomplete">Impossible de déconnecter l’application de signature. Réessayez.</string>
     <string name="remote_signer_status_ended">Association terminée. Associez à nouveau l’application de signature pour continuer à signer.</string>
     <string name="remote_signer_action_retry">Réessayer la connexion</string>
     <string name="remote_signer_action_review">Autorisations de révision</string>

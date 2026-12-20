@@ -1,8 +1,7 @@
 package dev.ipf.whitenoise.android.ui.common
 
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
@@ -11,6 +10,7 @@ import dev.ipf.whitenoise.android.state.ChatListAvatarSource
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.firstFrameGroupAvatarSources
 import dev.ipf.whitenoise.android.state.isRenderable
+import java.lang.ref.WeakReference
 
 /** Short-lived decoded-pixel pins for at most one bounded visible working set, not a protocol cache. */
 internal data class PreparedGroupAvatarPixels(
@@ -91,18 +91,55 @@ internal class RetainedGroupCompatibilityPixels {
         val image: ImageBitmap,
     )
 
-    private var rows by mutableStateOf(emptyMap<String, Map<ChatListAvatarSource, String>>())
+    private var rows: Map<String, Map<ChatListAvatarSource, String>> = emptyMap()
+    private val rowIncluded = HashMap<String, MutableState<Boolean>>()
+    private val evictedRowIncluded = HashMap<String, WeakReference<MutableState<Boolean>>>()
     private val pictures = mutableMapOf<String, Picture>()
 
     /** Retire pictures when their row leaves the working set or the projection changes its source. */
     fun select(selected: List<CompatibilityAvatarSelection>) {
         val available = selected.associate { it.row to it.sources }
+        val previous = rows
         pictures.entries.removeAll { (row, picture) -> available[row]?.get(picture.source) != picture.key }
         rows = available
+        for (row in previous.keys) {
+            if (row !in available) {
+                (rowIncluded[row] ?: evictedRowIncluded[row]?.get())?.let { state ->
+                    if (state.value) state.value = false
+                }
+            }
+        }
+        for (row in available.keys) {
+            if (row !in previous) {
+                val state = rowIncluded[row] ?: evictedRowIncluded.remove(row)?.get()?.also { rowIncluded[row] = it }
+                if (state != null && !state.value) state.value = true
+            }
+        }
+        trimRowIncluded(available.keys)
+    }
+
+    /** Moves excess excluded inclusion slots to weak references so still-composed observers stay live. */
+    private fun trimRowIncluded(availableKeys: Set<String>) {
+        if (rowIncluded.size <= MAX_COMPATIBILITY_ROW_STATES) return
+        val iter = rowIncluded.entries.iterator()
+        while (iter.hasNext() && rowIncluded.size > MAX_COMPATIBILITY_ROW_STATES) {
+            val entry = iter.next()
+            if (entry.key !in availableKeys) {
+                evictedRowIncluded[entry.key] = WeakReference(entry.value)
+                iter.remove()
+            }
+        }
+        evictedRowIncluded.values.removeAll { it.get() == null }
     }
 
     /** A row that drew before its first measurement can record on the next composition. */
-    fun includes(row: String): Boolean = row in rows
+    fun includes(row: String): Boolean {
+        val slot =
+            rowIncluded.getOrPut(row) {
+                evictedRowIncluded.remove(row)?.get()?.also { it.value = row in rows } ?: mutableStateOf(row in rows)
+            }
+        return slot.value
+    }
 
     /** A changed URL or image hash can never reuse the former picture. */
     fun imageFor(
@@ -122,6 +159,8 @@ internal class RetainedGroupCompatibilityPixels {
         if (key != null && image != null) pictures[row] = Picture(source, key, image)
     }
 }
+
+private const val MAX_COMPATIBILITY_ROW_STATES = 128
 
 /** The exact validated revision these pixels depict; never label fallback pixels as a newer revision. */
 internal data class PreparedAvatarImage(

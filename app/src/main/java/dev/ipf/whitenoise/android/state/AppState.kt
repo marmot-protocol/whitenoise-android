@@ -58,7 +58,6 @@ import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.core.MarmotClientRootGate
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
-import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.core.TimeFormatPreference
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.core.scopedProfileFetcher
@@ -1051,7 +1050,7 @@ class WhiteNoiseAppState private constructor(
 
     internal fun currentPartialNotice(): TransientNotice? = transientNotices.partial()
 
-    private val pendingProfileSheet = PendingProfileSheet()
+    internal val pendingProfileSheet = PendingProfileSheet()
     internal val pendingProfileContour get() = pendingProfileSheet.pendingProfileContour
     internal val pendingProfileOrigin get() = pendingProfileSheet.pendingProfileOrigin
     internal val pendingProfilePresentationId get() = pendingProfileSheet.pendingProfilePresentationId
@@ -1569,11 +1568,10 @@ class WhiteNoiseAppState private constructor(
             currentNotificationUpdateReadScope(update.accountRef, update.groupIdHex)?.directConversation
                 ?: isStoredDirectChat(update)
 
-        override suspend fun mediaKind(update: NotificationUpdateFfi): ReplyMediaKind =
-            resolveNotificationMediaKind(
-                update,
-                ::notificationMessageRecord,
-            )
+        override suspend fun mediaKind(update: NotificationUpdateFfi) = notificationMediaKind(update)
+
+        /** Resolves the reacted-to target message id while the reaction record is still fresh. */
+        override suspend fun reactionTargetMessageId(update: NotificationUpdateFfi) = reactionTargetId(update)
 
         /** Projects only identities that can currently sign notification actions. */
         override fun signedInAccountIds(): Set<String> = accounts.signedInSigningAccountIds()
@@ -1602,7 +1600,7 @@ class WhiteNoiseAppState private constructor(
         )
     }
     internal val maintenanceLifecycle =
-        newMaintenanceLifecycle(marmotIoDispatcher, initialMarmotRuntime, initialAccounts)
+        newMaintenanceLifecycle(marmotTransferDispatcher, initialMarmotRuntime, initialAccounts)
 
     internal val pushWakeRecovery: PushWakeRecoveryController =
         PushWakeRecoveryController(

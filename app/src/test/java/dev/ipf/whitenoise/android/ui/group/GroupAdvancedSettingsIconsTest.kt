@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -39,10 +40,13 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.WIDE_GROUP_MESSAGES
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.awaitSavedSettingUi
 import dev.ipf.whitenoise.android.translation.TRANSLATION_ENABLED
 import dev.ipf.whitenoise.android.translation.TRANSLATION_TARGET
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.settings.ChatDefaultsScreen
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIconKey
+import dev.ipf.whitenoise.android.ui.settings.chatDefaultsRowTag
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -61,7 +65,7 @@ class GroupAdvancedSettingsIconsTest {
     val composeRule = createComposeRule()
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    /** Chat preferences share a leading text edge in the light theme. */
+    /** Chat preferences show their leading icons in the light theme. */
     @Test fun advancedGroupLight() {
         render()
         capture("group_advanced_icons_light")
@@ -101,26 +105,62 @@ class GroupAdvancedSettingsIconsTest {
         composeRule.onNodeWithTag(chatSettingRowTag(TRANSLATION_TARGET)).assertDoesNotExist()
     }
 
-    /** Scoped rows announce where their value comes from without rendering a setting or source glyph. */
+    /** Contextual icons identify settings independently of where their values came from. */
     @Test
     @Config(qualifiers = "en-w360dp-h1200dp-mdpi")
-    fun inheritedRowsHaveAStateDescriptionAndNoGlyph() {
+    fun inheritedChatRowsKeepTheirLeadingIconsAndStateDescriptions() {
         render()
-        val described = SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription)
-        val glyph = SemanticsMatcher.keyIsDefined(SettingsLeadingIconKey)
+        val notifications =
+            hasAnyDescendant(hasText(context.getString(R.string.notifications))) and
+                SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+        assertLeadingIcon(inPreferences(notifications), R.drawable.ic_settings_notifications)
+        assertLeadingIcon(hasTestTag("chat_info.folders"), R.drawable.ic_folder)
+
         val fromDevice = context.getString(R.string.setting_from_device)
-        val scopedSettings = chatScopedSettings(isDm = false).filterNot { it == TRANSLATION_ENABLED }
-        scopedSettings.forEach { setting ->
+        val inheritedDefaults = context.getString(R.string.setting_inherited_defaults)
+        chatScopedSettings(isDm = false).forEach { setting ->
             val row = hasTestTag(chatSettingRowTag(setting))
+            val description = if (setting == TRANSLATION_ENABLED) inheritedDefaults else fromDevice
             composeRule
                 .onNode(row)
-                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, fromDevice))
-            composeRule
-                .onAllNodes(
-                    inPreferences((row or hasAnyAncestor(row)) and (described or glyph)),
-                    useUnmergedTree = true,
-                ).assertCountEquals(0)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, description))
+            assertLeadingIcon(row, setting.icon)
         }
+
+        composeRule.onNodeWithTag(chatSettingRowTag(TRANSLATION_ENABLED)).performClick()
+        assertLeadingIcon(hasTestTag(chatSettingRowTag(TRANSLATION_TARGET)), TRANSLATION_TARGET.icon)
+    }
+
+    /** The same row icons identify account defaults and a setting saved at the account level. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h1200dp-mdpi")
+    fun accountRowsKeepTheirLeadingIconsWhenCustomized() {
+        val appState = appState()
+        composeRule.setContent { WhiteNoiseTheme { ChatDefaultsScreen(appState, onBack = {}) } }
+        chatScopedSettings(isDm = false).forEach { setting ->
+            assertLeadingIcon(hasTestTag(chatDefaultsRowTag(setting)), setting.icon)
+        }
+
+        val row = hasTestTag(chatDefaultsRowTag(WIDE_GROUP_MESSAGES))
+        composeRule.onNode(row).performClick()
+        composeRule.onNodeWithTag("scoped_setting.${WIDE_GROUP_MESSAGES.key.id}.option.true").performClick()
+        val thisAccount = hasText(context.getString(R.string.setting_this_account), substring = true)
+        composeRule.awaitSavedSettingUi(row and thisAccount)
+        assertLeadingIcon(row, WIDE_GROUP_MESSAGES.icon)
+    }
+
+    /** Count the actual leading slots and check that their decorative glyph has no spoken label. */
+    private fun assertLeadingIcon(
+        row: SemanticsMatcher,
+        icon: Int,
+    ) {
+        val descendants = hasAnyAncestor(row)
+        val leading = SemanticsMatcher.keyIsDefined(SettingsLeadingIconKey)
+        composeRule.onAllNodes(descendants and leading, useUnmergedTree = true).assertCountEquals(1)
+        composeRule
+            .onNode(descendants and leading, useUnmergedTree = true)
+            .assert(SemanticsMatcher.expectValue(SettingsLeadingIconKey, icon))
+            .assert(!SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription))
     }
 
     /** At 360 dp an inherited setting uses one line each for its name and effective value. */

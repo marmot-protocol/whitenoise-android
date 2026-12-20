@@ -581,13 +581,13 @@ class ChatListContinuityAndroidTest {
                             if (bindAccount) LaunchedEffect(controller, account) { controller.bind(account) }
                             val searchViewport =
                                 messageReader?.let { reader ->
-                                    rememberGlobalSearchViewport().also { viewport ->
-                                        remember(viewport, reader) {
-                                            val owner = account to state.runtimeGeneration
-                                            viewport.messageResults.obtain(owner) { scope ->
-                                                GlobalSearchResultsController(reader, scope)
-                                            }
+                                    val viewport = rememberGlobalSearchViewport()
+                                    remember(viewport, reader, account, state.runtimeGeneration) {
+                                        val owner = account to state.runtimeGeneration
+                                        viewport.messageResults.obtain(owner) { scope ->
+                                            GlobalSearchResultsController(reader, scope)
                                         }
+                                        viewport
                                     }
                                 }
                             ChatsScreen(

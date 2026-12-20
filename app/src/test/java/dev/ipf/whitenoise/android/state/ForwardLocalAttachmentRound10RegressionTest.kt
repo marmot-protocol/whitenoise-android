@@ -396,6 +396,7 @@ class ForwardLocalAttachmentRound10RegressionTest {
                     activeAccountRef = conversation.boundAccountRef,
                     runtimeGeneration = conversation.appState.runtimeGeneration,
                     composerGate = ComposerGate.COMPOSER,
+                    restrictLocalActions = false,
                     appState = conversation.appState,
                 )
             val deleteStates = remember { ConversationBatchDeleteStates() }

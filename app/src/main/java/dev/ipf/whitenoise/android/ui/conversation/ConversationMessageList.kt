@@ -438,13 +438,12 @@ private fun BoxScope.ConversationJumpControls(
                 onClick = {
                     navigationState.cancelJobs()
                     navigationState.focusTargetRetry.clear()
-                    navigationState.transcriptNavigationJob =
-                        scope.launch {
-                            scrollCoordinator.jumpToNewestEdge(
-                                placeTail = { place -> controller.placeNewestEdge(rows.timelineViewport, place) },
-                                resolveTailIndex = { currentTailIndex },
-                            )
-                        }
+                    navigationState.launchTranscriptNavigation(scope) {
+                        scrollCoordinator.jumpToNewestEdge(
+                            placeTail = { place -> controller.placeNewestEdge(rows.timelineViewport, place) },
+                            resolveTailIndex = { currentTailIndex },
+                        )
+                    }
                 },
             )
         }

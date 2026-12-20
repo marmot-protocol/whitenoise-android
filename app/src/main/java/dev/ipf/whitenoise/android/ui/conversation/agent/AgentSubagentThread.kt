@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -19,7 +20,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.isOpenSubagentTask
@@ -40,26 +40,33 @@ internal fun rememberSubagentThreadTask(
     controller: ConversationController,
     page: TimelinePageFfi?,
     taskId: String?,
-): AgentItem? =
-    produceState<AgentItem?>(null, controller, page, taskId) {
-        val account = controller.conversationAccountRef
-        if (taskId == null || account == null) {
-            value = null
-            return@produceState
-        }
-        val read =
-            runCatchingCancellable {
-                controller.appState.marmotIo {
-                    retainedThreadParent(account, controller.group.groupIdHex, taskId)
-                }
-            }.getOrNull()
-        value = read?.asSubagentTask()
-    }.value?.takeIf { it.rowId == taskId }
+): AgentItem? {
+    val input =
+        produceState<AgentItemReader.Input?>(null, controller, page, taskId) {
+            val account = controller.conversationAccountRef
+            if (taskId == null || account == null) {
+                value = null
+                return@produceState
+            }
+            value =
+                runCatchingCancellable {
+                    controller.appState.marmotIo {
+                        retainedThreadParent(account, controller.group.groupIdHex, taskId)
+                    }
+                }.getOrNull()?.subagentTaskInput()
+        }.value
+    return remember(controller, input, taskId) {
+        input
+            ?.takeIf { it.rowId == taskId }
+            ?.let(controller.agentTimeline::itemFor)
+            ?.takeIf { it.isSubagentTask() }
+    }
+}
 
-/** Read the same actionable task kind for the thread header and for request restoration. */
-internal fun TimelineMessageRecordFfi.asSubagentTask(): AgentItem? {
+/** Keep only the usable task fields read by the thread header and request restoration. */
+internal fun TimelineMessageRecordFfi.subagentTaskInput(): AgentItemReader.Input? {
     if (deleted || invalidationStatus != null || agentItem?.itemType != "task") return null
-    return AgentItemReader.read(TimelineProjector.toAppMessageRecord(this), this)?.takeIf { it.isSubagentTask() }
+    return AgentItemReader.input(this)
 }
 
 /** The task's title and state with its Stop, above the thread's rows. */

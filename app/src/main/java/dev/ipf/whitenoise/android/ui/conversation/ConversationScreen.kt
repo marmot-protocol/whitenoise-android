@@ -73,6 +73,8 @@ import dev.ipf.whitenoise.android.state.loadTeamReporting
 import dev.ipf.whitenoise.android.state.logUnreadCountDivergence
 import dev.ipf.whitenoise.android.state.reconcile
 import dev.ipf.whitenoise.android.state.recordProductObservation
+import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sendSticker
 import dev.ipf.whitenoise.android.state.snapshotReply
 import dev.ipf.whitenoise.android.state.timelineMayContainHiddenRows
@@ -135,7 +137,6 @@ import dev.ipf.whitenoise.android.ui.rememberRecentEmojiRecentsOwner
 import dev.ipf.whitenoise.android.ui.settings.ChatComposerToolbarPage
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 import dev.ipf.whitenoise.android.ui.settings.SettingsCardMorph
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -157,7 +158,7 @@ internal fun ConversationScreen(
     // When opened from a chat-list message-body search hit (issue #290), the matched message id to scroll to and
     // briefly highlight once the timeline has paged it in. Null for every normal open path.
     focusMessageId: String? = null,
-    // True only when focusMessageId came from a search result, which lands with the search rules (#1945).
+    // Search results (#1945) and profile last-message jumps (#4892) share the search landing rules.
     focusFromSearch: Boolean = false,
     // Advances for repeated shell-level focus requests to the same message.
     focusMessageRequestId: Long = 0L,
@@ -412,7 +413,6 @@ internal fun ConversationScreen(
     val batchActionStates =
         remember(chat.id, conversationAccountRef, appState.runtimeGeneration) { ConversationBatchActionStates() }
     var batchForwardSnapshot by batchActionStates.forwardSnapshot
-    var batchForwardOrigin by batchActionStates.forwardOrigin
     var batchInfoOrigin by batchActionStates.infoOrigin
     var batchInfoSelection by batchActionStates.infoSelection
     val batchDeleteStates =
@@ -791,6 +791,10 @@ internal fun ConversationScreen(
             notificationOpenRequestId,
         )
     val composerGate = composerPresentation.gate
+    val restrictLocalActions = composerGate.restrictsLocalMessageActions || controller.restrictsLocalMessageActions
+    LaunchedEffect(restrictLocalActions) {
+        if (restrictLocalActions) selectedMessages.clear()
+    }
 
     val timelineUnderlayEnabled =
         composerGate == ComposerGate.COMPOSER &&
@@ -807,6 +811,7 @@ internal fun ConversationScreen(
             activeAccountRef = conversationAccountRef,
             runtimeGeneration = appState.runtimeGeneration,
             composerGate = composerGate,
+            restrictLocalActions = restrictLocalActions,
             appState = appState,
         )
     val renderedSize = renderedTimeline.size
@@ -1085,7 +1090,11 @@ internal fun ConversationScreen(
             acceptedSendRevealedTranscript = true
             revealSentMessage()
         }
-    val exitConversation = rememberConversationExit(scrollCoordinator, staged, exitConversationRoute)
+    val exitConversation =
+        rememberProfileJumpExit(presentationState, scrollCoordinator, staged, exitConversationRoute) {
+            composerDismissInProgressState.value = true
+            keyboardController?.hide()
+        }
     ChatsReturnShortcut(available = !freezeRoutePresentation && !transcriptRoutedAway, exit = exitConversation)
 
     ConversationImportedShareEffects(staged)
@@ -1478,6 +1487,7 @@ internal fun ConversationScreen(
             transcriptRoutedAway = transcriptRoutedAway,
             filterSheetOpen = conversationSearchState.filterSheetOpen,
             systemBackClosesConversation = systemBackClosesConversation,
+            surfaceState = presentationState,
             textSelectionActive = textSelectionMessageId != null,
             messageSelectionActive = selectionMode,
             navigationState = navigationState,
@@ -1879,15 +1889,9 @@ internal fun ConversationScreen(
             ttsFocusSessionId,
             navigationState.focusTargetRetry.generation,
         ) {
-            /** Reads the latest route- and account-scoped focus target for this effect generation. */
-            fun latestFocusMessageId(): String? =
-                resolveConversationFocusMessageId(
-                    appState,
-                    ttsFocusSessionId,
-                    focusMessageId,
-                    conversationAccountRef,
-                    controller.group.groupIdHex,
-                )
+            val latestFocusMessageId: () -> String? = {
+                latestFocusId(appState, controller, conversationAccountRef, ttsFocusSessionId, focusMessageId)
+            }
 
             var focus = latestFocusMessageId() ?: return@LaunchedEffect
             val navigationRequest = navigationState.beginRouteFocus()
@@ -1981,7 +1985,7 @@ internal fun ConversationScreen(
     val openDetailsFromHeader: () -> Unit = {
         settingsMotion.launchFromComposer(captureMenuImeBackdrop(displayedMenuImeBottom, imeInsets.getBottom(density)))
         keyboardController?.hide()
-        showDetails = true
+        presentationState.openDetailsManually()
     }
     val openConversationSearch =
         navigationState.searchShortcut(!freezeRoutePresentation && !transcriptRoutedAway && !selectionMode) {
@@ -2141,30 +2145,38 @@ internal fun ConversationScreen(
         attempts: List<BatchDeleteAttempt>,
         priorRetryState: BatchDeleteRetryState?,
     ) {
+        if (controller.restrictsLocalMessageActions) return
         if (attempts.isEmpty() || !batchDeleteSubmissionGuard.tryStart()) return
         batchDeleteInFlight = true
         appState.launchMutation {
             val completedOutcomes = mutableListOf<BatchDeleteOperationOutcome>()
             try {
                 val result =
-                    executeBatchDelete(
-                        attempts = attempts,
-                        // The controller revalidates current moderation
-                        // capability on every initial attempt and retry.
-                        deleteForEveryone = { record ->
-                            controller.deleteMessageResult(record, presentFailure = false)
+                    runCatchingCancellable(
+                        onCancellation = {
+                            batchDeleteRetryState =
+                                reconcileCancelledBatchDelete(
+                                    selectedMessages = selectedMessages,
+                                    completedOutcomes = completedOutcomes,
+                                    priorRetryState = priorRetryState,
+                                    restrictLocalActions = controller.restrictsLocalMessageActions,
+                                )
                         },
-                        hideLocally = controller::hideMessageForMeResult,
-                        onOutcome = completedOutcomes::add,
-                    )
+                    ) {
+                        executeBatchDelete(
+                            attempts = attempts,
+                            // The controller revalidates moderation on every attempt.
+                            deleteForEveryone = { record ->
+                                controller.deleteMessageResult(record, presentFailure = false)
+                            },
+                            hideLocally = controller::hideMessageForMeResult,
+                            onOutcome = completedOutcomes::add,
+                        )
+                    }.getOrThrow()
                 val retryState =
                     priorRetryState?.afterRetry(result)
                         ?: BatchDeleteRetryState.from(result)
-                selectedMessages.clear()
-                retryState.failedAttempts.forEach { attempt ->
-                    val selection = attempt.selection
-                    selectedMessages[selection.action.messageId] = selection
-                }
+                restoreBatchDeleteSelection(selectedMessages, retryState, controller.restrictsLocalMessageActions)
                 if (retryState.failures.isEmpty()) {
                     batchDeleteRetryState = null
                     controller.boundAccountRef?.let { accountRef ->
@@ -2175,20 +2187,8 @@ internal fun ConversationScreen(
                         )
                     }
                 } else {
-                    batchDeleteRetryState = retryState
+                    batchDeleteRetryState = retryState.takeUnless { controller.restrictsLocalMessageActions }
                 }
-            } catch (cancellation: CancellationException) {
-                // Keep unresolved work selected, but do not retry operations
-                // that committed before lifecycle/user cancellation arrived.
-                val completedResult = BatchDeleteResult(completedOutcomes)
-                completedOutcomes
-                    .filter(BatchDeleteOperationOutcome::succeeded)
-                    .forEach { selectedMessages.remove(it.attempt.selection.action.messageId) }
-                val updatedRetryState =
-                    priorRetryState?.afterRetry(completedResult)
-                        ?: BatchDeleteRetryState.from(completedResult)
-                batchDeleteRetryState = updatedRetryState.takeIf { it.failures.isNotEmpty() }
-                throw cancellation
             } finally {
                 batchDeleteSubmissionGuard.finish()
                 batchDeleteInFlight = false
@@ -2487,16 +2487,7 @@ internal fun ConversationScreen(
     @Composable
     @Suppress("LongMethod", "CyclomaticComplexMethod")
     fun conversationOverlays() {
-        BatchForwardSheetHost(
-            appState = appState,
-            controller = controller,
-            selectedMessages = selectedMessages,
-            actionStates = batchActionStates,
-            onDismiss = {
-                batchForwardSnapshot = null
-                selectedMessages.clear()
-            },
-        )
+        ConversationBatchForwardHost(batch, controller, appState)
 
         batchInfoSelection?.let { infoSelection ->
             val infoRecord = infoSelection.record
@@ -2519,7 +2510,7 @@ internal fun ConversationScreen(
             )
         }
 
-        if (showBatchDeleteConfirm) {
+        if (showBatchDeleteConfirm && !restrictLocalActions) {
             ConversationBatchDeleteConfirmation(
                 uiState = batchSelectionUi,
                 deleteInFlight = batchDeleteInFlight,

@@ -275,7 +275,6 @@ class TtsQuickTransportWiringCoverageTest {
                                 showSenderName = false,
                                 showSenderAvatar = false,
                                 collapseLongMessages = false,
-                                readOnly = false,
                                 ttsQuickTransportViewportLock = rowLock,
                             )
                         }

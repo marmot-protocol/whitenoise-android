@@ -10,6 +10,14 @@
         "test_ids": [
           "CON-033"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerSubscriptions.kt",
+        "surface": "Non-blocking initial read-state reconciliation skipping redundant RW initialization when the window frame is already initialized",
+        "anchor": "internal fun ConversationController.reconcileInitialReadState(",
+        "test_ids": [
+          "CON-033"
+        ]
       }
     ]
   },

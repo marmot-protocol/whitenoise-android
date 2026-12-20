@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isForwardOwnerSignedIn
 import dev.ipf.whitenoise.android.state.matchesForwardMediaPayload
 import dev.ipf.whitenoise.android.state.mediaReferencesFor
+import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.ui.share.DestinationPickerConfirmButton
 
 /** Whether the active forward picker may confirm submission right now; false while a local re-probe is pending. */
@@ -132,12 +133,14 @@ internal fun MessageBubbleForwardAvailability.overlayState(
     isActionMenuOpen: Boolean,
     surfaces: MessageBubbleSurfaceState,
     deleted: Boolean,
+    localActionsRestricted: Boolean = false,
 ): MessageBubbleForwardOverlayState =
     overlayState(
         isActionMenuOpen = isActionMenuOpen,
         forwardSheetOpen = surfaces.forwardSheetOpen,
         forwardSnapshot = surfaces.forwardSnapshot,
         deleted = deleted,
+        localActionsRestricted = localActionsRestricted,
     )
 
 /** Computes the bubble's live forward overlay state from explicit sheet-open and snapshot fields. */
@@ -146,11 +149,13 @@ internal fun MessageBubbleForwardAvailability.overlayState(
     forwardSheetOpen: Boolean,
     forwardSnapshot: ForwardMessagePayload?,
     deleted: Boolean,
+    localActionsRestricted: Boolean = false,
 ): MessageBubbleForwardOverlayState {
     val currentEligibility = if (isActionMenuOpen || forwardSheetOpen) eligibility.value else null
     val livePayload = (currentEligibility as? ForwardEligibility.Eligible)?.payload
     // Text is self-contained; a media snapshot still needs an unchanged live source.
-    val openPayload = forwardSnapshot?.takeIf { it.matchesLiveBubblePayload(livePayload) }
+    val openPayload =
+        forwardSnapshot?.takeIf { !localActionsRestricted && it.matchesLiveBubblePayload(livePayload) }
     val pickerVisible = forwardSheetOpen && !deleted && openPayload != null
     val reprobing = if (forwardSheetOpen) isReprobing.value else false
     val confirmEnabled = !reprobing || openPayload is ForwardMessagePayload.Text
@@ -160,8 +165,15 @@ internal fun MessageBubbleForwardAvailability.overlayState(
         pickerVisible = pickerVisible,
         confirmEnabled = confirmEnabled,
         canConfirm = {
-            openPayload is ForwardMessagePayload.Text ||
-                (openPayload != null && !isReprobing.value && openPayload.matchesLiveBubblePayload(resolvePayload()))
+            !localActionsRestricted &&
+                (
+                    openPayload is ForwardMessagePayload.Text ||
+                        (
+                            openPayload != null &&
+                                !isReprobing.value &&
+                                openPayload.matchesLiveBubblePayload(resolvePayload())
+                        )
+                )
         },
     )
 }
@@ -287,6 +299,7 @@ internal fun RestoredForwardMediaSheetHost(
             confirmEnabled = validation.gate.confirmEnabled,
             canSubmit = validation.canSubmit,
             verifySubmit = validation.verifySubmit,
+            sourceActionsRestricted = { controller.restrictsLocalMessageActions },
         )
     }
 }

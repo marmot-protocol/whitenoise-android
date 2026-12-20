@@ -48,7 +48,6 @@ internal class PaintTimelineRow(
             showSenderName = false,
             showSenderAvatar = false,
             collapseLongMessages = collapseLongMessages,
-            readOnly = false,
             ttsSentenceLayoutSink = sentenceLayouts,
             parseMarkdown = { item.record.contentTokens },
         )

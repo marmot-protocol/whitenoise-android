@@ -167,12 +167,12 @@ class NotificationTonesTest {
                 Triple(
                     NotificationTone.DING,
                     "ding-v1",
-                    "2ff4a14155ecef716aaa40023bf31d3df8b623915af723cd2a95f96994198917",
+                    "2cd28af86d287260c8a22aa7a93a4479304a5b1e2fce4fc987b6a7de6b29ad9b",
                 ),
                 Triple(
                     NotificationTone.PULSE,
                     "pulse-v1",
-                    "673393abf8cdccbebca572d394d4e9ceca5b19c9157ae3527a163f82151193ca",
+                    "52a879132190c74af489c2b87d4e5c2a1eebf6c15a52e9e3bac9d92d2f95cc43",
                 ),
             )
         retained.forEach { (tone, token, expectedHash) ->

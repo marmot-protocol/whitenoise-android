@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.forwardLocalCandidateIndices
 import dev.ipf.whitenoise.android.state.mediaReferencesFor
+import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
 import java.util.UUID
 
@@ -82,6 +83,17 @@ internal fun ConversationMediaViewerOwner.matchesPageSource(
         sourceController.boundAccountRef == accountRef &&
         sourceController.group.groupIdHex.equals(page.groupIdHex ?: conversationId, ignoreCase = true)
 
+/** Binds viewer forwarding to the active account, runtime and original conversation. */
+private fun ConversationMediaViewerOwner.canForwardPage(
+    page: MediaViewerPage,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+): Boolean =
+    matchesPageSource(page, controller) &&
+        appState.activeAccountRef == accountRef &&
+        appState.runtimeGeneration == runtimeGeneration &&
+        controller.group.groupIdHex == conversationId
+
 /** The viewer forwards a complete native source message, never a renumbered subset of its album. */
 @Suppress("LongParameterList")
 internal fun mediaViewerForwardEligibility(
@@ -138,14 +150,14 @@ private fun liveViewerForwardItem(
             appState.runtimeGeneration == owner.runtimeGeneration &&
             controller.group.groupIdHex == owner.conversationId
     return controller
-        .takeIf { current && !it.group.pendingConfirmation }
+        .takeIf { current && !it.restrictsLocalMessageActions }
         ?.timeline
         ?.firstOrNull { it.record.messageIdHex == page.messageIdHex }
 }
 
 /** Evaluates viewer forward eligibility for [page] against explicit [cachedIndices] without side effects. */
 @Suppress("LongParameterList")
-private fun viewerForwardEligibilityWithCache(
+internal fun viewerForwardEligibilityWithCache(
     page: MediaViewerPage,
     item: TimelineMessage,
     owner: ConversationMediaViewerOwner,
@@ -254,19 +266,6 @@ private fun buildViewerForwardRequest(
         destinationAccountRef = null,
         selectedGroupIds = emptyList(),
     )
-}
-
-/** Computes prospective viewer eligibility assuming every locator-less attachment slot is locally present. */
-private fun prospectiveViewerForwardEligibility(
-    page: MediaViewerPage?,
-    item: TimelineMessage?,
-    owner: ConversationMediaViewerOwner,
-    controller: ConversationController,
-    atSeconds: ULong,
-): ForwardEligibility? {
-    if (page == null || item == null) return null
-    val allLocal = controller.forwardLocalCandidateIndices(item).toSet()
-    return viewerForwardEligibilityWithCache(page, item, owner, controller, atSeconds, allLocal)
 }
 
 /** Builds the viewer's forward action callbacks without growing [rememberMediaViewerForwardActions]. */
@@ -383,6 +382,7 @@ internal fun rememberMediaViewerForwardActions(
         nativeCache = nativeCache,
         revision = requestRevision,
         canSubmit = canSubmit,
+        sourceActionsRestricted = { controller.restrictsLocalMessageActions },
         onDiscard = discard,
     )
     return viewerForwardActions(

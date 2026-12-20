@@ -53,6 +53,8 @@ internal class EventCardConversationFixture(
     seedOptimistic: (WhiteNoiseAppState) -> Unit = {},
     private val cacheRead: () -> Unit,
     private val profileRead: () -> Unit = {},
+    private val parseMarkdownHook: (String) -> Unit = {},
+    initialWindowFrame: ConversationWindowFrame? = null,
 ) : AutoCloseable {
     val cacheReads = AtomicInteger()
 
@@ -74,7 +76,11 @@ internal class EventCardConversationFixture(
                         backwardsPage = backwardsPage,
                         anchorPage = anchorPage,
                         jumpOutcomes = jumpOutcomes,
-                    ),
+                    ).apply {
+                        if (initialWindowFrame != null) {
+                            installedWindow = InstalledConversationWindow(snapshotPage, initialWindowFrame)
+                        }
+                    },
                 ),
             group = conversationTimelineTestGroup(),
         )
@@ -174,6 +180,7 @@ internal class EventCardConversationFixture(
             when (method.name.substringBefore('-')) {
                 "parseMarkdown" -> {
                     val text = args!![0] as String
+                    parseMarkdownHook(text)
                     if ("nostr:" in text) cardParses.incrementAndGet()
                     parsedNote(text)
                 }
