@@ -1,0 +1,178 @@
+package dev.ipf.whitenoise.android.ui.conversation
+
+import android.os.SystemClock
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.ipf.marmotkit.HostPerformanceOperationFfi
+import dev.ipf.marmotkit.HostPerformanceOutcomeFfi
+import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.whitenoise.android.BackOptInFixtureActivity
+import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
+import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
+import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.timelinePage
+import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.lang.reflect.Proxy
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** Exercises the committed settings routes and inbound visibility recorder on Android. */
+@RunWith(AndroidJUnit4::class)
+class ConversationInboundVisibilityDeviceTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<BackOptInFixtureActivity>()
+
+    /** Commits real timeline windows and observes the host outcome at the native recorder boundary. */
+    @Test
+    fun settingsRoutesExcludeCoveredArrivalsAndFreshVisibleArrivalStillReports() {
+        val surface = ConversationSurfaceState()
+        val group = conversationTimelineTestGroup()
+        val members = conversationTimelineMemberSnapshot()
+        val samples = CopyOnWriteArrayList<HostPerformanceOutcomeFfi>()
+        val app =
+            conversationTimelineTestAppState(
+                ScriptedConversationLiveSubscriptions(emptyList(), group).subscriptions,
+                marmotRuntime = recordingRuntime(samples),
+            )
+        val controller =
+            ConversationController(
+                appState = app,
+                initialGroup = group,
+                initialMemberSnapshot = members,
+                startOnConstruction = false,
+            )
+        val initialRecord = timelineRecord("1".repeat(64), 1uL)
+        val records = mutableListOf(initialRecord)
+        try {
+            presentConversation(
+                app,
+                ChatListItem(group, null, null, 1, memberSnapshot = members),
+                controller,
+                surface,
+                initialRecord,
+            )
+            for (route in listOf(surface.showDetails, surface.showComposerSettings)) {
+                compose.runOnIdle { route.value = true }
+                val receivedAt = SystemClock.elapsedRealtime()
+                appendInbound(controller, records, receivedAt..receivedAt)
+                compose.runOnIdle {
+                    assertEquals(0L, controller.inboundMessageVisibility.generation)
+                    route.value = false
+                }
+                compose.onNodeWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE).assertIsDisplayed()
+
+                val afterReturn = SystemClock.elapsedRealtime()
+                appendInbound(controller, records, receivedAt..afterReturn)
+                compose.runOnIdle { assertEquals(0L, controller.inboundMessageVisibility.generation) }
+            }
+            val visibleAt = SystemClock.elapsedRealtime()
+            compose.waitUntil(5_000) { SystemClock.elapsedRealtime() > visibleAt }
+            val receivedAt = SystemClock.elapsedRealtime()
+            appendInbound(controller, records, receivedAt..receivedAt)
+            compose.waitUntil(5_000) { samples.isNotEmpty() }
+
+            assertEquals(listOf(HostPerformanceOutcomeFfi.SUCCESS), samples.toList())
+        } finally {
+            compose.runOnIdle {
+                controller.onCleared()
+                app.mutationsScope.cancel()
+            }
+        }
+    }
+
+    /** Seeds an authoritative transcript and waits for its real presentation before visiting settings. */
+    private fun presentConversation(
+        app: WhiteNoiseAppState,
+        chat: ChatListItem,
+        controller: ConversationController,
+        surface: ConversationSurfaceState,
+        initialRecord: TimelineMessageRecordFfi,
+    ) {
+        compose.runOnIdle {
+            runBlocking {
+                controller.applyTimelinePage(
+                    timelinePage(initialRecord),
+                    replaceWindow = true,
+                    updatePagination = true,
+                )
+            }
+            controller.markAuthoritativeTimelinePublishedForTest()
+        }
+        compose.setContent {
+            WhiteNoiseTheme {
+                ConversationScreen(
+                    appState = app,
+                    chat = chat,
+                    controller = controller,
+                    onBack = {},
+                    surfaceState = surface,
+                    restoredScrollSnapshot =
+                        ConversationScrollSnapshot(
+                            firstVisibleItemIndex = 0,
+                            firstVisibleItemScrollOffset = 0,
+                            anchorItemId = "msg:${initialRecord.messageIdHex}",
+                            anchorMessageIdHex = initialRecord.messageIdHex,
+                        ),
+                )
+            }
+        }
+        compose.onNodeWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE).assertIsDisplayed()
+    }
+
+    /** Feeds the same commit path as a coalesced window from the native subscription. */
+    private fun appendInbound(
+        controller: ConversationController,
+        records: MutableList<TimelineMessageRecordFfi>,
+        received: LongRange,
+    ) {
+        val sequence = records.size + 1
+        val record = timelineRecord(sequence.toString().repeat(64), sequence.toULong())
+        records += record
+        compose.runOnIdle {
+            runBlocking {
+                controller.applyTimelinePage(
+                    timelinePage(*records.toTypedArray()),
+                    replaceWindow = false,
+                    updatePagination = true,
+                    reconcileNewExtendedRecords = true,
+                    inboundVisibilityReceipts = received,
+                )
+            }
+            assertTrue(record.messageIdHex in controller.timelineRecords)
+        }
+    }
+
+    /** Captures only closed-schema outcomes from this test runtime. */
+    private fun recordingRuntime(samples: MutableList<HostPerformanceOutcomeFfi>): AppMarmotRuntime {
+        val api = MarmotInterface::class.java
+        val runtime =
+            Proxy.newProxyInstance(api.classLoader, arrayOf(api)) { _, method, args ->
+                val outcome = args?.getOrNull(2) as? HostPerformanceOutcomeFfi
+                if (
+                    outcome != null &&
+                    method.name.substringBefore('-') == "recordHostPerformance" &&
+                    args?.getOrNull(0) == HostPerformanceOperationFfi.INBOUND_MESSAGE_VISIBLE
+                ) {
+                    samples += outcome
+                }
+                null
+            } as MarmotInterface
+        return AppMarmotRuntime("synthetic-visibility", runtime)
+    }
+}

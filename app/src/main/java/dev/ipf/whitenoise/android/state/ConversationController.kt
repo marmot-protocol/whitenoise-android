@@ -986,9 +986,8 @@ class ConversationController(
             runtimeEventStreamOpener = runtimeEventStreamOpener,
         )
 
-    internal val inboundVisibleHostAttempt = HostPerformanceAttemptSlot()
-    internal var inboundVisibleHostGeneration by mutableLongStateOf(0L)
-        internal set
+    /** Times inbound rows only while the conversation transcript is presented. */
+    internal val inboundMessageVisibility = InboundMessageVisibilityTiming(SystemClock::elapsedRealtime)
     internal val outboundVisibleHostAttempts = HostPerformanceAttemptRegistry()
     internal val conversationHostStarted = kotlinx.coroutines.flow.MutableStateFlow(ConversationHostStartState())
     internal val foregroundSweepScheduleSignals = Channel<Unit>(Channel.CONFLATED)
@@ -1346,7 +1345,7 @@ class ConversationController(
             timelineWindowGeneration.advance()
         }
         windowPresentationTiming.cancel()
-        inboundVisibleHostAttempt.cancel()
+        inboundMessageVisibility.cancel()
         outboundVisibleHostAttempts.cancelAll()
         inviteStreamScope.cancel()
         attachmentPresentation.dispose()
@@ -1510,7 +1509,7 @@ class ConversationController(
                         replaceWindow = false,
                         updatePagination = true,
                         reconcileNewExtendedRecords = true,
-                        inboundAttemptStartedAtElapsedMs = newest.receivedAtElapsedMs,
+                        inboundVisibilityReceipts = batch.first().receivedAtElapsedMs..newest.receivedAtElapsedMs,
                         onCommitted = {
                             batchCommitted = true
                             handoff.settled(batch.map { it.foregroundHandoff }, applied = true)
@@ -2702,7 +2701,7 @@ class ConversationController(
         replaceWindow: Boolean,
         updatePagination: Boolean,
         reconcileNewExtendedRecords: Boolean = false,
-        inboundAttemptStartedAtElapsedMs: Long? = null,
+        inboundVisibilityReceipts: LongRange? = null,
         onCommitted: (() -> Unit)? = null,
     ) {
         val preparationGeneration = timelineWindowGeneration.advance()
@@ -2727,7 +2726,7 @@ class ConversationController(
         if (!timelineWindowGeneration.isCurrent(preparationGeneration)) return
         assertMainThread { "applyTimelinePage commit" }
         val commitStartedAt = windowApplyNanoTime()
-        recordInboundVisibleAttemptIfNeeded(inboundAttemptStartedAtElapsedMs, prepared)
+        recordInboundVisibleAttemptIfNeeded(inboundVisibilityReceipts, prepared)
         val fastExtend = canUseFastExtendCommit(snapshot, prepared)
         val commitPlan =
             prepared.planCommit(

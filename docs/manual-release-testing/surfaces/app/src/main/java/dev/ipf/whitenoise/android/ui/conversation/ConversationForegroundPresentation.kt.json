@@ -31,6 +31,14 @@
     "source_coverage": [
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationForegroundPresentation.kt",
+        "surface": "Settings routes suspend inbound message visibility timing",
+        "anchor": "inboundTiming.setTranscriptCovered(transcriptRoutedAway)",
+        "test_ids": [
+          "CON-002"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationForegroundPresentation.kt",
         "surface": "Local content and IME geometry share the existing presentation deadline",
         "anchor": "awaitLocalTimeline()",
         "test_ids": [
