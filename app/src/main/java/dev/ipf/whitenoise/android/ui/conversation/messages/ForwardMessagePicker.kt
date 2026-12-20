@@ -300,14 +300,12 @@ internal fun ForwardMessagePickerContent(
                 .filterNot { it.group.groupIdHex.equals(originGroupIdHex, ignoreCase = true) }
         }
     val targetIds = remember(targets) { targets.mapTo(hashSetOf()) { it.group.groupIdHex.lowercase(Locale.ROOT) } }
+    val onSelectionMutated = LocalForwardOnSelectionMutated.current
     LaunchedEffect(destination.selectedAccountRef, targetLoading, targetIds) {
         if (!targetLoading) {
-            selected = ArrayList(selected.filter(targetIds::contains))
-            if (dataSource.controller != null) {
-                dataSource.controller.requestMemberSnapshots(targetIds)
-            } else {
-                appState.requestForwardTargetMembers(targetIds)
-            }
+            val filtered = selected.filter(targetIds::contains)
+            if (filtered != selected) applyForwardSelection(onSelectionMutated, selectedState, filtered)
+            dataSource.controller?.requestMemberSnapshots(targetIds) ?: appState.requestForwardTargetMembers(targetIds)
         }
     }
     val titleOwner = destination.selectedAccountRef
@@ -352,7 +350,6 @@ internal fun ForwardMessagePickerContent(
     val needsReview = selectedDestinationsHidden(selected, visibleIds)
     val listState = key(destination.selectedAccountRef) { rememberLazyListState() }
     val sendingAccount = destination.accounts.firstOrNull { it.label == destination.selectedAccountRef }
-    val onSelectionMutated = LocalForwardOnSelectionMutated.current
     val forwardTitle = stringResource(R.string.forward)
 
     WhiteNoiseScaffold(

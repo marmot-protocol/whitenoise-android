@@ -32,7 +32,9 @@ import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
+import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.NoPointer
 import dev.ipf.marmotkit.PresentationResolutionFfi
 import dev.ipf.marmotkit.PresentationSourceFfi
@@ -42,6 +44,7 @@ import dev.ipf.marmotkit.SelectedAvatarFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.ForwardEligibility
+import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.media.DiskByteCache
 import dev.ipf.whitenoise.android.media.DiskByteCacheKeyProvider
@@ -56,6 +59,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleForwardA
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberMessageBubbleForwardAvailability
 import dev.ipf.whitenoise.android.ui.conversation.observeBatchSelectionCache
 import dev.ipf.whitenoise.android.ui.conversation.projectSelectableMessages
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.lang.reflect.Proxy
@@ -440,4 +444,80 @@ internal fun bumpForwardTestRuntimeGeneration(appState: WhiteNoiseAppState) {
     field.isAccessible = true
     val state = field.get(appState) as androidx.compose.runtime.MutableIntState
     state.intValue += 1
+}
+
+/** Minimal in-memory [PendingForwardRequestStore] shared across forward local-attachment regression tests. */
+internal class ForwardTestPendingStore : PendingForwardRequestStore {
+    @Volatile var current: PendingForwardRequest? = null
+
+    /** Stores [request] as the active pending forward request. */
+    override fun save(request: PendingForwardRequest): Boolean = true.also { current = request }
+
+    /** Returns the currently stored pending forward request. */
+    override fun load(): PendingForwardRequest? = current
+
+    /** Clears the stored request when its id matches [requestId]. */
+    override fun remove(requestId: String) {
+        if (current?.requestId == requestId) current = null
+    }
+
+    /** Clears the stored request unconditionally. */
+    override fun clear() {
+        current = null
+    }
+
+    companion object {
+        /** Installs a main-immediate [ForwardTestPendingStore] on [conversation]. */
+        fun install(conversation: ConversationController): ForwardTestPendingStore =
+            ForwardTestPendingStore().also { store ->
+                conversation.appState.forwardRequestPersistence.override(
+                    SerializedPendingForwardRequestStore(store, ioDispatcher = Dispatchers.Main.immediate),
+                )
+            }
+
+        /** Builds a Blossom locator-backed photo reference for off-window tests. */
+        fun locatorPhoto(url: String): MediaAttachmentReferenceFfi =
+            FORWARD_TEST_LOCATORLESS_PHOTO.copy(locators = listOf(MediaLocatorFfi(kind = "blossom-v1", value = url)))
+
+        /** Builds a timeline record carrying one accepted media reference and optional caption. */
+        fun mediaRecord(
+            id: String,
+            timestamp: ULong,
+            reference: MediaAttachmentReferenceFfi,
+            plaintext: String = "",
+        ): TimelineMessageRecordFfi =
+            timelineRecord(id, timestamp, plaintext = plaintext).copy(
+                tags = listOf(MessageTagFfi(listOf("imeta"))),
+                media = MessageAttachments.acceptedOutcomes(listOf(reference)),
+                sourceEpoch = reference.sourceEpoch,
+            )
+
+        /** Builds a two-slot locator-less album timeline record. */
+        fun albumRecord(
+            id: String,
+            ref0: MediaAttachmentReferenceFfi,
+            ref1: MediaAttachmentReferenceFfi,
+        ): TimelineMessageRecordFfi =
+            timelineRecord(id, 3uL, plaintext = "").copy(
+                tags = listOf(MessageTagFfi(listOf("imeta")), MessageTagFfi(listOf("imeta"))),
+                media = MessageAttachments.acceptedOutcomes(listOf(ref0, ref1)),
+                sourceEpoch = ref0.sourceEpoch,
+            )
+
+        /** Builds a pending forward request pre-targeted at [groupId]. */
+        fun pendingRequest(
+            requestId: String,
+            conversation: ConversationController,
+            payloads: List<ForwardMessagePayload>,
+            groupId: String,
+        ): PendingForwardRequest =
+            PendingForwardRequest(
+                requestId = requestId,
+                sourceAccountRef = requireNotNull(conversation.boundAccountRef),
+                originGroupIdHex = conversation.group.groupIdHex,
+                payloads = payloads,
+                destinationAccountRef = requireNotNull(conversation.boundAccountRef),
+                selectedGroupIds = listOf(groupId),
+            )
+    }
 }

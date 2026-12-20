@@ -287,38 +287,34 @@ class ForwardLocalAttachmentAvailabilityCoverageTest {
         }
         composeRule.waitUntil(5_000) { bubbleStarted.isCompleted }
         composeRule.runOnIdle {
-            val availability = requireNotNull(mounted.bubbleAvailability)
-            val eligible = availability.eligibility.value as? ForwardEligibility.Eligible
-            assertNotNull("bubble eligibility must stay Eligible during same-owner native re-probe", eligible)
-            val overlay =
-                availability.overlayState(
-                    isActionMenuOpen = false,
-                    forwardSheetOpen = true,
-                    forwardSnapshot = eligible?.payload,
-                    deleted = false,
-                )
-            assertTrue("open bubble picker must remain visible during re-probe", overlay.pickerVisible)
+            val overlay = bubbleForwardOverlay(mounted)
+            assertNotNull("bubble eligibility must stay Eligible during same-owner native re-probe", overlay)
+            assertTrue("open bubble picker must remain visible during re-probe", requireNotNull(overlay).pickerVisible)
             assertFalse("confirmation must be disabled while re-probe is pending", overlay.confirmEnabled)
             assertFalse("submission must be rejected while re-probe is pending", overlay.canConfirm())
         }
         gate.set(null)
         started.set(null)
         pauseBubble.complete(Unit)
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000) { bubbleForwardOverlay(mounted)?.confirmEnabled == true }
         composeRule.runOnIdle {
-            val availability = requireNotNull(mounted.bubbleAvailability)
-            val eligible = availability.eligibility.value as ForwardEligibility.Eligible
-            val overlay =
-                availability.overlayState(
-                    isActionMenuOpen = false,
-                    forwardSheetOpen = true,
-                    forwardSnapshot = eligible.payload,
-                    deleted = false,
-                )
+            val overlay = requireNotNull(bubbleForwardOverlay(mounted))
             assertTrue("confirmation re-enables once re-probe settles", overlay.confirmEnabled)
             assertTrue("submission succeeds once re-probe settles", overlay.canConfirm())
         }
     }
+
+    /** Returns the open bubble forward overlay when eligibility is [ForwardEligibility.Eligible]. */
+    private fun bubbleForwardOverlay(mounted: MountedForwardSurfaces) =
+        mounted.bubbleAvailability?.let { availability ->
+            val eligible = availability.eligibility.value as? ForwardEligibility.Eligible ?: return@let null
+            availability.overlayState(
+                isActionMenuOpen = false,
+                forwardSheetOpen = true,
+                forwardSnapshot = eligible.payload,
+                deleted = false,
+            )
+        }
 
     /** Transient native probe errors fail closed without poisoning retries when the viewer reopens. */
     @Test

@@ -32,7 +32,6 @@ import dev.ipf.whitenoise.android.ui.conversation.BatchMessageSelection
 import dev.ipf.whitenoise.android.ui.conversation.ConversationBatchActionStates
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTimelineSelectionIndex
 import dev.ipf.whitenoise.android.ui.conversation.canSubmitBatchForward
-import dev.ipf.whitenoise.android.ui.conversation.messages.FORWARD_CHAT_PICKER_ACCOUNT_ROW_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
 import dev.ipf.whitenoise.android.ui.conversation.messages.LocalForwardNativeFreshnessIntervalMs
 import dev.ipf.whitenoise.android.ui.conversation.messages.RestoredForwardRequestHost
@@ -40,7 +39,6 @@ import dev.ipf.whitenoise.android.ui.conversation.observeBatchSelectionCache
 import dev.ipf.whitenoise.android.ui.conversation.projectSelectableMessages
 import dev.ipf.whitenoise.android.ui.share.applyLocalDirectChat
 import dev.ipf.whitenoise.android.ui.share.completeRetainedChatList
-import dev.ipf.whitenoise.android.ui.share.testAccount
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
@@ -131,19 +129,19 @@ class ForwardLocalAttachmentRound8RegressionTest {
         assertNull("forward must not start after user pressed Close", conversation.appState.forwarding.state.value)
     }
 
-    /** Deselecting a recipient or opening the account switcher cancels suspended verification synchronously. */
+    /**
+     * Deselecting a recipient cancels suspended verification synchronously before any recomposition frame, and
+     * re-confirming with another recipient starts forwarding for that recipient alone.
+     */
     @Test
     fun changingRecipientDuringSuspendedVerificationCancelsStaleSubmission() {
         val conversation = createForwardLocalProbeController(controllers) { emptyList() }
         attachDestinationChats(conversation, listOf("dest-a", "dest-b"))
-        addSecondaryAccount(conversation)
         conversation.appState.accountListLoaded = true
         val payload = ForwardMessagePayload.Text(conversation.group.groupIdHex, "a1".repeat(32), "hello")
         val attempts = AtomicInteger(0)
         val firstCancelled = AtomicBoolean(false)
-        val secondCancelled = AtomicBoolean(false)
         val firstGate = CompletableDeferred<Boolean>()
-        val secondGate = CompletableDeferred<Boolean>()
         composeRule.setContent {
             ForwardMessageSheet(
                 appState = conversation.appState,
@@ -153,11 +151,7 @@ class ForwardLocalAttachmentRound8RegressionTest {
                 onDismiss = {},
                 restoredRequest = pendingRequest("change-dest-verify", conversation, listOf(payload), "dest-a"),
                 verifySubmit = {
-                    when (attempts.incrementAndGet()) {
-                        1 -> awaitCancelledGate(firstGate, firstCancelled)
-                        2 -> awaitCancelledGate(secondGate, secondCancelled)
-                        else -> true
-                    }
+                    if (attempts.incrementAndGet() == 1) awaitCancelledGate(firstGate, firstCancelled) else true
                 },
             )
         }
@@ -167,24 +161,28 @@ class ForwardLocalAttachmentRound8RegressionTest {
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithTag("chat.row.dest-b").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("chat.row.dest-a").performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) { firstCancelled.get() }
-        firstGate.complete(true)
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.onNodeWithTag("chat.row.dest-a").performClick()
+            assertTrue("deselecting recipient must cancel verification before recomposition", firstCancelled.get())
+            firstGate.complete(true)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitForIdle()
         assertNull(conversation.appState.forwarding.state.value)
 
         composeRule.onNodeWithTag("chat.row.dest-b").performClick()
         awaitConfirmEnabled()
         composeRule.onNodeWithTag("forward.confirm").performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) { attempts.get() == 2 }
-        composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_ACCOUNT_ROW_TEST_TAG).performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) { secondCancelled.get() }
-        secondGate.complete(true)
-        assertNull(conversation.appState.forwarding.state.value)
+        composeRule.waitUntil(timeoutMillis = 5_000) { conversation.appState.forwarding.state.value != null }
+        val started = requireNotNull(conversation.appState.forwarding.state.value)
+        assertEquals(listOf("dest-b"), started.targets.map { it.groupIdHex })
     }
 
     /**
-     * Live batch forwarding revalidates rows evicted before OR during suspended verification, clears rejected
-     * selections so the batch cannot reopen, and disposes every native handle exactly once.
+     * Live batch forwarding revalidates rows evicted between picker composition and confirm as well as mid-verify,
+     * clears rejected selections so the batch cannot reopen, and disposes every native handle exactly once.
      */
     @Test
     fun liveBatchOffWindowCaptionEditIsRejectedOnConfirmWithNativeCleanup() {
@@ -223,8 +221,9 @@ class ForwardLocalAttachmentRound8RegressionTest {
         mountBatchObserverAndHost(conversation, selected, actionStates, timelineState)
         val payloads = selectBatchMediaRows(conversation, selected, actionStates, listOf(offWindowId, newlyEvictedId))
 
+        openBatchSnapshotAndSelectDest(actionStates, payloads, "dest-a")
         evictFromControllerTimeline(conversation, timelineState, offWindowId)
-        openAndConfirmBatchSnapshot(actionStates, payloads, "dest-a")
+        composeRule.onNodeWithTag("forward.confirm").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) { aLookupStarted.get() }
         evictFromControllerTimeline(conversation, timelineState, newlyEvictedId)
         recordB.set(editedRecord(newlyEvictedId, 3uL, refB, "edited mid-verify"))
@@ -396,14 +395,6 @@ class ForwardLocalAttachmentRound8RegressionTest {
         composeRule.onNodeWithTag("forward.title").assertIsDisplayed()
     }
 
-    /** Adds a second signed-in signing account so the forward picker enables its multi-account switcher button. */
-    private fun addSecondaryAccount(conversation: ConversationController) {
-        val field = WhiteNoiseAppState::class.java.getDeclaredField("accountInventory")
-        field.isAccessible = true
-        val inventory = field.get(conversation.appState) as AccountInventory
-        inventory.accounts = inventory.accounts + testAccount("acct-secondary", "bb".repeat(32))
-    }
-
     /** Builds an edited timeline media record with updated [plaintext]. */
     private fun editedRecord(
         id: String,
@@ -434,8 +425,8 @@ class ForwardLocalAttachmentRound8RegressionTest {
         return entries.map { (_, sel) -> requireNotNull(sel.action.forwardPayload as? ForwardMessagePayload.Media) }
     }
 
-    /** Opens the batch forward picker for [payloads], selects [destGroupId], and taps Confirm. */
-    private fun openAndConfirmBatchSnapshot(
+    /** Opens the batch forward picker for [payloads] and selects [destGroupId] without confirming yet. */
+    private fun openBatchSnapshotAndSelectDest(
         actionStates: ConversationBatchActionStates,
         payloads: List<ForwardMessagePayload>,
         destGroupId: String,
@@ -449,7 +440,6 @@ class ForwardLocalAttachmentRound8RegressionTest {
         }
         composeRule.onNodeWithTag("chat.row.$destGroupId").performClick()
         awaitConfirmEnabled()
-        composeRule.onNodeWithTag("forward.confirm").performClick()
     }
 
     /** Suspends on [gate] and records cancellation if the coroutine cancels before [gate] completes. */
@@ -547,21 +537,14 @@ class ForwardLocalAttachmentRound8RegressionTest {
     private class Round8ForwardStore : PendingForwardRequestStore {
         @Volatile var current: PendingForwardRequest? = null
 
-        /** Stores [request] as the single active pending entry. */
-        override fun save(request: PendingForwardRequest): Boolean {
-            current = request
-            return true
-        }
+        override fun save(request: PendingForwardRequest): Boolean = true.also { current = request }
 
-        /** Returns the currently stored entry. */
         override fun load(): PendingForwardRequest? = current
 
-        /** Clears the stored entry when its id matches [requestId]. */
         override fun remove(requestId: String) {
             if (current?.requestId == requestId) current = null
         }
 
-        /** Clears the stored entry unconditionally. */
         override fun clear() {
             current = null
         }

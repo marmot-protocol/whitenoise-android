@@ -40,27 +40,37 @@ internal suspend fun reconcileBatchNativeSlotsOffMain(
             controller.appState.runtimeGeneration == owner.second &&
             (observedRevision == null || liveRevision == observedRevision)
     }
+    val epochBeforeProbe = probeState.confirmProbeEpoch
     probeState.forwardProbeInFlight.value = true
-    var outcome =
+    val outcome =
         try {
             probeBatchSlotsWithRetry(controller, liveMissingSlots, sameContext)
         } finally {
             probeState.forwardProbeInFlight.value = false
         }
     if (!sameContext()) return
-    applyBatchProbeOutcome(
-        controller,
-        selectedMessages,
-        timeline,
-        pendingTimelineRemovedMessageIds,
-        eligibilityNowSeconds,
-        liveMissingSlots,
-        observedRevision,
-        owner,
-        provisionalNative,
-        outcome,
-        probeState,
-    )
+    val staleAgainstConfirm = probeState.confirmProbeEpoch != epochBeforeProbe
+    if (!staleAgainstConfirm) {
+        applyBatchProbeOutcome(
+            controller,
+            selectedMessages,
+            timeline,
+            pendingTimelineRemovedMessageIds,
+            eligibilityNowSeconds,
+            liveMissingSlots,
+            observedRevision,
+            owner,
+            provisionalNative,
+            outcome,
+            probeState,
+        )
+    }
+    val shouldStartRefresh =
+        if (staleAgainstConfirm) {
+            probeState.lastKnownAvailableNativeSlots.any { it in liveMissingSlots }
+        } else {
+            outcome.available.isNotEmpty() || !outcome.authoritative
+        }
     refreshMountedBatchNativeSlots(
         controller,
         selectedMessages,
@@ -71,7 +81,7 @@ internal suspend fun reconcileBatchNativeSlotsOffMain(
         observedRevision,
         owner,
         provisionalNative,
-        outcome,
+        shouldStartRefresh,
         probeState,
         freshnessIntervalMs,
         sameContext,
@@ -90,19 +100,12 @@ private suspend fun refreshMountedBatchNativeSlots(
     observedRevision: Long?,
     owner: Pair<String?, Int>,
     provisionalNative: Map<String, Set<Int>>,
-    initialOutcome: ForwardLocalSlotProbeOutcome,
+    initialKeepRefreshing: Boolean,
     probeState: ConversationBatchActionStates,
     freshnessIntervalMs: Long,
     sameContext: () -> Boolean,
 ) {
-    var outcome = initialOutcome
-    var fallbackProvisional =
-        if (outcome.authoritative) {
-            emptyMap()
-        } else {
-            mergeBatchNativeIndices(provisionalNative, batchIndicesByMessage(outcome.available))
-        }
-    var keepRefreshing = (outcome.available.isNotEmpty() || !outcome.authoritative) && freshnessIntervalMs > 0L
+    var keepRefreshing = initialKeepRefreshing && freshnessIntervalMs > 0L
     while (keepRefreshing) {
         delay(freshnessIntervalMs)
         val currentMissing =
@@ -117,28 +120,27 @@ private suspend fun refreshMountedBatchNativeSlots(
         if (currentMissing.isEmpty()) {
             keepRefreshing = false
         } else {
-            outcome = probeBatchSlotsWithRetry(controller, currentMissing, sameContext)
+            val epochBeforeProbe = probeState.confirmProbeEpoch
+            val outcome = probeBatchSlotsWithRetry(controller, currentMissing, sameContext)
             if (sameContext()) {
-                val settledRevision = observedRevision ?: controller.appState.mediaCacheRevision.value
-                val liveConfirmed =
-                    confirmedBatchNativeIndices(probeState, owner, settledRevision, fallbackProvisional)
-                applyBatchProbeOutcome(
-                    controller,
-                    selectedMessages,
-                    timeline,
-                    pendingTimelineRemovedMessageIds,
-                    eligibilityNowSeconds,
-                    currentMissing,
-                    observedRevision,
-                    owner,
-                    liveConfirmed,
-                    outcome,
-                    probeState,
-                )
-                if (outcome.authoritative) {
-                    fallbackProvisional = emptyMap()
+                if (probeState.confirmProbeEpoch == epochBeforeProbe) {
+                    applyBatchProbeOutcome(
+                        controller,
+                        selectedMessages,
+                        timeline,
+                        pendingTimelineRemovedMessageIds,
+                        eligibilityNowSeconds,
+                        currentMissing,
+                        observedRevision,
+                        owner,
+                        provisionalNative,
+                        outcome,
+                        probeState,
+                    )
+                    keepRefreshing = outcome.available.isNotEmpty() || !outcome.authoritative
+                } else {
+                    keepRefreshing = probeState.lastKnownAvailableNativeSlots.any { it in currentMissing }
                 }
-                keepRefreshing = outcome.available.isNotEmpty() || !outcome.authoritative
             } else {
                 keepRefreshing = false
             }
@@ -146,41 +148,31 @@ private suspend fun refreshMountedBatchNativeSlots(
     }
 }
 
-/** True when [this] settled authoritatively for the active [owner] and cache [revision]. */
-private fun ForwardNativeSlotVerdict.isAuthoritativeFor(
-    owner: Pair<String?, Int>,
-    revision: Long,
-): Boolean {
-    val sameOwner = accountRef == owner.first && runtimeGeneration == owner.second
-    return sameOwner && this.revision == revision && authoritative
-}
-
 /**
- * Derives currently confirmed native indices from [probeState]'s authoritative verdicts (including confirm-time
- * updates), falling back to [fallbackProvisional] only for messages with no authoritative verdict yet.
+ * Derives preserved native availability for indeterminate outcomes from last-known hits and provisional indices,
+ * strictly excluding any slot with an authoritative miss under [owner] and [revision].
  */
-private fun confirmedBatchNativeIndices(
+private fun preservedBatchNativeIndices(
     probeState: ConversationBatchActionStates,
     owner: Pair<String?, Int>,
     revision: Long,
-    fallbackProvisional: Map<String, Set<Int>>,
+    provisionalNative: Map<String, Set<Int>>,
+    availableSlots: Set<ForwardLocalAttachmentSlot>,
 ): Map<String, Set<Int>> {
-    val authoritativeMessages = mutableSetOf<String>()
-    val confirmed = linkedMapOf<String, MutableSet<Int>>()
-    probeState.settledNativeSlots.forEach { (slot, verdict) ->
-        if (verdict.isAuthoritativeFor(owner, revision)) {
-            authoritativeMessages += slot.messageIdHex
-            if (verdict.available) {
-                confirmed.getOrPut(slot.messageIdHex) { mutableSetOf() } += slot.attachmentIndex
-            }
+    val result = linkedMapOf<String, MutableSet<Int>>()
+    val addIfNotAuthoritativeMiss = { slot: ForwardLocalAttachmentSlot ->
+        if (!probeState.isAuthoritativeMiss(slot, owner, revision)) {
+            result.getOrPut(slot.messageIdHex) { mutableSetOf() } += slot.attachmentIndex
         }
     }
-    fallbackProvisional.forEach { (messageId, indices) ->
-        if (messageId !in authoritativeMessages) {
-            confirmed.getOrPut(messageId) { mutableSetOf() } += indices
+    probeState.lastKnownAvailableNativeSlots.forEach(addIfNotAuthoritativeMiss)
+    availableSlots.forEach(addIfNotAuthoritativeMiss)
+    provisionalNative.forEach { (messageId, indices) ->
+        indices.forEach { index ->
+            addIfNotAuthoritativeMiss(ForwardLocalAttachmentSlot(messageId, index))
         }
     }
-    return confirmed
+    return result
 }
 
 /** Retries an indeterminate batch native probe with bounded backoff while owner and cache revision hold. */
@@ -208,17 +200,6 @@ internal suspend fun probeBatchSlotsWithRetry(
 private fun batchIndicesByMessage(slots: Set<ForwardLocalAttachmentSlot>): Map<String, Set<Int>> =
     slots.groupBy({ it.messageIdHex }, { it.attachmentIndex }).mapValues { (_, indices) -> indices.toSet() }
 
-/** Merges previously confirmed and newly resolved native indices per message id. */
-private fun mergeBatchNativeIndices(
-    base: Map<String, Set<Int>>,
-    extra: Map<String, Set<Int>>,
-): Map<String, Set<Int>> =
-    buildMap {
-        (base.keys + extra.keys).forEach { messageId ->
-            put(messageId, base[messageId].orEmpty() + extra[messageId].orEmpty())
-        }
-    }
-
 /** Records batch slot verdicts and reconciles selection without dropping open indeterminate pickers. */
 @Suppress("LongParameterList")
 private fun applyBatchProbeOutcome(
@@ -236,9 +217,7 @@ private fun applyBatchProbeOutcome(
 ) {
     val settledRevision = observedRevision ?: controller.appState.mediaCacheRevision.value
     queriedSlots.forEach { slot ->
-        val existing = probeState.settledNativeSlots[slot]
-        val existingAuthoritativeMiss =
-            existing?.isAuthoritativeFor(owner, settledRevision) == true && !existing.available
+        val existingAuthoritativeMiss = probeState.isAuthoritativeMiss(slot, owner, settledRevision)
         if (outcome.authoritative || !existingAuthoritativeMiss) {
             probeState.settledNativeSlots[slot] =
                 ForwardNativeSlotVerdict(
@@ -249,14 +228,19 @@ private fun applyBatchProbeOutcome(
                     authoritative = outcome.authoritative,
                 )
         }
+        if (outcome.authoritative) {
+            if (slot in outcome.available) {
+                probeState.lastKnownAvailableNativeSlots += slot
+            } else {
+                probeState.lastKnownAvailableNativeSlots -= slot
+            }
+        }
     }
-    val resolvedByMessage = batchIndicesByMessage(outcome.available)
     val nativeByMessage =
         if (outcome.authoritative) {
-            resolvedByMessage
+            batchIndicesByMessage(outcome.available)
         } else {
-            // Preserve previously confirmed indices so an indeterminate error keeps the open picker alive.
-            mergeBatchNativeIndices(provisionalNative, resolvedByMessage)
+            preservedBatchNativeIndices(probeState, owner, settledRevision, provisionalNative, outcome.available)
         }
     applyBatchSelectionReconciliation(
         controller,
@@ -330,8 +314,7 @@ internal fun updateRetainedBatchMediaForVisibleRow(
                 nowSeconds = eligibilityNowSeconds,
             ) == ForwardMediaSourceState.Valid
     if (!temporaryCacheMiss) {
-        probeState.retainedOffWindowMediaByMessage.remove(id)
-        probeState.settledNativeSlots.keys.removeAll { it.messageIdHex == id }
+        probeState.clearMessageNativeState(id)
     }
 }
 
@@ -356,8 +339,7 @@ internal fun reconcileOffWindowSelection(
             nowSeconds = eligibilityNowSeconds,
         )
     if (sourceState == ForwardMediaSourceState.Invalid) {
-        probeState.retainedOffWindowMediaByMessage.remove(messageId)
-        probeState.settledNativeSlots.keys.removeAll { it.messageIdHex == messageId }
+        probeState.clearMessageNativeState(messageId)
     }
     val bytesReady =
         media.localForwardSlots().all { slot ->

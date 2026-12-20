@@ -122,6 +122,7 @@ internal data class RestoredSourceVerdict(
     val accountRef: String?,
     val runtimeGeneration: Int,
     val outcomesByMessageId: Map<String, ForwardOffWindowSourceOutcome>,
+    val verifiedViaMdk: Set<String> = emptySet(),
 ) {
     /** Aggregates off-window outcomes with live controller state (Invalid > Pending > Valid). */
     fun resolve(
@@ -146,6 +147,35 @@ internal data class RestoredSourceVerdict(
         pendingPayloads.any { payload ->
             outcomesByMessageId[payload.sourceMessageIdHex] == ForwardOffWindowSourceOutcome.Indeterminate
         }
+
+    companion object {
+        /** Validates one off-window payload with bounded retry, returning `(outcome, usedMdk)` or null if stale. */
+        suspend fun validateSingle(
+            controller: ConversationController,
+            payload: ForwardMessagePayload.Media,
+            isOwned: () -> Boolean,
+        ): Pair<ForwardOffWindowSourceOutcome, Boolean>? {
+            if (!isOwned()) return null
+            val isOffWindow = {
+                controller.validateLiveMediaForwardPayload(payload, allowOffWindowRetained = false) ==
+                    ForwardMediaSourceState.Pending
+            }
+            var usedMdk = isOffWindow()
+            var result = controller.validateOffWindowMediaForwardPayload(payload)
+            var attempt = 0
+            while (
+                result == ForwardOffWindowSourceOutcome.Indeterminate &&
+                attempt < FORWARD_INDETERMINATE_RETRY_LIMIT
+            ) {
+                delay(FORWARD_INDETERMINATE_RETRY_BASE_DELAY_MS * (attempt + 1))
+                if (!isOwned()) break
+                usedMdk = isOffWindow()
+                result = controller.validateOffWindowMediaForwardPayload(payload)
+                attempt++
+            }
+            return if (isOwned()) result to usedMdk else null
+        }
+    }
 }
 
 /** Validates off-window restored media sources and keeps retrying periodically while any verdict is indeterminate. */
@@ -184,22 +214,16 @@ internal suspend fun validatePendingRestoredSources(
     pendingPayloads: List<ForwardMessagePayload.Media>,
 ): RestoredSourceVerdict? {
     val outcomes = linkedMapOf<String, ForwardOffWindowSourceOutcome>()
-    var stillOwned = true
+    val verifiedViaMdk = mutableSetOf<String>()
+    val isOwned = { appState.activeAccountRef == account && appState.runtimeGeneration == generation }
     for (payload in pendingPayloads) {
-        if (!stillOwned) break
-        var result = controller.validateOffWindowMediaForwardPayload(payload)
-        var attempt = 0
-        while (result == ForwardOffWindowSourceOutcome.Indeterminate && attempt < FORWARD_INDETERMINATE_RETRY_LIMIT) {
-            delay(FORWARD_INDETERMINATE_RETRY_BASE_DELAY_MS * (attempt + 1))
-            stillOwned = appState.activeAccountRef == account && appState.runtimeGeneration == generation
-            if (!stillOwned) break
-            result = controller.validateOffWindowMediaForwardPayload(payload)
-            attempt++
+        val settled = RestoredSourceVerdict.validateSingle(controller, payload, isOwned) ?: return null
+        outcomes[payload.sourceMessageIdHex] = settled.first
+        if (settled.second && settled.first == ForwardOffWindowSourceOutcome.Valid) {
+            verifiedViaMdk += payload.sourceMessageIdHex
         }
-        stillOwned = stillOwned && appState.activeAccountRef == account && appState.runtimeGeneration == generation
-        if (stillOwned) outcomes[payload.sourceMessageIdHex] = result
     }
-    return if (stillOwned) RestoredSourceVerdict(account, generation, outcomes) else null
+    return RestoredSourceVerdict(account, generation, outcomes, verifiedViaMdk)
 }
 
 /** Aggregates tri-state live validation across restored media payloads (Invalid > Pending > Valid). */
