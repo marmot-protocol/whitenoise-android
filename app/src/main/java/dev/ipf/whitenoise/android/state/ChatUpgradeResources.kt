@@ -27,21 +27,50 @@ internal class ChatUpgradeResources(
         )
 
     /** Candidate and retry state share one encrypted transaction with the cleanup alias. */
-    private fun read(account: String): Map<String, String> {
-        val prefix = sha256Hex(account) + ":"
-        return store.readAll().filterKeys { it.startsWith(prefix) }.mapKeys { it.key.removePrefix(prefix) }
-    }
-
-    /** Include interrupted moves for removal and shortcut presentation, even while a recorder is busy. */
     fun entries(account: String): Map<String, String> =
         synchronized(lock) {
-            read(account).mapValues { it.value.removePrefix(PENDING) }
+            store.accountEntries(account).mapValues { it.value.removePrefix(PENDING) }
         }
+
+    /** Platform resource hashes confirmed absent from [account]'s complete chat list on an earlier scan. */
+    fun unmatchedHashes(account: String): Set<String> =
+        synchronized(lock) {
+            val prefix = sha256Hex(account) + ":" + UNMATCHED
+            store
+                .readAll()
+                .keys
+                .filter { it.startsWith(prefix) }
+                .mapTo(hashSetOf()) { it.removePrefix(prefix) }
+        }
+
+    /**
+     * Replaces [account]'s persisted unmatched platform hashes only when the set changed, so steady-state
+     * cold starts perform zero Keystore writes.
+     */
+    fun replaceUnmatchedHashes(
+        account: String,
+        hashes: Set<String>,
+        stillCurrent: () -> Boolean,
+    ) {
+        synchronized(lock) {
+            val prefix = sha256Hex(account) + ":" + UNMATCHED
+            val all = store.readAll()
+            val existing =
+                all.keys
+                    .filter { it.startsWith(prefix) }
+                    .mapTo(hashSetOf()) { it.removePrefix(prefix) }
+            if (existing == hashes || !stillCurrent()) return
+            val retained = all.filterKeys { !it.startsWith(prefix) }.toMutableMap()
+            hashes.forEach { hash -> retained[prefix + hash] = UNMATCHED_VALUE }
+            check(store.replaceAllDurably(retained))
+            revision++
+        }
+    }
 
     /** Unverified candidates and interrupted migrations both require a fresh native read on startup. */
     fun pending(account: String): Set<String> =
         synchronized(lock) {
-            read(account).filter { (id, value) -> value == id || value.startsWith(PENDING) }.keys
+            store.accountEntries(account).filter { (id, value) -> value == id || value.startsWith(PENDING) }.keys
         }
 
     /** Capture known source ids before a local snapshot can hide the old rows. */
@@ -52,7 +81,7 @@ internal class ChatUpgradeResources(
     ) {
         if (ids.isEmpty()) return
         synchronized(lock) {
-            val existing = read(account)
+            val existing = store.accountEntries(account)
             val additions = ids.filterNot(existing::containsKey).associateWith { it }
             if (additions.isNotEmpty() && stillCurrent()) save(account, additions)
         }
@@ -66,7 +95,7 @@ internal class ChatUpgradeResources(
         stillCurrent: () -> Boolean,
     ): String? =
         synchronized(lock) {
-            val entries = read(account)
+            val entries = store.accountEntries(account)
             val target = entries[head]?.removePrefix(PENDING) ?: head
             if (target == old || !stillCurrent()) return@synchronized null
             val moved =
@@ -86,7 +115,9 @@ internal class ChatUpgradeResources(
         stillCurrent: () -> Boolean,
     ) {
         synchronized(lock) {
-            if (read(account)[old] == PENDING + head && stillCurrent()) save(account, mapOf(old to head))
+            if (store.accountEntries(account)[old] == PENDING + head && stillCurrent()) {
+                save(account, mapOf(old to head))
+            }
         }
     }
 
@@ -131,11 +162,22 @@ internal class ChatUpgradeResources(
             private set
 
         private const val PENDING = "pending/"
+        private const val UNMATCHED = "unmatched/"
+        private const val UNMATCHED_VALUE = "1"
         private val lock = Any()
         private val keys = SecureStoreKeyProviderHolder("whitenoise.chat-upgrade-resources")
 
         /** Robolectric supplies an in-memory key in place of Android Keystore. */
         internal fun installKeyProvider(provider: SecureStoreKeyProvider?) = keys.install(provider)
+
+        /** Reads non-unmatched upgrade entries belonging to [account]. */
+        private fun KeystoreSecureStore.accountEntries(account: String): Map<String, String> {
+            val prefix = sha256Hex(account) + ":"
+            val unmatchedPrefix = prefix + UNMATCHED
+            return readAll()
+                .filterKeys { it.startsWith(prefix) && !it.startsWith(unmatchedPrefix) }
+                .mapKeys { it.key.removePrefix(prefix) }
+        }
     }
 }
 
@@ -157,8 +199,58 @@ internal class ChatUpgradeInventory(
             .state.value.keys
             .mapTo(hashSetOf()) { it.shortcutId }
 
+    private val activeHashes: Set<String> =
+        buildSet {
+            channels.forEach { add("$CHANNEL_HASH_PREFIX$it") }
+            routes.forEach { add("$CHANNEL_HASH_PREFIX$it") }
+            names.forEach { add("$DRAFT_HASH_PREFIX$it") }
+        }
+
     /** Avoid reading every account's chat list on installations with no platform state. */
-    fun needsIds(): Boolean = channels.isNotEmpty() || names.isNotEmpty() || routes.isNotEmpty()
+    fun needsIds(): Boolean = activeHashes.isNotEmpty()
+
+    /**
+     * True when at least one active platform hash is neither matched by any signed-in account's known
+     * resources ([globallyMatched]) nor recorded as unmatched by an earlier completed scan of [owner].
+     * Fails closed to `true` if [resources] cannot be read.
+     */
+    fun needsIds(
+        owner: String,
+        globallyMatched: Set<String>,
+        resources: ChatUpgradeResources,
+    ): Boolean {
+        val remaining = if (activeHashes.isEmpty()) emptySet() else activeHashes - globallyMatched
+        val unmatched =
+            if (remaining.isEmpty()) emptySet() else runCatching { resources.unmatchedHashes(owner) }.getOrNull()
+        return remaining.isNotEmpty() && (unmatched == null || remaining.any { it !in unmatched })
+    }
+
+    /** Platform hashes already explained by [owner]'s remembered group ids. */
+    fun matchedHashes(
+        owner: String,
+        knownIds: Collection<String>,
+    ): Set<String> {
+        if (activeHashes.isEmpty() || knownIds.isEmpty()) return emptySet()
+        return buildSet {
+            for (id in knownIds) {
+                val draftDir = drafts.chatName(VoiceNoteKey(owner, id))
+                if (draftDir in names) add("$DRAFT_HASH_PREFIX$draftDir")
+                for (shortcut in groupChannelShortcutIds(owner, listOf(id))) {
+                    if (shortcut in channels || shortcut in routes) add("$CHANNEL_HASH_PREFIX$shortcut")
+                }
+            }
+        }
+    }
+
+    /** Remember pinned launcher group ids directly without opening the native chat list. */
+    fun rememberPins(
+        owner: String,
+        resources: ChatUpgradeResources,
+        stillCurrent: () -> Boolean,
+    ) {
+        val ownerPins = pins[owner].orEmpty()
+        if (ownerPins.isNotEmpty()) resources.remember(owner, ownerPins, stillCurrent)
+    }
 
     /** Recover old ids without treating the presence of a matching hash as a trusted redirect. */
     fun remember(
@@ -166,11 +258,37 @@ internal class ChatUpgradeInventory(
         known: Collection<String>,
         stillCurrent: () -> Boolean,
     ) {
+        rememberMatched(owner, known, ChatUpgradeResources(context), stillCurrent)
+    }
+
+    /** Records matched group ids into [resources] and returns the matched subset. */
+    fun rememberMatched(
+        owner: String,
+        known: Collection<String>,
+        resources: ChatUpgradeResources,
+        stillCurrent: () -> Boolean,
+    ): List<String> {
         val ids =
             known.filter { id ->
                 drafts.chatName(VoiceNoteKey(owner, id)) in names ||
                     groupChannelShortcutIds(owner, listOf(id)).any { it in channels || it in routes }
             }
-        ChatUpgradeResources(context).remember(owner, ids + pins[owner].orEmpty(), stillCurrent)
+        resources.remember(owner, ids + pins[owner].orEmpty(), stillCurrent)
+        return ids
+    }
+
+    /** Persists active hashes still unmatched after a complete scan of [owner]. */
+    fun settleUnmatched(
+        owner: String,
+        globallyMatched: Set<String>,
+        resources: ChatUpgradeResources,
+        stillCurrent: () -> Boolean,
+    ) {
+        resources.replaceUnmatchedHashes(owner, activeHashes - globallyMatched, stillCurrent)
+    }
+
+    private companion object {
+        const val CHANNEL_HASH_PREFIX = "c:"
+        const val DRAFT_HASH_PREFIX = "d:"
     }
 }

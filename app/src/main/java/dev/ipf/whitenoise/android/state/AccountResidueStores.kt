@@ -176,6 +176,7 @@ internal val MAIN_PREFERENCE_ACCOUNT_KEY_PREFIXES: Map<String, Int> =
         WideGroupMessagesPreferences.CHAT_KEY_PREFIX to 1,
         AgentMessageTargetPreferences.CHAT_KEY_PREFIX to 1,
         ActionColorPreferences.PREFIX to 1,
+        ATTACHMENT_POLICY_ENFORCED_KEY_PREFIX to 1,
         LegacyBubbleColors.CHAT_PREFIX to 2,
         LegacyBubbleColors.GLOBAL_PREFIX to 2,
     )
