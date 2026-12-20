@@ -120,6 +120,15 @@ class RemoteSignerScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("remote_signer.account.disconnect").assertIsDisplayed()
     }
 
+    /** A grant from a newer signer stays readable without repeating the raw ID as its own label. */
+    @Test fun expandedReviewShowsUnknownGrantOnce() {
+        val id = "sign_event:9999"
+        val permissions = FakeRemoteSignerSession(listOf(id)).reviewPermissions()
+        show(dark = false) { RemoteSignerPermissionReview(permissions) }
+        composeRule.onNodeWithTag("remote_signer.review.details").performClick()
+        composeRule.onNodeWithText(id, useUnmergedTree = true).assertIsDisplayed()
+    }
+
     /** At 200% text, every expanded permission can scroll into view and the approval stays reachable. */
     @Test fun accountPermissionReviewRtlLargeText() {
         val permissions = FakeRemoteSignerSession().reviewPermissions()
