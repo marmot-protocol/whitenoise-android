@@ -182,6 +182,7 @@ internal fun ChatsScreen(
     chatsActive: () -> Boolean = { true },
     searchNavigationOwner: () -> SearchNavigationOwner? = { SearchNavigationOwner(0L, 0, 0L) },
     dismissBlockingDialogsSignal: Long = 0L,
+    relayNotice: @Composable () -> Unit = {},
 ) {
     recordInboxObservationEffect(appState)
     val groupTitleCopy = rememberGroupTitleCopy()
@@ -1489,6 +1490,7 @@ internal fun ChatsScreen(
                     }
                 },
                 notice = {
+                    if (showChatListNotices) relayNotice()
                     ChatListPersistentNotices(appState, historyNotices, showChatListNotices, sourceList, chatNavigation)
                     ChatListReminders(appState, controller, showChatListNotices, onSavePrivateKey)
                 },

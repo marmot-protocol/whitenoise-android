@@ -183,6 +183,10 @@ internal fun WhiteNoiseApp(
         mainShellStateHolder.pendingCameraCaptureFiles.retainOwner(
             "${appState.runtimeGeneration}:${appState.activeAccountRef}",
         )
+        // Onboarding removes MainShell, so retire relay notices here when the last account signs out.
+        if (appState.activeAccountRef == null) {
+            mainShellStateHolder.chatRelayNotices(null, appState.runtimeGeneration)
+        }
     }
     val snackbarHostState = remember { SnackbarHostState() }
     val profileEntryTicket = remember(inboundProfilePayload) { appState.diagnostics.observations.ticket() }

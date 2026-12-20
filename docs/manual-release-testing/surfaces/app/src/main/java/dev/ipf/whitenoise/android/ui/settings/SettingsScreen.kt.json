@@ -24,6 +24,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsScreen.kt",
         "anchor": "fun SettingsDetailRoute(",
         "test_ids": [
+          "CHL-051",
+          "CHL-052",
           "SET-001",
           "SET-029",
           "SET-082",

@@ -1,0 +1,141 @@
+package dev.ipf.whitenoise.android.ui.chats
+
+import dev.ipf.marmotkit.RelayListPresenceFfi
+import dev.ipf.marmotkit.RelayRoleFfi
+import dev.ipf.marmotkit.RelayWarningKindFfi
+import dev.ipf.marmotkit.RelayWarningSeverityFfi
+import dev.ipf.whitenoise.android.state.RelayListChange
+import dev.ipf.whitenoise.android.state.RelayListKind
+import dev.ipf.whitenoise.android.state.relayListChanges
+import dev.ipf.whitenoise.android.ui.settings.health
+import dev.ipf.whitenoise.android.ui.settings.healthRow
+import dev.ipf.whitenoise.android.ui.settings.warning
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The UI uses native read results, whether a subscription or explicit fetch updated them. */
+class ChatRelayNoticesTest {
+    @Test
+    fun criticalWarningFollowsNativeEvidence() =
+        runTest {
+            val notices = ChatRelayNotices(now = { 0L })
+            notices.readHealth { null }
+            assertFalse(notices.critical)
+            val single = health(warnings = listOf(warning(RelayWarningKindFfi.SINGLE_INBOX_RELAY)))
+            notices.readHealth { RelayHealthObservation(single) }
+            assertFalse(notices.critical)
+            val critical = warning(RelayWarningKindFfi.INBOX_LIST_EMPTY, RelayWarningSeverityFfi.CRITICAL)
+            notices.readHealth { RelayHealthObservation(health(warnings = listOf(critical))) }
+            assertTrue(notices.critical)
+            notices.readHealth { null }
+            assertTrue(notices.critical)
+            notices.readHealth { RelayHealthObservation(health()) }
+            assertFalse(notices.critical)
+        }
+
+    @Test
+    fun warnsOnLiveChangesAndAcknowledgesOnlyTheReviewedChange() =
+        runTest {
+            val notices = ChatRelayNotices(now = { 0L })
+            notices.readHealth { RelayHealthObservation(original) }
+            assertTrue(notices.pendingChanges.isEmpty())
+            notices.readHealth { RelayHealthObservation(updated) }
+            assertEquals(listOf(inboxChange), notices.pendingChanges)
+            notices.openReview()
+            assertEquals(listOf(inboxChange), notices.review)
+            notices.readHealth { RelayHealthObservation(updated) }
+            assertTrue(notices.pendingChanges.isEmpty())
+            notices.closeReview()
+            assertNull(notices.review)
+        }
+
+    @Test
+    fun keepsBothStepsOfAnUnreviewedReplacementAndClearsAnUndoneChange() =
+        runTest {
+            val notices = ChatRelayNotices(now = { 0L })
+            val withoutBackup = original.copy(rows = original.rows.filter { it.url != BACKUP })
+            notices.readHealth { RelayHealthObservation(original) }
+            notices.readHealth { RelayHealthObservation(withoutBackup) }
+            notices.readHealth { RelayHealthObservation(updated) }
+            assertEquals(listOf(inboxChange), notices.pendingChanges)
+            notices.readHealth { RelayHealthObservation(original) }
+            assertTrue(notices.pendingChanges.isEmpty())
+        }
+
+    @Test
+    fun localEditDoesNotSuppressAnExternalChangeToTheOtherList() =
+        runTest {
+            val notices = ChatRelayNotices(now = { 0L })
+            val localEdit = mapOf(RelayListKind.Inbox to 1)
+            val outsideEdit = healthRow(REPLACEMENT, roles = listOf(RelayRoleFfi.READ))
+            notices.readHealth { RelayHealthObservation(original) }
+            val bothEdited = updated.copy(rows = updated.rows - profileReader + outsideEdit)
+            notices.readHealth { RelayHealthObservation(bothEdited, localEdit) }
+            assertEquals(
+                listOf(RelayListChange(RelayListKind.Nip65, setOf(REPLACEMENT), setOf(PROFILE))),
+                notices.pendingChanges,
+            )
+
+            notices.openReview()
+            val inboxReverted = bothEdited.copy(rows = original.rows - profileReader + outsideEdit)
+            notices.readHealth { RelayHealthObservation(inboxReverted, localEdit) }
+            assertEquals(
+                listOf(RelayListChange(RelayListKind.Inbox, setOf(BACKUP), setOf(REPLACEMENT))),
+                notices.pendingChanges,
+            )
+        }
+
+    @Test
+    fun failedRefreshCanRetrySoonerThanSuccessfulRefresh() =
+        runTest {
+            var elapsed = 0L
+            val notices = ChatRelayNotices(now = { elapsed })
+            notices.refreshIfDue { false }
+            elapsed = 119_999L
+            assertFalse(notices.refreshDue())
+            elapsed++
+            assertTrue(notices.refreshDue())
+            notices.refreshIfDue { true }
+            elapsed += 15 * 60_000L - 1
+            notices.refreshIfDue { error("too soon") }
+            assertFalse(notices.refreshDue())
+            elapsed++
+            assertTrue(notices.refreshDue())
+        }
+
+    @Test
+    fun comparesPublishedEmptyInboxAndAllProfileRolesWithoutTreatingDiscoveryAsAChange() {
+        val reordered = health(rows = original.rows.reversed() + original.rows.first())
+        assertTrue(relayListChanges(original, reordered).isEmpty())
+        val unknownInbox = original.copy(inboxList = RelayListPresenceFfi.UNKNOWN, rows = listOf(profileReader))
+        assertTrue(relayListChanges(unknownInbox, original).isEmpty())
+        assertTrue(relayListChanges(original, unknownInbox).isEmpty())
+        val profileWriter = profileReader.copy(roles = listOf(RelayRoleFfi.WRITE))
+        val roleOnly = original.copy(rows = original.rows - profileReader + profileWriter)
+        assertTrue(relayListChanges(original, roleOnly).isEmpty())
+        val replacementReader = healthRow(REPLACEMENT, roles = listOf(RelayRoleFfi.READ))
+        val clearedInboxWithNewReadRelay = health(rows = listOf(replacementReader))
+        assertEquals(
+            listOf(
+                RelayListChange(RelayListKind.Inbox, emptySet(), setOf(PRIMARY, BACKUP)),
+                RelayListChange(RelayListKind.Nip65, setOf(REPLACEMENT), setOf(PROFILE)),
+            ),
+            relayListChanges(original, clearedInboxWithNewReadRelay),
+        )
+    }
+
+    private companion object {
+        const val PRIMARY = "wss://primary.example.com"
+        const val BACKUP = "wss://backup.example.com"
+        const val REPLACEMENT = "wss://replacement.example.com"
+        const val PROFILE = "wss://profile.example.com"
+        val profileReader = healthRow(PROFILE, roles = listOf(RelayRoleFfi.READ))
+        val original = health(rows = listOf(healthRow(PRIMARY), healthRow(BACKUP), profileReader))
+        val updated = health(rows = listOf(healthRow(PRIMARY), healthRow(REPLACEMENT), profileReader))
+        val inboxChange = RelayListChange(RelayListKind.Inbox, setOf(REPLACEMENT), setOf(BACKUP))
+    }
+}

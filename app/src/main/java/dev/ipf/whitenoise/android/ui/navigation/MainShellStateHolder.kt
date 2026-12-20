@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.RetainedComposerExpansionMode
 import dev.ipf.whitenoise.android.state.SavedComposerExpansion
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.chats.ChatRelayNotices
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchRecentsOwner
 
 /**
@@ -65,6 +66,22 @@ internal class MainShellStateHolder(
 
     /** Recent global-search destinations (#4004): kept across Activity recreation, never in saved state. */
     val globalSearchRecents = GlobalSearchRecentsOwner()
+
+    private var relayNoticeOwner: Pair<String?, Int>? = null
+    private var relayNotices = ChatRelayNotices()
+
+    /** Keeps unreviewed changes and network pacing across configuration changes and app lock. */
+    fun chatRelayNotices(
+        account: String?,
+        runtime: Int,
+    ): ChatRelayNotices {
+        val owner = account to runtime
+        if (relayNoticeOwner != owner) {
+            relayNoticeOwner = owner
+            relayNotices = ChatRelayNotices()
+        }
+        return relayNotices
+    }
 
     // The staged chat open must outlive lock-driven shell disposal, but only for its own share.
     private var stagedShareOpen by mutableStateOf(

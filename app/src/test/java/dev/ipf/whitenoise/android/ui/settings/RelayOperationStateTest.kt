@@ -15,6 +15,27 @@ import org.junit.Test
 /** Exercises suspended operations rather than relying on disabled buttons to serialize native relay writes. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RelayOperationStateTest {
+    /** A cancelled Chats lookup releases the gate without overlapping a list edit. */
+    @Test fun cancelledReadLetsAnEditStart() =
+        runTest {
+            val state = RelayOperationState()
+            val pending = CompletableDeferred<Unit>()
+            val reading = launch { state.readIfIdle { pending.await() } }
+            runCurrent()
+            assertTrue(state.busy)
+            val launcher: (suspend () -> Unit) -> Unit = { block -> launch { block() } }
+            var edits = 0
+            state.launch(launcher) { edits++ }
+            runCurrent()
+            assertEquals(0, edits)
+            reading.cancel()
+            reading.join()
+            assertFalse(state.busy)
+            state.launch(launcher) { edits++ }
+            runCurrent()
+            assertEquals(1, edits)
+        }
+
     /** Claiming publication prevents add, restore and role edits until its deferred native work finishes. */
     @Test fun pendingPublicationRejectsConcurrentEdits() =
         runTest {

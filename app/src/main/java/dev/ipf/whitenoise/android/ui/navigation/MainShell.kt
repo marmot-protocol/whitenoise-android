@@ -64,7 +64,9 @@ import dev.ipf.whitenoise.android.state.shouldResetNavOnAccountChange
 import dev.ipf.whitenoise.android.state.stageInboundShareForFirstFrame
 import dev.ipf.whitenoise.android.ui.account.rememberRetainedAccountAvatarPixels
 import dev.ipf.whitenoise.android.ui.chats.ChatListReturnHead
+import dev.ipf.whitenoise.android.ui.chats.ChatRelayWarningBanner
 import dev.ipf.whitenoise.android.ui.chats.ChatsScreen
+import dev.ipf.whitenoise.android.ui.chats.ObserveChatRelayNotices
 import dev.ipf.whitenoise.android.ui.common.LocalRetainedGroupAvatarPixels
 import dev.ipf.whitenoise.android.ui.common.LocalWindowFolds
 import dev.ipf.whitenoise.android.ui.common.LocalWindowLayout
@@ -1100,6 +1102,25 @@ internal fun MainShell(
     val navAccountStable =
         mainShellAccountContentOwned(previousActiveAccountRef, appState.activeAccountRef) ||
             earlyOpenLandsPinnedAccount
+    val relayNotices = shellStateHolder.chatRelayNotices(appState.activeAccountRef, appState.runtimeGeneration)
+
+    // Notification, share, update and read-aloud routes cover the whole frame, as on a phone,
+    // so the previous account's list cannot be tapped while they resolve.
+    val listBesideConversation = twoPane && !routingAnySpecial && pendingTtsDestinationNavigation == null
+    val relayChatsVisible = {
+        navAccountStable &&
+            shellStateHolder.sectionState.sectionName == MainSection.Chats.name &&
+            (selectedChat == null || listBesideConversation) &&
+            !routingAnySpecial &&
+            pendingTtsDestinationNavigation == null &&
+            !appState.appLock.screenVisible &&
+            !appState.signOutInProgress &&
+            !appState.wipeInProgress &&
+            appState.pendingProfileNpub == null &&
+            quickAccountSwitchTransition == null &&
+            shellStateHolder.visibleShareRequest == null
+    }
+    ObserveChatRelayNotices(appState, relayNotices, relayChatsVisible())
     // A completed local snapshot is immediately useful even while the
     // controller is refreshing or retaining a non-fatal refresh error. Only a
     // genuinely absent snapshot falls through to the truthful loading/error
@@ -1591,6 +1612,23 @@ internal fun MainShell(
                                     dismissBlockingDialogsSignal = notificationArmRevision,
                                     onWelcome = { action -> welcomeDetail(action)?.let(openSettingsAt) },
                                     onSavePrivateKey = { openSettingsAt(SettingsDetail.AccountKeys) },
+                                    relayNotice = {
+                                        if (relayChatsVisible()) {
+                                            ChatRelayWarningBanner(
+                                                critical = relayNotices.critical,
+                                                changed = relayNotices.pendingChanges.isNotEmpty(),
+                                            ) {
+                                                if (relayChatsVisible() &&
+                                                    appState.activeAccountRef == chatListBindAccountRef &&
+                                                    appState.runtimeGeneration == listRuntime
+                                                ) {
+                                                    retireNotificationOnUserNav()
+                                                    relayNotices.openReview()
+                                                    openSettingsAt(SettingsDetail.Relays)
+                                                }
+                                            }
+                                        }
+                                    },
                                     onOpenSettings = {
                                         retireNotificationOnUserNav()
                                         firstRunHelpRoot = null
@@ -1642,6 +1680,7 @@ internal fun MainShell(
                                     suppressMotion = suppressRouteMotion,
                                     onBackToChats = {
                                         firstRunHelpRoot = null
+                                        relayNotices.closeReview()
                                         shellNav(ShellNavEvent.ExitSettings)
                                         updateSettingsViewport(SettingsHomeViewportEvent.ExitSettings)
                                     },
@@ -1668,6 +1707,8 @@ internal fun MainShell(
                                     },
                                     stack = settingsStack,
                                     firstRunHelpRoot = firstRunHelpRoot,
+                                    relayReview =
+                                        relayNotices.review.takeIf { firstRunHelpRoot == SettingsDetail.Relays },
                                     onStackChange = { shellNav(settingsStackChange(it)) },
                                     homeViewport = settingsHomeViewport,
                                     onHomeViewportChange = { settingsHomeViewport = it },
@@ -1688,9 +1729,6 @@ internal fun MainShell(
             }
             val currentMainRoute by rememberUpdatedState(mainRoute)
             val movableMainRoute = remember { movableContentOf { currentMainRoute() } }
-            // Notification, share, update and read-aloud routes cover the whole frame, as on a phone,
-            // so the previous account's list cannot be tapped while they resolve.
-            val listBesideConversation = twoPane && !routingAnySpecial && pendingTtsDestinationNavigation == null
             TwoPaneChatFrame(twoPane = listBesideConversation, listPane = { movableMainRoute() }) {
                 ConversationRouteAnimatedContent(
                     transition = routeTransition,

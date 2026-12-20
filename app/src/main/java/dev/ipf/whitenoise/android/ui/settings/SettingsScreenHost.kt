@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.RelayListChange
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.navigation.ShellRoute
@@ -29,6 +30,7 @@ internal fun SettingsScreen(
     suppressMotion: Boolean = false,
     selfUpdateEnabled: Boolean = BuildConfig.SELF_UPDATE_ENABLED,
     firstRunHelpRoot: SettingsDetail? = null,
+    relayReview: List<RelayListChange>? = null,
 ) {
     val render =
         rememberSettingsRouteRenderer(
@@ -43,6 +45,7 @@ internal fun SettingsScreen(
             suppressMotion = suppressMotion,
             selfUpdateEnabled = selfUpdateEnabled,
             firstRunHelpRoot = firstRunHelpRoot,
+            relayReview = relayReview,
         )
     val detail = stack.lastOrNull()?.detail
     val currentHomeViewport by rememberUpdatedState(homeViewport)

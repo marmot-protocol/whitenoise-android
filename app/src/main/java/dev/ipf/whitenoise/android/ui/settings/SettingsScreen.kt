@@ -48,6 +48,7 @@ import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.RelayListChange
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.handleAppUpdateAction
 import dev.ipf.whitenoise.android.ui.EmojiLabel
@@ -97,6 +98,7 @@ internal fun rememberSettingsRouteRenderer(
     suppressMotion: Boolean = false,
     selfUpdateEnabled: Boolean = BuildConfig.SELF_UPDATE_ENABLED,
     firstRunHelpRoot: SettingsDetail? = null,
+    relayReview: List<RelayListChange>? = null,
 ): SettingsRouteRenderer {
     val places = stack.filter { it.detail != null }
     val detail = places.lastOrNull()?.detail
@@ -182,6 +184,7 @@ internal fun rememberSettingsRouteRenderer(
                         },
                         openProfilePictureActionsOnEntry = openProfilePictureActions,
                         onProfilePictureActionsOpened = { openProfilePictureActions = false },
+                        relayReview = relayReview,
                     )
                 }
             }
@@ -206,6 +209,7 @@ private fun SettingsDetailRoute(
     onBack: () -> Unit,
     openProfilePictureActionsOnEntry: Boolean,
     onProfilePictureActionsOpened: () -> Unit,
+    relayReview: List<RelayListChange>?,
 ) {
     val signedIn = LocalFirstRunSettings.current == null
     when (detail) {
@@ -255,7 +259,12 @@ private fun SettingsDetailRoute(
         SettingsDetail.AccountKeys -> AccountKeysScreen(appState, onBack = onBack)
         SettingsDetail.HistoryBackups -> HistoryBackupsScreen(appState, onBack = onBack)
         SettingsDetail.Relays ->
-            RelaysScreen(appState, onBack = onBack, onOpenRelay = { onOpenItem(SettingsDetail.RelayDetails, it) })
+            RelaysScreen(
+                appState,
+                onBack = onBack,
+                onOpenRelay = { onOpenItem(SettingsDetail.RelayDetails, it) },
+                review = relayReview,
+            )
         SettingsDetail.RelayDetails -> RelaysScreen(appState, onBack = onBack, selectedUrl = arg)
         SettingsDetail.Support ->
             SupportScreen(

@@ -11,7 +11,10 @@ import kotlinx.coroutines.withContext
  * Publishes whichever relay lists the account is missing, seeded from the projection's `defaultRelays`. MarmotKit
  * fills that field with the account's own NIP-65 posting relays, not White Noise's defaults.
  */
-internal suspend fun WhiteNoiseAppState.publishMissingRelayLists(account: String?): AccountRelayListsFfi? {
+internal suspend fun WhiteNoiseAppState.publishMissingRelayLists(
+    account: String?,
+    onPublished: (RelayListKind) -> Unit = {},
+): AccountRelayListsFfi? {
     val guard = account?.let { RelayPublicationGuard(this, it) }
     val current = account?.let { loadAccountRelayLists(it) }
     return when {
@@ -26,7 +29,7 @@ internal suspend fun WhiteNoiseAppState.publishMissingRelayLists(account: String
         current.complete -> current
         else ->
             publishMissingAccountRelayKinds(current) { kind, plan ->
-                publishAccountRelays(account, kind, plan, requireNotNull(guard))
+                publishAccountRelays(account, kind, plan, requireNotNull(guard))?.also { onPublished(kind) }
             }
     }
 }

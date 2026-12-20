@@ -172,6 +172,25 @@ internal class RelayOperationState {
     var busy by mutableStateOf(false)
         private set
 
+    var localEditVersions = emptyMap<RelayListKind, Int>()
+        private set
+
+    /** Advances only the list this device successfully published. */
+    fun recordListEdit(kind: RelayListKind) {
+        localEditVersions = localEditVersions + (kind to (localEditVersions.getOrDefault(kind, 0) + 1))
+    }
+
+    /** Shares the gate with Settings for a read owned by a cancellable screen effect. */
+    suspend fun readIfIdle(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        try {
+            block()
+        } finally {
+            busy = false
+        }
+    }
+
     /** Starts an operation only when idle, releasing the gate even when the operation or launcher fails. */
     fun launch(
         launcher: (suspend () -> Unit) -> Unit,
