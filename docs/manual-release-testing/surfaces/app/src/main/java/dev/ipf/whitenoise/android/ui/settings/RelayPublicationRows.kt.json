@@ -82,6 +82,26 @@
           "SYS-002",
           "SYS-003"
         ]
+      },
+      {
+        "surface": "string:restore_default_relays",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayPublicationRows.kt",
+        "anchor": "R.string.restore_default_relays",
+        "test_ids": [
+          "SYS-001",
+          "SYS-002",
+          "SYS-003"
+        ]
+      },
+      {
+        "surface": "string:retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayPublicationRows.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "SYS-001",
+          "SYS-002",
+          "SYS-003"
+        ]
       }
     ],
     "source_coverage": [
@@ -113,6 +133,14 @@
         "surface": "R.string.explanation_relays_retry",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayPublicationRows.kt",
         "anchor": "R.string.explanation_relays_retry",
+        "test_ids": [
+          "SET-056"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_relays_restore",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayPublicationRows.kt",
+        "anchor": "R.string.explanation_relays_restore",
         "test_ids": [
           "SET-056"
         ]
