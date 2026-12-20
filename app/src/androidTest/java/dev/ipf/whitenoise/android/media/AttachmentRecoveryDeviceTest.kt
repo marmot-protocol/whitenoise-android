@@ -8,6 +8,8 @@ import android.os.Build
 import android.os.Bundle
 import android.os.UserManager
 import android.provider.MediaStore
+import android.util.AtomicFile
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -50,6 +52,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -61,6 +65,14 @@ import java.util.UUID
 @ManualDeviceFixture
 @RunWith(AndroidJUnit4::class)
 class AttachmentRecoveryDeviceTest {
+    /** Standard emulator and app runs skip the disposable physical fixture before touching data. */
+    @Before
+    fun requireIsolatedTestProfile() {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+        assumeTrue(context.packageName == "dev.ipf.whitenoise.android.preview.pr900000")
+        assumeTrue(!context.getSystemService(UserManager::class.java).isSystemUser)
+    }
+
     /** Verifies the scheduled job resumes a dropped body behind Home without a second UI request. */
     @Test
     fun interruptedLargeDownloadResumesAndSavesOneFile() =
@@ -98,6 +110,21 @@ class AttachmentRecoveryDeviceTest {
         }
 
     private val context: Context get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private val pendingExport: AtomicFile
+        get() = AtomicFile(File(context.filesDir, "attachment-recovery-pending-export"))
+
+    /** The device lane calls this before uninstalling the preview pair, including after a stopped test process. */
+    @Test
+    fun cleanupInterruptedSave() {
+        val receipt = pendingExport
+        if (!receipt.baseFile.exists()) return
+        val name = receipt.readFully().decodeToString()
+        check(FIXTURE_FILENAME.matches(name)) { "invalid attachment fixture export receipt" }
+        downloadEntries(context, name).forEach { entry -> context.contentResolver.delete(entry.uri, null, null) }
+        check(downloadEntries(context, name).isEmpty()) { "fixture download cleanup failed" }
+        receipt.delete()
+        check(!receipt.baseFile.exists()) { "fixture export receipt cleanup failed" }
+    }
 
     /** Starts a genuine visible-tap job and waits for it to finish while the Activity is stopped. */
     private suspend fun exerciseBackgroundDownload(
@@ -152,9 +179,7 @@ class AttachmentRecoveryDeviceTest {
             AttachmentRecoveryBlobServer,
         ) -> Unit,
     ) {
-        check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-        check(context.packageName == "dev.ipf.whitenoise.android.preview.pr900000")
-        check(!context.getSystemService(UserManager::class.java).isSystemUser)
+        check(!pendingExport.baseFile.exists()) { "run cleanupInterruptedSave before starting another fixture" }
         val name = "attachment-recovery-${UUID.randomUUID()}.bin"
         MarmotAndroid.initialize(context)
         AttachmentRecoveryBlobServer(payload.size, interruptFirstBody).use { blob ->
@@ -166,10 +191,7 @@ class AttachmentRecoveryDeviceTest {
                 withFixtureCleanup(
                     cleanup = {
                         try {
-                            downloadEntries(context, name).forEach { entry ->
-                                context.contentResolver.delete(entry.uri, null, null)
-                            }
-                            check(downloadEntries(context, name).isEmpty()) { "fixture download cleanup failed" }
+                            cleanupInterruptedSave()
                         } finally {
                             session.close(preserve = false)
                         }
@@ -309,6 +331,11 @@ class AttachmentRecoveryDeviceTest {
     ) {
         val name = requireNotNull(reference.fileName)
         assertTrue(downloadEntries(context, name).isEmpty())
+        val receipt = pendingExport
+        receipt.writeAtomically(name.encodeToByteArray(), sync = true) {
+            check(receipt.readFully().decodeToString() == name) { "fixture export receipt was not saved" }
+        }
+        Log.i("AttachmentRecoveryFixture", "Pending Downloads export: $name")
         val group = state.marmotIo { groupDetails(request.accountRef, request.groupIdHex) }.group
         withContext(Dispatchers.Main.immediate) {
             val controller = ConversationController(state, group)
@@ -327,7 +354,7 @@ class AttachmentRecoveryDeviceTest {
         }
         val saved = downloadEntries(context, name).single()
         assertEquals(name, saved.name)
-        assertEquals("Download/White Noise/", saved.directory)
+        assertEquals(DOWNLOADS_DIRECTORY, saved.directory)
         assertEquals(0, saved.pending)
         val digest = MessageDigest.getInstance("SHA-256")
         var savedBytes = 0L
@@ -388,8 +415,10 @@ class AttachmentRecoveryDeviceTest {
 
     private companion object {
         const val BINARY_MIME = "application/octet-stream"
+        const val DOWNLOADS_DIRECTORY = "Download/White Noise/"
         const val FIXTURE_TIMEOUT_MILLIS = 150_000L
         const val CANCEL_QUIET_MILLIS = 30_000L
+        val FIXTURE_FILENAME = Regex("attachment-recovery-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.bin")
         val payload by lazy { ByteArray(31 * 1024 * 1024) { (it % 251).toByte() } }
     }
 }

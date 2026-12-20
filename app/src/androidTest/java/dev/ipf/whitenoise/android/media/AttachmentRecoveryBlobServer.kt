@@ -75,7 +75,7 @@ internal class AttachmentRecoveryBlobServer(
             if (line.isEmpty()) {
                 when {
                     request[0] == "PUT" && request[1] == "/upload" && blob == null -> accept(input, output, headers)
-                    request[1] in listOf("/$hash", "/$hash.bin") -> download(output, request[0], headers)
+                    request[1] == "/$hash.bin" -> download(output, request[0], headers)
                     else -> output.sendHeaders("404 Not Found", 0)
                 }
                 return

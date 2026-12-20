@@ -319,15 +319,19 @@ methods in `dev.ipf.whitenoise.android.media.AttachmentRecoveryDeviceTest`
 separately through the device lane:
 
 - `interruptedLargeDownloadResumesAndSavesOneFile` drops the first response while
-  a user-initiated download is behind Home, then checks the HTTP range retry.
+  a user-initiated download is behind Home, then checks the HTTP range retry at
+  the published URL.
 - `cancelledLargeDownloadWaitsForRetryAndSavesOneFile` cancels a held response,
   verifies native cancellation and that the connection closes, then checks that no
   download starts for 30 seconds. An explicit Retry must finish before Save runs.
 
 Each method sends a fresh 31 MiB attachment between generated accounts. The relay
 and blob service both run on the device. One conversation Save must produce one
-published Downloads file with the original size and SHA-256. The test removes
-that entry.
+published Downloads file with the original size and SHA-256. The test logs and
+records its generated filename before Save and verifies the entry is gone during
+cleanup. Run `cleanupInterruptedSave` with the pair still installed after a
+completed or stopped instrumentation process. It removes only the Downloads
+entry recorded by this fixture if the process stopped before cleaning up.
 
 #### Exact ARM64 APKs for the legacy measurement fixture
 
