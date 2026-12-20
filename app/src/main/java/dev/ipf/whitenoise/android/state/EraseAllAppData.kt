@@ -146,8 +146,7 @@ internal fun WhiteNoiseAppState.forgetEraseAllFinishing() {
  * The existing finishing mark lets the next launch retry if the process dies before the clear. A refused clear
  * drops the mark because the user is directed to Android Settings to finish.
  */
-internal fun WhiteNoiseAppState.finishErasingDevice(clear: (Context) -> DeviceEraseResult = ::clearAndroidAppData): DeviceEraseResult {
-    val result = runCatching { clear(appContext) }.getOrDefault(DeviceEraseResult.Refused)
-    if (result == DeviceEraseResult.Refused) forgetEraseAllFinishing()
-    return result
-}
+internal fun WhiteNoiseAppState.finishErasingDevice(clear: (Context) -> DeviceEraseResult = ::clearAndroidAppData) =
+    runCatching { clear(appContext) }.getOrDefault(DeviceEraseResult.Refused).also { result ->
+        if (result == DeviceEraseResult.Refused) forgetEraseAllFinishing()
+    }

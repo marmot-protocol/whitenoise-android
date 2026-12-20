@@ -70,7 +70,11 @@ class EraseCleanupRecoveryDeviceTest {
             compose.setContent {
                 WhiteNoiseTheme {
                     EraseAllAppDataChrome(state, finish = {
-                        if (attempts.incrementAndGet() == 1) DeviceEraseResult.AwaitingWindow else DeviceEraseResult.Requested
+                        if (attempts.incrementAndGet() == 1) {
+                            DeviceEraseResult.AwaitingWindow
+                        } else {
+                            DeviceEraseResult.Requested
+                        }
                     })
                 }
             }
