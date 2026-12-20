@@ -737,7 +737,7 @@ class ConversationController(
         appState.presentConversationTransient(accountRef, group.groupIdHex, title)
     }
 
-    internal val mediaUploadSessionEpoch = appState.mediaUploadSessionEpoch()
+    internal val mediaUploadSession = ConversationMediaSessionEpoch(appState.mediaUploadSessionEpoch())
     internal val messageById = linkedMapOf<String, AppMessageRecordFfi>()
     internal val timelineRecordIndex = TimelineRecordIndex()
     internal val timelineRecords: Map<String, TimelineMessageRecordFfi> get() = timelineRecordIndex.records

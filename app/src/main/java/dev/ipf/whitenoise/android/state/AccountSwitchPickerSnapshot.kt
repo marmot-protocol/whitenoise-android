@@ -9,8 +9,8 @@ internal fun WhiteNoiseAppState.pickerSnapshot(prep: PreparedAccountSessionActiv
 }
 
 /** Drops the previous account's in-memory media, caches and notification settings at publication. */
-internal fun WhiteNoiseAppState.clearPreviousAccountState() {
-    clearInMemoryMediaCaches()
+internal fun WhiteNoiseAppState.clearPreviousAccountState(preserveRetainedAccountRef: String? = null) {
+    clearInMemoryMediaCaches(preserveRetainedAccountRef = preserveRetainedAccountRef)
     clearCrossAccountCaches(interactiveSwitch = true)
     notificationDelivery.localNotificationSettings = null
 }

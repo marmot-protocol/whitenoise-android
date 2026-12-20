@@ -224,6 +224,31 @@ internal class RetainedConversationStates(
         }
     }
 
+    /**
+     * Account switch: empty every retained collection outside [accountRef], including ones controllers
+     * still hold, while keeping [accountRef]'s live collections attached for an early-opened controller.
+     */
+    fun clearExceptAccount(accountRef: String) {
+        if (accountRef.isEmpty()) {
+            clearAll()
+            return
+        }
+        val preservedPrefix = "$accountRef\u0000"
+        synchronized(lock) {
+            val iterator = states.entries.iterator()
+            while (iterator.hasNext()) {
+                val (key, state) = iterator.next()
+                if (!key.startsWith(preservedPrefix)) {
+                    state.wipe()
+                    iterator.remove()
+                }
+            }
+            retention.removeAll { !it.startsWith(preservedPrefix) }
+            val staleRevisionKeys = nativeComposerCleanupRevisions.keys.filterNot { it.startsWith(preservedPrefix) }
+            staleRevisionKeys.forEach(nativeComposerCleanupRevisions::remove)
+        }
+    }
+
     private inline fun <T> retained(
         accountRef: String?,
         groupIdHex: String,

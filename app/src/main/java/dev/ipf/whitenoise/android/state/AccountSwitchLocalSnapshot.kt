@@ -308,6 +308,9 @@ internal class AccountSwitchLocalSnapshotHandoff {
 
     /** The launch's chat-list read started beside `Marmot.start()`, until startup activation takes it. */
     val startupPrefetch = StartupChatListPrefetchSlot()
+
+    /** The launch's targeted notification row read started beside `Marmot.start()`, until route open takes it. */
+    val startupNotificationRowPrefetch = StartupNotificationRowPrefetchSlot()
     private var pending: AccountSwitchLocalSnapshot? = null
 
     @Volatile

@@ -11,6 +11,7 @@ import androidx.work.await
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.ensureNotificationActionRuntimeReady
 import dev.ipf.whitenoise.android.state.isNotificationMarkReadRetrySuppressed
 import dev.ipf.whitenoise.android.state.markNotificationMessageReadIfAllowed
 import kotlinx.coroutines.CancellationException
@@ -66,12 +67,12 @@ class NotificationMarkReadWorker(
             return Result.failure().also { retryStore.clear(retryKey) }
         }
         return try {
-            // Capture the baseline before the round-trip so a newer message,
-            // reaction, or mention arriving meanwhile keeps its notification.
-            val dismissBaselineMs = System.currentTimeMillis()
+            // Reuse the tap timestamp when supplied (so delayed fallback cleanup cannot dismiss
+            // newer siblings), or capture before the round-trip for older queued work.
+            val dismissBaselineMs = markReadActionStartedAtMs(inputData) ?: System.currentTimeMillis()
             val outcome =
                 withContext(Dispatchers.Main.immediate) {
-                    application.appState.ensureNotificationRuntimeStarted()
+                    application.appState.ensureNotificationActionRuntimeReady()
                     if (!application.appState.appLock.notificationActionsAllowed) {
                         return@withContext NotificationMarkReadOutcome.RetryableOrLocked.Locked
                     }
@@ -141,12 +142,14 @@ class NotificationMarkReadWorker(
     companion object {
         private const val TAG = "DMMarkReadWorker"
         private const val DISMISS_CARD_KEY = "dismiss_card"
+        private const val KEY_ACTION_STARTED_AT_MS = "action_started_at_ms"
 
         /** Keeps repeated actions durable, with a distinct key for a cursor-only update after sending. */
         suspend fun enqueue(
             context: Context,
             action: NotificationAction,
             dismissCard: Boolean = true,
+            actionStartedAtMs: Long = 0L,
         ): Boolean =
             enqueueNotificationAction(TAG, "notification_mark_read_enqueue_failed") {
                 WorkManager
@@ -154,7 +157,7 @@ class NotificationMarkReadWorker(
                     .enqueueUniqueWork(
                         notificationMarkReadWorkName(action, dismissCard),
                         ExistingWorkPolicy.KEEP,
-                        notificationMarkReadRequest(action, dismissCard),
+                        notificationMarkReadRequest(action, dismissCard, actionStartedAtMs),
                     ).await()
                 true
             }
@@ -171,16 +174,18 @@ class NotificationMarkReadWorker(
             return "notification_mark_read_${notificationActionTargetDigest(action)}$suffix"
         }
 
-        /** Records whether this action owns card dismissal along with its read cursor. */
+        /** Records whether this action owns card dismissal along with its read cursor and tap timestamp. */
         internal fun notificationMarkReadRequest(
             action: NotificationAction,
             dismissCard: Boolean = true,
+            actionStartedAtMs: Long = 0L,
         ): OneTimeWorkRequest {
             val input =
                 Data
                     .Builder()
                     .putAll(NotificationActionWorkData.encode(action))
                     .putBoolean(DISMISS_CARD_KEY, dismissCard)
+                    .apply { if (actionStartedAtMs > 0L) putLong(KEY_ACTION_STARTED_AT_MS, actionStartedAtMs) }
                     .build()
             return notificationActionWorkRequest<NotificationMarkReadWorker>(
                 action = action,
@@ -188,6 +193,12 @@ class NotificationMarkReadWorker(
                 requireNetwork = false,
             )
         }
+
+        /** Returns the tap timestamp persisted with this work, or null when absent. */
+        internal fun markReadActionStartedAtMs(data: Data): Long? =
+            data
+                .getLong(KEY_ACTION_STARTED_AT_MS, Long.MIN_VALUE)
+                .takeIf { it > 0L }
     }
 }
 
