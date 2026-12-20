@@ -141,6 +141,10 @@ class ProfileGroupInviteStatusInteractionTest {
                             ProfileGroupInviteTarget("friends", "Friends"),
                             ProfileGroupInviteResult.Accepted(InviteAcceptance.QUEUED),
                         ),
+                        ProfileGroupInviteProgress(
+                            ProfileGroupInviteTarget("neighbors", "Neighbors"),
+                            ProfileGroupInviteResult.Accepted(InviteAcceptance.UNCONFIRMED),
+                        ),
                     ),
                 phase = ProfileGroupInvitePhase.Finished,
             )
@@ -156,7 +160,12 @@ class ProfileGroupInviteStatusInteractionTest {
             }
         }
         composeRule.onNodeWithText("Invitations submitted for selected groups").assertIsDisplayed()
+        composeRule.onNodeWithText("Some invitations are queued.", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Retry").assertDoesNotExist()
+        composeRule.onNodeWithTag(PROFILE_GROUP_INVITE_STATUS_TEST_TAG).performClick()
+        composeRule.onNodeWithText("Invitation queued").assertIsDisplayed()
+        composeRule.onNodeWithText("Invitation not confirmed yet").assertIsDisplayed()
+        composeRule.onNodeWithText("Close").performClick()
         composeRule.onNodeWithContentDescription("Dismiss").assertIsDisplayed().performClick()
         composeRule.runOnIdle { assertEquals(1, dismissals) }
     }

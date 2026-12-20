@@ -198,9 +198,8 @@ class DiscoveryInvitationFfiIntegrationTest {
                             val recipient = peer.createIdentity(relays, relays)
                             val targets =
                                 listOf("Member group" to false, "Admin group" to true).map { (title, admin) ->
-                                    val group =
-                                        sender.createGroup(owner.label, title, emptyList(), null).requireCreatedGroupId()
-                                    ProfileGroupInviteTarget(group, title, makeAdmin = admin)
+                                    val group = sender.createGroup(owner.label, title, emptyList(), null)
+                                    ProfileGroupInviteTarget(group.requireCreatedGroupId(), title, makeAdmin = admin)
                                 }
                             runProfileGroupInvites(context, root, sender, owner, recipient, targets)
                             for (target in targets) {
@@ -220,8 +219,8 @@ class DiscoveryInvitationFfiIntegrationTest {
                     }
                 }
             } finally {
-                val preferencesCleared =
-                    context.getSharedPreferences(root.name, Context.MODE_PRIVATE).edit().clear().commit()
+                val fixturePreferences = context.getSharedPreferences(root.name, Context.MODE_PRIVATE)
+                val preferencesCleared = fixturePreferences.edit().clear().commit()
                 val preferencesRemoved = context.deleteSharedPreferences(root.name)
                 val nativeStoresRemoved = root.deleteRecursively()
                 check(preferencesCleared && preferencesRemoved && nativeStoresRemoved)
@@ -235,7 +234,7 @@ class DiscoveryInvitationFfiIntegrationTest {
         owner: AccountSummaryFfi,
         recipient: AccountSummaryFfi,
         targets: List<ProfileGroupInviteTarget>,
-    ) =
+    ) {
         withContext(Dispatchers.Main.immediate) {
             val state =
                 WhiteNoiseAppState(
@@ -260,6 +259,7 @@ class DiscoveryInvitationFfiIntegrationTest {
                 }
             }
         }
+    }
 
     /** Waits for the real Welcome to arrive; a sender-only roster update is not recipient acceptance. */
     private suspend fun awaitInvite(

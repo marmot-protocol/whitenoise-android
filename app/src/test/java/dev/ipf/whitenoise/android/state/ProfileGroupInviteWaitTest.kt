@@ -32,8 +32,7 @@ import java.util.Collections
 
 /**
  * Adding one profile to several groups asks about each group MDK holds back (#3289). Choosing Wait for one group must
- * skip only that group: the groups after it are still invited and the result says some groups wait, while a genuine
- * cancellation still stops the whole fan-out.
+ * skip only that group and keep its result visible. Cancelling stops the remaining groups.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -41,64 +40,6 @@ class ProfileGroupInviteWaitTest {
     private val invites = Collections.synchronizedList(mutableListOf<String>())
     private val initialAdminInvites = Collections.synchronizedList(mutableListOf<Pair<String, List<*>>>())
     private val promotions = Collections.synchronizedList(mutableListOf<String>())
-
-    /** A is invited, the user waits on B, and C is still invited, with a toast that says the rest wait. */
-    @Test
-    fun waitingOnOneGroupStillInvitesTheRest() =
-        runBlocking {
-            val state = appState()
-            val invite = start { state.inviteProfileToGroups(INVITEE, listOf(GROUP_A, GROUP_B, GROUP_C)) }
-            try {
-                awaitWithMainLooper { state.groupChangeConfirmations.pending != null }
-                checkNotNull(state.groupChangeConfirmations.pending).answer(proceed = false)
-                awaitWithMainLooper { invite.isCompleted }
-            } finally {
-                state.groupChangeConfirmations.pending?.answer(proceed = false)
-            }
-            assertFalse("waiting escaped the fan-out as a cancellation", invite.isCancelled)
-            assertFalse("a waited group cannot count as complete success", invite.await())
-            assertEquals(listOf(GROUP_A, GROUP_B, GROUP_C), invites)
-            assertEquals(
-                AppText.Resource(R.string.toast_invitations_started_some_groups_waited),
-                state.currentPartialNotice()?.title,
-            )
-            assertNull("published invites need no weaker-acceptance note", state.currentPartialNotice()?.detail)
-            assertNull("waiting is not an error", state.toast)
-        }
-
-    /** Cancelling while B's question is open stops the fan-out: C is never invited and nothing is reported. */
-    @Test
-    fun cancellationStillStopsTheFanOut() =
-        runBlocking {
-            val state = appState()
-            val invite = start { state.inviteProfileToGroups(INVITEE, listOf(GROUP_A, GROUP_B, GROUP_C)) }
-            try {
-                awaitWithMainLooper { state.groupChangeConfirmations.pending != null }
-                invite.cancel()
-                awaitWithMainLooper { invite.isCompleted }
-            } finally {
-                state.groupChangeConfirmations.pending?.answer(proceed = false)
-            }
-            assertTrue(invite.isCancelled)
-            assertEquals(listOf(GROUP_A, GROUP_B), invites)
-            assertNull(state.groupChangeConfirmations.pending)
-            assertNull(state.toast)
-            assertNull(state.transientNotice)
-            assertNull(state.currentPartialNotice())
-        }
-
-    /** A group whose invite MDK only queued keeps that acceptance in the fan-out's result beside a published one. */
-    @Test
-    fun queuedGroupAcceptanceReachesTheFanOutResult() =
-        runBlocking {
-            val state = appState(queued = setOf(GROUP_A))
-            val invite = start { state.inviteProfileToGroups(INVITEE, listOf(GROUP_A, GROUP_C)) }
-            awaitWithMainLooper { invite.isCompleted }
-            assertTrue(invite.await())
-            assertEquals(listOf(GROUP_A, GROUP_C), invites)
-            assertEquals(AppText.Resource(R.string.toast_invitations_started_for_groups), state.transientNotice?.title)
-            assertEquals(AppText.Resource(R.string.invite_note_some_queued), state.transientNotice?.detail)
-        }
 
     /** A background add keeps native acceptance and Wait distinct, with the selected admin role on retry. */
     @Test

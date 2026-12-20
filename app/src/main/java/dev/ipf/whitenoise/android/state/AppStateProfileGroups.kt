@@ -144,89 +144,6 @@ internal fun WhiteNoiseAppState.startProfileGroupInvites(
     )
 }
 
-/**
- * Add one viewed profile to one or more selected groups. The profile sheet
- * does the eligibility filtering (admin-only, not already a member); this
- * method keeps the commit-producing calls serialized per group and surfaces
- * a single result toast after the fan-out completes. Returns true only when
- * every attempted group accepted the invite, so partial failures can keep the
- * picker open with the failed groups still selected for retry. Choosing Wait on
- * one group's change question skips only that group and is reported as part of
- * the result; cancellation still stops the fan-out.
- */
-@Suppress("LongMethod", "ReturnCount") // The fan-out and aggregate result share one failure accumulator.
-suspend fun WhiteNoiseAppState.inviteProfileToGroups(
-    targetRef: String,
-    targetGroupIds: List<String>,
-): Boolean {
-    val ref = targetRef.trim().takeIf { it.isNotEmpty() } ?: return false
-    val targets =
-        targetGroupIds
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .distinctBy { it.lowercase() }
-    if (targets.isEmpty()) return false
-    val account = activeAccountRef ?: return false
-    val runtime = runtimeGeneration
-    val stillCurrent = { activeAccountRef == account && runtimeGeneration == runtime }
-    var failures = 0
-    var waited = 0
-    var firstFailure: AppText? = null
-    var firstFailureThrowable: Throwable? = null
-    val acceptances = mutableListOf<InviteAcceptance>()
-    for (groupIdHex in targets) {
-        // A switch mid-fan-out ends it: the rest belonged to the previous account.
-        if (!stillCurrent()) return false
-        val attempt = inviteProfileToGroup(account, groupIdHex, ref, stillCurrent)
-        if (attempt == null) {
-            waited += 1
-            continue
-        }
-        attempt.onSuccess(acceptances::add)
-        attempt.onFailure { error ->
-            failures += 1
-            if (firstFailure == null) {
-                firstFailureThrowable = error
-                firstFailure = profileGroupInviteFailureDetail(error, ref)
-            }
-        }
-    }
-    if (!stillCurrent()) return false
-    val outcome =
-        ProfileGroupInviteOutcome(
-            attempted = targets.size,
-            failures = failures,
-            firstFailure = firstFailure,
-            waited = waited,
-            acceptances = acceptances,
-        )
-    presentProfileGroupInvite(outcome, firstFailureThrowable)
-    return outcome.completedSuccessfully
-}
-
-/** Shows the one toast that sums up a profile fan-out, with [failure]'s report when it is copyable. */
-private fun WhiteNoiseAppState.presentProfileGroupInvite(
-    outcome: ProfileGroupInviteOutcome,
-    failure: Throwable?,
-) {
-    profileGroupInviteToast(outcome)?.let { toast ->
-        if (toast.copyable && failure != null) {
-            presentFailure(
-                titleRes = toast.messageRes,
-                operationCode = "PROFILE_GROUP_INVITE",
-                throwable = failure,
-                detail = toast.detail ?: AppText.Resource(R.string.error_try_again),
-            )
-        } else if (!toast.copyable) {
-            presentTransient(toast.messageRes, toast.detail, kind = toast.kind)
-        } else if (toast.detail == null) {
-            present(toast.messageRes, copyable = toast.copyable)
-        } else {
-            present(toast.messageRes, toast.detail, copyable = toast.copyable)
-        }
-    }
-}
-
 /** An admitted retry still belongs to the original dispatch even when the caller has stopped waiting. */
 private suspend fun canDispatchProfileInvite(
     attempted: Boolean,
@@ -250,8 +167,8 @@ private suspend fun WhiteNoiseAppState.inviteProfileToGroup(
     groupIdHex: String,
     ref: String,
     stillWanted: () -> Boolean,
-    stillOwned: () -> Boolean = stillWanted,
-    makeAdmin: Boolean = false,
+    stillOwned: () -> Boolean,
+    makeAdmin: Boolean,
 ): Result<InviteAcceptance>? =
     try {
         runCatchingCancellable {
@@ -294,7 +211,7 @@ private suspend fun WhiteNoiseAppState.inviteProfileToGroup(
         null
     }
 
-/** The detail the fan-out's toast gives for its first failed group, naming [ref] when it is about them. */
+/** The failure guidance for an invite, naming the recipient [ref] when relevant. */
 private fun WhiteNoiseAppState.profileGroupInviteFailureDetail(
     error: Throwable,
     ref: String,

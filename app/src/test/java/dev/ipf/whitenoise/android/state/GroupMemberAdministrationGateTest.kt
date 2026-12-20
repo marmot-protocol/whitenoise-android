@@ -226,56 +226,40 @@ class GroupMemberAdministrationGateTest {
             assertNull(controller.lastMutationError)
         }
 
-    @Test
-    fun profileInvitesPreserveRecipientGuidanceAndFailureCounts() =
-        runBlocking {
-            for ((failure, resource) in inviteFailures()) {
-                val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
-                val state = appState(initialMarmotRuntime = invitationFailureRuntime(failure, calls))
-                // Generic failures must not request profiles or encode an uncached recipient name.
-                if (resource != R.string.error_try_again) state.setContactNickname(invitee, "Carol")
-                assertFalse(state.inviteProfileToGroups(invitee, listOf("one", "two")))
-                assertEquals(List(2) { "inviteMembersDetailed" }, calls.filter { it.startsWith("inviteMembers") })
-                assertFalse(calls.any { it.contains("profile", ignoreCase = true) })
-                if (resource == R.string.error_try_again) assertFalse("npub" in calls)
-                assertEquals(AppText.Resource(R.string.toast_couldnt_add_members), state.toast?.title)
-                assertEquals(expectedInviteDetail(state, resource), state.toast?.detail)
-                assertTrue(state.toast?.copyable == true)
-            }
-        }
-
-    /** Plain and initial-admin commits keep typed native rejection guidance in their own progress rows. */
+    /** Both roles preserve the typed failure of each destination without looking up an uncached name. */
     @Test
     fun backgroundProfileInvitesKeepTypedRecipientGuidanceForBothRoles() =
         runBlocking {
-            val failure = MarmotKitException.MissingKeyPackage(invitee, MissingKeyPackageReasonFfi.NOT_FOUND)
-            val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
-            val state = appState(initialMarmotRuntime = invitationFailureRuntime(failure, calls))
-            state.setContactNickname(invitee, "Carol")
             val groups =
                 listOf(
                     ProfileGroupInviteTarget("one", "First group"),
                     ProfileGroupInviteTarget("two", "Second group", makeAdmin = true),
                 )
-            assertTrue(state.startProfileGroupInvites(invitee, "Carol", groups))
-            val owner = state.profileGroupInvites
-            withTimeout(5_000) {
-                while (owner.state.value?.isTerminal != true) {
-                    shadowOf(Looper.getMainLooper()).idle()
-                    delay(10)
+            for ((failure, resource) in inviteFailures()) {
+                val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+                val state = appState(initialMarmotRuntime = invitationFailureRuntime(failure, calls))
+                if (resource != R.string.error_try_again) state.setContactNickname(invitee, "Carol")
+                assertTrue(state.startProfileGroupInvites(invitee, "Carol", groups))
+                val owner = state.profileGroupInvites
+                withTimeout(5_000) {
+                    while (owner.state.value?.isTerminal != true) {
+                        shadowOf(Looper.getMainLooper()).idle()
+                        delay(10)
+                    }
                 }
+                assertEquals(
+                    listOf("inviteMembersDetailed", "inviteMembersDetailedWithInitialAdmins"),
+                    calls.filter { it.startsWith("inviteMembers") },
+                )
+                val progress = checkNotNull(owner.state.value)
+                assertEquals(groups, progress.groups.map { it.target })
+                val errors = progress.groups.map { (it.result as ProfileGroupInviteResult.Failed).error }
+                assertEquals(List(2) { expectedInviteDetail(state, resource) }, errors.map { it.message })
+                assertTrue(errors.all { "PROFILE_GROUP_INVITE" in it.report })
+                assertFalse(calls.any { it.contains("profile", ignoreCase = true) })
+                if (resource == R.string.error_try_again) assertFalse("npub" in calls)
+                assertNull(state.toast)
             }
-            assertEquals(
-                listOf("inviteMembersDetailed", "inviteMembersDetailedWithInitialAdmins"),
-                calls.filter { it.startsWith("inviteMembers") },
-            )
-            val progress = checkNotNull(owner.state.value)
-            val expected = expectedInviteDetail(state, R.string.error_missing_key_package_for)
-            assertEquals(groups, progress.groups.map { it.target })
-            val guidance = progress.groups.map { (it.result as ProfileGroupInviteResult.Failed).error.message }
-            assertEquals(List(2) { expected }, guidance)
-            assertFalse(calls.any { it.contains("profile", ignoreCase = true) })
-            assertNull(state.toast)
         }
 
     @Test
