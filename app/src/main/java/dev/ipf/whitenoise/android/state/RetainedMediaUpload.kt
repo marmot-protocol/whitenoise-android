@@ -35,6 +35,7 @@ internal class RetainedMediaUpload(
     val replyTarget: String? = null,
     val replyRevision: MessageDraftRevisionFfi? = null,
     val replyVersion: Long = 0L,
+    private var stagedReplyDraft: MediaReplyDraft? = null,
 ) {
     /**
      * The send's items; in-memory ones move to private staged files when the retained-upload budget spills them.
@@ -51,6 +52,7 @@ internal class RetainedMediaUpload(
 
     // Whether [releaseSource] ended this send, so an upload that returns afterwards is never admitted.
     private var ended = false
+    private var stagedReplyCanRollback: Boolean = stagedReplyDraft != null
     var draftHandling: RetainedDraftHandling = RetainedDraftHandling.LEGACY
 
     /** A staged composer send must check for a newer agent model choice before publishing, including on Retry. */
@@ -58,6 +60,9 @@ internal class RetainedMediaUpload(
 
     /** The choice that released this prompt. A later model cannot inherit this queued Send. */
     var releasedModelChoices: AgentModelPromptChoices? = null
+
+    /** True once native MDK admission was dispatched for this send, independent of the optimistic phase map. */
+    var admissionDispatched: Boolean = false
 
     /** A composer selection or collection chunk carries its own caption and uses exact native IDs for cleanup. */
     val admitsPreparedMedia: Boolean
@@ -158,6 +163,8 @@ internal class RetainedMediaUpload(
     /** MDK admitted this send, so its message owns the uploaded references' staging from now on. */
     fun markUploadAdmitted() {
         uploadedReferenceRelease = null
+        stagedReplyDraft = null
+        stagedReplyCanRollback = false
     }
 
     /**
@@ -254,10 +261,37 @@ internal class RetainedMediaUpload(
     }
 
     /**
-     * Clears ownership before invoking cleanup, making removal and delayed acceptance releases idempotent.
+     * Disables rollback after uncertain MDK admission while keeping the staged reply identity so a confirmed or
+     * recovered late acceptance can still remove matching sent rows after a concurrent draft edit.
+     */
+    fun retainStagedReplyForAcceptanceOnly() {
+        stagedReplyCanRollback = false
+    }
+
+    /** Takes the staged reply once for pre-acceptance rollback, clearing it only when rollback is permitted. */
+    fun takeStagedReplyForRollback(): MediaReplyDraft? =
+        if (!stagedReplyCanRollback) {
+            null
+        } else {
+            stagedReplyDraft.also {
+                stagedReplyDraft = null
+                stagedReplyCanRollback = false
+            }
+        }
+
+    /** Takes the staged reply draft once for post-acceptance cleanup after MDK confirms ownership. */
+    fun takeStagedReplyForAcceptance(): MediaReplyDraft? =
+        stagedReplyDraft.also {
+            stagedReplyDraft = null
+            stagedReplyCanRollback = false
+        }
+
+    /** Clears ownership before invoking cleanup, making removal and delayed acceptance releases idempotent.
      * Private staged files of file-backed attachments end here too, through [closeStaged] so callers on
      * the main thread can delete them elsewhere; a native snapshot still reading one keeps it until its
      * own lease closes. An upload no message admitted gives back its MDK staging.
+     * Staged reply draft identity stays intact until rollback or acceptance consumes it (Cancel during
+     * upload removes this upload before rollback runs).
      */
     fun releaseSource(closeStaged: (StagedUploadSource) -> Unit = StagedUploadSource::closeQuietly) {
         val release = sourceRelease
