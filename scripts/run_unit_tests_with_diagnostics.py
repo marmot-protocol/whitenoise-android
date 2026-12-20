@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bound one CI unit-suite invocation, retaining diagnostics before the job timeout."""
+"""Bound one CI Gradle invocation, retaining diagnostics before the job timeout."""
 
 import argparse
 import ctypes
@@ -89,16 +89,31 @@ def signal_owned(process, invocation, signum):
         os.close(descriptor)
 
 
+def diagnostic_worker_role(command):
+    """Classify an invocation-owned JVM worker eligible for a bounded thread dump."""
+    if 'org.gradle.launcher.daemon.bootstrap.GradleDaemon' in command:
+        return 'Gradle daemon'
+    if 'Gradle Test Executor' in command and 'GradleWorkerMain' in command:
+        return 'Gradle Test Executor'
+    if 'org.jetbrains.kotlin.daemon.KotlinCompileDaemon' in command.split():
+        return 'Kotlin compiler daemon'
+    return None
+
+
 def collect_diagnostics(invocation, directory, budget=30):
+    """Capture owned process metadata and bounded JVM thread dumps for Gradle, test, and Kotlin workers."""
     processes = invocation.processes()
     (directory / 'processes.json').write_text(json.dumps(processes, indent=2) + '\n')
-    workers = [p for p in processes if 'org.gradle.launcher.daemon.bootstrap.GradleDaemon' in p['command']
-               or ('Gradle Test Executor' in p['command'] and 'GradleWorkerMain' in p['command'])]
+    workers = [
+        (worker, role)
+        for worker in processes
+        if (role := diagnostic_worker_role(worker['command'])) is not None
+    ]
     end = time.monotonic() + budget
     with (directory / 'thread-dumps.txt').open('w') as output:
         if not workers:
-            output.write('No invocation-owned Gradle daemon or Test Executor observed.\n')
-        for worker in workers:
+            output.write('No invocation-owned Gradle daemon, Test Executor, or Kotlin compiler daemon observed.\n')
+        for worker, role in workers:
             remaining = end - time.monotonic()
             if remaining <= 0:
                 output.write('Aggregate diagnostics deadline reached.\n')
@@ -106,7 +121,7 @@ def collect_diagnostics(invocation, directory, budget=30):
             if not any(p['pid'] == worker['pid'] and p['start'] == worker['start']
                        for p in invocation.processes()):
                 continue
-            output.write(f"\nGradle daemon or Test Executor PID {worker['pid']} start {worker['start']}\n")
+            output.write(f"\n{role} PID {worker['pid']} start {worker['start']}\n")
             output.flush()
             capture_start = output.tell()
             try:

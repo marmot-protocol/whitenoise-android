@@ -1049,6 +1049,12 @@ jobs:
       matrix:
         flavor: ${{ fromJSON(github.event_name == 'pull_request' && needs.changes.outputs.ci_mode == 'legacy-pr' && '["Zapstore"]' || '["Zapstore", "Play"]') }}
     steps:
+      # Include setup time and let the supervisor dump threads and clean up before the 25-minute compile step limit.
+      - name: Reserve compile diagnostics and upload time
+        shell: bash
+        run: |
+          python3 -c 'import time; print("UNIT_TEST_DEADLINE_MONOTONIC=" + str(time.monotonic() + 23 * 60))' >> "$GITHUB_ENV"
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1109,9 +1115,10 @@ jobs:
               -exec touch -a -t 200001010000 {} +
           fi
           touch "$RUNNER_TEMP/compile-started"
-          ./gradlew "${tasks[@]}" --max-workers=1 --build-cache --profile --no-daemon --stacktrace \
-            -Pkotlin.compiler.execution.strategy=in-process \
-            '-Dorg.gradle.jvmargs=-Xmx7g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8 -Didea.max.intellisense.filesize=8192'
+          python3 scripts/run_unit_tests_with_diagnostics.py -- \
+            ./gradlew "${tasks[@]}" --max-workers=1 --build-cache --profile --no-daemon --stacktrace \
+              -Pkotlin.compiler.execution.strategy=in-process \
+              '-Dorg.gradle.jvmargs=-Xmx7g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8 -Didea.max.intellisense.filesize=8192'
 
       # Package entries written OR read (FROM-CACHE) by this compilation: compile-tests and
       # the unit shards can restore different shared build-cache entries, so a FROM-CACHE hit
@@ -1177,6 +1184,7 @@ jobs:
       # Preserve failure diagnostics with a unique artifact name per job.
       - name: Upload reports
         if: failure()
+        timeout-minutes: 3
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: android-ci-reports-compile-tests-${{ matrix.flavor }}
@@ -1184,6 +1192,7 @@ jobs:
             app/build/reports/
             app/build/test-results/
             app/build/outputs/roborazzi/
+            build/reports/profile/
           if-no-files-found: ignore
           retention-days: 7
 

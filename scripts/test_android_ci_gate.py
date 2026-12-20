@@ -390,6 +390,31 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('        if: failure()\n', upload)
         self.assertIn('app/build/reports/', upload)
 
+    def test_compile_deadline_reserves_early_failure_artifact_upload(self):
+        """Test-source compilation uses the Gradle supervisor and stops early enough to upload dumps and profiles."""
+        anchor = self.named_step(self.compile_tests, 'Reserve compile diagnostics and upload time')
+        self.assertIn('time.monotonic() + 23 * 60', anchor)
+        self.assertIn('UNIT_TEST_DEADLINE_MONOTONIC=', anchor)
+        self.assertIn('>> "$GITHUB_ENV"', anchor)
+        self.assertLess(self.compile_tests.index('      - name: Reserve compile'),
+                        self.compile_tests.index('      - name: Checkout'))
+        step = self.named_step(self.compile_tests, 'Compile main and test source sets')
+        self.assertIn('timeout-minutes: 25', step)
+        self.assertIn('python3 scripts/run_unit_tests_with_diagnostics.py --', step)
+        self.assertIn('--profile', step)
+        self.assertIn('--no-daemon', step)
+        self.assertNotIn('continue-on-error', step)
+        upload = self.named_step(self.compile_tests, 'Upload reports')
+        self.assertIn('        if: failure()\n', upload)
+        self.assertIn('timeout-minutes: 3', upload)
+        self.assertIn('app/build/reports/', upload)
+        self.assertIn('build/reports/profile/', upload)
+        self.assertLess(self.compile_tests.index('      - name: Compile main and test source sets'),
+                        self.compile_tests.index('      - name: Upload reports'))
+        profiles = self.named_step(self.compile_tests, 'Upload Gradle timing reports')
+        self.assertIn('        if: always()\n', profiles)
+        self.assertIn('build/reports/profile/', profiles)
+
     def test_full_unit_suite_verifies_goldens_and_is_reused_by_coverage(self):
         """Coverage merges every shard's report instead of rerunning the suite."""
         unit_tests = self.named_step(self.tests_job, 'Unit tests')
@@ -1445,7 +1470,15 @@ class AndroidCiGateTest(unittest.TestCase):
                 'touch "$GRADLE_USER_HOME/caches/build-cache-1/build-cache-1.lock"\n'
             )
             wrapper.chmod(0o755)
-            env = {**os.environ, 'RUNNER_TEMP': directory, 'GRADLE_USER_HOME': str(gradle_home)}
+            supervisor = Path(directory) / 'scripts' / 'run_unit_tests_with_diagnostics.py'
+            supervisor.parent.mkdir(parents=True, exist_ok=True)
+            supervisor.write_bytes((ROOT / 'scripts/run_unit_tests_with_diagnostics.py').read_bytes())
+            env = {
+                **os.environ,
+                'RUNNER_TEMP': directory,
+                'GRADLE_USER_HOME': str(gradle_home),
+                'UNIT_TEST_DEADLINE_MONOTONIC': str(time.monotonic() + 30),
+            }
             result = subprocess.run(
                 ['bash', '-euo', 'pipefail', '-c', script.replace('${{ matrix.flavor }}', 'Play')],
                 cwd=directory, capture_output=True, text=True, env=env,
