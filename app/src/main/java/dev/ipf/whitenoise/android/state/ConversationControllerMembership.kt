@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.MemberResolutionOutcomeFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.diagnostics.CreationOperation
@@ -62,7 +63,7 @@ suspend fun ConversationController.inviteMembers(
                 var nativeInvoked = false
                 var nativeAccepted = false
                 var absentBefore = false
-                var skippedMembers: AppText? = null
+                var skippedOutcomes = emptyList<MemberResolutionOutcomeFfi>()
                 var acceptance = InviteAcceptance.UNCONFIRMED
                 val runtimeGeneration = appState.runtimeGeneration
                 try {
@@ -85,8 +86,7 @@ suspend fun ConversationController.inviteMembers(
                             inviteResult.requireAcceptedInvite()
                             nativeAccepted = true
                             acceptance = inviteResult.inviteAcceptance()
-                            skippedMembers =
-                                inviteResult.invite.memberOutcomes.skippedGroupMembersDetailFor(appState, memberLabels)
+                            skippedOutcomes = inviteResult.invite.memberOutcomes
                             diagnostic.record(DmCreationPhase.CREATE, DmCreationOutcome.SUCCESS)
                             diagnostic.record(DmCreationPhase.PROJECTION, DmCreationOutcome.START)
                             publishInitialAdminInviteResult(
@@ -106,6 +106,7 @@ suspend fun ConversationController.inviteMembers(
                     if (outcome == GroupAdministrationCommitOutcome.ROSTER_CHANGED) {
                         return@track inviteRosterChanged(diagnostic)
                     }
+                    val skippedMembers = skippedOutcomes.skippedGroupMembersDetailFor(appState, memberLabels)
                     presentInviteAccepted(skippedMembers, acceptance)
                     true
                 } catch (throwable: Throwable) {

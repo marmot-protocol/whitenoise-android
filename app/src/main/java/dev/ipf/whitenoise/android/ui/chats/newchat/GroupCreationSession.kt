@@ -38,16 +38,18 @@ internal class GroupCreationSession(
         private set
     val diagnostics = DmCreationInteraction(operation = CreationOperation.GROUP_CREATE)
 
-    /** Records MDK's skipped-member report using [appState] names and submitted picker labels/npubs for cold caches. */
-    fun acceptCreatedGroup(
+    /** Records MDK's skipped-member report using [appState] names, picker labels, and off-main npubs on cold caches. */
+    suspend fun acceptCreatedGroup(
         result: DetailedGroupCreationResultFfi,
         appState: WhiteNoiseAppState,
         submittedLabels: Map<String, SubmittedMemberLabel> = emptyMap(),
     ): String {
         val groupId = result.created?.groupIdHex ?: throw groupMemberSelectionFailure(result.memberOutcomes)
         ensureCurrent()
+        val skipped = result.memberOutcomes.skippedGroupMembersDetailFor(appState, submittedLabels)
+        ensureCurrent()
         createdRow = result.created?.chatListRow?.takeIf { it.groupIdHex == groupId }
-        skippedMembers = result.memberOutcomes.skippedGroupMembersDetailFor(appState, submittedLabels)
+        skippedMembers = skipped
         memberReportCaptured = true
         return groupId
     }

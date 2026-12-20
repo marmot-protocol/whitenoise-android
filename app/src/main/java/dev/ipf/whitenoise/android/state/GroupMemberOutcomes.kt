@@ -107,30 +107,62 @@ internal fun submittedMemberLabels(candidates: List<RecipientSearch.Candidate>):
             hex to SubmittedMemberLabel(displayName = name, npub = npub)
         }.toMap()
 
-/** Formats skipped recipients using [appState] names and submitted picker labels/npubs when caches are cold. */
-internal fun List<MemberResolutionOutcomeFfi>.skippedGroupMembersDetailFor(
+/** Formats skipped recipients using [appState] names, submitted picker labels, and off-main npubs on cold caches. */
+internal suspend fun List<MemberResolutionOutcomeFfi>.skippedGroupMembersDetailFor(
     appState: WhiteNoiseAppState,
     submittedLabels: Map<String, SubmittedMemberLabel> = emptyMap(),
-): AppText? =
-    skippedGroupMembersDetail(
+): AppText? {
+    val skipped = filter { it.status != MemberResolutionStatusFfi.SELECTED }
+    if (skipped.isEmpty()) return null
+    val initialName: (String) -> String = { hex ->
+        appState.displayName(hex).trim().ifBlank {
+            val hint = submittedLabels[hex.trim().lowercase(Locale.ROOT)]
+            hint?.displayName?.trim().orEmpty().ifBlank {
+                IdentityFormatter.short(
+                    hint?.npub.orEmpty(),
+                    prefix = PICKER_SHORT_NPUB_PREFIX,
+                    suffix = PICKER_SHORT_NPUB_SUFFIX,
+                )
+            }
+        }
+    }
+    val duplicateNames =
+        map { initialName(it.accountIdHex).lowercase(Locale.ROOT) }
+            .filter(String::isNotEmpty)
+            .groupingBy { it }
+            .eachCount()
+            .filterValues { it > 1 }
+            .keys
+    val resolvedNpubs =
+        buildMap {
+            for (outcome in skipped) {
+                val key = outcome.accountIdHex.trim().lowercase(Locale.ROOT)
+                val name = initialName(outcome.accountIdHex)
+                if (key !in this && (name.isBlank() || name.lowercase(Locale.ROOT) in duplicateNames)) {
+                    val npub =
+                        submittedLabels[key]?.npub?.takeIf(String::isNotBlank)
+                            ?: appState.resolveNpubForDisplay(outcome.accountIdHex).takeIf(String::isNotBlank)
+                    if (npub != null) put(key, npub)
+                }
+            }
+        }
+    return skippedGroupMembersDetail(
         shortKey = { hex ->
+            val key = hex.trim().lowercase(Locale.ROOT)
             val npub =
-                submittedLabels[hex.trim().lowercase(Locale.ROOT)]?.npub?.takeIf(String::isNotBlank)
+                resolvedNpubs[key]
+                    ?: submittedLabels[key]?.npub?.takeIf(String::isNotBlank)
                     ?: appState.npubForDisplay(hex)
             IdentityFormatter.short(npub, prefix = PICKER_SHORT_NPUB_PREFIX, suffix = PICKER_SHORT_NPUB_SUFFIX)
         },
         displayName = { hex ->
-            appState.displayName(hex).ifBlank {
-                val hint = submittedLabels[hex.trim().lowercase(Locale.ROOT)]
-                hint?.displayName?.takeIf(String::isNotBlank)
-                    ?: IdentityFormatter.short(
-                        hint?.npub.orEmpty(),
-                        prefix = PICKER_SHORT_NPUB_PREFIX,
-                        suffix = PICKER_SHORT_NPUB_SUFFIX,
-                    )
+            initialName(hex).ifBlank {
+                val npub = resolvedNpubs[hex.trim().lowercase(Locale.ROOT)].orEmpty()
+                IdentityFormatter.short(npub, prefix = PICKER_SHORT_NPUB_PREFIX, suffix = PICKER_SHORT_NPUB_SUFFIX)
             }
         },
     )
+}
 
 /**
  * Formats every skipped recipient beside their typed resolution reason for a partial-success notice, preserving the
