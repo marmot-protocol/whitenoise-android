@@ -29,6 +29,10 @@ import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.time.Duration
 import java.util.Collections
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.intrinsics.intercepted
+import kotlin.coroutines.resume
 
 /**
  * Adding one profile to several groups asks about each group MDK holds back (#3289). Choosing Wait for one group must
@@ -117,6 +121,54 @@ class ProfileGroupInviteWaitTest {
             )
             assertFalse(invitesOwner.retry())
         }
+
+    /** A new account must not dispatch the previous account's invite after an acknowledged refusal. */
+    @Test
+    fun backgroundInviteStopsAdmittedRetryWhenAccountChanges() =
+        runBlocking {
+            val acknowledgement = CompletableDeferred<Continuation<Unit>>()
+            val state = appState(acknowledgement = acknowledgement)
+            val resumeAcknowledgement = startAdmittedInvite(state, acknowledgement)
+            try {
+                state.switchMediaSessionForTest("other-account")
+            } finally {
+                resumeAcknowledgement.resume(Unit)
+            }
+            awaitWithMainLooper { state.profileGroupInvites.state.value == null }
+            assertEquals(listOf(GROUP_A, GROUP_B), invites)
+        }
+
+    /** A confirmed retry can settle after Cancel while the same account and runtime own the invite. */
+    @Test
+    fun backgroundInviteCancelLetsAdmittedRetryFinishForTheSameAccount() =
+        runBlocking {
+            val acknowledgement = CompletableDeferred<Continuation<Unit>>()
+            val state = appState(acknowledgement = acknowledgement)
+            val resumeAcknowledgement = startAdmittedInvite(state, acknowledgement)
+            val owner = state.profileGroupInvites
+            try {
+                assertTrue(owner.cancel())
+            } finally {
+                resumeAcknowledgement.resume(Unit)
+            }
+            awaitWithMainLooper { owner.state.value?.isTerminal == true }
+            assertEquals(listOf(GROUP_A, GROUP_B, GROUP_B), invites)
+            val results = checkNotNull(owner.state.value).groups.map { it.result }
+            val accepted = ProfileGroupInviteResult.Accepted(InviteAcceptance.SENDING)
+            assertEquals(listOf(accepted, accepted, ProfileGroupInviteResult.Cancelled), results)
+        }
+
+    /** Holds the acknowledgement between the user confirming and native invite dispatch. */
+    private suspend fun startAdmittedInvite(
+        state: WhiteNoiseAppState,
+        acknowledgement: CompletableDeferred<Continuation<Unit>>,
+    ): Continuation<Unit> {
+        assertTrue(state.startProfileGroupInvites(INVITEE, "Alex", REVIEWED_TARGETS))
+        awaitWithMainLooper { state.groupChangeConfirmations.pending != null }
+        checkNotNull(state.groupChangeConfirmations.pending).answer(proceed = true)
+        awaitWithMainLooper { acknowledgement.isCompleted }
+        return acknowledgement.await()
+    }
 
     /** A cancellation requested during the final dispatched invite still reports its accepted result. */
     @Test
@@ -401,6 +453,7 @@ class ProfileGroupInviteWaitTest {
     private fun appState(
         queued: Set<String> = emptySet(),
         failFirstAttempt: Set<String> = emptySet(),
+        acknowledgement: CompletableDeferred<Continuation<Unit>>? = null,
     ) = WhiteNoiseAppState(
         context = ApplicationProvider.getApplicationContext(),
         draftStore = DraftStore(StateBNoDrafts),
@@ -408,13 +461,14 @@ class ProfileGroupInviteWaitTest {
         accounts =
             listOf(stateBAccount(ConversationTimelineTestIds.ACCOUNT_REF, ConversationTimelineTestIds.ACCOUNT_ID)),
         activeAccountRef = ConversationTimelineTestIds.ACCOUNT_REF,
-        initialMarmotRuntime = AppMarmotRuntime("test", runtime(queued, failFirstAttempt)),
+        initialMarmotRuntime = AppMarmotRuntime("test", runtime(queued, failFirstAttempt, acknowledgement)),
     )
 
     /** Records native invites and promotions, including initial admins, and lets individual groups refuse or queue. */
     private fun runtime(
         queued: Set<String>,
         failFirstAttempt: Set<String>,
+        acknowledgement: CompletableDeferred<Continuation<Unit>>?,
     ): MarmotInterface =
         Proxy.newProxyInstance(MarmotInterface::class.java.classLoader, arrayOf(MarmotInterface::class.java)) {
             _,
@@ -424,6 +478,12 @@ class ProfileGroupInviteWaitTest {
             when (val name = method.name.substringBefore('-')) {
                 "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
                 "groupCommitDelivery" -> null
+                "acknowledgeGroupCatchingUp" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val continuation = arguments?.last() as Continuation<Unit>
+                    check(checkNotNull(acknowledgement).complete(continuation.intercepted()))
+                    COROUTINE_SUSPENDED
+                }
                 "inviteMembersDetailed", "inviteMembersDetailedWithInitialAdmins" -> {
                     val group = arguments?.get(1) as String
                     val shouldFail = group in failFirstAttempt && group !in invites
@@ -431,7 +491,7 @@ class ProfileGroupInviteWaitTest {
                         initialAdminInvites += group to (checkNotNull(arguments)[3] as List<*>)
                     }
                     invites += group
-                    if (group == GROUP_B) {
+                    if (group == GROUP_B && acknowledgement?.isCompleted != true) {
                         failSuspendedNativeCall(arguments, MarmotKitException.GroupCatchingUp(group))
                     } else if (shouldFail) {
                         failSuspendedNativeCall(arguments, IllegalStateException("test invite failure"))

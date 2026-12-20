@@ -144,22 +144,12 @@ internal fun WhiteNoiseAppState.startProfileGroupInvites(
     )
 }
 
-/** An admitted retry still belongs to the original dispatch even when the caller has stopped waiting. */
-private suspend fun canDispatchProfileInvite(
-    attempted: Boolean,
-    stillWanted: () -> Boolean,
-    stillOwned: () -> Boolean,
-): Boolean {
-    val wanted = attempted || stillWanted()
-    return wanted && (isAdmittedGroupChange() || stillOwned())
-}
-
 /**
  * Invites [ref] to one group of a profile fan-out. Returns null when the user chose to wait on that group's
  * change question, so only that group stays uninvited; cancellation still propagates and stops the fan-out.
  * Waiting for the group's lock can outlast [account] or the runtime, so [stillWanted] is checked under the lock
- * and again immediately before dispatch. An admitted change can settle after Cancel and update the chat list while
- * its account and runtime still own the projection.
+ * and again before dispatch. An admitted retry can finish after Cancel while the original activation and runtime
+ * still own it.
  */
 @Suppress("LongParameterList")
 private suspend fun WhiteNoiseAppState.inviteProfileToGroup(
@@ -176,8 +166,6 @@ private suspend fun WhiteNoiseAppState.inviteProfileToGroup(
                 if (!stillWanted()) return@withGroupCommitLock null
                 val members = listOf(ref)
                 val admins = members.takeIf { makeAdmin }.orEmpty()
-                // An acknowledged native refusal must still get its admitted retry.
-                var attempted = false
                 runGroupChange(
                     account,
                     groupIdHex,
@@ -187,16 +175,16 @@ private suspend fun WhiteNoiseAppState.inviteProfileToGroup(
                     affectedMemberIds = members,
                     initialAdminIds = admins.toSet(),
                 ) {
-                    if (!canDispatchProfileInvite(attempted, stillWanted, stillOwned)) return@runGroupChange null
-                    attempted = true
+                    val admitted = isAdmittedGroupChange()
                     val result =
                         marmotIo(MarmotTraceSection.INVITE_MEMBERS) {
+                            if (!stillOwned() || (!admitted && !stillWanted())) return@marmotIo null
                             if (makeAdmin) {
                                 inviteMembersDetailedWithInitialAdmins(account, groupIdHex, members, admins)
                             } else {
                                 inviteMembersDetailed(account, groupIdHex, members)
                             }
-                        }.requireAcceptedInvite()
+                        }?.requireAcceptedInvite() ?: return@runGroupChange null
                     if (stillOwned()) {
                         chatsController?.applyProfileGroupDetails(account, result.details)
                     }
