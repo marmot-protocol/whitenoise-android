@@ -49,7 +49,6 @@ import dev.ipf.whitenoise.android.state.attachmentOpenChatSelectionMatches
 import dev.ipf.whitenoise.android.state.currentPlaybackConversationDestination
 import dev.ipf.whitenoise.android.state.folderQueries
 import dev.ipf.whitenoise.android.state.folderQuery
-import dev.ipf.whitenoise.android.state.markNotificationMessageRead
 import dev.ipf.whitenoise.android.state.newAttachmentOpenNavigationGeneration
 import dev.ipf.whitenoise.android.state.nextNavAccountRef
 import dev.ipf.whitenoise.android.state.observePlaybackConversationDestination
@@ -64,7 +63,6 @@ import dev.ipf.whitenoise.android.state.shouldResetNavOnAccountChange
 import dev.ipf.whitenoise.android.state.stageInboundShareForFirstFrame
 import dev.ipf.whitenoise.android.ui.account.rememberRetainedAccountAvatarPixels
 import dev.ipf.whitenoise.android.ui.chats.ChatListReturnHead
-import dev.ipf.whitenoise.android.ui.chats.ChatRelayWarningBanner
 import dev.ipf.whitenoise.android.ui.chats.ChatsScreen
 import dev.ipf.whitenoise.android.ui.chats.ObserveChatRelayNotices
 import dev.ipf.whitenoise.android.ui.common.LocalRetainedGroupAvatarPixels
@@ -1102,7 +1100,7 @@ internal fun MainShell(
     val navAccountStable =
         mainShellAccountContentOwned(previousActiveAccountRef, appState.activeAccountRef) ||
             earlyOpenLandsPinnedAccount
-    val relayNotices = shellStateHolder.chatRelayNotices(appState.activeAccountRef, appState.runtimeGeneration)
+    val relayNotices = shellStateHolder.relayNotices.forAccount(appState.activeAccountRef, appState.runtimeGeneration)
 
     // Notification, share, update and read-aloud routes cover the whole frame, as on a phone,
     // so the previous account's list cannot be tapped while they resolve.
@@ -1613,20 +1611,13 @@ internal fun MainShell(
                                     onWelcome = { action -> welcomeDetail(action)?.let(openSettingsAt) },
                                     onSavePrivateKey = { openSettingsAt(SettingsDetail.AccountKeys) },
                                     relayNotice = {
-                                        if (relayChatsVisible()) {
-                                            ChatRelayWarningBanner(
-                                                critical = relayNotices.critical,
-                                                changed = relayNotices.pendingChanges.isNotEmpty(),
-                                            ) {
-                                                if (relayChatsVisible() &&
-                                                    appState.activeAccountRef == chatListBindAccountRef &&
-                                                    appState.runtimeGeneration == listRuntime
-                                                ) {
-                                                    retireNotificationOnUserNav()
-                                                    relayNotices.openReview()
-                                                    openSettingsAt(SettingsDetail.Relays)
-                                                }
-                                            }
+                                        ShellRelayWarning(relayNotices, relayChatsVisible, {
+                                            appState.activeAccountRef == chatListBindAccountRef &&
+                                                appState.runtimeGeneration == listRuntime
+                                        }) {
+                                            retireNotificationOnUserNav()
+                                            relayNotices.openReview()
+                                            openSettingsAt(SettingsDetail.Relays)
                                         }
                                     },
                                     onOpenSettings = {
@@ -1749,38 +1740,7 @@ internal fun MainShell(
                             val content = requireNotNull(animatedConversation)
                             val chat = content.chat
                             val scrollKey = conversationScrollKey(content.accountRef, chat.group.groupIdHex)
-                            val notificationReadThroughCommitter =
-                                remember(
-                                    content.controller,
-                                    content.openContext.notificationOpenRequestId,
-                                    content.openContext.notificationRouteTraceRequestId,
-                                    content.openContext.notificationReadThroughMessageId,
-                                ) {
-                                    NotificationReadThroughCommitter(
-                                        content.openContext.notificationReadThroughMessageId
-                                            ?.takeIf { it.isNotBlank() }
-                                            ?.let { messageIdHex ->
-                                                NotificationReadThroughTarget(
-                                                    accountRef = content.accountRef,
-                                                    groupIdHex = chat.group.groupIdHex,
-                                                    messageIdHex = messageIdHex,
-                                                )
-                                            },
-                                    )
-                                }
-                            val commitNotificationReadThrough: (NotificationReadThroughTarget) -> Unit = { target ->
-                                appState.launchMutation {
-                                    appState.markNotificationMessageRead(
-                                        accountRef = target.accountRef,
-                                        groupIdHex = target.groupIdHex,
-                                        messageIdHex = target.messageIdHex,
-                                    )
-                                }
-                            }
-                            NotificationReadThroughCommitOnDispose(
-                                committer = notificationReadThroughCommitter,
-                                onCommit = commitNotificationReadThrough,
-                            )
+                            val commitNotificationReadThrough = rememberNotificationReadThrough(appState, content)
                             // Scope the conversation's banners, details and modals to this route (#3312).
                             ConversationScope(
                                 appState,
@@ -1807,7 +1767,7 @@ internal fun MainShell(
                                                 selectedChatListFolderId,
                                             )
                                         ) {
-                                            notificationReadThroughCommitter.commit(commitNotificationReadThrough)
+                                            commitNotificationReadThrough()
                                             // The global surface now owns this request. Returning to the origin
                                             // must not revive a broad request in the single-chat navigator.
                                             content.surfaceState?.let { origin ->
@@ -1850,7 +1810,7 @@ internal fun MainShell(
                                         content.openContext.notificationReadThroughMessageId,
                                     notificationLandingTarget = content.openContext.notificationTarget,
                                     onNotificationUnreadBoundaryCaptured = {
-                                        notificationReadThroughCommitter.commit(commitNotificationReadThrough)
+                                        commitNotificationReadThrough()
                                     },
                                     onNotificationTimelineVisibilityChanged = { visible ->
                                         conversationTimelineVisibility.reportIfCurrent(
@@ -1900,7 +1860,7 @@ internal fun MainShell(
                                         // open receives its chat-list projection. The entry
                                         // divider no longer matters once the route is closed,
                                         // so durably commit the tap's read cursor here (#1016).
-                                        notificationReadThroughCommitter.commit(commitNotificationReadThrough)
+                                        commitNotificationReadThrough()
                                         backOutOfConversation(content)
                                     },
                                     // Beside the chat list, system Back leaves the app as it does from the list.

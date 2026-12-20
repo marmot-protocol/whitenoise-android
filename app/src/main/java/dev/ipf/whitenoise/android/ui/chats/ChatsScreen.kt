@@ -154,7 +154,6 @@ internal fun ChatsScreen(
     onPresentProfile: (npub: String, visibleActiveListHead: ChatListReturnHead?) -> Unit = { npub, _ ->
         appState.presentProfile(npub)
     },
-    // Shell-owned global search state survives conversation navigation (#1941).
     globalSearchState: GlobalSearchState = GlobalSearchState(),
     onGlobalSearchStateChange: ((GlobalSearchState) -> GlobalSearchState) -> Unit = {},
     searchViewport: GlobalSearchViewport? = null,
@@ -704,8 +703,8 @@ internal fun ChatsScreen(
         remember(visibleItems, searchActive) {
             visibleItems.map(::visibleRowId)
         }
-    val historyNotices = rememberAccountHistoryNotices(appState)
-    val showChatListNotices = !searchActive && !browsingAttachments
+    val history = rememberAccountHistoryNotices(appState)
+    val showNotices = !searchActive && !browsingAttachments
     val leadingChatListItemCount = if (loadFailurePlacement == LoadFailurePlacement.Inline) 1 else 0
     val visiblePinnedOrder =
         remember(visibleItems, searchActive) {
@@ -1490,9 +1489,8 @@ internal fun ChatsScreen(
                     }
                 },
                 notice = {
-                    if (showChatListNotices) relayNotice()
-                    ChatListPersistentNotices(appState, historyNotices, showChatListNotices, sourceList, chatNavigation)
-                    ChatListReminders(appState, controller, showChatListNotices, onSavePrivateKey)
+                    ChatListPersistentNotices(appState, history, showNotices, sourceList, chatNavigation, relayNotice)
+                    ChatListReminders(appState, controller, showNotices, onSavePrivateKey)
                 },
             ) {
                 val unreadOwnerAvailable =

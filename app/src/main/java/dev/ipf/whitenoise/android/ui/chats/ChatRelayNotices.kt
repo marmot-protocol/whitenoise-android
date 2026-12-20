@@ -37,6 +37,25 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Duration.Companion.minutes
 
+/** Retains notices across configuration changes and app lock for the active account and runtime. */
+internal class ChatRelayNoticesOwner {
+    private var owner: Pair<String?, Int>? = null
+    private var notices = ChatRelayNotices()
+
+    /** Returns the current account's notices and drops them when the account or runtime changes. */
+    fun forAccount(
+        account: String?,
+        runtime: Int,
+    ): ChatRelayNotices {
+        val nextOwner = account to runtime
+        if (owner != nextOwner) {
+            owner = nextOwner
+            notices = ChatRelayNotices()
+        }
+        return notices
+    }
+}
+
 /** One account's transient warning and the list changes it can take into Settings. */
 internal class ChatRelayNotices(
     private val now: () -> Long = SystemClock::elapsedRealtime,

@@ -88,6 +88,7 @@ import dev.ipf.whitenoise.android.ui.navigation.PrepareMainShellFirstFrame
 import dev.ipf.whitenoise.android.ui.navigation.WarmResumeFirstUsefulSurface
 import dev.ipf.whitenoise.android.ui.navigation.isWhiteNoiseDiagnosticsRootUnobstructed
 import dev.ipf.whitenoise.android.ui.navigation.rememberProtectedShellSavedState
+import dev.ipf.whitenoise.android.ui.navigation.retainAccountUi
 import dev.ipf.whitenoise.android.ui.navigation.shouldComposeProtectedMainShell
 import dev.ipf.whitenoise.android.ui.navigation.warmResumeFirstUsefulSurface
 import dev.ipf.whitenoise.android.ui.onboarding.ForegroundProfileSignUp
@@ -179,15 +180,7 @@ internal fun WhiteNoiseApp(
     onSummaryTapHandled: (Int) -> Unit = {},
     onRequestAppUnlock: () -> Unit = {},
 ) {
-    SideEffect {
-        mainShellStateHolder.pendingCameraCaptureFiles.retainOwner(
-            "${appState.runtimeGeneration}:${appState.activeAccountRef}",
-        )
-        // Onboarding removes MainShell, so retire relay notices here when the last account signs out.
-        if (appState.activeAccountRef == null) {
-            mainShellStateHolder.chatRelayNotices(null, appState.runtimeGeneration)
-        }
-    }
+    SideEffect { mainShellStateHolder.retainAccountUi(appState) }
     val snackbarHostState = remember { SnackbarHostState() }
     val profileEntryTicket = remember(inboundProfilePayload) { appState.diagnostics.observations.ticket() }
     val notificationEntryTicket = remember(inboundNotificationRequestId) { appState.diagnostics.observations.ticket() }
