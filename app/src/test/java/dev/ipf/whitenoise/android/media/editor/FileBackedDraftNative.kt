@@ -45,6 +45,9 @@ internal class FileBackedDraftNative(
     /** When set, the next input save loses a revision race to another writer, as a send saving its caption would. */
     var conflictNextSave = false
 
+    /** Lets another writer change the descriptor set before the next conditional save. */
+    var beforeInputSave: (() -> Unit)? = null
+
     /** When set, every input save fails with this, as a save the native layer refuses would. */
     var saveFailure: Exception? = null
 
@@ -164,6 +167,7 @@ internal class FileBackedDraftNative(
         ): SelectedMessageDraftFfi =
             record("saveMessageDraftInputsIfRevision") {
                 saveFailure?.let { throw it }
+                beforeInputSave?.also { beforeInputSave = null }?.invoke()
                 if (conflictNextSave) {
                     conflictNextSave = false
                     moveRevision()

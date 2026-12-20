@@ -60,10 +60,14 @@ internal interface MessageDraftGateway {
         revision: MessageDraftRevisionFfi,
     ) = delete(accountRef, groupIdHex)
 
-    /** Reads the draft together with the revision it came from; gateways without revisions report none. */
+    /**
+     * Read a single revision. Only text edits that retain all attachments by identity may skip
+     * [hydrateInline]. Gateways without descriptor support can still return the full draft.
+     */
     fun readRevisioned(
         accountRef: String,
         groupIdHex: String,
+        hydrateInline: Boolean = true,
     ): RevisionedMessageDraft =
         RevisionedMessageDraft(
             revision = selected(accountRef, groupIdHex)?.revision,
@@ -116,7 +120,8 @@ internal data class MessageDraftWrite(
 /**
  * A draft read together with the revision its contents describe. A file-backed attachment appears in [draft]
  * with its metadata and an empty body, and is listed in [fileBacked]. A write against this read keeps each of
- * those files by id, so a text save never drops or copies one.
+ * those files by id. For text-only writes, inline attachments also omit their bodies and must be
+ * retained by identity. Opening a draft still reads the inline bytes.
  */
 internal data class RevisionedMessageDraft(
     val revision: MessageDraftRevisionFfi?,
@@ -230,13 +235,14 @@ internal class MarmotMessageDraftGateway(
     override fun readRevisioned(
         accountRef: String,
         groupIdHex: String,
+        hydrateInline: Boolean,
     ): RevisionedMessageDraft {
         val marmot = marmot()
         val selected = marmot.selectedMessageDraft(accountRef, groupIdHex)
         val content = selected.draft ?: return RevisionedMessageDraft(selected.revision, null)
         val attachments =
             content.mediaAttachments.map { descriptor ->
-                if (descriptor.fileBacked) {
+                if (descriptor.fileBacked || !hydrateInline) {
                     descriptor.toDraftAttachment(ByteArray(0))
                 } else {
                     val body =
@@ -264,8 +270,8 @@ internal class MarmotMessageDraftGateway(
     /**
      * Writes against [base]'s revision through MDK's input save. A file-backed attachment [base] holds, and any
      * attachment passed back exactly as [base] read it, is kept by id, so MDK neither copies its body again nor
-     * unlinks its file. Anything else is written inline. A body-less attachment [base] does not hold as a file
-     * is refused rather than saved empty. MDK keeps every attachment a save does not name, so each one [base]
+     * unlinks its file. Anything else is written inline. A new body-less attachment is refused
+     * rather than saved empty. MDK keeps every attachment a save does not name, so each one [base]
      * holds that the write leaves out is named as removed.
      */
     override fun saveRevisioned(
@@ -283,10 +289,10 @@ internal class MarmotMessageDraftGateway(
         val inputs =
             write.mediaAttachments.map { attachment ->
                 val keptFile = attachment.id in base.fileBacked && !attachment.hasInlineBody()
-                check(keptFile || attachment.hasInlineBody()) { "a body-less draft attachment must be a held file" }
                 if (keptFile || held[attachment.id] === attachment) {
                     MessageDraftAttachmentInputFfi.Retained(attachment.id)
                 } else {
+                    check(attachment.hasInlineBody()) { "a body-less draft attachment must be held by this revision" }
                     MessageDraftAttachmentInputFfi.Inline(attachment)
                 }
             }

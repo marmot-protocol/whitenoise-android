@@ -468,7 +468,7 @@ private fun saveDraftText(
     content: String,
     alreadyRead: RevisionedMessageDraft? = null,
 ): MessageDraftMutationResult {
-    val base = alreadyRead ?: gateway.readRevisioned(accountRef, groupIdHex)
+    val base = alreadyRead ?: gateway.readRevisioned(accountRef, groupIdHex, hydrateInline = false)
     val current = base.draft
     val deleteEmpty =
         content.isBlank() &&

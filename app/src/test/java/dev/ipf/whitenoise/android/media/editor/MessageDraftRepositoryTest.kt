@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.media.editor
 
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
+import dev.ipf.marmotkit.MessageDraftAttachmentInputFfi
 import dev.ipf.marmotkit.MessageDraftFfi
 import dev.ipf.marmotkit.MessageDraftSummaryFfi
 import kotlinx.coroutines.CancellationException
@@ -22,6 +23,52 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 @Suppress("LargeClass") // One fixture exercises the repository's serialized mutation and generation race matrix.
 class MessageDraftRepositoryTest {
+    /** A real restore needs inline bytes. Subsequent text edits need only the current descriptors. */
+    @Test
+    fun separateTextSavesKeepInlineAttachmentsWithoutReadingTheirBodies() =
+        runTest {
+            val native = FileBackedDraftNative("before")
+            native.holdInline("second", byteArrayOf(2))
+            native.holdInline("first", byteArrayOf(1))
+            val gateway = MarmotMessageDraftGateway { native.marmot }
+            val drafts = repository(gateway)
+            assertEquals(2, drafts.draft(ACCOUNT, GROUP).getOrThrow()!!.mediaAttachments.size)
+            native.calls.clear()
+            val writer = writer(drafts)
+            for (text in listOf("editing", "edited")) {
+                writer.submit(ACCOUNT, GROUP, text)
+                runCurrent()
+                assertEquals(text, native.content)
+            }
+            assertEquals(0, native.calls.count { it == "messageDraftAttachmentIfRevision" })
+            val retained = listOf("second", "first").map { MessageDraftAttachmentInputFfi.Retained(it) }
+            assertEquals(listOf(retained, retained), native.savedInputs)
+            val reopened = repository(gateway).draft(ACCOUNT, GROUP).getOrThrow()!!
+            assertEquals("edited", reopened.content)
+            assertEquals(listOf("second", "first"), reopened.mediaAttachments.map { it.id })
+            assertEquals(listOf(2, 1), reopened.mediaAttachments.map { it.plaintext.single().toInt() })
+        }
+
+    /** A conflicting save must reselect the newer attachments before trying the text again. */
+    @Test
+    fun textSaveRetriesWithNewAttachmentOrderAndRevision() =
+        runTest {
+            val native = FileBackedDraftNative("before")
+            native.holdInline("first", byteArrayOf(1))
+            native.holdFile("removed", 5uL)
+            native.beforeInputSave = {
+                native.dropFile("removed")
+                native.holdInline("new", byteArrayOf(3))
+            }
+            val drafts = repository(MarmotMessageDraftGateway { native.marmot })
+            assertTrue(drafts.saveText(ACCOUNT, GROUP, "edited") is MessageDraftMutationResult.Success)
+            assertEquals(2, native.calls.count { it == "saveMessageDraftInputsIfRevision" })
+            assertEquals(listOf("first", "new"), native.attachmentIds)
+            val retained = listOf("first", "new").map { MessageDraftAttachmentInputFfi.Retained(it) }
+            assertEquals(retained, native.savedInputs.single())
+            assertEquals("edited", native.content)
+        }
+
     @Test
     fun coalescedWriterPersistsOnlyLatestTextFromKeystrokeBurst() =
         runTest {
@@ -845,7 +892,7 @@ class MessageDraftRepositoryTest {
         }
 
     private fun repository(
-        gateway: FakeDraftGateway,
+        gateway: MessageDraftGateway,
         sessions: EditorSessionStore = EditorSessionStore(InMemoryEditorStrings()),
     ) = MessageDraftRepository(
         gateway = gateway,
