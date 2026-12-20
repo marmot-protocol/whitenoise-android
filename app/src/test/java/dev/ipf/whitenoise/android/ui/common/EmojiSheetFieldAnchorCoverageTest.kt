@@ -50,12 +50,13 @@ class EmojiSheetFieldAnchorCoverageTest {
         const val COMMON = "src/main/java/dev/ipf/whitenoise/android/ui/common"
         const val NEW_CHAT = "src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat"
 
-        /** Reaction pickers open from a message or timeline row, not from a text field; they keep the tall sheet. */
+        /** Message, timeline and reaction-slot pickers use the tall sheet. */
         val NO_TEXT_FIELD =
             listOf(
                 "dev/ipf/whitenoise/android/ui/conversation/GroupSystemTimelineRow.kt",
                 "dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleOverlays.kt",
                 "dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+                "dev/ipf/whitenoise/android/ui/settings/QuickReactionLevelEditor.kt",
             )
     }
 }

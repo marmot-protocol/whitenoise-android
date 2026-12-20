@@ -77,6 +77,7 @@ import dev.ipf.whitenoise.android.state.BubbleTheme
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.QUICK_REACTION_SETTING
 import dev.ipf.whitenoise.android.state.SwipeAction
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -85,6 +86,7 @@ import dev.ipf.whitenoise.android.state.isDurableFailedSend
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
 import dev.ipf.whitenoise.android.state.reservesTranscriptSenderAvatarSlot
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.state.settingForDevice
 import dev.ipf.whitenoise.android.translation.MessageSideDiscSpacing
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggle
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggleSlotWidth
@@ -761,7 +763,7 @@ internal fun MessageBubble(
     val canEditMessage = mine && ordinaryMessage
     val shortcut =
         swipeSettings.doubleTapReaction?.takeIf {
-            !mine && ordinaryMessage && !invalidated && it in quickReactionEmojis
+            !mine && ordinaryMessage && !invalidated && it in appState.settingForDevice(QUICK_REACTION_SETTING).value
         }
 
     val messageTextDoubleTap: (Offset) -> Unit = { position ->
