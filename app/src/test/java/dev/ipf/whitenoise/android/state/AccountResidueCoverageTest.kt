@@ -158,6 +158,7 @@ class AccountResidueCoverageTest {
             "bubble_color_chat:" to Decision.MainKey,
             "bubble_color_global:" to Decision.MainKey,
             "cf:" to Decision.OwnFile("whitenoise.chat_folders"),
+            "client_token_" to Decision.OwnFile("whitenoise.notification_replies"),
             "collapse_long_messages:" to Decision.MainKey,
             "committed_message_id_" to Decision.OwnFile("whitenoise.notification_replies"),
             "completed_" to Decision.OwnFile("whitenoise.notification_replies"),

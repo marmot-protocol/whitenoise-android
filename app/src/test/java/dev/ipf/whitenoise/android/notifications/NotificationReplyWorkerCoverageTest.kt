@@ -185,26 +185,43 @@ class NotificationReplyWorkerCoverageTest {
             assertEquals(NotificationReplyCommitProbe.Indeterminate, outcome)
         }
 
+    /** Legacy timeline probes ignore newer tokenized replies even when the plaintext matches. */
     @Test
-    fun recoveryBoundaryMovesSendIntoStrictlyLaterTimelineSecond() {
-        val boundary = notificationReplyRecoveryBoundary(nowMillis = 1_234L)
+    fun legacyProbeIgnoresNewerTokenizedReplyWithIdenticalText() =
+        runTest {
+            val outcome =
+                notificationReplyCommitProbe(
+                    recoveryState = state(),
+                    nextAttemptBoundary = null,
+                    text = "same reply",
+                ) { _, _ ->
+                    page(
+                        record(
+                            timelineAt = 11u,
+                            messageIdHex = "tokenized-reply",
+                            direction = "sent",
+                            plaintext = "same reply",
+                            clientToken = notificationReplyClientToken("newer-completion-key"),
+                        ),
+                    )
+                }
 
-        assertEquals(1uL, boundary.timelineAt)
-        assertEquals("f".repeat(64), boundary.messageIdHex)
-        assertFalse(notificationReplySendWindowReady(boundary, nowMillis = 1_999L))
-        assertTrue(notificationReplySendWindowReady(boundary, nowMillis = 2_000L))
-    }
+            assertEquals(NotificationReplyCommitProbe.NotCommitted, outcome)
+        }
 
+    /** Client tokens are deterministic, distinct per key, bounded to 128 bytes, and opaque. */
     @Test
-    fun recoveryScopeIsStableAndDoesNotExposeIdentifiers() {
-        val first = NotificationReplyWorker.notificationReplyRecoveryScope("account-secret", "group-secret")
-        val same = NotificationReplyWorker.notificationReplyRecoveryScope("account-secret", "group-secret")
-        val different = NotificationReplyWorker.notificationReplyRecoveryScope("account-secret", "other-group")
+    fun clientTokenIsStableDistinctBoundedAndDoesNotExposeIdentifiers() {
+        val first = notificationReplyClientToken("account-secret:group-secret:completion-1")
+        val same = notificationReplyClientToken("account-secret:group-secret:completion-1")
+        val different = notificationReplyClientToken("account-secret:group-secret:completion-2")
 
         assertEquals(first, same)
         assertFalse(first.contains("account-secret"))
         assertFalse(first.contains("group-secret"))
-        assertTrue(first.matches(Regex("[0-9a-f]{64}")))
+        assertTrue(first.startsWith("notif-reply-"))
+        assertTrue(first.matches(Regex("notif-reply-[0-9a-f]{64}")))
+        assertTrue(first.toByteArray(Charsets.UTF_8).size <= 128)
         assertTrue(first != different)
     }
 
@@ -234,7 +251,15 @@ class NotificationReplyWorkerCoverageTest {
         direction: String,
         plaintext: String,
         sourceMessageIdHex: String? = if (direction.equals("sent", ignoreCase = true)) "source-id" else null,
-    ) = NotificationReplyTimelineRecord(timelineAt, messageIdHex, sourceMessageIdHex, direction, plaintext)
+        clientToken: String? = null,
+    ) = NotificationReplyTimelineRecord(
+        timelineAt = timelineAt,
+        messageIdHex = messageIdHex,
+        sourceMessageIdHex = sourceMessageIdHex,
+        direction = direction,
+        plaintext = plaintext,
+        clientToken = clientToken,
+    )
 
     private fun page(
         vararg records: NotificationReplyTimelineRecord,

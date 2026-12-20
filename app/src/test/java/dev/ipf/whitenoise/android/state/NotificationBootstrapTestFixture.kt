@@ -31,6 +31,8 @@ import dev.ipf.marmotkit.ExternalAccountSignerFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
+import dev.ipf.marmotkit.LocalSendAcceptanceFfi
+import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
@@ -55,6 +57,7 @@ import dev.ipf.marmotkit.PushRegistrationFfi
 import dev.ipf.marmotkit.PushRegistrationShareOutcomeFfi
 import dev.ipf.marmotkit.PushRegistrationSyncResultFfi
 import dev.ipf.marmotkit.RelayTelemetrySettingsFfi
+import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.marmotkit.SignOutOutcomeFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
@@ -154,6 +157,12 @@ internal class NotificationBootstrapTestFixture(
     private val onMarkTimelineMessageRead: (() -> ChatListRowFfi?)? = null,
     private val onSetChatManuallyUnread: ((Boolean) -> ChatListRowFfi?)? = null,
     private val onSendText: ((accountRef: String, groupIdHex: String, text: String) -> SendSummaryFfi)? = null,
+    private val onSendTextWithClientToken: (
+        (accountRef: String, groupIdHex: String, text: String, clientToken: String) -> LocalSendAcceptanceFfi
+    )? = null,
+    private val onLocalSendStatus: (
+        (accountRef: String, groupIdHex: String, clientToken: String) -> LocalSendStatusFfi?
+    )? = null,
     private val onReactToMessage: (() -> SendSummaryFfi)? = null,
     private val onCatchUpAccounts: (() -> Unit)? = null,
     private val emitStartupNotification: Boolean = true,
@@ -236,6 +245,9 @@ internal class NotificationBootstrapTestFixture(
     val markReadCalls = AtomicInteger(0)
     val manualUnreadWrites = CopyOnWriteArrayList<Triple<String, String, Boolean>>()
     val sendTextCalls = AtomicInteger(0)
+    val localSendStatusCalls = AtomicInteger(0)
+    val sentClientTokens = CopyOnWriteArrayList<String>()
+    private val localSendStatuses = ConcurrentHashMap<Triple<String, String, String>, LocalSendStatusFfi>()
     val reactToMessageCalls = AtomicInteger(0)
     val npubCalls = AtomicInteger(0)
     val senderDisplayNameCalls = AtomicInteger(0)
@@ -385,6 +397,17 @@ internal class NotificationBootstrapTestFixture(
                 "sendText" -> {
                     sendTextCalls.incrementAndGet()
                     (onSendText ?: unsupportedMarmot("sendText"))(arguments.str(0), arguments.str(1), arguments.str(2))
+                }
+                "localSendStatus" -> {
+                    localSendStatusCalls.incrementAndGet()
+                    val account = arguments.str(0)
+                    val group = arguments.str(1)
+                    val token = arguments.str(2)
+                    onLocalSendStatus?.invoke(account, group, token)
+                        ?: localSendStatuses[Triple(account, group, token)]
+                }
+                "sendTextWithClientToken" -> {
+                    handleSendTextWithClientToken(arguments!!)
                 }
                 "reactToMessage" -> {
                     reactToMessageCalls.incrementAndGet()
@@ -731,6 +754,71 @@ internal class NotificationBootstrapTestFixture(
         override fun snapshot(): List<AppGroupRecordFfi> = groups.also { onSnapshot() }
 
         override fun close() = Unit
+    }
+
+    @Suppress("ReturnCount", "LongMethod")
+    private fun handleSendTextWithClientToken(arguments: Array<Any?>): Any {
+        val account = arguments.str(0)
+        val group = arguments.str(1)
+        val text = arguments.str(2)
+        val token = arguments.str(3)
+        sentClientTokens += token
+        val custom = onSendTextWithClientToken
+        if (custom != null) {
+            sendTextCalls.incrementAndGet()
+            val acceptance =
+                try {
+                    custom(account, group, text, token)
+                } catch (
+                    @Suppress("TooGenericExceptionCaught") failure: Exception,
+                ) {
+                    return failSuspendedNativeCall(arguments, failure)
+                }
+            if (acceptance.messageIdHex.isNotEmpty()) {
+                localSendStatuses.putIfAbsent(
+                    Triple(account, group, token),
+                    LocalSendStatusFfi.EngineOwned(acceptance.messageIdHex),
+                )
+            }
+            return acceptance
+        }
+        val legacySend = onSendText ?: unsupportedMarmot("sendTextWithClientToken")
+        val key = Triple(account, group, token)
+        return when (val existing = localSendStatuses[key]) {
+            is LocalSendStatusFfi.Completed -> {
+                val id =
+                    existing.summary.messageIds
+                        .firstOrNull()
+                        .orEmpty()
+                LocalSendAcceptanceFfi(token, id)
+            }
+            is LocalSendStatusFfi.Queued -> LocalSendAcceptanceFfi(token, existing.messageIdHex)
+            is LocalSendStatusFfi.EngineOwned -> LocalSendAcceptanceFfi(token, existing.messageIdHex)
+            else -> {
+                sendTextCalls.incrementAndGet()
+                val summary =
+                    try {
+                        legacySend(account, group, text)
+                    } catch (
+                        @Suppress("TooGenericExceptionCaught") failure: Exception,
+                    ) {
+                        return failSuspendedNativeCall(arguments, failure)
+                    }
+                val id =
+                    summary.messageIds
+                        .firstOrNull()
+                        .orEmpty()
+                if (id.isNotEmpty()) {
+                    localSendStatuses[key] =
+                        if (summary.acceptDisposition == SendAcceptDispositionFfi.ACCEPTED_PENDING) {
+                            LocalSendStatusFfi.EngineOwned(id)
+                        } else {
+                            LocalSendStatusFfi.Completed(summary)
+                        }
+                }
+                LocalSendAcceptanceFfi(clientToken = token, messageIdHex = id)
+            }
+        }
     }
 
     /** Releases both asynchronous and synchronous subscription failure gates. */
