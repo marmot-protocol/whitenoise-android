@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppPhase
+import dev.ipf.whitenoise.android.state.DeviceEraseResult
 import dev.ipf.whitenoise.android.state.EraseAllOutcome
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.accountsLeftAfterErase
@@ -137,13 +138,13 @@ internal val WhiteNoiseAppState.canStartEraseAllAppData: Boolean
 
 /**
  * Erases every account on the app's mutation scope, as Sign Out & Wipe does, since wiping the active account resets
- * navigation. A clean run clears Android's data at once, which stops the app. Otherwise the app-root sheet reports
+ * navigation. A clean run clears Android's data when the app can finish platform cleanup. The app-root sheet reports
  * the accounts that stayed or whose cleanup did not finish.
  */
 internal fun launchEraseAllAppData(
     appState: WhiteNoiseAppState,
     eraseEveryAccount: suspend () -> EraseAllOutcome? = { appState.eraseEveryAccount() },
-    finish: () -> Boolean = { appState.finishErasingDevice() },
+    finish: () -> DeviceEraseResult = { appState.finishErasingDevice() },
     mark: () -> Boolean = { appState.markEraseAllFinishing() },
 ) {
     if (!appState.canStartEraseAllAppData) return
@@ -185,12 +186,12 @@ internal fun launchEraseAllAppData(
                     appState.present(R.string.toast_couldnt_erase_all_app_data, copyable = true)
                 }
                 outcome.everyAccountErased && outcome.cleanupUnfinished.isEmpty() -> {
-                    val cleared =
+                    val result =
                         resumeEraseAllAppData(appState) {
                             appState.savePendingEraseCleanup(outcome)
                             finish()
                         }
-                    if (!cleared) erase.outcome = outcome.copy(accountsRemain = null)
+                    if (result == EraseResumeResult.Unconfirmed) erase.outcome = outcome.copy(accountsRemain = null)
                 }
                 else -> {
                     if (keepMark) appState.savePendingEraseCleanup(outcome)
@@ -209,35 +210,48 @@ private fun EraseAllOutcome.includingEarlierFailures(previous: EraseAllOutcome?)
     return copy(accounts = accounts + earlier.filterNot { it.label in currentLabels })
 }
 
+/** Whether the pending erase needs another account read or window before it can finish. */
+internal enum class EraseResumeResult {
+    Handled,
+    Unconfirmed,
+    AwaitingWindow,
+}
+
 /**
  * Decides a pending Android clear using MDK's current account list. A post-wipe failure can leave the phase Ready
  * after its last account was removed; onboarding can still have saved accounts. An unreadable list leaves the mark
- * pending and returns false. Idle recovery restores the report unless the recorded wipe was clean.
+ * pending. Idle recovery restores the report unless the recorded wipe was clean.
  */
 internal suspend fun resumeEraseAllAppData(
     appState: WhiteNoiseAppState,
     onlyWhenIdle: Boolean = false,
-    finish: () -> Boolean = { appState.finishErasingDevice() },
-): Boolean {
-    if (!appState.eraseAllFinishing) return true
+    finish: () -> DeviceEraseResult = { appState.finishErasingDevice() },
+): EraseResumeResult {
+    if (!appState.eraseAllFinishing) return EraseResumeResult.Handled
     return appState.withAccountLifetime {
         val erase = appState.eraseAllAppData
-        if (!appState.eraseAllFinishing || erase.deviceClearRequested) return@withAccountLifetime true
-        if (appState.phase != AppPhase.Onboarding && appState.phase != AppPhase.Ready) return@withAccountLifetime false
+        if (!appState.eraseAllFinishing || erase.deviceClearRequested) return@withAccountLifetime EraseResumeResult.Handled
+        if (appState.phase != AppPhase.Onboarding && appState.phase != AppPhase.Ready) {
+            return@withAccountLifetime EraseResumeResult.Unconfirmed
+        }
         // Hold the lifetime from the read to the clear so a new account cannot appear between them.
-        val accountsRemain = appState.accountsLeftAfterErase() ?: return@withAccountLifetime false
+        val accountsRemain = appState.accountsLeftAfterErase() ?: return@withAccountLifetime EraseResumeResult.Unconfirmed
         // A confirmed run may claim the mark while startup's MDK read is suspended.
-        if (onlyWhenIdle && (erase.running || erase.outcome != null)) return@withAccountLifetime false
+        if (onlyWhenIdle && (erase.running || erase.outcome != null)) {
+            return@withAccountLifetime EraseResumeResult.Unconfirmed
+        }
         if (accountsRemain) {
             appState.forgetEraseAllFinishing()
         } else if (onlyWhenIdle && restoreEraseCleanupReport(appState)) {
-            return@withAccountLifetime true
-        } else if (finish()) {
-            erase.deviceClearRequested = true
+            return@withAccountLifetime EraseResumeResult.Handled
         } else {
-            appState.present(R.string.toast_couldnt_clear_app_data, copyable = true)
+            when (finish()) {
+                DeviceEraseResult.Requested -> erase.deviceClearRequested = true
+                DeviceEraseResult.Refused -> appState.present(R.string.toast_couldnt_clear_app_data, copyable = true)
+                DeviceEraseResult.AwaitingWindow -> return@withAccountLifetime EraseResumeResult.AwaitingWindow
+            }
         }
-        true
+        EraseResumeResult.Handled
     }
 }
 
@@ -253,7 +267,7 @@ private fun restoreEraseCleanupReport(appState: WhiteNoiseAppState): Boolean {
 /** Rechecks the account list after the cleanup report was read. An inconclusive check leaves Finish available. */
 internal fun launchFinishEraseAllCleanup(
     appState: WhiteNoiseAppState,
-    finish: () -> Boolean = { appState.finishErasingDevice() },
+    finish: () -> DeviceEraseResult = { appState.finishErasingDevice() },
 ) {
     val erase = appState.eraseAllAppData
     if (erase.running || erase.outcome?.everyAccountErased != true) return
@@ -263,10 +277,10 @@ internal fun launchFinishEraseAllCleanup(
             onUnconfirmed = { erase.cleanupFinishUnconfirmed = true },
             onFinished = { erase.running = false },
         ) {
-            if (resumeEraseAllAppData(appState, finish = finish)) {
-                erase.outcome = null
-            } else {
-                erase.cleanupFinishUnconfirmed = true
+            when (resumeEraseAllAppData(appState, finish = finish)) {
+                EraseResumeResult.Handled -> erase.outcome = null
+                EraseResumeResult.Unconfirmed -> erase.cleanupFinishUnconfirmed = true
+                EraseResumeResult.AwaitingWindow -> Unit
             }
         }
     }

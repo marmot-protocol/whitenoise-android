@@ -94,17 +94,27 @@ internal fun clearSensitiveClipboard(context: Context) {
 /**
  * Clears the primary clipboard only when its readable description carries White Noise's own sensitive-copy markers
  * written by [copySensitiveToClipboard]. Unmarked clips (public keys or copies from other apps) and background-hidden
- * clips stay untouched; a timed secret copy still clears at its [SensitiveClipboardClearWorker] deadline.
+ * clips stay untouched. With [hasWindowFocus], a false result tells device erase to retry after focus returns.
+ * Other callers leave a timed copy to its [SensitiveClipboardClearWorker] when Android hides it.
  */
-internal fun clearOwnedSensitiveClipboard(context: Context) {
-    val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
+internal fun clearOwnedSensitiveClipboard(
+    context: Context,
+    hasWindowFocus: (() -> Boolean)? = null,
+): Boolean {
+    val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return true
     synchronized(sensitiveClipLock) {
+        if (hasWindowFocus?.invoke() == false) return false
         val metadata =
             try {
                 clipboard.primaryClipDescription?.extras
-            } catch (_: SecurityException) {
+            } catch (error: SecurityException) {
+                if (hasWindowFocus != null) {
+                    if (!hasWindowFocus()) return false
+                    throw error
+                }
                 null
             }
+        if (hasWindowFocus?.invoke() == false) return false
         val ownedSensitive =
             metadata?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true &&
                 !metadata.getString(COPIED_CLIP_ID_KEY).isNullOrBlank()
@@ -114,6 +124,7 @@ internal fun clearOwnedSensitiveClipboard(context: Context) {
                 WorkManager.getInstance(context.applicationContext).cancelUniqueWork(SENSITIVE_CLIP_CLEAR_WORK)
             }
         }
+        return true
     }
 }
 

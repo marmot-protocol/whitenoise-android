@@ -21,6 +21,7 @@ import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.copySensitiveToClipboard
 import dev.ipf.whitenoise.android.ui.settings.RawKeyExportAuthentication
+import dev.ipf.whitenoise.android.ui.settings.EraseResumeResult
 import dev.ipf.whitenoise.android.ui.settings.launchEraseAllAppData
 import dev.ipf.whitenoise.android.ui.settings.launchFinishEraseAllCleanup
 import dev.ipf.whitenoise.android.ui.settings.requestEraseAllAppData
@@ -182,7 +183,7 @@ class EraseAllAppDataTest {
             finish = {
                 finishErasingDevice {
                     clears += Unit
-                    true
+                    DeviceEraseResult.Requested
                 }
             },
         )
@@ -247,7 +248,7 @@ class EraseAllAppDataTest {
         assertFalse(restarted.eraseAllAppData.cleanupFinishUnconfirmed)
         launchFinishEraseAllCleanup(restarted) {
             clears += Unit
-            true
+            DeviceEraseResult.Requested
         }
         awaitMain { !restarted.eraseAllAppData.running }
         assertEquals(1, clears.size)
@@ -302,20 +303,35 @@ class EraseAllAppDataTest {
         assertEquals(report, state.readPendingEraseCleanup()?.cleanupUnfinished)
     }
 
-    /** A recorded, clean wipe resumes the Android clear with no additional confirmation. */
     @Test
-    fun startupFinishesACleanEraseWhenAndroidDidNotClearBeforeTheProcessStopped() {
+    fun startupFinishesACleanEraseDeferredWhileWaitingForWindowFocus() {
         val state = appState()
-        assertEquals(1, state.eraseAll().size)
+        launchEraseAllAppData(state, finish = {
+            state.finishErasingDevice {
+                clearAndroidAppData(context, hasWindowFocus = { false }) {
+                    error("storage clear must wait for focus")
+                }
+            }
+        })
+        awaitMain { !state.wipeInProgress }
+        assertTrue(state.eraseAllFinishing)
+        assertTrue(state.readPendingEraseCleanup()?.everyAccountErased == true)
+        assertNull(state.eraseAllAppData.outcome)
 
         var clears = 0
         val restarted = appState()
-        runBlocking {
-            resumeEraseAllAppData(restarted, onlyWhenIdle = true) {
-                clears++
-                true
+        val result =
+            runBlocking {
+                resumeEraseAllAppData(restarted, onlyWhenIdle = true) {
+                    restarted.finishErasingDevice {
+                        clearAndroidAppData(context, hasWindowFocus = { true }) {
+                            clears++
+                            true
+                        }
+                    }
+                }
             }
-        }
+        assertEquals(EraseResumeResult.Handled, result)
         assertEquals(1, clears)
         assertNull(restarted.eraseAllAppData.outcome)
     }
@@ -328,7 +344,7 @@ class EraseAllAppDataTest {
         listed += "added after the run"
         launchFinishEraseAllCleanup(state) {
             clears += Unit
-            true
+            DeviceEraseResult.Requested
         }
         awaitMain { !state.eraseAllAppData.running }
         assertTrue("an account added after the run is never cleared", clears.isEmpty())
@@ -348,7 +364,7 @@ class EraseAllAppDataTest {
         assertEquals(listOf(ACTIVE), unfinished.map { it.label })
         launchFinishEraseAllCleanup(state) {
             clears += Unit
-            true
+            DeviceEraseResult.Requested
         }
         awaitMain { !state.eraseAllAppData.running }
         assertEquals(1, clears.size)
@@ -372,11 +388,27 @@ class EraseAllAppDataTest {
         accountListFails = false
         launchFinishEraseAllCleanup(state) {
             clears += Unit
-            true
+            DeviceEraseResult.Requested
         }
         awaitMain { !state.eraseAllAppData.running }
         assertEquals(1, clears.size)
         assertNull(state.eraseAllAppData.outcome)
+    }
+
+    @Test
+    fun finishDeferredForFocusKeepsTheCleanupReportWithoutAnError() {
+        relayCleanupFails += LAST
+        val state = appState()
+        state.eraseAll()
+        val outcome = state.eraseAllAppData.outcome
+        assertTrue(outcome?.everyAccountErased == true)
+
+        launchFinishEraseAllCleanup(state) { state.finishErasingDevice { DeviceEraseResult.AwaitingWindow } }
+        awaitMain { !state.eraseAllAppData.running }
+
+        assertEquals(outcome, state.eraseAllAppData.outcome)
+        assertTrue(state.eraseAllFinishing)
+        assertFalse(state.eraseAllAppData.cleanupFinishUnconfirmed)
     }
 
     @Test
@@ -411,7 +443,7 @@ class EraseAllAppDataTest {
         runBlocking {
             resumeEraseAllAppData(state) {
                 clears += Unit
-                true
+                DeviceEraseResult.Requested
             }
         }
         assertEquals("a confirmed empty list finishes the erase", 1, clears.size)
@@ -430,7 +462,7 @@ class EraseAllAppDataTest {
                 // A signup queued now must not create its account before Android's data is cleared.
                 val waiting = runBlocking { withTimeoutOrNull(200) { state.withAccountLifetime { true } } }
                 signupRanBeforeClear = waiting ?: false
-                true
+                DeviceEraseResult.Requested
             }
         }
         assertEquals(false, signupRanBeforeClear)
@@ -467,7 +499,7 @@ class EraseAllAppDataTest {
                     state,
                     finish = {
                         clears += Unit
-                        true
+                        DeviceEraseResult.Requested
                     },
                 )
                 finishStartupRead.countDown()
@@ -509,7 +541,7 @@ class EraseAllAppDataTest {
         runBlocking {
             resumeEraseAllAppData(state) {
                 clears += Unit
-                true
+                DeviceEraseResult.Requested
             }
         }
         assertEquals(1, clears.size)
@@ -581,7 +613,7 @@ class EraseAllAppDataTest {
     @Test
     fun aRefusedAndroidClearIsReportedAndDropsTheFinishingMark() {
         val state = appState()
-        launchEraseAllAppData(state, finish = { state.finishErasingDevice { false } })
+        launchEraseAllAppData(state, finish = { state.finishErasingDevice { DeviceEraseResult.Refused } })
         awaitMain { !state.wipeInProgress }
         assertTrue(state.accounts.isEmpty())
         assertFalse(state.eraseAllFinishing)
@@ -634,7 +666,7 @@ class EraseAllAppDataTest {
         )
         var storageCleared = false
         val accepted =
-            clearAndroidAppData(context) {
+            clearAndroidAppData(context, hasWindowFocus = { true }) {
                 assertFalse(clipboard.hasPrimaryClip())
                 assertTrue(shadowOf(notifications).allNotifications.isEmpty())
                 assertTrue(notifications.notificationChannels.isEmpty())
@@ -642,7 +674,7 @@ class EraseAllAppDataTest {
                 storageCleared = true
                 true
             }
-        assertTrue(accepted)
+        assertEquals(DeviceEraseResult.Requested, accepted)
         assertTrue(storageCleared)
     }
 
@@ -653,7 +685,7 @@ class EraseAllAppDataTest {
         clipboard.setPrimaryClip(ClipData.newPlainText("Public key", "npub1publickeyexample"))
         var storageCleared = false
         val accepted =
-            clearAndroidAppData(context) {
+            clearAndroidAppData(context, hasWindowFocus = { true }) {
                 assertEquals(
                     "npub1publickeyexample",
                     clipboard.primaryClip
@@ -664,7 +696,7 @@ class EraseAllAppDataTest {
                 storageCleared = true
                 true
             }
-        assertTrue(accepted)
+        assertEquals(DeviceEraseResult.Requested, accepted)
         assertTrue(storageCleared)
     }
 
@@ -672,10 +704,10 @@ class EraseAllAppDataTest {
     fun theFinishingMarkIsKeptOnlyWhileAndroidMayStillClear() {
         val state = appState()
         assertTrue(state.markEraseAllFinishing())
-        assertFalse(state.finishErasingDevice { false })
+        assertEquals(DeviceEraseResult.Refused, state.finishErasingDevice { DeviceEraseResult.Refused })
         assertFalse(state.eraseAllFinishing)
         assertTrue(state.markEraseAllFinishing())
-        assertTrue(state.finishErasingDevice { true })
+        assertEquals(DeviceEraseResult.Requested, state.finishErasingDevice { DeviceEraseResult.Requested })
         assertTrue(state.eraseAllFinishing)
         state.forgetEraseAllFinishing()
         assertFalse(state.eraseAllFinishing)

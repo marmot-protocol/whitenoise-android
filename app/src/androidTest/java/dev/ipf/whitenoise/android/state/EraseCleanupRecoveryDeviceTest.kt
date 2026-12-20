@@ -5,10 +5,15 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import androidx.activity.ComponentActivity
+import androidx.compose.material3.Text
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.window.Dialog
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -23,6 +28,7 @@ import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.ui.settings.ERASE_ALL_APP_DATA_FINISH_TAG
 import dev.ipf.whitenoise.android.ui.settings.EraseAllAppDataChrome
+import dev.ipf.whitenoise.android.ui.settings.EraseResumeResult
 import dev.ipf.whitenoise.android.ui.settings.resumeEraseAllAppData
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
@@ -36,6 +42,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Covers the recovery sheet on Android using the native account inventory and a private preference file. */
 @PullRequestDeviceSmoke
@@ -45,7 +53,67 @@ class EraseCleanupRecoveryDeviceTest {
 
     /** A recorded relay failure is shown before the app can ask Android to clear its storage. */
     @Test
-    fun savedRelayFailureKeepsFinishAvailable() {
+    fun savedRelayFailureKeepsFinishAvailable() =
+        withEmptyAccountState { state ->
+            val report = failedRelayOutcome()
+            assertTrue(state.markEraseAllFinishing())
+            state.savePendingEraseCleanup(report)
+            assertEquals(
+                EraseResumeResult.Handled,
+                resumeEraseAllAppData(state, onlyWhenIdle = true) {
+                    error("the cleanup report must wait for Finish erasing")
+                },
+            )
+            assertEquals(report, state.eraseAllAppData.outcome)
+            compose.setContent { WhiteNoiseTheme { EraseAllAppDataChrome(state) } }
+            compose.onNodeWithText(FAILED_ACCOUNT_NAME).assertIsDisplayed()
+            compose.onNodeWithText(RELAY_FAILURE).assertExists()
+            compose.onNodeWithTag(ERASE_ALL_APP_DATA_FINISH_TAG).assertExists()
+        }
+
+    @Test
+    fun savedCleanEraseResumesWhenTheActivityRegainsWindowFocus() =
+        withEmptyAccountState { state ->
+            val dialogOpen = mutableStateOf(true)
+            val showEraseChrome = mutableStateOf(false)
+            val dialogFocused = AtomicBoolean()
+            val requests = AtomicInteger()
+            assertTrue(state.markEraseAllFinishing())
+            state.savePendingEraseCleanup(EraseAllOutcome(accounts = emptyList(), accountsRemain = false))
+
+            compose.setContent {
+                WhiteNoiseTheme {
+                    if (showEraseChrome.value) {
+                        EraseAllAppDataChrome(state, finish = {
+                            requests.incrementAndGet()
+                            DeviceEraseResult.Requested
+                        })
+                    }
+                    if (dialogOpen.value) {
+                        Dialog(onDismissRequest = { dialogOpen.value = false }) {
+                            val focused = LocalWindowInfo.current.isWindowFocused
+                            SideEffect { dialogFocused.set(focused) }
+                            Text("Focus fixture")
+                        }
+                    }
+                }
+            }
+            compose.waitUntil(5_000) { dialogFocused.get() }
+            compose.runOnIdle {
+                assertFalse(compose.activity.hasWindowFocus())
+                assertTrue(hasFocusedEraseWindow())
+                showEraseChrome.value = true
+            }
+            compose.runOnIdle {
+                assertEquals(0, requests.get())
+                assertTrue(state.eraseAllFinishing)
+                dialogOpen.value = false
+            }
+            compose.waitUntil(5_000) { requests.get() == 1 }
+            compose.runOnIdle { assertTrue(state.eraseAllAppData.deviceClearRequested) }
+        }
+
+    private fun withEmptyAccountState(block: suspend (WhiteNoiseAppState) -> Unit) =
         runBlocking {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             val name = "erase-cleanup-${UUID.randomUUID()}"
@@ -76,21 +144,9 @@ class EraseCleanupRecoveryDeviceTest {
                             preferences = preferences,
                         )
                     try {
-                        val report = failedRelayOutcome()
-                        assertTrue(state.markEraseAllFinishing())
-                        state.savePendingEraseCleanup(report)
                         state.bootstrap()
                         assertEquals(AppPhase.Onboarding, state.phase)
-                        assertTrue(
-                            resumeEraseAllAppData(state, onlyWhenIdle = true) {
-                                error("the cleanup report must wait for Finish erasing")
-                            },
-                        )
-                        assertEquals(report, state.eraseAllAppData.outcome)
-                        compose.setContent { WhiteNoiseTheme { EraseAllAppDataChrome(state) } }
-                        compose.onNodeWithText(FAILED_ACCOUNT_NAME).assertIsDisplayed()
-                        compose.onNodeWithText(RELAY_FAILURE).assertExists()
-                        compose.onNodeWithTag(ERASE_ALL_APP_DATA_FINISH_TAG).assertExists()
+                        block(state)
                     } finally {
                         state.runtimeListenerTeardownOwner.stopForAccountTeardown()
                         native.shutdownAndClose()
@@ -101,7 +157,6 @@ class EraseCleanupRecoveryDeviceTest {
                 check(root.deleteRecursively())
             }
         }
-    }
 }
 
 /** Synthetic relay error in the format returned by the native wipe adapter. */
