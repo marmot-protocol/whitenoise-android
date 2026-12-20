@@ -95,6 +95,74 @@ internal fun rememberShareChatPickerDataSource(
     controllerBinder: suspend (ChatsController, String) -> Unit,
 ): ShareChatPickerDataSource {
     val accountController =
+        rememberDestinationAccountController(appState, selectedAccountRef, controllerFactory, controllerBinder)
+    val retryRevision = remember(appState, selectedAccountRef) { mutableStateOf(0) }
+    val hasBlockListSource = appState.hasBlockListSource()
+    val destinationBlocks =
+        if (accountController != null && selectedAccountRef != null) {
+            rememberDestinationBlockListMirror(appState, selectedAccountRef, hasBlockListSource, retryRevision.value)
+        } else {
+            null
+        }
+    val accountWideTargets =
+        rememberAccountWideForwardTargets(appState, accountController, selectedAccountRef, retryRevision.value)
+    val retryAccountController =
+        remember(accountController, retryRevision) {
+            {
+                retryRevision.value += 1
+                accountController?.retryLoad()
+                Unit
+            }
+        }
+    val retryActiveTargets =
+        remember(appState, retryRevision) {
+            {
+                retryRevision.value += 1
+                appState.retryForwardTargets()
+            }
+        }
+    return when {
+        selectedAccountRef == null -> EMPTY_SHARE_CHAT_PICKER_DATA_SOURCE
+        accountController != null && destinationBlocks != null -> {
+            val ready = !hasBlockListSource || destinationBlocks.isReadyFor(selectedAccountRef)
+            val targets =
+                rememberDestinationMergedTargets(
+                    accountController,
+                    accountWideTargets,
+                    destinationBlocks,
+                    ready,
+                )
+            buildDestinationAccountDataSource(
+                accountController,
+                accountWideTargets,
+                targets,
+                ready,
+                retryAccountController,
+            )
+        }
+        else ->
+            ShareChatPickerDataSource(
+                controller = null,
+                targets = rememberActiveMergedTargets(appState, accountWideTargets),
+                isLoading = !accountWideTargets.ownsSelectedAccount || appState.forwardTargetsLoading,
+                targetsComplete = accountWideTargets.isComplete,
+                error = appState.forwardTargetsError.takeIf { accountWideTargets.ownsSelectedAccount },
+                memberSnapshotsRevision = appState.forwardTargetMembersRevision,
+                targetsRevision = appState.forwardTargetsRevision,
+                retryLoad = retryActiveTargets,
+            )
+    }
+}
+
+/** Remembers and binds a picker-owned [ChatsController] when targeting a non-active account. */
+@Composable
+private fun rememberDestinationAccountController(
+    appState: WhiteNoiseAppState,
+    selectedAccountRef: String?,
+    controllerFactory: (WhiteNoiseAppState) -> ChatsController,
+    controllerBinder: suspend (ChatsController, String) -> Unit,
+): ChatsController? {
+    val accountController =
         if (selectedAccountRef != null && selectedAccountRef != appState.activeAccountRef) {
             remember(appState, selectedAccountRef) { controllerFactory(appState) }
         } else {
@@ -108,48 +176,10 @@ internal fun rememberShareChatPickerDataSource(
             controllerBinder(accountController, selectedAccountRef)
         }
     }
-    val retryRevision = remember(appState, selectedAccountRef) { mutableStateOf(0) }
-    val hasBlockListSource = appState.hasBlockListSource()
-    val destinationBlocks =
-        if (accountController != null && selectedAccountRef != null) {
-            rememberDestinationBlockListMirror(appState, selectedAccountRef, hasBlockListSource, retryRevision.value)
-        } else {
-            null
-        }
-    val accountWideTargets =
-        rememberAccountWideForwardTargets(appState, accountController, selectedAccountRef, retryRevision.value)
-
-    return when {
-        selectedAccountRef == null -> emptyShareChatPickerDataSource()
-        accountController != null && destinationBlocks != null ->
-            buildDestinationAccountDataSource(
-                accountController = accountController,
-                accountWideTargets = accountWideTargets,
-                destinationBlocks = destinationBlocks,
-                destinationBlocksReady = !hasBlockListSource || destinationBlocks.isReadyFor(selectedAccountRef),
-                onRetry = {
-                    retryRevision.value += 1
-                    accountController.retryLoad()
-                },
-            )
-        else ->
-            ShareChatPickerDataSource(
-                controller = null,
-                targets = accountWideTargets.mergeRetained(appState.forwardTargets(), appState.runtimeMirrors.blocks),
-                isLoading = !accountWideTargets.ownsSelectedAccount || appState.forwardTargetsLoading,
-                targetsComplete = accountWideTargets.isComplete,
-                error = appState.forwardTargetsError.takeIf { accountWideTargets.ownsSelectedAccount },
-                memberSnapshotsRevision = appState.forwardTargetMembersRevision,
-                targetsRevision = appState.forwardTargetsRevision,
-                retryLoad = {
-                    retryRevision.value += 1
-                    appState.retryForwardTargets()
-                },
-            )
-    }
+    return accountController
 }
 
-private fun emptyShareChatPickerDataSource(): ShareChatPickerDataSource =
+private val EMPTY_SHARE_CHAT_PICKER_DATA_SOURCE =
     ShareChatPickerDataSource(
         controller = null,
         targets = emptyList(),
@@ -161,21 +191,68 @@ private fun emptyShareChatPickerDataSource(): ShareChatPickerDataSource =
         retryLoad = {},
     )
 
-private fun BlockListMirror.isReadyFor(account: String) = accountRef == account && (revision != null || !available)
-
-private fun buildDestinationAccountDataSource(
+/** Memoizes merged retained and account-wide forward targets for a non-active destination account. */
+@Composable
+private fun rememberDestinationMergedTargets(
     accountController: ChatsController,
     accountWideTargets: AccountWidePickerTargets,
     destinationBlocks: BlockListMirror,
     destinationBlocksReady: Boolean,
-    onRetry: () -> Unit,
-): ShareChatPickerDataSource {
-    val targets =
+): List<ChatListItem> =
+    remember(
+        accountController,
+        accountWideTargets,
+        destinationBlocks,
+        destinationBlocksReady,
+        destinationBlocks.accountRef,
+        destinationBlocks.revision,
+        destinationBlocks.available,
+        accountController.items,
+        accountController.archivedItems,
+        accountController.memberSnapshotsRevision,
+        accountController.forwardTargetsRevision,
+    ) {
         if (destinationBlocksReady) {
             accountWideTargets.mergeRetained(accountController.forwardTargets(destinationBlocks), destinationBlocks)
         } else {
             emptyList()
         }
+    }
+
+/** Memoizes merged retained and account-wide forward targets for the active account. */
+@Composable
+private fun rememberActiveMergedTargets(
+    appState: WhiteNoiseAppState,
+    accountWideTargets: AccountWidePickerTargets,
+): List<ChatListItem> {
+    val blocks = appState.runtimeMirrors.blocks
+    return remember(
+        appState,
+        accountWideTargets,
+        blocks,
+        blocks.accountRef,
+        blocks.revision,
+        blocks.available,
+        appState.chatListItems,
+        appState.archivedChatListItems,
+        appState.forwardTargetMembersRevision,
+        appState.forwardTargetsRevision,
+        appState.activeAccount?.accountIdHex,
+    ) {
+        accountWideTargets.mergeRetained(appState.forwardTargets(), blocks)
+    }
+}
+
+private fun BlockListMirror.isReadyFor(account: String) = accountRef == account && (revision != null || !available)
+
+/** Builds a stable [ShareChatPickerDataSource] snapshot for a non-active destination account. */
+private fun buildDestinationAccountDataSource(
+    accountController: ChatsController,
+    accountWideTargets: AccountWidePickerTargets,
+    targets: List<ChatListItem>,
+    destinationBlocksReady: Boolean,
+    onRetry: () -> Unit,
+): ShareChatPickerDataSource {
     val loading = !accountWideTargets.ownsSelectedAccount || !destinationBlocksReady || accountController.isLoading
     return ShareChatPickerDataSource(
         controller = accountController,

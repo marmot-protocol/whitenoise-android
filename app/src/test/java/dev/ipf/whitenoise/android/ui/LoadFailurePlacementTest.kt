@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui
 
 import dev.ipf.whitenoise.android.chatsControllerSource
 import dev.ipf.whitenoise.android.conversationControllerSource
+import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.mainMotionSource
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
 import dev.ipf.whitenoise.android.state.ConversationSearchPageDirection
@@ -60,6 +61,8 @@ class LoadFailurePlacementTest {
     @Test fun optimisticRowStartupFailureCompletesTheAccessibilityRevealBarrier() {
         val controllers = conversationControllerSource()
         val screen = mainMotionSource("ui/conversation/ConversationScreen.kt")
+        val commitSeededTail =
+            mainMotionSource("ui/conversation/ConversationInitialEntryState.kt").functionBody("commitSeededTail")
         val failureResolutionStart = "private fun ConversationController.discardInitialTimelineSeedForFailure"
         val failureResolutionEnd = "private fun ConversationController.publishAuthoritativeEmptyInitialTimeline"
         val seededReconciliationStart = "val seededTailAlignmentReady ="
@@ -78,7 +81,8 @@ class LoadFailurePlacementTest {
         assertTrue("publishTimelineFromIndexes()" in failureResolution)
         assertTrue("hasPublishedAuthoritativeTimeline = true" in failureResolution)
         assertTrue("hasPreparedInitialPresentation = true" in failureResolution)
-        assertTrue("initialTimelineAnchored = true" in seededReconciliation)
+        assertTrue("initialEntry.commitSeededTail(seededTailState)" in seededReconciliation)
+        assertTrue("position.initialTimelineAnchored.value = true" in commitSeededTail)
         assertTrue("initialTimelineAnchored = initialTimelineAnchored" in transcriptVisibilityOwner)
         assertTrue("seededTailAlignmentCommitted = seededTailAlignmentCommitted" in transcriptVisibilityOwner)
         assertTrue(

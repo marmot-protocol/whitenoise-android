@@ -31,6 +31,36 @@ internal class DestinationFolderFilterState {
         reviewRequestCount++
     }
 
+    /**
+     * Resolves the normalized ID allow-list once for the current filter mode so callers can filter
+     * destinations in O(T) via O(1) hash lookups instead of O(T^2) per-item linear scans.
+     * Returns `null` when all destinations are eligible.
+     */
+    fun allowedIds(
+        rows: List<Pair<ChatFolder, List<String>>>,
+        selected: List<String>,
+    ): Set<String>? =
+        when {
+            reviewingSelected && selected.isNotEmpty() ->
+                selected.mapTo(HashSet(selected.size)) { it.lowercase(Locale.ROOT) }
+            folderId != null ->
+                rows.firstOrNull { it.first.id == folderId }?.second?.let { ids ->
+                    ids.mapTo(HashSet(ids.size)) { it.lowercase(Locale.ROOT) }
+                }
+            else -> null
+        }
+
+    /** Filters [items] in O(T) using a single precomputed [HashSet] for the active folder or selection. */
+    inline fun <T> filterTargets(
+        items: List<T>,
+        rows: List<Pair<ChatFolder, List<String>>>,
+        selected: List<String>,
+        idOf: (T) -> String,
+    ): List<T> {
+        val allowed = allowedIds(rows, selected) ?: return items
+        return items.filter { idOf(it).lowercase(Locale.ROOT) in allowed }
+    }
+
     /** Intersects the existing search results with eligible folder membership or the selected-only view. */
     fun accepts(
         id: String,

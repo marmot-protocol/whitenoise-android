@@ -187,7 +187,7 @@ class ConversationMentionJumpReturnCoverageTest {
     ) {
         val transcript = PagedTranscript(List(historySize) { "m$it" })
         val writer = RecordingScrollWriter()
-        val navigationState = ConversationNavigationState(null, false, ConversationSurfaceState())
+        val navigationState = ConversationNavigationState(null, ConversationSurfaceState())
         val navigation = navigationState.targetNavigation
         var unavailableNotices = 0
         private val coordinator =

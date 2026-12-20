@@ -63,6 +63,7 @@ internal data class FriendsOnMarmotState(
     val unchecked: Int = 0,
     val readyIds: List<String> = emptyList(),
     val error: ErrorPresentation? = null,
+    val loadedRevision: Long? = null,
 ) {
     /** Follows a finished visit could not answer for: failed this visit or never reached. */
     val missing: Int get() = failed + unchecked

@@ -44,6 +44,7 @@ internal suspend fun ChatsController.streamLiveChatUpdates(
         }
     }
 
+/** Streams local chat-list window updates into state without claiming network transport readiness. */
 private suspend fun ChatsController.receiveLiveChatListWindows(
     accountRef: String,
     chatListStream: ChatListWindowSet,
@@ -62,7 +63,6 @@ private suspend fun ChatsController.receiveLiveChatListWindows(
         }
         requireCompleteChatListWindowRows(applyChatListWindowRows(accountRef, chatListStream))
         onLiveUpdate()
-        connectionOwner.noteLiveUpdate(connectionAttempt)
         appState.schedulePendingLocalGroupDeleteCleanup()
     }
     connectionOwner.noteSubscriptionBoundary(
@@ -80,6 +80,7 @@ internal fun requireSubscriptionAttached(
     if (!attached) throw CancellationException(message)
 }
 
+/** Streams live group updates into state without claiming network transport readiness. */
 private suspend fun ChatsController.receiveLiveGroupUpdates(
     accountRef: String,
     epoch: Long,
@@ -90,7 +91,6 @@ private suspend fun ChatsController.receiveLiveGroupUpdates(
     var update = if (coroutineContextIsActive()) withContext(Dispatchers.IO) { chatStream.next() } else null
     while (update != null && isActiveBindEpoch(epoch) && coroutineContextIsActive()) {
         onLiveUpdate()
-        connectionOwner.noteLiveUpdate(connectionAttempt)
         if (presentationLifetime.isHostStarted && chatRowKey(update.groupIdHex) in chatRowsByGroup) {
             requestGroupProfiles(update)
         } else if (!presentationLifetime.isHostStarted) {

@@ -165,10 +165,18 @@ internal sealed interface NotificationInviteAuthoritativeOutcome {
     data object Inconclusive : NotificationInviteAuthoritativeOutcome
 }
 
+/** Authoritative absence from native storage (for example UnknownGroup), distinct from transient lag. */
+internal class NotificationConversationUnavailableException(
+    message: String = "notification conversation unavailable",
+) : IllegalStateException(message)
+
 internal sealed interface NotificationMessageDirectLoadOutcome<out T> {
     data class OpenConversation<T>(
         val item: T,
     ) : NotificationMessageDirectLoadOutcome<T>
+
+    /** Authoritatively absent from native storage — abandon with an unavailable notice. */
+    data object Unavailable : NotificationMessageDirectLoadOutcome<Nothing>
 
     /** Keep the tap pending and let the broad chat-list route settle. */
     data object AwaitChatList : NotificationMessageDirectLoadOutcome<Nothing>
@@ -193,6 +201,9 @@ internal sealed interface NotificationMessagePreloadState<out T> {
     data class Ready<T>(
         val item: T,
     ) : NotificationMessagePreloadState<T>
+
+    /** Authoritatively absent — abandon with an unavailable notice once active. */
+    data object Unavailable : NotificationMessagePreloadState<Nothing>
 
     /** The broad chat-list route remains the authoritative fallback. */
     data object Failed : NotificationMessagePreloadState<Nothing>
@@ -232,6 +243,8 @@ internal suspend fun <T> loadNotificationMessageDirectly(load: suspend () -> T):
         NotificationMessageDirectLoadOutcome.OpenConversation(load())
     } catch (cancellation: CancellationException) {
         throw cancellation
+    } catch (_: NotificationConversationUnavailableException) {
+        NotificationMessageDirectLoadOutcome.Unavailable
     } catch (_: Throwable) {
         NotificationMessageDirectLoadOutcome.AwaitChatList
     }

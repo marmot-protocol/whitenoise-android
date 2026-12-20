@@ -121,7 +121,6 @@ private fun WhiteNoiseAppState.keyFileExportUnlocked(): Boolean = !appLock.scree
 internal fun rememberKeyFileExport(appState: WhiteNoiseAppState): KeyFileExportLauncher {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val lifecycleState by lifecycle.currentStateFlow.collectAsState()
     val scope = rememberCoroutineScope()
     // A saved key file retires the chat list's reminder to save that account's key (#4279).
     val state = remember(appState) { KeyFileExport(appState.privateKeyReminders::markKeySaved) }
@@ -131,7 +130,10 @@ internal fun rememberKeyFileExport(appState: WhiteNoiseAppState): KeyFileExportL
             lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
             appState.keyFileExportUnlocked()
 
-    val discardUnopened: (AdmittedKeyFile?) -> Unit = { discardUnopenedKeyFile(appState, context, state, it) }
+    val discardUnopened: (AdmittedKeyFile?) -> Unit =
+        remember(appState, context, state) {
+            { discardUnopenedKeyFile(appState, context, state, it) }
+        }
 
     fun deliver() {
         deliverKeyFile(state, scope, context, appState.keyFileExportOwner(), ::canDeliver, discardUnopened)
@@ -147,6 +149,32 @@ internal fun rememberKeyFileExport(appState: WhiteNoiseAppState): KeyFileExportL
 
     KeyFileExportEffects(appState, state, lifecycle, discardUnopened)
     RetryKeyFileDelivery(appState, state, lifecycle, ::deliver)
+    KeyFileExportFeedbackHost(appState, state, lifecycle)
+
+    return remember(appState, state, lifecycle, exportLauncher) {
+        KeyFileExportLauncher(state) launch@{ export, filename ->
+            val current = appState.keyFileExportOwner() ?: return@launch
+            if (!state.idle || !canDeliver(current)) return@launch
+            state.request = RequestedKeyFile(current, export)
+            state.picking = true
+            if (runCatching { exportLauncher.launch(filename) }.isFailure) {
+                state.picking = false
+                state.request = null
+                state.feedback = KeyFileExportFeedback.SaveFailed
+            }
+        }
+    }
+}
+
+/** Isolates lifecycle-state observation so root WhiteNoiseApp never recomposes on STARTED/RESUMED transitions. */
+@Composable
+@Suppress("FunctionNaming")
+private fun KeyFileExportFeedbackHost(
+    appState: WhiteNoiseAppState,
+    state: KeyFileExport,
+    lifecycle: Lifecycle,
+) {
+    val lifecycleState by lifecycle.currentStateFlow.collectAsState()
     if (appState.keyFileExportUnlocked() && lifecycleState.isAtLeast(Lifecycle.State.STARTED)) {
         val dismiss = state::clearFeedback
         ProfileKeyFeedbackDialogs(
@@ -159,18 +187,6 @@ internal fun rememberKeyFileExport(appState: WhiteNoiseAppState): KeyFileExportL
             onSaveErrorDismiss = dismiss,
             onExpiryDismiss = dismiss,
         )
-    }
-
-    return KeyFileExportLauncher(state) launch@{ export, filename ->
-        val current = appState.keyFileExportOwner() ?: return@launch
-        if (!state.idle || !canDeliver(current)) return@launch
-        state.request = RequestedKeyFile(current, export)
-        state.picking = true
-        if (runCatching { exportLauncher.launch(filename) }.isFailure) {
-            state.picking = false
-            state.request = null
-            state.feedback = KeyFileExportFeedback.SaveFailed
-        }
     }
 }
 

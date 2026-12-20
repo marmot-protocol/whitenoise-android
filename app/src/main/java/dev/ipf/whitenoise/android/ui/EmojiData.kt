@@ -56,6 +56,14 @@ object EmojiData {
 
     @Volatile private var localizedCache: Pair<String, List<EmojiEntry>>? = null
 
+    /** Releases cached parsed Unicode keyword tables when backgrounded or under memory pressure. */
+    internal fun trimMemory(trim: dev.ipf.whitenoise.android.media.PresentationMemoryTrim) {
+        if (trim == dev.ipf.whitenoise.android.media.PresentationMemoryTrim.EMPTY) {
+            localizedCache = null
+            cache = null
+        }
+    }
+
     /** Returns cached localized emoji for [context]'s current locale list without disk IO, or null if cold. */
     internal fun cachedOrNull(context: Context): List<EmojiEntry>? {
         val localeKey = localeCacheKey(context.resources.configuration)

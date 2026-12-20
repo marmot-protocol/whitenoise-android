@@ -119,8 +119,15 @@ class DeviceManagementScreenshotTest : ShotsComposeTest() {
     /** Reviewing a sign-in from before this device, with the missing-link note and I don't recognize this. */
     @Test fun signInReviewBeforeDark() {
         val before = signIn("a", beforeThisDevice = true).copy(previouslyLinkedHere = true)
-        show(dark = true) { SignInReviewDialog(before, onAnswer = {}, onClose = {}) }
+        show(dark = true) { SignInReviewDialog(before, onAnswer = {}, onClose = {}, linkHere = true) }
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/sign_in_review_before_dark.png")
+    }
+
+    /** With another sibling already linked, the earlier device must initiate linking. */
+    @Test fun signInReviewBeforeLinkedLight() {
+        val before = signIn("a", beforeThisDevice = true)
+        show(dark = false) { SignInReviewDialog(before, onAnswer = {}, onClose = {}) }
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/sign_in_review_before_linked_light.png")
     }
 
     /** A sign-in another device rejected, which can only be dismissed here. */

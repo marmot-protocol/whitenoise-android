@@ -12,11 +12,16 @@ internal data class ShareAccountAliases(
     val identity: List<String>,
 )
 
+/**
+ * Remembers display and search aliases for [accountIds], deferring identity/npub alias resolution
+ * when [includeIdentity] is false so initial picker render avoids formatting keys for every chat.
+ */
 @Composable
 internal fun rememberShareAccountAliases(
     appState: WhiteNoiseAppState,
     ownerAccountRef: String?,
     accountIds: List<String>,
+    includeIdentity: Boolean = true,
 ): Map<String, ShareAccountAliases> =
     buildMap {
         accountIds.distinct().forEach { accountIdHex ->
@@ -24,16 +29,20 @@ internal fun rememberShareAccountAliases(
                 val revision = appState.profileAccountRevisionForCompose(accountIdHex)
                 put(
                     accountIdHex,
-                    remember(appState, ownerAccountRef, accountIdHex, revision) {
+                    remember(appState, ownerAccountRef, accountIdHex, revision, includeIdentity) {
                         val human = appState.pickerNames(ownerAccountRef, accountIdHex)
                         ShareAccountAliases(
                             displayName = human.firstOrNull() ?: appState.shortNpub(accountIdHex),
                             human = human,
                             identity =
-                                listOfNotNull(
-                                    accountIdHex,
-                                    appState.npubForDisplay(accountIdHex).takeIf(String::isNotBlank),
-                                ).distinct(),
+                                if (includeIdentity) {
+                                    listOfNotNull(
+                                        accountIdHex,
+                                        appState.npubForDisplay(accountIdHex).takeIf(String::isNotBlank),
+                                    ).distinct()
+                                } else {
+                                    emptyList()
+                                },
                         )
                     },
                 )

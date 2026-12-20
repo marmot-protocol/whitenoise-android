@@ -778,6 +778,9 @@ class ConversationController(
     internal var publishedTimelineMayHaveRetentionExpiries: Boolean = hadInitialTimelineSeed
     internal var publishedTimelineAnchorKeys: PersistentTimelineList<Pair<String, String>> =
         PersistentTimelineList.from(initialTimeline.map { it.presentationId to it.record.messageIdHex })
+
+    /** Index revision represented by a complete authoritative publication without optimistic overlays. */
+    internal var publishedTimelineIndexRevision: Long? = null
     internal var lastTimelinePublishMode: TimelinePublishMode = TimelinePublishMode.FULL
     internal var cachedWindowIndexSnapshot: ImmutableWindowIndexSnapshot? = null
 
@@ -1697,19 +1700,10 @@ class ConversationController(
         beforeQueue: () -> Boolean = { true },
         stageReplyInDraft: Boolean = true,
         presentationId: String? = null,
+        draftCaption: String? = caption,
     ): QueuedAttachmentSend? {
         if (!canQueue()) return null
-        val account =
-            conversationAccountRef
-                ?.takeIf {
-                    shouldAcceptMediaUploadForAccount(
-                        it,
-                        mediaUploadSessionEpoch,
-                        appState.activeAccountRef,
-                        appState.mediaUploadSessionEpoch(),
-                    )
-                }
-                ?: return null
+        val account = conversationAccountRef?.takeIf(::mediaUploadSessionStillCurrent) ?: return null
         val target = replyTargetForSend(replyTarget).getOrElse { return null }
         if (!canQueueAttachmentBytes(attachments, target)) return null
         val tempId = UUID.randomUUID().toString()
@@ -1722,6 +1716,7 @@ class ConversationController(
         val now = nowSeconds()
         val retentionSnapshot = group.disappearingMessageSecs
         val trimmedCaption = caption?.trim()?.takeIf { it.isNotBlank() }
+        val trimmedDraftCaption = draftCaption?.trim()?.takeIf { it.isNotBlank() }
         val optimistic =
             try {
                 appState.measureHostPerformance(HostPerformanceOperationFfi.MEDIA_PREPARE) {
@@ -1743,14 +1738,19 @@ class ConversationController(
             return null
         }
         val source =
-            admitMediaSource(account, target, trimmedCaption, attachments, canQueue, beforeQueue, stageReplyInDraft)
-                ?: return null.also { outboundVisibleAttempt.cancel() }
+            admitMediaSource(
+                account,
+                target,
+                trimmedCaption,
+                attachments,
+                canQueue,
+                beforeQueue,
+                stageReplyInDraft,
+                trimmedDraftCaption,
+            ) ?: return null.also { outboundVisibleAttempt.cancel() }
         val retentionAtSendSeconds = rememberRetentionAtSend(tempId, retentionSnapshot)
         val optimisticOrder = nextOptimisticTimelineOrder()
-        retainedMediaUploads.put(
-            key,
-            RetainedMediaUpload(attachments, trimmedCaption, target, source.reply?.revision, replyVersion),
-        )
+        retainedMediaUploads.put(key, source.retainedUpload(attachments, trimmedCaption, target, replyVersion))
         // Mark this slot as "still needed by a pending send" so the screen
         // dispose hook's `clearRetainedUploads` won't wipe bytes for slots
         // queued behind the one currently uploading.
@@ -2739,6 +2739,7 @@ class ConversationController(
             )
         val hadOptimisticMessages = optimisticMessages.isNotEmpty()
         val tailAppendBaseCount = captureTailAppendEligibility(prepared, commitPlan, fastExtend)
+        val rowReplacementBase = captureRowReplacementBase(prepared, commitPlan, fastExtend)
         commitPlan.departedIds.forEach(::removeProjectedRecord)
         if (prepared.mode == WindowApplyMode.REPLACE) trimStateForWindowReplacement()
         installAuthoritativeOrder(prepared, fastExtend = fastExtend)
@@ -2749,14 +2750,7 @@ class ConversationController(
             hasMoreBefore = applied.hasMoreBefore
             hasMoreAfter = applied.hasMoreAfter
         }
-        // A rebuilt window is a new place in history, so a prefetch that stood down at the old
-        // edge gets to ask again from here (#2727).
-        if (replaceWindow) {
-            automaticPaging.reset()
-        } else {
-            automaticPaging.older.onWindowApplied(installed?.frame?.revision)
-            if (prepared.mode == WindowApplyMode.REPLACE) automaticPaging.newer.reset()
-        }
+        automaticPaging.onPageApplied(replaceWindow, prepared.mode, installed?.frame?.revision)
         refreshAuthoritativeOrderForPrepared(applied, prepared, commitPlan, fastExtend)
         if (needsReadAnchorWindowRetain(fastExtend, commitPlan.departedIds, hadOptimisticMessages)) {
             readAnchoredAtSeconds.retainTimelineWindow()
@@ -2772,7 +2766,9 @@ class ConversationController(
                 warmEventCards = !preparingInitialPresentation,
                 precomputedPending = prepared.recordsNeedingMarkdownHydration,
                 publish = {
-                    if (!tryPublishTailAppend(commitPlan.projectIds, tailAppendBaseCount)) {
+                    if (!tryPublishTailAppend(commitPlan.projectIds, tailAppendBaseCount) &&
+                        !tryPublishWindowRowReplacements(commitPlan.projectIds, rowReplacementBase)
+                    ) {
                         publishTimelineFromIndexes()
                     }
                 },

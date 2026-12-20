@@ -75,6 +75,7 @@
     <string name="link_device_ended_rejected">此登录已在你的某台设备上被拒绝。</string>
     <string name="link_device_ended_link_failed">两台设备均已确认，但关联未完成。在清理完成前，该设备可能仍会显示在列表中。</string>
     <string name="link_device_action_failed">无法完成该关联步骤</string>
+    <string name="link_device_comparison_ready">完成此设备的关联。</string>
     <string name="link_device_in_progress">正在关联</string>
     <string name="link_request_title">要关联新设备吗？</string>
     <string name="link_request_other_profile">有新设备请求关联到 %1$s。请切换到该个人资料以查看请求。</string>
@@ -137,8 +138,9 @@
     <string name="sign_in_signed_out">已不再登录</string>
     <string name="sign_in_question_new">这是你本人吗？</string>
     <string name="sign_in_question_before">你还持有这台设备吗？</string>
-    <string name="sign_in_detail_new">有人在另一台设备上登录了此账号。如果是你本人，可以关联那台设备。如果是你不想关联的自己的应用，请点按“是我的，不关联”。如果不是你，请点按“不是我本人”。</string>
-    <string name="sign_in_detail_before">这台设备在当前设备之前就已登录此账户。如果你还持有它，请从它那里关联当前设备，或者重新开始。如果你不认识它，请点按“我不认识这台设备”。</string>
+    <string name="sign_in_detail_new">有人在另一台设备上登录了此账号。如果是你本人，请在新设备上打开“设置 → 个人资料 → 设备 → 关联此设备”。如果是你不想关联的自己的应用，请点按“是我的，不关联”。如果不是你，请点按“不是我本人”。</string>
+    <string name="sign_in_detail_before">这台设备在当前设备之前就已登录此账户。如果你还持有它，请在此设备上打开“设置 → 个人资料 → 设备 → 关联此设备”，或者重新开始。如果你不认识它，请点按“我不认识这台设备”。</string>
+    <string name="sign_in_detail_before_unlinked">这台设备在当前设备之前就已登录此账户。如果你还持有它，请在尚未关联的设备上打开“设置 → 个人资料 → 设备 → 关联此设备”。如果你不认识它，请点按“我不认识这台设备”。</string>
     <string name="sign_in_previously_linked">之前在此关联的一台设备不在此设备当前的列表中。请打开两台设备以检查关联。</string>
     <string name="sign_in_reject">不是我本人</string>
     <string name="sign_in_reject_confirm">你的所有设备都会标记此次登录并非你本人操作，并显示安全警告。那台设备仍会保持登录，你的密钥也不会改变。</string>

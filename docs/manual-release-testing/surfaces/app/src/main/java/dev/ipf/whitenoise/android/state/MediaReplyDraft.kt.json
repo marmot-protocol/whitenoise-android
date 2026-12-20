@@ -13,6 +13,18 @@
           "MED-009"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Scrubbed PDF, agent-addressed caption, and duplicate document reply draft matching",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/MediaReplyDraft.kt",
+        "anchor": "internal fun MarmotInterface.stageMediaReply(",
+        "test_ids": [
+          "MSG-021",
+          "MED-009",
+          "CON-100"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

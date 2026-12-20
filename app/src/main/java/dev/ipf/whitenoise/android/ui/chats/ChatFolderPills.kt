@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -233,10 +234,13 @@ internal fun ChatFolderPill(
     suppressAmoledBorder: Boolean = false,
 ) {
     val resources = LocalContext.current.resources
+    val locale = LocalConfiguration.current.locales[0]
     val spokenLabel = emojiPlainText(label)
     val description =
         if (unreadMessageCount != null) {
-            chatsPillAccessibleDescription(resources, spokenLabel, unreadMessageCount)
+            remember(resources, locale, spokenLabel, unreadMessageCount) {
+                chatsPillAccessibleDescription(resources, spokenLabel, unreadMessageCount)
+            }
         } else {
             chatFolderChipAccessibleDescription(spokenLabel, trailingCount)
         }
@@ -334,6 +338,34 @@ private const val LARGE_COUNT_BASE = 1_000_000_000_000uL
 /** Visual pill count, exact through 999 and `999+` beyond; accessibility still receives the uncapped native total. */
 internal fun chatsPillVisibleCount(count: ULong): String? = if (count == 0uL) null else unreadBadgeLabel(count)
 
+private class CachedLocalePluralFormatter(
+    val formatter: android.icu.number.LocalizedNumberFormatter,
+    val rules: PluralRules,
+    val representatives: Map<String, Int>,
+)
+
+private object LocalePluralFormatterCache {
+    private const val MAX_ENTRIES = 16
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, CachedLocalePluralFormatter>()
+    private val candidates = (0..200).toList() + listOf(1_000, 1_000_000, 1_000_000_000, Int.MAX_VALUE)
+
+    /** Returns a cached plural rule and representative sample counts for [locale]. */
+    fun forLocale(locale: java.util.Locale): CachedLocalePluralFormatter {
+        val key = locale.toLanguageTag()
+        cache[key]?.let { return it }
+        val rules = PluralRules.forLocale(locale)
+        val reps = HashMap<String, Int>(8)
+        for (candidate in candidates) {
+            val cat = rules.select(candidate.toDouble())
+            if (cat !in reps) reps[cat] = candidate
+        }
+        val created = CachedLocalePluralFormatter(NumberFormatter.withLocale(locale), rules, reps)
+        if (cache.size >= MAX_ENTRIES) cache.clear()
+        cache.putIfAbsent(key, created)
+        return created
+    }
+}
+
 /** Formats the full native ULong with its locale plural category, including values above Int.MAX_VALUE. */
 internal fun chatsPillAccessibleDescription(
     resources: Resources,
@@ -342,19 +374,15 @@ internal fun chatsPillAccessibleDescription(
 ): String {
     if (count == 0uL) return label
     val locale = resources.configuration.locales[0]
-    val formatter = NumberFormatter.withLocale(locale)
-    val rules = PluralRules.forLocale(locale)
-    val fullNumber = formatter.format(BigDecimal(count.toString()))
+    val cached = LocalePluralFormatterCache.forLocale(locale)
+    val fullNumber = cached.formatter.format(BigDecimal(count.toString()))
     val category =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            rules.select(fullNumber)
+            cached.rules.select(fullNumber)
         } else {
-            rules.select(api30PluralRepresentative(count))
+            cached.rules.select(api30PluralRepresentative(count))
         }
-    val representative =
-        ((0..200) + listOf(1_000, 1_000_000, 1_000_000_000, Int.MAX_VALUE))
-            .firstOrNull { rules.select(it.toDouble()) == category }
-            ?: Int.MAX_VALUE
+    val representative = cached.representatives[category] ?: Int.MAX_VALUE
     val unread =
         resources.getQuantityString(
             R.plurals.chat_pill_unread_messages_count,

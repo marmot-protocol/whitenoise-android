@@ -247,19 +247,30 @@ object VoicePlaybackController {
         durationMs: Int,
     ) = durationCache.seedForTest(file, durationMs)
 
-    /**
-     * Start playback for [key] backed by [file]. If [key] is already the
-     * paused track, resume from the existing position; otherwise tear down
-     * the current player and start fresh. Any other key playing is stopped.
-     */
+    /** Start or resume [key] from [file]; rejects stale [expectedGeneration] before preparing. */
     suspend fun play(
         key: String,
         file: File,
         ownerKey: String? = null,
         source: VoicePlaybackSource? = null,
+        expectedGeneration: Long? = null,
     ): PlaybackStartResult =
-        playSerializer.withSerializedPlayback {
-            ephemeralHold.withPreparedFile(file, { player != null }) { playLocked(key, file, ownerKey, source) }
+        ephemeralHold.withQueuedFile(file) { onHandedOff ->
+            val fence = expectedGeneration ?: nextPlaybackGeneration()
+            playSerializer.withSerializedPlayback {
+                if (!playbackRequests.isCurrent(fence)) {
+                    PlaybackStartResult.Superseded
+                } else {
+                    onHandedOff()
+                    ephemeralHold.withPreparedFile(file, { player != null }) {
+                        if (!playbackRequests.isCurrent(fence)) {
+                            PlaybackStartResult.Superseded
+                        } else {
+                            playLocked(key, file, ownerKey, source)
+                        }
+                    }
+                }
+            }
         }
 
     /** Prepares one player and publishes it only while this request remains newest. */
@@ -270,9 +281,6 @@ object VoicePlaybackController {
         source: VoicePlaybackSource?,
     ): PlaybackStartResult {
         val playGeneration = nextPlaybackGeneration()
-        // A user tap after transient loss must not wait forever for an OEM to
-        // deliver AUDIOFOCUS_GAIN. Drop the retained request so requestFocus()
-        // below performs a fresh arbitration and can still deny us cleanly.
         if (resumeOnAudioFocusGain) abandonFocus()
         clearAudioFocusInterruption(restoreVolume = true)
         val previousSource = _state.value.source
@@ -284,13 +292,7 @@ object VoicePlaybackController {
                     it.messageIdHex == source.messageIdHex
             } ?: (source == null)
         if (currentKey == key && player != null && sameSource) {
-            // User-paused playback abandons focus, so reacquire it before
-            // resuming. A user retry after transient loss also arrives here
-            // after dropping its retained request above.
-            if (!requestFocus()) {
-                // Focus denied — stay paused rather than playing unfocused.
-                return PlaybackStartResult.FocusDenied
-            }
+            if (!requestFocus()) return PlaybackStartResult.FocusDenied
             val activePlayer = player ?: return PlaybackStartResult.StartFailed
             if (!startCurrentPlayer(activePlayer)) return PlaybackStartResult.StartFailed
             currentOwnerKey = ownerKey
@@ -690,14 +692,8 @@ object VoicePlaybackController {
     ): Boolean {
         nextPlaybackGeneration()
         val mp = player?.takeIf { currentKey == key } ?: return false
-        // Read mp.duration once, inside a guard: if the player has been driven
-        // into the Error state but not yet nulled (OnError/OnCompletion post
-        // releasePlayerInternal() to Main, leaving a window where player != null
-        // and the player is in Error), getDuration() throws IllegalStateException.
-        // Fall back to the last known duration so a seek can never crash the UI,
-        // and likewise when a ready codec reports a non-positive duration. With
-        // no known length there is no bound to clamp to, so the seek is skipped
-        // rather than restarting the clip from zero.
+        // Guard mp.duration against Error-state IllegalStateException or non-positive codec length; fall back
+        // to the cached duration and skip seeking if no valid duration is known.
         val duration = mp.positiveDurationOr(_state.value.durationMs)
         // A player in an invalid state rejects the seek; only an accepted seek moves the published playhead.
         val clamped = positionMs.coerceIn(0, duration.coerceAtLeast(0))
@@ -716,7 +712,9 @@ object VoicePlaybackController {
         _state.value = PlaybackState()
     }
 
-    /** Invalidates older player preparation and returns the new request token. */
+    /** Current request generation so deferred autoplay can detect newer user playback controls. */
+    internal fun currentPlaybackGeneration(): Long = playbackRequests.capture()
+
     private fun nextPlaybackGeneration(): Long = playbackRequests.advance()
 
     private fun releasePlayerInternal() {

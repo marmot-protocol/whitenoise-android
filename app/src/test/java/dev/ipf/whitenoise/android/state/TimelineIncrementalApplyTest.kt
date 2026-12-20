@@ -1,12 +1,9 @@
 package dev.ipf.whitenoise.android.state
 
-import android.os.Looper
 import dev.ipf.marmotkit.ConversationMessageReferencesFfi
 import dev.ipf.marmotkit.ConversationReactionFfi
 import dev.ipf.marmotkit.ConversationReactionsFfi
 import dev.ipf.marmotkit.HistoryImportSourceFfi
-import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.TimelineEditSummaryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
@@ -23,7 +20,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -380,6 +376,8 @@ class TimelineIncrementalApplyTest {
                     replaceWindow = false,
                     updatePagination = true,
                 )
+                assertEquals(TimelinePublishMode.FULL, extendController.lastTimelinePublishMode)
+                assertEquals("same text", extendController.editsByTarget[base.messageIdHex]?.latestText)
                 extendedResult = extendController.timeline.single()
             }
             var replacedResult: TimelineMessage? = null
@@ -612,22 +610,6 @@ class TimelineIncrementalApplyTest {
         assertEquals(listOf(999uL), timelineRetentionExpiries(clean, mayHaveExpiries = true))
     }
 
-    private fun hexId(index: Int): String = index.toString(16).padStart(64, '0')
-
-    private fun hydratedRecord(
-        id: String,
-        timelineAt: ULong,
-        plaintext: String,
-        sender: String = "sender-1",
-    ): TimelineMessageRecordFfi =
-        timelineRecord(id, timelineAt, plaintext).copy(
-            sender = sender,
-            contentTokens =
-                StateRecords.markdown(
-                    blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(plaintext)))),
-                ),
-        )
-
     private fun projectedMessage(
         record: TimelineMessageRecordFfi,
         authoritativeOrder: ULong?,
@@ -639,35 +621,4 @@ class TimelineIncrementalApplyTest {
             projected = record,
             authoritativeOrder = authoritativeOrder,
         )
-
-    private suspend fun withSeededController(
-        seed: List<TimelineMessageRecordFfi>,
-        block: suspend (ConversationController) -> Unit,
-    ) {
-        val page = TimelinePageFfi(seed, hasMoreBefore = false, hasMoreAfter = false)
-        val subscription = ScriptedConversationTimelineSubscription(snapshotPage = page)
-        val scripted =
-            ScriptedConversationLiveSubscriptions(
-                timelineScripts = listOf(subscription),
-                group = conversationTimelineTestGroup(),
-            )
-        val appState = conversationTimelineTestAppState(scripted.subscriptions)
-        val controller =
-            ConversationController(
-                appState = appState,
-                initialGroup = conversationTimelineTestGroup(),
-                initialMemberSnapshot = conversationTimelineMemberSnapshot(),
-                groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
-                startOnConstruction = true,
-            )
-        try {
-            shadowOf(Looper.getMainLooper()).idle()
-            controller.applyTimelinePage(page, replaceWindow = true, updatePagination = true)
-            block(controller)
-            shadowOf(Looper.getMainLooper()).idle()
-        } finally {
-            controller.onCleared()
-            awaitOpenedTimelineSubscriptionsClosed(scripted)
-        }
-    }
 }

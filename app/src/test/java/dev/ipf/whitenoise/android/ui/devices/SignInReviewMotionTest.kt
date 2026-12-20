@@ -102,8 +102,7 @@ class SignInReviewMotionTest {
             compose.onNodeWithTag(SIGN_IN_REJECT_CONFIRM_TAG).performClick()
             compose.mainClock.advanceTimeBy(80)
             compose.runOnIdle {
-                val exiting = checkNotNull(window.window).attributes.dimAmount
-                assertTrue("Expected a partial exit, dim $exiting of $dim", exiting > 0f && exiting < dim)
+                assertEquals(dim, checkNotNull(window.window).attributes.dimAmount, 0.001f)
                 change()
                 Snapshot.sendApplyNotifications()
             }

@@ -549,6 +549,48 @@ class ComposeHotPathCoverageTest {
         assertTrue("VideoSeekSlider must clear scrubbing on dispose", "DisposableEffect(player)" in seekSlider)
     }
 
+    /** Collapsed Markdown bubbles bound composed blocks and force Read more whenever blocks are omitted (#5660). */
+    @Test fun collapsedMarkdownBodiesComposeBoundedBlocksAndForceReadMore() {
+        val bubbleBlocks =
+            source("conversation/messages/BubbleContentBlocks.kt").readText().functionBody("BubbleBodyFooterAndRetry")
+        assertTrue(
+            "BubbleBodyFooterAndRetry must pass collapsedMaxBodyHeight to MarkdownMessageBody while collapsible",
+            "collapsedMaxBodyHeight = collapsedMarkdownHeight" in bubbleBlocks,
+        )
+        assertTrue(
+            "BubbleBodyFooterAndRetry must track cut blocks with rememberMarkdownCollapsedCut",
+            "rememberMarkdownCollapsedCut(" in bubbleBlocks,
+        )
+        assertTrue(
+            "BubbleBodyFooterAndRetry must forward forceCollapsed to both BubbleCollapsibleFooterLayout branches",
+            Regex("""forceCollapsed\s*=\s*markdownBlocksCut""").findAll(bubbleBlocks).count() == 2,
+        )
+        val renderer = source("MarkdownRenderer.kt").readText()
+        val messageBody = renderer.functionBody("MarkdownMessageBody")
+        val blockList = renderer.functionBody("MarkdownBlockList")
+        val listView = renderer.functionBody("MarkdownListView")
+        assertTrue(
+            "MarkdownMessageBody must derive a collapse budget from collapsedMaxBodyHeight",
+            "rememberMarkdownCollapseBudget(collapsedMaxBodyHeight" in messageBody,
+        )
+        assertTrue(
+            "MarkdownBlockList must compose only the budgeted block window",
+            "markdownCollapsedBlockWindow(" in blockList && "0 until window.groupCount" in blockList,
+        )
+        assertTrue(
+            "MarkdownListView must compose only the budgeted list-item window",
+            "markdownCollapsedListWindow(" in listView && "0 until window.itemCount" in listView,
+        )
+        val footer =
+            source("conversation/messages/MessageBubbleFooter.kt")
+                .readText()
+                .functionBody("BubbleCollapsibleFooterLayout")
+        assertTrue(
+            "BubbleCollapsibleFooterLayout must show Read more when forceCollapsed is set",
+            "!forceCollapsed" in footer && "minOf(contentPlaceable.height, maxBodyHeightPx)" in footer,
+        )
+    }
+
     /** Resolves a main UI source file relative to `ui/`. */
     private fun source(relativePath: String): File = mainSourceFile("ui/$relativePath")
 }

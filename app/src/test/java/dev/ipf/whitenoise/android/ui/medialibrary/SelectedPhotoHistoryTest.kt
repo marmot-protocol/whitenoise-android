@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.medialibrary
 
+import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.AttachmentEntryFfi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -10,9 +11,122 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 
-/** A share's availability check reads MDK's attachment history, never the rows the gallery happens to show. */
+/** Shared photo and file resolution uses loaded history only when its native version still admits it. */
 class SelectedPhotoHistoryTest {
     private val rows = (40 downTo 1).map { historyEntry(it) }
+
+    /** Old displayed slots cost one version read each, including after additions. */
+    @Test fun loadedPhotosAndFilesResolveWithoutPaging() =
+        runTest {
+            val photo = historyEntry(2)
+            val file = historyEntry(1, category = AttachmentCategoryFfi.FILE)
+            val history = (500 downTo 3).map { historyEntry(it) } + listOf(photo, file)
+            val source = GroupAttachmentFixture(history, size = 100)
+            GroupAttachmentPager(source).use { pager ->
+                val selected = tiles(listOf(photo))
+                val document = attachmentLibraryTiles(listOf(file), ACCOUNT).files.single()
+                val resolvePhotos = pager.selectedPhotoResolver { ACCOUNT }
+                val resolveFile = pager.libraryFileResolver { ACCOUNT }
+
+                assertEquals(selected, resolvePhotos(selected))
+                assertEquals(5, source.calls)
+                assertEquals(document, resolveFile(document))
+                assertEquals(10, source.calls)
+
+                pager.refresh()
+                while (pager.state.hasMore) pager.loadMore()
+                val calls = source.calls
+                val versions = source.versionCalls
+                assertEquals(selected, resolvePhotos(selected))
+                assertEquals(versions + 1, source.versionCalls)
+                assertEquals(document, resolveFile(document))
+                assertEquals(versions + 2, source.versionCalls)
+                source.rows = listOf(historyEntry(501)) + history
+                source.additions++
+                assertEquals(selected, resolvePhotos(selected))
+                assertEquals(versions + 3, source.versionCalls)
+                assertEquals(calls, source.calls)
+            }
+            assertAllHandlesClosed(source)
+        }
+
+    /** Even an additions refresh can replace the baseline while the share projects its rows. */
+    @Test fun baselineReplacedDuringProjectionFallsBackToCurrentHistory() =
+        runTest {
+            val source = GroupAttachmentFixture(rows)
+            GroupAttachmentPager(source).use { pager ->
+                pager.refresh()
+                val projected = CompletableDeferred<Unit>()
+                val resume = CompletableDeferred<Unit>()
+                val first = rows.first()
+                val resolved =
+                    async {
+                        pager.projectSlots(setOf(first.slotKey())) { entries ->
+                            projected.complete(Unit)
+                            resume.await()
+                            entries
+                        }
+                    }
+                projected.await()
+                source.rows = listOf(historyEntry(41)) + rows
+                source.additions++
+                pager.refresh()
+                val calls = source.calls
+                resume.complete(Unit)
+                assertEquals(listOf(first), resolved.await())
+                assertEquals(calls + 1, source.calls)
+            }
+            assertAllHandlesClosed(source)
+        }
+
+    /** A version returned after owner disposal is closed without borrowing the released baseline. */
+    @Test fun closingDuringLoadedSlotVersionReadCancelsTheShareCheck() =
+        runTest {
+            val source = GroupAttachmentFixture(rows)
+            val pager = GroupAttachmentPager(source)
+            pager.refresh()
+            val checking = CompletableDeferred<Unit>()
+            val resume = CompletableDeferred<Unit>()
+            source.beforeVersion = {
+                checking.complete(Unit)
+                resume.await()
+            }
+            val resolve = pager.selectedPhotoResolver { ACCOUNT }
+            val failure = async { runCatching { resolve(tiles(rows.take(1))) }.exceptionOrNull() }
+            checking.await()
+            pager.close()
+            resume.complete(Unit)
+            assertTrue(failure.await() is CancellationException)
+            assertEquals(1, source.calls)
+            assertAllHandlesClosed(source)
+        }
+
+    /** A gallery disposed during projection never starts a version read against the released owner. */
+    @Test fun closingDuringLoadedSlotProjectionSkipsTheVersionRead() =
+        runTest {
+            val source = GroupAttachmentFixture(rows)
+            GroupAttachmentPager(source).use { pager ->
+                pager.refresh()
+                val projected = CompletableDeferred<Unit>()
+                val resume = CompletableDeferred<Unit>()
+                val failure =
+                    async {
+                        runCatching {
+                            pager.projectSlots(setOf(rows.first().slotKey())) { entries ->
+                                projected.complete(Unit)
+                                resume.await()
+                                entries
+                            }
+                        }.exceptionOrNull()
+                    }
+                projected.await()
+                pager.close()
+                resume.complete(Unit)
+                assertTrue(failure.await() is CancellationException)
+                assertEquals(0, source.versionCalls)
+            }
+            assertAllHandlesClosed(source)
+        }
 
     /** While a refresh has emptied the gallery to reload it, the selected photos still resolve. */
     @Test fun aReloadingGalleryStillResolvesItsSelectedPhotos() =
@@ -155,12 +269,6 @@ class SelectedPhotoHistoryTest {
 
     /** The gallery tiles a user would have selected for [entries]. */
     private fun tiles(entries: List<AttachmentEntryFfi>) = attachmentLibraryTiles(entries, ACCOUNT).visuals
-
-    /** Every cursor and version the fixture handed out was closed exactly once. */
-    private fun assertAllHandlesClosed(source: GroupAttachmentFixture) {
-        assertTrue(source.cursors.all { it.closes == 1 })
-        assertTrue(source.versions.all { it.closes == 1 })
-    }
 
     private companion object {
         const val ACCOUNT = "account"

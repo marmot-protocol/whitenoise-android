@@ -21,7 +21,7 @@ internal class MessageDraftRepository(
     private val editorSessions: EditorSessionStore,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    private val draftLocks = MessageDraftLocks()
+    internal val draftLocks = MessageDraftLocks()
     private val mutationGenerations = MessageDraftMutationGenerations()
     internal val coordinated =
         MessageDraftCoordinatedOperations(

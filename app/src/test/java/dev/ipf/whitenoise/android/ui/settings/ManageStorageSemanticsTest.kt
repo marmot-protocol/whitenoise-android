@@ -32,6 +32,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.ManageStorageUiState
+import dev.ipf.whitenoise.android.state.StorageAction
 import dev.ipf.whitenoise.android.state.StorageUsage
 import dev.ipf.whitenoise.android.state.StoredAttachment
 import dev.ipf.whitenoise.android.state.StoredAttachmentsUiState
@@ -66,11 +67,11 @@ class ManageStorageSemanticsTest {
         assertTrue("Track blended into the panel: $center", center.red > 0f && center.alpha > 0f)
     }
 
-    /** A request accepted on one profile cannot clear caches for its replacement. */
-    @Test fun replacingStorageOwnerCancelsAcceptedClear() {
+    /** Replacing the storage owner before confirm dismisses the stale confirmation without clearing caches. */
+    @Test fun replacingStorageOwnerDismissesPendingClear() {
         var owner by mutableStateOf<Any>(Any())
         lateinit var dialogs: StorageDialogs
-        val actions = mutableListOf<dev.ipf.whitenoise.android.state.StorageAction>()
+        val actions = mutableListOf<StorageAction>()
         composeRule.mainClock.autoAdvance = false
         composeRule.setUiOtherContent {
             dialogs = rememberStorageDialogs(owner)
@@ -78,23 +79,24 @@ class ManageStorageSemanticsTest {
         }
         composeRule.runOnIdle { dialogs.clearCache.value = true }
         advanceTimeBy(400)
-        composeRule.onNodeWithTag("confirmation.confirm").performClick()
+        composeRule.onNodeWithTag("confirmation.confirm").assertExists()
         composeRule.runOnIdle { owner = Any() }
         advanceTimeBy(800)
+        composeRule.onNodeWithTag("confirmation.confirm").assertDoesNotExist()
         composeRule.runOnIdle {
-            assertEquals(emptyList<dev.ipf.whitenoise.android.state.StorageAction>(), actions)
+            assertTrue(actions.isEmpty())
             assertEquals(false, dialogs.clearCache.value)
         }
     }
 
-    /** An accepted removal cannot silently switch to another attachment selection during its exit. */
-    @Test fun replacingSelectionCancelsAcceptedRemovalAndNewRequestStillWorks() {
+    /** Confirm submits the selected files immediately. A refresh during exit cannot retarget or repeat the removal. */
+    @Test fun confirmedRemovalKeepsOriginalSelectionAcrossRefresh() {
         val rows = listOf(attachment("a", 9_000_000), attachment("b", 4_000_000))
         var list by mutableStateOf(
             StoredAttachmentsUiState(items = rows, complete = true, selected = setOf(rows[0].key)),
         )
         val appState = appState()
-        val actions = mutableListOf<dev.ipf.whitenoise.android.state.StorageAction>()
+        val actions = mutableListOf<StorageAction>()
         composeRule.mainClock.autoAdvance = false
         composeRule.setUiOtherContent {
             StoredAttachmentsContent(
@@ -109,23 +111,17 @@ class ManageStorageSemanticsTest {
         advanceTimeBy(400)
         composeRule.onNodeWithTag("storage.selection.remove").performClick()
         advanceTimeBy(400)
+        val expected = listOf(StorageAction.RemoveAttachments(listOf(rows[0])))
+        composeRule.runOnIdle { assertTrue(actions.isEmpty()) }
         composeRule.onNodeWithTag("confirmation.confirm").performClick()
-        composeRule.runOnIdle { list = list.copy(selected = setOf(rows[1].key)) }
-        advanceTimeBy(800)
-        composeRule.runOnIdle { assertEquals(0, actions.size) }
-        composeRule.onNodeWithTag("confirmation.confirm").performClick()
+        composeRule.runOnIdle {
+            assertEquals(expected, actions)
+            list = list.copy(selected = setOf(rows[1].key))
+        }
         advanceTimeBy(16)
         composeRule.onNodeWithTag("confirmation.confirm").assertDoesNotExist()
         advanceTimeBy(400)
-        composeRule.runOnIdle {
-            assertEquals(
-                listOf(
-                    dev.ipf.whitenoise.android.state.StorageAction
-                        .RemoveAttachments(listOf(rows[1])),
-                ),
-                actions,
-            )
-        }
+        composeRule.runOnIdle { assertEquals(expected, actions) }
     }
 
     /** Publish paused-clock state writes before the frame that consumes them. */

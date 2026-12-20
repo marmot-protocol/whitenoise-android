@@ -23,11 +23,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.FolderTruth
+import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.smartFolderMatches
 import dev.ipf.whitenoise.android.state.ChatFolder
+import dev.ipf.whitenoise.android.state.ChatFolderRule
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.FolderField
 import dev.ipf.whitenoise.android.state.SmartFolderCodec
+import dev.ipf.whitenoise.android.state.SmartFolderFilter
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.references
 import dev.ipf.whitenoise.android.ui.chats.ChatFolderPill
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.conversation.messages.destinationFolderMembershipRows
@@ -61,7 +66,10 @@ internal fun rememberDestinationFolderRows(
     }
 }
 
-/** Row-read success does not establish participant membership or other unavailable smart-rule facts. */
+/**
+ * Row-read success does not establish participant membership or other unavailable smart-rule facts.
+ * Memoizes decoded smart-folder JSON and completeness evaluation across recompositions.
+ */
 @Composable
 @Suppress("ReturnCount") // Missing/manual/unsupported rules do not require automatic membership facts.
 internal fun destinationFolderInputsComplete(
@@ -74,25 +82,82 @@ internal fun destinationFolderInputsComplete(
     val copy = rememberGroupTitleCopy()
     if (accountRef == null || folderId == null) return true
     val rule = appState.chatFolderPreferences.folderRule(accountRef, folderId) ?: return true
-    val matched =
-        rows
-            .firstOrNull { it.first.id == folderId }
-            ?.second
-            .orEmpty()
-            .toHashSet()
-    val unresolved = targets.filterNot { it.group.groupIdHex in matched }
     val payload = rule.smartFilter
-    if (payload != null) {
-        val filter = SmartFolderCodec.decode(payload)?.takeIf(SmartFolderCodec::valid) ?: return true
-        return unresolved.none { item ->
-            smartFolderMatches(filter, item) { forwardTargetDisplayTitle(it, appState, accountRef, copy) } ==
-                FolderTruth.UNKNOWN
+    val decodedSmartFilter =
+        remember(payload) {
+            payload?.let { SmartFolderCodec.decode(it)?.takeIf(SmartFolderCodec::valid) }
+        }
+    val profileRevision =
+        if (decodedSmartFilter?.references(FolderField.TITLE) == true) {
+            appState.profileRevisionForCompose
+        } else {
+            null
+        }
+    val manualIds =
+        if (payload == null) {
+            appState.chatFolderPreferences.membershipFor(accountRef, folderId)
+        } else {
+            emptySet()
+        }
+    return remember(
+        appState,
+        targets,
+        accountRef,
+        folderId,
+        rows,
+        rule,
+        decodedSmartFilter,
+        manualIds,
+        copy,
+        profileRevision,
+    ) {
+        evaluateDestinationFolderInputsComplete(
+            appState = appState,
+            targets = targets,
+            accountRef = accountRef,
+            folderId = folderId,
+            rows = rows,
+            rule = rule,
+            decodedSmartFilter = decodedSmartFilter,
+            manualIds = manualIds,
+            copy = copy,
+        )
+    }
+}
+
+/** Evaluates folder-input completeness against a pre-decoded smart filter and precomputed rows. */
+@Suppress("LongParameterList")
+private fun evaluateDestinationFolderInputsComplete(
+    appState: WhiteNoiseAppState,
+    targets: List<ChatListItem>,
+    accountRef: String,
+    folderId: String,
+    rows: List<Pair<ChatFolder, List<String>>>,
+    rule: ChatFolderRule,
+    decodedSmartFilter: SmartFolderFilter.Group?,
+    manualIds: Set<String>,
+    copy: GroupTitleCopy,
+): Boolean =
+    when {
+        rule.smartFilter == null ->
+            rule.includeMemberPubkeys.isEmpty() ||
+                targets.none { it.memberSnapshot == null && it.group.groupIdHex !in manualIds }
+        decodedSmartFilter == null -> true
+        else -> {
+            val matched =
+                rows
+                    .firstOrNull { it.first.id == folderId }
+                    ?.second
+                    .orEmpty()
+                    .toHashSet()
+            targets.none { item ->
+                item.group.groupIdHex !in matched &&
+                    smartFolderMatches(decodedSmartFilter, item) {
+                        forwardTargetDisplayTitle(it, appState, accountRef, copy)
+                    } == FolderTruth.UNKNOWN
+            }
         }
     }
-    val manualIds = appState.chatFolderPreferences.membershipFor(accountRef, folderId)
-    return rule.includeMemberPubkeys.isEmpty() ||
-        targets.none { it.memberSnapshot == null && it.group.groupIdHex !in manualIds }
-}
 
 /** A fixed All escape hatch plus bounded, scrollable filter pills; bulk-selection controls remain separate. */
 @Composable
