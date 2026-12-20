@@ -19,6 +19,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -49,9 +51,9 @@ class ForwardLocalAttachmentRound13RegressionTest {
     }
 
     /**
-     * Unrelated timeline updates arriving faster than `LocalForwardNativeFreshnessIntervalMs` must not reset the
-     * native freshness timer: once Keep evicts native-only B, the scheduled metadata-only probe detects eviction and
-     * retires the restored request automatically without tapping Confirm.
+     * While off-window A stays pending revalidation across the freshness deadline after unrelated timeline updates,
+     * the scheduled metadata-only probe for native-only B still fires on time, detects eviction, and retires the
+     * restored request before A's revalidation finishes.
      */
     @Test
     fun unrelatedTimelineUpdatesFasterThanFreshnessIntervalDoNotPostponeNativeEvictionDetection() {
@@ -60,15 +62,23 @@ class ForwardLocalAttachmentRound13RegressionTest {
         val recordA = ForwardTestPendingStore.mediaRecord(idA, 2uL, refA, "off-window-a")
         val recordB = ForwardTestPendingStore.mediaRecord(idB, 3uL, FORWARD_TEST_LOCATORLESS_PHOTO, "native-b")
         val allMethods = CopyOnWriteArrayList<String>()
-        val evictB = AtomicBoolean(false)
-        val probeCalls = AtomicInteger(0)
-        val aLookups = AtomicInteger(0)
+        val (evictB, pauseA, aPaused) = Triple(AtomicBoolean(false), AtomicBoolean(false), AtomicBoolean(false))
+        val releaseA = CountDownLatch(1)
+        val (probeCalls, aLookups) = AtomicInteger(0) to AtomicInteger(0)
         val conversation =
             createForwardLocalProbeController(
                 controllers = controllers,
                 allMethods = allMethods,
                 extraRecords = listOf(recordA, recordB),
-                onOpenMessageWindow = { id -> if (id == idA) recordA.also { aLookups.incrementAndGet() } else null },
+                onOpenMessageWindow = { id ->
+                    if (id != idA) return@createForwardLocalProbeController null
+                    aLookups.incrementAndGet()
+                    if (pauseA.compareAndSet(true, false)) {
+                        aPaused.set(true)
+                        assertTrue(releaseA.await(5, TimeUnit.SECONDS))
+                    }
+                    recordA
+                },
             ) { targets ->
                 probeCalls.incrementAndGet()
                 val evicted = evictB.get()
@@ -76,6 +86,42 @@ class ForwardLocalAttachmentRound13RegressionTest {
             }
         val baseWithoutA = conversation.timeline.filterNot { it.record.messageIdHex == idA }
         conversation.timeline = baseWithoutA
+        val store = installRestoredBatch(conversation, idA, refA, idB)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            aLookups.get() >= 1 && probeCalls.get() >= 1 && isConfirmEnabled()
+        }
+        composeRule.mainClock.autoAdvance = false
+        try {
+            evictB.set(true)
+            pauseA.set(true)
+            composeRule.runOnIdle {
+                conversation.timeline = baseWithoutA.toList()
+                Snapshot.sendApplyNotifications()
+            }
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitUntil(timeoutMillis = 5_000) { aPaused.get() }
+            composeRule.mainClock.advanceTimeBy(60L)
+            composeRule.mainClock.advanceTimeBy(80L)
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.mainClock.advanceTimeByFrame()
+                probeCalls.get() >= 2 && store.current == null
+            }
+            assertTrue("B's eviction probe must fire while A stays pending", probeCalls.get() >= 2)
+            assertNull("evicted restored request must retire before A settles", store.current)
+            assertFalse("probing must stay metadata-only", "readAttachmentAsset" in allMethods)
+        } finally {
+            releaseA.countDown()
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    /** Installs destination chats, saves the restored A/B request, and mounts [RestoredForwardRequestHost]. */
+    private fun installRestoredBatch(
+        conversation: ConversationController,
+        idA: String,
+        refA: dev.ipf.marmotkit.MediaAttachmentReferenceFfi,
+        idB: String,
+    ): ForwardTestPendingStore {
         val store = ForwardTestPendingStore.install(conversation)
         ForwardTestPendingStore.attachDestinationChats(conversation, chatsControllers, listOf("dest-a"))
         conversation.appState.accountListLoaded = true
@@ -96,23 +142,7 @@ class ForwardLocalAttachmentRound13RegressionTest {
                 RestoredForwardRequestHost(conversation.appState, conversation)
             }
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            aLookups.get() >= 1 && probeCalls.get() >= 1 && isConfirmEnabled()
-        }
-
-        evictB.set(true)
-        repeat(6) {
-            composeRule.runOnIdle {
-                conversation.timeline = baseWithoutA.toList()
-                Snapshot.sendApplyNotifications()
-            }
-            composeRule.mainClock.advanceTimeBy(40L)
-        }
-        composeRule.waitUntil(timeoutMillis = 5_000) { store.current == null }
-        assertTrue("unrelated updates must trigger off-window revalidation", aLookups.get() >= 2)
-        assertTrue("freshness probe must fire despite faster timeline updates", probeCalls.get() >= 2)
-        assertNull("evicted restored request must be retired without tapping Confirm", store.current)
-        assertFalse("probing must stay metadata-only", "readAttachmentAsset" in allMethods)
+        return store
     }
 
     /** True when the picker's confirm button is currently enabled. */
