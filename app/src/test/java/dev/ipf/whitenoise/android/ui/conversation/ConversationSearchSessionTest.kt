@@ -345,7 +345,6 @@ class ConversationSearchSessionTest {
         val navigation =
             ConversationNavigationState(
                 initialFollowedLatestId = null,
-                initialSeedTailAwaitingAuthoritative = false,
                 surfaceState = ConversationSurfaceState(),
             )
         val paging = CompletableDeferred<Unit>()
