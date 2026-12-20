@@ -62,7 +62,7 @@ internal class ChatRelayNotices(
 ) {
     private var nextRefreshAt: Long? = null
     private val healthRead = Mutex()
-    private var previous: RelayHealthObservation? = null
+    private var previous: AccountRelayHealthFfi? = null
     var critical by mutableStateOf(false)
         private set
     var pendingChanges by mutableStateOf(emptyList<RelayListChange>())
@@ -81,22 +81,21 @@ internal class ChatRelayNotices(
         review = null
     }
 
-    /** Reads serialized snapshots, establishing a new baseline after a local Settings write. */
+    /** Reads serialized snapshots and attributes only the recorded local address changes to Settings. */
     suspend fun readHealth(read: suspend () -> RelayHealthObservation?) {
         healthRead.withLock {
             val current = read() ?: return
             critical = current.health.warnings.any { it.severity == RelayWarningSeverityFfi.CRITICAL }
             val baseline = previous
-            previous = current
+            previous = current.health
             if (baseline == null) return
 
-            val observed = relayListChanges(baseline.health, current.health)
+            val observed = relayListChanges(baseline, current.health)
             if (observed.isEmpty()) return
             val pending = pendingChanges.associateBy { it.kind }.toMutableMap()
             observed.forEach { change ->
                 val kind = change.kind
-                val locallyEdited = baseline.localEditVersions[kind] != current.localEditVersions[kind]
-                val netChange = change.withPending(pending[kind], locallyEdited)
+                val netChange = change.withPending(pending[kind], current.localEdits[kind])
                 if (netChange == null) pending.remove(kind) else pending[kind] = netChange
             }
             pendingChanges = pending.values.toList()
@@ -114,10 +113,10 @@ internal class ChatRelayNotices(
     }
 }
 
-/** Native relay health paired with the local write generation at the time of the read. */
+/** Native relay health paired with the net local address changes since the previous read. */
 internal data class RelayHealthObservation(
     val health: AccountRelayHealthFfi,
-    val localEditVersions: Map<RelayListKind, Int> = emptyMap(),
+    val localEdits: Map<RelayListKind, RelayListChange> = emptyMap(),
 )
 
 /** Owns the relay watchers only while the account's Chats route is visible. */
@@ -167,11 +166,14 @@ private suspend fun ChatRelayNotices.readAccountHealth(
 ) {
     readHealth {
         snapshotFlow { operations.busy }.first { !it }
-        val versions = operations.localEditVersions
+        val edits = operations.localEdits
         val health = runCatchingCancellable { appState.marmotIo { accountRelayHealth(account) } }.getOrNull()
         health
-            ?.takeIf { !operations.busy && versions == operations.localEditVersions }
-            ?.let { RelayHealthObservation(it, versions) }
+            ?.takeIf { !operations.busy && edits === operations.localEdits }
+            ?.let {
+                operations.clearListEdits()
+                RelayHealthObservation(it, edits)
+            }
     }
 }
 

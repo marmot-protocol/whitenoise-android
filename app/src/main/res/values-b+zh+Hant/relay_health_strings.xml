@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="chats_inbox_relay_warning">你可能會錯過邀請</string>
+    <string name="chats_inbox_relay_warning_detail">你的收件匣沒有可用的中繼站。</string>
+    <string name="chats_relay_list_changed">你的中繼站清單已變更</string>
+    <string name="chats_relay_list_changed_detail">檢查新增或移除的中繼站。</string>
+    <string name="chats_changed_inbox_relay_warning_detail">你的收件匣沒有可用的中繼站，因此你可能會錯過邀請。</string>
+    <string name="relay_review_action">檢查中繼站</string>
+    <string name="relay_review_inbox_changes">收件中繼站變更</string>
+    <string name="relay_review_profile_changes">個人資料中繼站變更</string>
+    <string name="relay_review_added">已新增：%1$s</string>
+    <string name="relay_review_removed">已移除：%1$s</string>
     <string name="relay_health_connected">已連線</string>
     <string name="relay_health_connecting">正在連線…</string>
     <string name="relay_health_offline">離線</string>

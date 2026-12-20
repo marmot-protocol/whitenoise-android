@@ -18,19 +18,13 @@ internal class AccountRelayEditor(
         kind: RelayListKind,
         url: String,
         present: Boolean,
-    ): AccountRelayListsFfi? {
-        val lists =
-            if (present) {
-                appState.addAccountRelay(account, kind, url)
-            } else {
-                appState.removeAccountRelay(account, kind, url)
-            }
-        return lists?.also { operations.recordListEdit(kind) }
-    }
-
-    /** Restoring defaults publishes both lists and advances both local edit generations. */
-    suspend fun restoreDefaults(): AccountRelayListsFfi? =
-        appState.restoreDefaultAccountRelays(account)?.also {
-            RelayListKind.entries.forEach(operations::recordListEdit)
+    ): AccountRelayListsFfi? =
+        if (present) {
+            appState.addAccountRelay(account, kind, url, operations::recordListEdit)
+        } else {
+            appState.removeAccountRelay(account, kind, url, operations::recordListEdit)
         }
+
+    /** Restoring defaults publishes and records the address changes for both lists. */
+    suspend fun restoreDefaults() = appState.restoreDefaultAccountRelays(account, operations::recordListEdit)
 }

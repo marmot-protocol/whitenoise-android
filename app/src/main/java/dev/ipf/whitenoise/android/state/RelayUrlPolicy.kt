@@ -59,6 +59,13 @@ internal fun normalizeRelayUrls(relays: Iterable<String>): List<String> =
         .mapNotNull(::canonicalRelayUrl)
         .distinct()
 
+/** Matches a configured address to a health row, keeping trailing slashes on non-root paths. */
+internal fun canonicalRelayForHealth(url: String): String? =
+    canonicalRelayUrl(url)?.let { relay ->
+        val root = relay.substringAfter("://").count { it == '/' } == 1
+        if (root && relay.endsWith('/')) relay.dropLast(1) else relay
+    }
+
 /** Returns whether a relay URL passes the synchronous structural and literal-host checks. */
 internal fun isAcceptableRelayUrl(url: String): Boolean = relayUrlValidationResult(url) == RelayUrlValidationResult.Acceptable
 

@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.RelayWarningSeverityFfi
 import dev.ipf.whitenoise.android.state.RelayListChange
 import dev.ipf.whitenoise.android.state.RelayListKind
 import dev.ipf.whitenoise.android.state.relayListChanges
+import dev.ipf.whitenoise.android.ui.settings.RelayOperationState
 import dev.ipf.whitenoise.android.ui.settings.health
 import dev.ipf.whitenoise.android.ui.settings.healthRow
 import dev.ipf.whitenoise.android.ui.settings.warning
@@ -70,7 +71,7 @@ class ChatRelayNoticesTest {
     fun localEditDoesNotSuppressAnExternalChangeToTheOtherList() =
         runTest {
             val notices = ChatRelayNotices(now = { 0L })
-            val localEdit = mapOf(RelayListKind.Inbox to 1)
+            val localEdit = mapOf(RelayListKind.Inbox to inboxChange)
             val outsideEdit = healthRow(REPLACEMENT, roles = listOf(RelayRoleFfi.READ))
             notices.readHealth { RelayHealthObservation(original) }
             val bothEdited = updated.copy(rows = updated.rows - profileReader + outsideEdit)
@@ -82,9 +83,32 @@ class ChatRelayNoticesTest {
 
             notices.openReview()
             val inboxReverted = bothEdited.copy(rows = original.rows - profileReader + outsideEdit)
-            notices.readHealth { RelayHealthObservation(inboxReverted, localEdit) }
+            notices.readHealth { RelayHealthObservation(inboxReverted) }
             assertEquals(
                 listOf(RelayListChange(RelayListKind.Inbox, setOf(BACKUP), setOf(REPLACEMENT))),
+                notices.pendingChanges,
+            )
+        }
+
+    @Test
+    fun localEditsDoNotHideAChangeToTheSameList() =
+        runTest {
+            val notices = ChatRelayNotices(now = { 0L })
+            val operations = RelayOperationState()
+            notices.readHealth { RelayHealthObservation(original) }
+            // After another client replaced BACKUP, Settings adds a different relay and removes PRIMARY.
+            operations.recordListEdit(RelayListChange(RelayListKind.Inbox, setOf(LOCAL), emptySet()))
+            operations.recordListEdit(RelayListChange(RelayListKind.Inbox, emptySet(), setOf(PRIMARY)))
+            val bothEdited = health(rows = listOf(healthRow(REPLACEMENT), healthRow(LOCAL), profileReader))
+            notices.readHealth { RelayHealthObservation(bothEdited, operations.localEdits) }
+            assertEquals(listOf(inboxChange), notices.pendingChanges)
+
+            notices.openReview()
+            // A later remote edit to an address previously changed by Settings is still announced.
+            val remoteUndo = health(rows = listOf(healthRow(PRIMARY), healthRow(REPLACEMENT), profileReader))
+            notices.readHealth { RelayHealthObservation(remoteUndo) }
+            assertEquals(
+                listOf(RelayListChange(RelayListKind.Inbox, setOf(PRIMARY), setOf(LOCAL))),
                 notices.pendingChanges,
             )
         }
@@ -111,6 +135,11 @@ class ChatRelayNoticesTest {
     fun comparesPublishedEmptyInboxAndAllProfileRolesWithoutTreatingDiscoveryAsAChange() {
         val reordered = health(rows = original.rows.reversed() + original.rows.first())
         assertTrue(relayListChanges(original, reordered).isEmpty())
+        val rootWithSlash = original.copy(rows = original.rows - healthRow(PRIMARY) + healthRow("$PRIMARY/"))
+        assertTrue(relayListChanges(original, rootWithSlash).isEmpty())
+        val withPath = health(rows = listOf(healthRow("$PRIMARY/inbox")))
+        val withPathAndSlash = health(rows = listOf(healthRow("$PRIMARY/inbox/")))
+        assertEquals(1, relayListChanges(withPath, withPathAndSlash).size)
         val unknownInbox = original.copy(inboxList = RelayListPresenceFfi.UNKNOWN, rows = listOf(profileReader))
         assertTrue(relayListChanges(unknownInbox, original).isEmpty())
         assertTrue(relayListChanges(original, unknownInbox).isEmpty())
@@ -133,6 +162,7 @@ class ChatRelayNoticesTest {
         const val BACKUP = "wss://backup.example.com"
         const val REPLACEMENT = "wss://replacement.example.com"
         const val PROFILE = "wss://profile.example.com"
+        const val LOCAL = "wss://local-edit.example.com"
         val profileReader = healthRow(PROFILE, roles = listOf(RelayRoleFfi.READ))
         val original = health(rows = listOf(healthRow(PRIMARY), healthRow(BACKUP), profileReader))
         val updated = health(rows = listOf(healthRow(PRIMARY), healthRow(REPLACEMENT), profileReader))

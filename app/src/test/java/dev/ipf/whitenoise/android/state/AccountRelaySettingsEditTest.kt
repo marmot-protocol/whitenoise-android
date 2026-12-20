@@ -49,10 +49,21 @@ class AccountRelaySettingsEditTest {
     fun inboxEditsUseOnlyInboxRelays() =
         runTest {
             val fixture = RelayFixture(failFullRead = true)
-            fixture.app.addAccountRelay(ACCOUNT, RelayListKind.Inbox, ADDED)
-            fixture.app.removeAccountRelay(ACCOUNT, RelayListKind.Inbox, INBOX)
-            assertEquals(listOf(setOf(INBOX, OTHER_INBOX, ADDED), setOf(OTHER_INBOX, ADDED)), fixture.inboxWrites)
+            val localEdits = mutableListOf<RelayListChange>()
+            fixture.app.addAccountRelay(ACCOUNT, RelayListKind.Inbox, "$ADDED/", localEdits::add)
+            fixture.app.removeAccountRelay(ACCOUNT, RelayListKind.Inbox, INBOX, localEdits::add)
+            assertEquals(
+                listOf(setOf(INBOX, OTHER_INBOX, "$ADDED/"), setOf(OTHER_INBOX, "$ADDED/")),
+                fixture.inboxWrites,
+            )
             assertEquals(emptyList<Set<String>>(), fixture.nip65Writes)
+            assertEquals(
+                listOf(
+                    RelayListChange(RelayListKind.Inbox, setOf(ADDED), emptySet()),
+                    RelayListChange(RelayListKind.Inbox, emptySet(), setOf(INBOX)),
+                ),
+                localEdits,
+            )
         }
 
     /** Removing the last allowed posting relay is refused when the other posting relay is retired. */
@@ -60,7 +71,11 @@ class AccountRelaySettingsEditTest {
     fun removalThatLeavesOnlyReadOnlyRelaysIsRefused() =
         runTest {
             val fixture = RelayFixture(posting = listOf(POSTING, RETIRED), retired = setOf(RETIRED))
-            assertNull(fixture.app.removeAccountRelay(ACCOUNT, RelayListKind.Nip65, POSTING))
+            val result =
+                fixture.app.removeAccountRelay(ACCOUNT, RelayListKind.Nip65, POSTING) {
+                    error("Unexpected publication")
+                }
+            assertNull(result)
             assertEquals(emptyList<Set<String>>(), fixture.nip65Writes)
         }
 

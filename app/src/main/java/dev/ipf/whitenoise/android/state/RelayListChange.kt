@@ -13,14 +13,14 @@ internal data class RelayListChange(
     /** Carries forward earlier differences and cancels changes that were reversed before review. */
     fun withPending(
         previous: RelayListChange?,
-        fromThisDevice: Boolean,
+        localEdit: RelayListChange? = null,
     ): RelayListChange? {
         val oldAdded = previous?.added.orEmpty()
         val oldRemoved = previous?.removed.orEmpty()
         val remainingAdded = oldAdded - removed
         val remainingRemoved = oldRemoved - added
-        val netAdded = if (fromThisDevice) remainingAdded else remainingAdded + (added - oldRemoved)
-        val netRemoved = if (fromThisDevice) remainingRemoved else remainingRemoved + (removed - oldAdded)
+        val netAdded = remainingAdded + (added - oldRemoved - localEdit?.added.orEmpty())
+        val netRemoved = remainingRemoved + (removed - oldAdded - localEdit?.removed.orEmpty())
         if (netAdded.isEmpty() && netRemoved.isEmpty()) return null
         return RelayListChange(kind, netAdded, netRemoved)
     }
@@ -53,11 +53,14 @@ private fun AccountRelayHealthFfi.profileMembership(): Set<String>? =
         .takeIf { it.isNotEmpty() }
 
 /** A first discovery or inconclusive result has no comparable baseline. */
-private fun relayListChange(
+internal fun relayListChange(
     kind: RelayListKind,
     before: Set<String>?,
     after: Set<String>?,
 ): RelayListChange? {
     if (before == null || after == null || before == after) return null
-    return RelayListChange(kind, after - before, before - after)
+    val previous = before.mapTo(mutableSetOf()) { canonicalRelayForHealth(it) ?: it.trim() }
+    val current = after.mapTo(mutableSetOf()) { canonicalRelayForHealth(it) ?: it.trim() }
+    if (previous == current) return null
+    return RelayListChange(kind, current - previous, previous - current)
 }

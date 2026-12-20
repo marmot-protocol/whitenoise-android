@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.marmotkit.MissingRelayListKindFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.RelayAddressAttention
+import dev.ipf.whitenoise.android.state.RelayListChange
 import dev.ipf.whitenoise.android.state.RelayListKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isAcceptableRelayUrl
@@ -172,12 +173,20 @@ internal class RelayOperationState {
     var busy by mutableStateOf(false)
         private set
 
-    var localEditVersions = emptyMap<RelayListKind, Int>()
+    var localEdits = emptyMap<RelayListKind, RelayListChange>()
         private set
 
-    /** Advances only the list this device successfully published. */
-    fun recordListEdit(kind: RelayListKind) {
-        localEditVersions = localEditVersions + (kind to (localEditVersions.getOrDefault(kind, 0) + 1))
+    /** Keeps only the net changes from successful Settings writes since Chats last read relay health. */
+    fun recordListEdit(change: RelayListChange) {
+        val edits = localEdits.toMutableMap()
+        val net = change.withPending(edits[change.kind])
+        if (net == null) edits.remove(change.kind) else edits[change.kind] = net
+        localEdits = edits
+    }
+
+    /** Drops edits after an account health read has taken its matching snapshot. */
+    fun clearListEdits() {
+        localEdits = emptyMap()
     }
 
     /** Shares the gate with Settings for a read owned by a cancellable screen effect. */
