@@ -2,18 +2,24 @@ package dev.ipf.whitenoise.android.ui
 
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -56,6 +62,7 @@ class ComposerDraftNavigationAndroidTest {
     private var externalRevision by mutableStateOf(0)
     private var sends = 0
     private var imeAnimationRunning = false
+    private var liveInput: InputConnection? = null
 
     /** Actual native selection does not retire resume intent; text edits do, external restoration does not. */
     @Test
@@ -107,12 +114,32 @@ class ComposerDraftNavigationAndroidTest {
             composeRule.mainClock.autoAdvance = true
         }
         val edited = value
+        assertEquals(longDraft + "xxx\na", edited.text)
+        assertEquals(TextRange(edited.text.length), edited.selection)
         changeKeyboardVisibility(show = false)
         action.assertIsDisplayed()
         changeKeyboardVisibility(show = true)
         action.assertIsDisplayed()
-        assertEquals(edited, value)
+        field.assertIsFocused()
+        assertEquals(edited.text, value.text)
+        assertEquals(edited.selection, value.selection)
+        continueTyping(edited.text)
+        action.assertIsDisplayed()
+        field.assertIsFocused()
+        assertTrue(imeVisible())
         assertEquals(0, sends)
+    }
+
+    /** Complete the final word through the IME's connection without moving its cursor or composing region. */
+    private fun continueTyping(before: String) {
+        composeRule.runOnIdle {
+            // A composing IME commits the whole word. A non-composing one inserts only the new character.
+            val edit = if (value.composition == null) "b" else "ab"
+            assertTrue("keyboard rejected the edit", checkNotNull(liveInput).commitText(edit, 1))
+        }
+        composeRule.waitForIdle()
+        assertEquals(before + "b", value.text)
+        assertEquals(TextRange(before.length + 1), value.selection)
     }
 
     /** The top action interrupts active reading momentum without changing focus, keyboard, draft or selection. */
@@ -168,7 +195,7 @@ class ComposerDraftNavigationAndroidTest {
     /** Owns no account, draft store or send transport; only real platform geometry and the production composer. */
     private fun renderWithKeyboard() {
         configureResizingWindow()
-        composeRule.setContent {
+        setKeyboardContent {
             WhiteNoiseTheme {
                 Surface(Modifier.fillMaxSize()) {
                     Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.BottomCenter) {
@@ -197,6 +224,29 @@ class ComposerDraftNavigationAndroidTest {
         composeRule.waitUntil(KEYBOARD_TIMEOUT_MS) { imeGeometrySettled(show = true) }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(COMPOSER_DRAFT_TOP_TAG).assertIsDisplayed()
+    }
+
+    /** Forward the platform request unchanged and capture each replacement connection after reflow. */
+    @OptIn(ExperimentalComposeUiApi::class)
+    private fun setKeyboardContent(content: @Composable () -> Unit) {
+        composeRule.setContent {
+            InterceptPlatformTextInput(
+                interceptor = { request, nextHandler ->
+                    try {
+                        nextHandler.startInputMethod(
+                            object : PlatformTextInputMethodRequest {
+                                /** Observe the actual connection created for this window by Compose. */
+                                override fun createInputConnection(outAttributes: EditorInfo): InputConnection =
+                                    request.createInputConnection(outAttributes).also { liveInput = it }
+                            },
+                        )
+                    } finally {
+                        liveInput = null
+                    }
+                },
+                content = content,
+            )
+        }
     }
 
     /** Observes the real IME animation end without replacing the child's production inset handling. */
