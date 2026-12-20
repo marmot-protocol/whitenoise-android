@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.diagnostics
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import dev.ipf.whitenoise.android.AppRevision
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.core.deleteDirectorySafely
@@ -430,9 +431,10 @@ internal class PerformanceDiagnosticEmitter(
 
 /** Process-local session control with a private bounded file sink beside logcat. */
 internal object PerformanceDiagnostics {
-    @Volatile
-    private var fileStore: PerformanceDiagnosticFileStore? = null
-    private val emitter =
+    internal val lazyFileStore = LazyPerformanceDiagnosticFileStore()
+    private val fileStore: PerformanceDiagnosticFileStore?
+        get() = lazyFileStore.getOrCreate()
+    internal val emitter =
         PerformanceDiagnosticEmitter(
             available = BuildConfig.ENABLE_LOCAL_PERFORMANCE_DIAGNOSTICS,
             appRevision = AppRevision.SHORT_SHA,
@@ -452,15 +454,15 @@ internal object PerformanceDiagnostics {
         if (BuildConfig.ENABLE_PERFORMANCE_TEST_SELECTORS) emitter.start()
     }
 
-    /** Binds the process-local emitter to a private diagnostics file during application startup. */
-    @Synchronized
+    /** Retains the storage context lazily during startup; filesDir resolves off-main on first use (#5663). */
     fun bind(context: Context) {
-        if (fileStore != null) return
-        val store = PerformanceDiagnosticFileStore(File(context.filesDir, PERFORMANCE_DIAGNOSTICS_DIRECTORY))
-        fileStore = store
-        if (emitter.status().active) {
-            store.reset()
-            emitter.output.snapshot().forEach(store::append)
+        synchronized(emitter) {
+            if (!lazyFileStore.bind(context)) return
+            if (emitter.status().active) {
+                val store = fileStore ?: return
+                store.reset()
+                emitter.output.snapshot().forEach(store::append)
+            }
         }
     }
 
@@ -486,7 +488,7 @@ internal object PerformanceDiagnostics {
     fun clearStoredLog(wipeFilesDir: File? = null): Boolean =
         synchronized(emitter) {
             if (wipeFilesDir != null) emitter.stop()
-            val store = fileStore
+            val store = if (wipeFilesDir != null) lazyFileStore.existingOrNull() else fileStore
             val storeResult =
                 runCatching {
                     if (wipeFilesDir != null) {
@@ -564,5 +566,14 @@ internal object PerformanceDiagnostics {
     }
 
     private const val LOG_TAG = "WNPerf"
-    private const val PERFORMANCE_DIAGNOSTICS_DIRECTORY = "diagnostics"
+}
+
+/** Clears bound storage state so unit tests can verify lazy binding without cross-test pollution. */
+@VisibleForTesting
+internal fun resetPerformanceDiagnosticsForTest() {
+    synchronized(PerformanceDiagnostics.emitter) {
+        PerformanceDiagnostics.emitter.stop()
+        PerformanceDiagnostics.emitter.output.clear()
+        PerformanceDiagnostics.lazyFileStore.resetForTest()
+    }
 }
