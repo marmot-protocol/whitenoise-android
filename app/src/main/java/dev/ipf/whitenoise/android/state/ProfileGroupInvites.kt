@@ -77,6 +77,10 @@ internal class ProfileGroupInvites(
     /** The shell observes operation changes without collecting every per-group update. */
     val operationId = state.map { it?.id }.distinctUntilChanged()
 
+    /** Seeds the shell's operation ID observation when a strip is already visible. */
+    val currentOperationId: Long?
+        get() = state.value?.id
+
     @Volatile // Read by the admission fence on the native dispatcher.
     private var request: InviteRequest? = null
     private var nextId = 0L

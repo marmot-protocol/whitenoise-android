@@ -27,7 +27,7 @@ internal data class MainShellBackgroundStatus(
 internal fun rememberMainShellBackgroundStatusVisibility(appState: WhiteNoiseAppState): MainShellBackgroundStatus {
     val forwardVisible by appState.forwarding.visible.collectAsState(initial = false)
     val inviteOwner = appState.profileGroupInvites
-    val inviteId by inviteOwner.operationId.collectAsState(initial = inviteOwner.state.value?.id)
+    val inviteId by inviteOwner.operationId.collectAsState(initial = inviteOwner.currentOperationId)
     val inviteVisible = !appState.appLock.screenVisible && inviteId?.let(inviteOwner::isVisible) == true
     return MainShellBackgroundStatus(forwardVisible = forwardVisible, inviteVisible = inviteVisible)
 }
