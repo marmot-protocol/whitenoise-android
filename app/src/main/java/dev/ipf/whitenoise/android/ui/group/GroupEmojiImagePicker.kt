@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -45,6 +44,7 @@ import dev.ipf.whitenoise.android.media.GroupEmojiImageRenderer
 import dev.ipf.whitenoise.android.media.ImageUploadDraft
 import dev.ipf.whitenoise.android.media.addGroupEmojiSelection
 import dev.ipf.whitenoise.android.ui.common.SheetTerminalMotion
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
@@ -289,7 +289,7 @@ internal fun GroupEmojiImagePickerSheet(
                     ) {
                         Text(stringResource(R.string.cancel))
                     }
-                    Button(
+                    WhiteNoiseCompactButton(
                         onClick = { readyDraft?.let(onApply) },
                         enabled = readyDraft != null && !inputBlocked,
                         modifier = Modifier.weight(1f),
@@ -304,7 +304,7 @@ internal fun GroupEmojiImagePickerSheet(
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(WhiteNoiseSizes.ProgressInline),
                                     strokeWidth = WhiteNoiseSizes.ProgressInlineStroke,
-                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                         }

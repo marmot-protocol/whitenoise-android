@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationPickerScreen.kt",
         "anchor": "fun LocationPickerScreen(",
         "test_ids": [
-          "CON-001"
+          "CON-001",
+          "MED-012"
         ]
       },
       {
@@ -16,7 +17,66 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationPickerScreen.kt",
         "anchor": "R.string.close",
         "test_ids": [
-          "CON-001"
+          "CON-001",
+          "MED-012"
+        ]
+      },
+      {
+        "surface": "LocationPickerHeader",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationPickerScreen.kt",
+        "anchor": "fun LocationPickerHeader(",
+        "test_ids": [
+          "MED-012"
+        ]
+      },
+      {
+        "surface": "LocationPickerFooter",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationPickerScreen.kt",
+        "anchor": "fun LocationPickerFooter(",
+        "test_ids": [
+          "MED-012"
+        ]
+      },
+      {
+        "surface": "LocationMapLabel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationPickerScreen.kt",
+        "anchor": "fun LocationMapLabel(",
+        "test_ids": [
+          "MED-012"
+        ]
+      },
+      {
+        "surface": "LocationRecenterButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationPickerScreen.kt",
+        "anchor": "fun LocationRecenterButton(",
+        "test_ids": [
+          "MED-012"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:location_send_this",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationPickerScreen.kt",
+        "anchor": "R.string.location_send_this",
+        "test_ids": [
+          "MED-012"
+        ]
+      },
+      {
+        "surface": "string:location_use_current",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationPickerScreen.kt",
+        "anchor": "R.string.location_use_current",
+        "test_ids": [
+          "MED-012"
+        ]
+      },
+      {
+        "surface": "string:share_location_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationPickerScreen.kt",
+        "anchor": "R.string.share_location_title",
+        "test_ids": [
+          "MED-012"
         ]
       }
     ]

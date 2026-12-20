@@ -7,9 +7,12 @@ import androidx.compose.runtime.snapshots.Snapshot
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -64,6 +67,34 @@ class ConversationSearchSessionTest {
 
             assertEquals(listOf(secondSession), harness.returnedTo)
             assertEquals(listOf(ScrollWrite(30, 0)), harness.writer.writes)
+        }
+
+    /** The next jump stays behind the cancelled return until its cleanup finishes. */
+    @Test
+    fun searchJumpWaitsForTheCancelledReturnToFinish() =
+        runTest {
+            val harness = Harness(this)
+            val finishReturn = CompletableDeferred<Unit>()
+            val reads = mutableListOf<String>()
+            harness.openAt(anchor("reader", listIndex = 12))
+            harness.navigation.closeSearchSession(scope = this, clearSearch = {}) { _, _ ->
+                reads += "return"
+                try {
+                    awaitCancellation()
+                } finally {
+                    withContext(NonCancellable) { finishReturn.await() }
+                }
+            }
+            runCurrent()
+
+            harness.navigation.launchSearchTarget(this) { reads += "target" }
+            runCurrent()
+            val readsBeforeReturnFinished = reads.toList()
+            finishReturn.complete(Unit)
+            runCurrent()
+
+            assertEquals(listOf("return"), readsBeforeReturnFinished)
+            assertEquals(listOf("return", "target"), reads)
         }
 
     /** A reader scroll during the return's page wait ends the return, so no further page is requested. */

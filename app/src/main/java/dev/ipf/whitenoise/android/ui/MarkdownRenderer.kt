@@ -1204,9 +1204,19 @@ private fun rememberMarkdownInlineText(
     // the resolver can subscribe to profile state and invalidate the rendered
     // string when a profile arrives.
     val profileReferences = remember(inlines) { markdownInlineProfileReferenceBech32s(inlines) }
-    val profileNames = resolveProfileReferenceNames(profileReferences, ctx.mentionDisplayName)
+    val profileNames =
+        if (profileReferences.isEmpty()) {
+            emptyMap()
+        } else {
+            resolveProfileReferenceNames(profileReferences, ctx.mentionDisplayName)
+        }
     val chatLinkIds = remember(inlines) { markdownInlineChatLinkGroupIds(inlines) }
-    val chatLinkTitles = ctx.chatLinkTitle?.let { resolve -> chatLinkIds.associateWith(resolve) }.orEmpty()
+    val chatLinkTitles =
+        if (chatLinkIds.isEmpty()) {
+            emptyMap()
+        } else {
+            ctx.chatLinkTitle?.let { resolve -> chatLinkIds.associateWith(resolve) }.orEmpty()
+        }
     val timestampRevision = rememberTimestampRevision(remember(inlines) { markdownInlineTimestamps(inlines) })
     // Only top-level paragraphs may disappear; non-empty leaves keep their references.
     val repeatRev = nostrEventRepeatRevision(ctx.hiddenEventIds)
@@ -1237,6 +1247,7 @@ private fun rememberMarkdownInlineText(
             useDecorativeBackgrounds = ctx.useDecorativeBackgrounds,
             hiddenEventIds = hiddenEventIds,
             chatLinkTitle = chatLinkTitles::get,
+            hasProfileReferences = profileReferences.isNotEmpty(),
         )
     }
 }
@@ -1314,6 +1325,7 @@ internal fun markdownInlinesToAnnotatedString(
     useDecorativeBackgrounds: Boolean = true,
     hiddenEventIds: Set<String> = emptySet(),
     chatLinkTitle: ((String) -> String?)? = null,
+    hasProfileReferences: Boolean? = null,
 ): AnnotatedString =
     buildAnnotatedString {
         appendMarkdownInlines(
@@ -1329,7 +1341,8 @@ internal fun markdownInlinesToAnnotatedString(
             ),
             depth = 0,
         )
-        if (length > 0 && markdownInlineProfileReferenceBech32s(inlines).isNotEmpty()) {
+        val applyContentDirection = hasProfileReferences ?: markdownInlineProfileReferenceBech32s(inlines).isNotEmpty()
+        if (length > 0 && applyContentDirection) {
             addStyle(ParagraphStyle(textDirection = TextDirection.Content), 0, length)
         }
     }
@@ -1380,7 +1393,11 @@ private fun AnnotatedString.Builder.appendMarkdownInlines(
         when (inline) {
             is MarkdownInlineFfi.Text -> {
                 val content = markdownSafeDisplayText(inline.content, Int.MAX_VALUE)
-                append(EmojiShortcodes.annotate(AnnotatedString(content)))
+                if (':' in content) {
+                    append(EmojiShortcodes.annotate(AnnotatedString(content)))
+                } else {
+                    append(content)
+                }
             }
             // Chat keeps the author's line breaks: a soft break renders as a
             // newline (not the CommonMark collapse-to-space) to match how the
@@ -1730,28 +1747,6 @@ internal fun markdownDocumentToPreviewAnnotatedString(
         codeStyle = codeStyle,
         applyProfileDirection = applyProfileDirection,
     )
-
-/** Group ids of the chat links written out in [inlines], so the renderer can name chats the viewer is in. */
-internal fun markdownInlineChatLinkGroupIds(inlines: List<MarkdownInlineFfi>): Set<String> =
-    mutableSetOf<String>().also { collectChatLinkGroupIds(inlines, it, depth = 0) }
-
-private fun collectChatLinkGroupIds(
-    inlines: List<MarkdownInlineFfi>,
-    out: MutableSet<String>,
-    depth: Int,
-) {
-    if (markdownInlineDepthExceeded(depth)) return
-    markdownVisibleSiblings(inlines).forEach { inline ->
-        when (inline) {
-            is MarkdownInlineFfi.Autolink ->
-                (ChatLink.parse(inline.url) as? ChatLinkParse.Valid)?.let { out += it.groupIdHex }
-            is MarkdownInlineFfi.Emph -> collectChatLinkGroupIds(inline.children, out, depth + 1)
-            is MarkdownInlineFfi.Strong -> collectChatLinkGroupIds(inline.children, out, depth + 1)
-            is MarkdownInlineFfi.Strikethrough -> collectChatLinkGroupIds(inline.children, out, depth + 1)
-            else -> Unit
-        }
-    }
-}
 
 /**
  * A written-out app link. A chat the viewer is in shows its local name with the mention highlight, since a

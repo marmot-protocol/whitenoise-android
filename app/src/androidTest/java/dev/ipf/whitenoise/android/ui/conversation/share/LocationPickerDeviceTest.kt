@@ -5,10 +5,13 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -43,12 +46,13 @@ class LocationPickerDeviceTest {
 
     @Test
     fun failedLookupSendsNothingAndClosesOnDismiss() {
-        show { _, _ -> null }
-
-        // The locate button shows its icon again once the lookup has finished.
-        rule.waitUntil(WAIT_MS) {
-            rule.onAllNodesWithContentDescription(useCurrent).fetchSemanticsNodes().isNotEmpty()
+        val completed = CountDownLatch(1)
+        show { _, _ ->
+            completed.countDown()
+            null
         }
+        rule.waitUntil(WAIT_MS) { completed.count == 0L && lookupProgress().fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithContentDescription(useCurrent).assertIsEnabled()
         rule.onNodeWithText(send).assertIsNotEnabled()
         rule.onNodeWithContentDescription(close).performClick()
 
@@ -57,6 +61,7 @@ class LocationPickerDeviceTest {
         assertTrue(picks.isEmpty())
     }
 
+    /** Closing cancels the in-flight lookup and never delivers a location to the conversation. */
     @Test
     fun closingDuringLookupCancelsItWithoutSending() {
         val entered = CountDownLatch(1)
@@ -71,6 +76,9 @@ class LocationPickerDeviceTest {
         }
         // Waiting through the rule keeps the picker's frames and effects running.
         rule.waitUntil(WAIT_MS) { entered.count == 0L }
+        lookupProgress().assertCountEquals(1)
+        rule.onNodeWithContentDescription(useCurrent).assertIsEnabled()
+        rule.onNodeWithText(send).assertIsNotEnabled()
 
         rule.onNodeWithContentDescription(close).performClick()
 
@@ -82,7 +90,7 @@ class LocationPickerDeviceTest {
 
     @Test
     fun locatedPointSurvivesAHostStopAndIsTheOneSent() {
-        show { _, _ -> HERE }
+        show(amoled = false) { _, _ -> HERE }
         rule.waitUntil(WAIT_MS) { runCatching { rule.onNodeWithText(send).assertIsEnabled() }.isSuccess }
 
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
@@ -95,11 +103,21 @@ class LocationPickerDeviceTest {
         assertEquals(HERE.longitude, picked.longitude, COORDINATE_TOLERANCE)
     }
 
+    /** Finds the lookup indicator even when the recenter button merges its content. */
+    private fun lookupProgress() =
+        rule.onAllNodes(
+            SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo.Indeterminate),
+            useUnmergedTree = true,
+        )
+
     /** Mirrors the conversation screen: dismiss and pick both close the picker. */
-    private fun show(lookup: suspend (Context, Boolean) -> SharedLocation?) {
+    private fun show(
+        amoled: Boolean = true,
+        lookup: suspend (Context, Boolean) -> SharedLocation?,
+    ) {
         rule.setContent {
             if (!open) return@setContent
-            WhiteNoiseTheme {
+            WhiteNoiseTheme(darkTheme = true, amoled = amoled) {
                 LocationPickerScreen(
                     hasFineGrant = true,
                     onDismiss = {

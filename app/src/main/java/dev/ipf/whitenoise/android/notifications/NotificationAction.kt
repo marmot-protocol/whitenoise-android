@@ -204,21 +204,30 @@ internal fun hasPlausibleNotificationActionEnvelope(intent: Intent): Boolean =
         intent.data?.scheme == NotificationActions.URI_SCHEME &&
         !intent.getStringExtra(NotificationActions.EXTRA_ACTION_SIGNATURE).isNullOrBlank()
 
+/** Destination-scoped request code so candidate actions for a newer message never mutate a visible card. */
+internal fun notificationActionRequestCode(
+    kind: NotificationActionKind,
+    notificationTag: String,
+    messageIdHex: String?,
+): Int = java.util.Objects.hash(NotificationActions.requestCode(kind, notificationTag), messageIdHex)
+
+/** Builds the destination-bound URI matching a signed notification action PendingIntent. */
 internal fun expectedNotificationActionUri(
     kind: NotificationActionKind,
     actionTarget: NotificationActionTarget,
     directReaction: String? = null,
 ): Uri {
-    val base = Uri.parse(NotificationActions.actionUriString(kind, actionTarget.notificationTag))
-    return if (directReaction != null) {
-        base
+    val builder =
+        Uri
+            .parse(NotificationActions.actionUriString(kind, actionTarget.notificationTag))
             .buildUpon()
-            .appendPath(requireNotNull(actionTarget.target.messageIdHex))
-            .appendPath(directReaction)
-            .build()
-    } else {
-        base
+    actionTarget.target.messageIdHex
+        ?.takeIf(String::isNotBlank)
+        ?.let(builder::appendPath)
+    if (directReaction != null) {
+        builder.appendPath(directReaction)
     }
+    return builder.build()
 }
 
 internal fun ByteArray.toLowercaseHexString(): String =

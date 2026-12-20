@@ -62,6 +62,7 @@ internal class ConversationNotificationContentReconciler(
     private val context: Context,
     private val publisher: NotificationCardPublisher,
     private val retirement: ConversationNotificationRetirement,
+    private val interactions: NotificationInteractionFactory,
 ) {
     /**
      * Silently reconciles every deterministic card of one conversation with the messages that may still be shown
@@ -198,6 +199,19 @@ internal class ConversationNotificationContentReconciler(
         val newestKeptId = publisher.entryMessageId(kept.last())
         if (newestKeptId != conversationCardMessageIdHex(live)) {
             builder.clearActions()
+            LocalNotificationFormatter.conversationScopeOfCard(key.tag, key.id)?.let { (accountRef, groupIdHex) ->
+                val target =
+                    NotificationTarget(
+                        accountRef = accountRef,
+                        groupIdHex = groupIdHex,
+                        messageIdHex = newestKeptId,
+                        kind = NotificationTargetKind.MESSAGE,
+                    )
+                val acceptsDraft = key.id != LocalNotificationFormatter.REACTION_NOTIFICATION_ID
+                builder.setContentIntent(
+                    interactions.conversationPendingIntentForTarget(target, key.tag, acceptsDraft),
+                )
+            }
         }
         val rewritten =
             builder

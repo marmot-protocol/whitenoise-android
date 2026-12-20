@@ -226,30 +226,36 @@ internal fun WhiteNoiseAppState.nativeFolderMembership(
     val preferences = chatFolderPreferences
     val query = preferences.folderQuery(accountRef, folderId)
     val native = chatFolderMembership?.current(accountRef, folderId, query) ?: return null
-    val inputs =
-        DepartedInputs(
-            accountRef = accountRef,
-            rule = preferences.folderRule(accountRef, folderId),
-            manualChatIds = preferences.membershipFor(accountRef, folderId),
-            excludedChatIds = preferences.excludedChats(accountRef, folderId),
-            active = chatListItems,
-            archived = archivedChatListItems,
-            presentation = profileRevisionForCompose,
-        )
-    val departed =
-        chatFolderMembership
-            ?.departedMatches(folderId, inputs) {
-                departedFolderMatches(
-                    rule = inputs.rule,
-                    manualChatIds = inputs.manualChatIds,
-                    excludedChatIds = inputs.excludedChatIds,
-                    active = inputs.active,
-                    archived = inputs.archived,
-                    activeAccountIdHex = accounts.firstOrNull { it.label == accountRef }?.accountIdHex,
-                    displayTitle = { chatListItemDisplayTitle(it, this, notificationGroupTitleCopy(appContext)) },
-                )
-            }.orEmpty()
-    return native.withDeparted(departed)
+    val active = chatListItems
+    val archived = archivedChatListItems
+    return if (active.none(ChatListItem::inLeftScope) && archived.none(ChatListItem::inLeftScope)) {
+        native
+    } else {
+        val inputs =
+            DepartedInputs(
+                accountRef = accountRef,
+                rule = preferences.folderRule(accountRef, folderId),
+                manualChatIds = preferences.membershipFor(accountRef, folderId),
+                excludedChatIds = preferences.excludedChats(accountRef, folderId),
+                active = active,
+                archived = archived,
+                presentation = profileRevisionForCompose,
+            )
+        val departed =
+            chatFolderMembership
+                ?.departedMatches(folderId, inputs) {
+                    departedFolderMatches(
+                        rule = inputs.rule,
+                        manualChatIds = inputs.manualChatIds,
+                        excludedChatIds = inputs.excludedChatIds,
+                        active = inputs.active,
+                        archived = inputs.archived,
+                        activeAccountIdHex = accounts.firstOrNull { it.label == accountRef }?.accountIdHex,
+                        displayTitle = { chatListItemDisplayTitle(it, this, notificationGroupTitleCopy(appContext)) },
+                    )
+                }.orEmpty()
+        native.withDeparted(departed)
+    }
 }
 
 /**
