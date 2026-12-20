@@ -52,7 +52,8 @@ internal fun documentMaterializationFlightKey(
 internal fun File.verifiedViewer(asset: AttachmentLocalAssetFfi?): File? {
     val verdict = asset?.verification ?: return null
     return forVerifiedDocument(verdict).takeIf {
-        asset.reference != null && verdict.canOpenDocument(requestedInstaller = false) &&
+        asset.reference != null &&
+            verdict.canOpenDocument(requestedInstaller = false) &&
             it.length().toULong() == asset.byteCount
     }
 }

@@ -326,7 +326,10 @@ class InstallWarningAttachmentOpenerTest {
                     requireVerification = true,
                     resolveVerification = {
                         lookups++
-                        if (invalidate) AttachmentCachePublication.fenceMessagePublications(listOf("22".repeat(32)))
+                        if (invalidate) {
+                            AttachmentCachePublication.fenceMessagePublications(listOf("22".repeat(32)))
+                            assertTrue(first.delete())
+                        }
                         AttachmentLocalAssetFfi("fresh", 4uL, verdict)
                     },
                 ) {
@@ -356,34 +359,33 @@ class InstallWarningAttachmentOpenerTest {
         }
 
     /** Exercise both the controller and the native descriptor boundary on a real cache hit. */
-    @Test fun warmViewerSkipsNativeBodyAndRejectsAnAccountSwitchDuringLookup() =
-        runBlocking {
-            val context = ApplicationProvider.getApplicationContext<Application>()
-            MediaDownloadIntegrationFixture().use { fixture ->
-                fixture.retainNatively(0, byteArrayOf(1, 2, 3, 4))
-                val controller = fixture.groupController()
-                val request = MediaDownloadIntegrationFixture.request(0)
-                val message = request.messageIdHex
-                val reference = MediaDownloadIntegrationFixture.reference(0)
+    @Test fun warmViewerSkipsNativeBodyAndRejectsAnAccountSwitchDuringLookup() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        MediaDownloadIntegrationFixture().use { fixture ->
+            fixture.retainNatively(0, byteArrayOf(1, 2, 3, 4))
+            val controller = fixture.groupController()
+            val request = MediaDownloadIntegrationFixture.request(0)
+            val message = request.messageIdHex
+            val reference = MediaDownloadIntegrationFixture.reference(0)
 
-                /** Use the same controller path as the bubble and the attachment library. */
-                suspend fun openViewer() = materializeDocumentFile(context, controller, message, 0, reference, null)
+            /** Use the same controller path as the bubble and the attachment library. */
+            fun openViewer() = await(scope.async { materializeDocumentFile(context, controller, message, 0, reference, null) })
 
-                val first = openViewer()
-                assertTrue(fixture.nativeAssetReads.get() > 0)
-                fixture.state.clearInteractiveAttachmentDownloadIntent(request)
-                fixture.nativeAssetReads.set(0)
-                var probes = 0
-                fixture.onLocalAssetProbe = { probes++ }
-                assertEquals(first.path, openViewer().path)
-                assertTrue(probes > 0)
-                assertFalse(fixture.state.hasInteractive(request))
-                assertEquals(0, fixture.nativeAssetReads.get())
-                fixture.onLocalAssetProbe = { fixture.activateAccount("replacement") }
-                assertTrue(runCatching { openViewer() }.exceptionOrNull() is kotlinx.coroutines.CancellationException)
-                assertEquals(0, fixture.nativeAssetReads.get())
-            }
+            val first = openViewer()
+            assertTrue(fixture.nativeAssetReads.get() > 0)
+            fixture.state.clearInteractiveAttachmentDownloadIntent(request)
+            fixture.nativeAssetReads.set(0)
+            var probes = 0
+            fixture.onLocalAssetProbe = { probes++ }
+            assertEquals(first.path, openViewer().path)
+            assertTrue(probes > 0)
+            assertFalse(fixture.state.hasInteractive(request))
+            assertEquals(0, fixture.nativeAssetReads.get())
+            fixture.onLocalAssetProbe = { fixture.activateAccount("replacement") }
+            assertTrue(runCatching { openViewer() }.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+            assertEquals(0, fixture.nativeAssetReads.get())
         }
+    }
 
     @Test fun hostCacheHitResolvesNativeVerdictForExternalOpenAndLetsSaveExportLocalCopy() =
         runBlocking {
@@ -664,7 +666,7 @@ class InstallWarningAttachmentOpenerTest {
      * The dialog hands its answer over from an effect after it closes, so each pass advances a Compose frame as well as
      * the main looper. `waitUntil` alone idles only the looper, and the answer would then never arrive.
      */
-    private fun await(result: Deferred<OpenAttachmentResult>): OpenAttachmentResult {
+    private fun <T> await(result: Deferred<T>): T {
         val deadline = System.nanoTime() + AWAIT_TIMEOUT_NANOS
         while (!result.isCompleted && System.nanoTime() < deadline) {
             composeRule.mainClock.advanceTimeByFrame()

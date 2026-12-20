@@ -82,8 +82,8 @@ internal suspend fun materializeDocumentFile(
     reference: MediaAttachmentReferenceFfi,
     retained: ByteArray?,
     requireVerification: Boolean = retained == null,
-): File {
-    return materializeDocumentAttachmentSource(
+): File =
+    materializeDocumentAttachmentSource(
         context = context,
         accountRef = checkNotNull(controller.conversationAccountRef),
         messageIdHex = messageIdHex,
@@ -115,7 +115,6 @@ internal suspend fun materializeDocumentFile(
             }
         },
     )
-}
 
 /**
  * Keeps a persisted viewer intent alive when the foreground attempt fails but

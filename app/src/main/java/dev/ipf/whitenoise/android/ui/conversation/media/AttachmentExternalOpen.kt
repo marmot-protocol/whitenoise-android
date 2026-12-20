@@ -137,9 +137,10 @@ internal suspend fun materializeDocumentAttachmentSource(
             val metadata = if (requireVerification) resolveVerification?.invoke() else null
             val existing =
                 withSharedPlaintextWrite(writeGeneration) {
+                    // Removal may have purged the file while we checked its verdict. Do not start a new download.
+                    ensureViewerCurrent(attachmentKey, permit)
                     val candidate = if (requireVerification) file.verifiedViewer(metadata) else file
                     validatedAttachmentCacheFile(candidate)?.also {
-                        ensureViewerCurrent(attachmentKey, permit)
                         scheduleSharedFileCleanup(context)
                     }
                 }
