@@ -362,7 +362,8 @@ class InstallWarningAttachmentOpenerTest {
             MediaDownloadIntegrationFixture().use { fixture ->
                 fixture.retainNatively(0, byteArrayOf(1, 2, 3, 4))
                 val controller = fixture.groupController()
-                val message = MediaDownloadIntegrationFixture.request(0).messageIdHex
+                val request = MediaDownloadIntegrationFixture.request(0)
+                val message = request.messageIdHex
                 val reference = MediaDownloadIntegrationFixture.reference(0)
 
                 /** Use the same controller path as the bubble and the attachment library. */
@@ -370,11 +371,13 @@ class InstallWarningAttachmentOpenerTest {
 
                 val first = openViewer()
                 assertTrue(fixture.nativeAssetReads.get() > 0)
+                fixture.state.clearInteractiveAttachmentDownloadIntent(request)
                 fixture.nativeAssetReads.set(0)
                 var probes = 0
                 fixture.onLocalAssetProbe = { probes++ }
                 assertEquals(first.path, openViewer().path)
                 assertTrue(probes > 0)
+                assertFalse(fixture.state.hasInteractive(request))
                 assertEquals(0, fixture.nativeAssetReads.get())
                 fixture.onLocalAssetProbe = { fixture.activateAccount("replacement") }
                 assertTrue(runCatching { openViewer() }.exceptionOrNull() is kotlinx.coroutines.CancellationException)

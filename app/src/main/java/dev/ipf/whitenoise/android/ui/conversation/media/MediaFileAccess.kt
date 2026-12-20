@@ -83,9 +83,6 @@ internal suspend fun materializeDocumentFile(
     retained: ByteArray?,
     requireVerification: Boolean = retained == null,
 ): File {
-    // Durable work backs the foreground stream, so a persisted Open or Save can still complete; enqueued
-    // from the caller's thread, as the byte-transfer path does, and coalesced with any earlier request.
-    if (retained == null) controller.enqueueInteractiveAttachmentDownload(messageIdHex, attachmentIndex, reference)
     return materializeDocumentAttachmentSource(
         context = context,
         accountRef = checkNotNull(controller.conversationAccountRef),
@@ -106,6 +103,8 @@ internal suspend fun materializeDocumentFile(
                         ).await(),
                 )
             } else {
+                // Only a cache miss needs durable work backing the foreground stream.
+                controller.enqueueInteractiveAttachmentDownload(messageIdHex, attachmentIndex, reference)
                 controller.downloadAttachmentSource(
                     messageIdHex,
                     attachmentIndex,
