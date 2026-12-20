@@ -45,6 +45,7 @@ internal class RawAvPlaybackEngine(
     prepareProbe: (() -> MediaProbe?)? = null,
     private val observation: RawAvPlaybackObservation? = null,
     displayExecutor: Executor? = null,
+    private val skipInitialProbe: Boolean = false,
 ) : AutoCloseable,
     RawAvRenderOwner,
     RawAvPausedPosterOwner,
@@ -209,9 +210,8 @@ internal class RawAvPlaybackEngine(
                 }
                 preparationRequested = true
                 error = null
-                if (videoNeedsStreamPreparation()) {
-                    // Explicit video opens its own authoritative raw header. Revoke optional-poster adoption,
-                    // but the old synchronous job retains its resources until finishProbe observes its return.
+                if (skipsOptionalProbe()) {
+                    // Explicit video playback and audio-only voice clips open their authoritative raw header directly.
                     prepareGeneration++
                     finishPreparation(prepared)
                 } else if (headerReady) {
@@ -227,8 +227,8 @@ internal class RawAvPlaybackEngine(
             prepared
         }
 
-    /** Only explicit video playback can replace the optional poster with authoritative raw-stream preparation. */
-    private fun videoNeedsStreamPreparation(): Boolean = wantVideo && playIntent && !headerReady
+    /** Skips the optional pre-play metadata worker when the live raw stream supplies the header. */
+    private fun skipsOptionalProbe(): Boolean = !headerReady && (skipInitialProbe || (wantVideo && playIntent))
 
     /**
      * Starts at most one preparation job, capturing its generation and exact completion promise.

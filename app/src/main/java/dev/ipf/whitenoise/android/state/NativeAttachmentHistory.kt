@@ -7,8 +7,10 @@ import dev.ipf.marmotkit.AttachmentHistoryCursor
 import dev.ipf.marmotkit.AttachmentHistoryVersion
 import dev.ipf.marmotkit.AttachmentPageReadFfi
 import dev.ipf.marmotkit.AttachmentRoleFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import kotlinx.coroutines.CancellationException
 import java.io.IOException
 
 internal const val NATIVE_ATTACHMENT_HISTORY_PAGE_LIMIT = 100u
@@ -80,21 +82,62 @@ internal suspend fun WhiteNoiseAppState.findNativeAttachments(
 }
 
 /**
- * Shared attachment categories present anywhere in MDK's local index for one chat, independent of the loaded window.
- * Stops once every category is found; null when history kept changing and no stable answer exists.
+ * The last verified category summary for one started Chat Details owner. The owner's coroutine serializes refreshes
+ * and closes the probe when it stops.
  */
-internal suspend fun WhiteNoiseAppState.sharedAttachmentCategories(
-    accountRef: String,
-    groupIdHex: String,
-): Set<AttachmentCategoryFfi>? {
-    var found = mutableSetOf<AttachmentCategoryFfi>()
-    return scanNativeAttachmentHistory(accountRef, groupIdHex, restartBudget = 1, finish = { found.toSet() }) {
-        found = mutableSetOf()
-        val visit: (List<AttachmentEntryFfi>) -> Set<AttachmentCategoryFfi>? = { entries ->
-            entries.forEach { if (it.isSharedAccepted()) found += it.category }
-            found.toSet().takeIf { it.containsAll(SHARED_ATTACHMENT_CATEGORIES) }
+internal class SharedAttachmentCategoryProbe(
+    private val appState: WhiteNoiseAppState,
+    private val accountRef: String,
+    private val groupIdHex: String,
+) : AutoCloseable {
+    private data class Snapshot(
+        val version: AttachmentHistoryVersion,
+        val categories: Set<AttachmentCategoryFfi>,
+    )
+
+    private val runtime by lazy(LazyThreadSafetyMode.NONE) { appState.marmot() }
+    private var snapshot: Snapshot? = null
+
+    /** Reuses an unchanged summary and retries a changing history once from the head. */
+    @Suppress("MissingUseCall") // A verified version transfers to snapshot; all other versions close in finally.
+    suspend fun refresh(): Set<AttachmentCategoryFfi>? =
+        (1..2).firstNotNullOfOrNull {
+            val version = appState.openAttachmentHistoryVersion(accountRef, groupIdHex, runtime)
+            try {
+                val previous = snapshot
+                if (previous != null && version.changeSince(previous.version) == AttachmentHistoryChangeFfi.UNCHANGED) {
+                    previous.categories
+                } else {
+                    scan(version)?.also { categories ->
+                        snapshot = Snapshot(version, categories)
+                        runCatching { previous?.version?.close() }
+                    }
+                }
+            } finally {
+                if (snapshot?.version !== version) version.close()
+            }
         }
-        visit
+
+    /** Completes once all categories have been found or the verified history is exhausted. */
+    private suspend fun scan(version: AttachmentHistoryVersion): Set<AttachmentCategoryFfi>? {
+        val found = mutableSetOf<AttachmentCategoryFfi>()
+        val read =
+            appState.scanNativeAttachmentPages(accountRef, groupIdHex, version, runtime) { entries ->
+                entries.forEach { if (it.isSharedAccepted()) found += it.category }
+                if (found.containsAll(SHARED_ATTACHMENT_CATEGORIES)) found.toSet() else null
+            }
+        return when (read) {
+            is NativeAttachmentHistoryRead.Found -> read.value
+            NativeAttachmentHistoryRead.Complete -> found.toSet()
+            NativeAttachmentHistoryRead.Restart -> null
+        }
+    }
+
+    /** Releases the native version retained by the last successful refresh. */
+    override fun close() {
+        val previous = snapshot
+        snapshot = null
+        previous?.version?.close()
     }
 }
 
@@ -157,7 +200,7 @@ private suspend fun <T : Any> WhiteNoiseAppState.scanNativeAttachmentGeneration(
     visit: (List<AttachmentEntryFfi>) -> T?,
 ): NativeAttachmentHistoryRead<T> =
     openAttachmentHistoryVersion(accountRef, groupIdHex).use { baseline ->
-        scanNativeAttachmentPages(accountRef, groupIdHex, baseline, visit)
+        scanNativeAttachmentPages(accountRef, groupIdHex, baseline, visit = visit)
     }
 
 /**
@@ -169,6 +212,7 @@ private suspend fun <T : Any> WhiteNoiseAppState.scanNativeAttachmentPages(
     accountRef: String,
     groupIdHex: String,
     baseline: AttachmentHistoryVersion,
+    expectedRuntime: MarmotInterface? = null,
     visit: (List<AttachmentEntryFfi>) -> T?,
 ): NativeAttachmentHistoryRead<T> {
     var cursor: AttachmentHistoryCursor? = null
@@ -179,7 +223,7 @@ private suspend fun <T : Any> WhiteNoiseAppState.scanNativeAttachmentPages(
             cursor = null
             val read =
                 try {
-                    marmotIoOwned(::closePageRead) {
+                    attachmentHistoryIo(expectedRuntime, ::closePageRead) {
                         attachmentHistoryPage(
                             accountRef,
                             groupIdHex,
@@ -203,7 +247,9 @@ private suspend fun <T : Any> WhiteNoiseAppState.scanNativeAttachmentPages(
                             visit(page.entries)?.let { NativeAttachmentHistoryRead.Found(it) }
                                 ?: NativeAttachmentHistoryRead.Complete.takeIf { !page.hasMore }
                         if (terminal != null) {
-                            return if (attachmentHistoryStillUnchanged(accountRef, groupIdHex, baseline)) {
+                            val unchanged =
+                                attachmentHistoryStillUnchanged(accountRef, groupIdHex, baseline, expectedRuntime)
+                            return if (unchanged) {
                                 terminal
                             } else {
                                 NativeAttachmentHistoryRead.Restart
@@ -234,18 +280,35 @@ private suspend fun WhiteNoiseAppState.attachmentHistoryStillUnchanged(
     accountRef: String,
     groupIdHex: String,
     baseline: AttachmentHistoryVersion,
+    expectedRuntime: MarmotInterface?,
 ): Boolean =
-    openAttachmentHistoryVersion(accountRef, groupIdHex).use { current ->
+    openAttachmentHistoryVersion(accountRef, groupIdHex, expectedRuntime).use { current ->
         current.changeSince(baseline) == AttachmentHistoryChangeFfi.UNCHANGED
     }
 
 /** Opens the chat's current history version, closed here if the caller was cancelled before receiving it. */
-@Suppress("MissingUseCall") // The caller owns the delivered version; marmotIoOwned closes an undelivered one.
+@Suppress("MissingUseCall") // The caller owns the delivered version.
 private suspend fun WhiteNoiseAppState.openAttachmentHistoryVersion(
     accountRef: String,
     groupIdHex: String,
+    expectedRuntime: MarmotInterface? = null,
 ): AttachmentHistoryVersion =
-    marmotIoOwned(AttachmentHistoryVersion::close) { attachmentHistoryVersion(accountRef, groupIdHex) }
+    attachmentHistoryIo(expectedRuntime, AttachmentHistoryVersion::close) {
+        attachmentHistoryVersion(accountRef, groupIdHex)
+    }
+
+/** Checks a retained reader's runtime on the dispatcher before a page or version crosses the native boundary. */
+private suspend fun <T : Any> WhiteNoiseAppState.attachmentHistoryIo(
+    expectedRuntime: MarmotInterface?,
+    close: (T) -> Unit,
+    read: suspend MarmotInterface.() -> T,
+): T =
+    marmotIoOwned(close) {
+        if (expectedRuntime != null && this !== expectedRuntime) {
+            throw CancellationException("Attachment history runtime changed")
+        }
+        read()
+    }
 
 /** Closes the native version and cursor of a page read that never reached its caller. */
 private fun closePageRead(read: AttachmentPageReadFfi) {

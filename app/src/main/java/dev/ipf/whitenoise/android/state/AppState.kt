@@ -352,12 +352,7 @@ class WhiteNoiseAppState private constructor(
     internal val preferences =
         preferencesOverride ?: appContext.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
     internal val firstRunChats = FirstRunChats(preferences, appContext.takeIf { startPlatformServices })
-    internal val contactPictureStore =
-        createContactPictureStore().also {
-            dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
-                .attach(it) { activeAccountRef }
-            AvatarImageLoader.attachActiveAccount { activeAccountRef }
-        }
+    internal val contactPictureStore = createContactPictureStore().also(::attachProcessStoreHooks)
     internal val notificationContactRowPictures = NotificationContactRowPictures()
     internal val localGroupDeleteCleanupJournal by lazy {
         LocalGroupDeleteCleanupJournal(appContext.noBackupFilesDir.resolve("local-group-delete-cleanup"))
@@ -3619,6 +3614,7 @@ class WhiteNoiseAppState private constructor(
     /** Retires only the signed-out account's transient drafts and controllers, preserving a replacement account. */
     private suspend fun clearSignedOutAccountMemory(account: String): Boolean {
         accounts.firstOrNull { it.label == account }?.let { privateKeyReminders.forget(it.accountIdHex) }
+        withContext(Dispatchers.IO) { EnforcedAttachmentPolicyAccounts.forgetAccount(account) }
         runtimeMirrors.groupSync.forgetAccount(account)
         receivedVoiceTranscripts.forgetAccount(account)
         attachmentCollections.forgetAccount(account)
@@ -4854,16 +4850,16 @@ class WhiteNoiseAppState private constructor(
     private suspend fun MarmotInterface.configurePrivacyRuntime() =
         configureAndroidPrivacyRuntime(this, auditUploadConsent, auditLogSettingsMutex) { configureTelemetryRuntime() }
 
-    // Keep platform callbacks at the end of instance initialization. These
-    // coroutines can execute immediately on another thread and must not observe
-    // fields declared later in this class before their initializers have run.
+    internal val ttsAutoReadWatcher: Job
+
+    // Start callbacks last so coroutines on other threads see initialized fields.
     init {
         // DateTimeFormatState owns the live values every formatter reads; this state persists them.
         val storedTimeFormat = preferences.getString(AppHostSettings.TIME_FORMAT_KEY, null)
         val storedDateFormat = preferences.getString(AppHostSettings.DATE_FORMAT_KEY, null)
         DateTimeFormatState.timeFormat = TimeFormatPreference.fromPreference(storedTimeFormat)
         DateTimeFormatState.dateFormat = DateFormatPreference.fromPreference(storedDateFormat)
-        watchTtsAutoReadChanges()
+        ttsAutoReadWatcher = watchTtsAutoReadChanges()
         if (startPlatformServices) {
             mutationsScope.launch { notificationPreviewSettings.recover() }
             mutationsScope.launch {

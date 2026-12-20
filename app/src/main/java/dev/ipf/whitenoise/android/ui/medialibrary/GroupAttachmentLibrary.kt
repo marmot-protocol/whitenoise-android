@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
+import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.AttachmentEntryFfi
 import dev.ipf.marmotkit.AttachmentHistoryCursor
@@ -21,9 +22,9 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.SHARED_ATTACHMENT_CATEGORIES
+import dev.ipf.whitenoise.android.state.SharedAttachmentCategoryProbe
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
-import dev.ipf.whitenoise.android.state.sharedAttachmentCategories
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
@@ -104,7 +105,7 @@ private fun attachmentWakeups(
  * Which shared attachment categories MDK's local index holds for this chat, so Details lists only destinations with
  * content. Null until the first read lands; callers then use the loaded window alone. A read that fails before any
  * answer reports every category, so attachments older than the loaded window stay reachable, and a later failure
- * keeps the last answer. Rereads on the attachment pager's wakeups.
+ * keeps the last answer. Checks the native version on the attachment pager's wakeups.
  */
 @Composable
 internal fun rememberSharedAttachmentCategories(
@@ -117,18 +118,24 @@ internal fun rememberSharedAttachmentCategories(
     // A new owner starts from null, so another chat's or account's categories never show here.
     return key(account, group, generation) {
         var categories by remember { mutableStateOf<Set<AttachmentCategoryFfi>?>(null) }
-        val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        val lifecycleState by lifecycle.currentStateAsState()
         // Like the pager, scan only while the screen is started; returning rescans and keeps the last answer meanwhile.
         if (lifecycleState.isAtLeast(Lifecycle.State.STARTED)) {
             val owner = remember { Any() }
             val runtime = remember { runCatching { appState.marmot() }.getOrNull() }
             val wakeups = attachmentWakeups(owner, controller, appState, runtime, account, group)
-            LaunchedEffect(owner) {
-                for (ignored in wakeups) {
-                    val read =
-                        runCatchingCancellable { appState.sharedAttachmentCategories(account, group) }.getOrNull()
-                    if (appState.runtimeGeneration == generation && appState.activeAccountRef == account) {
-                        categories = mergeSharedCategories(read, categories)
+            LaunchedEffect(owner, lifecycle) {
+                lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    SharedAttachmentCategoryProbe(appState, account, group).use { probe ->
+                        // Resume can happen before Compose sees a stopped frame.
+                        wakeups.trySend(Unit)
+                        for (ignored in wakeups) {
+                            val read = runCatchingCancellable { probe.refresh() }.getOrNull()
+                            if (appState.runtimeGeneration == generation && appState.activeAccountRef == account) {
+                                categories = mergeSharedCategories(read, categories)
+                            }
+                        }
                     }
                 }
             }

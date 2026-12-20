@@ -90,17 +90,13 @@ internal fun ConversationController.finalizePreparedWindowCommit(
 
 /** Records an inbound-visible host performance attempt when a prepared batch includes a new inbound row. */
 internal fun ConversationController.recordInboundVisibleAttemptIfNeeded(
-    inboundAttemptStartedAtElapsedMs: Long?,
+    receiptTimes: LongRange?,
     prepared: PreparedWindowApply,
 ) {
-    if (inboundAttemptStartedAtElapsedMs == null || !prepared.hasNewInboundRecord) return
-    inboundVisibleHostAttempt.replace(
-        appState.beginHostPerformance(
-            HostPerformanceOperationFfi.INBOUND_MESSAGE_VISIBLE,
-            inboundAttemptStartedAtElapsedMs,
-        ),
-    )
-    inboundVisibleHostGeneration += 1
+    if (receiptTimes == null || !prepared.hasNewInboundRecord) return
+    inboundMessageVisibility.begin(receiptTimes) { receivedAt ->
+        appState.beginHostPerformance(HostPerformanceOperationFfi.INBOUND_MESSAGE_VISIBLE, receivedAt)
+    }
 }
 
 /** Updates [ConversationController.cachedWindowIndexSnapshot] in O(delta), or clears it on eviction. */

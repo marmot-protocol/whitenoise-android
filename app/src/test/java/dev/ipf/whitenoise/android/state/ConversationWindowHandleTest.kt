@@ -27,6 +27,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -244,7 +245,9 @@ class ConversationWindowHandleTest {
             val jumped = handle.jumpToMessage("m1") as ConversationJumpOutcome.Window
             assertTrue(jumped.outcome is TimelinePageOutcome.Advanced)
             assertSame(jumped.outcome.pageOrCurrent(), handle.latestInstalledWindow()?.page)
-            assertSame(handle.returnToLatest(), handle.latestInstalledWindow()?.page)
+            val returned = handle.returnToLatest()
+            assertTrue(returned is TimelinePageOutcome.Advanced)
+            assertSame(returned.pageOrCurrent(), handle.latestInstalledWindow()?.page)
             assertEquals(4uL, handle.latestWindowFrame()?.revision?.sequence)
             assertTrue(fake.pageCalls.isEmpty())
         }
@@ -264,6 +267,31 @@ class ConversationWindowHandleTest {
             )
             fake.failNextCommandWith = MarmotKitException.ConversationWindowMessageNotRetained()
             assertSame(ConversationJumpOutcome.Missing, handle.jumpToMessage("gone"))
+        }
+
+    /** Return to latest preserves retryable not-ready and stale outcomes and clears after a stream revision advance. */
+    @Test
+    fun returnToLatestDistinguishesRetryableDelaysAndClearsAfterStreamAdvance() =
+        runTest {
+            val fake = FakeConversationWindow(snapshot(sequence = 1uL, messageIds = listOf("m1")))
+            val handle = FfiConversationWindowHandle(fake, release = fake::release)
+            handle.snapshot()
+            fake.failNextCommandWith = MarmotKitException.ConversationWindowNotReady()
+            assertEquals(
+                ConversationWindowUnchangedReason.NOT_READY,
+                (handle.returnToLatest() as TimelinePageOutcome.Unchanged).reason,
+            )
+            fake.failNextCommandWith = MarmotKitException.ConversationWindowStale()
+            assertEquals(
+                ConversationWindowUnchangedReason.SUPERSEDED,
+                (handle.returnToLatest() as TimelinePageOutcome.Unchanged).reason,
+            )
+            // Stream nextWindow advances installer revision independently without holding the controller's call guard.
+            fake.emit(snapshot(sequence = 2uL, messageIds = listOf("m1", "m2")))
+            assertNotNull(handle.nextWindow())
+            assertEquals(2uL, handle.latestWindowFrame()?.revision?.sequence)
+            assertTrue(handle.returnToLatest() is TimelinePageOutcome.Advanced)
+            assertEquals(3uL, handle.latestWindowFrame()?.revision?.sequence)
         }
 
     /** A malformed anchor id, such as an optimistic row's local id, is absorbed instead of escaping to the caller. */

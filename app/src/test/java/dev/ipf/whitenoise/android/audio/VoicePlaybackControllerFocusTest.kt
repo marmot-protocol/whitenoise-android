@@ -405,6 +405,37 @@ class VoicePlaybackControllerFocusTest {
         assertFalse(controllerField("resumeOnAudioFocusGain") as Boolean)
     }
 
+    /** Zero duration keeps cached durationMs across focus gain, interruption, and play resume. */
+    @Test
+    fun zeroPlayerDurationPreservesCachedDurationAcrossFocusGainInterruptionAndPlayResume() {
+        VoicePlaybackController.attach(RuntimeEnvironment.getApplication())
+        val player = TrackingVoicePlayer().apply { durationMs = 0 }
+        primeActivePlayer(player)
+        setPlaybackState(VoicePlaybackController.state.value.copy(durationMs = 4_200, ready = true))
+
+        // Transient focus loss + gain.
+        handleAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertFalse(VoicePlaybackController.state.value.isPlaying)
+        handleAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertTrue(VoicePlaybackController.state.value.isPlaying)
+        assertEquals(4_200, VoicePlaybackController.state.value.durationMs)
+
+        // Dictation interruption pause + resume.
+        val interruption = checkNotNull(VoicePlaybackController.pauseForInterruption())
+        assertTrue(VoicePlaybackController.resumeInterrupted(interruption))
+        assertTrue(VoicePlaybackController.state.value.isPlaying)
+        assertEquals(4_200, VoicePlaybackController.state.value.durationMs)
+
+        // User pause + same-clip play() resume.
+        VoicePlaybackController.pause()
+        val resumed =
+            runBlocking {
+                VoicePlaybackController.play("voice-key", File("unused.amr"), ownerKey = "owner")
+            }
+        assertEquals(VoicePlaybackController.PlaybackStartResult.Resumed, resumed)
+        assertEquals(4_200, VoicePlaybackController.state.value.durationMs)
+    }
+
     /** An explicit play after a missing focus-gain callback requests fresh authorization. */
     @Test
     fun userPlayAfterMissingTransientGainRequestsFocusAgain() {

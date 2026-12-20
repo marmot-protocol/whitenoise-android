@@ -71,8 +71,9 @@ class TtsRealEnginePositionAndroidTest {
         }
     }
 
+    /** Verifies mapped body words on range-capable engines or active sentence fallback without range callbacks. */
     @Test
-    fun selectedInstalledEngineProducesMappedWordsOrTheEstimatedFallback() {
+    fun selectedInstalledEngineProducesMappedWordsOrSentenceFallback() {
         val args = InstrumentationRegistry.getArguments()
         val packageName = args.getString("ttsEngine").orEmpty()
         assumeTrue("This case requires an explicitly selected installed speech engine", packageName.isNotEmpty())
@@ -95,7 +96,7 @@ private class EngineProbe(
     private lateinit var tts: TextToSpeech
     private val controller = TtsController(TtsAudioFocusOwner(instrumentation.targetContext), maxChunkLength = 4_000)
     private val stateJob = Job()
-    private val words = CopyOnWriteArrayList<TtsVisibleTextSpan>()
+    private val passages = CopyOnWriteArrayList<TtsPassage>()
     private val complete = CountDownLatch(if (twoMemberConversation) 4 else 1)
     private val submissions = AtomicInteger()
     private val nativeRanges = AtomicInteger()
@@ -118,12 +119,12 @@ private class EngineProbe(
         assertEquals(TextToSpeech.SUCCESS, initialized.get())
         controller.attachEngine(recordingEngine(), packageName)
         CoroutineScope(stateJob + Dispatchers.Unconfined).launch {
-            controller.state.collect { words.addAll(it.passage?.visibleWord.orEmpty()) }
+            controller.state.collect { it.passage?.let(passages::add) }
         }
         assertTrue(controller.speak(entries(), Locale.US))
     }
 
-    /** Completion, platform range capability and body mapping are physical evidence; pronunciation remains separate. */
+    /** Completion, range capability, and word/sentence tracking are physical evidence; pronunciation stays separate. */
     fun verify(expectedRanges: Boolean) {
         assertTrue("Engine did not finish within 60 seconds", complete.await(60, TimeUnit.SECONDS))
         assertEquals("Engine reported a synthesis failure", 0, failures.get())
@@ -133,12 +134,29 @@ private class EngineProbe(
             expectedRanges,
             nativeRanges.get() > 0,
         )
-        assertTrue("No visible words were produced", words.isNotEmpty())
-        assertTrue(words.all { it.leafId == "body" && it.start >= 0 && it.end <= text.length })
+        val observedPassages = passages.toList()
+        val expectedIds = entries().map { it.messageIdHex }.toSet()
+        assertTrue("No active playback passage was observed", observedPassages.isNotEmpty())
         assertTrue(
-            "Sender narration must not displace body coordinates",
-            words.any { text.substring(it.start, it.end) == "Café" },
+            "Observed passages must reference the active body sentence",
+            observedPassages.all { it.messageIdHex in expectedIds && it.sentenceIndex == 0 },
         )
+        assertEquals(
+            "Every spoken utterance must publish its active body sentence passage",
+            expectedIds,
+            observedPassages.map { it.messageIdHex }.toSet(),
+        )
+        val words = observedPassages.flatMap { it.visibleWord }
+        if (expectedRanges) {
+            assertTrue("No visible words were produced", words.isNotEmpty())
+            assertTrue(words.all { it.leafId == "body" && it.start >= 0 && it.end <= text.length })
+            assertTrue(
+                "Sender narration must not displace body coordinates",
+                words.any { text.substring(it.start, it.end) == "Café" },
+            )
+        } else {
+            assertTrue("Sentence-only fallback must not fabricate word spans", words.isEmpty())
+        }
     }
 
     private fun recordingEngine(): TtsSpeechEngine {

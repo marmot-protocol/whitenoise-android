@@ -1461,7 +1461,7 @@ internal fun ConversationScreen(
             collectPagingEdgeStops(listState, controller)
         }
         LaunchedEffect(listState, controller) {
-            collectOlderPagingRequests(listState, controller, seededTailState.initialTimelineAnchored)
+            collectOlderPagingRequests(listState, controller, seededTailState, scrollCoordinator)
         }
         // Loading the authoritative unread boundary can shift a capped subscription
         // window away from the newest edge. Page forward again as the reader reaches
@@ -1885,12 +1885,7 @@ internal fun ConversationScreen(
     key(controller, appState.runtimeGeneration) {
         RestoredForwardRequestHost(appState = appState, controller = controller)
     }
-    val settingsRoute =
-        when {
-            showDetails -> ConversationSettingsRoute.Details
-            showComposerSettings -> ConversationSettingsRoute.Composer
-            else -> null
-        }
+    val settingsRoute = conversationSettingsRoute(showDetails, showComposerSettings)
     val routeOwner = Triple(controller, appState.activeAccountRef, appState.runtimeGeneration)
     val parentMorph = LocalSettingsCardMorph.current
     val routeMorph =
@@ -1913,6 +1908,10 @@ internal fun ConversationScreen(
                 !routePresentationFrozen &&
                 conversationAccountRef == appState.activeAccountRef,
         )
+    ConversationInboundVisibilityCoverEffect(
+        controller = controller,
+        coveredBySettings = transcriptRoutedAway || settingsMotion.route != null,
+    )
     val routedAwayIme = rememberLeavingImeModifier(routeKey = settingsRoute)
     // The header opens chat details from its title and from the member shortcuts. The keyboard starts
     // closing as the composer unfolds into the details cards.

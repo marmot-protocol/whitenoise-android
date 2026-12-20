@@ -106,11 +106,24 @@ class MediaLibraryFileShareTest {
     /** A file removed from attachment history while it is staged opens no share sheet and leaves no copy behind. */
     @Test fun aFileRemovedFromHistoryDuringStagingSharesNothing() =
         runTest {
-            clearSharedFiles()
-            registerShareTarget("image/png")
-            val entry = historyEntry(1, category = AttachmentCategoryFfi.FILE)
-            val history = GroupAttachmentFixture(listOf(entry))
-            val resolve = GroupAttachmentPager(history).libraryFileResolver { "account" }
+            assertHistoryRemovalStopsFileShare(loaded = false)
+        }
+
+    /** A file removed from an already loaded history is checked again after staging. */
+    @Test fun aFileRemovedFromLoadedHistoryDuringStagingSharesNothing() =
+        runTest {
+            assertHistoryRemovalStopsFileShare(loaded = true)
+        }
+
+    /** Checks that staging is cleaned up when the file is removed before the share can launch. */
+    private suspend fun assertHistoryRemovalStopsFileShare(loaded: Boolean) {
+        clearSharedFiles()
+        registerShareTarget("image/png")
+        val entry = historyEntry(1, category = AttachmentCategoryFfi.FILE)
+        val history = GroupAttachmentFixture(listOf(entry))
+        GroupAttachmentPager(history).use { pager ->
+            if (loaded) pager.refresh()
+            val resolve = pager.libraryFileResolver { "account" }
             val shared = attachmentLibraryTiles(listOf(entry), "account").files.single()
             assertEquals(shared, resolve(shared))
             val failure =
@@ -125,6 +138,8 @@ class MediaLibraryFileShareTest {
             assertNull(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity)
             assertTrue(sharedFiles().isEmpty())
         }
+        assertAllHandlesClosed(history)
+    }
 
     @Test fun rowRecomposedForTheSameAttachmentStillShares() =
         runTest {

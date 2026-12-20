@@ -12,6 +12,14 @@
         ]
       },
       {
+        "surface": "rememberSharedAttachmentCategories",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/GroupAttachmentLibrary.kt",
+        "anchor": "internal fun rememberSharedAttachmentCategories(",
+        "test_ids": [
+          "GRP-018"
+        ]
+      },
+      {
         "surface": "Native shared attachment role projection",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/GroupAttachmentLibrary.kt",
         "anchor": "internal fun attachmentLibraryTiles(",

@@ -19,6 +19,7 @@ sealed interface DecodedAttachmentPresentation {
     data class Static(
         val bitmap: Bitmap,
         val animationDeferred: Boolean = false,
+        val inspection: dev.ipf.whitenoise.android.media.sandbox.ImageInspection? = null,
     ) : DecodedAttachmentPresentation
 
     data class Animated(
@@ -79,8 +80,12 @@ internal suspend fun decodeMessageAttachmentImage(
                         } else {
                             staticMaxEdgePx
                         }
-                    decodeChatAttachmentStill(bytes, fallbackEdge)?.let {
-                        DecodedAttachmentPresentation.Static(it, animationDeferred)
+                    decodeChatAttachmentStillWithInspection(bytes, fallbackEdge)?.let { decoded ->
+                        DecodedAttachmentPresentation.Static(
+                            decoded.bitmap,
+                            animationDeferred,
+                            decoded.inspection,
+                        )
                     }
                 },
             )
