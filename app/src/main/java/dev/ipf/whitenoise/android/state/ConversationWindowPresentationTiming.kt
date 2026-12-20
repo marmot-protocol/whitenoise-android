@@ -12,6 +12,7 @@ internal data class RecoveryStampedTimelineWindow(
     val page: TimelinePageFfi,
     val recoveryGeneration: Long?,
     val receivedAtElapsedMs: Long,
+    val resumedAtElapsedMs: Long,
     val productObservationTicket: Long?,
     val foregroundHandoff: CompletableDeferred<Boolean>,
 )

@@ -10,12 +10,17 @@ import org.junit.Test
 
 /** Covers admission and settlement of inbound visibility samples across transcript routes. */
 class ConversationInboundVisibilityCoverageTest {
-    /** The live subscription preserves both endpoints of the batch to the commit. */
+    /** The live subscription stamps receipts on IO and preserves both endpoints through the commit. */
     @Test
     fun coalescerPassesBothReceiptBoundsToTheIncrementalCommit() {
         val controller = mainSource("state/ConversationController.kt")
         val commit = controller.functionBody("applyTimelinePage")
         val pump = controller.functionBody("runTimelineSubscriptionPipeline")
+        val receive = mainSource("state/ConversationTimelineHandoff.kt").functionBody("receiveWindow")
+        assertTrue("The native read and its timestamp share the IO boundary", "feed.nextWindow()" in receive)
+        assertTrue("The receipt carries the clock reading", "SystemClock.elapsedRealtime()" in receive)
+        assertTrue("Receipt stamping precedes main resume", "withContext(Dispatchers.IO) { handoff.receiveWindow(feed) }" in pump)
+        assertTrue("The coalescer uses the captured receipt", "receivedAtElapsedMs = receivedAtElapsedMs" in pump)
         assertTrue(
             "The coalescer must keep both receipt bounds",
             "batch.first().receivedAtElapsedMs..newest.receivedAtElapsedMs" in pump,

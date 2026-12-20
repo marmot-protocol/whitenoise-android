@@ -1440,19 +1440,18 @@ class ConversationController(
                 // loop reconnect, where a crash would take the whole app down (#2616 device reports).
                 try {
                     while (isActive) {
-                        val received =
+                        val (page, receivedAtElapsedMs, acknowledgement) =
                             runCatchingCancellable {
-                                withContext(Dispatchers.IO) {
-                                    feed.nextWindow()?.let { page -> page to handoff.received() }
-                                }
+                                withContext(Dispatchers.IO) { handoff.receiveWindow(feed) }
                             }.getOrNull() ?: break
                         timelineWindows.send(
                             RecoveryStampedTimelineWindow(
-                                page = received.first,
+                                page = page,
                                 recoveryGeneration = appState.recoveryDiagnostics.recordTimelineSubscriptionReceived(),
-                                receivedAtElapsedMs = SystemClock.elapsedRealtime(),
+                                receivedAtElapsedMs = receivedAtElapsedMs,
+                                resumedAtElapsedMs = SystemClock.elapsedRealtime(),
                                 productObservationTicket = appState.productObservationTicket(),
-                                foregroundHandoff = received.second,
+                                foregroundHandoff = acknowledgement,
                             ),
                         )
                     }
@@ -1494,10 +1493,10 @@ class ConversationController(
                 val newest = batch.last()
                 appState.recordHostPerformanceSince(
                     HostPerformanceOperationFfi.TIMELINE_HANDOFF,
-                    newest.receivedAtElapsedMs,
+                    newest.resumedAtElapsedMs,
                 )
                 windowPresentationTiming.begin(
-                    receivedAtElapsedMs = batch.first().receivedAtElapsedMs,
+                    receivedAtElapsedMs = batch.first().resumedAtElapsedMs,
                     ticket = batch.first().productObservationTicket,
                 )
                 var batchCommitted = false
