@@ -28,6 +28,7 @@ internal data class RestoredSourceVerdict(
         pendingPayloads: List<ForwardMessagePayload.Media>,
         account: String?,
         generation: Int,
+        expectedTimelineVersion: Long,
     ): ForwardMediaSourceState =
         when {
             liveState != ForwardMediaSourceState.Pending -> liveState
@@ -35,10 +36,11 @@ internal data class RestoredSourceVerdict(
             pendingPayloads.any {
                 outcomesByMessageId[it.sourceMessageIdHex] == ForwardOffWindowSourceOutcome.Invalid
             } -> ForwardMediaSourceState.Invalid
-            pendingPayloads.all {
-                outcomesByMessageId[it.sourceMessageIdHex] == ForwardOffWindowSourceOutcome.Valid &&
-                    it.sourceMessageIdHex in verifiedViaMdk
-            } -> ForwardMediaSourceState.Valid
+            matchesTimelineVersion(expectedTimelineVersion) &&
+                pendingPayloads.all {
+                    outcomesByMessageId[it.sourceMessageIdHex] == ForwardOffWindowSourceOutcome.Valid &&
+                        it.sourceMessageIdHex in verifiedViaMdk
+                } -> ForwardMediaSourceState.Valid
             else -> ForwardMediaSourceState.Pending
         }
 
@@ -74,32 +76,46 @@ internal data class RestoredSourceVerdict(
             mediaPayloads: List<ForwardMessagePayload.Media>,
             trackers: RestoredForwardTrackers,
         ): Boolean {
-            var bumpedRecovery = false
-            repeat(mediaPayloads.size + RESTORED_OFF_WINDOW_EXTRA_PASSES) {
-                val liveState = restoredMediaSourceState(controller, mediaPayloads)
-                if (liveState == ForwardMediaSourceState.Invalid) return false
-                val pending = pendingRestoredMediaPayloads(controller, mediaPayloads, liveState)
-                if (pending.isEmpty()) return true
-                if (account == null) return false
-                val invalidationEpochBefore = trackers.sourceInvalidationEpoch
-                val fresh =
-                    validatePendingRestoredSources(appState, controller, account, generation, pending) ?: return false
-                if (!trackers.publishSourceVerdict(fresh, invalidationEpochBefore)) return false
-                val resolved = fresh.resolve(liveState, pending, account, generation)
-                if (resolved == ForwardMediaSourceState.Invalid) return false
-                if (resolved == ForwardMediaSourceState.Valid) return true
-                val anyTransient =
-                    pending.any {
-                        fresh.outcomesByMessageId[it.sourceMessageIdHex] == ForwardOffWindowSourceOutcome.Indeterminate
+            var publishedUnsettled = false
+            try {
+                repeat(mediaPayloads.size + RESTORED_OFF_WINDOW_EXTRA_PASSES) {
+                    val liveState = restoredMediaSourceState(controller, mediaPayloads)
+                    if (liveState == ForwardMediaSourceState.Invalid) return false
+                    val pending = pendingRestoredMediaPayloads(controller, mediaPayloads, liveState)
+                    if (pending.isEmpty()) {
+                        publishedUnsettled = false
+                        return true
                     }
-                if (anyTransient) {
+                    if (account == null) return false
+                    val invalidationEpochBefore = trackers.sourceInvalidationEpoch
+                    val fresh =
+                        validatePendingRestoredSources(appState, controller, account, generation, pending)
+                            ?: return false
+                    if (!trackers.publishSourceVerdict(fresh, invalidationEpochBefore)) return false
+                    val resolved =
+                        fresh.resolve(liveState, pending, account, generation, controller.timelineVersioned.version)
+                    if (resolved == ForwardMediaSourceState.Invalid) {
+                        publishedUnsettled = false
+                        return false
+                    }
+                    if (resolved == ForwardMediaSourceState.Valid) {
+                        publishedUnsettled = false
+                        return true
+                    }
+                    publishedUnsettled = true
+                    val anyTransient =
+                        pending.any {
+                            fresh.outcomesByMessageId[it.sourceMessageIdHex] ==
+                                ForwardOffWindowSourceOutcome.Indeterminate
+                        }
+                    if (anyTransient) return false
+                }
+                return false
+            } finally {
+                if (publishedUnsettled) {
                     trackers.sourceRecoveryEpoch.intValue += 1
-                    bumpedRecovery = true
-                    return false
                 }
             }
-            if (!bumpedRecovery) trackers.sourceRecoveryEpoch.intValue += 1
-            return false
         }
 
         /** Validates one off-window payload with bounded retry, returning `(outcome, usedMdk)` or null if stale. */

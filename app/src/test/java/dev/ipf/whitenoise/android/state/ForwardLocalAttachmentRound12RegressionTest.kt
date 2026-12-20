@@ -43,7 +43,9 @@ import dev.ipf.whitenoise.android.ui.conversation.rememberConversationBatchSelec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -112,7 +114,7 @@ class ForwardLocalAttachmentRound12RegressionTest {
                 targets.map { localAssetFixture("native-ok", 128uL) }
             }
         val store = ForwardTestPendingStore.install(conversation)
-        attachDestinationChats(conversation, listOf("dest-a"))
+        ForwardTestPendingStore.attachDestinationChats(conversation, chatsControllers, listOf("dest-a"))
         conversation.appState.accountListLoaded = true
         val selected = mutableStateMapOf<String, BatchMessageSelection>()
         val actionStates = ConversationBatchActionStates()
@@ -122,7 +124,11 @@ class ForwardLocalAttachmentRound12RegressionTest {
         openBatchSnapshotAndSelectDest(actionStates, payloads, "dest-a")
 
         val withoutA = conversation.timeline.filterNot { it.record.messageIdHex == idA }
-        setControllerTimeline(conversation, timelineState, withoutA)
+        composeRule.runOnIdle {
+            conversation.timeline = withoutA
+            timelineState.value = withoutA
+            Snapshot.sendApplyNotifications()
+        }
         awaitConfirmEnabled()
         val versionBefore = conversation.timelineVersioned.version
         confirmProbeArmed.set(true)
@@ -171,7 +177,7 @@ class ForwardLocalAttachmentRound12RegressionTest {
             }
         conversation.timeline = conversation.timeline.filterNot { it.record.messageIdHex == idA }
         val store = ForwardTestPendingStore.install(conversation)
-        attachDestinationChats(conversation, listOf("dest-a"))
+        ForwardTestPendingStore.attachDestinationChats(conversation, chatsControllers, listOf("dest-a"))
         conversation.appState.accountListLoaded = true
         val gid = conversation.group.groupIdHex
         val payloads =
@@ -230,13 +236,7 @@ class ForwardLocalAttachmentRound12RegressionTest {
                 },
             ) { emptyList() }
         val unrelated = conversation.timeline.filterNot { it.record.messageIdHex == msgId }
-        conversation.timeline = emptyList()
-        val store = ForwardTestPendingStore.install(conversation)
-        attachDestinationChats(conversation, listOf("dest-a"))
-        conversation.appState.accountListLoaded = true
-        val gid = conversation.group.groupIdHex
-        val payload = ForwardMessagePayload.Media(gid, msgId, "ready", listOf(ForwardAttachmentSource(0, ref)))
-        store.save(ForwardTestPendingStore.pendingRequest("restored-shift", conversation, listOf(payload), "dest-a"))
+        installRestoredOffWindowRequest(conversation, "restored-shift", msgId, ref, "ready")
         mountRestoredHost(conversation)
         try {
             composeRule.waitUntil(timeoutMillis = 5_000) { firstLookupStarted.get() }
@@ -269,11 +269,8 @@ class ForwardLocalAttachmentRound12RegressionTest {
         val generation = conversation.appState.runtimeGeneration
         val revision = conversation.appState.mediaCacheRevision.value
         val slot = ForwardLocalAttachmentSlot(msgId, 0)
-        val scopeRef = AtomicReference<CoroutineScope>()
-        composeRule.setContent { scopeRef.set(rememberCoroutineScope()) }
-        composeRule.waitForIdle()
         val confirmResult = AtomicReference<Boolean?>(null)
-        scopeRef.get().launch {
+        composeScope().launch {
             confirmResult.set(
                 verifyRestoredForwardForSubmit(
                     conversation.appState,
@@ -336,6 +333,129 @@ class ForwardLocalAttachmentRound12RegressionTest {
         )
     }
 
+    /**
+     * An unrelated timeline update after initial restored off-window validation re-validates automatically against
+     * the new timeline version so Confirm succeeds cleanly instead of failing on stale timeline provenance.
+     */
+    @Test
+    fun unrelatedTimelineUpdateAfterRestoredInitialValidationRevalidatesAndAllowsConfirm() {
+        val msgId = "e5".repeat(32)
+        val ref = ForwardTestPendingStore.locatorPhoto("https://blossom.example/e5")
+        val record = ForwardTestPendingStore.mediaRecord(msgId, 2uL, ref, "post-settle")
+        val lookups = AtomicInteger(0)
+        val conversation =
+            createForwardLocalProbeController(
+                controllers = controllers,
+                extraRecords = listOf(record),
+                onOpenMessageWindow = { id -> if (id == msgId) record.also { lookups.incrementAndGet() } else null },
+            ) { emptyList() }
+        val unrelated = conversation.timeline.filterNot { it.record.messageIdHex == msgId }
+        val store = installRestoredOffWindowRequest(conversation, "restored-post-settle", msgId, ref, "post-settle")
+        mountRestoredHost(conversation)
+        composeRule.waitUntil(timeoutMillis = 5_000) { lookups.get() >= 1 && isConfirmEnabled() }
+
+        composeRule.runOnIdle {
+            conversation.timeline = unrelated
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) { lookups.get() >= 2 && isConfirmEnabled() }
+        composeRule.onNodeWithTag("forward.confirm").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { store.current == null }
+        assertNotNull("Confirm must start forwarding after re-validation", conversation.appState.forwarding.state.value)
+    }
+
+    /**
+     * Cancelling an intermediate restored Confirm retry (after Pass 1 published an unsettled verdict on a timeline
+     * shift) schedules observer recovery in `finally` without bumping `sourceRecoveryEpoch` before cancellation.
+     */
+    @Test
+    fun cancellingIntermediateRestoredConfirmRetrySchedulesObserverRecovery() {
+        val msgId = "e6".repeat(32)
+        val ref = ForwardTestPendingStore.locatorPhoto("https://blossom.example/e6")
+        val record = ForwardTestPendingStore.mediaRecord(msgId, 2uL, ref, "cancel-recover")
+        val calls = AtomicInteger(0)
+        val (pass1Paused, pass2Paused) = AtomicBoolean(false) to AtomicBoolean(false)
+        val (releasePass1, releasePass2) = CountDownLatch(1) to CountDownLatch(1)
+        val conversation =
+            createForwardLocalProbeController(
+                controllers = controllers,
+                extraRecords = listOf(record),
+                onOpenMessageWindow = { id ->
+                    if (id != msgId) return@createForwardLocalProbeController null
+                    when (calls.incrementAndGet()) {
+                        1 -> pass1Paused.set(true).also { assertTrue(releasePass1.await(5, TimeUnit.SECONDS)) }
+                        2 -> pass2Paused.set(true).also { assertTrue(releasePass2.await(5, TimeUnit.SECONDS)) }
+                    }
+                    record
+                },
+            ) { emptyList() }
+        val unrelated = conversation.timeline.filterNot { it.record.messageIdHex == msgId }
+        conversation.timeline = emptyList()
+        val gid = conversation.group.groupIdHex
+        val payload = ForwardMessagePayload.Media(gid, msgId, "cancel-recover", listOf(ForwardAttachmentSource(0, ref)))
+        val request = ForwardTestPendingStore.pendingRequest("restored-cancel", conversation, listOf(payload), "dest-a")
+        val trackers = RestoredForwardTrackers(conversation.appState, conversation, request)
+        val job =
+            composeScope().launch {
+                RestoredSourceVerdict.verifyAllOffWindow(
+                    conversation.appState,
+                    conversation,
+                    conversation.boundAccountRef,
+                    conversation.appState.runtimeGeneration,
+                    listOf(payload),
+                    trackers,
+                )
+            }
+        try {
+            composeRule.waitUntil(timeoutMillis = 5_000) { pass1Paused.get() }
+            composeRule.runOnIdle { conversation.timeline = unrelated }
+            releasePass1.countDown()
+            composeRule.waitUntil(timeoutMillis = 5_000) { pass2Paused.get() }
+            assertEquals("no mid-loop recovery bump", 0, trackers.sourceRecoveryEpoch.intValue)
+            val pass1Verdict = trackers.offWindowVerdict.value
+            assertTrue(pass1Verdict != null && pass1Verdict.verifiedViaMdk.isEmpty())
+            job.cancel()
+            releasePass2.countDown()
+            composeRule.waitUntil(timeoutMillis = 5_000) { job.isCompleted }
+            assertEquals("cancellation must schedule recovery", 1, trackers.sourceRecoveryEpoch.intValue)
+        } finally {
+            releasePass1.countDown()
+            releasePass2.countDown()
+        }
+    }
+
+    /** Captures a Compose [CoroutineScope] bound to [composeRule]'s test clock. */
+    private fun composeScope(): CoroutineScope {
+        val ref = AtomicReference<CoroutineScope>()
+        composeRule.setContent { ref.set(rememberCoroutineScope()) }
+        composeRule.waitForIdle()
+        return requireNotNull(ref.get())
+    }
+
+    /** Clears the timeline, installs destination chats and saves one restored off-window media request. */
+    @Suppress("LongParameterList")
+    private fun installRestoredOffWindowRequest(
+        conversation: ConversationController,
+        requestId: String,
+        msgId: String,
+        ref: dev.ipf.marmotkit.MediaAttachmentReferenceFfi,
+        caption: String,
+    ): ForwardTestPendingStore {
+        conversation.timeline = emptyList()
+        val store = ForwardTestPendingStore.install(conversation)
+        ForwardTestPendingStore.attachDestinationChats(conversation, chatsControllers, listOf("dest-a"))
+        conversation.appState.accountListLoaded = true
+        val payload =
+            ForwardMessagePayload.Media(
+                conversation.group.groupIdHex,
+                msgId,
+                caption,
+                listOf(ForwardAttachmentSource(0, ref)),
+            )
+        store.save(ForwardTestPendingStore.pendingRequest(requestId, conversation, listOf(payload), "dest-a"))
+        return store
+    }
+
     /** Builds a locator-less media forward payload bound to [conversation] and [msgId]. */
     private fun locatorlessMediaPayload(
         conversation: ConversationController,
@@ -383,46 +503,40 @@ class ForwardLocalAttachmentRound12RegressionTest {
             val index = ConversationTimelineSelectionIndex(rows, lazyOf(selectable))
             val uiState =
                 rememberConversationBatchSelectionUiState(
-                    selectedMessages = selected,
-                    chatId = conversation.group.groupIdHex,
-                    activeAccountRef = conversation.boundAccountRef,
-                    runtimeGeneration = conversation.appState.runtimeGeneration,
-                    composerGate = ComposerGate.COMPOSER,
-                    appState = conversation.appState,
+                    selected,
+                    conversation.group.groupIdHex,
+                    conversation.boundAccountRef,
+                    conversation.appState.runtimeGeneration,
+                    ComposerGate.COMPOSER,
+                    conversation.appState,
                 )
             val batch =
                 ConversationBatchSelection(
-                    selectionMode = selected.isNotEmpty(),
-                    uiState = uiState,
-                    selectedMessages = selected,
-                    actionStates = actionStates,
-                    deleteStates = remember { ConversationBatchDeleteStates() },
-                    clipboard = remember { ClipboardCopier(context, {}, {}) },
-                    documentSaveFallback = remember { DocumentSaveFallback { _, _, _, _ -> } },
+                    selected.isNotEmpty(),
+                    uiState,
+                    selected,
+                    actionStates,
+                    remember { ConversationBatchDeleteStates() },
+                    remember { ClipboardCopier(context, {}, {}) },
+                    remember { DocumentSaveFallback { _, _, _, _ -> } },
                 )
             LaunchedEffect(conversation, rows) {
                 observeBatchSelectionCache(
-                    controller = conversation,
-                    selectedMessages = selected,
-                    timeline = index,
-                    pendingTimelineRemovedMessageIds = emptySet(),
-                    eligibilityNowSeconds = 10uL,
-                    mediaCacheRevisionState = revisionState,
-                    actionStates = actionStates,
-                    freshnessIntervalMs = 60_000L,
+                    conversation,
+                    selected,
+                    index,
+                    emptySet(),
+                    10uL,
+                    revisionState,
+                    actionStates,
+                    60_000L,
                 )
             }
             BatchForwardSnapshotEffect(batch)
-            BatchForwardSheetHost(
-                appState = conversation.appState,
-                controller = conversation,
-                selectedMessages = selected,
-                actionStates = actionStates,
-                onDismiss = {
-                    actionStates.forwardSnapshot.value = null
-                    selected.clear()
-                },
-            )
+            BatchForwardSheetHost(conversation.appState, conversation, selected, actionStates) {
+                actionStates.forwardSnapshot.value = null
+                selected.clear()
+            }
         }
     }
 
@@ -434,9 +548,8 @@ class ForwardLocalAttachmentRound12RegressionTest {
         messageIds: List<String>,
     ): List<ForwardMessagePayload.Media> {
         val projected = projectSelectableMessages(conversation.timeline, conversation, 10uL)
-        val entries = messageIds.map { id -> id to projected.getValue(id) }
         composeRule.runOnIdle {
-            entries.forEach { (id, sel) -> selected[id] = sel }
+            messageIds.forEach { id -> selected[id] = projected.getValue(id) }
             Snapshot.sendApplyNotifications()
         }
         composeRule.waitUntil(timeoutMillis = 5_000) {
@@ -466,25 +579,6 @@ class ForwardLocalAttachmentRound12RegressionTest {
         composeRule.onNodeWithTag("chat.row.$destGroupId").performClick()
         awaitConfirmEnabled()
     }
-
-    /** Replaces both `controller.timeline` and [timelineState] cleanly on the Compose thread. */
-    private fun setControllerTimeline(
-        conversation: ConversationController,
-        timelineState: MutableState<List<TimelineMessage>>,
-        updated: List<TimelineMessage>,
-    ) {
-        composeRule.runOnIdle {
-            conversation.timeline = updated
-            timelineState.value = updated
-            Snapshot.sendApplyNotifications()
-        }
-    }
-
-    /** Attaches a destination [ChatsController] populated with [groupIds]. */
-    private fun attachDestinationChats(
-        conversation: ConversationController,
-        groupIds: List<String>,
-    ) = ForwardTestPendingStore.attachDestinationChats(conversation, chatsControllers, groupIds)
 
     /** Waits until the picker's confirm button is enabled. */
     private fun awaitConfirmEnabled() = composeRule.waitUntil(timeoutMillis = 5_000) { isConfirmEnabled() }

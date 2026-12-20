@@ -322,7 +322,13 @@ internal suspend fun verifyRestoredForwardForSubmit(
             refreshed.matches(account, generation, liveRevision, liveMissing) &&
             refreshed.satisfies(liveMissing)
     if (!slotsOk) return false
-    return RestoredSourceVerdict.verifyAllOffWindow(appState, controller, account, generation, mediaPayloads, trackers)
+    val sourcesOk =
+        RestoredSourceVerdict.verifyAllOffWindow(appState, controller, account, generation, mediaPayloads, trackers)
+    val sameContext =
+        appState.activeAccountRef == account &&
+            appState.runtimeGeneration == generation &&
+            appState.mediaCacheRevision.value == liveRevision
+    return sourcesOk && sameContext && trackers.probeInvalidationEpoch == probeInvalidationBefore
 }
 
 /** Snapshot of restored media validation, confirmation gating and pre-submit verification. */
@@ -346,9 +352,10 @@ internal fun rememberRestoredForwardValidation(
     val generation = appState.runtimeGeneration
     val liveSourceState = restoredMediaSourceState(controller, mediaPayloads)
     val pendingPayloads = pendingRestoredMediaPayloads(controller, mediaPayloads, liveSourceState)
+    val timelineVersion = controller.timelineVersioned.observedVersion()
     val trackers =
         remember(request.requestId, appState, controller) { RestoredForwardTrackers(appState, controller, request) }
-    val sourceKey = listOf(request.requestId, account, generation, pendingPayloads, freshnessMs)
+    val sourceKey = listOf(request.requestId, account, generation, pendingPayloads, timelineVersion, freshnessMs)
     LaunchedEffect(sourceKey, trackers.sourceRecoveryEpoch.intValue) {
         if (pendingPayloads.isNotEmpty() && account != null) {
             trackers.observeSource(account, generation, pendingPayloads, freshnessMs)
@@ -357,8 +364,13 @@ internal fun rememberRestoredForwardValidation(
         }
     }
     val sourceState =
-        trackers.offWindowVerdict.value?.resolve(liveSourceState, pendingPayloads, account, generation)
-            ?: liveSourceState
+        trackers.offWindowVerdict.value?.resolve(
+            liveSourceState,
+            pendingPayloads,
+            account,
+            generation,
+            timelineVersion,
+        ) ?: liveSourceState
     val missingSlots = missingRestoredForwardSlots(controller, mediaPayloads)
     val probeKey = listOf(request.requestId, account, generation, revision, missingSlots, sourceState, freshnessMs)
     LaunchedEffect(probeKey, trackers.probeRecoveryEpoch.intValue) {
@@ -446,10 +458,9 @@ internal fun canSubmitRestoredForward(
     val liveRevision = appState.mediaCacheRevision.value
     val liveSourceState = restoredMediaSourceState(controller, mediaPayloads)
     val pendingPayloads = pendingRestoredMediaPayloads(controller, mediaPayloads, liveSourceState)
+    val timelineVersion = controller.timelineVersioned.observedVersion()
     val effectiveSourceState =
-        offWindowVerdict
-            ?.takeIf { pendingPayloads.isEmpty() || it.matchesTimelineVersion(controller.timelineVersioned.version) }
-            ?.resolve(liveSourceState, pendingPayloads, account, generation)
+        offWindowVerdict?.resolve(liveSourceState, pendingPayloads, account, generation, timelineVersion)
             ?: liveSourceState
     return ownerMatches &&
         effectiveSourceState == ForwardMediaSourceState.Valid &&

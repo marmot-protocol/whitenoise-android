@@ -312,12 +312,14 @@ internal fun updateRetainedBatchMediaForVisibleRow(
     val retained = probeState.retainedOffWindowMediaByMessage[id]
     val temporaryCacheMiss =
         refreshed.action.forwardBlockedReason == ForwardBlockedReason.UnavailableAttachment &&
-            retained != null &&
-            controller.validateLiveMediaForwardPayload(
-                retained,
-                allowOffWindowRetained = false,
-                nowSeconds = eligibilityNowSeconds,
-            ) == ForwardMediaSourceState.Valid
+            (
+                retained == null ||
+                    controller.validateLiveMediaForwardPayload(
+                        retained,
+                        allowOffWindowRetained = false,
+                        nowSeconds = eligibilityNowSeconds,
+                    ) == ForwardMediaSourceState.Valid
+            )
     if (!temporaryCacheMiss) {
         probeState.clearMessageNativeState(id)
     }

@@ -58,6 +58,7 @@ internal suspend fun verifyBatchForwardForSubmit(
             appState.runtimeGeneration == generation &&
             appState.mediaCacheRevision.value == revision
     }
+    val observerMissEpochBefore = actionStates.observerMissEpoch
     val slotsOk =
         verifyBatchNativeSlotsForSubmit(
             mediaPayloads,
@@ -72,8 +73,12 @@ internal suspend fun verifyBatchForwardForSubmit(
             actionStates,
         )
     if (!slotsOk) return false
-    if (missing.isNotEmpty()) verifiedOffWindow.clear()
-    return sameContext() && verifyOffWindow()
+    if (missing.isEmpty()) return sameContext() && verifyOffWindow()
+    verifiedOffWindow.clear()
+    return sameContext() &&
+        verifyOffWindow() &&
+        sameContext() &&
+        !observerInvalidatedBatchSelection(mediaPayloads, selectedMessages, actionStates, observerMissEpochBefore)
 }
 
 /** Probes missing native-only batch slots off-main while fencing against newer observer authoritative misses. */

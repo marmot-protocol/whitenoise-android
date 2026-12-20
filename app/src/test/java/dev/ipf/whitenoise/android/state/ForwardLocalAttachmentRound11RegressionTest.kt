@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
@@ -31,8 +30,8 @@ import dev.ipf.whitenoise.android.ui.conversation.ConversationTimelineSelectionI
 import dev.ipf.whitenoise.android.ui.conversation.canSubmitBatchForward
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback
-import dev.ipf.whitenoise.android.ui.conversation.messages.LocalForwardNativeFreshnessIntervalMs
-import dev.ipf.whitenoise.android.ui.conversation.messages.RestoredForwardRequestHost
+import dev.ipf.whitenoise.android.ui.conversation.messages.RestoredForwardTrackers
+import dev.ipf.whitenoise.android.ui.conversation.messages.verifyRestoredForwardForSubmit
 import dev.ipf.whitenoise.android.ui.conversation.observeBatchSelectionCache
 import dev.ipf.whitenoise.android.ui.conversation.projectSelectableMessages
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationBatchSelectionUiState
@@ -40,6 +39,7 @@ import dev.ipf.whitenoise.android.ui.conversation.verifyBatchForwardForSubmit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -146,8 +146,8 @@ class ForwardLocalAttachmentRound11RegressionTest {
     }
 
     /**
-     * Restored A/B/C forwarding rejects a stale B caption when B temporarily re-enters the timeline during A's
-     * lookup (taking the in-memory shortcut) and is evicted again and edited during C's lookup.
+     * Restored A/B/C confirm verification rejects a stale B caption when B temporarily re-enters the timeline during
+     * A's lookup (taking the in-memory shortcut) and is evicted again and edited during C's lookup.
      */
     @Test
     fun restoredOffWindowBatchRevalidatesRowEvictedAfterInMemoryShortcut() {
@@ -158,29 +158,24 @@ class ForwardLocalAttachmentRound11RegressionTest {
         val recordA = ForwardTestPendingStore.mediaRecord(idA, 2uL, refA, "a")
         val recordB = AtomicReference(ForwardTestPendingStore.mediaRecord(idB, 3uL, refB, "b-before"))
         val recordC = ForwardTestPendingStore.mediaRecord(idC, 4uL, refC, "c")
-        val confirmPhase = AtomicBoolean(false)
         val (aStarted, cStarted) = AtomicBoolean(false) to AtomicBoolean(false)
         val (releaseA, releaseC) = CountDownLatch(1) to CountDownLatch(1)
-        val initialLookups = AtomicInteger(0)
+        val bLookups = AtomicInteger(0)
         val conversation =
             createForwardLocalProbeController(
                 controllers = controllers,
                 extraRecords = listOf(recordA, recordB.get(), recordC),
                 onOpenMessageWindow = { id ->
-                    if (!confirmPhase.get()) initialLookups.incrementAndGet()
                     when (id) {
-                        idA -> awaitConfirmLatch(confirmPhase, aStarted, releaseA, recordA)
-                        idB -> recordB.get()
-                        idC -> awaitConfirmLatch(confirmPhase, cStarted, releaseC, recordC)
+                        idA -> awaitOnceLatch(aStarted, releaseA, recordA)
+                        idB -> recordB.get().also { bLookups.incrementAndGet() }
+                        idC -> awaitOnceLatch(cStarted, releaseC, recordC)
                         else -> null
                     }
                 },
-            ) { targets -> targets.map { localAssetFixture("retained", 128uL) } }
+            ) { emptyList() }
         val fullTimeline = conversation.timeline
         conversation.timeline = emptyList()
-        val store = ForwardTestPendingStore.install(conversation)
-        attachDestinationChats(conversation, listOf("dest-a"))
-        conversation.appState.accountListLoaded = true
         val gid = conversation.group.groupIdHex
         val payloads =
             listOf(
@@ -188,21 +183,26 @@ class ForwardLocalAttachmentRound11RegressionTest {
                 ForwardMessagePayload.Media(gid, idB, "b-before", listOf(ForwardAttachmentSource(0, refB))),
                 ForwardMessagePayload.Media(gid, idC, "c", listOf(ForwardAttachmentSource(0, refC))),
             )
-        store.save(ForwardTestPendingStore.pendingRequest("restored-abc", conversation, payloads, "dest-a"))
-        mountRestoredHost(conversation)
-        composeRule.waitUntil(timeoutMillis = 5_000) { initialLookups.get() >= 3 && isConfirmEnabled() }
-        confirmPhase.set(true)
-        composeRule.onNodeWithTag("forward.confirm").performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) { aStarted.get() }
-        composeRule.runOnIdle { conversation.timeline = fullTimeline.filter { it.record.messageIdHex == idB } }
-        releaseA.countDown()
-        composeRule.waitUntil(timeoutMillis = 5_000) { cStarted.get() }
-        assertTrue("restored request must survive until Confirm rejects B", store.current != null)
-        composeRule.runOnIdle { conversation.timeline = emptyList() }
-        recordB.set(editedRecord(idB, 3uL, refB, "b-edited", 50uL))
-        releaseC.countDown()
-        composeRule.waitUntil(timeoutMillis = 5_000) { store.current == null }
-        assertNull(conversation.appState.forwarding.state.value)
+        val request = ForwardTestPendingStore.pendingRequest("restored-abc", conversation, payloads, "dest-a")
+        val trackers = RestoredForwardTrackers(conversation.appState, conversation, request)
+        val confirmResult = launchRestoredSubmitVerification(conversation, payloads, trackers)
+        try {
+            composeRule.waitUntil(timeoutMillis = 5_000) { aStarted.get() }
+            composeRule.runOnIdle { conversation.timeline = fullTimeline.filter { it.record.messageIdHex == idB } }
+            releaseA.countDown()
+            composeRule.waitUntil(timeoutMillis = 5_000) { cStarted.get() }
+            composeRule.runOnIdle { conversation.timeline = emptyList() }
+            recordB.set(editedRecord(idB, 3uL, refB, "b-edited", 50uL))
+            releaseC.countDown()
+            composeRule.waitUntil(timeoutMillis = 5_000) { confirmResult.get() != null }
+            assertFalse("Confirm itself must reject edited B", confirmResult.get() == true)
+            assertTrue("Confirm must re-query B in MDK after second eviction", bLookups.get() >= 1)
+            val verdict = requireNotNull(trackers.offWindowVerdict.value)
+            assertEquals(ForwardOffWindowSourceOutcome.Invalid, verdict.outcomesByMessageId[idB])
+        } finally {
+            releaseA.countDown()
+            releaseC.countDown()
+        }
     }
 
     /**
@@ -268,24 +268,29 @@ class ForwardLocalAttachmentRound11RegressionTest {
 
     /**
      * When a host-cache trim triggers an initial observer and the real `verifyBatchForwardForSubmit` exhausts
-     * transient retries first (empty `lastKnownAvailableNativeSlots`), the observer keeps refreshing and recovers.
+     * transient retries first (empty `lastKnownAvailableNativeSlots`), the observer drops its stale pre-Confirm result
+     * and recovers through a distinct subsequent periodic refresh.
      */
     @Test
     fun cacheTrimDuringIndeterminateConfirmKeepsObserverRefreshingUntilRecovery() {
         val msgId = "f9".repeat(32)
         val record = ForwardTestPendingStore.mediaRecord(msgId, 3uL, FORWARD_TEST_LOCATORLESS_PHOTO, "trim")
         val failProbe = AtomicBoolean(false)
-        val observerPaused = AtomicBoolean(false)
+        val (observerPaused, pauseNextObserver) = AtomicBoolean(false) to AtomicBoolean(false)
         val releaseObserver = CountDownLatch(1)
-        val pauseNextObserver = AtomicBoolean(false)
+        val refreshHits = AtomicInteger(0)
         val conversation =
             createForwardLocalProbeController(controllers, extraRecords = listOf(record)) { targets ->
                 if (pauseNextObserver.compareAndSet(true, false)) {
                     observerPaused.set(true)
                     assertTrue(releaseObserver.await(5, TimeUnit.SECONDS))
+                    targets.map { localAssetFixture(null, 0uL) }
+                } else if (failProbe.get()) {
+                    throw IOException("transient keep busy")
+                } else {
+                    refreshHits.incrementAndGet()
+                    targets.map { localAssetFixture("recovered", 128uL) }
                 }
-                if (failProbe.get()) throw IOException("transient keep busy")
-                targets.map { localAssetFixture("recovered", 128uL) }
             }
         val account = requireNotNull(conversation.boundAccountRef)
         val cacheKey = mediaCacheKey(account, conversation.group.groupIdHex, msgId, 0)
@@ -295,14 +300,8 @@ class ForwardLocalAttachmentRound11RegressionTest {
         val selected = mutableStateMapOf<String, BatchMessageSelection>()
         val actionStates = ConversationBatchActionStates()
         val scopeRef = AtomicReference<CoroutineScope>()
-        mountFullBatchHost(
-            conversation,
-            selected,
-            actionStates,
-            mutableStateOf(conversation.timeline),
-            mutableStateOf(40L),
-            scopeRef,
-        )
+        val rows = mutableStateOf(conversation.timeline)
+        mountFullBatchHost(conversation, selected, actionStates, rows, mutableStateOf(40L), scopeRef)
         val payloads = selectBatchMediaRows(conversation, selected, actionStates, listOf(msgId))
         openBatchSnapshotAndSelectDest(actionStates, payloads, "dest-a")
 
@@ -320,10 +319,13 @@ class ForwardLocalAttachmentRound11RegressionTest {
         try {
             composeRule.waitUntil(timeoutMillis = 5_000) { confirmResult.get() != null }
             assertFalse("indeterminate confirm must fail closed", confirmResult.get() == true)
+            assertEquals(1L, actionStates.confirmProbeEpoch)
+            val verdict = actionStates.settledNativeSlots[ForwardLocalAttachmentSlot(msgId, 0)]
+            assertTrue("Confirm must record an indeterminate verdict", verdict != null && !verdict.authoritative)
             assertFalse("confirm must be disabled after indeterminate confirm", isConfirmEnabled())
             failProbe.set(false)
             releaseObserver.countDown()
-            awaitConfirmEnabled()
+            composeRule.waitUntil(timeoutMillis = 5_000) { refreshHits.get() >= 1 && isConfirmEnabled() }
             assertTrue(canSubmitBatchForward(payloads, conversation, actionStates))
         } finally {
             releaseObserver.countDown()
@@ -336,9 +338,13 @@ class ForwardLocalAttachmentRound11RegressionTest {
         val msgId = "fa".repeat(32)
         val record = ForwardTestPendingStore.mediaRecord(msgId, 3uL, FORWARD_TEST_LOCATORLESS_PHOTO, "reselect")
         val failProbe = AtomicBoolean(false)
+        val failedProbeCalls = AtomicInteger(0)
         val conversation =
             createForwardLocalProbeController(controllers, extraRecords = listOf(record)) { targets ->
-                if (failProbe.get()) throw IOException("transient keep busy")
+                if (failProbe.get()) {
+                    failedProbeCalls.incrementAndGet()
+                    throw IOException("transient keep busy")
+                }
                 targets.map { localAssetFixture("initial", 128uL) }
             }
         val selected = mutableStateMapOf<String, BatchMessageSelection>()
@@ -360,17 +366,39 @@ class ForwardLocalAttachmentRound11RegressionTest {
             selected[msgId] = freshSelection
             Snapshot.sendApplyNotifications()
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) { !actionStates.forwardProbeInFlight.value }
+        val slot = ForwardLocalAttachmentSlot(msgId, 0)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.mainClock.advanceTimeBy(100L)
+            failedProbeCalls.get() >= FORWARD_INDETERMINATE_RETRY_LIMIT + 1 &&
+                !actionStates.forwardProbeInFlight.value &&
+                actionStates.settledNativeSlots[slot]?.authoritative == false
+        }
         assertNull("reselected evicted media must fail closed", selected[msgId]?.action?.forwardPayload)
     }
 
-    /** Mounts [RestoredForwardRequestHost] with a 60s native freshness interval. */
-    private fun mountRestoredHost(conversation: ConversationController) {
-        composeRule.setContent {
-            CompositionLocalProvider(LocalForwardNativeFreshnessIntervalMs provides 60_000L) {
-                RestoredForwardRequestHost(conversation.appState, conversation)
-            }
+    /** Launches [verifyRestoredForwardForSubmit] on a Compose coroutine scope and captures its verdict. */
+    private fun launchRestoredSubmitVerification(
+        conversation: ConversationController,
+        payloads: List<ForwardMessagePayload.Media>,
+        trackers: RestoredForwardTrackers,
+    ): AtomicReference<Boolean?> {
+        val scopeRef = AtomicReference<CoroutineScope>()
+        composeRule.setContent { scopeRef.set(rememberCoroutineScope()) }
+        composeRule.waitForIdle()
+        val result = AtomicReference<Boolean?>(null)
+        scopeRef.get().launch {
+            result.set(
+                verifyRestoredForwardForSubmit(
+                    conversation.appState,
+                    conversation,
+                    conversation.boundAccountRef,
+                    conversation.appState.runtimeGeneration,
+                    payloads,
+                    trackers,
+                ),
+            )
         }
+        return result
     }
 
     /** Returns an edited media record fixture for [messageId] with [caption]. */
@@ -401,14 +429,13 @@ class ForwardLocalAttachmentRound11RegressionTest {
         return result
     }
 
-    /** Pauses once during the confirm phase until [release] fires, then returns [record]. */
-    private fun awaitConfirmLatch(
-        confirmPhase: AtomicBoolean,
+    /** Pauses once until [release] fires, then returns [record]. */
+    private fun awaitOnceLatch(
         started: AtomicBoolean,
         release: CountDownLatch,
         record: dev.ipf.marmotkit.TimelineMessageRecordFfi,
     ): dev.ipf.marmotkit.TimelineMessageRecordFfi {
-        if (confirmPhase.get() && started.compareAndSet(false, true)) {
+        if (started.compareAndSet(false, true)) {
             assertTrue("confirm lookup latch timed out", release.await(5, TimeUnit.SECONDS))
         }
         return record

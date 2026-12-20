@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.ConversationOpenModeFfi
@@ -21,6 +22,7 @@ internal class VersionedState<T>(
     initial: T,
 ) {
     private var state by mutableStateOf(initial)
+    private var versionState by mutableLongStateOf(0L)
 
     @Volatile
     var version: Long = 0L
@@ -38,9 +40,16 @@ internal class VersionedState<T>(
         property: KProperty<*>,
         value: T,
     ) {
-        if (state !== value) version += 1L
+        if (state !== value) {
+            val next = version + 1L
+            version = next
+            versionState = next
+        }
         state = value
     }
+
+    /** Compose-observable monotonic version counter so callers recompose on any referential replacement. */
+    fun observedVersion(): Long = versionState
 }
 
 /** Authoritative off-window validation outcome for one restored media forward source. */
