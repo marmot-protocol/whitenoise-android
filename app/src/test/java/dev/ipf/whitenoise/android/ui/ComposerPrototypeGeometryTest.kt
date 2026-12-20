@@ -59,6 +59,7 @@ class ComposerPrototypeGeometryTest {
     private var accepted: (() -> Unit)? = null
     private var sentText: String? = null
 
+    /** The idle row fills the conversation width and keeps all three controls at least 48 dp tall. */
     @Test fun readingRowKeepsAddEmojiAndSendBelowTheGrip() {
         render(ComposerTextState(TextFieldValue()))
         val surface = composeRule.onNodeWithTag(COMPOSER_PILL_SURFACE_TAG).fetchSemanticsNode().boundsInRoot
@@ -169,6 +170,7 @@ class ComposerPrototypeGeometryTest {
         assertEquals(108f, surface.height, 1f)
     }
 
+    /** A 240 dp RTL window with doubled text size keeps the 12 dp margins and preserves the draft selection. */
     @Test fun narrowLargeTextRtlPreservesDraftAndMirrorsControlOrder() {
         val draft = TextFieldValue("Draft", TextRange(2))
         val state = ComposerTextState(draft)
