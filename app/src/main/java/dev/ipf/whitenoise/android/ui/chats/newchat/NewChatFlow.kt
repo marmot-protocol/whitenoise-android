@@ -21,7 +21,6 @@ import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ChatListIdentifierSearch
 import dev.ipf.whitenoise.android.core.ProfileLink
-import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.isValidPastedNpub
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
@@ -451,30 +450,16 @@ private fun NewMessageAccountScreen(
         )
     }
 
-    val displayedCandidates =
-        if (identifierQuery && resolution.resolvedHex != null) {
-            resolvedHex
-                ?.let {
-                    listOf(RecipientSearch.Candidate(it, appState.displayName(it), appState.npubForDisplay(it)))
-                }.orEmpty()
-        } else {
-            matches
-        }
     val people =
-        displayedCandidates.map { person ->
-            NewMessagePerson(
-                candidate = person.copy(npub = appState.npubForDisplay(person.accountIdHex).ifBlank(person::npub)),
-                subtitle =
-                    if (addressQuery && resolution.resolvedHex == null) {
-                        stringResource(R.string.user_search_address_result)
-                    } else {
-                        appState.shortNpub(person.accountIdHex).takeIf { it.isNotBlank() }
-                    },
-                avatarUrl =
-                    appState.contactAvatarSource(person.accountIdHex)
-                        ?: ProfileSanitizer.protocolImageUrl(person.searchProfile?.picture),
-            )
-        }
+        rememberNewMessagePeople(
+            appState = appState,
+            identifierQuery = identifierQuery,
+            resolutionHex = resolution.resolvedHex,
+            resolvedHex = resolvedHex,
+            matches = matches,
+            addressFallback = addressQuery && resolution.resolvedHex == null,
+            addressResultLabel = stringResource(R.string.user_search_address_result),
+        )
 
     /** True while the flow is current and no creation or scan is in progress. */
     fun canInteract() =
