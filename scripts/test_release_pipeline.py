@@ -1579,6 +1579,43 @@ class BundleSignatureTests(unittest.TestCase):
 
 
 class WorkflowBoundaryTests(unittest.TestCase):
+    def test_release_ci_checks_the_verified_tag_even_after_master_advances(self):
+        """A green tip cannot qualify a red tag, and a red tip cannot veto a green tag."""
+        workflow = (ROOT / '.github/workflows/android-github-release.yml').read_text()
+        verify = workflow.split('- name: Verify pushed tag commit', 1)[1].split('run: |\n', 1)[1].split('\n      - name:', 1)[0]
+        check = workflow.split('- name: Require green Android CI for the tagged release commit', 1)[1]
+        command = check.split('run: ', 1)[1].splitlines()[0]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            def git(*args):
+                """Run Git in the isolated fixture without relying on local signing settings."""
+                return subprocess.check_output([
+                    'git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                    '-c', 'commit.gpgSign=false', '-c', 'tag.gpgSign=false', *args,
+                ], cwd=root, text=True).strip()
+
+            git('init', '-q', '-b', 'master')
+            git('commit', '--allow-empty', '-m', 'release')
+            tag = 'v2026.9.9'
+            git('tag', '-a', tag, '-m', 'reviewed')
+            tagged = git('rev-parse', 'HEAD')
+            git('commit', '--allow-empty', '-m', 'later')
+            tip = git('rev-parse', 'HEAD')
+            git('update-ref', 'refs/remotes/origin/master', tip)
+            output = root / 'env'
+            output.touch()
+            env = dict(os.environ, TAG_NAME=tag, GITHUB_REF=f'refs/tags/{tag}',
+                       GITHUB_SHA=git('rev-parse', tag), GITHUB_ENV=str(output))
+            subprocess.run(['bash', '-c', verify], cwd=root, env=env, check=True)
+            env.update(line.split('=', 1) for line in output.read_text().splitlines())
+            # Stand in for GitHub CI. Only one of the two commits has a passing run.
+            stub = 'python3() { [[ "$*" == "scripts/require_green_android_ci.py master $GREEN" ]]; }\n'
+            for green, expected in ((tagged, 0), (tip, 1)):
+                with self.subTest(green=green):
+                    result = subprocess.run(['bash', '-c', stub + command], cwd=root, env=dict(env, GREEN=green))
+                    self.assertEqual(result.returncode, expected)
+
     def test_hosted_release_leaves_live_promotion_validation_to_release_script(self):
         """Reject duplicate MDK API reads while keeping the early Stable pin check."""
         workflow = (ROOT / '.github/workflows/android-production-release.yml').read_text()

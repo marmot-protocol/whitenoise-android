@@ -119,8 +119,10 @@ internal suspend fun WhiteNoiseAppState.removeWipedScopedSettings(
     scopedSettings.saveOrder.withLock {
         val match = AccountResidueMatch.departing(account, shareAccount)
         runCatchingCancellable {
+            val welcome = runCatchingCancellable { firstRunChats.forgetWipedAccount(account) }
             removeWipedLegacyAutoRead(match)
             removeScopedSettings(match).getOrThrow()
+            welcome.getOrThrow()
         }
     }
 

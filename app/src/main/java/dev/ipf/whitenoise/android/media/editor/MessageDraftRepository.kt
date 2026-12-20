@@ -78,7 +78,7 @@ internal class MessageDraftRepository(
     ): MessageDraftMutationResult =
         mutate(accountRef, groupIdHex) {
             val trimmedIncoming = incoming.trim()
-            val base = gateway.readRevisioned(accountRef, groupIdHex)
+            val base = gateway.readRevisioned(accountRef, groupIdHex, hydrateInline = false)
             if (trimmedIncoming.isEmpty()) return@mutate MessageDraftMutationResult.Success(base.draft)
             val current = base.draft
             val merged =
@@ -377,7 +377,7 @@ internal class MessageDraftCoordinatedOperations(
         withContext(ioDispatcher) {
             draftLocks.withLock(DraftKey(accountRef, groupIdHex)) {
                 runDraftMutation {
-                    val base = gateway.readRevisioned(accountRef, groupIdHex)
+                    val base = gateway.readRevisioned(accountRef, groupIdHex, hydrateInline = false)
                     val current = base.draft
                     if (current != null && current.content == receipt?.proposedContent) {
                         MessageDraftMutationResult.Success(current)
@@ -439,6 +439,7 @@ internal suspend fun runDraftMutation(block: suspend () -> MessageDraftMutationR
         MessageDraftMutationResult.Failure(cause)
     }
 
+/** Deletes the selected draft, recovering with a descriptor-only read if a failure raced with cleanup. */
 @Suppress("TooGenericExceptionCaught")
 private fun deleteDraft(
     gateway: MessageDraftGateway,
@@ -451,7 +452,7 @@ private fun deleteDraft(
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (cause: Exception) {
-        val authoritative = authoritativeDraft(gateway, accountRef, groupIdHex)
+        val authoritative = authoritativeDraft(gateway, accountRef, groupIdHex, hydrateInline = false)
         if (authoritative.isSuccess && authoritative.getOrNull() == null) {
             MessageDraftMutationResult.Success(draft = null)
         } else {
@@ -468,7 +469,7 @@ private fun saveDraftText(
     content: String,
     alreadyRead: RevisionedMessageDraft? = null,
 ): MessageDraftMutationResult {
-    val base = alreadyRead ?: gateway.readRevisioned(accountRef, groupIdHex)
+    val base = alreadyRead ?: gateway.readRevisioned(accountRef, groupIdHex, hydrateInline = false)
     val current = base.draft
     val deleteEmpty =
         content.isBlank() &&
@@ -491,7 +492,7 @@ private fun saveDraftText(
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (cause: Exception) {
-        val authoritativeResult = authoritativeDraft(gateway, accountRef, groupIdHex)
+        val authoritativeResult = authoritativeDraft(gateway, accountRef, groupIdHex, hydrateInline = false)
         val authoritative = authoritativeResult.getOrNull()
         val committed =
             if (deleteEmpty) {
@@ -572,20 +573,6 @@ private fun commitDraftAttachmentMutation(
         }
     }
 }
-
-@Suppress("TooGenericExceptionCaught")
-private fun authoritativeDraft(
-    gateway: MessageDraftGateway,
-    accountRef: String,
-    groupIdHex: String,
-): Result<MessageDraftFfi?> =
-    try {
-        Result.success(gateway.read(accountRef, groupIdHex))
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (cause: Exception) {
-        Result.failure(cause)
-    }
 
 private fun finishAttachmentCommit(
     editorSessions: EditorSessionStore,
