@@ -64,7 +64,7 @@
       {
         "surface": "Pending erase resumes when the app regains window focus",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
-        "anchor": "LaunchedEffect(appState.phase, erase.running, erase.outcome, windowFocused)",
+        "anchor": "while (result == EraseResumeResult.AwaitingWindow && appState.eraseAllFinishing)",
         "test_ids": [
           "SET-096"
         ]

@@ -387,7 +387,7 @@ class EraseAllAppDataTest {
         assertNull(state.eraseAllAppData.outcome)
     }
 
-    /** Window deferral leaves the user-confirmed report available. */
+    /** Window deferral retains the report and clears a previous account-read error. */
     @Test
     fun finishDeferredForFocusKeepsTheCleanupReportWithoutAnError() {
         relayCleanupFails += LAST
@@ -395,6 +395,11 @@ class EraseAllAppDataTest {
         state.eraseAll()
         val outcome = state.eraseAllAppData.outcome
         assertTrue(outcome?.everyAccountErased == true)
+        accountListFails = true
+        launchFinishEraseAllCleanup(state) { error("a failed account read never clears Android data") }
+        awaitMain { !state.eraseAllAppData.running }
+        assertTrue(state.eraseAllAppData.cleanupFinishUnconfirmed)
+        accountListFails = false
 
         launchFinishEraseAllCleanup(state) { state.finishErasingDevice { DeviceEraseResult.AwaitingWindow } }
         awaitMain { !state.eraseAllAppData.running }

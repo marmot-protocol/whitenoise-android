@@ -89,13 +89,14 @@ class EraseCleanupRecoveryDeviceTest {
             }
         }
 
-    /** A clean checkpoint stays pending while the activity is unfocused and finishes once focus returns. */
+    /** A pending erase resumes when a dialog gains focus while the activity stays unfocused. */
     @Test
-    fun savedCleanEraseResumesWhenTheActivityRegainsWindowFocus() =
+    fun savedCleanEraseResumesWhenAnotherAppWindowGetsFocus() =
         withEmptyAccountState { state ->
-            val dialogOpen = mutableStateOf(true)
+            val secondDialogOpen = mutableStateOf(false)
             val showEraseChrome = mutableStateOf(false)
-            val dialogFocused = AtomicBoolean()
+            val firstDialogFocused = AtomicBoolean()
+            val secondDialogFocused = AtomicBoolean()
             val deferred = AtomicBoolean()
             val requests = AtomicInteger()
             assertTrue(state.markEraseAllFinishing())
@@ -105,7 +106,8 @@ class EraseCleanupRecoveryDeviceTest {
                 WhiteNoiseTheme {
                     if (showEraseChrome.value) {
                         EraseAllAppDataChrome(state, finish = {
-                            if (compose.activity.hasWindowFocus()) {
+                            if (secondDialogFocused.get() && hasFocusedEraseWindow()) {
+                                assertFalse(compose.activity.hasWindowFocus())
                                 requests.incrementAndGet()
                                 DeviceEraseResult.Requested
                             } else {
@@ -114,16 +116,21 @@ class EraseCleanupRecoveryDeviceTest {
                             }
                         })
                     }
-                    if (dialogOpen.value) {
-                        Dialog(onDismissRequest = { dialogOpen.value = false }) {
+                    Dialog(onDismissRequest = {}) {
+                        val focused = LocalWindowInfo.current.isWindowFocused
+                        SideEffect { firstDialogFocused.set(focused) }
+                        Text("First focus fixture")
+                    }
+                    if (secondDialogOpen.value) {
+                        Dialog(onDismissRequest = {}) {
                             val focused = LocalWindowInfo.current.isWindowFocused
-                            SideEffect { dialogFocused.set(focused) }
-                            Text("Focus fixture")
+                            SideEffect { secondDialogFocused.set(focused) }
+                            Text("Second focus fixture")
                         }
                     }
                 }
             }
-            compose.waitUntil(5_000) { dialogFocused.get() }
+            compose.waitUntil(5_000) { firstDialogFocused.get() }
             compose.runOnIdle {
                 assertFalse(compose.activity.hasWindowFocus())
                 assertTrue(hasFocusedEraseWindow())
@@ -133,7 +140,7 @@ class EraseCleanupRecoveryDeviceTest {
             compose.runOnIdle {
                 assertEquals(0, requests.get())
                 assertTrue(state.eraseAllFinishing)
-                dialogOpen.value = false
+                secondDialogOpen.value = true
             }
             compose.waitUntil(5_000) { requests.get() == 1 }
             compose.runOnIdle { assertTrue(state.eraseAllAppData.deviceClearRequested) }

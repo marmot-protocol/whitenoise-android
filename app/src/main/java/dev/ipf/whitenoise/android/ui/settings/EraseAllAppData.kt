@@ -295,11 +295,8 @@ internal fun launchFinishEraseAllCleanup(
         ) {
             val result = resumeEraseAllAppData(appState, finish = finish)
             erase.cleanupFinishAwaitingWindow = result == EraseResumeResult.AwaitingWindow
-            when (result) {
-                EraseResumeResult.Handled -> erase.outcome = null
-                EraseResumeResult.Unconfirmed -> erase.cleanupFinishUnconfirmed = true
-                EraseResumeResult.AwaitingWindow -> Unit
-            }
+            erase.cleanupFinishUnconfirmed = result == EraseResumeResult.Unconfirmed
+            if (result == EraseResumeResult.Handled) erase.outcome = null
         }
     }
 }

@@ -21,12 +21,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.DeviceEraseResult
 import dev.ipf.whitenoise.android.state.EraseAllOutcome
 import dev.ipf.whitenoise.android.state.ErasedAccount
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.finishErasingDevice
+import dev.ipf.whitenoise.android.state.hasFocusedEraseWindow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
@@ -34,9 +38,11 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTerminalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import kotlinx.coroutines.delay
 
 internal const val ERASE_ALL_APP_DATA_RETRY_TAG = "erase_all_app_data.retry"
 internal const val ERASE_ALL_APP_DATA_FINISH_TAG = "erase_all_app_data.finish"
+private const val ERASE_FOCUS_RETRY_INTERVAL_MS = 200L
 
 /**
  * App-root part of Erase all app data (#3661): the outcome sheet, and the finish of a run whose process died after
@@ -53,9 +59,19 @@ internal fun EraseAllAppDataChrome(
     // Also runs when an outcome sheet closes, so a run whose final account list was unreadable is decided at once
     // instead of being dropped when the user then sets up an account.
     val windowFocused = LocalWindowInfo.current.isWindowFocused
-    LaunchedEffect(appState.phase, erase.running, erase.outcome, windowFocused) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(appState.phase, erase.running, erase.outcome, windowFocused, lifecycle) {
         if (erase.running || erase.outcome != null) return@LaunchedEffect
-        resumeEraseAllAppData(appState, onlyWhenIdle = true, finish = finish)
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var result = resumeEraseAllAppData(appState, onlyWhenIdle = true, finish = finish)
+            // Focus can move between dialogs without changing the activity window's focus.
+            while (result == EraseResumeResult.AwaitingWindow && appState.eraseAllFinishing) {
+                delay(ERASE_FOCUS_RETRY_INTERVAL_MS)
+                if (hasFocusedEraseWindow()) {
+                    result = resumeEraseAllAppData(appState, onlyWhenIdle = true, finish = finish)
+                }
+            }
+        }
     }
     val outcome = erase.outcome ?: return
     if (outcome.everyAccountErased) {
