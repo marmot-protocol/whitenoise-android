@@ -100,8 +100,8 @@ internal fun clearSensitiveClipboard(context: Context) {
 internal fun clearOwnedSensitiveClipboard(
     context: Context,
     hasWindowFocus: (() -> Boolean)? = null,
-): Boolean =
-    synchronized(sensitiveClipLock) {
+): Boolean {
+    return synchronized(sensitiveClipLock) {
         val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return@synchronized true
         if (hasWindowFocus?.invoke() == false) return@synchronized false
         val metadata =
@@ -123,6 +123,7 @@ internal fun clearOwnedSensitiveClipboard(
         }
         true
     }
+}
 
 /** How long a copied secret may stay on the clipboard before the app removes it. */
 internal const val SENSITIVE_CLIP_LIFETIME_MS = 60_000L
