@@ -30,11 +30,20 @@ internal object PlatformMediaDecoder {
         bytes: ByteArray,
         edge: Int,
         oriented: Boolean,
-    ): Bitmap? {
+    ): Bitmap? = decodeWithInspection(bytes, edge, oriented)?.bitmap
+
+    /** Inspects source bounds once and decodes the sampled bitmap alongside its original metadata. */
+    @Suppress("ReturnCount") // Source and output budgets precede raster allocation.
+    fun decodeWithInspection(
+        bytes: ByteArray,
+        edge: Int,
+        oriented: Boolean,
+    ): DecodedImage? {
         if (MediaDecodePolicy.outputCapacity(edge) == null) return null
         val info = inspect(bytes) ?: return null
         if (!MediaDecodePolicy.sourceAllowed(info.width, info.height)) return null
-        return MediaPipeline.decodeSampledBitmapInDecoder(bytes, edge, oriented)
+        val bitmap = MediaPipeline.decodeSampledBitmapInDecoder(bytes, edge, oriented) ?: return null
+        return DecodedImage(bitmap, info)
     }
 
     fun svg(bytes: ByteArray): Bitmap? {

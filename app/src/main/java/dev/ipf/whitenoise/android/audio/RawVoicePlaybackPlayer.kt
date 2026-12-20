@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
+import dev.ipf.whitenoise.android.media.sandbox.RawAudioTeardown
 import dev.ipf.whitenoise.android.media.sandbox.RawAvPlaybackEngine
 import dev.ipf.whitenoise.android.media.sandbox.RawAvPlaybackSnapshot
 import java.io.File
@@ -29,6 +30,8 @@ internal class RawVoicePlaybackPlayer private constructor(
     private var completion: ((VoicePlaybackPlayer) -> Unit)? = null
     private var seekComplete: ((VoicePlaybackPlayer) -> Unit)? = null
     private var error: ((VoicePlaybackPlayer, Int, Int) -> Boolean)? = null
+    private var durationChanged: ((VoicePlaybackPlayer, Int) -> Unit)? = null
+    private var reportedDurationMs = 0
     private var reportedError: IOException? = null
 
     @Volatile private var released = false
@@ -40,6 +43,7 @@ internal class RawVoicePlaybackPlayer private constructor(
             wantVideo = false,
             wantAudio = true,
             externalAudioFocus = true,
+            skipInitialProbe = true,
             listener =
                 object : RawAvPlaybackEngine.Listener {
                     /**
@@ -67,10 +71,16 @@ internal class RawVoicePlaybackPlayer private constructor(
         }
 
     /**
-     * Delivers each distinct typed engine failure once while this voice player remains live.
+     * Publishes live stream duration updates and delivers each distinct typed engine failure once.
      */
     private fun engineChanged() {
-        val failure = engine.snapshot().error
+        val current = engine.snapshot()
+        val durationMs = current.durationMs.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+        if (!released && durationMs > 0 && durationMs != reportedDurationMs) {
+            reportedDurationMs = durationMs
+            durationChanged?.invoke(this, durationMs)
+        }
+        val failure = current.error
         if (!released && failure != null && reportedError !== failure) {
             reportedError = failure
             error?.invoke(this, voicePlaybackErrorCode(failure), 0)
@@ -118,7 +128,8 @@ internal class RawVoicePlaybackPlayer private constructor(
     }
 
     /**
-     * Invalidates pending seek callbacks, clears listeners and closes the engine once.
+     * Invalidates pending seek callbacks, clears listeners, closes the engine, and deletes ephemeral
+     * voice-draft files off Main when invoked on the UI thread.
      */
     override fun release() {
         if (released) return
@@ -127,10 +138,11 @@ internal class RawVoicePlaybackPlayer private constructor(
         completion = null
         seekComplete = null
         error = null
+        durationChanged = null
         try {
             engine.close()
         } finally {
-            source.close()
+            RawAudioTeardown.runOffMainIfMain { source.close() }
         }
     }
 
@@ -202,6 +214,13 @@ internal class RawVoicePlaybackPlayer private constructor(
      */
     override fun setOnErrorListener(listener: (VoicePlaybackPlayer, Int, Int) -> Boolean) {
         error = listener
+    }
+
+    /**
+     * Replaces the listener notified when the live stream header reports a positive clip duration.
+     */
+    override fun setOnDurationChangedListener(listener: (VoicePlaybackPlayer, Int) -> Unit) {
+        durationChanged = listener
     }
 
     object Factory : VoicePlaybackPlayer.Factory {

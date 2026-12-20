@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -47,13 +46,17 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
+import dev.ipf.whitenoise.android.media.decodeOwnedMedia
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaTransport
 import dev.ipf.whitenoise.android.media.sandbox.PdfPagePolicy
 import dev.ipf.whitenoise.android.media.sandbox.PdfResult
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -101,26 +104,23 @@ internal fun PdfDocumentPages(
         DisposableEffect(transport) {
             onDispose {
                 active = false
-                transport.retireDomain(domain)
-                transport.close()
                 cache.evictAll()
+                closePdfTransportOffMain(transport, domain)
             }
         }
         LaunchedEffect(transport) {
-            suspend fun inspect(selected: File) {
-                val info =
-                    withContext(Dispatchers.IO) {
-                        transport.pdf(selected, domain, 0, PdfPagePolicy.MAX_EDGE, false)
-                    } ?: error("PDF unavailable")
-                if (active && actions.isCurrent()) {
-                    file = selected
-                    inspection = info
-                }
-            }
             val result =
                 runCatchingCancellable {
                     withPdfFile { selected ->
-                        inspect(selected)
+                        val (info, firstPage) =
+                            inspectInitialPdfPage(transport, selected, domain) ?: error("PDF unavailable")
+                        if (active && actions.isCurrent()) {
+                            firstPage?.let { cache.put(0, it) }
+                            file = selected
+                            inspection = info
+                        } else {
+                            firstPage?.recycle()
+                        }
                         snapshotFlow { failed }.collect { if (it) error("PDF page unavailable") }
                     }
                 }
@@ -142,7 +142,7 @@ internal fun PdfDocumentPages(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items((0 until count).toList(), key = { it }) { page ->
+                items(count, key = { it }) { page ->
                     var bitmap by remember { mutableStateOf(cache.get(page)) }
                     LaunchedEffect(page, transport) {
                         if (bitmap != null || failed) return@LaunchedEffect
@@ -183,6 +183,34 @@ internal fun PdfDocumentPages(
 }
 
 private const val MIN_PAGE_RATIO = 0.25f
+
+/** Inspects a PDF and renders page 0 in one isolated worker IPC, recycling page 0 if cancelled before adoption. */
+private suspend fun inspectInitialPdfPage(
+    transport: IsolatedMediaTransport,
+    file: File,
+    domain: MediaTrustDomain.DocumentSession,
+): Pair<PdfResult, Bitmap?>? =
+    decodeOwnedMedia(
+        decode = {
+            val info = transport.pdf(file, domain, 0, PdfPagePolicy.MAX_EDGE, true) ?: return@decodeOwnedMedia null
+            val firstPage = info.bitmap?.let(DisplayBitmaps::toHardwareForDisplay)
+            info.copy(bitmap = null) to firstPage
+        },
+        discard = { (_, firstPage) -> firstPage?.recycle() },
+    )
+
+private val pdfTransportCloseScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+/** Retires the PDF trust domain and closes its isolated worker transport off the main thread. */
+private fun closePdfTransportOffMain(
+    transport: IsolatedMediaTransport,
+    domain: MediaTrustDomain.DocumentSession,
+) {
+    pdfTransportCloseScope.launch {
+        runCatching { transport.retireDomain(domain) }
+        runCatching { transport.close() }
+    }
+}
 
 /** Renders one PDF page in the isolated document worker and promotes it for display. */
 private fun renderPdfDisplayPage(

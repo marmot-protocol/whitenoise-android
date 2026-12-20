@@ -206,6 +206,11 @@ internal fun bubbleFooterInlineWidth(
     maxOf(contentWidth, lastLineRight + gap + footerWidth, minWidth)
         .coerceAtMost(maxWidth)
 
+/**
+ * Clips overflowing bodies at [maxBodyHeight] and shows [readMore] alongside [footer]. When
+ * [forceCollapsed] is true (for example because a Markdown collapse budget omitted trailing
+ * blocks), [readMore] is always shown even if the composed prefix measured within [maxBodyHeight].
+ */
 @Composable
 @Suppress("FunctionNaming") // Compose UI entry points use PascalCase.
 internal fun BubbleCollapsibleFooterLayout(
@@ -216,6 +221,7 @@ internal fun BubbleCollapsibleFooterLayout(
     lastLineWidth: () -> Int? = { null },
     lastLineBaseline: () -> Int? = { null },
     allowInline: Boolean = true,
+    forceCollapsed: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     Layout(
@@ -233,15 +239,8 @@ internal fun BubbleCollapsibleFooterLayout(
         },
     ) { measurables, constraints ->
         val maxBodyHeightPx = maxBodyHeight.roundToPx()
-        // Let text measure one complete line beyond the visible cap. A one-pixel
-        // probe cannot fit line 53, so Text reports only the 52 visible lines and
-        // the layout misses the overflow. Production derives maxBodyHeight from
-        // this line limit, making the quotient the current scaled line height.
-        val overflowProbePx =
-            ((maxBodyHeightPx + MESSAGE_COLLAPSE_LINE_LIMIT - 1) / MESSAGE_COLLAPSE_LINE_LIMIT)
-                .coerceAtLeast(1)
         val probeHeight =
-            (maxBodyHeightPx + overflowProbePx).coerceAtMost(constraints.maxHeight)
+            (maxBodyHeightPx + bubbleCollapseOverflowProbePx(maxBodyHeightPx)).coerceAtMost(constraints.maxHeight)
         val contentPlaceable =
             measurables[0].measure(
                 constraints.copy(
@@ -253,7 +252,7 @@ internal fun BubbleCollapsibleFooterLayout(
         val footerPlaceable =
             measurables[2].measure(constraints.copy(minWidth = 0, minHeight = 0))
         val gap = BubbleFooterGap.roundToPx()
-        if (contentPlaceable.height <= maxBodyHeightPx) {
+        if (contentPlaceable.height <= maxBodyHeightPx && !forceCollapsed) {
             layoutMeasuredBubbleFooter(
                 constraints = constraints,
                 content = contentPlaceable,
@@ -271,7 +270,7 @@ internal fun BubbleCollapsibleFooterLayout(
                 content = contentPlaceable,
                 readMore = readMorePlaceable,
                 footer = footerPlaceable,
-                visibleContentHeight = maxBodyHeightPx,
+                visibleContentHeight = minOf(contentPlaceable.height, maxBodyHeightPx),
                 gap = gap,
                 allowInline = allowInline,
             )

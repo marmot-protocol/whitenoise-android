@@ -1,4 +1,4 @@
-@file:Suppress("FunctionNaming")
+@file:Suppress("FunctionNaming", "TooManyFunctions")
 
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,10 +46,11 @@ import dev.ipf.whitenoise.android.ui.common.SectionHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyVerticalGrid
 import dev.ipf.whitenoise.android.ui.composerEmojiArtwork
 import dev.ipf.whitenoise.android.ui.customEmojiSearchSection
-import dev.ipf.whitenoise.android.ui.emojiBrowseSections
+import dev.ipf.whitenoise.android.ui.emojiBrowseSectionsFromUnicode
 import dev.ipf.whitenoise.android.ui.emojiPlainLabel
 import dev.ipf.whitenoise.android.ui.emojiSearchLayout
 import dev.ipf.whitenoise.android.ui.emojiSearchSections
+import dev.ipf.whitenoise.android.ui.emojiUnicodeSections
 import dev.ipf.whitenoise.android.ui.hides
 import dev.ipf.whitenoise.android.ui.installedSetSearchSections
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -128,8 +130,11 @@ private fun rememberEmojiPickerModel(
         remember(recentEmojis, purpose, customEmoji, hidden) {
             pickerRecents(recentEmojis, purpose, customEmoji, hidden)
         }
+    val unicodeSections = remember(entries) { emojiUnicodeSections(entries) }
     val browseSections =
-        remember(entries, recents, pickerSets) { emojiBrowseSections(entries, recents, custom, pickerSets.sets) }
+        remember(unicodeSections, recents, custom, pickerSets) {
+            emojiBrowseSectionsFromUnicode(unicodeSections, recents, custom, pickerSets.sets)
+        }
     var searchSections by remember { mutableStateOf<List<EmojiSection>>(emptyList()) }
     var searchedQuery by remember { mutableStateOf("") }
     LaunchedEffect(query, entries) {
@@ -207,22 +212,15 @@ internal fun EmojiPickerContent(
     )
     EmojiSearchEffects(search)
 
-    // The existing recents store is device-wide. Keep account-owned set codes out of it.
-    val emojiLibrary = LocalCustomEmoji.current
-    val pick: (String) -> Unit = { emoji ->
-        if (selectionEnabled) {
-            if (purpose != EmojiPickerPurpose.CONFIGURE_QUICK_REACTION &&
-                !(emojiLibrary.usesInstalledArtwork(emoji) || emojiLibrary.usesConversationArtwork(emoji))
-            ) {
-                onEmojiUsed(emoji)
-            }
-            onEmojiPicked(emoji)
-        }
-    }
+    val pick = rememberEmojiPickHandler(selectionEnabled, purpose, onEmojiUsed, onEmojiPicked)
     val noResults = model.searching && model.searchedQuery == query && model.sections.isEmpty()
-    val onCategory: (EmojiPickerTab) -> Unit = { category ->
-        model.firstItemIndex(category)?.let { scope.launch { gridState.animateScrollToItem(it) } }
-    }
+    val onCategory =
+        remember(model, scope, gridState) {
+            { category: EmojiPickerTab ->
+                model.firstItemIndex(category)?.let { scope.launch { gridState.animateScrollToItem(it) } }
+                Unit
+            }
+        }
     if (composerBrowseHeight != null) {
         ComposerEmojiKeyboard(
             browseHeight = composerBrowseHeight,
@@ -268,6 +266,32 @@ internal fun EmojiPickerContent(
                 onBackspace = onBackspace,
                 onCategory = onCategory,
             )
+        }
+    }
+}
+
+/** Memoizes the emoji pick callback so cell lambdas stay stable across recents updates. */
+@Composable
+private fun rememberEmojiPickHandler(
+    selectionEnabled: Boolean,
+    purpose: EmojiPickerPurpose,
+    onEmojiUsed: (String) -> Unit,
+    onEmojiPicked: (String) -> Unit,
+): (String) -> Unit {
+    // The existing recents store is device-wide. Keep account-owned set codes out of it.
+    val emojiLibrary = LocalCustomEmoji.current
+    val currentOnEmojiUsed by rememberUpdatedState(onEmojiUsed)
+    val currentOnEmojiPicked by rememberUpdatedState(onEmojiPicked)
+    return remember(selectionEnabled, purpose, emojiLibrary) {
+        { emoji: String ->
+            if (selectionEnabled) {
+                if (purpose != EmojiPickerPurpose.CONFIGURE_QUICK_REACTION &&
+                    !(emojiLibrary.usesInstalledArtwork(emoji) || emojiLibrary.usesConversationArtwork(emoji))
+                ) {
+                    currentOnEmojiUsed(emoji)
+                }
+                currentOnEmojiPicked(emoji)
+            }
         }
     }
 }
@@ -348,12 +372,17 @@ internal fun EmojiSectionGrid(
         contentPadding = contentPadding,
     ) {
         sections.forEach { section ->
-            item(key = "${section.category.id}:header", span = { GridItemSpan(maxLineSpan) }) {
+            item(
+                key = "${section.category.id}:header",
+                span = { GridItemSpan(maxLineSpan) },
+                contentType = "header",
+            ) {
                 EmojiSectionHeader(section.category)
             }
             itemsIndexed(
                 section.emoji,
                 key = { index, emoji -> "${section.category.id}:$index:$emoji" },
+                contentType = { _, _ -> "emoji" },
             ) { index, emoji ->
                 EmojiCell(
                     emoji = emoji,

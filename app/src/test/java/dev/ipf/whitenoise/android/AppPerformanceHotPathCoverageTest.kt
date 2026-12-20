@@ -33,6 +33,7 @@ import dev.ipf.whitenoise.android.media.DisplayAvatarPixels
 import dev.ipf.whitenoise.android.media.EnvelopeCacheKeyProvider
 import dev.ipf.whitenoise.android.media.PersistentDisplayAvatars
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.chats.chatsPillAccessibleDescription
 import dev.ipf.whitenoise.android.ui.common.AvatarViewport
@@ -204,6 +205,8 @@ class AppPerformanceHotPathCoverageTest {
         val appState = WhiteNoiseAppState(app)
         val peers = List(20) { "%064x".format(5000 + it) }
         val rowCompositions = IntArray(20)
+        // A cache miss asynchronously publishes a revision for the observed peer.
+        peers.forEach { appState.profiles.seedPresentationForTest(it, ProfilePresentation.Empty) }
 
         composeRule.setContent {
             Column {
@@ -214,18 +217,23 @@ class AppPerformanceHotPathCoverageTest {
                 }
             }
         }
-        composeRule.waitForIdle()
-        val before = rowCompositions.sum()
+        val before = composeRule.runOnIdle { rowCompositions.copyOf() }
 
-        repeat(10) { i ->
-            appState.profiles.revisions.bump("%064x".format(90_000 + i))
-            composeRule.waitForIdle()
+        repeat(10) { index ->
+            composeRule.runOnIdle { appState.profiles.revisions.bump("%064x".format(90_000 + index)) }
         }
-        assertEquals(
-            "Unrelated profile bumps must not recompose rows reading profilePresentation",
-            0,
-            rowCompositions.sum() - before,
-        )
+        composeRule.runOnIdle {
+            assertEquals(
+                "Unrelated profile bumps must not recompose rows reading profilePresentation",
+                0,
+                rowCompositions.sum() - before.sum(),
+            )
+            appState.profiles.revisions.bump(peers.first())
+        }
+        composeRule.runOnIdle {
+            assertTrue("The updated peer's row must recompose", rowCompositions[0] > before[0])
+            assertEquals("Other rows must stay unchanged", before.drop(1), rowCompositions.drop(1))
+        }
     }
 
     /** Observes one peer's profile presentation and increments [onComposed] on each recomposition. */
