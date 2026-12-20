@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 internal enum class TimelinePublishMode {
     FULL,
     TAIL_APPEND,
+    ROWS_REPLACED_IN_PLACE,
     HYDRATED_IN_PLACE,
 }
 

@@ -352,12 +352,7 @@ class WhiteNoiseAppState private constructor(
     internal val preferences =
         preferencesOverride ?: appContext.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
     internal val firstRunChats = FirstRunChats(preferences, appContext.takeIf { startPlatformServices })
-    internal val contactPictureStore =
-        createContactPictureStore().also {
-            dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
-                .attach(it) { activeAccountRef }
-            AvatarImageLoader.attachActiveAccount { activeAccountRef }
-        }
+    internal val contactPictureStore = createContactPictureStore().also(::attachProcessStoreHooks)
     internal val notificationContactRowPictures = NotificationContactRowPictures()
     internal val localGroupDeleteCleanupJournal by lazy {
         LocalGroupDeleteCleanupJournal(appContext.noBackupFilesDir.resolve("local-group-delete-cleanup"))
@@ -3611,6 +3606,7 @@ class WhiteNoiseAppState private constructor(
     /** Retires only the signed-out account's transient drafts and controllers, preserving a replacement account. */
     private suspend fun clearSignedOutAccountMemory(account: String): Boolean {
         accounts.firstOrNull { it.label == account }?.let { privateKeyReminders.forget(it.accountIdHex) }
+        withContext(Dispatchers.IO) { EnforcedAttachmentPolicyAccounts.forgetAccount(account) }
         runtimeMirrors.groupSync.forgetAccount(account)
         receivedVoiceTranscripts.forgetAccount(account)
         attachmentCollections.forgetAccount(account)

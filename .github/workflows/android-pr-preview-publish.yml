@@ -107,6 +107,7 @@ jobs:
 
   publish:
     needs: prepare
+    environment: android-preview-signing
     permissions:
       actions: read
       # Signed candidates are assets on one dedicated prerelease so browsers

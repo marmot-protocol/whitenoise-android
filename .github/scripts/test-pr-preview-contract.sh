@@ -25,6 +25,25 @@ fi
 grep -Fq "head_repository.full_name == github.repository" "$workflow"
 grep -Fq 'PR_PREVIEW_KEYSTORE_BASE64: ${{ secrets.PR_PREVIEW_KEYSTORE_BASE64 }}' "$workflow"
 reject 'PR_PREVIEW_KEYSTORE' "$build"
+publisher_jobs=$(sed -n '/^jobs:[[:space:]]*\(#.*\)\?$/,$p' "$workflow" | sed -nE 's/^  ([A-Za-z0-9_-]+):([[:space:]]*(#.*)?)?$/\1/p')
+if [[ "$publisher_jobs" != $'prepare\npublish' ]]; then
+  printf 'Expected android-pr-preview-publish.yml to define only prepare and publish jobs, got: %s\n' "$publisher_jobs" >&2
+  exit 1
+fi
+prepare_job=$(awk '/^  prepare:([[:space:]]*(#.*)?)?$/{in_p=1;next} /^  [^[:space:]#]/{in_p=0} in_p{print}' "$workflow")
+publish_header=$(awk '/^  publish:([[:space:]]*(#.*)?)?$/{in_p=1;next} in_p && (/^    steps:([[:space:]]*(#.*)?)?$/ || /^  [^[:space:]#]/){exit} in_p{print}' "$workflow")
+[[ -n "$prepare_job" && -n "$publish_header" ]]
+grep -Eq '^    environment:[[:space:]]*android-preview-signing([[:space:]]*(#.*)?)?$' <<< "$publish_header"
+if grep -Eq '^    environment:' <<< "$prepare_job" || grep -Fq 'PR_PREVIEW_' <<< "$prepare_job"; then
+  printf 'Prepare job must not enter a signing environment or read preview signing secrets\n' >&2
+  exit 1
+fi
+for other_workflow in .github/workflows/*.yml .github/workflows/*.yaml; do
+  [[ -e "$other_workflow" && "$other_workflow" != "$workflow" ]] || continue
+  for token in android-preview-signing PR_PREVIEW_KEYSTORE PR_PREVIEW_KEY_ALIAS PR_PREVIEW_KEY_PASSWORD PR_PREVIEW_CERT_SHA256; do
+    reject "$token" "$other_workflow"
+  done
+done
 grep -Fq 'create("preview")' "$gradle"
 grep -Fq 'applicationIdSuffix = ".preview"' "$gradle"
 grep -Fq 'applicationIdSuffix = ".preview.pr$previewIdentity"' "$gradle"

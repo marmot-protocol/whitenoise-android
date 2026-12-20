@@ -29,17 +29,45 @@ internal suspend fun WhiteNoiseAppState.indexLegacyAlertGroups(
 ) {
     chatMuteOwner.upgrades.beginBootstrap(localAccounts, runtimeGeneration)
     val alerts = conversationAlertPreferences
+    val resources = alerts.resources
     val inventory = runCatching { ChatUpgradeInventory(appContext, voiceDraftEvictions.draftStore) }.getOrNull()
-    for (account in localAccounts) {
-        if (account.signedOut) continue
+    val signedInAccounts = localAccounts.filterNot { it.signedOut }
+    val globallyMatched = hashSetOf<String>()
+    var storeReadable = true
+    if (inventory != null) {
+        for (account in signedInAccounts) {
+            val owner = account.label
+            val identity = ChatUpgradeOwner(owner, account.accountIdHex, runtimeGeneration)
+            runCatchingCancellable {
+                inventory.rememberPins(owner, resources) { chatUpgradeOwner(owner) == identity }
+                globallyMatched += inventory.matchedHashes(owner, resources.entries(owner).keys)
+            }.onFailure {
+                storeReadable = false
+                appStateDebug(it) { "chat upgrade inventory read unavailable" }
+            }
+        }
+    }
+    for (account in signedInAccounts) {
         val owner = account.label
         val generation = runtimeGeneration
         val legacy = alerts.needsLegacyIndex(owner)
+        val needsInventoryIds =
+            inventory != null && (!storeReadable || inventory.needsIds(owner, globallyMatched, resources))
+        if (!legacy && !needsInventoryIds) continue
         runCatchingCancellable {
-            val ids = if (legacy || inventory?.needsIds() == true) readIds(owner) else emptyList()
+            val ids = readIds(owner)
             if (legacy) alerts.groupIdsForAccount(owner, ids)
             val identity = ChatUpgradeOwner(owner, account.accountIdHex, generation)
-            inventory?.remember(owner, ids) { chatUpgradeOwner(owner) == identity }
+            if (inventory != null) {
+                val matchedIds =
+                    inventory.rememberMatched(owner, ids, resources) { chatUpgradeOwner(owner) == identity }
+                globallyMatched += inventory.matchedHashes(owner, matchedIds)
+                if (storeReadable) {
+                    inventory.settleUnmatched(owner, globallyMatched, resources) {
+                        chatUpgradeOwner(owner) == identity
+                    }
+                }
+            }
         }.onFailure { appStateDebug(it) { "chat upgrade inventory unavailable" } }
     }
 }

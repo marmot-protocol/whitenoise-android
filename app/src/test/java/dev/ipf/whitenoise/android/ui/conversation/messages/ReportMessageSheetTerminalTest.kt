@@ -21,6 +21,7 @@ import org.robolectric.annotation.GraphicsMode
 class ReportMessageSheetTerminalTest {
     @get:Rule val rule = createComposeRule()
 
+    /** Team retry keeps team-only audience while dismissing immediately once without re-exposing group detail. */
     @Test fun successfulTeamRetryKeepsItsAudienceUntilTerminalDismissal() {
         val shown = mutableStateOf(true)
         val audience = mutableStateOf(ReportAudience.TeamMessage)
@@ -48,12 +49,12 @@ class ReportMessageSheetTerminalTest {
             // The host clears the completed group result before accepting terminal close.
             audience.value = ReportAudience.GroupAndTeam
             submitted!!()
+            assertEquals(1, dismissals)
         }
         rule.mainClock.advanceTimeBy(80)
-        rule.onNodeWithTag(REPORT_SHEET_TEST_TAG).assertExists()
         rule.onNodeWithTag(REPORT_TEAM_TOGGLE_TEST_TAG).assertDoesNotExist()
         rule.onNodeWithText(GROUP_DETAIL).assertDoesNotExist()
-        rule.runOnIdle { assertEquals(0, dismissals) }
+        rule.runOnIdle { assertEquals(1, dismissals) }
         rule.mainClock.advanceTimeBy(1000)
         rule.runOnIdle { assertEquals(1, dismissals) }
         rule.onNodeWithTag(REPORT_SHEET_TEST_TAG).assertDoesNotExist()

@@ -330,6 +330,7 @@ class TerminalPopupMotionTest {
 
     @Test fun photoSavingDuringExitCancelsDiscard() = photoDiscard(true)
 
+    /** Drives the photo editor discard confirmation through immediate dispatch, input veto, and saving veto. */
     private fun photoDiscard(
         saveDuringExit: Boolean,
         interruptInput: Boolean = false,
@@ -355,29 +356,35 @@ class TerminalPopupMotionTest {
                 )
             }
             rule.onNodeWithContentDescription("Rotate clockwise 90 degrees").performClick()
-            exercise(
+            val name =
                 when {
                     saveDuringExit -> "photo-saving"
                     interruptInput -> "photo-input-interruption"
                     else -> "photo-discard"
-                },
-                { rule.onNodeWithContentDescription("Close").performClick() },
-                { rule.onNodeWithText("Discard").performClick() },
-                when {
-                    saveDuringExit -> ({ holder.beginSaving() })
-                    interruptInput -> ({ inputEnabled.value = false })
-                    else -> null
-                },
-            )
+                }
+            capture(name, "forward") { rule.onNodeWithContentDescription("Close").performClick() }
             if (interruptInput || saveDuringExit) {
-                val recovery = if (saveDuringExit) "photo-saving" else "photo-input-interruption"
-                capture(recovery, "recovery-forward") {
+                rule.runOnIdle {
+                    if (saveDuringExit) holder.beginSaving() else inputEnabled.value = false
+                }
+                rule.mainClock.advanceTimeByFrame()
+                rule.onNodeWithText("Discard").performClick()
+                rule.mainClock.advanceTimeBy(400)
+                rule.runOnIdle { assertEquals(emptyList<String>(), calls) }
+                capture(name, "recovery-forward") {
                     inputEnabled.value = true
                     if (saveDuringExit) holder.finishSaving()
                 }
-                capture(recovery, "recovery-reverse") { rule.onNodeWithText("Discard").performClick() }
+                rule.runOnIdle { callback.value = { calls += "current" } }
+                rule.mainClock.advanceTimeByFrame()
+                rule.onNodeWithText("Discard").performClick()
                 rule.mainClock.advanceTimeBy(800)
                 rule.runOnIdle { assertEquals(listOf("current"), calls) }
+            } else {
+                rule.onNodeWithText("Discard").performClick()
+                rule.runOnIdle { assertEquals(listOf("accepted"), calls) }
+                rule.mainClock.advanceTimeBy(800)
+                rule.runOnIdle { assertEquals(listOf("accepted"), calls) }
             }
         } finally {
             bitmap.recycle()

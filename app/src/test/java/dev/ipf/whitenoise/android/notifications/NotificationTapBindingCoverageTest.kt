@@ -38,6 +38,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.LockSupport
 
 /**
  * Invariant: every notification tap route checks that its token was issued for the account it opens. A signed tap
@@ -238,8 +239,10 @@ class NotificationTapBindingCoverageTest {
         val installDir = File(context.cacheDir, "shortcut-interleave-test")
         installDir.deleteRecursively()
         installDir.mkdirs()
-        val installContext = isolatedNoBackupContext(installDir)
-        val purgeStarted = CountDownLatch(1)
+        val enteringPurge = CountDownLatch(1)
+        val installContext = isolatedNoBackupContext(installDir, onApplicationContext = enteringPurge::countDown)
+        // Warm the install key before acquiring mutationLock so the worker does not spend its wait on disk I/O.
+        assertTrue(ConversationShortcutKey.hmacHex("warmup", installContext) != null)
         val purgeFinished = CountDownLatch(1)
         var worker: Thread? = null
         try {
@@ -247,13 +250,14 @@ class NotificationTapBindingCoverageTest {
                 ShortcutManagerCompat.pushDynamicShortcut(context, legacyDirectShareShortcut(legacyId))
                 worker =
                     Thread {
-                        purgeStarted.countDown()
                         ConversationShortcutKey.warmAndPurgeLegacyShortcuts(installContext)
                         purgeFinished.countDown()
                     }.also(Thread::start)
-                assertTrue(purgeStarted.await(5, TimeUnit.SECONDS))
-                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
-                while (worker.state != Thread.State.BLOCKED && System.nanoTime() < deadline) Thread.yield()
+                assertTrue(enteringPurge.await(5, TimeUnit.SECONDS))
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+                while (worker.state != Thread.State.BLOCKED && System.nanoTime() < deadline) {
+                    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1))
+                }
                 assertEquals(Thread.State.BLOCKED, worker.state)
                 assertEquals(1L, purgeFinished.count)
                 InFlightConversationShortcuts.hold(legacyId)
@@ -536,11 +540,18 @@ class NotificationTapBindingCoverageTest {
         sticker = null,
     )
 
-    private fun isolatedNoBackupContext(dir: File): Context =
+    /** Wraps the test application with an isolated no-backup dir and notifies when purge enters applicationContext. */
+    private fun isolatedNoBackupContext(
+        dir: File,
+        onApplicationContext: () -> Unit = {},
+    ): Context =
         object : ContextWrapper(context) {
             override fun getNoBackupFilesDir(): File = dir
 
-            override fun getApplicationContext(): Context = this
+            override fun getApplicationContext(): Context {
+                onApplicationContext()
+                return this
+            }
         }
 
     private fun legacyDirectShareShortcut(id: String): ShortcutInfoCompat =
