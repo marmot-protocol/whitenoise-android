@@ -161,16 +161,21 @@ internal class FirstRunChats(
         createdName = name
     }
 
-    /** Forget the wiped profile and its welcome tap without reopening install-only setup. */
+    /**
+     * Called on the wipe journal's IO dispatcher. Keep the owner until the write succeeds so a failed
+     * commit that already changed SharedPreferences in memory still retries the removal.
+     */
     fun forgetWipedAccount(account: String) {
         if (createdAccount != account) return
-        preferences
-            .edit()
-            .remove(CREATED)
-            .remove(CREATED_NAME)
-            .remove(PENDING_ACTION)
-            .remove(PENDING_PROFILE)
-            .apply()
+        val saved =
+            preferences
+                .edit()
+                .remove(CREATED)
+                .remove(CREATED_NAME)
+                .remove(PENDING_ACTION)
+                .remove(PENDING_PROFILE)
+                .commit()
+        check(saved) { "Could not remove first-run account" }
         createdAccount = null
         createdName = null
         queue(null)

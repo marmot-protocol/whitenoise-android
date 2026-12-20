@@ -31,7 +31,7 @@
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AccountResidueCleanup.kt",
         "surface": "Welcome actions after an account wipe",
-        "anchor": "firstRunChats.forgetWipedAccount(wipedRef)",
+        "anchor": "firstRunChats.forgetWipedAccount(account)",
         "test_ids": [
           "ACC-015"
         ]

@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.app.Application
+import android.content.SharedPreferences
 import android.net.Uri
 import androidx.core.content.pm.ShortcutManagerCompat
 import dev.ipf.marmotkit.AccountSummaryFfi
@@ -100,6 +101,57 @@ class AccountWipePrivateCleanupTest {
     fun setUp() {
         ShortcutManagerCompat.removeAllDynamicShortcuts(context)
     }
+
+    /** A restart between native removal and local cleanup must not leave the welcome destination behind. */
+    @Test
+    fun startupResumesConfirmedWipeAndClearsFirstRunStateBeforeSettling() =
+        runBlocking {
+            val original = appState()
+            original.firstRunChats.recordCreated(WIPED, "Linden")
+            original.firstRunChats.complete(WIPED)
+            val edit = original.preferences.edit()
+            edit.putString(FirstRunChats.PENDING_ACTION, "ShareProfile")
+            edit.putString(FirstRunChats.PENDING_PROFILE, "npub1friend")
+            assertTrue(edit.commit())
+            val cleanup = AccountWipeCleanup(WIPED, shareAccount = null, removed = true)
+            assertTrue(original.accountWipeCleanupJournal().record(cleanup))
+
+            val restarted = appState(listOf(account(SURVIVING)))
+            assertEquals(WIPED, restarted.firstRunChats.createdAccount)
+            restarted.scheduleAccountResidueReconciliation(restarted.accounts, restarted.accountListLifetime.advance())
+            withTimeout(RETRY_TIMEOUT_MS) {
+                while (restarted.readAccountWipeCleanup { pendingFor(WIPED) } != null) delay(RETRY_POLL_MS)
+            }
+            for (snapshot in listOf(restarted.firstRunChats, FirstRunChats(restarted.preferences))) {
+                assertNull(snapshot.createdAccount)
+                assertNull(snapshot.createdName)
+                assertNull(snapshot.pendingAction)
+                assertNull(snapshot.pendingProfile)
+            }
+            assertTrue(restarted.preferences.getBoolean(FirstRunChats.COMPLETE, false))
+        }
+
+    /** A failed commit can change the preferences in memory. Retry before retiring the journal anyway. */
+    @Test
+    fun failedWelcomeRemovalKeepsTheWipePendingUntilACommitSucceeds() =
+        runBlocking {
+            var refuseWrites = false
+            val preferences = FailingScopedCommits(appState().preferences) { refuseWrites }
+            val state = appState(preferences = preferences)
+            state.firstRunChats.recordCreated(WIPED, "Linden")
+            val cleanup = AccountWipeCleanup(WIPED, shareAccount = null, removed = true)
+            assertTrue(state.accountWipeCleanupJournal().record(cleanup))
+            refuseWrites = true
+            repeat(2) {
+                assertFalse(state.finishAccountWipeCleanup(cleanup, shareFiles()))
+                assertNotNull(state.readAccountWipeCleanup { pendingFor(WIPED) })
+            }
+            refuseWrites = false
+            assertTrue(state.finishAccountWipeCleanup(cleanup, shareFiles()))
+            assertNull(state.readAccountWipeCleanup { pendingFor(WIPED) })
+            assertNull(state.firstRunChats.createdName)
+            assertNull(FirstRunChats(preferences).createdAccount)
+        }
 
     /** Only a confirmed wipe of the account that owns the welcome tap can remove it. */
     @Test
@@ -666,12 +718,14 @@ class AccountWipePrivateCleanupTest {
 
     private fun appState(
         accounts: List<AccountSummaryFfi> = listOf(account(WIPED), account(SURVIVING)),
+        preferences: SharedPreferences? = null,
         accountIdHexResolver: suspend (String) -> String? = { null },
     ): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
             draftStore = DraftStore.forContext(context),
             accountIdHexResolver = accountIdHexResolver,
+            preferences = preferences,
             accounts = accounts,
             activeAccountRef = WIPED,
         ).also { state ->
