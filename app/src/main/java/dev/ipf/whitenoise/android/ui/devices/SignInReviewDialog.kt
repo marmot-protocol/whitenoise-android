@@ -37,6 +37,7 @@ internal fun SignInReviewDialog(
     onAnswer: (SignInResponseFfi) -> Unit,
     onClose: () -> Unit,
     mine: Boolean = false,
+    linkHere: Boolean = false,
     onMine: () -> Unit = {},
 ) {
     val choice = signInAnswerChoice(signIn)
@@ -56,7 +57,7 @@ internal fun SignInReviewDialog(
         text = {
             val message = step.message
             if (message == null) {
-                SignInReviewText(signIn, choice, mine)
+                SignInReviewText(signIn, choice, mine, linkHere)
             } else {
                 Text(stringResource(message), Modifier.fadingVerticalScroll())
             }
@@ -192,20 +193,26 @@ private fun RejectButton(
 
 /**
  * The dialog's body: when the sign-in appeared, what it says it is, what the question means and what rejecting
- * does.
+ * does. Only point back to this phone if it offers Link this device.
  */
 @Composable
 private fun SignInReviewText(
     signIn: UnrecognizedSignInFfi,
     choice: SignInAnswerChoice,
     mine: Boolean,
+    linkHere: Boolean,
 ) {
     val explain = choice != SignInAnswerChoice.DismissOnly && !signIn.otherPqKey
     Column(Modifier.fadingVerticalScroll(), verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
         signInWhen(signIn)?.let { Text(it) }
         signInSummary(signIn, mine).forEach { Text(it) }
         if (explain) {
-            val detail = if (signIn.beforeThisDevice) R.string.sign_in_detail_before else R.string.sign_in_detail_new
+            val detail =
+                when {
+                    !signIn.beforeThisDevice -> R.string.sign_in_detail_new
+                    linkHere -> R.string.sign_in_detail_before
+                    else -> R.string.sign_in_detail_before_unlinked
+                }
             Text(stringResource(detail))
         }
         if (signIn.previouslyLinkedHere) Text(stringResource(R.string.sign_in_previously_linked))

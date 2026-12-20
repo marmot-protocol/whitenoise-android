@@ -30,7 +30,7 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientPersonRow
 import dev.ipf.whitenoise.android.ui.group.GroupMemberRosterRow
 import dev.ipf.whitenoise.android.ui.group.detailsController
 import dev.ipf.whitenoise.android.ui.group.detailsGroup
-import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
@@ -47,7 +47,7 @@ import org.junit.Test
 import org.robolectric.annotation.Config
 
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
-class LookalikeRowsScreenshotTest : ShotsComposeTest() {
+class LookalikeRowsScreenshotTest : ShotsComposeV2Test() {
     /** Drop cached picture fixtures between test cases and retries. */
     @After
     fun clearPictureFixtures() = AvatarImageLoader.clear()
@@ -59,6 +59,21 @@ class LookalikeRowsScreenshotTest : ShotsComposeTest() {
     @Test fun amoled() = capture("amoled", dark = true, amoled = true)
 
     @Test fun largeRtl() = capture("rtl_200", dark = true, amoled = true, large = true)
+
+    /** Verifies selecting a lookalike picker row and dismissing one caution pair without hiding higher warnings. */
+    @Test
+    fun selectionAndPairDismissal() {
+        val state = emptyAppState()
+        var selections = 0
+        mountLookalikeRows(state, onSelect = { selections++ })
+        composeRule.onNodeWithText("Possible impersonator").performClick()
+        composeRule.runOnIdle {
+            assertEquals(1, selections)
+            state.dismissLookalikeWarning(ACCOUNT_REF, PEER_B, PEER_A)
+        }
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText("Similar name").fetchSemanticsNodes().isEmpty() }
+        composeRule.onNodeWithText("Possible impersonator").assertIsDisplayed()
+    }
 
     /** A copied picture warns until local metadata replaces it. Unrelated stripes leave the row quiet. */
     @Test
@@ -131,18 +146,28 @@ class LookalikeRowsScreenshotTest : ShotsComposeTest() {
         return Bitmap.createBitmap(pixels, 36, 36, Bitmap.Config.ARGB_8888).asImageBitmap()
     }
 
-    /** Render all three warning levels together, then check row selection and pair-specific dismissal. */
+    /** Render all three warning levels together and verify the visual baseline for this theme configuration. */
     private fun capture(
         name: String,
         dark: Boolean = false,
         amoled: Boolean = false,
         large: Boolean = false,
     ) {
-        val state = emptyAppState()
+        mountLookalikeRows(emptyAppState(), dark = dark, amoled = amoled, large = large)
+        composeRule.onNodeWithTag("lookalikes").captureRoboImage("src/test/snapshots/lookalike_rows_$name.png")
+    }
+
+    /** Mounts all three lookalike warning levels under the v2 standard test dispatcher. */
+    private fun mountLookalikeRows(
+        state: WhiteNoiseAppState,
+        dark: Boolean = false,
+        amoled: Boolean = false,
+        large: Boolean = false,
+        onSelect: () -> Unit = {},
+    ) {
         state.setContactNickname(PEER_A, "Alice")
         state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(PEER_B, null, "Alice", null))
         val follows = FollowedPeople.of(emptyList(), ACCOUNT_HEX, ACCOUNT_REF)
-        var selections = 0
         composeRule.setContent {
             ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (large) 2f else 1f, rtl = large) {
                 CompositionLocalProvider(LocalFollowedPeople provides follows) {
@@ -150,7 +175,7 @@ class LookalikeRowsScreenshotTest : ShotsComposeTest() {
                         Surface(Modifier.fillMaxWidth().testTag("lookalikes")) {
                             Column(Modifier.padding(vertical = WhiteNoiseSpacing.Related)) {
                                 RosterRow(state)
-                                PickerRows { selections++ }
+                                PickerRows(onSelect)
                             }
                         }
                     }
@@ -161,14 +186,6 @@ class LookalikeRowsScreenshotTest : ShotsComposeTest() {
         composeRule.awaitTextDisplayed("Possible impersonator")
         composeRule.awaitTextDisplayed("Unofficial account")
         composeRule.onNodeWithText("Member").assertIsDisplayed()
-        composeRule.onNodeWithTag("lookalikes").captureRoboImage("src/test/snapshots/lookalike_rows_$name.png")
-        composeRule.onNodeWithText("Possible impersonator").performClick()
-        composeRule.runOnIdle {
-            assertEquals(1, selections)
-            state.dismissLookalikeWarning(ACCOUNT_REF, PEER_B, PEER_A)
-        }
-        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText("Similar name").fetchSemanticsNodes().isEmpty() }
-        composeRule.onNodeWithText("Possible impersonator").assertIsDisplayed()
     }
 
     /** Keep the member role visible alongside a neutral first-name match. */

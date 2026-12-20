@@ -75,6 +75,7 @@
     <string name="link_device_ended_rejected">Este inicio de sesión fue rechazado en uno de tus dispositivos.</string>
     <string name="link_device_ended_link_failed">Ambos dispositivos confirmaron, pero la vinculación no terminó. Es posible que el dispositivo siga apareciendo hasta que termine la limpieza.</string>
     <string name="link_device_action_failed">No se pudo completar ese paso de la vinculación</string>
+    <string name="link_device_comparison_ready">Termina de vincular este dispositivo.</string>
     <string name="link_device_in_progress">Vinculación en curso</string>
     <string name="link_request_title">¿Vincular un dispositivo nuevo?</string>
     <string name="link_request_other_profile">Un dispositivo nuevo pide vincularse a %1$s. Cambia a ese perfil para revisar la solicitud.</string>
@@ -137,8 +138,9 @@
     <string name="sign_in_signed_out">Ya no tiene sesión iniciada</string>
     <string name="sign_in_question_new">¿Fuiste tú?</string>
     <string name="sign_in_question_before">¿Aún tienes este dispositivo?</string>
-    <string name="sign_in_detail_new">Alguien ha iniciado sesión en otro dispositivo. Si fuiste tú, puedes vincularlo. Si es una app tuya que no quieres vincular, toca «Es mía, no vincular». Si no fuiste tú, toca «No fui yo».</string>
-    <string name="sign_in_detail_before">Este dispositivo tenía sesión iniciada en la cuenta antes que este. Si aún lo tienes, vincula este dispositivo desde él o empieza de cero. Si no lo reconoces, toca «No lo reconozco».</string>
+    <string name="sign_in_detail_new">Alguien ha iniciado sesión en otro dispositivo. Si fuiste tú, abre Configuración → Perfil → Dispositivos → Vincular este dispositivo en el dispositivo nuevo. Si es una app tuya que no quieres vincular, toca «Es mía, no vincular». Si no fuiste tú, toca «No fui yo».</string>
+    <string name="sign_in_detail_before">Este dispositivo tenía sesión iniciada en la cuenta antes que este. Si aún lo tienes, abre Configuración → Perfil → Dispositivos → Vincular este dispositivo aquí o empieza de cero. Si no lo reconoces, toca «No lo reconozco».</string>
+    <string name="sign_in_detail_before_unlinked">Este dispositivo tenía sesión iniciada en la cuenta antes que este. Si aún lo tienes, abre Configuración → Perfil → Dispositivos → Vincular este dispositivo en el dispositivo sin vincular. Si no lo reconoces, toca «No lo reconozco».</string>
     <string name="sign_in_previously_linked">Un dispositivo vinculado aquí anteriormente no aparece en la lista actual de este dispositivo. Abre ambos dispositivos para comprobar el vínculo.</string>
     <string name="sign_in_reject">No fui yo</string>
     <string name="sign_in_reject_confirm">Se marcará en todos tus dispositivos que este inicio de sesión no fue tuyo y se mostrará una alerta de seguridad. El dispositivo seguirá conectado a la cuenta y tu clave seguirá siendo la misma.</string>

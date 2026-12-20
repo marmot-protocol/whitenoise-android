@@ -16,10 +16,13 @@ internal suspend fun ConversationController.publishQueuedMedia(
             admitComposerMediaAgentPrompt(account, retained) {
                 requireOptimisticSendNotCancelled(key)
                 check(mediaUploadSessionStillCurrent(account))
+                retained.admissionDispatched = true
                 mediaPublisher?.invoke(account, group.groupIdHex, references, retained.caption)
                     ?: admitRetainedMedia(account, references, retained, tempId)
             }
+        val stagedReply = retained.takeStagedReplyForAcceptance()
         recordOptimisticSendAcceptance(key, accepted)
+        if (stagedReply != null) consumeAcceptedReplyDraft(account, stagedReply)
         accepted
     }
 

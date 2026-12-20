@@ -29,7 +29,8 @@ class ConfirmDialogMotionTest {
     @get:Rule val composeRule = createComposeRule()
     private val rule get() = composeRule
 
-    @Test fun terminalActionWaitsForExitAndRunsOnlyOnce() {
+    /** Tapping confirm dispatches immediately without waiting on exit animation and never double-fires. */
+    @Test fun terminalActionRunsImmediatelyOnTapAndOnlyOnce() {
         val open = mutableStateOf(true)
         var confirmed = 0
         rule.mainClock.autoAdvance = false
@@ -47,16 +48,18 @@ class ConfirmDialogMotionTest {
         }
         rule.mainClock.advanceTimeBy(400)
         rule.onNodeWithTag("confirmation.confirm").performClick()
-        rule.mainClock.advanceTimeBy(80)
-        rule.runOnIdle { assertEquals(0, confirmed) }
+        rule.runOnIdle { assertEquals(1, confirmed) }
         rule.mainClock.advanceTimeBy(400)
         rule.runOnIdle { assertEquals(1, confirmed) }
         rule.mainClock.advanceTimeBy(800)
         rule.runOnIdle { assertEquals(1, confirmed) }
     }
 
-    @Test fun replacementPresentationCancelsAcceptedTerminalAction() {
-        val owner = mutableStateOf<Any>(Any())
+    /** Confirming one owner dispatches once, and a replacement owner gets a fresh single confirm budget. */
+    @Test fun replacementPresentationGetsFreshSingleConfirmBudget() {
+        val first = Any()
+        val second = Any()
+        val owner = mutableStateOf<Any>(first)
         val accepted = mutableListOf<Any>()
         rule.mainClock.autoAdvance = false
         rule.setContent {
@@ -71,12 +74,16 @@ class ConfirmDialogMotionTest {
         }
         rule.mainClock.advanceTimeBy(400)
         rule.onNodeWithTag("confirmation.confirm").performClick()
-        rule.runOnIdle { owner.value = Any() }
-        rule.mainClock.advanceTimeBy(800)
-        rule.runOnIdle { assertEquals(emptyList<Any>(), accepted) }
+        rule.runOnIdle {
+            assertEquals(listOf(first), accepted)
+            owner.value = second
+            androidx.compose.runtime.snapshots.Snapshot
+                .sendApplyNotifications()
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
         rule.onNodeWithTag("confirmation.confirm").performClick()
-        rule.mainClock.advanceTimeBy(400)
-        rule.runOnIdle { assertEquals(listOf(owner.value), accepted) }
+        rule.runOnIdle { assertEquals(listOf(first, second), accepted) }
     }
 
     @Test fun reducedMotionConfirmsWithoutAVisibilityDelay() {

@@ -163,7 +163,11 @@ internal fun PopupSurfaceMotion.SpeechChoiceDialogBody(
                                 selected = choice.selected,
                                 onClick = {
                                     if (active && currentPopup.acceptsInput && !currentShowingEditor) {
-                                        if (choice.keepOpen) choice.onClick() else currentPopup.close(choice.onClick)
+                                        if (choice.keepOpen) {
+                                            choice.onClick()
+                                        } else {
+                                            currentPopup.closeNow(choice.onClick)
+                                        }
                                     }
                                 },
                                 modifier = Modifier.testTag("speech.choice.$index"),

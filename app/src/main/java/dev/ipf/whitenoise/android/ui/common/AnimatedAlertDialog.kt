@@ -17,7 +17,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -92,7 +91,14 @@ internal fun AnimatedAlertDialog(
     var sourceCurrent by remember(source) { mutableStateOf(true) }
     val sourceEligible = measured && sourceCurrent
     val ready = (!sourceEligible || windowReady) && presentationReady
-    val surface =
+    lateinit var surface: PopupSurfaceMotion
+    val invalidateStaleSource = {
+        if (sourceCurrent && source != null && !source.isCurrent()) {
+            sourceCurrent = false
+            surface.invalidateSource()
+        }
+    }
+    surface =
         rememberPopupSurfaceMotion(
             true,
             onDismissRequest,
@@ -100,14 +106,15 @@ internal fun AnimatedAlertDialog(
             dismissEnabled = dismissEnabled,
             onDismissStart = onDismissStart,
             presentationReady = ready,
-            inputDuringEntry = !measured,
             closeKey = closeKey,
+            onCloseStart = { invalidateStaleSource() },
         )
     if (!surface.visible) return
     // Frames read presence in layout and draw; composition only needs the moment the morph ends.
     val morphing by remember(source, measured, surface.presence) {
         derivedStateOf { measured && sourceCurrent && surface.presence.value < 1f }
     }
+    LaunchedEffect(source, morphing) { if (morphing) invalidateStaleSource() }
     DisposableEffect(source, measured, surface.presence) {
         // Read the same readiness and clock as the renderer, including preparation and fallback.
         source?.let { activation ->
@@ -117,16 +124,6 @@ internal fun AnimatedAlertDialog(
         }
         onDispose { source?.contourOwnership = null }
     }
-    LaunchedEffect(source, surface.presence) {
-        if (source != null) {
-            snapshotFlow { surface.presence.value }.collect {
-                if (sourceCurrent && !source.isCurrent()) {
-                    sourceCurrent = false
-                    surface.invalidateSource()
-                }
-            }
-        }
-    }
     AlertDialog(
         onDismissRequest = { surface.dismissOrReturn(onDismissStep) },
         confirmButton = {
@@ -135,11 +132,13 @@ internal fun AnimatedAlertDialog(
             DialogWindowMotion(surface.presence)
             val window = (view.parent as? DialogWindowProvider)?.window
             val nativeWindowSize = remember(window) { window?.attributes?.let { it.width to it.height } }
+            var windowExpanded by remember(window) { mutableStateOf(false) }
             LaunchedEffect(window, nativeWidth, measured, sourceCurrent) {
                 if (sourceEligible && window != null && nativeWidth != null) {
                     // Retain Material's ordinary measured width; only its native drawing window expands.
                     destination = Rect.Zero
                     window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    windowExpanded = true
                     withFrameNanos { }
                     withFrameNanos { }
                     windowReady = !destination.isEmpty
@@ -148,7 +147,8 @@ internal fun AnimatedAlertDialog(
                         sourceCurrent = false
                         surface.invalidateSource()
                     }
-                } else if (!sourceEligible && nativeWindowSize != null) {
+                } else if (!sourceEligible && windowExpanded && nativeWindowSize != null) {
+                    windowExpanded = false
                     window?.setLayout(nativeWindowSize.first, nativeWindowSize.second)
                 }
             }
@@ -169,10 +169,7 @@ internal fun AnimatedAlertDialog(
                     if (measured) {
                         if (nativeWidth == null) nativeWidth = with(density) { coordinates.size.width.toDp() }
                         dialogView?.let { destination = coordinates.motionBoundsOnScreen(it) }
-                        if (sourceCurrent && source != null && !source.isCurrent()) {
-                            sourceCurrent = false
-                            surface.invalidateSource()
-                        }
+                        invalidateStaleSource()
                     }
                 }.then(
                     if (morphing && source != null) {
@@ -206,13 +203,13 @@ private fun PopupSurfaceMotion.dismissOrReturn(onDismissStep: (() -> Unit)?) {
 }
 
 /**
- * Native window fading/dimming must follow the same clock as its surface, including the last frame. Every dim write
- * relayouts the dialog window, so a window without dim is configured once and only a real dim follows the frames.
+ * Configures the dialog window once on attach: disables platform window animations and applies [dimAmount] (or the
+ * window's existing dim) without per-frame `WindowManager.relayoutWindow` IPCs.
  */
 @Composable
 @Suppress("FunctionNaming")
 internal fun DialogWindowMotion(
-    presence: State<Float>,
+    @Suppress("UNUSED_PARAMETER") presence: State<Float>,
     dimAmount: Float? = null,
 ) {
     val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
@@ -221,13 +218,8 @@ internal fun DialogWindowMotion(
     // animation or dim on disposal would flash after our final transparent frame.
     DisposableEffect(window, dim) {
         window.setWindowAnimations(0)
-        window.setDimAmount(dim * presence.value)
+        if (window.attributes.dimAmount != dim) window.setDimAmount(dim)
         onDispose {}
-    }
-    if (dim > 0f) {
-        LaunchedEffect(window, presence, dim) {
-            snapshotFlow { presence.value }.collect { window.setDimAmount(dim * it) }
-        }
     }
 }
 

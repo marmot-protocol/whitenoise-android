@@ -63,7 +63,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class SettingsSearchNavigationTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private var capabilityCalls = 0
+    private val capabilityCalls = AtomicInteger()
     private val nativeAccessCalls = AtomicInteger()
     private val profileNameReads = AtomicInteger()
 
@@ -228,14 +228,17 @@ class SettingsSearchNavigationTest {
     }
 
     @Test fun typingDeletionAndClearDoNotRediscoverPlatformCapabilities() {
-        mount()
+        val appState = mount()
+        composeRule.waitUntil(timeoutMillis = 5000) {
+            appState.notificationDelivery.nativePushCapabilityCache.capability != null
+        }
         composeRule.waitForIdle()
-        val baseline = capabilityCalls
+        val baseline = capabilityCalls.get()
         search("f")
         listOf("fo", "font", "font s", "font", "").forEach { query ->
             composeRule.onNodeWithTag("settings.search.field").performTextReplacement(query)
         }
-        composeRule.runOnIdle { assertEquals(baseline, capabilityCalls) }
+        composeRule.runOnIdle { assertEquals(baseline, capabilityCalls.get()) }
         composeRule.onNodeWithText(context.getString(R.string.appearance)).assertIsDisplayed()
     }
 
@@ -501,7 +504,7 @@ class SettingsSearchNavigationTest {
                 },
                 profileRefreshRequest = {},
                 nativePushCapabilityResolver = {
-                    capabilityCalls++
+                    capabilityCalls.incrementAndGet()
                     NativePushCapability.Available
                 },
             )
