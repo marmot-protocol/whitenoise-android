@@ -11,6 +11,12 @@ internal class AccountWipeJournalIndex {
     private var seeded = false
     private val activeFileNames = mutableSetOf<String>()
 
+    /**
+     * Names this process has written and not yet confirmed deleted. [seed] and [invalidate] leave them alone,
+     * because a directory listing taken before a write can seed the index after that write lands.
+     */
+    private val pendingFileNames = mutableSetOf<String>()
+
     /** Whether the index has been seeded from a successful directory scan without a subsequent failure. */
     fun isSeeded(): Boolean = synchronized(lock) { seeded }
 
@@ -20,7 +26,7 @@ internal class AccountWipeJournalIndex {
      */
     fun isKnownAbsent(account: String): Boolean {
         val fileName = accountWipeJournalFileName(account)
-        return synchronized(lock) { seeded && fileName !in activeFileNames }
+        return synchronized(lock) { seeded && fileName !in activeFileNames && fileName !in pendingFileNames }
     }
 
     /** Seeds the index with the complete set of `.json` record filenames observed in the journal directory. */
@@ -32,17 +38,16 @@ internal class AccountWipeJournalIndex {
         }
     }
 
-    /** Marks [fileName] as active before committing a write so concurrent activations never bypass the journal. */
+    /** Marks [fileName] as pending before committing a write so concurrent activations never bypass the journal. */
     fun markPending(fileName: String) {
-        synchronized(lock) {
-            if (seeded) activeFileNames += fileName
-        }
+        synchronized(lock) { pendingFileNames += fileName }
     }
 
     /** Removes [fileName] only after its base and backup files are confirmed deleted from disk. */
     fun markFinished(fileName: String) {
         synchronized(lock) {
-            if (seeded) activeFileNames -= fileName
+            activeFileNames -= fileName
+            pendingFileNames -= fileName
         }
     }
 
