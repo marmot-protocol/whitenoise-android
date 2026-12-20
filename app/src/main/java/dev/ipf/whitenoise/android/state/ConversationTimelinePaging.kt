@@ -384,7 +384,7 @@ private suspend fun ConversationController.pageNewerIfActive(
     handle: PagingHandle,
     origin: PagingOrigin,
     trace: PerformanceTrace? = null,
-    onInstalledAfterPage: (InstalledConversationWindow?) -> Unit = {},
+    onInstalledAfterPage: ((InstalledConversationWindow?) -> Unit)? = null,
 ): TimelinePageOutcome? {
     if (!retainsSubscription(handle)) return null
     var initialInstalled: InstalledConversationWindow? = null
@@ -404,7 +404,7 @@ private suspend fun ConversationController.pageNewerIfActive(
                 }
                 withContext(Dispatchers.IO) { handle.paginateForwards(ConversationTimelinePageLimit) }.also {
                     if (it is TimelinePageOutcome.Advanced) {
-                        onInstalledAfterPage(handle.latestInstalledWindow())
+                        onInstalledAfterPage?.invoke(handle.latestInstalledWindow())
                     }
                 }
             }

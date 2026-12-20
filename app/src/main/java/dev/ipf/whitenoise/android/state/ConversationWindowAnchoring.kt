@@ -238,13 +238,14 @@ internal fun ConversationController.ownsTimelineHandle(handle: ConversationTimel
         !accountTeardownRequested && timelineSubscription === handle && window.readySubscription === handle
     }
 
-/** True when [other] keeps the same anchor kind, forward availability, and message slice as this window (#5784). */
+/** True when [other] keeps the same following/parked mode, forward availability, and message slice (#5784). */
 internal fun InstalledConversationWindow.sameWindowPosition(other: InstalledConversationWindow?): Boolean {
     if (other == null) return false
-    val sameAnchor =
-        frame.anchor.kind == other.frame.anchor.kind &&
-            page.hasMoreAfter == other.page.hasMoreAfter
-    return sameAnchor &&
+    val sameFollowing =
+        (frame.anchor.kind == ConversationAnchorKindFfi.LATEST) ==
+            (other.frame.anchor.kind == ConversationAnchorKindFfi.LATEST)
+    val sameScope = sameFollowing && page.hasMoreAfter == other.page.hasMoreAfter
+    return sameScope &&
         page.messages.size == other.page.messages.size &&
         page.messages.indices.all { index ->
             page.messages[index].messageIdHex == other.page.messages[index].messageIdHex

@@ -315,18 +315,22 @@ class ConversationJumpToNewestPagingCoverageTest {
         assertEquals(0, subscription.forwardsCallCount)
     }
 
-    /** Refreshing the same parked position during forward NOT_READY backoff preserves the bounded retry (#5784). */
+    /** Refreshing a MESSAGE-anchored window to RETAINED on the same rows during backoff preserves the retry (#5784). */
     @Test
     fun newerPageNotReadyBackoffContinuesWhenSameParkedPositionRefreshes() {
         val newerId = "f1".repeat(32)
         val forwards = mutableListOf<TimelinePageOutcome>()
         val (conversation, subscription) = parkedConversation(forwardsOutcomes = forwards)
-        val parked = checkNotNull(subscription.installedWindow)
-        val refreshed = parked.copy(frame = frame(ConversationAnchorKindFfi.RETAINED, sequence = 2uL))
+        val messageAnchored =
+            checkNotNull(subscription.installedWindow).copy(
+                frame = frame(ConversationAnchorKindFfi.MESSAGE, sequence = 1uL),
+            )
+        subscription.installedWindow = messageAnchored
+        val refreshed = messageAnchored.copy(frame = frame(ConversationAnchorKindFfi.RETAINED, sequence = 2uL))
         val advancedPage =
-            timelinePage(*(parked.page.messages + timelineRecord(newerId, 10uL)).toTypedArray())
+            timelinePage(*(messageAnchored.page.messages + timelineRecord(newerId, 10uL)).toTypedArray())
                 .copy(hasMoreBefore = true, hasMoreAfter = false)
-        forwards += TimelinePageOutcome.Unchanged(ConversationWindowUnchangedReason.NOT_READY, parked.page)
+        forwards += TimelinePageOutcome.Unchanged(ConversationWindowUnchangedReason.NOT_READY, messageAnchored.page)
         forwards += TimelinePageOutcome.Advanced(advancedPage)
 
         val paging =
@@ -334,7 +338,7 @@ class ConversationJumpToNewestPagingCoverageTest {
                 conversation.loadNewerPageInternal(ConversationPagingOrigin.EXPLICIT, warmEventCards = false)
             }
         awaitConversationCondition { subscription.forwardsCallCount >= 1 }
-        // Passive visible-read anchor installs a fresh revision of the same parked rows during backoff.
+        // Passive visible-read anchor parks the same MESSAGE-anchored rows as RETAINED during backoff.
         subscription.installedWindow = refreshed
         awaitConversationCondition {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
