@@ -129,7 +129,7 @@ class ProfileGroupInviteWaitTest {
     @Test
     fun backgroundInviteSettlesOnlyAdmittedGroupWhenAccountChanges() =
         runBlocking {
-            val acknowledgement = CompletableDeferred<Continuation<Unit>>()
+            val acknowledgement = CompletableDeferred<Continuation<Boolean>>()
             val state = appState(acknowledgement = acknowledgement)
             val resumeAcknowledgement = startAdmittedInvite(state, acknowledgement)
             val owner = state.profileGroupInvites
@@ -138,7 +138,7 @@ class ProfileGroupInviteWaitTest {
                 state.switchMediaSessionForTest("other-account")
                 assertFalse(owner.isVisible(oldSnapshot.id))
             } finally {
-                resumeAcknowledgement.resume(Unit)
+                resumeAcknowledgement.resume(true)
             }
             val retrySettled = start { state.withGroupCommitLock(ConversationTimelineTestIds.ACCOUNT_REF, GROUP_B) {} }
             awaitWithMainLooper { retrySettled.isCompleted && owner.state.value == null }
@@ -152,14 +152,14 @@ class ProfileGroupInviteWaitTest {
     @Test
     fun backgroundInviteCancelLetsAdmittedRetryFinishForTheSameAccount() =
         runBlocking {
-            val acknowledgement = CompletableDeferred<Continuation<Unit>>()
+            val acknowledgement = CompletableDeferred<Continuation<Boolean>>()
             val state = appState(acknowledgement = acknowledgement)
             val resumeAcknowledgement = startAdmittedInvite(state, acknowledgement)
             val owner = state.profileGroupInvites
             try {
                 assertTrue(owner.cancel())
             } finally {
-                resumeAcknowledgement.resume(Unit)
+                resumeAcknowledgement.resume(true)
             }
             awaitWithMainLooper { owner.state.value?.isTerminal == true }
             assertEquals(listOf(GROUP_A, GROUP_B, GROUP_B), invites)
@@ -172,8 +172,8 @@ class ProfileGroupInviteWaitTest {
     /** Holds the acknowledgement between the user confirming and native invite dispatch. */
     private suspend fun startAdmittedInvite(
         state: WhiteNoiseAppState,
-        acknowledgement: CompletableDeferred<Continuation<Unit>>,
-    ): Continuation<Unit> {
+        acknowledgement: CompletableDeferred<Continuation<Boolean>>,
+    ): Continuation<Boolean> {
         assertTrue(state.startProfileGroupInvites(INVITEE, "Alex", REVIEWED_TARGETS))
         awaitWithMainLooper { state.groupChangeConfirmations.pending != null }
         checkNotNull(state.groupChangeConfirmations.pending).answer(proceed = true)
@@ -464,7 +464,7 @@ class ProfileGroupInviteWaitTest {
     private fun appState(
         queued: Set<String> = emptySet(),
         failFirstAttempt: Set<String> = emptySet(),
-        acknowledgement: CompletableDeferred<Continuation<Unit>>? = null,
+        acknowledgement: CompletableDeferred<Continuation<Boolean>>? = null,
     ) = WhiteNoiseAppState(
         context = ApplicationProvider.getApplicationContext(),
         draftStore = DraftStore(StateBNoDrafts),
@@ -479,7 +479,7 @@ class ProfileGroupInviteWaitTest {
     private fun runtime(
         queued: Set<String>,
         failFirstAttempt: Set<String>,
-        acknowledgement: CompletableDeferred<Continuation<Unit>>?,
+        acknowledgement: CompletableDeferred<Continuation<Boolean>>?,
     ): MarmotInterface =
         Proxy.newProxyInstance(MarmotInterface::class.java.classLoader, arrayOf(MarmotInterface::class.java)) {
             _,
@@ -525,13 +525,13 @@ class ProfileGroupInviteWaitTest {
 
     /** Records a one-attempt acknowledgement and optionally pauses until the test switches accounts or cancels. */
     private fun acknowledgeGroupB(
-        acknowledgement: CompletableDeferred<Continuation<Unit>>?,
+        acknowledgement: CompletableDeferred<Continuation<Boolean>>?,
         arguments: Array<out Any?>?,
     ): Any {
         check(groupBAcknowledged.compareAndSet(false, true))
-        if (acknowledgement == null) return Unit
+        if (acknowledgement == null) return true
         @Suppress("UNCHECKED_CAST")
-        val continuation = arguments?.last() as Continuation<Unit>
+        val continuation = arguments?.last() as Continuation<Boolean>
         check(acknowledgement.complete(continuation.intercepted()))
         return COROUTINE_SUSPENDED
     }
