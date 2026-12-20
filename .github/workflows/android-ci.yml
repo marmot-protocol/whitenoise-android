@@ -1087,10 +1087,10 @@ jobs:
           path: ${{ runner.temp }}/marmotkit-cache
           key: marmotkit-${{ runner.os }}-${{ steps.marmotkit.outputs.sha }}
 
-      # Four heavy Kotlin test compilations previously shared one compiler JVM.
-      # Each runner owns one flavor and one active compiler task. Give the Kotlin
-      # daemon room for test bytecode generation. Compiling androidTest here on the
-      # warm daemon takes ~15-30 s instead of contending with Robolectric forks on shard 0.
+      # Unit-test bytecode generation can exhaust the 5 GiB Kotlin daemon.
+      # Compile one flavor in a single Gradle JVM to give the compiler more
+      # heap within the runner's memory budget. The warmed JVM also compiles
+      # androidTest before the Robolectric shards start.
       - name: Compile main and test source sets
         timeout-minutes: 25
         run: |
@@ -1110,7 +1110,8 @@ jobs:
           fi
           touch "$RUNNER_TEMP/compile-started"
           ./gradlew "${tasks[@]}" --max-workers=1 --build-cache --profile --no-daemon --stacktrace \
-            -Pkotlin.daemon.jvmargs=-Xmx5g
+            -Pkotlin.compiler.execution.strategy=in-process \
+            '-Dorg.gradle.jvmargs=-Xmx7g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8 -Didea.max.intellisense.filesize=8192'
 
       # Package entries written OR read (FROM-CACHE) by this compilation: compile-tests and
       # the unit shards can restore different shared build-cache entries, so a FROM-CACHE hit
@@ -1444,7 +1445,7 @@ jobs:
         shell: bash
         run: ./scripts/prefetch-robolectric-android-all.sh
 
-      # compile-tests already compiled androidTest sources on its warm Kotlin daemon, so
+      # compile-tests already compiled androidTest sources, so
       # shard 0 runs only the unit suite plus, for Zapstore on full runs, the lightweight
       # Kover artifact task that names the class directories the coverage job needs.
       # Prechecks select only the registered golden owners and skip Kover. Shard 0 then runs

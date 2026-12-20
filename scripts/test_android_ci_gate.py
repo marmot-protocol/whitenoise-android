@@ -1454,7 +1454,10 @@ class AndroidCiGateTest(unittest.TestCase):
             tasks = [line for line in result.stdout.splitlines() if line.startswith(':app:')]
             self.assertEqual(len(tasks), 6)
             self.assertTrue(any('AndroidTest' in task for task in tasks))
-            self.assertIn('-Pkotlin.daemon.jvmargs=-Xmx5g', result.stdout.splitlines())
+            arguments = result.stdout.splitlines()
+            self.assertIn('-Pkotlin.compiler.execution.strategy=in-process', arguments)
+            gradle_jvmargs = next(arg for arg in arguments if arg.startswith('-Dorg.gradle.jvmargs='))
+            self.assertEqual(gradle_jvmargs.split('=', 1)[1].split()[0], '-Xmx7g')
             pkg = subprocess.run(
                 ['bash', '-euo', 'pipefail', '-c', package_script],
                 cwd=directory, capture_output=True, text=True, env=env,
