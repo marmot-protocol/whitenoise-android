@@ -32,6 +32,7 @@ internal val NoRestingCaptureInputs = Any()
 
 /** Holds the settled AMOLED picture and staleness counters for one page morph. */
 internal class SettingsPageSettledCapture {
+    @Volatile
     var settled: PresentedFrame? = null
     var nativeFrameVersion: Int = 0
         private set
@@ -178,7 +179,7 @@ internal fun ContentDrawScope.drawSettledPageFrame(
             height = height,
             nativeFrameVersion = frameVersion,
             snapshotGeneration = generation,
-            drawReads = drawReads,
+            drawReads = if (drawReads.isEmpty()) emptySet() else HashSet(drawReads),
         ),
     )
 }
