@@ -1197,7 +1197,7 @@ class WhiteNoiseAppState private constructor(
             observable = true,
         )
 
-    private val inFlightMediaUploads = InFlightMediaUploads()
+    internal val inFlightMediaUploads = InFlightMediaUploads()
 
     internal val attachmentDownloadIntents =
         AttachmentDownloadIntentStore(
@@ -3192,9 +3192,14 @@ class WhiteNoiseAppState private constructor(
      * no per-account secret material, and the same URL points at the same
      * bytes regardless of the active account, so re-fetching every group
      * and profile picture on every switch is gratuitous network + battery
-     * cost. The L2 disk cache is also deliberately preserved.
+     * cost. The L2 disk cache is also deliberately preserved. [endedAccount]
+     * signed out or was wiped. [preserveRetainedAccountRef] is the incoming account
+     * whose early-opened controller keeps its live collections.
      */
-    internal fun clearInMemoryMediaCaches(preserveRetainedAccountRef: String? = null) {
+    internal fun clearInMemoryMediaCaches(
+        endedAccount: String? = null,
+        preserveRetainedAccountRef: String? = null,
+    ) {
         assertMainThread { "clearInMemoryMediaCaches" }
         displayThumbnails.retirePending()
         pendingSendDiagnostics.clear()
@@ -3204,25 +3209,7 @@ class WhiteNoiseAppState private constructor(
         bumpMediaCacheRevision()
         MediaInventory.clear()
         mediaUploadSessionLifetime.advance()
-        // Uploads run on the app-lifetime mutation scope so they can survive
-        // conversation-screen disposal. Account switch/sign-out is different:
-        // cancel those old-account sends before dropping the retained bytes so
-        // a cancelled upload cannot resume against an emptied retained-upload
-        // map and falsely mark the bubble Failed (or publish after the switch).
-        inFlightMediaUploads.cancelAll()
-        // The retained per-conversation send state holds (or potentially
-        // holds) decrypted plaintext keyed by account/group. Wiping them at the
-        // same call site keeps account-switch and sign-out symmetric with
-        // the L1 plaintext clear above; an unwiped retained-upload cache
-        // would otherwise let the next signed-in account see the previous
-        // account's outgoing bytes. During an account switch, keep only the
-        // incoming account's live collections attached for an early-opened
-        // notification controller.
-        if (preserveRetainedAccountRef != null) {
-            retainedConversationStates.clearExceptAccount(preserveRetainedAccountRef)
-        } else {
-            retainedConversationStates.clearAll()
-        }
+        endMediaSessionSends(endedAccount, preserveRetainedAccountRef)
         // Cancel any in-flight downloads (their Deferred may hold plaintext or
         // a retained-media outcome) and drop both indexes so the next session
         // starts cold.
@@ -3582,7 +3569,7 @@ class WhiteNoiseAppState private constructor(
             }
         }
         val voiceCleared = clearSignedOutAccountMemory(account)
-        clearInMemoryMediaCaches()
+        clearInMemoryMediaCaches(endedAccount = account)
         AvatarImageLoader.clear()
         clearCrossAccountCaches()
         clearRevokedConversationShortcutsForAccount(
@@ -3675,7 +3662,7 @@ class WhiteNoiseAppState private constructor(
         if (!prepareAccountWipeCleanup(wipedRef, wipedShareAccount, retireSession)) return null
         receivedVoiceTranscripts.forgetAccount(wipedRef)
         stopCaptureOwners(wipedRef)
-        if (retireSession) clearInMemoryMediaCaches()
+        if (retireSession) clearInMemoryMediaCaches(endedAccount = wipedRef) else endAccountMediaSends(wipedRef)
         try {
             val restartNotifications = retireSession && prepareForDestructiveAccountWipe(wipedRef)
             val wipeResult =

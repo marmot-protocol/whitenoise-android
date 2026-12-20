@@ -71,6 +71,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -906,11 +907,11 @@ class ComposerUploadCommitLockTest {
         }
 
     /**
-     * Switching accounts while a voice note's bytes are on the network cancels the send, as the switch retires the
-     * media session: the late upload is admitted for neither account (#4900).
+     * Switching to another signed-in account while a voice note's bytes are on the network lets the send finish for
+     * the account that started it (#5666), without seeding that account's plaintext into the new session's caches.
      */
     @Test
-    fun anAccountSwitchDuringTheUploadAdmitsNothing() =
+    fun anAccountSwitchDuringTheUploadStillSendsForTheStartingAccount() =
         runTest {
             Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
             val fixture = parkedUploadFixture()
@@ -921,8 +922,50 @@ class ComposerUploadCommitLockTest {
                 upload.finish()
                 send.join()
 
-                assertTrue("the switch cancels the send", send.isCancelled)
-                assertFalse("nothing is admitted", "sendPreparedMediaWithClientToken" in fixture.calls)
+                assertFalse("the switch leaves the send running", send.isCancelled)
+                assertTrue("the upload is admitted", "sendPreparedMediaWithClientToken" in fixture.calls)
+                assertEquals(MessageStatus.Pending, fixture.status())
+                assertEquals(emptySet<String>(), fixture.appState.mediaMemoryCacheKeysSnapshot())
+            } finally {
+                finishMediaFixture(fixture.controller, fixture.appState)
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** An upload failing on the active account keeps its Failed row and shows its send-failure notice. */
+    @Test
+    fun anUploadFailingOnTheActiveAccountShowsItsNotice() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val fixture = parkedUploadFixture()
+            try {
+                val send = async { fixture.controller.uploadQueued(fixture.seeded) }
+                fixture.parked.await().fail(IllegalStateException("upload lost"))
+                send.join()
+
+                assertEquals(MessageStatus.Failed, fixture.status())
+                assertNotNull("the active account sees its failure", fixture.appState.toast)
+            } finally {
+                finishMediaFixture(fixture.controller, fixture.appState)
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** An upload failing after an account switch keeps its Failed row and raises no notice over the new account. */
+    @Test
+    fun anUploadFailingAfterAnAccountSwitchShowsNoNoticeOnTheNewAccount() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val fixture = parkedUploadFixture()
+            try {
+                val send = async { fixture.controller.uploadQueued(fixture.seeded) }
+                val upload = fixture.parked.await()
+                fixture.appState.switchMediaSessionForTest("bob")
+                upload.fail(IllegalStateException("upload lost"))
+                send.join()
+
+                assertEquals(MessageStatus.Failed, fixture.status())
+                assertNull("bob sees no notice for the other account's send", fixture.appState.toast)
             } finally {
                 finishMediaFixture(fixture.controller, fixture.appState)
                 Dispatchers.resetMain()
@@ -1093,6 +1136,11 @@ private class ParkedNativeUpload(
     fun finish() {
         if (finished.compareAndSet(false, true)) caller.resumeWith(Result.success(submission))
     }
+
+    /** Fails the suspended upload call with [error], once, as a lost Blossom transfer would. */
+    fun fail(error: Throwable) {
+        if (finished.compareAndSet(false, true)) caller.resumeWith(Result.failure(error))
+    }
 }
 
 /**
@@ -1131,7 +1179,9 @@ private fun parkingUploadBoundary(
                 COROUTINE_SUSPENDED
             }
             "sendPreparedMediaWithClientToken" -> {
-                assertNull("a draft-less send consumes no draft", args!![5])
+                assertEquals("the send publishes for the starting account", ACCOUNT_REF, args!![0])
+                assertEquals("the send publishes to the starting group", GROUP_ID, args[1])
+                assertNull("a draft-less send consumes no draft", args[5])
                 LocalSendAcceptanceFfi(args[4] as String, CONFIRMED_MESSAGE_ID)
             }
             "sendTextWithClientToken" -> LocalSendAcceptanceFfi(args!![3] as String, TEXT_MESSAGE_ID)

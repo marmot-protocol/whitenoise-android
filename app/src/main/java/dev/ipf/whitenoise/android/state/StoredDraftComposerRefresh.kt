@@ -5,6 +5,7 @@ import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.ui.conversation.finishCollectionDraftCleanup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 private val storedDraftAdmissionLocks = KeyedMutexPool()
@@ -157,7 +158,6 @@ private suspend fun ConversationController.recordStoredDraftAdmission(
     val registry = appState.attachmentCollections
     val groupIdHex = group.groupIdHex
     val admission = registry.admissions.begin(account, groupIdHex)
-    val epoch = appState.mediaUploadSessionEpoch()
     val now = registry.now()
     val chunk = CollectionChunk(token, 0, items.map { it.id }, false, token, CollectionChunkState.UPLOADING)
     val record =
@@ -176,14 +176,8 @@ private suspend fun ConversationController.recordStoredDraftAdmission(
     try {
         withContext(Dispatchers.IO) {
             recorded =
-                registry.start(record, admission) {
-                    shouldAcceptMediaUploadForAccount(
-                        account,
-                        epoch,
-                        appState.activeAccountRef,
-                        appState.mediaUploadSessionEpoch(),
-                    )
-                }
+                // Sign-out and wipe cancel the send; an account switch lets it finish (#5666).
+                registry.start(record, admission) { isActive }
         }
         check(recorded) { "Could not record stored draft send before admission" }
         return record

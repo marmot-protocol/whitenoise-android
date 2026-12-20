@@ -30,9 +30,10 @@
       {
         "surface": "Account wipe drops retained pending sends",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/RetainedConversationStates.kt",
-        "anchor": "fun clearAll()",
+        "anchor": "fun clearAllExcept(",
         "test_ids": [
-          "SYS-005"
+          "SYS-005",
+          "MED-095"
         ]
       },
       {

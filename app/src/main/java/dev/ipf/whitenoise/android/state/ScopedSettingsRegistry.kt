@@ -15,6 +15,7 @@ internal val SCOPED_SETTINGS: List<ScopedSettingSpec<*>> =
         TRANSLATION_ENABLED,
         TRANSLATION_TARGET,
         COMPOSER_TOOLBAR,
+        QUICK_REACTIONS,
         TTS_AUTO_READ,
         BUBBLE_COLORS,
     )

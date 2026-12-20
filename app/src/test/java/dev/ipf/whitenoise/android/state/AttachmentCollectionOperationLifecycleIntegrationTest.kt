@@ -431,6 +431,23 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             assertTrue("a paused operation keeps its record", fixture.journalFiles.isNotEmpty())
         }
 
+    /** A first chunk that fails after an account switch keeps its operation and its Retry (#5666). */
+    @Test
+    fun aFirstChunkFailingAfterAnAccountSwitchKeepsItsOperationAndRetry() {
+        var uploads = 0
+        lifecycle(
+            uploadFailures = setOf(1),
+            onUpload = { state -> if (++uploads == 1) endMediaUploadSession(state) },
+        ) { fixture ->
+            fixture.send(images = emptyList(), documents = List(2) { document(it) })
+            awaitUntil("first chunk failed") { fixture.controller.timeline.any { it.status == MessageStatus.Failed } }
+            val operation = requireNotNull(fixture.operation) { "the failed chunk keeps its operation" }
+            assertEquals(CollectionOperationPhase.BLOCKED, operation.phase)
+            assertEquals(CollectionChunkState.FAILED, operation.nextChunk?.state)
+            assertTrue(fixture.calls.publishes.isEmpty())
+        }
+    }
+
     /** Ends the account's media upload session, as an account switch or sign-out does. */
     private fun endMediaUploadSession(state: WhiteNoiseAppState) {
         (
