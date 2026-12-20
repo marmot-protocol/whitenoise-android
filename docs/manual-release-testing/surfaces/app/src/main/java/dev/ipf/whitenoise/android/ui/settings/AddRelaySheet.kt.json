@@ -15,9 +15,9 @@
         ]
       },
       {
-        "surface": "SuggestedInboxRelayRows",
+        "surface": "SuggestedInboxRelayAction",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
-        "anchor": "fun SuggestedInboxRelayRows(",
+        "anchor": "fun SuggestedInboxRelayAction(",
         "test_ids": [
           "SET-093"
         ]

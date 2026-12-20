@@ -337,8 +337,8 @@ class RelaysContentTest {
                 },
             )
         }
-        composeRule.onNodeWithTag("relay.add.suggested.all").assertDoesNotExist()
-        val suggestion = composeRule.onNodeWithTag("relay.add.suggested.$url")
+        composeRule.onNodeWithText(app.getString(R.string.relay_add_both_whitenoise)).assertDoesNotExist()
+        val suggestion = composeRule.onNodeWithText(app.getString(R.string.relay_add_suggested, relayName(url)))
         suggestion.assertIsEnabled().performClick()
         suggestion.assertIsNotEnabled()
         composeRule.runOnIdle {
@@ -370,7 +370,10 @@ class RelaysContentTest {
                 },
             )
         }
-        val both = composeRule.onNodeWithTag("relay.add.suggested.all")
+        defaults.forEach { url ->
+            composeRule.onNodeWithText(app.getString(R.string.relay_add_suggested, relayName(url))).assertDoesNotExist()
+        }
+        val both = composeRule.onNodeWithText(app.getString(R.string.relay_add_both_whitenoise))
         both.assertIsEnabled().performClick()
         both.assertIsNotEnabled()
         composeRule.runOnIdle {

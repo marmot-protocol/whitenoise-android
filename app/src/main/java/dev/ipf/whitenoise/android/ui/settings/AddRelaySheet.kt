@@ -61,7 +61,7 @@ internal fun AddRelaySheet(
         Column(Modifier.fillMaxWidth()) {
             WhiteNoiseSheetHeader(title = stringResource(R.string.add_relay), onClose = close)
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                SuggestedInboxRelayRows(
+                SuggestedInboxRelayAction(
                     relays = suggestedInboxRelays.takeIf { AccountRelayRole.Inbox in roles }.orEmpty(),
                     rejectedUrls = rejectedUrls,
                     enabled = !busy && terminal.acceptsInput,
@@ -127,10 +127,10 @@ private fun AddRelayUrlField(
     )
 }
 
-/** Each suggested relay publishes only to the inbox list, regardless of the manual form's other selections. */
+/** Offers one action to add all missing default relays to Inbox. */
 @Suppress("FunctionNaming")
 @Composable
-private fun SuggestedInboxRelayRows(
+private fun SuggestedInboxRelayAction(
     relays: List<String>,
     rejectedUrls: List<String>,
     enabled: Boolean,
@@ -138,46 +138,22 @@ private fun SuggestedInboxRelayRows(
 ) {
     if (relays.isEmpty()) return
     SettingsSection(stringResource(R.string.relay_suggested_inbox))
+    val title =
+        relays.singleOrNull()?.let { stringResource(R.string.relay_add_suggested, relayName(it)) }
+            ?: stringResource(R.string.relay_add_both_whitenoise)
+    val failure = if (relays == rejectedUrls) stringResource(R.string.toast_relay_update_failed) else null
     SettingsGroup {
-        if (relays.size == 2) {
-            suggestedRelayRow(
-                tag = "relay.add.suggested.all",
-                title = { stringResource(R.string.relay_add_both_whitenoise) },
-                enabled = enabled,
-                rejected = relays == rejectedUrls,
+        row("suggestion") { context ->
+            SettingsAction(
+                context = context,
+                title = title,
                 onClick = { onAdd(relays) },
-            )
-        }
-        relays.forEach { url ->
-            suggestedRelayRow(
-                tag = "relay.add.suggested.$url",
-                title = { stringResource(R.string.relay_add_suggested, relayName(url)) },
+                modifier = Modifier.testTag("relay.add.suggested"),
+                subtitle = failure,
                 enabled = enabled,
-                rejected = url == rejectedUrls.singleOrNull(),
-                onClick = { onAdd(listOf(url)) },
+                leading = { SettingsLeadingIcon(R.drawable.ic_add) },
+                titleCanContainEmoji = false,
             )
         }
-    }
-}
-
-/** Adds one recommendation action to the group with its own retry feedback. */
-private fun SettingsGroupScope.suggestedRelayRow(
-    tag: String,
-    title: @Composable () -> String,
-    enabled: Boolean,
-    rejected: Boolean,
-    onClick: () -> Unit,
-) {
-    row(tag) { context ->
-        SettingsAction(
-            context = context,
-            title = title(),
-            onClick = onClick,
-            modifier = Modifier.testTag(tag),
-            subtitle = if (rejected) stringResource(R.string.toast_relay_update_failed) else null,
-            enabled = enabled,
-            leading = { SettingsLeadingIcon(R.drawable.ic_add) },
-            titleCanContainEmoji = false,
-        )
     }
 }
