@@ -197,8 +197,8 @@ class ChatListProfileReturnSnapCoverageTest {
         val processState = mainShellStateHolderSource().resolveSibling("MainShellProcessState.kt").readText()
         val notificationCommitBlock =
             mainShell.requiredSection(
-                start = "override fun openRoutedConversation(",
-                end = "override fun targetHandled(",
+                start = "onOpenRoutedConversation = {",
+                end = "onTargetHandled =",
             )
         assertTrue(
             "shared notification-open commit must reset armed return-head provenance",

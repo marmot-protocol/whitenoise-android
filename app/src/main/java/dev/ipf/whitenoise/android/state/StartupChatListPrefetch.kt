@@ -198,19 +198,17 @@ internal suspend fun WhiteNoiseAppState.consumeStartupNotificationRowPrefetch(
 
 /**
  * Reads the notification target's exact pre-read chat-list row, consuming any matching one-shot
- * cold-start prefetch first. Failure or a missing row intentionally fails the targeted fast path
- * so navigation waits for the broad authoritative list instead of opening with a fabricated zero
- * unread count.
+ * cold-start prefetch first. Otherwise [readNotificationChatListProjection] reads it, accepting a
+ * verified ReInit successor; its failure intentionally fails the targeted fast path so navigation
+ * waits for the broad authoritative list instead of opening with a fabricated zero unread count.
  */
 internal suspend fun WhiteNoiseAppState.loadNotificationChatListProjection(
     accountRef: String,
     groupIdHex: String,
 ): ChatListRowFfi =
-    (
-        consumeStartupNotificationRowPrefetch(accountRef, groupIdHex)
-            ?: marmotIo(MarmotTraceSection.CHAT_ROW_READ) { chatListRow(accountRef, groupIdHex) }
-    )?.takeIf { it.groupIdHex.equals(groupIdHex, ignoreCase = true) }
-        ?: throw NoSuchElementException("notification chat-list projection unavailable")
+    consumeStartupNotificationRowPrefetch(accountRef, groupIdHex)
+        ?.takeIf { it.groupIdHex.equals(groupIdHex, ignoreCase = true) }
+        ?: readNotificationChatListProjection(accountRef, groupIdHex)
 
 /**
  * Starts [StartupChatListPrefetch] for the remembered active account before [runtime] starts. MDK serves this read

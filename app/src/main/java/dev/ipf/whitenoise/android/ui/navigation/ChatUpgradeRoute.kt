@@ -6,6 +6,7 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.applyGroupState
+import dev.ipf.whitenoise.android.state.dismissNotificationRouteCardsAsync
 import dev.ipf.whitenoise.android.state.isStitchedSuccessorOf
 import dev.ipf.whitenoise.android.state.readChatUpgrade
 
@@ -45,6 +46,7 @@ private suspend fun MainShellStateHolder.refreshSelectedChatUpgrade(
     val record = chats.readChatUpgrade(previousId) ?: return
     if (!controller.ownsRetainedForegroundPresentation || selectedChat.value?.id != previousId) return
     if (record.isStitchedSuccessorOf(previousId)) {
+        chats.accountRef?.let { chats.appState.dismissNotificationRouteCardsAsync(it, previousId) }
         val item =
             chats.chatItemForGroup(record.groupIdHex)
                 ?: ChatListItem(
@@ -54,7 +56,13 @@ private suspend fun MainShellStateHolder.refreshSelectedChatUpgrade(
                     memberCount = 0,
                     memberSnapshot = null,
                 )
-        dispatchShellNav(ShellNavEvent.OpenConversation(conversationRoute(item, selectedChatOpenContext.value)))
+        val currentContext = selectedChatOpenContext.value
+        val reboundContext =
+            currentContext.notificationTarget
+                ?.takeIf { it.groupIdHex.equals(previousId, ignoreCase = true) }
+                ?.let { currentContext.copy(notificationTarget = it.copy(groupIdHex = record.groupIdHex)) }
+                ?: currentContext
+        dispatchShellNav(ShellNavEvent.OpenConversation(conversationRoute(item, reboundContext)))
     } else if (record.reinitialized && controller.group == before && before != record) {
         controller.applyGroupState(record)
     }

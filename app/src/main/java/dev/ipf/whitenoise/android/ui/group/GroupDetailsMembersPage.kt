@@ -21,6 +21,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -245,6 +246,9 @@ internal fun GroupDetailsMembersPage(
         val memberCount = lists?.visible?.size ?: 0
         val roster = rememberMembersPageRoster(detailsMorph, membersExpanded, membersListState, memberCount)
         val appState = inputs.sheets.appState
+        val visibleMembers = lists?.visible
+        val memberKeys = remember(visibleMembers) { visibleMembers?.let(::groupMemberRowKeys).orEmpty() }
+        val pendingInvites = rememberGroupPendingInvites(lists != null, controller, inviteDeliveries)
         ProvideLookalikeRows(appState, controller.boundAccountRef ?: appState.activeAccountRef) {
             GroupMembersScreen(
                 onBack = closeMembers,
@@ -252,25 +256,44 @@ internal fun GroupDetailsMembersPage(
                 feedback = groupFeedback,
                 roster = roster,
             ) {
-                if (lists == null) {
+                if (visibleMembers == null) {
                     item(key = "roster-status") { rosterLoadStatus() }
                 } else {
-                    val visibleMembers = lists.visible
-                    val keys = groupMemberRowKeys(visibleMembers)
                     item(key = "roster-header") { PinnedWhile(memberSearchOpen) { memberHeader(visibleMembers) } }
                     items(
                         count = visibleMembers.size,
-                        key = { keys[it] },
+                        key = { memberKeys[it] },
                         contentType = { GROUP_MEMBER_ROW_CONTENT_TYPE },
                     ) { index ->
                         memberRow(index, visibleMembers[index], visibleMembers.size, roster)
                     }
-                    items(groupPendingInvites(controller, inviteDeliveries)) { pendingInviteRow(it) }
+                    items(
+                        items = pendingInvites,
+                        key = { "${it.queued}:${it.memberRef}" },
+                    ) { pendingInviteRow(it) }
                 }
             }
         }
     }
 }
+
+/** Memoizes pending invite rows when the members roster is loaded. */
+@Composable
+private fun rememberGroupPendingInvites(
+    loaded: Boolean,
+    controller: dev.ipf.whitenoise.android.state.ConversationController,
+    inviteDeliveries: GroupInviteDeliveries?,
+): List<GroupPendingInvite> =
+    remember(
+        loaded,
+        controller.members,
+        controller.pendingInviteMemberRefs,
+        inviteDeliveries,
+        inviteDeliveries?.deliveries,
+        inviteDeliveries?.rosterAtRead,
+    ) {
+        if (loaded) groupPendingInvites(controller, inviteDeliveries) else emptyList()
+    }
 
 /**
  * Full roster destination: the Members title over a plain back arrow, with no top-bar actions and no

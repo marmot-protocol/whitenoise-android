@@ -53,6 +53,9 @@ import kotlinx.coroutines.flow.conflate
 internal class ReadyPeople(
     private val accountIdsHex: Set<String>,
 ) {
+    /** Number of ready follows in this snapshot. */
+    val size: Int get() = accountIdsHex.size
+
     /** Whether [accountIdHex] is a ready follow; null and non-canonical references are never matched. */
     fun contains(accountIdHex: String?): Boolean = accountIdHex != null && accountIdHex in accountIdsHex
 
@@ -101,8 +104,18 @@ internal class ReadyPeopleSource(
 ) {
     var people: ReadyPeople by mutableStateOf(ReadyPeople.None)
         private set
+    private var appliedRevision by mutableStateOf<Long?>(null)
     private var issued = 0L
     private var applied = 0L
+
+    /** Current relationship revision observed by this source. */
+    val currentRevision: Long get() = relationshipRevision()
+
+    /** Whether at least one availability read has published to [people]. */
+    val hasPublished: Boolean get() = appliedRevision != null
+
+    /** Whether [people] already holds a published read for the current [relationshipRevision]. */
+    fun isWarmForCurrentRevision(): Boolean = appliedRevision == relationshipRevision()
 
     /** One read's place in start order and the relationship revision it started under. */
     class Ticket(
@@ -120,6 +133,7 @@ internal class ReadyPeopleSource(
     ) {
         if (ticket.order <= applied || ticket.revision != relationshipRevision()) return
         applied = ticket.order
+        appliedRevision = ticket.revision
         people = ReadyPeople.of(readyIds, ownAccountIdHex)
     }
 

@@ -3,9 +3,11 @@ package dev.ipf.whitenoise.android.notifications
 import android.app.Notification
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter.EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX
 import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup.EXTRA_GENERATION
+import dev.ipf.whitenoise.android.state.AccountResidueMatch
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -447,6 +449,27 @@ class LocalNotificationGroupSummaryTest : LocalNotificationPresenterConversation
                 .setGroup(null)
                 .setExtras(extras)
                 .build(),
+        )
+    }
+
+    /** Bundled summary tap tokens survive account-list residue sweeps while accounts remain and clear when empty. */
+    @Test
+    fun summaryTapTokenSurvivesAccountRefreshSweepAndClearsWhenNoAccountsRemain() {
+        val tokens = NotificationTapTokens.create(context)
+        val summaryIntent = userEventSummaryOpenIntent(context)
+        assertTrue(isUserEventSummaryTap(summaryIntent, tokens))
+
+        val liveAccount = AccountSummaryFfi("account-a", "aa".repeat(32), true, false, false, true, false)
+        tokens.removeAccounts(AccountResidueMatch.absentFrom(listOf(liveAccount)))
+        assertTrue(
+            "device-scoped summary token must survive account snapshot reconciliation",
+            isUserEventSummaryTap(summaryIntent, tokens),
+        )
+
+        tokens.removeAccounts(AccountResidueMatch.absentFrom(emptyList()))
+        assertFalse(
+            "device-scoped summary token must clear when all local accounts are gone",
+            isUserEventSummaryTap(summaryIntent, tokens),
         )
     }
 

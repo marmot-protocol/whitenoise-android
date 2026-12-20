@@ -7,7 +7,9 @@ import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.privacySafeErrorPresentation
 import dev.ipf.whitenoise.android.ui.common.ReadyPeopleSource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -18,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Drives one account's People you follow check from MDK's rows. [load] rereads the cached rows, network-free, for the
@@ -32,7 +35,8 @@ internal class FriendsOnMarmotDiscovery(
     private val cleanup: FollowAvailabilityCleanup,
     private val nowSeconds: () -> Long = { System.currentTimeMillis() / MILLIS_PER_SECOND },
     private val timing: FriendsOnMarmotTiming = FriendsOnMarmotTiming(),
-    private val readyPeople: ReadyPeopleSource? = null,
+    internal val readyPeople: ReadyPeopleSource? = null,
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val mutableState = MutableStateFlow(FriendsOnMarmotState())
     val state: StateFlow<FriendsOnMarmotState> = mutableState.asStateFlow()
@@ -267,14 +271,17 @@ internal class FriendsOnMarmotDiscovery(
             false
         }
 
-    /** Reads every row and publishes the counts; a null [phase] keeps the current one. */
+    /** Reads every row and summarizes availability off-main, publishing counts on the caller's dispatcher. */
     private suspend fun readAndPublish(
         current: Long,
         sessionStart: Long,
         phase: FriendsOnMarmotPhase?,
     ): FollowAvailabilitySummary {
         val ticket = readyPeople?.startRead()
-        val summary = summarizeFollowAvailability(reader.pageAll(), sessionStart)
+        val summary =
+            withContext(computeDispatcher) {
+                summarizeFollowAvailability(reader.pageAll(), sessionStart)
+            }
         if (ticket != null && current == run) readyPeople?.publish(ticket, summary.readyIds)
         update(current) {
             it.copy(
@@ -285,6 +292,7 @@ internal class FriendsOnMarmotDiscovery(
                 failed = summary.failed,
                 unchecked = summary.needsCheck,
                 readyIds = summary.readyIds,
+                loadedRevision = ticket?.revision,
             )
         }
         return summary
