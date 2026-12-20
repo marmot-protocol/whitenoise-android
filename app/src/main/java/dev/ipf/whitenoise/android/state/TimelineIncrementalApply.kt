@@ -105,6 +105,7 @@ internal fun ConversationController.captureTailAppendEligibility(
 ): Int? {
     val eligible =
         fastExtend &&
+            publishedTimelineMatchesIndexRevision &&
             commitPlan.departedIds.isEmpty() &&
             commitPlan.projectIds.isNotEmpty() &&
             hasSteadyAuthoritativeTailState()
@@ -168,6 +169,13 @@ internal fun ConversationController.publishTimelineSnapshot(
     publishedTimelineAnchorKeys =
         anchorKeys
             ?: PersistentTimelineList.from(published.map { it.presentationId to it.record.messageIdHex })
+    val noOptimisticOverlays = optimisticMessages.isEmpty() && optimisticEdits.isEmpty()
+    publishedTimelineIndexRevision =
+        timelineIndexRevision.value.takeIf {
+            noOptimisticOverlays &&
+                timelineItemsById.nonAuthoritativeCount == 0 &&
+                published.size == timelineItemsById.size
+        }
     lastTimelinePublishMode = publishMode
     timeline = published
 }

@@ -1,11 +1,14 @@
 package dev.ipf.whitenoise.android.ui.medialibrary
 
+import androidx.annotation.MainThread
 import dev.ipf.marmotkit.AttachmentHistoryChangeFfi
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.IOException
 
 /**
@@ -95,6 +98,47 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
     protected suspend fun checkCurrent() {
         currentCoroutineContext().ensureActive()
         if (closed || !isCurrent()) throw CancellationException("Attachment library owner ended")
+    }
+
+    /**
+     * Projects loaded slots only while their native baseline still admits them. The screen owner reads and
+     * disposes pager state on Main. After suspension, compare the retained version only if it is still the live
+     * baseline. [project] must have no side effects because its result can be discarded and rebuilt from a fresh read.
+     */
+    @MainThread
+    protected suspend fun <T : Any> projectLoadedSlots(
+        slots: Set<K>,
+        project: suspend (List<E>) -> T,
+    ): T? {
+        checkCurrent()
+        val previous = baseline?.takeIf { !busy && work.initialized && work.nextExpiry == null } ?: return null
+
+        fun hasCurrentBaseline() = !busy && baseline === previous
+
+        suspend fun confirmBaseline(): Boolean {
+            checkCurrent()
+            if (!hasCurrentBaseline()) return false
+
+            return readVersion().use { current ->
+                checkCurrent()
+                if (!hasCurrentBaseline()) return@use false
+                when (changeSince(current, previous)) {
+                    AttachmentHistoryChangeFfi.UNCHANGED, AttachmentHistoryChangeFfi.ADDITIONS -> true
+                    AttachmentHistoryChangeFfi.RESTART_REQUIRED -> false
+                }
+            }
+        }
+
+        val entries = work.entries
+        val selected = withContext(Dispatchers.Default) { entries.filter { slotKey(it) in slots } }
+        checkCurrent()
+
+        return if (selected.size == slots.size && hasCurrentBaseline()) {
+            val projected = project(selected)
+            projected.takeIf { confirmBaseline() }
+        } else {
+            null
+        }
     }
 
     /** Reads one logical step; subclasses may batch multiple [readNext] calls. */
