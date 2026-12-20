@@ -44,6 +44,14 @@
         ]
       },
       {
+        "surface": "ForgotPasscodeErasePrompt",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/AppLockPasscodeCover.kt",
+        "anchor": "fun ForgotPasscodeErasePrompt(",
+        "test_ids": [
+          "SEC-033"
+        ]
+      },
+      {
         "surface": "ForgotPasscodeConfirmation",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/AppLockPasscodeCover.kt",
         "anchor": "fun ForgotPasscodeConfirmation(",

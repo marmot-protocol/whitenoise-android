@@ -2807,7 +2807,8 @@ class CredentialControlTest(unittest.TestCase):
         controls = [tap.get('id') if isinstance(tap, dict) else tap for tap in taps]
         forgot = controls.index('app.lock.forgot')
         self.assertEqual(controls[forgot:], [
-            'app.lock.forgot', 'Cancel', 'app.lock.passcode.input', 'app.unlock',
+            'app.lock.forgot', 'Cancel', 'app.lock.forgot', 'app.lock.forgot.continue', 'Cancel',
+            'app.lock.passcode.input', 'app.unlock',
             'app_lock.method.off', 'passcode.challenge.input', 'passcode.challenge.confirm',
         ])
         self.assertIn({'assertVisible': {'id': 'app_lock.method.off', 'enabled': True, 'checked': True}},

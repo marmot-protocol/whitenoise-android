@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,9 +54,11 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.state.AppLockMethod
 import dev.ipf.whitenoise.android.state.AppText
+import dev.ipf.whitenoise.android.state.DeviceEraseResult
 import dev.ipf.whitenoise.android.state.clearAndroidAppData
 import dev.ipf.whitenoise.android.state.isStrongBiometricAvailable
 import dev.ipf.whitenoise.android.state.requestBiometricShortcutUnlock
+import dev.ipf.whitenoise.android.state.runCatchingException
 import dev.ipf.whitenoise.android.state.submitPasscodeUnlock
 import kotlinx.coroutines.launch
 
@@ -65,7 +68,6 @@ internal fun AppLockPasscodeLiveCover(
     appLock: AppLockController,
     evaluating: Boolean,
     error: AppText?,
-    onLocalDeviceErase: (Context) -> Boolean = ::clearAndroidAppData,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -92,7 +94,7 @@ internal fun AppLockPasscodeLiveCover(
         },
         onUseBiometrics = { appLock.requestBiometricShortcutUnlock() },
         onRetryStorage = { appLock.refreshCredentialAvailability() },
-        onConfirmLocalErase = { onLocalDeviceErase(context) },
+        onConfirmLocalErase = { clearAndroidAppData(context) },
     )
 }
 
@@ -110,7 +112,7 @@ internal fun AppLockPasscodeCover(
     onSubmitPasscode: (String) -> Unit,
     onUseBiometrics: () -> Unit = {},
     onRetryStorage: () -> Unit = {},
-    onConfirmLocalErase: () -> Boolean = { false },
+    onConfirmLocalErase: suspend () -> DeviceEraseResult = { DeviceEraseResult.Refused },
 ) {
     WindowSecureFlag()
     val context = LocalContext.current
@@ -162,14 +164,10 @@ internal fun AppLockPasscodeCover(
         step = forgotStep,
         keywordInput = eraseKeywordInput,
         onStepChange = { next ->
-            if (next == ForgotPasscodeStep.None) eraseKeywordInput.clearSecretText()
-            forgotStep = next
-        },
-        onConfirmErase = {
             eraseKeywordInput.clearSecretText()
-            val cleared = runCatching(onConfirmLocalErase).getOrDefault(false)
-            forgotStep = if (cleared) ForgotPasscodeStep.None else ForgotPasscodeStep.ClearFailed
+            if (forgotStep != ForgotPasscodeStep.None) forgotStep = next
         },
+        onConfirmErase = onConfirmLocalErase,
         onOpenAppSettings = { openAppDetailsSettings(context) },
     )
 }
@@ -326,6 +324,8 @@ private enum class ForgotPasscodeStep {
     None,
     Explain,
     Confirm,
+    Clearing,
+    Retry,
     ClearFailed,
 }
 
@@ -335,13 +335,27 @@ private fun ForgotPasscodeLocalEraseDialogs(
     step: ForgotPasscodeStep,
     keywordInput: TextFieldState,
     onStepChange: (ForgotPasscodeStep) -> Unit,
-    onConfirmErase: () -> Unit,
+    onConfirmErase: suspend () -> DeviceEraseResult,
     onOpenAppSettings: () -> Unit,
 ) {
     val secureProperties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn, decorFitsSystemWindows = false)
     val dismiss = { onStepChange(ForgotPasscodeStep.None) }
+    val confirm = { onStepChange(ForgotPasscodeStep.Clearing) }
     val cancel: @Composable () -> Unit = {
         TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) }
+    }
+    // A lost window requires fresh consent. Never queue a retry or treat coroutine cancellation as refusal.
+    if (step == ForgotPasscodeStep.Clearing) {
+        LaunchedEffect(Unit) {
+            val result = runCatchingException { onConfirmErase() }.getOrDefault(DeviceEraseResult.Refused)
+            onStepChange(
+                when (result) {
+                    DeviceEraseResult.Requested -> ForgotPasscodeStep.None
+                    DeviceEraseResult.Refused -> ForgotPasscodeStep.ClearFailed
+                    DeviceEraseResult.AwaitingWindow -> ForgotPasscodeStep.Retry
+                },
+            )
+        }
     }
     when (step) {
         ForgotPasscodeStep.None -> Unit
@@ -355,33 +369,17 @@ private fun ForgotPasscodeLocalEraseDialogs(
                 dismissButton = { cancel() },
                 confirmButton = {
                     TextButton(
-                        onClick = {
-                            keywordInput.clearSecretText()
-                            onStepChange(ForgotPasscodeStep.Confirm)
-                        },
+                        onClick = { onStepChange(ForgotPasscodeStep.Confirm) },
                         modifier = Modifier.testTag("app.lock.forgot.continue"),
                     ) {
                         Text(stringResource(R.string.erase_all_app_data), color = MaterialTheme.colorScheme.error)
                     }
                 },
             )
-        ForgotPasscodeStep.Confirm -> {
-            val keyword = stringResource(R.string.erase_all_app_data_confirm_keyword)
-            val confirmed =
-                keywordInput.text
-                    .toString()
-                    .trim()
-                    .equals(keyword, ignoreCase = true)
-            WhiteNoiseAlertDialog(
-                onDismissRequest = dismiss,
-                properties = secureProperties,
-                modifier = Modifier.systemBarsPadding().imePadding(),
-                title = { ProtectedDialogTitle { Text(stringResource(R.string.app_lock_forgot_confirm_title)) } },
-                text = { ForgotPasscodeConfirmation(keyword, keywordInput) },
-                dismissButton = { cancel() },
-                confirmButton = { ConfirmLocalEraseButton(confirmed, onConfirmErase) },
-            )
-        }
+        ForgotPasscodeStep.Confirm,
+        ForgotPasscodeStep.Clearing,
+        ForgotPasscodeStep.Retry,
+        -> ForgotPasscodeErasePrompt(step, keywordInput, secureProperties, dismiss, confirm)
         ForgotPasscodeStep.ClearFailed ->
             WhiteNoiseAlertDialog(
                 onDismissRequest = dismiss,
@@ -396,6 +394,40 @@ private fun ForgotPasscodeLocalEraseDialogs(
                 },
             )
     }
+}
+
+/** Keep the same secure dialog focused while Android checks the clipboard and prevent repeat submissions. */
+@Composable
+private fun ForgotPasscodeErasePrompt(
+    step: ForgotPasscodeStep,
+    keywordInput: TextFieldState,
+    secureProperties: DialogProperties,
+    dismiss: () -> Unit,
+    onConfirmErase: () -> Unit,
+) {
+    val clearing = step == ForgotPasscodeStep.Clearing
+    val keyword = stringResource(R.string.erase_all_app_data_confirm_keyword)
+    val confirmed =
+        keywordInput.text
+            .toString()
+            .trim()
+            .equals(keyword, ignoreCase = true)
+    WhiteNoiseAlertDialog(
+        onDismissRequest = dismiss,
+        dismissEnabled = { !clearing },
+        properties = secureProperties,
+        modifier = Modifier.systemBarsPadding().imePadding(),
+        title = { ProtectedDialogTitle { Text(stringResource(R.string.app_lock_forgot_confirm_title)) } },
+        text = {
+            if (clearing) {
+                CircularProgressIndicator()
+            } else {
+                ForgotPasscodeConfirmation(keyword, keywordInput, retry = step == ForgotPasscodeStep.Retry)
+            }
+        },
+        dismissButton = { if (!clearing) TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { if (!clearing) ConfirmLocalEraseButton(confirmed, onConfirmErase) },
+    )
 }
 
 /** Explains which local data will be lost before offering the separate confirmation. */
@@ -418,6 +450,7 @@ private fun ForgotPasscodeWarning() {
 private fun ForgotPasscodeConfirmation(
     keyword: String,
     keywordInput: TextFieldState,
+    retry: Boolean,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth().whiteNoiseVerticalScroll(),
@@ -427,6 +460,9 @@ private fun ForgotPasscodeConfirmation(
             text = stringResource(R.string.app_lock_forgot_confirm_body, keyword),
             style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
         )
+        if (retry) {
+            Text(stringResource(R.string.app_lock_forgot_clear_failed_title), color = MaterialTheme.colorScheme.error)
+        }
         WhiteNoiseTextField(
             state = keywordInput,
             modifier = Modifier.fillMaxWidth().testTag("app.lock.forgot.keyword"),

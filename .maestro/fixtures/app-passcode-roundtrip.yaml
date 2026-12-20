@@ -51,6 +51,20 @@ appId: dev.ipf.whitenoise.android.maestrolab
 - assertVisible:
     id: app.lock
 - tapOn:
+    id: app.lock.forgot
+- tapOn:
+    id: app.lock.forgot.continue
+- assertVisible:
+    id: app.lock.forgot.keyword
+- assertVisible:
+    id: app.lock.forgot.confirm
+    enabled: false
+- tapOn: Cancel
+- assertNotVisible:
+    id: app.lock.forgot.keyword
+- assertVisible:
+    id: app.lock
+- tapOn:
     id: app.lock.passcode.input
 - inputText: '703826'
 - hideKeyboard

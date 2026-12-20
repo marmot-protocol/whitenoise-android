@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.settings
 
+import androidx.activity.ComponentDialog
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithTag
@@ -11,14 +12,17 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
 import dev.ipf.whitenoise.android.state.AppLockPasscodeKind
+import dev.ipf.whitenoise.android.state.DeviceEraseResult
 import dev.ipf.whitenoise.android.ui.common.AppLockPasscodeCover
 import dev.ipf.whitenoise.android.ui.common.AppLockPasscodeCoverState
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsScaledTheme
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class AppLockPasscodeScreenshotTest : ShotsComposeV2Test() {
@@ -55,7 +59,7 @@ class AppLockPasscodeScreenshotTest : ShotsComposeV2Test() {
                     onSubmitPasscode = {},
                     onConfirmLocalErase = {
                         eraseRequests += 1
-                        false
+                        DeviceEraseResult.Refused
                     },
                 )
             }
@@ -69,6 +73,49 @@ class AppLockPasscodeScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag("app.lock.forgot.confirm").performClick()
         composeRule.onNodeWithText("Could not clear app data").assertExists()
         composeRule.runOnIdle { assertEquals(1, eraseRequests) }
+    }
+
+    /** Losing focus during cleanup requires a fresh typed confirmation. No background retry may erase data. */
+    @Test fun deferredEraseRequiresFreshConfirmationAndKeepsTheCoverLocked() {
+        var requests = 0
+        val pending = CompletableDeferred<DeviceEraseResult>()
+        composeRule.setContent {
+            ShotsTheme {
+                AppLockPasscodeCover(
+                    state = AppLockPasscodeCoverState(),
+                    onSubmitPasscode = { error("Recovery must never unlock the app") },
+                    onConfirmLocalErase = {
+                        requests += 1
+                        if (requests == 1) pending.await() else DeviceEraseResult.Requested
+                    },
+                )
+            }
+        }
+        composeRule.onNodeWithTag("app.lock.forgot").performClick()
+        composeRule.onNodeWithTag("app.lock.forgot.continue").performClick()
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.runOnIdle { assertEquals(0, requests) }
+        composeRule.onNodeWithTag("app.lock.forgot").performClick()
+        composeRule.onNodeWithTag("app.lock.forgot.continue").performClick()
+        composeRule.onNodeWithTag("app.lock.forgot.keyword").performTextInput("ERASE")
+        composeRule.onNodeWithTag("app.lock.forgot.confirm").performClick()
+        composeRule.onNodeWithTag("app.lock.forgot.confirm").assertDoesNotExist()
+        composeRule.runOnIdle {
+            (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.onNode(isDialog()).assertExists()
+        composeRule.runOnIdle {
+            assertEquals(1, requests)
+            pending.complete(DeviceEraseResult.AwaitingWindow)
+        }
+        composeRule.onNodeWithText("Could not clear app data").assertExists()
+        composeRule.onNodeWithTag("app.lock.forgot.confirm").assertIsNotEnabled()
+        composeRule.runOnIdle { assertEquals(1, requests) }
+        composeRule.onNodeWithTag("app.lock.forgot.keyword").performTextInput("ERASE")
+        composeRule.onNodeWithTag("app.lock.forgot.confirm").performClick()
+        composeRule.onNode(isDialog()).assertDoesNotExist()
+        composeRule.onNodeWithTag("app.lock").assertExists()
+        composeRule.runOnIdle { assertEquals(2, requests) }
     }
 
     /** Keep the countdown legible with a narrow right-to-left layout and enlarged text. */

@@ -673,6 +673,27 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/AppLockPasscodeCover.kt",
+      "symbol": "ForgotPasscodeErasePrompt",
+      "bindings": [
+        {
+          "case": "app-lock-no-credential-warm-resume",
+          "opened_by": {
+            "id": "app.lock.forgot.continue"
+          },
+          "entry_assertion": {
+            "id": "app.lock.forgot.keyword"
+          },
+          "selector": {
+            "id": "app.lock.forgot.confirm",
+            "enabled": false
+          },
+          "scope": "Open the typed confirmation, verify Erase is disabled with an empty field, then cancel and return to the lock cover."
+        }
+      ],
+      "remaining": "Typed submission, deferred cleanup, refusal and actual local storage clearing."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/AppLockPasscodeCover.kt",
       "symbol": "ForgotPasscodeLocalEraseDialogs",
       "bindings": [
         {
