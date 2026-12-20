@@ -4850,16 +4850,16 @@ class WhiteNoiseAppState private constructor(
     private suspend fun MarmotInterface.configurePrivacyRuntime() =
         configureAndroidPrivacyRuntime(this, auditUploadConsent, auditLogSettingsMutex) { configureTelemetryRuntime() }
 
-    // Keep platform callbacks at the end of instance initialization. These
-    // coroutines can execute immediately on another thread and must not observe
-    // fields declared later in this class before their initializers have run.
+    internal val ttsAutoReadWatcher: Job
+
+    // Start callbacks last so coroutines on other threads see initialized fields.
     init {
         // DateTimeFormatState owns the live values every formatter reads; this state persists them.
         val storedTimeFormat = preferences.getString(AppHostSettings.TIME_FORMAT_KEY, null)
         val storedDateFormat = preferences.getString(AppHostSettings.DATE_FORMAT_KEY, null)
         DateTimeFormatState.timeFormat = TimeFormatPreference.fromPreference(storedTimeFormat)
         DateTimeFormatState.dateFormat = DateFormatPreference.fromPreference(storedDateFormat)
-        watchTtsAutoReadChanges()
+        ttsAutoReadWatcher = watchTtsAutoReadChanges()
         if (startPlatformServices) {
             mutationsScope.launch { notificationPreviewSettings.recover() }
             mutationsScope.launch {
