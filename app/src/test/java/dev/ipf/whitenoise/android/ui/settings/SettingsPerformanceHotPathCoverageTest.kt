@@ -3,19 +3,10 @@ package dev.ipf.whitenoise.android.ui.settings
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -26,7 +17,6 @@ import dev.ipf.marmotkit.AutoFetchSenderAudienceFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.whitenoise.android.appModuleSource
-import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.state.AppHostSettings
 import dev.ipf.whitenoise.android.state.AppHostSettingsHost
@@ -68,9 +58,9 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Guards the Settings navigation and rendering performance invariants (#5693):
- * rest-frame capture gating, Light/Dark contour skip, cached off-main push capability,
- * query-independent TrustedPeople projection, non-doubling ON_RESUME attach, concurrent
- * KeyPackages load, O(1) folder mute checks, bulk auto-download reset, and vector QR rendering.
+ * cached off-main push capability, query-independent TrustedPeople projection,
+ * non-doubling ON_RESUME attach, concurrent KeyPackages load, O(1) folder mute checks,
+ * bulk auto-download reset, and vector QR rendering.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -80,76 +70,7 @@ class SettingsPerformanceHotPathCoverageTest {
 
     private val app: Application = ApplicationProvider.getApplicationContext()
 
-    /** (a) AMOLED drawSettledFrame records once at rest and does not double-draw repeated unchanged rest frames. */
-    @Test fun amoledSettledFrameDoesNotDoubleDrawOnRepeatedRestFrames() {
-        val morph = SettingsCardMorph(fullScreen = true)
-        val tick = mutableIntStateOf(0)
-        var hostDraws = 0
-        var contentDraws = 0
-        rule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .drawWithContent {
-                            tick.intValue
-                            hostDraws++
-                            drawContent()
-                        }.settingsCardMorphHost(morph, SettingsMorphColors(Color.Black, Color.Black, Color.White)),
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .drawWithContent {
-                                contentDraws++
-                                drawContent()
-                            }.background(Color.Red),
-                    )
-                }
-            }
-        }
-        // First settled frame captures once (1 live draw + 1 Picture recording = 1 extra content draw).
-        rule.onRoot().captureToImage()
-        val afterFirstSettle = contentDraws - hostDraws
-        assertEquals("first settled frame records once", 1, afterFirstSettle)
-
-        // Repeated unchanged rest frames (ripples, toggles, cursor blinks) must not re-record.
-        repeat(4) {
-            rule.runOnIdle { tick.intValue++ }
-            rule.onRoot().captureToImage()
-        }
-        assertEquals("repeated rest frames must not double-draw", afterFirstSettle, contentDraws - hostDraws)
-    }
-
-    /** (b) Light and Dark themes skip AMOLED row and detail-surface contour registration. */
-    @Test fun lightAndDarkSkipAmoledRowAndDetailSurfaceContourRegistration() {
-        val morph = SettingsCardMorph(fullScreen = true)
-        val page = requireNotNull(morph.page)
-        rule.setContent {
-            WhiteNoiseTheme(darkTheme = false, amoled = false) {
-                CompositionLocalProvider(LocalSettingsCardMorph provides morph) {
-                    SettingsGroup(destination = "detail", surface = "detail-group") {
-                        row("first") { context ->
-                            SettingsAction(context = context, title = "Row", onClick = {}, leading = null)
-                        }
-                    }
-                }
-            }
-        }
-        rule.waitForIdle()
-        assertTrue("Light detail route must not register destinations", page.destinations.isEmpty())
-        assertTrue("Light detail route must not register row contours", page.rows.isEmpty())
-
-        val registrationSource =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsPageMorphRegistration.kt")
-        val rowBody = registrationSource.functionBody("rememberSettingsNativeRow")
-        assertTrue(
-            "rememberSettingsNativeRow must gate registration on AMOLED theme",
-            "isAmoledSurfaceTheme()" in rowBody && "return Modifier" in rowBody,
-        )
-    }
-
-    /** (c) NotificationDeliveryController serves cached NativePushCapability without synchronous Main IPC. */
+    /** (a) NotificationDeliveryController serves cached NativePushCapability without synchronous Main IPC. */
     @Test fun notificationDeliveryControllerServesCachedCapabilityWithoutMainThreadIpc() {
         val resolverCalls = AtomicInteger(0)
         val calledOnMain = mutableListOf<Boolean>()
@@ -312,7 +233,7 @@ class SettingsPerformanceHotPathCoverageTest {
         }
     }
 
-    /** (d) Typing a search query in TrustedPeopleScreen does not re-encode npubs for every contact. */
+    /** (b) Typing a search query in TrustedPeopleScreen does not re-encode npubs for every contact. */
     @Test fun trustedPeopleQueryTypingDoesNotReprojectContacts() {
         val profileReads = AtomicInteger(0)
         val selfHex = "11".repeat(32)
@@ -359,7 +280,7 @@ class SettingsPerformanceHotPathCoverageTest {
         }
     }
 
-    /** (e) observeLifecycleEvent preserves default replay while skipInitialReplay suppresses mount double-fire. */
+    /** (c) observeLifecycleEvent preserves default replay while skipInitialReplay suppresses mount double-fire. */
     @Test fun observeLifecycleEventOnResumeSkipsSyntheticInitialAttachReplay() {
         val owner =
             object : LifecycleOwner {

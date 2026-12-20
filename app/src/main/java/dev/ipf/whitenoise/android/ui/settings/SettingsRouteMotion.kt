@@ -15,6 +15,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -120,7 +121,6 @@ internal fun <T> SettingsRouteMotion(
 ) {
     if (!contentVisible) return
     val parent = LocalSettingsCardMorph.current
-    val needsBubbleCards = (topLevelBubble && depth == 1) || (LocalSettingsNeedsBubbleCards.current && depth == 0)
     val morph = if (cardMorph) remember(ownerKey, parent) { SettingsCardMorph(true, parent) } else null
     val motion = animationsEnabled && !suppressMotion
     val history = remember(ownerKey) { SettingsMotionHistory(target, depth) }
@@ -172,7 +172,11 @@ internal fun <T> SettingsRouteMotion(
             ),
         )
     if (!topLevelBubble) {
-        settingsSingleRouteLayer(hostModifier, morph, needsBubbleCards) { content(target) }
+        Box(hostModifier) {
+            CompositionLocalProvider(LocalSettingsCardMorph provides morph) {
+                content(target)
+            }
+        }
         return
     }
     SettingsTopLevelRouteLayers(
@@ -180,28 +184,8 @@ internal fun <T> SettingsRouteMotion(
         underlay = underlay?.takeUnless { opened.value },
         hostModifier = hostModifier,
         morph = morph,
-        needsBubbleCards = needsBubbleCards,
         content = content,
     )
-}
-
-/** Single-layer route host providing morph and bubble-card policy to its mounted destination. */
-@Composable
-private fun settingsSingleRouteLayer(
-    hostModifier: Modifier,
-    morph: SettingsCardMorph?,
-    needsBubbleCards: Boolean,
-    content: @Composable () -> Unit,
-) {
-    Box(hostModifier) {
-        CompositionLocalProvider(
-            LocalSettingsCardMorph provides morph,
-            LocalSettingsNeedsBubbleCards provides needsBubbleCards,
-        ) {
-            SideEffect { morph?.page?.invalidateSettledCapture() }
-            content()
-        }
-    }
 }
 
 /**
@@ -211,13 +195,12 @@ private fun settingsSingleRouteLayer(
  * cannot enter it, and its handlers see an inert dispatcher until it is the [target] again.
  */
 @Composable
-@Suppress("FunctionNaming", "LongParameterList")
+@Suppress("FunctionNaming")
 private fun <T> SettingsTopLevelRouteLayers(
     target: T,
     underlay: T?,
     hostModifier: Modifier,
     morph: SettingsCardMorph?,
-    needsBubbleCards: Boolean,
     content: @Composable (T) -> Unit,
 ) {
     val back = LocalOnBackPressedDispatcherOwner.current
@@ -243,11 +226,9 @@ private fun <T> SettingsTopLevelRouteLayers(
                 Box(layerModifier.settingsRouteFocusLayer(live) { focused.value = it }) {
                     CompositionLocalProvider(
                         LocalSettingsCardMorph provides morph,
-                        LocalSettingsNeedsBubbleCards provides (needsBubbleCards && live),
                         LocalSettingsRouteLayerLive provides live,
                         LocalOnBackPressedDispatcherOwner provides (back?.takeIf { live } ?: inertBack),
                     ) {
-                        if (live) SideEffect { morph?.page?.invalidateSettledCapture() }
                         content(layer)
                     }
                 }
@@ -267,7 +248,7 @@ private fun ObserveSettingsChildBusy(
     if (parent == null) return
     val currentDepth = rememberUpdatedState(depth)
     DisposableEffect(parent, morph) {
-        val read = { currentDepth.value > 0 || morph?.animating == true }
+        val read = { currentDepth.value > 0 || morph?.blocksPointerInput == true }
         parent.childBusy = read
         onDispose { if (parent.childBusy === read) parent.childBusy = null }
     }
@@ -290,7 +271,7 @@ private fun settingsSnapshotPolicy(
 ): SettingsSnapshotPolicy =
     SettingsSnapshotPolicy(
         recording = recording,
-        busy = { morph?.childBusy?.invoke() == true || morph?.animating == true },
+        busy = { morph?.childBusy?.invoke() == true || morph?.blocksPointerInput == true },
         peekInputs = { morph?.page?.peekCaptureInputs() },
         atRest = { inputs -> morph?.page?.capturesAtRest(inputs) != false },
     )
@@ -381,7 +362,9 @@ internal fun <T> rememberRouteMotionModifier(
         SideEffect {
             hooks.handoff?.hidePen = { motion && progress.value < 1f && landing() != null }
         }
+        val running by remember(progress) { derivedStateOf { progress.value < 1f } }
         return trackHost
+            .settingsTransitionInputGate(opening && motion && running)
             .settingsBubbleMotion(
                 opening = opening,
                 progress = { progress.value },

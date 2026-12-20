@@ -6,10 +6,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -278,66 +276,6 @@ class SettingsRouteMotionTest {
             rule.onAllNodesWithTag("gestures.MessageLeft").fetchSemanticsNodes().isNotEmpty()
         }
         rule.onNodeWithTag("gestures.MessageLeft").assertExists()
-    }
-
-    /**
-     * Frame 1 on Light Settings Home registers bubble cards synchronously via CompositionLocal without waiting for
-     * SideEffect or triggering a Frame-2 recomposition, while Light detail routes still skip registration.
-     */
-    @Test fun lightSettingsHomeRegistersBubbleCardsOnFrameOneWithoutExtraRecomposition() {
-        val childDepth = mutableStateOf(0)
-        var outerMorph: SettingsCardMorph? = null
-        var innerMorph: SettingsCardMorph? = null
-        var groupCompositions = 0
-        rule.mainClock.autoAdvance = false
-        rule.setUiOtherContent(darkTheme = false, amoled = false) {
-            SettingsRouteMotion(
-                target = "settings",
-                depth = 1,
-                ownerKey = "shell",
-                topLevelBubble = true,
-                cardMorph = true,
-            ) {
-                val outer = LocalSettingsCardMorph.current
-                SideEffect { outerMorph = outer }
-                SettingsRouteMotion(
-                    target = childDepth.value,
-                    depth = childDepth.value,
-                    ownerKey = "settings",
-                    topLevelBubble = false,
-                    cardMorph = true,
-                ) { depth ->
-                    val inner = LocalSettingsCardMorph.current
-                    SideEffect { innerMorph = inner }
-                    groupCompositions++
-                    SettingsGroup(destination = "route-$depth", surface = "group-$depth") {
-                        row("row") { ctx ->
-                            SettingsAction(context = ctx, title = "Row $depth", onClick = {}, leading = null)
-                        }
-                    }
-                }
-            }
-        }
-        rule.mainClock.advanceTimeByFrame()
-        assertEquals("Frame 1 must not trigger a SideEffect-driven Frame-2 recomposition", 1, groupCompositions)
-        assertTrue(
-            "Light Settings Home must register bubble cards on Frame 1",
-            requireNotNull(innerMorph?.page).bubbleCards().isNotEmpty(),
-        )
-        assertTrue(
-            "Outer top-level host must observe child bubble cards on Frame 1",
-            requireNotNull(outerMorph?.page).bubbleCards().isNotEmpty(),
-        )
-
-        rule.runOnUiThread {
-            childDepth.value = 1
-            Snapshot.sendApplyNotifications()
-        }
-        rule.mainClock.advanceTimeByFrame()
-        assertTrue(
-            "Light Settings detail route must still skip destination registration",
-            requireNotNull(innerMorph?.page).destinations.isEmpty(),
-        )
     }
 
     /** Uses the same no-native settings fixture as the real-screen screenshot suite. */

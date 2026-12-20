@@ -1,24 +1,14 @@
 package dev.ipf.whitenoise.android.ui.settings
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
-import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-
-/** Covers Material 3 Switch/Radio/Checkbox toggle animations before taking a post-animation settled capture. */
-private const val SETTLED_CONTROL_ANIMATION_MS = 200L
 
 /*
  * The settled page frame is recorded only once its viewport inputs (scroll offsets, collapsing top bar) have
@@ -41,70 +31,6 @@ internal fun SettingsPageMorph.peekCaptureInputs(): Any? = Snapshot.withoutReadO
  * per settle rather than once per scroll frame.
  */
 internal fun SettingsPageMorph.capturesAtRest(inputs: Any?) = captureInputs == null || restingCaptureInputs == inputs
-
-/** True once the mounted destination or its active child has already reported outlined contours. */
-internal val SettingsPageMorph.hasDestinationContours: Boolean
-    get() = destinations.isNotEmpty() || childContours?.invoke()?.isNotEmpty() == true
-
-/**
- * Returns true only when [current] is missing, marked [dirty] by a composition change, or stale relative to
- * [contours], [currentBodyTop], [host], or [inputs], preventing AMOLED screens at rest from double-drawing and
- * allocating masks on draw-only frames.
- */
-@Suppress("LongParameterList")
-internal fun needsSettledCapture(
-    current: PresentedFrame?,
-    contours: List<SettingsContour>,
-    currentBodyTop: Float,
-    host: Rect,
-    inputs: Any?,
-    dirty: Boolean = false,
-): Boolean {
-    if (current == null || dirty) return true
-    return current.host != host ||
-        current.bodyTop != currentBodyTop ||
-        current.contours != contours ||
-        current.inputs != inputs
-}
-
-/** Clears pending click origins and marks the settled frame stale whenever a morph host composes. */
-internal fun SettingsPageMorph.onHostComposed() {
-    pendingOrigin = null
-    pendingEndpoint = null
-    invalidateSettledCapture()
-}
-
-/** Marks the settled frame stale so the next settled draw records updated page content. */
-internal fun SettingsPageMorph.invalidateSettledCapture() {
-    settledDirty = true
-}
-
-/** Marks the settled frame stale and requests one host draw so post-animation control state is recorded. */
-internal fun SettingsPageMorph.requestSettledRecapture() {
-    settledDirty = true
-    settledRecaptureTick++
-}
-
-/**
- * Marks the enclosing [SettingsPageMorph]'s settled capture dirty whenever this composition runs, without
- * forcing draw-only frames (ripples, cursor blinks, overscroll) to double-draw. When [animatedSelection]
- * changes after mount on AMOLED, schedules one recapture once the control's animation has settled.
- */
-@Composable
-internal fun invalidateSettledPageCaptureOnComposition(animatedSelection: Boolean? = null) {
-    val page = LocalSettingsCardMorph.current?.page ?: return
-    SideEffect { page.invalidateSettledCapture() }
-    if (animatedSelection != null && isAmoledSurfaceTheme()) {
-        val previous = remember(page) { booleanArrayOf(animatedSelection) }
-        LaunchedEffect(page, animatedSelection) {
-            if (previous[0] != animatedSelection) {
-                previous[0] = animatedSelection
-                delay(SETTLED_CONTROL_ANIMATION_MS)
-                page.requestSettledRecapture()
-            }
-        }
-    }
-}
 
 /**
  * Publishes the capture inputs to [SettingsPageMorph.restingCaptureInputs] each time they hold still for one

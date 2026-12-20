@@ -387,8 +387,11 @@ private fun LazyListScope.trustedPeopleListSectionItems(
     }
     itemsIndexed(entries, key = { _, entry -> "trusted.${entry.pubkeyHex}" }) { index, entry ->
         val removeLabel = stringResource(R.string.trusted_people_remove_action)
-        val fontSize = MaterialTheme.typography.bodyLarge.fontSize.value
-        val stackAction = shouldStackTrustedPersonAction(fontSize, LocalDensity.current.fontScale)
+        val stackAction =
+            shouldStackTrustedPersonAction(
+                MaterialTheme.typography.bodyLarge.fontSize.value,
+                LocalDensity.current.fontScale,
+            )
         val removeCd = stringResource(R.string.trusted_people_remove_cd, entry.displayName, entry.shortNpub)
         val actionButton: @Composable () -> Unit = {
             TextButton(

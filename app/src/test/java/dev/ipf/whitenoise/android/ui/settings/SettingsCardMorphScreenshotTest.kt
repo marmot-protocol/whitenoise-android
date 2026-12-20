@@ -140,8 +140,8 @@ class SettingsCardMorphScreenshotTest : ShotsComposeV2Test() {
         } else {
             update { route.value = to }
         }
-        // Commit the route, admit its measured destination (same frame on AMOLED), then start the animation clock.
-        repeat(if (amoled) 2 else 3) {
+        // Commit the route, admit its measured destination, then start the production animation clock.
+        repeat(3) {
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.onRoot().captureToImage()
         }

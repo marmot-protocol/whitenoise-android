@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import android.graphics.Picture
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.setValue
@@ -58,8 +57,6 @@ internal class SettingsPageMorph {
     private var entryOnly = false
     internal var captureInputs: (() -> Any?)? by mutableStateOf(null)
     internal var restingCaptureInputs: Any? by mutableStateOf(NoRestingCaptureInputs, neverEqualPolicy())
-    internal var settledDirty: Boolean = true
-    internal var settledRecaptureTick by mutableIntStateOf(0)
     internal var childContours: (() -> List<SettingsContour>?)? = null
     internal var childBodyTop: (() -> Float)? = null
 
@@ -89,9 +86,6 @@ internal class SettingsPageMorph {
     val active: Boolean get() = origin != null
     val keptPictures: Int get() = if (leaving != null) 1 else 0
     internal val hasSettledPicture: Boolean get() = settled != null
-    internal val hasLeavingFrame: Boolean get() = leaving != null
-    internal val leavingBodyTop: Float? get() = leaving?.bodyTop
-    internal val isEnteringFromOrigin: Boolean get() = entryOnly || entryStart > 0f
 
     fun reportDestination(
         token: Any,
@@ -375,7 +369,7 @@ internal class SettingsPageMorph {
         }
 
     /** Full native bounds are retained; the separate containing viewport clips offscreen edges. */
-    internal fun nativeContours(host: Rect) = childContours?.let { it() } ?: ownNativeContours(host)
+    private fun nativeContours(host: Rect) = childContours?.let { it() } ?: ownNativeContours(host)
 
     private fun ownNativeContours(host: Rect): List<SettingsContour>? {
         nativeFrame?.takeIf { it.host == host }?.let { return it.contours }
@@ -411,7 +405,7 @@ internal class SettingsPageMorph {
         host: Rect,
         time: Float,
     ): Rect? {
-        if (!time.isFinite() || (transitionHost != Rect.Zero && host != transitionHost)) {
+        if (!time.isFinite() || host != transitionHost) {
             finish()
             clearPictures()
             returnTargets.clear()
@@ -458,7 +452,13 @@ internal class SettingsPageMorph {
                 unoutlinedBodyMask.takeIf { showUnoutlinedBody },
                 showNativeBody,
             )
-        val bodyAlpha = openingBodyAlpha(time, showNativeBody, borderlessEntry)
+        val enteringFromOrigin = entryOnly || entryStart > 0f
+        val bodyAlpha =
+            if (!showNativeBody || borderlessEntry || enteringFromOrigin) {
+                1f
+            } else {
+                settingsPageHandoffAlpha(opening, time, true)
+            }
         drawNativeLiveBody(live, mask, bodyAlpha) {
             Rect(Offset.Zero, size).nativeLiveBodyMask(bodyCoverage, bodyMask, interiors, null, false)
         }
@@ -466,7 +466,7 @@ internal class SettingsPageMorph {
         contours.forEach { drawContinuousContour(it, host) }
     }
 
-    internal fun unoutlinedBodyIsVisible(
+    private fun unoutlinedBodyIsVisible(
         time: Float,
         borderlessEntry: Boolean,
     ): Boolean = entryStart > 0f || geometryFraction(time) >= CONTENT_HANDOFF_FRACTION || borderlessEntry
@@ -477,13 +477,18 @@ internal class SettingsPageMorph {
         capture: Boolean,
         inputs: Any?,
     ) {
-        if (capture) settledRecaptureTick
-        val contours = native.orEmpty()
-        if (capture && needsSettledCapture(settled, contours, bodyTop, host, inputs, settledDirty)) {
+        if (capture) {
             val picture = settled?.picture ?: Picture()
             drawAndRecord(picture)
-            settled = PresentedFrame(picture, contours, activeNativeBody(contours, host), bodyTop, host, inputs)
-            settledDirty = false
+            settled =
+                PresentedFrame(
+                    picture,
+                    native.orEmpty(),
+                    activeNativeBody(native.orEmpty(), host),
+                    bodyTop,
+                    host,
+                    inputs,
+                )
         } else {
             drawContent()
         }

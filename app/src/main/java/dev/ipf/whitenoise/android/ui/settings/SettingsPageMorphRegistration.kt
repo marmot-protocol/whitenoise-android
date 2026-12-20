@@ -127,11 +127,8 @@ internal fun rememberSettingsNativeSurface(
     verticalSpan: (() -> Pair<Float, Float>?)? = null,
     viewport: Any? = LocalSettingsNativeViewport.current,
 ): Pair<Modifier, () -> Boolean> {
-    val amoled = isAmoledSurfaceTheme()
-    val needsBubbleCards = LocalSettingsNeedsBubbleCards.current
     val morph = LocalSettingsCardMorph.current
-    val page = morph?.page?.takeIf { amoled || needsBubbleCards }
-    if (page == null && onMeasured == null) return Modifier to { false }
+    val page = morph?.page
     val view = LocalView.current
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
@@ -145,6 +142,7 @@ internal fun rememberSettingsNativeSurface(
             onMeasured?.invoke(null)
         }
     }
+    if (page == null && onMeasured == null) return Modifier to { false }
     val modifier =
         Modifier.onGloballyPositioned { coordinates ->
             // boundsInWindow clips tall content; layout size and local origin retain the true perimeter.
@@ -207,8 +205,7 @@ internal fun rememberSettingsNativeRow(
     key: String,
     context: SettingsRowContext,
 ): Modifier {
-    val page = if (isAmoledSurfaceTheme()) LocalSettingsCardMorph.current?.page else null
-    if (page == null) return Modifier
+    val page = LocalSettingsCardMorph.current?.page ?: return Modifier
     val view = LocalView.current
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current

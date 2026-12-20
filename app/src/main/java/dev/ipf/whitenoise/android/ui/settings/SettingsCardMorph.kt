@@ -81,7 +81,6 @@ internal class SettingsCardMorph(
     var captureContent by mutableStateOf(true)
     internal var recordRouteSnapshot by mutableStateOf(false)
     internal var childBusy: (() -> Boolean)? = null
-
     private val drawScratch = SettingsMorphDrawScratch()
 
     /** The top-level Settings frame a host's container closes with; purged by every secure hold. */
@@ -121,11 +120,7 @@ internal class SettingsCardMorph(
     /** Whether leaving cards are folding over the live route, which must not take input until they are gone. */
     val coversRoute: Boolean get() = (page?.active == true && !page.opening && time() < 1f) || (running && folding)
 
-    /** Whether any route morph animation is currently running, including an opening transition. */
-    internal val animating: Boolean get() = coversRoute || (page?.active == true && time() < 1f)
-
-    /** Only departing or folding transitions gate pointer input; entering routes accept taps immediately. */
-    val blocksPointerInput: Boolean get() = coversRoute
+    val blocksPointerInput: Boolean get() = coversRoute || (page?.active == true && time() < 1f)
 
     /** Only the mounted child supplies its presented chrome to an ancestor recording its pixels. */
     internal fun observeChildContours(): () -> Unit {
@@ -348,9 +343,6 @@ internal fun settingsMorphBubbles(
 
 internal val LocalSettingsCardMorph = compositionLocalOf<SettingsCardMorph?> { null }
 
-/** True while the enclosing route host needs top-level Settings card geometry for the Home bubble motion. */
-internal val LocalSettingsNeedsBubbleCards = compositionLocalOf { false }
-
 /**
  * Marks one Settings card (a row group or panel), or the [anchor] control a route grows from, as a
  * motion block. Fullscreen routes register geometry here and keep their sole permitted
@@ -493,7 +485,7 @@ internal fun <T> rememberSettingsCardMorphHost(
     LaunchedEffect(morphProgress) {
         if (!morphing) return@LaunchedEffect
         if (morph?.page != null) {
-            if (!morph.page.hasDestinationContours) androidx.compose.runtime.withFrameNanos { }
+            androidx.compose.runtime.withFrameNanos { }
             if (morph.time !== clock || !morph.page.admitDestination()) {
                 morphProgress.snapTo(1f)
                 return@LaunchedEffect
@@ -511,7 +503,10 @@ internal fun <T> rememberSettingsCardMorphHost(
         if (morph != null && morph.time === clock) morph.finish()
     }
     if (morph == null) return false to Modifier
-    androidx.compose.runtime.SideEffect { morph.page?.onHostComposed() }
+    androidx.compose.runtime.SideEffect {
+        morph.page?.pendingOrigin = null
+        morph.page?.pendingEndpoint = null
+    }
     val colors = settingsMorphColors()
     val view = LocalView.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -538,8 +533,8 @@ internal fun <T> rememberSettingsCardMorphHost(
     return morphing to
         Modifier
             .settingsCardMorphHost(morph, colors, view)
-            // Keep departing/shrinking containers gated over the live parent; entering routes stay tappable.
-            .settingsTransitionInputGate(resume.shrinking && borderlessOrigin != null && containerMoving)
+            // Only a growing container clips live controls; a slide keeps them whole and usable.
+            .settingsTransitionInputGate(borderlessOrigin != null && containerMoving)
             .then(if (blocksSemantics) Modifier.clearAndSetSemantics {} else Modifier)
             .then(borderlessMotion)
 }
@@ -561,15 +556,7 @@ internal fun Modifier.settingsCardMorphHost(
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
-                    val page = morph.page
-                    if (morph.blocksPointerInput) {
-                        event.changes.forEach { it.consume() }
-                    } else if (page?.active == true && page.opening && morph.time() < 1f) {
-                        val time = morph.time()
-                        event.changes.forEach { change ->
-                            if (page.blocksOpeningPointer(change.position, morph.hostBounds, time)) change.consume()
-                        }
-                    }
+                    if (morph.blocksPointerInput) event.changes.forEach { it.consume() }
                 }
             }
         }.drawWithContent { with(morph) { drawMorph(colors) } }
