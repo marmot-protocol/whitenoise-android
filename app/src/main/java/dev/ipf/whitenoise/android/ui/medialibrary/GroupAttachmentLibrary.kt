@@ -121,19 +121,20 @@ internal fun rememberSharedAttachmentCategories(
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         val lifecycleState by lifecycle.currentStateAsState()
         // Like the pager, scan only while the screen is started; returning rescans and keeps the last answer meanwhile.
-        if (!lifecycleState.isAtLeast(Lifecycle.State.STARTED)) return@key categories
-        val owner = remember { Any() }
-        val runtime = remember { runCatching { appState.marmot() }.getOrNull() }
-        val wakeups = attachmentWakeups(owner, controller, appState, runtime, account, group)
-        LaunchedEffect(owner, lifecycle) {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                SharedAttachmentCategoryProbe(appState, account, group).use { probe ->
-                    // Resume can happen before Compose sees a stopped frame.
-                    wakeups.trySend(Unit)
-                    for (ignored in wakeups) {
-                        val read = runCatchingCancellable { probe.refresh() }.getOrNull()
-                        if (appState.runtimeGeneration == generation && appState.activeAccountRef == account) {
-                            categories = mergeSharedCategories(read, categories)
+        if (lifecycleState.isAtLeast(Lifecycle.State.STARTED)) {
+            val owner = remember { Any() }
+            val runtime = remember { runCatching { appState.marmot() }.getOrNull() }
+            val wakeups = attachmentWakeups(owner, controller, appState, runtime, account, group)
+            LaunchedEffect(owner, lifecycle) {
+                lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    SharedAttachmentCategoryProbe(appState, account, group).use { probe ->
+                        // Resume can happen before Compose sees a stopped frame.
+                        wakeups.trySend(Unit)
+                        for (ignored in wakeups) {
+                            val read = runCatchingCancellable { probe.refresh() }.getOrNull()
+                            if (appState.runtimeGeneration == generation && appState.activeAccountRef == account) {
+                                categories = mergeSharedCategories(read, categories)
+                            }
                         }
                     }
                 }
