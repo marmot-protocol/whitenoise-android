@@ -9,6 +9,7 @@
         "anchor": "fun ComposerEmojiPickerPane(",
         "test_ids": [
           "CON-010",
+          "CON-024",
           "MSG-005"
         ]
       },
