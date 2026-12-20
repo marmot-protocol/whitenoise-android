@@ -32,7 +32,13 @@ class MessageDraftRepositoryTest {
             native.holdInline("first", byteArrayOf(1))
             val gateway = MarmotMessageDraftGateway { native.marmot }
             val drafts = repository(gateway)
-            assertEquals(2, drafts.draft(ACCOUNT, GROUP).getOrThrow()!!.mediaAttachments.size)
+            assertEquals(
+                2,
+                drafts
+                    .draft(ACCOUNT, GROUP)
+                    .getOrThrow()!!
+                    .mediaAttachments.size,
+            )
             native.calls.clear()
             val writer = writer(drafts)
             for (text in listOf("editing", "edited")) {
