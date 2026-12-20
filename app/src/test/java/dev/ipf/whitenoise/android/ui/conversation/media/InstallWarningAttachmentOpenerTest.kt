@@ -28,6 +28,7 @@ import dev.ipf.whitenoise.android.media.verifiedMime
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.resolveAttachmentPlaintext
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
 import dev.ipf.whitenoise.android.ui.settings.privacyAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
@@ -284,6 +285,7 @@ class InstallWarningAttachmentOpenerTest {
             assertTrue("missing verification must refuse materialization", missingVerdict is java.io.IOException)
         }
 
+    /** A warm PDF must use fresh metadata without requesting its bytes from the source. */
     @Test fun reopeningVerifiedDocumentPreservesNativeVerdictAcrossCacheHits() =
         runBlocking {
             val context = ApplicationProvider.getApplicationContext<Application>()
@@ -311,7 +313,9 @@ class InstallWarningAttachmentOpenerTest {
             val refreshed = pdfVerdict.copy(fileName = "current.pdf")
             var lookups = 0
             var sources = 0
+            var invalidate = false
 
+            /** Count source acquisitions separately from the descriptor query for this open. */
             suspend fun reopen(verdict: AttachmentVerificationFfi?) =
                 materializeDocumentAttachmentSource(
                     context = context,
@@ -322,6 +326,7 @@ class InstallWarningAttachmentOpenerTest {
                     requireVerification = true,
                     resolveVerification = {
                         lookups++
+                        if (invalidate) AttachmentCachePublication.fenceMessagePublications(listOf("22".repeat(32)))
                         AttachmentLocalAssetFfi("fresh", 4uL, verdict)
                     },
                 ) {
@@ -342,6 +347,39 @@ class InstallWarningAttachmentOpenerTest {
             assertEquals(first.path, reopen(refreshed).path)
             assertEquals(2, sources)
             assertTrue(first.isFile)
+            val mismatch = pdfVerdict.copy(declaredMatch = AttachmentDeclaredMatchFfi.DIFFERS)
+            assertEquals(mismatch, reopen(mismatch).documentVerification)
+            assertEquals(3, sources)
+            invalidate = true
+            assertTrue(runCatching { reopen(refreshed) }.exceptionOrNull() is java.io.IOException)
+            assertEquals(3, sources)
+        }
+
+    /** Exercise both the controller and the native descriptor boundary on a real cache hit. */
+    @Test fun warmViewerSkipsNativeBodyAndRejectsAnAccountSwitchDuringLookup() =
+        runBlocking {
+            val context = ApplicationProvider.getApplicationContext<Application>()
+            MediaDownloadIntegrationFixture().use { fixture ->
+                fixture.retainNatively(0, byteArrayOf(1, 2, 3, 4))
+                val controller = fixture.groupController()
+                val message = MediaDownloadIntegrationFixture.request(0).messageIdHex
+                val reference = MediaDownloadIntegrationFixture.reference(0)
+
+                /** Use the same controller path as the bubble and the attachment library. */
+                suspend fun openViewer() = materializeDocumentFile(context, controller, message, 0, reference, null)
+
+                val first = openViewer()
+                assertTrue(fixture.nativeAssetReads.get() > 0)
+                fixture.nativeAssetReads.set(0)
+                var probes = 0
+                fixture.onLocalAssetProbe = { probes++ }
+                assertEquals(first.path, openViewer().path)
+                assertTrue(probes > 0)
+                assertEquals(0, fixture.nativeAssetReads.get())
+                fixture.onLocalAssetProbe = { fixture.activateAccount("replacement") }
+                assertTrue(runCatching { openViewer() }.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+                assertEquals(0, fixture.nativeAssetReads.get())
+            }
         }
 
     @Test fun hostCacheHitResolvesNativeVerdictForExternalOpenAndLetsSaveExportLocalCopy() =

@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.AttachmentVerificationFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.core.isSentFromThisDevice
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -108,11 +109,15 @@ internal suspend fun ConversationController.retainedDocumentAsset(
     messageIdHex: String,
     attachmentIndex: Int,
 ): dev.ipf.marmotkit.AttachmentLocalAssetFfi? {
-    check(ownsRetainedForegroundPresentation)
-    val request = attachmentSourceRequest(checkNotNull(boundAccountRef), messageIdHex, attachmentIndex)
+    val account = boundAccountRef ?: throw CancellationException("Document owner retired")
+    if (!ownsRetainedForegroundPresentation) throw CancellationException("Document owner retired")
+    val request = attachmentSourceRequest(account, messageIdHex, attachmentIndex)
     val asset = appState.retainedAsset(request)
-    check(ownsRetainedForegroundPresentation)
-    check(request == attachmentSourceRequest(request.accountRef, messageIdHex, attachmentIndex))
+    if (!ownsRetainedForegroundPresentation ||
+        request != attachmentSourceRequest(account, messageIdHex, attachmentIndex)
+    ) {
+        throw CancellationException("Document owner or source changed")
+    }
     return asset
 }
 
