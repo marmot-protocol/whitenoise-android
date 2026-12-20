@@ -5,6 +5,7 @@ import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ErrorPresentation
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 
 /** Static People you follow rows and states for screen and screenshot tests. */
 internal object FriendsOnMarmotFixtures {
@@ -18,6 +19,12 @@ internal object FriendsOnMarmotFixtures {
 
     /** A cancel queue private to one test, so tests never share the app-wide one. */
     fun cleanup(scope: CoroutineScope) = FollowAvailabilityCleanup(scope, "test-account", mutableMapOf())
+
+    /** A discovery on [scope] that summarizes inline, so Compose's idle wait covers its reads. */
+    fun newDiscovery(
+        reader: FollowAvailabilityReader,
+        scope: CoroutineScope,
+    ) = FriendsOnMarmotDiscovery(reader, scope, cleanup(scope), computeDispatcher = Dispatchers.Unconfined)
 
     fun hex(index: Int) = (index + 1).toString(16).padStart(64, 'b')
 

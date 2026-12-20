@@ -190,9 +190,28 @@ internal fun resolveRecipientSearchState(
     } else {
         RecipientUserSearchState(
             isSearching = activeSearch,
-            followedAccountIds = owned.state.followedAccountIds,
+            followedAccountIds = carriedFollowedAccountIds(owned, requestKey, activeSearch),
         )
     }
+
+/**
+ * Followed IDs from [owned] that still hold for [requestKey]: only for an active search on the same account,
+ * runtime and relationship revision, so a follow change never shows the previous list's badges.
+ */
+internal fun carriedFollowedAccountIds(
+    owned: OwnedRecipientSearchState,
+    requestKey: RecipientSearchRequestKey,
+    activeSearch: Boolean,
+): Set<String> {
+    val previous = owned.requestKey ?: return emptySet()
+    val sameFollows =
+        activeSearch &&
+            previous.activeAccountRef == requestKey.activeAccountRef &&
+            previous.activeAccountIdHex == requestKey.activeAccountIdHex &&
+            previous.relationshipRevision == requestKey.relationshipRevision &&
+            previous.runtimeGeneration == requestKey.runtimeGeneration
+    return if (sameFollows) owned.state.followedAccountIds else emptySet()
+}
 
 /**
  * Runs one lifecycle-bound Marmot user search for a name or NIP-05 query.
@@ -264,7 +283,11 @@ private suspend fun ProduceStateScope<OwnedRecipientSearchState>.runRecipientUse
     }
     // Pending before the debounce elapses, not after — otherwise a query with
     // no local matches reads as a completed empty search while it waits.
-    val pending = RecipientUserSearchState(isSearching = true, followedAccountIds = value.state.followedAccountIds)
+    val pending =
+        RecipientUserSearchState(
+            isSearching = true,
+            followedAccountIds = carriedFollowedAccountIds(value, requestKey, activeSearch),
+        )
     value = OwnedRecipientSearchState(requestKey, pending)
     follows.prefetch()
     delay(recipientSearchDebounceMillis(previousQuery, trimmed))

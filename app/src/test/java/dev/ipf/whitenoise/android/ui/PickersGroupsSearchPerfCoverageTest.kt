@@ -148,7 +148,10 @@ class PickersGroupsSearchPerfCoverageTest {
         )
 
         val friendsEntry = mainSource("ui/chats/newchat/FriendsOnMarmotEntry.kt")
-        assertTrue("rememberFriendsOnMarmot must skip load when warm", "isWarmForCurrentRevision()" in friendsEntry)
+        assertFalse(
+            "friendsOnMarmotEntry must read only the account-fenced discovery.readyPeople",
+            "?: LocalReadyPeopleSource.current" in friendsEntry,
+        )
         val friendsDiscovery = mainSource("ui/chats/newchat/FriendsOnMarmotDiscovery.kt")
         assertTrue(
             "readAndPublish must run off-main via withContext",

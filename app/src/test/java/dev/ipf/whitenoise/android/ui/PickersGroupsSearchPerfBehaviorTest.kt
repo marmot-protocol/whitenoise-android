@@ -33,6 +33,7 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotEntry
 import dev.ipf.whitenoise.android.ui.chats.newchat.OwnedRecipientSearchState
 import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientSearchRequestKey
 import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientUserSearchState
+import dev.ipf.whitenoise.android.ui.chats.newchat.carriedFollowedAccountIds
 import dev.ipf.whitenoise.android.ui.chats.newchat.friendsOnMarmotEntry
 import dev.ipf.whitenoise.android.ui.chats.newchat.resolveRecipientSearchState
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
@@ -50,11 +51,13 @@ import dev.ipf.whitenoise.android.ui.share.rememberShareAccountAliases
 import dev.ipf.whitenoise.android.ui.share.rememberShareChatPickerDataSource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -437,6 +440,102 @@ class PickersGroupsSearchPerfBehaviorTest {
         val afterClearing = resolveRecipientSearchState(completedAlice, keyBlank, activeSearch = false)
         assertTrue("clearing query immediately drops prior candidates", afterClearing.candidates.isEmpty())
         assertFalse("clearing query or skipping discovery sets isSearching=false", afterClearing.isSearching)
+        assertTrue("clearing query drops prior follow badges", afterClearing.followedAccountIds.isEmpty())
+
+        val afterFollowChange =
+            resolveRecipientSearchState(completedAlice, keyAlice.copy(relationshipRevision = 2L), activeSearch = true)
+        assertTrue("a follow change drops the previous follow badges", afterFollowChange.followedAccountIds.isEmpty())
+        val otherRuntime = keyBob.copy(runtimeGeneration = 1)
+        assertTrue(
+            "another runtime drops the previous follow badges",
+            carriedFollowedAccountIds(completedAlice, otherRuntime, activeSearch = true).isEmpty(),
+        )
+    }
+
+    /** A loaded zero-follow read hides the row even while the account's ready snapshot is warm. */
+    @Test fun friendsOnMarmotEntryHidesRowForLoadedZeroFollowAccount() =
+        runTest {
+            val source = ReadyPeopleSource("account", ownAccountIdHex = null) { 1L }
+            source.publish(source.startRead(), emptyList())
+            assertTrue(source.isWarmForCurrentRevision())
+            val discovery = loadedDiscovery(rows = emptyList(), readyPeople = source)
+            var entry: FriendsOnMarmotEntry? = FriendsOnMarmotEntry(readyCount = null)
+            composeRule.setContent {
+                CompositionLocalProvider(
+                    LocalReadyPeopleSource provides source,
+                    LocalFollowedPeople provides
+                        FollowedPeople.of(emptyList(), ownAccountIdHex = null, accountRef = "account", 1L),
+                ) {
+                    entry = friendsOnMarmotEntry(discovery)
+                }
+            }
+            composeRule.waitForIdle()
+            assertNull("an account that follows nobody shows no People you follow row", entry)
+        }
+
+    /** Another account's warm ready snapshot never replaces this account's loaded count. */
+    @Test fun friendsOnMarmotEntryIgnoresAnotherAccountsReadyPeople() =
+        runTest {
+            val otherAccount = ReadyPeopleSource("other", ownAccountIdHex = null) { 1L }
+            otherAccount.publish(otherAccount.startRead(), listOf(PEER_HEX, OTHER_HEX, "dd".repeat(32)))
+            val discovery = loadedDiscovery(rows = listOf(PEER_HEX), readyPeople = null)
+            var entry: FriendsOnMarmotEntry? = null
+            composeRule.setContent {
+                CompositionLocalProvider(
+                    LocalReadyPeopleSource provides otherAccount,
+                    LocalFollowedPeople provides FollowedPeople.of(listOf(PEER_HEX), ownAccountIdHex = null),
+                ) {
+                    entry = friendsOnMarmotEntry(discovery)
+                }
+            }
+            composeRule.waitForIdle()
+            assertEquals(1, entry?.readyCount)
+        }
+
+    /** Builds a discovery for "account" whose one load read [rows] as ready follows. */
+    private suspend fun TestScope.loadedDiscovery(
+        rows: List<String>,
+        readyPeople: ReadyPeopleSource?,
+    ): FriendsOnMarmotDiscovery {
+        val reader =
+            object : FollowAvailabilityReader {
+                override suspend fun page(
+                    after: String?,
+                    limit: UInt,
+                ) = FollowAvailabilityPageFfi(
+                    rows =
+                        rows.map {
+                            FollowAvailabilityFfi(
+                                accountIdHex = it,
+                                state = FollowAvailabilityStateFfi.READY,
+                                checkedAt = 1uL,
+                                freshUntil = 100uL,
+                                keyPackageEventId = null,
+                                source = FollowAvailabilitySourceFfi.NETWORK,
+                            )
+                        },
+                    nextCursor = null,
+                )
+
+                override suspend fun status() = error("unused")
+
+                override suspend fun refresh() = error("unused")
+
+                override suspend fun cancel(operationId: ULong) = false
+            }
+        val dispatcher = coroutineContext[ContinuationInterceptor] as? CoroutineDispatcher ?: Dispatchers.Default
+        val discovery =
+            FriendsOnMarmotDiscovery(
+                reader = reader,
+                scope = this,
+                cleanup = FollowAvailabilityCleanup(this, "account", mutableMapOf()),
+                readyPeople = readyPeople,
+                computeDispatcher = dispatcher,
+            )
+        discovery.load()
+        advanceUntilIdle()
+        assertTrue(discovery.state.value.loaded)
+        return discovery
     }
 
     /** Creates a minimal synthetic [ChatListItem] for local eligibility and search tests. */

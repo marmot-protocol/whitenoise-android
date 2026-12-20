@@ -71,11 +71,7 @@ internal fun rememberFriendsOnMarmot(
     DisposableEffect(discovery) { onDispose { discovery.stop() } }
     val ready = appState.phase == AppPhase.Ready
     val follows = LocalFollowedPeople.current
-    LaunchedEffect(discovery, ready, appState.relationshipRevision, follows, readyPeople) {
-        if (ready && readyPeople?.isWarmForCurrentRevision() != true) {
-            discovery.load()
-        }
-    }
+    LaunchedEffect(discovery, ready, appState.relationshipRevision, follows) { if (ready) discovery.load() }
     return discovery
 }
 
@@ -87,14 +83,14 @@ internal data class FriendsOnMarmotEntry(
 
 /**
  * The New message row for [discovery], or null without an account or while it follows nobody.
- * Seeds the ready badge count from a warm [LocalReadyPeopleSource] for the current relationship revision
+ * Seeds the ready badge count from its account's warm [LocalReadyPeopleSource] for the current relationship revision
  * so an older [discovery] snapshot cannot mask a newer warm count.
  */
 @Composable
 internal fun friendsOnMarmotEntry(discovery: FriendsOnMarmotDiscovery?): FriendsOnMarmotEntry? {
     discovery ?: return null
     val state by discovery.state.collectAsState()
-    val readyPeople = discovery.readyPeople ?: LocalReadyPeopleSource.current
+    val readyPeople = discovery.readyPeople
     val currentRevision = readyPeople?.currentRevision
     val stateCurrent = state.loaded && (currentRevision == null || state.loadedRevision == currentRevision)
     val readyCount =
@@ -106,7 +102,7 @@ internal fun friendsOnMarmotEntry(discovery: FriendsOnMarmotDiscovery?): Friends
             else -> 0
         }
     val followsSomeone =
-        if (stateCurrent) state.total > 0 else LocalFollowedPeople.current != FollowedPeople.None
+        if (state.loaded) state.total > 0 else LocalFollowedPeople.current != FollowedPeople.None
     return if (followsSomeone) FriendsOnMarmotEntry(readyCount.takeIf { it > 0 }) else null
 }
 
