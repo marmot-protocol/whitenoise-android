@@ -106,18 +106,22 @@ class AgentSelectorPopupExitTest {
     }
 
     /** An incoming option accepts taps immediately once visible during page entry without double-firing. */
-    @Test fun incomingOptionIgnoresTapsUntilItsFadeRevealsIt() {
+    @Test fun incomingOptionDispatchesOnceDuringEntry() {
         val expanded = mutableStateOf(true)
-        var chosen: String? = null
-        renderPopup(expanded, mutableStateOf(true)) { chosen = it }
+        val chosen = mutableListOf<String>()
+        renderPopup(expanded, mutableStateOf(true)) { chosen += it }
         rule.mainClock.autoAdvance = false
         try {
             rule.onNodeWithText("Model").performClick()
             rule.mainClock.advanceTimeBy(48)
             val option = rule.onNodeWithText("deep", useUnmergedTree = true)
             option.performTouchInput { click() }
+            rule.runOnIdle {
+                assertEquals(listOf("deep"), chosen)
+                assertEquals(false, expanded.value)
+            }
             rule.mainClock.advanceTimeBy(320)
-            assertEquals("deep", chosen)
+            assertEquals(listOf("deep"), chosen)
             assertEquals(false, expanded.value)
         } finally {
             rule.mainClock.autoAdvance = true
