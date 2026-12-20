@@ -1,0 +1,73 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseButtons.kt",
+  "legacy_sha256": "4a92e8dc95c6b6d7935e4f2a8eaf8150caeaafb3fbadc14a5d1b516c15bb86b8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "WhiteNoiseButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseButtons.kt",
+        "anchor": "fun WhiteNoiseButton(",
+        "test_ids": [
+          "SET-001",
+          "NAV-004"
+        ]
+      },
+      {
+        "surface": "WhiteNoiseFilledTonalButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseButtons.kt",
+        "anchor": "fun WhiteNoiseFilledTonalButton(",
+        "test_ids": [
+          "SET-001",
+          "NAV-004"
+        ]
+      },
+      {
+        "surface": "WhiteNoiseOutlinedButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseButtons.kt",
+        "anchor": "fun WhiteNoiseOutlinedButton(",
+        "test_ids": [
+          "SET-001",
+          "NAV-004"
+        ]
+      },
+      {
+        "surface": "WhiteNoiseButtonDefaults.colors",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseButtons.kt",
+        "anchor": "internal fun colors(",
+        "test_ids": [
+          "SET-001",
+          "NAV-004"
+        ]
+      },
+      {
+        "surface": "WhiteNoiseCompactButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseButtons.kt",
+        "anchor": "fun WhiteNoiseCompactButton(",
+        "test_ids": [
+          "MED-012"
+        ]
+      },
+      {
+        "surface": "WhiteNoiseFilledIconButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseButtons.kt",
+        "anchor": "fun WhiteNoiseFilledIconButton(",
+        "test_ids": [
+          "MED-003",
+          "MED-008"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:button_in_progress",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseButtons.kt",
+        "anchor": "R.string.button_in_progress",
+        "test_ids": [
+          "SET-001",
+          "NAV-004"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

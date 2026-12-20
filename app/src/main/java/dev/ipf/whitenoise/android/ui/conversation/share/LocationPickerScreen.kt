@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.share
 
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,12 +15,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,19 +36,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButtonDefaults
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactButton
 import dev.ipf.whitenoise.android.ui.common.nativePageBody
 import dev.ipf.whitenoise.android.ui.common.nativePageFooter
 import dev.ipf.whitenoise.android.ui.common.nativePageHeader
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.MyLocation
+import dev.ipf.whitenoise.android.ui.theme.Radii
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseElevation
+import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
+import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 
 /** Required credit for the map data, shown beside the controls. */
 internal const val PICKER_MAP_ATTRIBUTION = "OpenFreeMap © OpenMapTiles © OpenStreetMap contributors"
@@ -122,91 +135,153 @@ internal fun LocationPickerScreen(
                         .size(44.dp),
             )
 
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .nativePageHeader()
-                        .statusBarsPadding()
-                        .padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = WhiteNoiseElevation.FloatingControl,
-                ) {
-                    IconButton(onClick = dismiss) {
-                        Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.close))
-                    }
-                }
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    stringResource(R.string.share_location_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
+            LocationPickerHeader(onClose = dismiss, modifier = Modifier.nativePageHeader().statusBarsPadding())
+            LocationPickerFooter(
+                selectedCenter = selectedCenter,
+                locating = lookups.locating,
+                onRecenter = ::centerOnCurrent,
+                onSend = { pickLatch.dispatch(camera, selectedCenter, onPick, dismiss) },
+                sending = pickLatch.dispatched,
+                modifier = Modifier.align(Alignment.BottomCenter).nativePageFooter().navigationBarsPadding(),
+            )
+        }
+    }
+}
 
-            Column(
-                modifier =
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .nativePageFooter()
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(16.dp),
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                // Keep the required attribution in the same bottom-control
-                // stack so the full-width send button can never cover it.
-                Surface(
-                    modifier = Modifier.align(Alignment.Start),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                    shape = CircleShape,
-                ) {
-                    Text(
-                        PICKER_MAP_ATTRIBUTION,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
-                }
-                FilledIconButton(onClick = { centerOnCurrent() }) {
-                    if (lookups.locating) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                    } else {
-                        Icon(Icons.Default.MyLocation, contentDescription = stringResource(R.string.location_use_current))
-                    }
-                }
-                selectedCenter?.let { location ->
-                    Text(
-                        "${formatCoordinate(location.latitude)}, ${formatCoordinate(location.longitude)}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.align(Alignment.Start),
-                    )
-                }
-                Button(
-                    onClick = { pickLatch.dispatch(camera, selectedCenter, onPick, dismiss) },
-                    enabled = selectedCenter != null && !pickLatch.dispatched,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_arrow_upward),
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.location_send_this))
-                }
+/** Draws the picker title and close action above the map. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun LocationPickerHeader(
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth().padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surface,
+            border = amoledOutlineBorder(),
+            shadowElevation = WhiteNoiseElevation.FloatingControl,
+        ) {
+            IconButton(onClick = onClose) {
+                Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.close))
             }
         }
+        Spacer(Modifier.width(4.dp))
+        LocationMapLabel(
+            stringResource(R.string.share_location_title),
+            style = MaterialTheme.typography.titleMedium,
+        )
+    }
+}
+
+/** Keeps map attribution, recentering and Send in one inset-aware stack. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun LocationPickerFooter(
+    selectedCenter: SharedLocation?,
+    locating: Boolean,
+    onRecenter: () -> Unit,
+    onSend: () -> Unit,
+    modifier: Modifier = Modifier,
+    sending: Boolean = false,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val sendColors = WhiteNoiseButtonDefaults.colors(loading = false)
+    Column(
+        modifier = modifier.fillMaxWidth().padding(16.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        LocationMapLabel(
+            PICKER_MAP_ATTRIBUTION,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.align(Alignment.Start),
+        )
+        LocationRecenterButton(locating, onRecenter)
+        selectedCenter?.let { location ->
+            LocationMapLabel(
+                "${formatCoordinate(location.latitude)}, ${formatCoordinate(location.longitude)}",
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.align(Alignment.Start),
+            )
+        }
+        WhiteNoiseCompactButton(
+            onClick = onSend,
+            enabled = selectedCenter != null && !sending,
+            modifier = Modifier.fillMaxWidth(),
+            colors =
+                sendColors.copy(
+                    disabledContainerColor = sendColors.disabledContainerColor.compositeOver(scheme.surface),
+                ),
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_arrow_upward),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.location_send_this))
+        }
+    }
+}
+
+/** Keeps text readable over the same map tiles as the attribution. */
+@Suppress("FunctionNaming")
+@Composable
+private fun LocationMapLabel(
+    text: String,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier,
+        color = scheme.surface.copy(alpha = 0.85f),
+        contentColor = scheme.onSurface,
+        shape = RoundedCornerShape(Radii.md),
+    ) {
+        Text(text, style = style, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+    }
+}
+
+/** Keeps recentering named when the progress indicator replaces its icon. */
+@Suppress("FunctionNaming")
+@Composable
+private fun LocationRecenterButton(
+    locating: Boolean,
+    onClick: () -> Unit,
+) {
+    val label = stringResource(R.string.location_use_current)
+    val modifier = Modifier.semantics { contentDescription = label }
+    val content: @Composable () -> Unit = {
+        if (locating) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(20.dp),
+                strokeWidth = 2.dp,
+                color = LocalContentColor.current,
+            )
+        } else {
+            Icon(Icons.Default.MyLocation, contentDescription = null)
+        }
+    }
+    if (isAmoledSurfaceTheme()) {
+        val scheme = MaterialTheme.colorScheme
+        OutlinedIconButton(
+            onClick = onClick,
+            modifier = modifier,
+            colors =
+                IconButtonDefaults.outlinedIconButtonColors(
+                    containerColor = scheme.surface,
+                    contentColor = scheme.onSurfaceVariant,
+                ),
+            border = BorderStroke(1.dp, scheme.outline),
+            content = content,
+        )
+    } else {
+        FilledIconButton(onClick = onClick, modifier = modifier, content = content)
     }
 }
 

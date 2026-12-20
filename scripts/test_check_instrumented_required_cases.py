@@ -116,11 +116,11 @@ class RequiredInstrumentedCasesTest(unittest.TestCase):
 
 
 class InstrumentedShardComparisonTest(unittest.TestCase):
-    """Sharded runs must execute every test exactly once, not only the required ones."""
+    """Validate execution evidence and the partition of cases across shard reports."""
 
     A, B, C = (f'dev.ipf.whitenoise.android.SampleAndroidTest#case{n}' for n in 'abc')
 
-    def run_compare(self, *shard_cases, baseline=None):
+    def run_compare(self, *shard_cases, baseline=None, skipped=()):
         """Write each case list as one report directory and run the comparison CLI."""
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -129,8 +129,9 @@ class InstrumentedShardComparisonTest(unittest.TestCase):
         def write(name, cases):
             results = root / name / 'debug/flavors/devZapstore'
             results.mkdir(parents=True)
+            records = ''.join(testcase(case, '<skipped/>' if case in skipped else '') for case in cases)
             (results / 'TEST-emulator-5554.xml').write_text(
-                '<testsuite name="device">' + ''.join(map(testcase, cases)) + '</testsuite>')
+                '<testsuite name="device">' + records + '</testsuite>')
             return str(root / name)
 
         argv = [write(f'shard-{index}', cases) for index, cases in enumerate(shard_cases)]
@@ -144,7 +145,7 @@ class InstrumentedShardComparisonTest(unittest.TestCase):
         """Every unsharded test ran in exactly one shard."""
         status, out, _ = self.run_compare([self.A, self.C], [self.B], baseline=[self.A, self.B, self.C])
         self.assertEqual(status, 0)
-        self.assertIn('3 tests ran exactly once (2 + 1), matching 3 unsharded', out)
+        self.assertIn('3 distinct test cases reported (2 + 1), matching 3 unsharded', out)
 
     def test_test_in_two_shards_fails(self):
         """Overlapping shards fail even without a baseline."""
@@ -168,7 +169,25 @@ class InstrumentedShardComparisonTest(unittest.TestCase):
         """Shards without any testcase cannot pass vacuously."""
         status, _, err = self.run_compare([], [])
         self.assertEqual(status, 1)
-        self.assertIn('no testcases in any shard', err)
+        self.assertIn('shard 0 reported no executed test cases', err)
+        self.assertIn('shard 1 reported no executed test cases', err)
+
+    def test_one_empty_shard_fails(self):
+        """Disjoint nonempty results must come from both shards."""
+        status, _, err = self.run_compare([self.A, self.B], [])
+        self.assertEqual(status, 1)
+        self.assertIn('shard 1 reported no executed test cases', err)
+
+    def test_shard_that_reports_only_skips_fails(self):
+        """A report with only skipped cases provides no executed coverage."""
+        status, _, err = self.run_compare([self.A], [self.B], skipped=[self.B])
+        self.assertEqual(status, 1)
+        self.assertIn('shard 1 reported no executed test cases', err)
+
+    def test_shard_can_report_skips_alongside_executed_cases(self):
+        """Intentional skips can appear alongside tests that ran."""
+        status, _, err = self.run_compare([self.A], [self.B, self.C], skipped=[self.B])
+        self.assertEqual(status, 0, err)
 
 
 if __name__ == '__main__':

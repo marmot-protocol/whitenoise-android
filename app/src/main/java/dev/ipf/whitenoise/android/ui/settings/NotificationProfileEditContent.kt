@@ -51,6 +51,8 @@ import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
 import dev.ipf.whitenoise.android.ui.common.emojiSheetFieldAnchor
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
+import dev.ipf.whitenoise.android.ui.theme.outlineSelectionColor
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 
@@ -342,6 +344,7 @@ private fun DayToggle(
     modifier: Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val amoled = isAmoledSurfaceTheme()
     val press = remember { MutableInteractionSource() }
     Box(
         modifier
@@ -360,9 +363,19 @@ private fun DayToggle(
     ) {
         Surface(
             shape = CircleShape,
-            color = if (selected) scheme.primary else scheme.surfaceContainerLowest,
-            contentColor = if (selected) scheme.onPrimary else scheme.onSurface,
-            border = if (selected) null else BorderStroke(1.dp, scheme.outlineVariant),
+            color = if (selected) outlineSelectionColor(scheme.primary) else scheme.surfaceContainerLowest,
+            contentColor =
+                when {
+                    amoled && !selected -> scheme.onSurfaceVariant
+                    selected && !amoled -> scheme.onPrimary
+                    else -> scheme.onSurface
+                },
+            border =
+                when {
+                    amoled && selected -> BorderStroke(1.dp, scheme.primary)
+                    !amoled && !selected -> BorderStroke(1.dp, scheme.outlineVariant)
+                    else -> null
+                },
             modifier = Modifier.sizeIn(minWidth = DayToggleSize, minHeight = DayToggleSize).clearAndSetSemantics {},
         ) {
             Box(Modifier.shapedPressFeedback(press, CircleShape), contentAlignment = Alignment.Center) {

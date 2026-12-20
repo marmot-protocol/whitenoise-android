@@ -19,7 +19,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
@@ -58,6 +57,7 @@ import dev.ipf.whitenoise.android.state.POLL_HOUR_SECONDS
 import dev.ipf.whitenoise.android.state.POLL_WEEK_SECONDS
 import dev.ipf.whitenoise.android.ui.common.ProseTextField
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilterChip
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
@@ -145,14 +145,14 @@ internal fun PollCreateDialog(
             )
         },
         confirmButton = {
-            Button(
+            WhiteNoiseCompactButton(
                 enabled = !submitting,
                 onClick = {
                     val draft = validatePollDraft(question.text.toString(), options.map { it.text.toString() })
                     val deadline = validatePollDeadlineSelection(deadlineSelection)
                     issue = draft.issue
                     deadlineAttempted = true
-                    if (draft.issue != null || deadline.issue != null) return@Button
+                    if (draft.issue != null || deadline.issue != null) return@WhiteNoiseCompactButton
                     submitting = true
                     onSubmit(
                         draft.question,
