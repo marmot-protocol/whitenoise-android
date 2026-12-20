@@ -185,6 +185,37 @@ class ShortcutAccountSwitchPerfCoverageTest {
             }
         }
 
+    /** A listing taken before a record's write never seeds the index into reporting that record absent (#5780). */
+    @Test
+    fun wipeJournalIndexKeepsRecordedNamesAcrossStaleSeedsUntilFinished() {
+        val index = AccountWipeJournalIndex()
+        val journal = AccountWipeCleanupJournal(File(context.noBackupFilesDir, "account-wipe-cleanup"), index)
+
+        // Unseeded at record time: the listing taken before the write seeds afterwards.
+        assertTrue(journal.record(AccountWipeCleanup(ACCOUNT_A, shareAccount = null, removed = true)))
+        index.seed(emptyList())
+        assertFalse(index.isKnownAbsent(ACCOUNT_A))
+
+        // Seeded at record time: a reseed from a listing taken before the write must not erase it.
+        assertTrue(index.isKnownAbsent(ACCOUNT_B))
+        assertTrue(journal.record(AccountWipeCleanup(ACCOUNT_B, shareAccount = null, removed = true)))
+        index.seed(listOf(accountWipeJournalFileName(ACCOUNT_A)))
+        assertFalse(index.isKnownAbsent(ACCOUNT_B))
+
+        // An unrelated failure invalidates the index before another stale listing reseeds it.
+        index.invalidate()
+        index.seed(emptyList())
+        assertFalse(index.isKnownAbsent(ACCOUNT_A))
+        assertFalse(index.isKnownAbsent(ACCOUNT_B))
+
+        // Only a confirmed delete clears a recorded name.
+        assertTrue(journal.finish(ACCOUNT_A))
+        assertTrue(index.isKnownAbsent(ACCOUNT_A))
+        assertFalse(index.isKnownAbsent(ACCOUNT_B))
+        assertTrue(journal.finish(ACCOUNT_B))
+        assertTrue(index.isKnownAbsent(ACCOUNT_B))
+    }
+
     /** Failed onboardingSnapshot reads and recovery-required accounts drop confirmed-ready and never fast-path. */
     @Test
     fun setupEligibilityRemovesConfirmedReadyOnSnapshotFailureAndRecoveryRequired() =
