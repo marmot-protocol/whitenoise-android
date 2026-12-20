@@ -486,10 +486,10 @@ internal object PerformanceDiagnostics {
      * Removes the stored performance session; when [wipeFilesDir] is set, stops any active session first so later
      * events cannot recreate `filesDir/diagnostics` and falls back to direct symlink-safe removal (#5398).
      */
-    @Suppress("MissingUseCall") // Store is owned by lazyFileStore for the process lifetime.
     fun clearStoredLog(wipeFilesDir: File? = null): Boolean =
         synchronized(emitter) {
             if (wipeFilesDir != null) emitter.stop()
+            @Suppress("MissingUseCall") // Store is owned by lazyFileStore for the process lifetime.
             val store = if (wipeFilesDir != null) lazyFileStore.existingOrNull() else fileStore
             val storeResult =
                 runCatching {

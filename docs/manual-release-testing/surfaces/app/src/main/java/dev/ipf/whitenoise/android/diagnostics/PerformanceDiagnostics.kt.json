@@ -19,6 +19,14 @@
           "SEC-009",
           "SEC-010"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/diagnostics/PerformanceDiagnostics.kt",
+        "surface": "Clear stored performance logs keeps the shared singleton sink reusable without closing it prematurely",
+        "anchor": "fun clearStoredLog(wipeFilesDir: File? = null): Boolean",
+        "test_ids": [
+          "SEC-010"
+        ]
       }
     ]
   },
