@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.os.SystemClock
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -43,7 +44,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 @RunWith(AndroidJUnit4::class)
 class ConversationInboundVisibilityDeviceTest {
     @get:Rule
-    val compose = createAndroidComposeRule<BackOptInFixtureActivity>()
+    val compose = createAndroidComposeRule<BackOptInFixtureActivity>(effectContext = FixtureMotionDurationScale)
 
     /** Commits real timeline windows and observes the host outcome at the native recorder boundary. */
     @Test
@@ -142,8 +143,8 @@ class ConversationInboundVisibilityDeviceTest {
             controller.markAuthoritativeTimelinePublishedForTest()
         }
         compose.setContent {
-            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
-                WhiteNoiseTheme {
+            WhiteNoiseTheme {
+                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
                     ConversationScreen(
                         appState = app,
                         chat = chat,
@@ -206,5 +207,10 @@ class ConversationInboundVisibilityDeviceTest {
                 }
             } as MarmotInterface
         return AppMarmotRuntime("synthetic-visibility", runtime)
+    }
+
+    /** Keeps the Compose test clock in control even when the runner disables system animations. */
+    private object FixtureMotionDurationScale : MotionDurationScale {
+        override val scaleFactor = 1f
     }
 }
