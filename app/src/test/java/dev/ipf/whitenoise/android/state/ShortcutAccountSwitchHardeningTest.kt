@@ -125,6 +125,14 @@ class ShortcutAccountSwitchHardeningTest {
                         OptimisticChatListPreviewState(baselineRow = rowA.row, baselineActivitySequence = 1uL)
                     complete.chatRowsByGroup[rowKey] = optimisticRow
                     app.attachChatsController(complete)
+                    // A newer complete page installed while its rows still prepare avatars leaves the maps behind.
+                    val windows = checkNotNull(complete.chatListWindows)
+                    val staged = checkNotNull(complete.stagedChatListFrame)
+                    assertEquals(windows.currentRevision, staged.revision)
+                    complete.stagedChatListFrame = staged.copy(revision = staged.revision - 1)
+                    app.captureDepartingShortcutAccountSnapshot(ACCOUNT_A)
+                    assertEquals(0, app.shortcutSwitchWarmCache.sizeForTest())
+                    complete.stagedChatListFrame = staged
                     // An admitted local chat removal holds this lock until MDK commits or rolls back.
                     app.localGroupDeleteCleanupMutex.withLock {
                         app.captureDepartingShortcutAccountSnapshot(ACCOUNT_A)

@@ -245,9 +245,16 @@ private fun WhiteNoiseAppState.isWarmFenceStillCurrent(
         accountSwitchProfileSeedIds(emptyList(), accounts, accountRef, includeTargetSelf = true) == fence.topBarIds
 }
 
-/** Reconstructs authoritative [PresentedChatRowFfi] entries from [controller]'s live in-memory projection maps. */
+/**
+ * Reconstructs authoritative [PresentedChatRowFfi] entries from [controller]'s live in-memory projection maps.
+ * Returns null unless the maps hold the complete window's current frame: a newer page can be installed
+ * while its rows are still preparing avatars, and those maps would then omit it.
+ */
+@Suppress("ReturnCount")
 private fun buildPresentedRowsFromController(controller: ChatsController): List<PresentedChatRowFfi>? {
-    if (controller.chatListWindows?.isComplete() != true) return null
+    val windows = controller.chatListWindows ?: return null
+    val staged = controller.stagedChatListFrame ?: return null
+    if (staged.windows !== windows || staged.revision != windows.currentRevision || !windows.isComplete()) return null
     val result = ArrayList<PresentedChatRowFfi>(controller.chatRowsByGroup.size)
     var complete = true
     for ((key, row) in controller.chatRowsByGroup) {
