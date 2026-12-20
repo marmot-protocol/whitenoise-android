@@ -368,6 +368,7 @@ class ForwardRetainedReviewRegressionsTest {
             }
         }
 
+    /** Builds an accepted locator-less photo timeline record for synchronized retry and hide-store regressions. */
     private fun acceptedPhotoRecord(
         id: String,
         createdAt: ULong,
@@ -378,6 +379,7 @@ class ForwardRetainedReviewRegressionsTest {
         media = listOf(MediaAttachmentOutcomeFfi.Accepted(0u, FORWARD_TEST_LOCATORLESS_PHOTO)),
     )
 
+    /** Builds the matching media forward payload for [acceptedPhotoRecord]. */
     private fun acceptedPhotoPayload(
         groupId: String,
         id: String,

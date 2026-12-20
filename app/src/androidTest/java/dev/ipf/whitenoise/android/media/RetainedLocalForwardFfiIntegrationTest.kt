@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MarmotOptions
+import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.MediaAttachmentRejectionFfi
 import dev.ipf.marmotkit.MediaAttachmentRejectionKindFfi
 import dev.ipf.marmotkit.MediaUploadAttachmentRequestFfi
@@ -22,7 +23,6 @@ import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
-import dev.ipf.whitenoise.android.core.IndexedRejection
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
@@ -33,7 +33,10 @@ import dev.ipf.whitenoise.android.state.ForwardOperationPhase
 import dev.ipf.whitenoise.android.state.ForwardSession
 import dev.ipf.whitenoise.android.state.LoopbackNostrRelay
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.attachmentSetFor
+import dev.ipf.whitenoise.android.state.forwardLocalCandidateIndices
 import dev.ipf.whitenoise.android.state.forwardTransport
+import dev.ipf.whitenoise.android.state.nativeOnlyForwardCandidateIndices
 import dev.ipf.whitenoise.android.state.page
 import dev.ipf.whitenoise.android.state.requireCreatedGroupId
 import dev.ipf.whitenoise.android.state.resolveLocalForwardAttachmentIndicesWithStatus
@@ -105,52 +108,69 @@ class RetainedLocalForwardFfiIntegrationTest {
                                     marmot.sendText(accountLabel, groupId, "Unretained text").messageIds.single()
                                 val accounts = marmot.listAccounts()
                                 val groupRecord = marmot.groupDetails(accountLabel, groupId).group
-                                val appState =
-                                    withContext(Dispatchers.Main.immediate) {
-                                        WhiteNoiseAppState(
-                                            context = context,
-                                            draftStore = DraftStore(NoOpDrafts),
-                                            accountIdHexResolver = { null },
-                                            accounts = accounts,
-                                            activeAccountRef = accountLabel,
-                                            initialMarmotRuntime = AppMarmotRuntime(root.absolutePath, marmot),
-                                        )
-                                    }
-                                val controller =
-                                    withContext(Dispatchers.Main.immediate) {
-                                        ConversationController(appState, groupRecord, startOnConstruction = true)
-                                    }
+                                var appState: WhiteNoiseAppState? = null
+                                var controller: ConversationController? = null
                                 try {
-                                    val item = awaitTimelineMessageOnMain(controller, sentMessageId)
-                                    val probe =
+                                    val state =
                                         withContext(Dispatchers.Main.immediate) {
-                                            assertFalse(controller.hasCachedAttachment(item.record.messageIdHex, 0))
-                                            controller.resolveLocalForwardAttachmentIndicesWithStatus(
-                                                item.record.messageIdHex,
-                                                listOf(0),
-                                                setOf(0),
-                                            )
+                                            WhiteNoiseAppState(
+                                                context = context,
+                                                draftStore = DraftStore(NoOpDrafts),
+                                                accountIdHexResolver = { null },
+                                                accounts = accounts,
+                                                activeAccountRef = accountLabel,
+                                                initialMarmotRuntime = AppMarmotRuntime(root.absolutePath, marmot),
+                                            ).also { appState = it }
                                         }
+                                    val conv =
+                                        withContext(Dispatchers.Main.immediate) {
+                                            ConversationController(state, groupRecord, startOnConstruction = true)
+                                                .also { controller = it }
+                                        }
+                                    val item = awaitTimelineMessageOnMain(conv, sentMessageId)
+                                    val locatorlessTag = MessageTagFfi(locatorlessImetaValues())
+                                    val rejectedItem =
+                                        item.copy(
+                                            record = item.record.copy(tags = item.record.tags + locatorlessTag),
+                                            projected =
+                                                requireNotNull(item.projected).copy(
+                                                    tags = item.record.tags + locatorlessTag,
+                                                    media = listOf(MediaAttachmentOutcomeFfi.Rejected(0u, rejection)),
+                                                ),
+                                        )
+                                    val capture =
+                                        withContext(Dispatchers.Main.immediate) {
+                                            val set = conv.attachmentSetFor(rejectedItem)
+                                            val candidates = set.forwardLocalCandidateIndices()
+                                            val nativeOnly = set.nativeOnlyForwardCandidateIndices()
+                                            assertFalse(conv.hasCachedAttachment(rejectedItem.record.messageIdHex, 0))
+                                            val outcome =
+                                                conv.resolveLocalForwardAttachmentIndicesWithStatus(
+                                                    rejectedItem.record.messageIdHex,
+                                                    candidates,
+                                                    nativeOnly,
+                                                )
+                                            ProbeCapture(set, candidates, nativeOnly, outcome)
+                                        }
+                                    assertTrue(capture.attachments.accepted.isEmpty())
+                                    assertEquals(listOf(0), capture.candidateIndices)
+                                    assertEquals(setOf(0), capture.nativeOnlyIndices)
                                     assertTrue(
                                         "unretained native probe must settle authoritatively",
-                                        probe.authoritative,
+                                        capture.probe.authoritative,
                                     )
                                     assertTrue(
                                         "unretained slot must report empty availability",
-                                        probe.available.isEmpty(),
+                                        capture.probe.available.isEmpty(),
                                     )
 
-                                    val rejectedRecord =
-                                        item.record.copy(
-                                            tags = item.record.tags + MessageTagFfi(locatorlessImetaValues()),
-                                        )
                                     val eligibility =
                                         MessageProjector.forwardEligibility(
-                                            message = rejectedRecord,
-                                            accepted = emptyList(),
-                                            rejected = listOf(IndexedRejection(0, rejection)),
-                                            retainedLocalOnlyIndices = probe.available,
-                                            nativeSourceMessageIdHex = item.projected?.sourceMessageIdHex,
+                                            message = rejectedItem.record,
+                                            accepted = capture.attachments.accepted,
+                                            rejected = capture.attachments.rejected,
+                                            retainedLocalOnlyIndices = capture.probe.available,
+                                            nativeSourceMessageIdHex = rejectedItem.projected?.sourceMessageIdHex,
                                             nowSeconds = (System.currentTimeMillis() / 1_000L).toULong(),
                                         )
                                     assertEquals(
@@ -159,8 +179,8 @@ class RetainedLocalForwardFfiIntegrationTest {
                                     )
                                 } finally {
                                     withContext(NonCancellable + Dispatchers.Main.immediate) {
-                                        controller.onCleared()
-                                        appState.mutationsScope.cancel()
+                                        controller?.onCleared()
+                                        appState?.mutationsScope?.cancel()
                                     }
                                 }
                             }
@@ -181,7 +201,6 @@ class RetainedLocalForwardFfiIntegrationTest {
         runBlocking {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             MarmotAndroid.initialize(context)
-            val rejection = parseLocatorlessImetaRejection()
             val pngBytes = Base64.getDecoder().decode(ONE_PIXEL_PNG_BASE64)
             val root = File(context.cacheDir, "retained-forward-ffi-${UUID.randomUUID()}").apply { mkdirs() }
             try {
@@ -238,43 +257,90 @@ class RetainedLocalForwardFfiIntegrationTest {
 
                                     val accounts = marmot.listAccounts()
                                     val groupRecord = marmot.groupDetails(accountLabel, sourceGroup).group
-                                    val appState =
-                                        withContext(Dispatchers.Main.immediate) {
-                                            WhiteNoiseAppState(
-                                                context = context,
-                                                draftStore = DraftStore(NoOpDrafts),
-                                                accountIdHexResolver = { null },
-                                                accounts = accounts,
-                                                activeAccountRef = accountLabel,
-                                                initialMarmotRuntime = AppMarmotRuntime(root.absolutePath, marmot),
-                                            )
-                                        }
-                                    val controller =
-                                        withContext(Dispatchers.Main.immediate) {
-                                            ConversationController(appState, groupRecord, startOnConstruction = true)
-                                        }
-                                    val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+                                    var appState: WhiteNoiseAppState? = null
+                                    var controller: ConversationController? = null
+                                    var sessionScope: CoroutineScope? = null
                                     try {
-                                        val item = awaitTimelineMessageOnMain(controller, sentMessageId)
-                                        val probe =
+                                        val state =
                                             withContext(Dispatchers.Main.immediate) {
+                                                WhiteNoiseAppState(
+                                                    context = context,
+                                                    draftStore = DraftStore(NoOpDrafts),
+                                                    accountIdHexResolver = { null },
+                                                    accounts = accounts,
+                                                    activeAccountRef = accountLabel,
+                                                    initialMarmotRuntime = AppMarmotRuntime(root.absolutePath, marmot),
+                                                ).also { appState = it }
+                                            }
+                                        val conv =
+                                            withContext(Dispatchers.Main.immediate) {
+                                                ConversationController(state, groupRecord, startOnConstruction = true)
+                                                    .also { controller = it }
+                                            }
+                                        val scope =
+                                            CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+                                                .also { sessionScope = it }
+                                        val item = awaitTimelineMessageOnMain(conv, sentMessageId)
+                                        // Strip locators from the real uploaded imeta tag and parse it via packaged MDK
+                                        // because pinned MDK 0.24.0-rc.5 has no public send API that persists both a
+                                        // locator-less imeta tag and retained native bytes for the same message slot.
+                                        val strippedTag =
+                                            stripLocatorsFromImeta(
+                                                item.record.tags.first { it.values.firstOrNull() == "imeta" },
+                                            )
+                                        val projectedRow = requireNotNull(item.projected)
+                                        val parsedRejection =
+                                            parseLocatorlessImetaRejection(
+                                                strippedTag,
+                                                projectedRow.sourceEpoch ?: 1uL,
+                                            )
+                                        assertEquals(
+                                            MediaAttachmentRejectionKindFfi.MISSING_FIELD,
+                                            parsedRejection.kind,
+                                        )
+                                        val updatedTags =
+                                            item.record.tags.map { tag ->
+                                                if (tag.values.firstOrNull() == "imeta") strippedTag else tag
+                                            }
+                                        val rejectedItem =
+                                            item.copy(
+                                                record = item.record.copy(tags = updatedTags),
+                                                projected =
+                                                    projectedRow.copy(
+                                                        tags = updatedTags,
+                                                        media =
+                                                            listOf(
+                                                                MediaAttachmentOutcomeFfi.Rejected(0u, parsedRejection),
+                                                            ),
+                                                    ),
+                                            )
+                                        val capture =
+                                            withContext(Dispatchers.Main.immediate) {
+                                                val set = conv.attachmentSetFor(rejectedItem)
+                                                val candidates = set.forwardLocalCandidateIndices()
+                                                val nativeOnly = set.nativeOnlyForwardCandidateIndices()
                                                 assertFalse(
                                                     "fresh UUID fixture must not be in Android host cache",
-                                                    controller.hasCachedAttachment(item.record.messageIdHex, 0),
+                                                    conv.hasCachedAttachment(rejectedItem.record.messageIdHex, 0),
                                                 )
-                                                controller.resolveLocalForwardAttachmentIndicesWithStatus(
-                                                    item.record.messageIdHex,
-                                                    listOf(0),
-                                                    setOf(0),
-                                                )
+                                                val outcome =
+                                                    conv.resolveLocalForwardAttachmentIndicesWithStatus(
+                                                        rejectedItem.record.messageIdHex,
+                                                        candidates,
+                                                        nativeOnly,
+                                                    )
+                                                ProbeCapture(set, candidates, nativeOnly, outcome)
                                             }
+                                        assertTrue(capture.attachments.accepted.isEmpty())
+                                        assertEquals(listOf(0), capture.candidateIndices)
+                                        assertEquals(setOf(0), capture.nativeOnlyIndices)
                                         assertTrue(
                                             "native retained probe must settle authoritatively",
-                                            probe.authoritative,
+                                            capture.probe.authoritative,
                                         )
-                                        assertEquals(setOf(0), probe.available)
+                                        assertEquals(setOf(0), capture.probe.available)
 
-                                        val sourceMessageId = requireNotNull(item.projected?.sourceMessageIdHex)
+                                        val sourceMessageId = requireNotNull(rejectedItem.projected?.sourceMessageIdHex)
                                         val localAsset =
                                             marmot
                                                 .attachmentLocalAssets(
@@ -282,7 +348,7 @@ class RetainedLocalForwardFfiIntegrationTest {
                                                     sourceGroup,
                                                     listOf(
                                                         AttachmentLocalTargetFfi(
-                                                            messageIdHex = item.record.messageIdHex,
+                                                            messageIdHex = rejectedItem.record.messageIdHex,
                                                             sourceMessageIdHex = sourceMessageId,
                                                             attachmentIndex = 0u,
                                                         ),
@@ -295,10 +361,10 @@ class RetainedLocalForwardFfiIntegrationTest {
 
                                         val eligibility =
                                             MessageProjector.forwardEligibility(
-                                                message = item.record,
-                                                accepted = emptyList(),
-                                                rejected = listOf(IndexedRejection(0, rejection)),
-                                                retainedLocalOnlyIndices = probe.available,
+                                                message = rejectedItem.record,
+                                                accepted = capture.attachments.accepted,
+                                                rejected = capture.attachments.rejected,
+                                                retainedLocalOnlyIndices = capture.probe.available,
                                                 nativeSourceMessageIdHex = sourceMessageId,
                                                 nowSeconds = (System.currentTimeMillis() / 1_000L).toULong(),
                                             )
@@ -314,13 +380,13 @@ class RetainedLocalForwardFfiIntegrationTest {
                                         val snapshot =
                                             withContext(Dispatchers.Main.immediate) {
                                                 val transport =
-                                                    appState.forwardTransport(
+                                                    state.forwardTransport(
                                                         sourceAccount = accountLabel,
                                                         account = accountLabel,
                                                     )
                                                 val session =
                                                     ForwardSession(
-                                                        scope = sessionScope,
+                                                        scope = scope,
                                                         messages = listOf(payload),
                                                         targetGroupIds = listOf(destinationGroup),
                                                         transport = transport,
@@ -347,10 +413,10 @@ class RetainedLocalForwardFfiIntegrationTest {
                                             )
                                         assertArrayEquals(pngBytes, downloaded.plaintext)
                                     } finally {
-                                        sessionScope.cancel()
+                                        sessionScope?.cancel()
                                         withContext(NonCancellable + Dispatchers.Main.immediate) {
-                                            controller.onCleared()
-                                            appState.mutationsScope.cancel()
+                                            controller?.onCleared()
+                                            appState?.mutationsScope?.cancel()
                                         }
                                     }
                                 }
@@ -408,9 +474,11 @@ class RetainedLocalForwardFfiIntegrationTest {
     }
 
     /** Calls packaged `parseMediaImetaTag` on a locator-less `imeta` tag and returns its real rejection value. */
-    private fun parseLocatorlessImetaRejection(): MediaAttachmentRejectionFfi {
-        val failure =
-            runCatching { parseMediaImetaTag(MessageTagFfi(locatorlessImetaValues()), 1uL) }.exceptionOrNull()
+    private fun parseLocatorlessImetaRejection(
+        tag: MessageTagFfi = MessageTagFfi(locatorlessImetaValues()),
+        sourceEpoch: ULong = 1uL,
+    ): MediaAttachmentRejectionFfi {
+        val failure = runCatching { parseMediaImetaTag(tag, sourceEpoch) }.exceptionOrNull()
         assertTrue(
             "Expected packaged MarmotKit parser to reject locator-less imeta; got $failure",
             failure is MarmotKitException.MediaAttachmentRejected,
@@ -418,6 +486,18 @@ class RetainedLocalForwardFfiIntegrationTest {
         val rejected = failure as MarmotKitException.MediaAttachmentRejected
         return MediaAttachmentRejectionFfi(kind = rejected.kind, detail = rejected.message.orEmpty())
     }
+
+    /** Removes all locator entries (`url`/`locator`) from an uploaded `imeta` tag while keeping hashes and metadata. */
+    private fun stripLocatorsFromImeta(tag: MessageTagFfi): MessageTagFfi =
+        MessageTagFfi(tag.values.filterNot { it.startsWith("url ") || it.startsWith("locator ") })
+
+    /** Captures attachment projection, derived candidate sets and native probe outcome from one Main-thread pass. */
+    private data class ProbeCapture(
+        val attachments: dev.ipf.whitenoise.android.ui.conversation.messages.MessageAttachmentSet,
+        val candidateIndices: List<Int>,
+        val nativeOnlyIndices: Set<Int>,
+        val probe: dev.ipf.whitenoise.android.state.ForwardLocalProbeOutcome,
+    )
 
     /** Returns a valid-hash V2 `imeta` tag omitting all locators. */
     private fun locatorlessImetaValues(): List<String> =

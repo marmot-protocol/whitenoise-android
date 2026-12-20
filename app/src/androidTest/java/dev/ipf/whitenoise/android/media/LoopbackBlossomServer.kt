@@ -31,8 +31,10 @@ internal class LoopbackBlossomServer : Closeable {
                 activeSockets += socket
                 thread(isDaemon = true) {
                     try {
-                        socket.soTimeout = SOCKET_TIMEOUT_MS
-                        runCatching { handle(socket) }
+                        runCatching {
+                            socket.soTimeout = SOCKET_TIMEOUT_MS
+                            handle(socket)
+                        }
                     } finally {
                         activeSockets.remove(socket)
                         runCatching { socket.close() }

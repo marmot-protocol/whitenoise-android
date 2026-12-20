@@ -93,27 +93,30 @@ internal suspend fun ConversationController.validateOffWindowMediaForwardPayload
     val generation = appState.runtimeGeneration
     val groupIdHex = group.groupIdHex
     if (appState.activeAccountRef != account) return ForwardOffWindowSourceOutcome.Indeterminate
-    val hiddenBefore =
-        appState.hiddenMessageIdsInGroupOrNull(account, groupIdHex)
-            ?: return ForwardOffWindowSourceOutcome.Indeterminate
-    if (!isTimelineMessageVisible(payload.sourceMessageIdHex, hiddenBefore)) {
-        return ForwardOffWindowSourceOutcome.Invalid
-    }
     val lookup =
         runCatchingCancellable {
-            appState.marmotIo { lookupTimelineMessageRecord(account, groupIdHex, payload.sourceMessageIdHex) }
+            appState.marmotIo {
+                val hiddenBefore =
+                    appState.hiddenMessageIdsInGroupOrNull(account, groupIdHex)
+                        ?: return@marmotIo TimelineRecordLookupResult.TransientError
+                if (!isTimelineMessageVisible(payload.sourceMessageIdHex, hiddenBefore)) {
+                    return@marmotIo TimelineRecordLookupResult.Missing
+                }
+                val result = lookupTimelineMessageRecord(account, groupIdHex, payload.sourceMessageIdHex)
+                val hiddenAfter =
+                    appState.hiddenMessageIdsInGroupOrNull(account, groupIdHex)
+                        ?: return@marmotIo TimelineRecordLookupResult.TransientError
+                if (!isTimelineMessageVisible(payload.sourceMessageIdHex, hiddenAfter)) {
+                    return@marmotIo TimelineRecordLookupResult.Missing
+                }
+                result
+            }
         }.getOrElse { TimelineRecordLookupResult.TransientError }
     val stillOwned =
         appState.activeAccountRef == account &&
             appState.runtimeGeneration == generation &&
             group.groupIdHex == groupIdHex
     if (!stillOwned) return ForwardOffWindowSourceOutcome.Indeterminate
-    val hiddenAfter =
-        appState.hiddenMessageIdsInGroupOrNull(account, groupIdHex)
-            ?: return ForwardOffWindowSourceOutcome.Indeterminate
-    if (!isTimelineMessageVisible(payload.sourceMessageIdHex, hiddenAfter)) {
-        return ForwardOffWindowSourceOutcome.Invalid
-    }
     return evaluateOffWindowLookupResult(lookup, payload, nowSeconds)
 }
 

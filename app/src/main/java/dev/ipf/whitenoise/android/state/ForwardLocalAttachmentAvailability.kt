@@ -140,6 +140,7 @@ internal fun ConversationController.validateLiveMediaForwardPayload(
     }
 }
 
+/** Returns true when local controller state definitely invalidates [payload] (removed, hidden, expired or edited). */
 private fun ConversationController.isLiveMediaPayloadInvalid(
     messageIdHex: String,
     payload: ForwardMessagePayload.Media,
