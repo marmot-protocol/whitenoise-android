@@ -14,7 +14,6 @@ import dev.ipf.whitenoise.android.amber.PendingSignerBinding
 import dev.ipf.whitenoise.android.core.DiagnosticFormatter
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.ui.onboarding.setup.AccountSetupCoordinator
-import dev.ipf.whitenoise.android.ui.onboarding.setup.clearPendingKeepingReadyInvalidated
 import dev.ipf.whitenoise.android.ui.onboarding.setup.markPendingForAccount
 import dev.ipf.whitenoise.android.ui.onboarding.setup.prepareBeforeCheckpointPersistence
 import dev.ipf.whitenoise.android.ui.onboarding.setup.setupOptions
@@ -358,14 +357,16 @@ internal class AppIdentityImport(
                 host.accountSetup.prepareBeforeCheckpointPersistence(pubkeyHex)
                 withContext(NonCancellable + marmotIoDispatcher) {
                     val snapshot = runtime.beginExternalSignerOnboarding(pubkeyHex, loginSigner, setupOptions())
-                    host.accountSetup.markPendingForAccount(snapshot.accountIdHex)
+                    // Setup eligibility is Compose state; publish the persisted checkpoint from Main.
+                    withContext(Dispatchers.Main.immediate) {
+                        host.accountSetup.markPendingForAccount(snapshot.accountIdHex)
+                    }
                     commitAmberSignerBinding(pubkeyHex, signerPackage)
                     pendingBinding.disarm()
                     snapshot
                 }
             }
         } catch (_: MarmotKitException.OnboardingActionUnavailable) {
-            host.accountSetup.clearPendingKeepingReadyInvalidated(pubkeyHex)
             null
         }
 

@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.onboarding.setup.accountKeys
 
 /** Diverts pending account selection before legacy sign-in or chat projection starts. */
 internal suspend fun WhiteNoiseAppState.routePendingAccountSetup(
@@ -29,7 +30,7 @@ internal suspend fun WhiteNoiseAppState.routePendingAccountSetup(
                 clearActiveAccountForPendingSetup(label)
                 if (!request.openPendingSetup ||
                     accountSetup.needsRecovery(label) ||
-                    accountSetup.eligibilityState.isReadFailed(label)
+                    accountSetup.eligibilityState.isReadFailed(label, accountSetup.accountKeys(label))
                 ) {
                     request.onSetupUnavailable?.invoke(selectionGeneration)
                 }

@@ -386,6 +386,8 @@ class AmberSignInBoundaryTest {
             val existingAccount = fixture.state.accounts.single()
             assertTrue(existingAccount.localSigning)
             assertFalse(existingAccount.externalSigning)
+            // A refused begin never persisted a checkpoint, so the existing account stays setup-eligible.
+            assertTrue(fixture.state.accountSetup.eligible(existingAccount))
             val toast = fixture.state.toast
             assertEquals(AppText.Resource(R.string.amber_identity_already_added), toast?.detail)
             val report = toast?.diagnosticReport.orEmpty()

@@ -53,7 +53,8 @@ internal fun WhiteNoiseAppState.takeWarmShortcutAccountSwitchSnapshot(
  * [clearPreviousAccountState] evicts them so switching back (B -> A) is single-frame instant.
  */
 internal fun WhiteNoiseAppState.captureDepartingShortcutAccountSnapshot(previousAccountRef: String?) {
-    if (!appInForeground || isShortcutWarmCacheBlocked()) return
+    // An admitted local chat removal hides its row before MDK commits and holds this lock until it settles.
+    if (!appInForeground || isShortcutWarmCacheBlocked() || localGroupDeleteCleanupMutex.isLocked) return
     val summary = eligibleShortcutAccount(previousAccountRef) ?: return
     val label = summary.label
     val startVersion = shortcutSwitchWarmCache.invalidationVersion(label)

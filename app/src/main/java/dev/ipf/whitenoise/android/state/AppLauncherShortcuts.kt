@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.notifications.PinnedConversationPresentation
 import dev.ipf.whitenoise.android.notifications.PinnedConversationShortcuts
 import dev.ipf.whitenoise.android.notifications.PinnedConversationTokens
 import dev.ipf.whitenoise.android.notifications.ShortcutPublicationReceipt
+import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup
 import dev.ipf.whitenoise.android.notifications.prepareEmojiLabels
 import dev.ipf.whitenoise.android.notifications.resolvePinnedConversationPicture
 import dev.ipf.whitenoise.android.share.MAX_SHARE_SHORTCUTS
@@ -102,7 +103,11 @@ internal class AppLauncherShortcuts(
                         return@withLock
                     }
                     runCatchingCancellable {
-                        (hideShortcutsActionForTest ?: hide).invoke()
+                        // Publications write under this lock, so any write already admitted for a departed
+                        // account lands before this hide and none can follow it.
+                        synchronized(UserEventNotificationGroup.mutationLock) {
+                            (hideShortcutsActionForTest ?: hide).invoke()
+                        }
                     }.onFailure { failure ->
                         appStateDebug(failure) { "background direct-share shortcut hide failed" }
                     }

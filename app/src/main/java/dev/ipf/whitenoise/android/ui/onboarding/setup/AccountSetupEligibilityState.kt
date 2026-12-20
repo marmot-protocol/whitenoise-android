@@ -186,14 +186,11 @@ internal fun accountSummaryKeys(account: AccountSummaryFfi): Set<String> =
 
 /**
  * Invalidates confirmed-ready state BEFORE MDK persists an onboarding checkpoint so cancellation before [open]
- * can never leave a stale fast-path entry. When [account] is known upfront, also marks its keys pending immediately.
+ * can never leave a stale fast-path entry. Pending status is set only after MDK returns the new checkpoint, so a
+ * refused or failed begin never marks an existing account pending.
  */
 internal fun AccountSetupCoordinator.prepareBeforeCheckpointPersistence(account: String? = null) {
-    if (account != null) {
-        markPendingForAccount(account)
-    } else {
-        eligibilityState.invalidateReadyKeys(null)
-    }
+    eligibilityState.invalidateReadyKeys(account?.let(::accountKeys))
 }
 
 /** Marks every key alias for [account] pending and withdraws confirmed-ready status. */
@@ -202,16 +199,6 @@ internal fun AccountSetupCoordinator.markPendingForAccount(account: String) {
     updateEligibility(
         nextPending = { it + keys },
         nextReadFailed = { it - keys },
-        invalidateConfirmedReady = keys,
-        bumpInvalidationEpoch = true,
-    )
-}
-
-/** Clears speculative pending status after legacy onboarding refusal while keeping confirmed-ready invalidated. */
-internal fun AccountSetupCoordinator.clearPendingKeepingReadyInvalidated(account: String) {
-    val keys = accountKeys(account)
-    updateEligibility(
-        nextPending = { it - keys },
         invalidateConfirmedReady = keys,
         bumpInvalidationEpoch = true,
     )

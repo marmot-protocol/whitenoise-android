@@ -27,6 +27,7 @@ import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
+import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup
 import dev.ipf.whitenoise.android.state.AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS
 import dev.ipf.whitenoise.android.ui.onboarding.setup.markPendingForAccount
 import kotlinx.coroutines.CancellationException
@@ -35,6 +36,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.After
@@ -85,7 +87,10 @@ class ShortcutAccountSwitchHardeningTest {
         File(context.noBackupFilesDir, "account-wipe-cleanup").deleteRecursively()
     }
 
-    /** Departing capture skips partial/scrolled windows and unwraps optimistic rows to their confirmed baseline. */
+    /**
+     * Departing capture skips partial/scrolled windows and in-flight local removals, and unwraps optimistic rows
+     * to their confirmed baseline.
+     */
     @Test
     fun departingCaptureSkipsIncompleteWindowsAndUnwrapsOptimisticRows() =
         runBlocking {
@@ -118,6 +123,11 @@ class ShortcutAccountSwitchHardeningTest {
                         OptimisticChatListPreviewState(baselineRow = rowA.row, baselineActivitySequence = 1uL)
                     complete.chatRowsByGroup[rowKey] = optimisticRow
                     app.attachChatsController(complete)
+                    // An admitted local chat removal holds this lock until MDK commits or rolls back.
+                    app.localGroupDeleteCleanupMutex.withLock {
+                        app.captureDepartingShortcutAccountSnapshot(ACCOUNT_A)
+                        assertEquals(0, app.shortcutSwitchWarmCache.sizeForTest())
+                    }
                     app.captureDepartingShortcutAccountSnapshot(ACCOUNT_A)
                     val plan = interactivePreloadPlan()
                     val captured = checkNotNull(app.takeWarmShortcutAccountSwitchSnapshot(ACCOUNT_A, plan))
@@ -418,6 +428,50 @@ class ShortcutAccountSwitchHardeningTest {
                     assertTrue(hideSawPublishExited.get())
                 } finally {
                     allowPublishExit.countDown()
+                }
+            }
+        }
+
+    /** A departing-account hide waits for a Direct Share write already holding the publication lock. */
+    @Test
+    fun scheduleHidePreviousAccountShortcutsWaitsForAdmittedDirectShareWrite() =
+        runBlocking {
+            val writeHoldsLock = CountDownLatch(1)
+            val releaseWrite = CountDownLatch(1)
+            val writeFinished = AtomicBoolean(false)
+            val hideSawWriteFinished = AtomicBoolean(false)
+            val hideRan = CountDownLatch(1)
+            val fixture =
+                NotificationBootstrapTestFixture(
+                    context = context,
+                    accounts = listOf(account(ACCOUNT_A, ACCOUNT_A_ID), account(ACCOUNT_B, ACCOUNT_B_ID)),
+                    emitStartupNotification = false,
+                )
+            fixture.use {
+                fixture.bootstrap()
+                val app = fixture.appState
+                val write =
+                    Thread {
+                        synchronized(UserEventNotificationGroup.mutationLock) {
+                            writeHoldsLock.countDown()
+                            check(releaseWrite.await(5, TimeUnit.SECONDS))
+                            writeFinished.set(true)
+                        }
+                    }.apply { start() }
+                assertTrue(writeHoldsLock.await(2, TimeUnit.SECONDS))
+                app.shortcuts.hideShortcutsActionForTest = {
+                    hideSawWriteFinished.set(writeFinished.get())
+                    hideRan.countDown()
+                }
+                try {
+                    app.shortcuts.scheduleHidePreviousAccountShortcuts {}
+                    assertFalse(hideRan.await(150, TimeUnit.MILLISECONDS))
+                    releaseWrite.countDown()
+                    assertTrue(hideRan.await(2, TimeUnit.SECONDS))
+                    assertTrue(hideSawWriteFinished.get())
+                } finally {
+                    releaseWrite.countDown()
+                    write.join(2_000)
                 }
             }
         }
