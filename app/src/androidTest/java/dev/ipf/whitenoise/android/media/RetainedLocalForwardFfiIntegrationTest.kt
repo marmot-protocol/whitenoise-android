@@ -40,6 +40,7 @@ import dev.ipf.whitenoise.android.state.nativeOnlyForwardCandidateIndices
 import dev.ipf.whitenoise.android.state.page
 import dev.ipf.whitenoise.android.state.requireCreatedGroupId
 import dev.ipf.whitenoise.android.state.resolveLocalForwardAttachmentIndicesWithStatus
+import dev.ipf.whitenoise.android.state.timelineRowTags
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -281,25 +282,35 @@ class RetainedLocalForwardFfiIntegrationTest {
                                             CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
                                                 .also { sessionScope = it }
                                         val item = awaitTimelineMessageOnMain(conv, sentMessageId)
-                                        // Strip locators from the real uploaded imeta tag and parse it via packaged MDK
-                                        // because pinned MDK 0.24.0-rc.5 has no public send API that persists both a
-                                        // locator-less imeta tag and retained native bytes for the same message slot.
-                                        val strippedTag =
-                                            stripLocatorsFromImeta(
-                                                item.record.tags.first { it.values.firstOrNull() == "imeta" },
-                                            )
+                                        // Read the full persisted inner-event imeta tag (conversation-window rows omit
+                                        // raw chat imeta tags), prove it parses with a locator, then strip its
+                                        // locators and parse via packaged MDK (pinned MDK 0.24.0-rc.5 has no public
+                                        // send API that persists both a locator-less imeta and retained native bytes).
                                         val projectedRow = requireNotNull(item.projected)
-                                        val parsedRejection =
-                                            parseLocatorlessImetaRejection(
-                                                strippedTag,
-                                                projectedRow.sourceEpoch ?: 1uL,
+                                        val sourceEpoch = projectedRow.sourceEpoch ?: 1uL
+                                        val persistedTags =
+                                            requireNotNull(
+                                                marmot.timelineRowTags(accountLabel, sourceGroup, sentMessageId),
                                             )
+                                        val originalImeta =
+                                            persistedTags.first { it.values.firstOrNull() == "imeta" }
+                                        val parsedOriginal = parseMediaImetaTag(originalImeta, sourceEpoch)
+                                        assertTrue(
+                                            "persisted imeta must parse with at least one locator before stripping",
+                                            parsedOriginal.locators.isNotEmpty(),
+                                        )
+                                        val strippedTag = stripLocatorsFromImeta(originalImeta)
+                                        assertTrue(
+                                            "stripping locators must remove at least one locator field",
+                                            strippedTag.values.size < originalImeta.values.size,
+                                        )
+                                        val parsedRejection = parseLocatorlessImetaRejection(strippedTag, sourceEpoch)
                                         assertEquals(
                                             MediaAttachmentRejectionKindFfi.MISSING_FIELD,
                                             parsedRejection.kind,
                                         )
                                         val updatedTags =
-                                            item.record.tags.map { tag ->
+                                            persistedTags.map { tag ->
                                                 if (tag.values.firstOrNull() == "imeta") strippedTag else tag
                                             }
                                         val rejectedItem =
