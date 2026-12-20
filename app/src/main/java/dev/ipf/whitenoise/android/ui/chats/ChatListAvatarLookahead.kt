@@ -120,7 +120,10 @@ internal fun avatarLookaheadIndices(
     return if (forward) forwardRows + backward else backward + forwardRows
 }
 
-/** New chip taps supersede pending disk reads. Leaving this account or closing the chip row cancels the handoff. */
+/**
+ * Selects the tapped folder synchronously while prewarming its avatars asynchronously.
+ * New chip taps supersede pending prewarm work, and leaving the account or closing the chip row cancels it.
+ */
 @Composable
 internal fun rememberChatFolderAvatarSelection(
     appState: WhiteNoiseAppState,
@@ -130,13 +133,19 @@ internal fun rememberChatFolderAvatarSelection(
 ): (String?) -> Unit {
     val scope = rememberCoroutineScope()
     val handoff = remember { FolderAvatarHandoff() }
-    return { id ->
-        handoff.job?.cancel()
-        handoff.job =
-            scope.launch {
-                appState.prepareFolderDisplayAvatars(accountRef, candidates(id))
-                if (appState.activeAccountRef == accountRef) select(id)
-            }
+    val currentSelect by rememberUpdatedState(select)
+    val currentCandidates by rememberUpdatedState(candidates)
+    return remember(appState, accountRef, scope, handoff) {
+        { id ->
+            handoff.job?.cancel()
+            if (appState.activeAccountRef == accountRef) currentSelect(id)
+            handoff.job =
+                scope.launch {
+                    if (appState.activeAccountRef == accountRef) {
+                        appState.prepareFolderDisplayAvatars(accountRef, currentCandidates(id))
+                    }
+                }
+        }
     }
 }
 

@@ -79,9 +79,6 @@ import dev.ipf.whitenoise.android.ui.common.surfacePageTransition
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 internal const val DISAPPEARING_PICKER_TAG = "disappearing.picker"
@@ -154,12 +151,7 @@ internal fun DisappearingMessagesPickerSheet(
         closing = true
         closingPick = picked
         scope.launch {
-            try {
-                sheetState.hide()
-            } catch (interrupted: CancellationException) {
-                // A gesture can interrupt hide(); leaving composition cancels this job and must not apply.
-                if (!currentCoroutineContext().isActive) throw interrupted
-            }
+            hideSheetSafely(sheetState)
             finish(picked)
         }
     }
@@ -185,6 +177,7 @@ internal fun DisappearingMessagesPickerSheet(
     }
 
     val motion = rememberSystemAnimationsEnabled()
+    val pageOrder = remember { IntArray(1) }
     WhiteNoiseModalBottomSheet(
         onDismissRequest = { finish(if (closing) closingPick else null) },
         modifier = Modifier.testTag(DISAPPEARING_PICKER_TAG),
@@ -193,7 +186,9 @@ internal fun DisappearingMessagesPickerSheet(
         BackHandler(page == DisappearingSheetPage.Custom && !closing) { page = DisappearingSheetPage.Presets }
         AnimatedContent(
             targetState = page,
-            transitionSpec = { surfacePageTransition(motion, targetState == DisappearingSheetPage.Custom) },
+            transitionSpec = {
+                surfacePageTransition(motion, targetState == DisappearingSheetPage.Custom, (++pageOrder[0]).toFloat())
+            },
             label = "disappearing-sheet-page",
         ) { shown ->
             val active = surfacePageAcceptsInput(motion, shown == page)

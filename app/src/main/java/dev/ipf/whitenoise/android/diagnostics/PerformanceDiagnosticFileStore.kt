@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.diagnostics
 
+import android.content.Context
+import dev.ipf.whitenoise.android.audio.nonLeakingStorageContext
 import dev.ipf.whitenoise.android.core.deleteDirectorySafely
 import java.io.File
 import java.io.IOException
@@ -12,9 +14,12 @@ import java.util.concurrent.Executors
  */
 @Suppress("TooGenericExceptionCaught")
 internal class PerformanceDiagnosticFileStore(
-    private val directory: File,
-) {
-    private val file = File(directory, FILE_NAME)
+    private val directoryProvider: () -> File,
+) : AutoCloseable {
+    constructor(directory: File) : this({ directory })
+
+    private val directory: File by lazy(directoryProvider)
+    private val file: File by lazy { File(directory, FILE_NAME) }
     private val writer =
         Executors.newSingleThreadExecutor { task ->
             Thread(task, "WNPerf-file").apply { isDaemon = true }
@@ -89,6 +94,11 @@ internal class PerformanceDiagnosticFileStore(
                 removed
             }.get()
 
+    /** Stops the background file writer for test teardown. */
+    override fun close() {
+        writer.shutdownNow()
+    }
+
     /** Rejects a replaced directory or file rather than following a link outside private storage. */
     private fun checkSafePath() {
         check(!Files.isSymbolicLink(directory.toPath())) { "Unsafe performance diagnostics directory" }
@@ -100,5 +110,52 @@ internal class PerformanceDiagnosticFileStore(
         const val FILE_NAME = "performance-session.log"
         private const val MAX_LINE_LENGTH = 512
         private const val MAX_FILE_BYTES = PerformanceDiagnosticEmitter.SESSION_EVENT_LIMIT * (MAX_LINE_LENGTH + 1)
+    }
+}
+
+internal const val PERFORMANCE_DIAGNOSTICS_DIRECTORY = "diagnostics"
+
+/** Lazily holds a [PerformanceDiagnosticFileStore] so startup [bind] does not touch `filesDir` (#5663). */
+internal class LazyPerformanceDiagnosticFileStore {
+    private val lock = Any()
+
+    @Volatile
+    private var storageContext: Context? = null
+
+    @Volatile
+    private var store: PerformanceDiagnosticFileStore? = null
+
+    /** Records the owning context once without touching disk; returns true on first bind. */
+    fun bind(context: Context): Boolean =
+        synchronized(lock) {
+            if (store != null || storageContext != null) {
+                false
+            } else {
+                storageContext = nonLeakingStorageContext(context)
+                true
+            }
+        }
+
+    /** Returns the already-created store, if any, without starting a writer thread. */
+    fun existingOrNull(): PerformanceDiagnosticFileStore? = store
+
+    /** Returns the store for a bound context without resolving `filesDir` on the caller thread. */
+    fun getOrCreate(): PerformanceDiagnosticFileStore? {
+        store?.let { return it }
+        return synchronized(lock) {
+            store ?: storageContext?.let { context ->
+                PerformanceDiagnosticFileStore { File(context.filesDir, PERFORMANCE_DIAGNOSTICS_DIRECTORY) }
+                    .also { store = it }
+            }
+        }
+    }
+
+    /** Closes any active store and forgets the bound context for test teardown. */
+    fun resetForTest() {
+        synchronized(lock) {
+            store?.close()
+            store = null
+            storageContext = null
+        }
     }
 }

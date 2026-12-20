@@ -90,6 +90,13 @@ internal class AppProfilePresentations(
 
     internal fun notificationDisplayNameHint(accountIdHex: String): String? = notificationDisplayNameHints[accountIdHex]
 
+    /** Lock-free, non-mutating warm display name lookup without acquiring profile or revision locks (#5662). */
+    internal fun peekChatMemberNameOrNull(accountIdHex: String): String? =
+        resolvedProfileDisplayName(
+            profileDisplayName = profilePresentations.peek(accountIdHex)?.displayName,
+            notificationDisplayNameHint = notificationDisplayNameHints.peek(accountIdHex),
+        )
+
     /** Cached name for composition: the presentation name, else the notification hint, read under one lock. */
     internal fun cachedChatMemberName(accountIdHex: String): String? =
         synchronized(lock) {
@@ -117,7 +124,8 @@ internal class AppProfilePresentations(
         registry: ScopedCacheRegistry,
         name: String,
         maxEntries: Int,
-    ): ScopedCache<String, V> = ScopedCache(registry, name, maxEntries, lock)
+        lockFreePeek: Boolean = false,
+    ): ScopedCache<String, V> = ScopedCache(registry, name, maxEntries, lock, lockFreePeek = lockFreePeek)
 
     // Store no pixels or trust decisions. Cleared alongside the other account-scoped presentations.
     internal val openedPeerAvatars =
@@ -130,10 +138,20 @@ internal class AppProfilePresentations(
         )
 
     private val profilePresentations =
-        profileCache<ProfilePresentation>(registry, "profile-presentations", MAX_PROFILE_PRESENTATION_CACHE_ENTRIES)
+        profileCache<ProfilePresentation>(
+            registry,
+            "profile-presentations",
+            MAX_PROFILE_PRESENTATION_CACHE_ENTRIES,
+            lockFreePeek = true,
+        )
 
     private val notificationDisplayNameHints =
-        profileCache<String>(registry, "notification-display-name-hints", MAX_PROFILE_PRESENTATION_CACHE_ENTRIES)
+        profileCache<String>(
+            registry,
+            "notification-display-name-hints",
+            MAX_PROFILE_PRESENTATION_CACHE_ENTRIES,
+            lockFreePeek = true,
+        )
 
     // Materialized profile metadata, populated off-main by [refreshProfile].
     // Read accessors serve from here so composition never crosses the FFI.

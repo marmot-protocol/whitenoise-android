@@ -200,6 +200,29 @@ internal fun AppProfilePresentations.nostrEntityAccountIdHex(bech32: String): St
 internal fun AppProfilePresentations.accountIdHexForMention(bech32: String): String? = nostrEntityAccountIdHex(bech32)
 
 /**
+ * Resolves a mention npub's display name strictly from lock-free warm in-memory snapshots without
+ * scheduling warms, acquiring locks, mutating cache order, or opening encrypted storage (#5662).
+ */
+internal fun WhiteNoiseAppState.warmDraftMentionDisplayNameOrNull(
+    accountRef: String?,
+    npub: String,
+    isValidCandidate: (String) -> Boolean = { true },
+): String? {
+    val hex = profiles.nostrEntityAccountIds.peekNonNull(npub) ?: return null
+    return contactDetails.contactDisplayNameIfWarmOrNull(accountRef, hex, isValidCandidate)
+}
+
+/**
+ * Resolves a decoded draft mention's display name for [accountRef], validating the private nickname
+ * with [isValidCandidate] before falling back to the hydrated public profile name (#5662).
+ */
+internal fun WhiteNoiseAppState.draftMentionDisplayNameOrNull(
+    accountRef: String?,
+    accountIdHex: String,
+    isValidCandidate: (String) -> Boolean,
+): String? = contactDetails.contactDisplayNameCachedOrNull(accountRef, accountIdHex, isValidCandidate)
+
+/**
  * Cache-only bech32 (npub/nprofile) → hex pubkey reader for profile surfaces (#1432).
  * Returns the cached hex immediately when warm or schedules one off-main decode on a miss;
  * callers that need guaranteed resolution should use [accountIdHex] off-main.

@@ -1,6 +1,9 @@
 package dev.ipf.whitenoise.android.audio
 
+import android.app.Activity
+import android.app.Service
 import android.content.Context
+import android.content.ContextWrapper
 import android.os.SystemClock
 import android.util.Log
 import dev.ipf.whitenoise.android.AppRevision
@@ -19,43 +22,73 @@ import kotlin.coroutines.cancellation.CancellationException
 private const val DIAGNOSTIC_BARRIER_TIMEOUT_SECONDS = 5L
 private const val DICTATION_DIAGNOSTICS_DIRECTORY = "dictation-diagnostics"
 
+/** Unwraps Activity or Service contexts (including self-returning wrappers) while keeping test wrappers. */
+internal fun nonLeakingStorageContext(context: Context): Context {
+    var current: Context? = context
+    while (current != null) {
+        if (current is Activity || current is Service) return current.applicationContext ?: current
+        current = (current as? ContextWrapper)?.baseContext
+    }
+    return context
+}
+
 /** A process-wide diagnostic sink; capture and speech callbacks never perform disk IO. */
 internal object DictationDiagnostics {
+    @Volatile private var storageContext: Context? = null
+
     @Volatile private var recorder: DictationDiagnosticRecorder? = null
 
     @Volatile var activeSession: Long = 0
 
     @Volatile private var enabled = false
 
+    /** Retains the storage context without touching disk; the recorder and directory initialize lazily off-main. */
+    @Synchronized
     fun attach(context: Context) {
         recorder?.close()
+        recorder = null
+        storageContext = nonLeakingStorageContext(context)
         activeSession = 0
         enabled = false
-        recorder =
-            DictationDiagnosticRecorder(
-                DictationDiagnosticStore(
-                    File(context.noBackupFilesDir, "dictation-diagnostics"),
-                    AppRevision.SHORT_SHA,
-                ),
-            )
     }
 
+    /** Updates recording consent and initializes the background recorder lazily only when enabled. */
+    @Synchronized
     fun setEnabled(enabled: Boolean) {
-        this.enabled = enabled
-        recorder?.setEnabled(enabled)
+        if (enabled) {
+            ensureRecorder()?.setEnabled(true)
+            this.enabled = true
+        } else {
+            this.enabled = false
+            recorder?.setEnabled(false)
+        }
     }
 
+    /** Appends one correlated dictation diagnostic event to Logcat and, when enabled, the private recorder. */
     fun record(event: String) {
         val correlated = "$event active_session=$activeSession uptime_ms=${SystemClock.elapsedRealtime()}"
         // Release builds reach Logcat only while the person has local diagnostics turned on.
         if (enabled || BuildConfig.DEBUG) Log.i("WNDictation", correlated)
-        recorder?.record(correlated)
+        if (enabled) recorder?.record(correlated)
     }
 
     /** Called on the export IO dispatcher; a barrier includes accepted events before the snapshot. */
-    fun snapshot(): Map<String, ByteArray> = recorder?.snapshot().orEmpty()
+    fun snapshot(): Map<String, ByteArray> = ensureRecorder()?.snapshot().orEmpty()
 
-    fun clear(): Boolean = recorder?.clear() ?: false
+    /** Clears retained dictation diagnostic files on disk, resolving storage lazily if not yet initialized. */
+    fun clear(): Boolean = ensureRecorder()?.clear() ?: false
+
+    /** Returns the attached recorder, constructing it lazily with an off-main directory provider. */
+    @Synchronized
+    private fun ensureRecorder(): DictationDiagnosticRecorder? =
+        recorder ?: storageContext?.let { context ->
+            DictationDiagnosticRecorder(
+                DictationDiagnosticStore(
+                    directoryProvider = { File(context.noBackupFilesDir, DICTATION_DIAGNOSTICS_DIRECTORY) },
+                    buildRevision = AppRevision.SHORT_SHA,
+                ),
+            ).also { recorder = it }
+        }
 
     /**
      * Drains queued dictation diagnostic writes and deletes `noBackupFilesDir/dictation-diagnostics` from disk,

@@ -156,8 +156,13 @@ internal fun rememberNotificationSoundLabels(): Map<NotificationChannelSpec, Str
                 }
         }
         refresh()
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) refresh() }
+        var attaching = true
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (!attaching && event == Lifecycle.Event.ON_RESUME) refresh()
+            }
         lifecycle.addObserver(observer)
+        attaching = false
         onDispose {
             lifecycle.removeObserver(observer)
             refreshJob?.cancel()

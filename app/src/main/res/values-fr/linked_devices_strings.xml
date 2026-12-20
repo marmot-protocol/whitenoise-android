@@ -75,6 +75,7 @@
     <string name="link_device_ended_rejected">Cette connexion a été refusée sur l’un de vos appareils.</string>
     <string name="link_device_ended_link_failed">Les deux appareils ont confirmé, mais l’association ne s’est pas terminée. L’appareil peut rester affiché jusqu’à la fin du nettoyage.</string>
     <string name="link_device_action_failed">Impossible de terminer cette étape de l’association</string>
+    <string name="link_device_comparison_ready">Terminez l’association de cet appareil.</string>
     <string name="link_device_in_progress">Association en cours</string>
     <string name="link_request_title">Associer un nouvel appareil ?</string>
     <string name="link_request_other_profile">Un nouvel appareil demande à être associé à %1$s. Passez à ce profil pour examiner la demande.</string>
@@ -137,8 +138,9 @@
     <string name="sign_in_signed_out">N’est plus connecté</string>
     <string name="sign_in_question_new">Était-ce vous ?</string>
     <string name="sign_in_question_before">Avez-vous toujours cet appareil ?</string>
-    <string name="sign_in_detail_new">Quelqu’un s’est connecté sur un autre appareil. Si c’était vous, vous pouvez associer cet appareil. Si c’est une de vos applications que vous ne voulez pas associer, appuyez sur « C’est à moi, ne pas associer ». Si ce n’était pas vous, appuyez sur « Ce n’était pas moi ».</string>
-    <string name="sign_in_detail_before">Cet appareil était connecté au compte avant celui-ci. Si vous l’avez toujours, associez cet appareil depuis celui-là ou repartez de zéro. Si vous ne le reconnaissez pas, appuyez sur « Je ne le reconnais pas ».</string>
+    <string name="sign_in_detail_new">Quelqu’un s’est connecté sur un autre appareil. Si c’était vous, ouvrez Paramètres → Profil → Appareils → Associer cet appareil sur le nouvel appareil. Si c’est une de vos applications que vous ne voulez pas associer, appuyez sur « C’est à moi, ne pas associer ». Si ce n’était pas vous, appuyez sur « Ce n’était pas moi ».</string>
+    <string name="sign_in_detail_before">Cet appareil était connecté au compte avant celui-ci. Si vous l’avez toujours, ouvrez Paramètres → Profil → Appareils → Associer cet appareil ici ou repartez de zéro. Si vous ne le reconnaissez pas, appuyez sur « Je ne le reconnais pas ».</string>
+    <string name="sign_in_detail_before_unlinked">Cet appareil était connecté au compte avant celui-ci. Si vous l’avez toujours, ouvrez Paramètres → Profil → Appareils → Associer cet appareil sur l’appareil non associé. Si vous ne le reconnaissez pas, appuyez sur « Je ne le reconnais pas ».</string>
     <string name="sign_in_previously_linked">Un appareil précédemment associé ici est absent de la liste actuelle de cet appareil. Ouvrez les deux appareils pour vérifier l’association.</string>
     <string name="sign_in_reject">Ce n’était pas moi</string>
     <string name="sign_in_reject_confirm">Cette connexion sera signalée sur tous vos appareils comme ne venant pas de vous, et un avertissement de sécurité s’affichera. L’appareil restera connecté et votre clé restera la même.</string>
