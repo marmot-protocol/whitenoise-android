@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.os.Looper
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -68,13 +69,15 @@ class ConversationAuthoritativeTimelineScreenshotTest : ShotsComposeTest() {
             timelinePage(membershipRecord(), appRecord(), unconfirmedLocalRecord()).copy(hasMoreBefore = true),
         )
         awaitConversationCondition { fixture.subscription.nextWindowCallCount >= 2 }
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
         composeRule.waitUntil(5_000L) {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
+            // Deliver the window's snapshot writes to the viewport observer on each poll.
+            composeRule.runOnUiThread { Snapshot.sendApplyNotifications() }
             // The guard is published before the paging coroutine's finally clears loading.
             fixture.controller.automaticOlderPagingBlocked && !fixture.controller.isLoadingOlder
         }
         composeRule.runOnIdle {
+            assertEquals(1, fixture.subscription.backwardsCallCount)
             assertNull(fixture.controller.error)
             assertFalse(fixture.controller.isLoadingOlder)
             assertEquals(3, fixture.controller.timeline.size)

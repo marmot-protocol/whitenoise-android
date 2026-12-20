@@ -4,12 +4,14 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -95,7 +97,10 @@ internal fun TrustedPeopleScreen(
     var confirmClearAll by rememberSaveable(accountRef) { mutableStateOf(false) }
     val uiData = rememberTrustedPeopleUiData(appState, accountRef, selfHex, runtimeGeneration, query)
     SettingsScaffold(title = stringResource(R.string.trusted_people_title), onBack = onBack) {
-        SettingsList(modifier = Modifier.testTag(TRUSTED_PEOPLE_CONTENT_TAG)) {
+        SettingsList(
+            modifier = Modifier.testTag(TRUSTED_PEOPLE_CONTENT_TAG),
+            verticalArrangement = Arrangement.Top,
+        ) {
             trustedPeopleListItems(
                 appState = appState,
                 accountRef = accountRef,
@@ -130,8 +135,9 @@ internal fun TrustedPeopleScreen(
     )
 }
 
+/** Emits the account scope note, restricted notice, and loading/error/ready body items. */
 @Suppress("LongParameterList")
-private fun androidx.compose.foundation.lazy.LazyListScope.trustedPeopleListItems(
+private fun LazyListScope.trustedPeopleListItems(
     appState: WhiteNoiseAppState,
     accountRef: String?,
     accountLabel: String,
@@ -153,16 +159,22 @@ private fun androidx.compose.foundation.lazy.LazyListScope.trustedPeopleListItem
                 text = stringResource(R.string.trusted_people_restricted_empty_notice),
                 modifier =
                     Modifier
+                        .padding(top = WhiteNoiseSpacing.Related)
                         .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
                         .testTag("trusted_people.restricted_empty_notice"),
             )
         }
     }
     when (snapshot.status) {
-        TrustedFetchLoadStatus.Loading -> item(key = "loading") { TrustedPeopleLoadingRow() }
+        TrustedFetchLoadStatus.Loading ->
+            item(key = "loading") {
+                Box(Modifier.padding(top = WhiteNoiseSpacing.Related)) { TrustedPeopleLoadingRow() }
+            }
         TrustedFetchLoadStatus.Failed ->
             item(key = "error") {
-                TrustedPeopleErrorCard(onRetry = { appState.refreshTrustedFetchPolicy(accountRef) })
+                Box(Modifier.padding(top = WhiteNoiseSpacing.Related)) {
+                    TrustedPeopleErrorCard(onRetry = { appState.refreshTrustedFetchPolicy(accountRef) })
+                }
             }
         TrustedFetchLoadStatus.Ready ->
             trustedPeopleReadyItems(
@@ -180,8 +192,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.trustedPeopleListItem
     }
 }
 
+/** Emits the search box, Add button, allowlist rows, and footer sections when trusted state is ready. */
 @Suppress("LongParameterList")
-private fun androidx.compose.foundation.lazy.LazyListScope.trustedPeopleReadyItems(
+private fun LazyListScope.trustedPeopleReadyItems(
     appState: WhiteNoiseAppState,
     accountRef: String?,
     snapshot: TrustedFetchPolicySnapshot,
@@ -201,12 +214,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.trustedPeopleReadyIte
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .padding(top = WhiteNoiseSpacing.Related)
                     .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
                     .testTag("trusted_people.search"),
         )
     }
     item(key = "add_action") {
-        SettingsGroup {
+        SettingsGroup(modifier = Modifier.padding(top = WhiteNoiseSpacing.Related)) {
             row("add_person") { context ->
                 SettingsAction(
                     context = context,
@@ -219,18 +233,20 @@ private fun androidx.compose.foundation.lazy.LazyListScope.trustedPeopleReadyIte
             }
         }
     }
-    item(key = "trusted_section") { SettingsSection(stringResource(R.string.trusted_people_list_section)) }
-    item(key = "trusted_list") {
-        TrustedPeopleListSection(
-            appState = appState,
-            entries = trustedEntries,
-            hasAnyTrusted = snapshot.trustedSenders.isNotEmpty(),
-            snapshot = snapshot,
-            onRemove = { hex ->
-                if (accountRef != null) applyTrustedSenderMutation(appState, accountRef, hex, trusted = false)
-            },
-        )
+    item(key = "trusted_section") {
+        Box(Modifier.padding(top = WhiteNoiseSpacing.Related)) {
+            SettingsSection(stringResource(R.string.trusted_people_list_section))
+        }
     }
+    trustedPeopleListSectionItems(
+        appState = appState,
+        entries = trustedEntries,
+        hasAnyTrusted = snapshot.trustedSenders.isNotEmpty(),
+        snapshot = snapshot,
+        onRemove = { hex ->
+            if (accountRef != null) applyTrustedSenderMutation(appState, accountRef, hex, trusted = false)
+        },
+    )
     trustedPeopleFooterItems(
         appState,
         accountRef,
@@ -241,8 +257,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.trustedPeopleReadyIte
     )
 }
 
+/** Emits the Clear All action and opt-in DM/follow suggestions section at the bottom of the list. */
 @Suppress("LongParameterList")
-private fun androidx.compose.foundation.lazy.LazyListScope.trustedPeopleFooterItems(
+private fun LazyListScope.trustedPeopleFooterItems(
     appState: WhiteNoiseAppState,
     accountRef: String?,
     snapshot: TrustedFetchPolicySnapshot,
@@ -252,7 +269,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.trustedPeopleFooterIt
 ) {
     if (snapshot.trustedSenders.isNotEmpty()) {
         item(key = "clear_all") {
-            SettingsGroup {
+            SettingsGroup(modifier = Modifier.padding(top = WhiteNoiseSpacing.Related)) {
                 row("clear_all") { context ->
                     SettingsAction(
                         context = context,
@@ -269,19 +286,22 @@ private fun androidx.compose.foundation.lazy.LazyListScope.trustedPeopleFooterIt
     }
     if (suggestionEntries.isNotEmpty()) {
         item(key = "suggestions_section") {
-            SettingsSection(stringResource(R.string.trusted_people_suggestions_section))
+            Box(Modifier.padding(top = WhiteNoiseSpacing.Related)) {
+                SettingsSection(stringResource(R.string.trusted_people_suggestions_section))
+            }
         }
         item(key = "suggestions_help") {
-            SettingsExplainer(stringResource(R.string.trusted_people_suggestions_help))
-        }
-        item(key = "suggestions_list") {
-            TrustedSuggestionsGroup(
-                appState = appState,
-                entries = suggestionEntries,
-                snapshot = snapshot,
-                onRequestAdd = onRequestAddSuggestion,
+            SettingsExplainer(
+                stringResource(R.string.trusted_people_suggestions_help),
+                modifier = Modifier.padding(top = WhiteNoiseSpacing.Related),
             )
         }
+        trustedSuggestionsItems(
+            appState = appState,
+            entries = suggestionEntries,
+            snapshot = snapshot,
+            onRequestAdd = onRequestAddSuggestion,
+        )
     }
 }
 
@@ -345,9 +365,8 @@ private fun TrustedPeopleErrorCard(onRetry: () -> Unit) {
     )
 }
 
-/** Renders the trusted-people allowlist or distinct empty / search-no-results states. */
-@Composable
-private fun TrustedPeopleListSection(
+/** Lazily emits the trusted-people allowlist or distinct empty / search-no-results states. */
+private fun LazyListScope.trustedPeopleListSectionItems(
     appState: WhiteNoiseAppState,
     entries: List<TrustedPersonEntry>,
     hasAnyTrusted: Boolean,
@@ -355,41 +374,39 @@ private fun TrustedPeopleListSection(
     onRemove: (String) -> Unit,
 ) {
     if (entries.isEmpty()) {
-        val (titleRes, detailRes, tag) =
-            if (hasAnyTrusted) {
-                Triple(R.string.no_results, R.string.chat_rows_no_results_detail, "trusted_people.no_results")
-            } else {
-                Triple(R.string.trusted_people_empty, R.string.trusted_people_empty_detail, "trusted_people.empty")
-            }
-        WhiteNoiseEmptyState(
-            title = stringResource(titleRes),
-            detail = stringResource(detailRes),
-            modifier = Modifier.testTag(tag),
-        )
+        item(key = "trusted_list_empty") {
+            val title = stringResource(if (hasAnyTrusted) R.string.no_results else R.string.trusted_people_empty)
+            val detail =
+                stringResource(
+                    if (hasAnyTrusted) R.string.chat_rows_no_results_detail else R.string.trusted_people_empty_detail,
+                )
+            val tag = if (hasAnyTrusted) "trusted_people.no_results" else "trusted_people.empty"
+            WhiteNoiseEmptyState(title, detail, Modifier.padding(top = WhiteNoiseSpacing.Related).testTag(tag))
+        }
         return
     }
-    val removeLabel = stringResource(R.string.trusted_people_remove_action)
-    val stackAction =
-        shouldStackTrustedPersonAction(
-            MaterialTheme.typography.bodyLarge.fontSize.value,
-            LocalDensity.current.fontScale,
-        )
-    val buttonPadding =
-        if (stackAction) PaddingValues(horizontal = 0.dp, vertical = 4.dp) else ButtonDefaults.TextButtonContentPadding
-    Column(Modifier.testTag("trusted_people.list")) {
-        entries.forEachIndexed { index, entry ->
-            val removeCd = stringResource(R.string.trusted_people_remove_cd, entry.displayName, entry.shortNpub)
-            val actionButton: @Composable () -> Unit = {
-                TextButton(
-                    onClick = { onRemove(entry.pubkeyHex) },
-                    enabled = !snapshot.isSenderBusy(entry.pubkeyHex),
-                    contentPadding = buttonPadding,
-                    modifier =
-                        Modifier
-                            .testTag("trusted_people.remove.${entry.pubkeyHex}")
-                            .semantics { contentDescription = removeCd },
-                ) { Text(removeLabel) }
-            }
+    itemsIndexed(entries, key = { _, entry -> "trusted.${entry.pubkeyHex}" }) { index, entry ->
+        val removeLabel = stringResource(R.string.trusted_people_remove_action)
+        val stackAction =
+            shouldStackTrustedPersonAction(
+                MaterialTheme.typography.bodyLarge.fontSize.value,
+                LocalDensity.current.fontScale,
+            )
+        val removeCd = stringResource(R.string.trusted_people_remove_cd, entry.displayName, entry.shortNpub)
+        val actionButton: @Composable () -> Unit = {
+            TextButton(
+                onClick = { onRemove(entry.pubkeyHex) },
+                enabled = !snapshot.isSenderBusy(entry.pubkeyHex),
+                contentPadding =
+                    if (stackAction) PaddingValues(vertical = 4.dp) else ButtonDefaults.TextButtonContentPadding,
+                modifier =
+                    Modifier
+                        .testTag("trusted_people.remove.${entry.pubkeyHex}")
+                        .semantics { contentDescription = removeCd },
+            ) { Text(removeLabel) }
+        }
+        val first = index == 0
+        Box(if (first) Modifier.padding(top = WhiteNoiseSpacing.Related).testTag("trusted_people.list") else Modifier) {
             PersonRow(
                 title = entry.displayName,
                 subtitle = entry.shortNpub,
@@ -410,36 +427,44 @@ private fun TrustedPeopleListSection(
     }
 }
 
-/** Renders opt-in DM and follow suggestions; tapping one opens an explicit confirmation dialog. */
-@Composable
-private fun TrustedSuggestionsGroup(
+/** Lazily emits opt-in DM and follow suggestions; tapping one opens an explicit confirmation dialog. */
+private fun LazyListScope.trustedSuggestionsItems(
     appState: WhiteNoiseAppState,
     entries: List<TrustedPersonEntry>,
     snapshot: TrustedFetchPolicySnapshot,
     onRequestAdd: (String) -> Unit,
 ) {
-    val addLabel = stringResource(R.string.trusted_people_confirm_action)
-    val stackAction =
-        shouldStackTrustedPersonAction(
-            MaterialTheme.typography.bodyLarge.fontSize.value,
-            LocalDensity.current.fontScale,
-        )
-    val buttonPadding =
-        if (stackAction) PaddingValues(horizontal = 0.dp, vertical = 4.dp) else ButtonDefaults.TextButtonContentPadding
-    Column(Modifier.testTag("trusted_people.suggestions")) {
-        entries.forEachIndexed { index, entry ->
-            val addCd = stringResource(R.string.trusted_people_add_cd, entry.displayName, entry.shortNpub)
-            val actionButton: @Composable () -> Unit = {
-                TextButton(
-                    onClick = { onRequestAdd(entry.pubkeyHex) },
-                    enabled = !snapshot.isSenderBusy(entry.pubkeyHex),
-                    contentPadding = buttonPadding,
-                    modifier =
-                        Modifier
-                            .testTag("trusted_people.add_suggestion.${entry.pubkeyHex}")
-                            .semantics { contentDescription = addCd },
-                ) { Text(addLabel) }
+    itemsIndexed(entries, key = { _, entry -> "suggestion.${entry.pubkeyHex}" }) { index, entry ->
+        val addLabel = stringResource(R.string.trusted_people_confirm_action)
+        val stackAction =
+            shouldStackTrustedPersonAction(
+                MaterialTheme.typography.bodyLarge.fontSize.value,
+                LocalDensity.current.fontScale,
+            )
+        val buttonPadding =
+            if (stackAction) {
+                PaddingValues(horizontal = 0.dp, vertical = 4.dp)
+            } else {
+                ButtonDefaults.TextButtonContentPadding
             }
+        val addCd = stringResource(R.string.trusted_people_add_cd, entry.displayName, entry.shortNpub)
+        val actionButton: @Composable () -> Unit = {
+            TextButton(
+                onClick = { onRequestAdd(entry.pubkeyHex) },
+                enabled = !snapshot.isSenderBusy(entry.pubkeyHex),
+                contentPadding = buttonPadding,
+                modifier =
+                    Modifier
+                        .testTag("trusted_people.add_suggestion.${entry.pubkeyHex}")
+                        .semantics { contentDescription = addCd },
+            ) { Text(addLabel) }
+        }
+        Box(
+            modifier =
+                Modifier
+                    .padding(top = if (index == 0) WhiteNoiseSpacing.Related else 0.dp)
+                    .then(if (index == 0) Modifier.testTag("trusted_people.suggestions") else Modifier),
+        ) {
             PersonRow(
                 title = entry.displayName,
                 subtitle = entry.shortNpub,

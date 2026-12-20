@@ -44,10 +44,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 // The conversation screen owns every value and state below; these holders only carry them into its top and
 // bottom bars. A `var` reads or writes the screen's state where it is used, never when the holder is built.
 
-/** In-chat search as both bars see it. */
+/** Search and initial transcript presentation as both bars see them. */
 @Stable
 internal data class ConversationBarSearch(
     val navigationState: ConversationNavigationState,
+    val initialEntry: ConversationInitialEntryState,
     val matches: ConversationSearchMatches,
     val loadFailurePlacement: LoadFailurePlacement,
     val transcriptPresentationNeedsRetry: Boolean,

@@ -27,6 +27,7 @@ import dev.ipf.whitenoise.android.ui.chats.ChatsArriving
 import dev.ipf.whitenoise.android.ui.chats.ChatsArrivingBanner
 import dev.ipf.whitenoise.android.ui.chats.EmptyChats
 import dev.ipf.whitenoise.android.ui.devices.DeviceLinkCode
+import dev.ipf.whitenoise.android.ui.devices.DeviceLinkComparisonBanner
 import dev.ipf.whitenoise.android.ui.devices.DeviceLinkOfferDialog
 import dev.ipf.whitenoise.android.ui.devices.DeviceLinkOtherProfileDialog
 import dev.ipf.whitenoise.android.ui.devices.DeviceLinkReminderBanner
@@ -188,6 +189,26 @@ class DeviceLinkScreenshotTest : ShotsRobolectricTest() {
     @Test fun reminderLight() {
         compose.setScaledContent { DeviceLinkReminderBanner(onLink = {}, onDismiss = {}) }
         compose.onRoot().captureRoboImage("src/test/snapshots/device_link_reminder_light.png")
+    }
+
+    /** A user returning through Devices sees the action to take instead of a generic progress label. */
+    @Test fun comparisonRowLight() {
+        val roster = LinkedDeviceRoster(fixtureDevice("this", isThisDevice = true), emptyList(), emptyList())
+        val linking = LinkedDevicesLinking(newDevice = NewDeviceLinkStateFfi.Comparing(fixtureCode()))
+        compose.setScaledContent { LinkedDevicesContent(LinkedDeviceRosterState(roster = roster), {}, linking) }
+        compose.onRoot().captureRoboImage("src/test/snapshots/device_link_comparison_row_light.png")
+    }
+
+    /** The returning user can resume the comparison without revealing any emoji in the chat list. */
+    @Test fun comparisonReadyLight() {
+        compose.setScaledContent { DeviceLinkComparisonBanner {} }
+        compose.onRoot().captureRoboImage("src/test/snapshots/device_link_comparison_ready_light.png")
+    }
+
+    /** The action stays visible with double-sized text and a mirrored layout. */
+    @Test fun comparisonReadyDarkLargeRtl() {
+        compose.setScaledContent(ShotsLook.DarkLargeRtl) { DeviceLinkComparisonBanner {} }
+        compose.onRoot().captureRoboImage("src/test/snapshots/device_link_comparison_ready_dark_large_rtl.png")
     }
 
     /** The approving device while the new device joins, with the action showing progress. */

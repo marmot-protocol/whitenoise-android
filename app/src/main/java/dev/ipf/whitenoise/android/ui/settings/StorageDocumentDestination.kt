@@ -20,11 +20,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
+import dev.ipf.whitenoise.android.ui.common.observeLifecycleEvent
 import dev.ipf.whitenoise.android.ui.conversation.media.AndroidDocumentTreeAccess
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveDestinationMode
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveDestinationPreference
@@ -57,7 +57,7 @@ internal fun rememberStorageDocumentDestinationState(access: DocumentTreeAccess)
     val context = LocalContext.current
     val revision by DocumentSaveDestinationPreferences.revision.collectAsStateWithLifecycle()
     var resumeGeneration by remember { mutableIntStateOf(0) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumeGeneration += 1 }
+    observeLifecycleEvent(Lifecycle.Event.ON_RESUME, skipInitialReplay = true) { resumeGeneration += 1 }
     var state by remember(context) { mutableStateOf(StorageDocumentDestinationState()) }
     LaunchedEffect(context, revision, resumeGeneration, access) {
         state =

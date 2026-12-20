@@ -23,47 +23,41 @@ class ConversationExitCoordinatorTest {
         navigate = { events += "navigate$suffix" },
     )
 
+    /** Pressing Back with the IME open clears focus, hides the IME, and navigates immediately. */
     @Test
-    fun imeVisibleExitWaitsForInsetReleaseBeforeClearingFocusAndNavigating() {
+    fun imeVisibleExitClearsFocusHidesImeAndNavigatesImmediately() {
         requestExit(imeIsOpen = true)
-        assertEquals(listOf("hide-ime"), events)
-        assertTrue(coordinator.awaitingImeDismiss)
-        coordinator.onImeVisibilityChanged(
-            imeIsOpen = false,
+        assertEquals(listOf("clear-focus", "hide-ime", "navigate"), events)
+    }
+
+    /** Re-entrant exit requests inside navigate are ignored until the active exit returns. */
+    @Test
+    fun reentrantExitDuringNavigateIsIgnored() {
+        coordinator.requestExit(
+            imeIsOpen = true,
+            hideIme = { events += "hide-ime" },
             clearComposerFocus = { events += "clear-focus" },
-            navigate = { events += "navigate" },
+            navigate = {
+                events += "navigate"
+                requestExit(imeIsOpen = true, suffix = "-reentrant")
+            },
         )
-        assertEquals(listOf("hide-ime", "clear-focus", "navigate"), events)
-        assertFalse(coordinator.awaitingImeDismiss)
+        assertEquals(listOf("clear-focus", "hide-ime", "navigate"), events)
     }
 
+    /** Exiting with a closed IME still clears focus, requests hide, and navigates immediately. */
     @Test
-    fun repeatedExitWithClosedImeRecoversWhenObserverMissesDismissEdge() {
-        requestExit(imeIsOpen = true)
-        requestExit(imeIsOpen = false, hide = "hide-ime-retry")
-        assertEquals(listOf("hide-ime", "hide-ime-retry", "clear-focus", "navigate"), events)
-        assertFalse(coordinator.awaitingImeDismiss)
-    }
-
-    @Test
-    fun rapidRepeatedExitWhileImeIsOpenRetriesHideWithoutNavigating() {
-        requestExit(imeIsOpen = true)
-        requestExit(imeIsOpen = true, hide = "hide-ime-retry")
-        assertEquals(listOf("hide-ime", "hide-ime-retry"), events)
-        assertTrue(coordinator.awaitingImeDismiss)
-    }
-
-    @Test
-    fun closedImeExitStillRequestsHideBeforeClearingFocusAndNavigating() {
+    fun closedImeExitStillClearsFocusRequestsHideAndNavigatesImmediately() {
         requestExit(imeIsOpen = false)
-        assertEquals(listOf("hide-ime", "clear-focus", "navigate"), events)
+        assertEquals(listOf("clear-focus", "hide-ime", "navigate"), events)
     }
 
+    /** Completing an exit resets the re-entrancy guard for subsequent exits on the same coordinator. */
     @Test
     fun completedExitStartsFreshCycleForSameRetainedCoordinator() {
-        repeat(2) { cycle -> requestExit(imeIsOpen = false, suffix = "-$cycle") }
+        repeat(2) { cycle -> requestExit(imeIsOpen = true, suffix = "-$cycle") }
         assertEquals(
-            listOf("hide-ime-0", "clear-focus-0", "navigate-0", "hide-ime-1", "clear-focus-1", "navigate-1"),
+            listOf("clear-focus-0", "hide-ime-0", "navigate-0", "clear-focus-1", "hide-ime-1", "navigate-1"),
             events,
         )
     }

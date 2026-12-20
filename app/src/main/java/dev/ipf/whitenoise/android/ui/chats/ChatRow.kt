@@ -373,7 +373,7 @@ internal fun ChatRow(
                                 )
                             draft != null -> {
                                 val draftText =
-                                    rememberChatDraftMentionText(draft.text, appState, accountRef)
+                                    rememberChatDraftMentionText(draft.text, appState, accountRef, draft.textTruncated)
                                         ?: draft.attachmentKind
                                             ?.let { kind ->
                                                 messageTextCopy.attachmentLabel(kind, draft.attachmentCount)

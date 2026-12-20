@@ -10,7 +10,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,8 +21,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.notifications.NotificationBatteryPolicy
@@ -38,33 +35,33 @@ import dev.ipf.whitenoise.android.notifications.openNotificationChannelSettings
 import dev.ipf.whitenoise.android.state.NotificationDeliveryMode
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.notificationProfiles
+import dev.ipf.whitenoise.android.state.observedNativePushCapabilityOrNull
+import dev.ipf.whitenoise.android.state.refreshNativePushCapabilityInBackground
+import dev.ipf.whitenoise.android.ui.common.observeLifecycleEvent
 import dev.ipf.whitenoise.android.ui.group.notificationChannelIcon
 import dev.ipf.whitenoise.android.ui.group.notificationChannelTitle
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
-/** Refreshes Android permission, battery policy and local settings now and whenever the screen resumes. */
+/** Refreshes Android permission, battery policy, push capability and local settings now and on subsequent resumes. */
 @Suppress("FunctionNaming")
 @Composable
 private fun NotificationStateRefresh(appState: WhiteNoiseAppState) {
-    val lifecycleOwner = LocalLifecycleOwner.current
     val firstRun = LocalFirstRunSettings.current != null
     LaunchedEffect(appState.activeAccountRef, firstRun) {
         appState.refreshLocalNotificationPermission()
-        appState.refreshNotificationBatteryPolicy()
-        if (!firstRun) appState.refreshLocalNotificationSettings()
+        appState.notificationDelivery.refreshNotificationBatteryPolicyInBackground()
+        appState.notificationDelivery.refreshNativePushCapabilityInBackground()
+        if (!firstRun) {
+            appState.launchMutation { appState.refreshPushStorageRecovery() }
+            appState.refreshLocalNotificationSettings()
+        }
     }
-    DisposableEffect(lifecycleOwner, appState, firstRun) {
-        val observer =
-            LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) {
-                    appState.refreshLocalNotificationPermission()
-                    appState.refreshNotificationBatteryPolicy()
-                    if (!firstRun) appState.launchMutation { appState.refreshPushStorageRecovery() }
-                }
-            }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    observeLifecycleEvent(Lifecycle.Event.ON_RESUME, appState, firstRun, skipInitialReplay = true) {
+        appState.refreshLocalNotificationPermission()
+        appState.notificationDelivery.refreshNotificationBatteryPolicyInBackground()
+        appState.notificationDelivery.refreshNativePushCapabilityInBackground()
+        if (!firstRun) appState.launchMutation { appState.refreshPushStorageRecovery() }
     }
 }
 
@@ -239,7 +236,7 @@ internal fun NotificationDeliveryScreen(
     NotificationStateRefresh(appState)
     val permissionGranted = appState.localNotificationPermissionGranted
     val hasAccount = appState.activeAccountRef != null
-    val capability = appState.nativePushCapability()
+    val capability = appState.notificationDelivery.observedNativePushCapabilityOrNull()
 
     SettingsScaffold(title = stringResource(R.string.notification_delivery_battery), onBack = onBack) {
         SettingsList {
@@ -268,7 +265,7 @@ internal fun NotificationDeliveryScreen(
                     )
                 }
             }
-            if (!capability.isAvailable) {
+            if (capability != null && !capability.isAvailable) {
                 item(key = "search.NotificationDelivery.4") {
                     SettingsExplainer(stringResource(capability.subtitleResource()))
                 }
@@ -300,7 +297,7 @@ internal fun NotificationDeliveryScreen(
 @Composable
 internal fun NotificationDeliverySelector(
     selectedMode: NotificationDeliveryMode,
-    capability: NativePushCapability,
+    capability: NativePushCapability?,
     enabled: Boolean,
     onSelect: (NotificationDeliveryMode) -> Unit,
     destination: Any? = null,
@@ -314,7 +311,7 @@ internal fun NotificationDeliverySelector(
                 .padding(top = WhiteNoiseSpacing.Section)
                 .testTag("notification-delivery.choices"),
     ) {
-        if (capability.isAvailable) {
+        if (capability?.isAvailable == true) {
             row("fcm") { rowContext ->
                 SettingsChoice(
                     context = rowContext,

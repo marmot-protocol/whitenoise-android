@@ -431,6 +431,53 @@ class DeviceLinkFlowTest {
         compose.onNodeWithTag(LINKED_DEVICES_LINK_THIS_TAG).assertDoesNotExist()
     }
 
+    /** An earlier sign-in can still be pending after this phone has linked with another sibling. */
+    @Test fun earlierSignInOnLinkedPhoneDoesNotAdvertiseTheHiddenLinkRow() {
+        val before = signIn("earlier", beforeThisDevice = true)
+        val state = mutableStateOf(fixtureRosterState())
+        val link = mutableStateOf<NewDeviceLinkStateFfi?>(null)
+        compose.setUiOtherContent {
+            val linkHere = state.value.showsLinkThisDevice(link.value)
+            SignInReviewDialog(before, onAnswer = {}, onClose = {}, linkHere = linkHere)
+        }
+        val here = compose.onNodeWithText(context.getString(R.string.sign_in_detail_before))
+        val elsewhere = compose.onNodeWithText(context.getString(R.string.sign_in_detail_before_unlinked))
+        here.assertDoesNotExist()
+        elsewhere.assertExists()
+        compose.runOnIdle { link.value = NewDeviceLinkStateFfi.WaitingForAnswer }
+        here.assertExists()
+        elsewhere.assertDoesNotExist()
+        compose.runOnIdle {
+            link.value = null
+            state.value = LinkedDeviceRosterState()
+        }
+        here.assertDoesNotExist()
+        compose.runOnIdle {
+            val self = fixtureDevice("this", isThisDevice = true)
+            state.value = LinkedDeviceRosterState(roster = LinkedDeviceRoster(self, emptyList(), emptyList()))
+        }
+        here.assertExists()
+    }
+
+    /** Before an answer arrives there is no code to compare yet. */
+    @Test fun waitingForAnswerNamesTheOtherDevice() {
+        roster(fixtureRosterState(), LinkedDevicesLinking(newDevice = NewDeviceLinkStateFfi.WaitingForAnswer))
+        val waiting = context.getString(R.string.link_device_waiting_other_title)
+        val compare = context.getString(R.string.link_device_compare_title)
+        compose.onNodeWithText(waiting, substring = true).assertExists()
+        compose.onNodeWithText(compare, substring = true).assertDoesNotExist()
+    }
+
+    /** The Devices row points back to the comparison as soon as MDK has the emoji. */
+    @Test fun comparingRowReturnsToTheEmoji() {
+        var opened = false
+        val linking = LinkedDevicesLinking(newDevice = NewDeviceLinkStateFfi.Comparing(CODE))
+        roster(fixtureRosterState(), linking) { opened = true }
+        val compare = context.getString(R.string.link_device_compare_title)
+        compose.onNodeWithText(compare, substring = true).performScrollTo().performClick()
+        compose.runOnIdle { assertTrue(opened) }
+    }
+
     /** A link under way keeps its way back in and says it is in progress. */
     @Test fun aLinkUnderWayCanBeReopened() {
         roster(fixtureRosterState(), LinkedDevicesLinking(newDevice = NewDeviceLinkStateFfi.WaitingForOtherDevice))
