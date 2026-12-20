@@ -211,41 +211,29 @@ internal class RetainedConversationStates(
         uploadBudget.enforce()
     }
 
-    /**
-     * Account switch and sign-out: empty every retained collection, including the ones controllers
-     * still hold, then drop all records. Retention order and the cleanup sequence are kept.
-     */
-    fun clearAll() {
+    /** Selects retained conversations by key and whether each still holds a media send or its cleanup. */
+    fun conversationsWhere(keep: (conversationKey: String, hasMediaSend: Boolean) -> Boolean) =
         synchronized(lock) {
-            states.values.forEach { it.wipe() }
-            states.clear()
-            nativeComposerCleanupRevisions.clear()
-            pendingAcceptedReplyCleanups.clear()
+            val keys = states.keys + nativeComposerCleanupRevisions.keys + pendingAcceptedReplyCleanups.keys
+            keys.filterTo(mutableSetOf()) { key ->
+                keep(key, states[key]?.hasMediaSend() == true || key in pendingAcceptedReplyCleanups)
+            }
         }
-    }
 
     /**
-     * Account switch: empty every retained collection outside [accountRef], including ones controllers
-     * still hold, while keeping [accountRef]'s live collections attached for an early-opened controller.
+     * A media session reset: empty every retained collection outside [kept], including the ones controllers still
+     * hold, then drop those records from the retention window. Kept records stay in order and the cleanup
+     * sequence continues.
      */
-    fun clearExceptAccount(accountRef: String) {
-        if (accountRef.isEmpty()) {
-            clearAll()
-            return
-        }
-        val preservedPrefix = "$accountRef\u0000"
+    fun clearAllExcept(kept: Set<String>) {
         synchronized(lock) {
-            val iterator = states.entries.iterator()
-            while (iterator.hasNext()) {
-                val (key, state) = iterator.next()
-                if (!key.startsWith(preservedPrefix)) {
-                    state.wipe()
-                    iterator.remove()
-                }
+            states.filterKeys { it !in kept }.forEach { (key, state) ->
+                state.wipe()
+                states.remove(key)
             }
-            retention.removeAll { !it.startsWith(preservedPrefix) }
-            val staleRevisionKeys = nativeComposerCleanupRevisions.keys.filterNot { it.startsWith(preservedPrefix) }
-            staleRevisionKeys.forEach(nativeComposerCleanupRevisions::remove)
+            retention.removeAll { it !in kept }
+            nativeComposerCleanupRevisions.keys.retainAll(kept)
+            pendingAcceptedReplyCleanups.keys.retainAll(kept)
         }
     }
 
@@ -336,6 +324,15 @@ internal class RetainedConversationStates(
         val activeUploadKeys = unguarded { mutableSetOf<String>() }
         val pendingProjectionsAwaitingBridge = unguarded { linkedMapOf<String, TimelineMessageRecordFfi>() }
 
+        /** Keeps queued, uploading and failed emoji sends through an account switch. */
+        fun hasMediaSend(): Boolean =
+            (retainedMediaUploads.existing?.size() ?: 0) > 0 ||
+                optimisticMessages.existing?.values?.any { row ->
+                    val phase = optimisticSendPhases.existing?.get(row.id)
+                    row.mayHaveEmojiArtwork &&
+                        (phase == OptimisticSendPhase.PRE_ACCEPTANCE || phase == OptimisticSendPhase.FAILED)
+                } == true
+
         /**
          * Eviction releases one-shot acceptance cleanups and retained upload sources; a controller that
          * still holds the other collections keeps their contents.
@@ -373,6 +370,12 @@ internal class RetainedConversationStates(
             accountRef: String?,
             groupIdHex: String,
         ): String = "${accountRef.orEmpty()}\u0000$groupIdHex"
+
+        /** Whether [conversationKey] names one of [accountRef]'s conversations. */
+        fun isForAccount(
+            conversationKey: String,
+            accountRef: String,
+        ): Boolean = conversationKey.startsWith("$accountRef\u0000")
 
         /** Records are only touched under [lock], so their lazy collections need no lock of their own. */
         private fun <T> unguarded(create: () -> T): Lazy<T> = lazy(LazyThreadSafetyMode.NONE, create)

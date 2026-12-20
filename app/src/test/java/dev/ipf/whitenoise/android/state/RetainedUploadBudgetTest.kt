@@ -160,7 +160,7 @@ class RetainedUploadBudgetTest {
             )
         assertEquals("spilling releases no intake hold", 0, releases)
 
-        states.clearAll()
+        states.clearAllExcept(emptySet())
 
         assertEquals("the wipe releases each hold once", 3, releases)
         assertEquals("and the spilled file once", listOf(spilled), closed)
@@ -181,7 +181,7 @@ class RetainedUploadBudgetTest {
         assertEquals(listOf(40L, 40L), listOf("b", "c").map { states.upload(it, "send").inMemoryByteCount })
         assertEquals("eviction releases its intake hold once", 1, releases)
 
-        states.clearAll()
+        states.clearAllExcept(emptySet())
 
         assertEquals("the wipe releases each remaining hold once", 3, releases)
     }
@@ -263,7 +263,7 @@ class RetainedUploadBudgetTest {
         assertFalse(staged.file.exists())
 
         states.prune()
-        states.clearAll()
+        states.clearAllExcept(emptySet())
         assertEquals("an evicted send's files are never closed again", listOf(staged), closed)
     }
 
@@ -352,9 +352,9 @@ class RetainedUploadBudgetTest {
                     .single()
                     .sourceFile,
             )
-        states.clearAll()
+        states.clearAllExcept(emptySet())
         states.prune()
-        states.clearAll()
+        states.clearAllExcept(emptySet())
 
         assertEquals("the account wipe releases each spilled file once", listOf(first, second), closed)
         assertFalse(second.file.exists())
@@ -368,7 +368,7 @@ class RetainedUploadBudgetTest {
         states.put("b", "send", upload(payload(40, 2)))
         states.put("c", "send", upload(payload(40, 3)))
 
-        states.clearAll()
+        states.clearAllExcept(emptySet())
         val late = answer(deferred.single())
 
         assertEquals(late, closed)
