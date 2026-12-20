@@ -14,6 +14,14 @@
         ]
       },
       {
+        "surface": "Public reader disclosure state",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventReaderEmoji.kt",
+        "anchor": "val document = remember(block)",
+        "test_ids": [
+          "RDR-002"
+        ]
+      },
+      {
         "surface": "Article reader accessible link copy",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventReaderEmoji.kt",
         "anchor": "onCopyLink = copyLink",

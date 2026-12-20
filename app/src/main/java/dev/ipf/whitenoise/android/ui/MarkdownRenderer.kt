@@ -1,12 +1,7 @@
 package dev.ipf.whitenoise.android.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,7 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -88,7 +82,6 @@ import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.nostrEventRepeatRevision
 import dev.ipf.whitenoise.android.core.onlyRepeatsRepresentedEventsCached
 import dev.ipf.whitenoise.android.core.withoutRepeatsOfCached
-import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
 import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicHeight
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardTextActionsToMessageRow
 import dev.ipf.whitenoise.android.ui.conversation.messages.MAX_ROW_CUSTOM_ACTIONS
@@ -332,7 +325,7 @@ private fun rememberMarkdownFallbackHighlightStyle(): TtsReadAloudHighlightStyle
 
 /** Text leaf used by the rendered Markdown document (dialog chrome excluded). */
 @Composable
-private fun MarkdownBodyText(
+internal fun MarkdownBodyText(
     leafId: String,
     text: AnnotatedString,
     modifier: Modifier = Modifier,
@@ -798,7 +791,8 @@ private fun MarkdownNativeDetailsView(
 ) {
     val summary = rememberMarkdownInlineText(block.summary, ctx)
     MarkdownDetailsScaffold(
-        stateKey = block,
+        ctx = ctx,
+        path = path,
         summary = null,
         initiallyExpanded = block.open,
         summaryInlineText = summary.takeIf { it.isNotEmpty() },
@@ -907,61 +901,7 @@ internal fun MarkdownRenderGroup.onlyRepeatsRepresentedEvents(represented: Set<S
 
 private val DETAILS_CONTENT_INDENT = Dimens.spaceXl + Dimens.spaceXs
 
-/** Keeps disclosure expansion local to its content, honoring the native open state and active TTS targets. */
-@Suppress("FunctionNaming", "LongParameterList")
-@Composable
-private fun MarkdownDetailsScaffold(
-    stateKey: Any?,
-    summary: String?,
-    initiallyExpanded: Boolean = false,
-    summaryInlineText: AnnotatedString? = null,
-    summaryLeafId: String? = null,
-    activeLeafPrefixes: List<String> = emptyList(),
-    content: @Composable () -> Unit,
-) {
-    val highlightResolver = LocalTtsLeafHighlightResolver.current
-    val activeInDetails =
-        remember(highlightResolver, activeLeafPrefixes) {
-            (highlightResolver as? TtsActiveLeafPrefixMatcher)?.hasActiveLeafUnder(activeLeafPrefixes) == true
-        }
-    var expanded by remember(stateKey, initiallyExpanded) { mutableStateOf(initiallyExpanded || activeInDetails) }
-    LaunchedEffect(activeInDetails) { if (activeInDetails) expanded = true }
-    val summaryText = summary?.let { markdownSafeDisplayText(it) } ?: stringResource(R.string.details)
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .clickable { expanded = !expanded }
-                .padding(vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            DisclosureChevron(expanded)
-            Spacer(Modifier.width(Dimens.spaceXs))
-            if (summaryLeafId != null) {
-                MarkdownBodyText(
-                    leafId = summaryLeafId,
-                    text = summaryInlineText ?: AnnotatedString(summaryText),
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                )
-            } else {
-                Text(
-                    summaryText,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        }
-        AnimatedVisibility(
-            visible = expanded,
-            enter = if (activeInDetails) EnterTransition.None else expandVertically(),
-            exit = shrinkVertically(),
-        ) {
-            content()
-        }
-    }
-}
-
-// Single-paragraph disclosure: content is the same paragraph's inline run, so
-// it keeps full inline treatment (formatting, links, mentions).
+/** Renders a single-paragraph disclosure with its inline formatting, links, and mentions. */
 @Suppress("FunctionNaming")
 @Composable
 private fun MarkdownDetailsView(
@@ -969,7 +909,7 @@ private fun MarkdownDetailsView(
     ctx: MarkdownBodyContext,
     path: String,
 ) {
-    MarkdownDetailsScaffold(stateKey = section, summary = section.summary, activeLeafPrefixes = listOf(path)) {
+    MarkdownDetailsScaffold(ctx = ctx, path = path, summary = section.summary, activeLeafPrefixes = listOf(path)) {
         MarkdownBodyText(
             leafId = path,
             text = rememberMarkdownInlineText(section.content, ctx),
@@ -979,8 +919,7 @@ private fun MarkdownDetailsView(
     }
 }
 
-// Multi-block disclosure: the enclosed blocks render through the normal block
-// renderer, so lists, code blocks, and quotes inside keep full treatment.
+/** Renders a grouped disclosure's body through the normal block renderer. */
 @Suppress("FunctionNaming")
 @Composable
 private fun MarkdownDetailsBlocksView(
@@ -996,7 +935,8 @@ private fun MarkdownDetailsBlocksView(
         remember(contentPathPrefix, contentSourceIndexOffset, content.size) {
             detailsBlockActiveLeafPrefixes(contentPathPrefix, contentSourceIndexOffset, content.size)
         }
-    MarkdownDetailsScaffold(stateKey = content, summary = summary, activeLeafPrefixes = activeLeafPrefixes) {
+    val openerPath = markdownRenderedBlockPath(contentPathPrefix, null, contentSourceIndexOffset - 1)
+    MarkdownDetailsScaffold(ctx = ctx, path = openerPath, summary = summary, activeLeafPrefixes = activeLeafPrefixes) {
         MarkdownBlockList(
             blocks = content,
             ctx = ctx,
