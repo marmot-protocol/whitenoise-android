@@ -227,10 +227,14 @@ private fun canonicalRelayUrl(
 /** Java URI puts Unicode hosts and their ports in the raw authority instead of its host and port fields. */
 private fun URI.relayHostAndPort(): Pair<String, Int>? {
     host?.let { return it.removeSurrounding("[", "]") to port }
-    val authority = rawAuthority?.takeUnless { '@' in it } ?: return null
-    val hostname = IDN.toASCII(authority.substringBefore(':')).takeIf { it.isNotBlank() } ?: return null
-    val portText = authority.substringAfter(':', "")
-    if (portText.isEmpty()) return hostname to -1
-    val parsedPort = portText.takeIf { it.all { digit -> digit in '0'..'9' } }?.toIntOrNull() ?: return null
-    return hostname to parsedPort
+    return rawAuthority?.takeUnless { '@' in it }?.let { authority ->
+        val hostname = IDN.toASCII(authority.substringBefore(':'))
+        val portText = authority.substringAfter(':', "")
+        when {
+            hostname.isBlank() -> null
+            portText.isEmpty() -> hostname to -1
+            portText.all { it in '0'..'9' } -> portText.toIntOrNull()?.let { hostname to it }
+            else -> null
+        }
+    }
 }
