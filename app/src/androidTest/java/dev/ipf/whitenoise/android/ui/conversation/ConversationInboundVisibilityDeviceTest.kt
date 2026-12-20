@@ -12,6 +12,7 @@ import dev.ipf.marmotkit.HostPerformanceOutcomeFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.BackOptInFixtureActivity
+import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -38,6 +39,7 @@ import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** Exercises the committed settings routes and inbound visibility recorder on Android. */
+@PullRequestDeviceSmoke
 @RunWith(AndroidJUnit4::class)
 class ConversationInboundVisibilityDeviceTest {
     @get:Rule
@@ -200,7 +202,7 @@ class ConversationInboundVisibilityDeviceTest {
                         }
                         null
                     }
-                    else -> null
+                    else -> throw UnsupportedOperationException("Unexpected Marmot call: ${method.name}")
                 }
             } as MarmotInterface
         return AppMarmotRuntime("synthetic-visibility", runtime)

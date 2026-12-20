@@ -19,7 +19,10 @@ class ConversationInboundVisibilityCoverageTest {
         val receive = mainSource("state/ConversationTimelineHandoff.kt").functionBody("receiveWindow")
         assertTrue("The native read and its timestamp share the IO boundary", "feed.nextWindow()" in receive)
         assertTrue("The receipt carries the clock reading", "SystemClock.elapsedRealtime()" in receive)
-        assertTrue("Receipt stamping precedes main resume", "withContext(Dispatchers.IO) { handoff.receiveWindow(feed) }" in pump)
+        assertTrue(
+            "Receipt stamping precedes main resume",
+            "withContext(Dispatchers.IO) { handoff.receiveWindow(feed) }" in pump,
+        )
         assertTrue("The coalescer uses the captured receipt", "receivedAtElapsedMs = receivedAtElapsedMs" in pump)
         assertTrue(
             "The coalescer must keep both receipt bounds",
