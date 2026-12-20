@@ -107,18 +107,22 @@ internal class VoicePlaybackEphemeralHold {
             else -> null
         }
 
-    /** Keeps the active player's existing hold when [held] matches it on resume, denied focus, or stale fence. */
+    /** Keeps an existing or queued hold when [held] must not be retired on resume, denied focus, or stale fence. */
     private fun shouldPreserveExistingHold(
         result: VoicePlaybackController.PlaybackStartResult,
         held: File?,
         hasActivePlayer: Boolean,
     ): Boolean {
-        val sameAsActive = held != null && held.absolutePath == activeFile?.absolutePath
+        val path = held?.absolutePath ?: return false
+        val sameAsActive = path == activeFile?.absolutePath
+        val neededByQueued =
+            result == VoicePlaybackController.PlaybackStartResult.Superseded &&
+                synchronized(queuedFilesLock) { (queuedFileCounts[path] ?: 0) > 1 }
         val preservedOutcome =
             result == VoicePlaybackController.PlaybackStartResult.Resumed ||
                 (result == VoicePlaybackController.PlaybackStartResult.Superseded && hasActivePlayer) ||
                 (result == VoicePlaybackController.PlaybackStartResult.FocusDenied && activeFile != null)
-        return sameAsActive && preservedOutcome
+        return neededByQueued || (sameAsActive && preservedOutcome)
     }
 
     /** True when [file] was revoked by message removal/expiry and must never start playing. */

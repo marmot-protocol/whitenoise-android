@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.audio
 
+import android.os.Looper
+import dev.ipf.whitenoise.android.media.EphemeralPlaybackEntry
 import dev.ipf.whitenoise.android.media.EphemeralPlaybackSlot
 import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
 import kotlinx.coroutines.CoroutineDispatcher
@@ -20,6 +22,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.io.IOException
@@ -336,6 +339,83 @@ class VoicePlaybackControllerCancellationTest {
                 entry.file.delete()
             }
         }
+
+    /** Previous note completion during manual file validation must not let autoplay cut off the manual selection. */
+    @Test
+    fun completionDuringManualFileValidationDoesNotLetAutoplayCutOffManualSelection() {
+        attachWithNoisyRoutes()
+        val previousPlayer = PreparedProbePlayer()
+        val manualPlayer = PreparedProbePlayer()
+        val autoplayPlayer = PreparedProbePlayer()
+        val cacheRoot = RuntimeEnvironment.getApplication().cacheDir
+        val entry = publishVoiceEntry(cacheRoot, 'c', 3uL)
+        var capturedAutoplayGen: Long? = null
+        val unregister =
+            VoicePlaybackController.registerCompletionCallback("chat-1") {
+                capturedAutoplayGen = VoicePlaybackController.currentPlaybackGeneration()
+            }
+        try {
+            setControllerField(
+                "playerFactory",
+                VoicePlaybackPlayer.Factory { _, file ->
+                    when (file.name) {
+                        "previous.amr" -> previousPlayer
+                        entry.file.name -> manualPlayer
+                        else -> autoplayPlayer
+                    }
+                },
+            )
+            assertEquals(
+                VoicePlaybackController.PlaybackStartResult.Started,
+                runBlocking { VoicePlaybackController.play("previous-note", File("previous.amr"), "chat-1") },
+            )
+            val dispatcher = QueuedDispatcher()
+            var manualResult: VoicePlaybackController.PlaybackStartResult? = null
+            val manualJob =
+                CoroutineScope(dispatcher).launch {
+                    manualResult = VoicePlaybackController.play("manual-note", entry.file, ownerKey = "chat-1")
+                }
+            dispatcher.runNext()
+            dispatcher.awaitQueued()
+            val claimedBeforeValidation = VoicePlaybackController.currentPlaybackGeneration()
+            previousPlayer.triggerCompletion()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(claimedBeforeValidation, capturedAutoplayGen)
+            while (!manualJob.isCompleted) {
+                dispatcher.awaitQueued()
+                dispatcher.drain()
+            }
+            assertEquals(VoicePlaybackController.PlaybackStartResult.Started, manualResult)
+
+            val autoplayResult =
+                runBlocking {
+                    VoicePlaybackController.play("auto", File("auto.amr"), "chat-1", null, capturedAutoplayGen)
+                }
+            assertEquals(VoicePlaybackController.PlaybackStartResult.Superseded, autoplayResult)
+            assertEquals(0, autoplayPlayer.startCount)
+            assertEquals("manual-note", VoicePlaybackController.state.value.key)
+            assertFalse(manualPlayer.released)
+        } finally {
+            unregister()
+            VoicePlaybackController.stop()
+            EphemeralPlaybackStore.forgetUnder(cacheRoot)
+            entry.file.delete()
+        }
+    }
+}
+
+/** Publishes one non-empty committed ephemeral voice file under [cacheRoot] for test playback. */
+private fun publishVoiceEntry(
+    cacheRoot: File,
+    hexChar: Char,
+    epoch: ULong,
+): EphemeralPlaybackEntry {
+    val slot = EphemeralPlaybackSlot(cacheRoot, "voice_notes", hexChar.toString().repeat(64), 0, epoch)
+    val entry = EphemeralPlaybackStore.beginPublication(slot)
+    entry.file.parentFile?.mkdirs()
+    entry.file.writeBytes(byteArrayOf(9, 8, 7, 6))
+    assertTrue(EphemeralPlaybackStore.commitPublication(entry))
+    return entry
 }
 
 /** Spins briefly until [VoicePlaybackController.currentPlaybackGeneration] advances past [previous]. */
@@ -384,7 +464,16 @@ private class PreparedProbePlayer : VoicePlaybackPlayer {
         right: Float,
     ) = Unit
 
-    override fun setOnCompletionListener(listener: (VoicePlaybackPlayer) -> Unit) = Unit
+    private var completionListener: ((VoicePlaybackPlayer) -> Unit)? = null
+
+    /** Delivers a completion callback as if the platform media player reached end-of-stream. */
+    fun triggerCompletion() {
+        completionListener?.invoke(this)
+    }
+
+    override fun setOnCompletionListener(listener: (VoicePlaybackPlayer) -> Unit) {
+        completionListener = listener
+    }
 
     override fun setOnSeekCompleteListener(listener: (VoicePlaybackPlayer) -> Unit) = Unit
 
