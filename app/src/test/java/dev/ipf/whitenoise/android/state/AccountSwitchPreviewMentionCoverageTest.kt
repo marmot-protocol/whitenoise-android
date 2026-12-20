@@ -75,63 +75,109 @@ class AccountSwitchPreviewMentionCoverageTest {
     @Test
     fun previewMentionNamesResolveWhenColdAndWarmSwitchesPublish() =
         runBlocking {
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    accounts = listOf(account(ACCOUNT_A, "0a".repeat(32)), account(ACCOUNT_B, "0b".repeat(32))),
-                    emitStartupNotification = false,
-                    onPresentedRows = { label ->
-                        listOf(if (label == ACCOUNT_B) withPreviewMention(presentedRow(label)) else presentedRow(label))
-                    },
-                    accountIdHexResolver = { ref -> PREVIEW_MENTION_ID.takeIf { ref == PREVIEW_MENTION_NPUB } },
-                    onUserProfile = { id -> mentionProfile().takeIf { id == PREVIEW_MENTION_ID } },
-                )
-            try {
-                fixture.use {
-                    fixture.bootstrap()
-                    val app = fixture.appState
-                    app.setAppInForeground(true)
-                    val nameAtPublish = AtomicReference<String?>()
+            withMentionFixture({ MENTION_NAME }) { fixture ->
+                val app = fixture.appState
+                app.shortcutSwitchWarmCache.clear()
+                val cold = switchTo(fixture, ACCOUNT_B)
+                assertEquals("cold switch must publish the stored mention name", MENTION_NAME, cold)
 
-                    suspend fun switchTo(label: String) {
-                        nameAtPublish.set(null)
-                        val switched =
-                            fixture.runOnMainLooperPumping {
-                                withTimeout(SWITCH_TIMEOUT_MS) {
-                                    app.setActiveAccount(
-                                        label,
-                                        preloadPolicy = INTERACTIVE_LOCAL_ROWS,
-                                        onActivated = {
-                                            if (label == ACCOUNT_B) {
-                                                val name = app.mentionDisplayNameFor(label, PREVIEW_MENTION_NPUB)
-                                                nameAtPublish.set(name)
-                                            }
-                                        },
-                                    )
-                                }
-                            }
-                        assertTrue(switched)
-                    }
-
-                    app.shortcutSwitchWarmCache.clear()
-                    switchTo(ACCOUNT_B)
-                    assertEquals("cold switch must publish the stored mention name", MENTION_NAME, nameAtPublish.get())
-
-                    switchTo(ACCOUNT_A)
-                    assertTrue(app.warmShortcutAccountSnapshot(ACCOUNT_B))
-                    switchTo(ACCOUNT_B)
-                    assertEquals("idle-warmed switch must publish the mention name", MENTION_NAME, nameAtPublish.get())
-                }
-            } finally {
-                fixture.appState.notificationScope.cancel()
-                fixture.appState.mutationsScope.cancel()
+                switchTo(fixture, ACCOUNT_A)
+                assertTrue(app.warmShortcutAccountSnapshot(ACCOUNT_B))
+                val warm = switchTo(fixture, ACCOUNT_B)
+                assertEquals("idle-warmed switch must publish the mention name", MENTION_NAME, warm)
             }
         }
+
+    /** A name stored after a warm snapshot was taken replaces the snapshot's older name once the switch publishes. */
+    @Test
+    fun mentionRenamedWhileAwayShowsTheStoredNameAfterSwitchBack() =
+        runBlocking {
+            val storedName = AtomicReference(MENTION_NAME)
+            withMentionFixture({ storedName.get() }) { fixture ->
+                val app = fixture.appState
+                switchTo(fixture, ACCOUNT_B)
+                switchTo(fixture, ACCOUNT_A)
+                assertTrue(app.warmShortcutAccountSnapshot(ACCOUNT_B))
+                storedName.set(RENAMED)
+
+                val firstFrame = switchTo(fixture, ACCOUNT_B)
+                assertEquals("the warm snapshot keeps the first frame named", MENTION_NAME, firstFrame)
+                fixture.runOnMainLooperPumping {
+                    awaitMainLooper { app.mentionDisplayNameFor(ACCOUNT_B, PREVIEW_MENTION_NPUB) == RENAMED }
+                }
+            }
+        }
+
+    /** Mentions past the row's painted text do not use up the preload cap before a later row's visible mention. */
+    @Test
+    fun previewMentionCapCountsOnlyMentionsTheRowPaints() {
+        val hidden = (0 until 32).map { "npub1" + it.toString().padStart(58, 'h') }
+        val long = mdParagraphDoc(MarkdownInlineFfi.Text("x".repeat(200)), *hidden.map(::mdMention).toTypedArray())
+        val rows =
+            listOf(
+                withPreviewMention(presentedRow(ACCOUNT_A)).row.let {
+                    it.copy(lastMessage = it.lastMessage?.copy(contentTokens = long))
+                },
+                withPreviewMention(presentedRow(ACCOUNT_B)).row,
+            )
+
+        assertEquals(listOf(PREVIEW_MENTION_NPUB), previewMentionReferences(rows))
+    }
+
+    /** Runs [block] on a bootstrapped two-account fixture whose B preview mentions a profile named [storedName]. */
+    private suspend fun withMentionFixture(
+        storedName: () -> String,
+        block: suspend (NotificationBootstrapTestFixture) -> Unit,
+    ) {
+        val fixture =
+            NotificationBootstrapTestFixture(
+                context = context,
+                accounts = listOf(account(ACCOUNT_A, "0a".repeat(32)), account(ACCOUNT_B, "0b".repeat(32))),
+                emitStartupNotification = false,
+                onPresentedRows = { label ->
+                    listOf(if (label == ACCOUNT_B) withPreviewMention(presentedRow(label)) else presentedRow(label))
+                },
+                accountIdHexResolver = { ref -> PREVIEW_MENTION_ID.takeIf { ref == PREVIEW_MENTION_NPUB } },
+                onUserProfile = { id -> mentionProfile(storedName()).takeIf { id == PREVIEW_MENTION_ID } },
+            )
+        try {
+            fixture.use {
+                fixture.bootstrap()
+                fixture.appState.setAppInForeground(true)
+                block(fixture)
+            }
+        } finally {
+            fixture.appState.notificationScope.cancel()
+            fixture.appState.mutationsScope.cancel()
+        }
+    }
+
+    /** Switches to [label] and returns the B preview mention name cached when the switch publishes. */
+    private suspend fun switchTo(
+        fixture: NotificationBootstrapTestFixture,
+        label: String,
+    ): String? {
+        val app = fixture.appState
+        val nameAtPublish = AtomicReference<String?>()
+        val switched =
+            fixture.runOnMainLooperPumping {
+                withTimeout(SWITCH_TIMEOUT_MS) {
+                    app.setActiveAccount(
+                        label,
+                        preloadPolicy = INTERACTIVE_LOCAL_ROWS,
+                        onActivated = { nameAtPublish.set(app.mentionDisplayNameFor(label, PREVIEW_MENTION_NPUB)) },
+                    )
+                }
+            }
+        assertTrue(switched)
+        return nameAtPublish.get()
+    }
 
     private companion object {
         const val ACCOUNT_A = "account-a"
         const val ACCOUNT_B = "account-b"
         const val MENTION_NAME = "Mallory"
+        const val RENAMED = "Mallory Vale"
         const val SWITCH_TIMEOUT_MS = 5_000L
 
         /** Creates one signed-in local-signing account summary. */
@@ -153,10 +199,10 @@ class AccountSwitchPreviewMentionCoverageTest {
             )
 
         /** Public profile metadata for the mentioned account. */
-        fun mentionProfile() =
+        fun mentionProfile(name: String) =
             UserProfileMetadataFfi(
-                name = MENTION_NAME,
-                displayName = MENTION_NAME,
+                name = name,
+                displayName = name,
                 about = null,
                 picture = null,
                 banner = null,
