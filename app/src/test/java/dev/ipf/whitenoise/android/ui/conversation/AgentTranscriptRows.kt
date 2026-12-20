@@ -63,7 +63,6 @@ private fun AgentTranscriptRow(
         onEmojiUsed = {},
         isActionMenuOpen = false,
         onActionMenuOpenChange = {},
-        onQuickReactionsSave = {},
         onReplyPreviewClick = {},
         composerGate = ComposerGate.COMPOSER,
         collapseLongMessages = false,

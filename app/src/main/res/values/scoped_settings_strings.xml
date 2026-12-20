@@ -28,4 +28,5 @@
         <item quantity="one">%1$d folder</item>
         <item quantity="other">%1$d folders</item>
     </plurals>
+    <string name="quick_reactions">Quick reactions</string>
 </resources>

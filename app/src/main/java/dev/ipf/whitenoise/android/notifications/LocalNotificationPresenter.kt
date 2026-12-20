@@ -52,7 +52,7 @@ class LocalNotificationPresenter(
     private val cachedAvatarBitmap: (String?) -> Bitmap? = { it?.let(AvatarImageLoader::peekBitmap) },
     internal val avatarBitmapResolver: (suspend (String?) -> Bitmap?)? = null,
     private val enrichmentLauncher: (suspend () -> Unit) -> Unit = { notificationEnrichmentScope.launch { it() } },
-    private val quickReactionChoices: () -> List<String> = { notificationQuickReactionChoices(context) },
+    private val quickReactionChoices: (NotificationUpdateFfi) -> List<String> = { cardReactionChoices(context, it) },
     private val notificationCanceller: (NotificationManagerCompat, String, Int) -> Unit = { manager, tag, id ->
         manager.cancel(tag, id)
     },
@@ -597,7 +597,7 @@ class LocalNotificationPresenter(
                                 val quickReactions =
                                     if (decision.actions.contains(NotificationActionKind.REPLY)) {
                                         withContext(Dispatchers.Default) {
-                                            notificationQuickReactionChoices(quickReactionChoices())
+                                            notificationQuickReactionChoices(quickReactionChoices(update))
                                         }
                                     } else {
                                         emptyList()

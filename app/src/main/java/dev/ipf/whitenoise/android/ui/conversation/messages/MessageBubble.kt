@@ -209,7 +209,6 @@ internal fun MessageBubble(
     isActionMenuOpen: Boolean,
     onActionMenuOpenChange: (Boolean) -> Unit,
     onForwardMenuHandoff: () -> Unit = {},
-    onQuickReactionsSave: (List<String>) -> Unit,
     onReplyPreviewClick: (TimelineMessage) -> Unit,
     onBeforeBodyExpand: () -> Unit = {},
     onBeforeBodyCollapse: () -> Unit = {},
@@ -2189,7 +2188,6 @@ internal fun MessageBubble(
                             quickReactionEmojis = quickReactionEmojis,
                             recentEmojis = recentEmojis,
                             onEmojiUsed = onEmojiUsed,
-                            onQuickReactionsSave = onQuickReactionsSave,
                         ),
                     focused =
                         MessageBubbleFocusedContent(

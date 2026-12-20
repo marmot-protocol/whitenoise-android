@@ -166,7 +166,6 @@ class OwnFileDeliveryGateTest : MessageBubbleScreenshotFixtures() {
             onEmojiUsed = {},
             isActionMenuOpen = false,
             onActionMenuOpenChange = {},
-            onQuickReactionsSave = {},
             onReplyPreviewClick = {},
             showSenderAvatar = false,
             parseMarkdown = ::markdown,

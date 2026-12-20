@@ -270,7 +270,6 @@ class TtsQuickTransportWiringCoverageTest {
                                 onEmojiUsed = {},
                                 isActionMenuOpen = false,
                                 onActionMenuOpenChange = { if (it) rowEvents += "action menu" },
-                                onQuickReactionsSave = {},
                                 onReplyPreviewClick = {},
                                 showSenderName = false,
                                 showSenderAvatar = false,

@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,10 +75,11 @@ internal fun ConfigureReactionsSheet(
     onPickSlot: (Int, List<String>) -> Unit,
     doubleTapReaction: String? = null,
     onDoubleTapChange: (String?) -> Unit = {},
+    defaultChoice: (@Composable (draft: List<String>, close: (() -> Unit) -> Unit) -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val terminal = rememberSheetTerminalMotion(sheetState, sheetState)
-    var draft by remember(current) { mutableStateOf(RecentEmojiList.normalizeQuickChoices(current)) }
+    var draft by rememberSaveable(current) { mutableStateOf(RecentEmojiList.normalizeQuickChoices(current)) }
     WhiteNoiseModalBottomSheet(sheetState = sheetState, onDismissRequest = { terminal.close(onDismiss) }) {
         WhiteNoiseSheetHeader(stringResource(R.string.configure_reactions))
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
@@ -91,6 +93,7 @@ internal fun ConfigureReactionsSheet(
                         .padding(bottom = WhiteNoiseSheetInset),
                 verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
             ) {
+                defaultChoice?.invoke(draft) { clear -> terminal.close(clear) }
                 Text(
                     stringResource(R.string.configure_reactions_guidance),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -103,19 +106,23 @@ internal fun ConfigureReactionsSheet(
                         if (doubleTapReaction != null && doubleTapReaction !in draft) onDoubleTapChange(null)
                     },
                 )
-                DoubleTapReactionMenu(draft, doubleTapReaction?.takeIf { it in draft }, onDoubleTapChange)
+                if (defaultChoice == null) {
+                    DoubleTapReactionMenu(draft, doubleTapReaction?.takeIf { it in draft }, onDoubleTapChange)
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
                 ) {
-                    TextButton(
-                        onClick = {
-                            draft = RecentEmojiList.DefaultQuickChoices
-                            onDoubleTapChange(null)
-                        },
-                        modifier = Modifier.weight(1f).heightIn(min = ConfigureReactionsButtonHeight),
-                    ) {
-                        Text(stringResource(R.string.reset))
+                    if (defaultChoice == null) {
+                        TextButton(
+                            onClick = {
+                                draft = RecentEmojiList.DefaultQuickChoices
+                                onDoubleTapChange(null)
+                            },
+                            modifier = Modifier.weight(1f).heightIn(min = ConfigureReactionsButtonHeight),
+                        ) {
+                            Text(stringResource(R.string.reset))
+                        }
                     }
                     WhiteNoiseButton(onClick = { terminal.close(draft, onApply) }, modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.done))

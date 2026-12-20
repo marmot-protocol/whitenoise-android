@@ -189,6 +189,7 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/HistoryBackupMaintenanceAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/HostTimingConsentDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/NostrEventPreviewProcessRecreationFfiIntegrationTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/QuickReactionMigrationAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/StartupProfileRecoveryAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/StartupSelfProfilePresentationFfiIntegrationTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/ComposerImeEditSequenceTest.kt'
