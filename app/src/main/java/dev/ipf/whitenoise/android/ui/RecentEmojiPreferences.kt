@@ -4,9 +4,9 @@ import android.content.Context
 import dev.ipf.whitenoise.android.core.RecentEmojiList
 
 object RecentEmojiPreferences {
-    private const val PreferencesName = "whitenoise_ui"
+    internal const val PreferencesName = "whitenoise_ui"
     private const val RecentReactionEmojiKey = "recent_reaction_emojis"
-    private const val QuickReactionEmojiKey = "quick_reaction_emojis"
+    internal const val QuickReactionEmojiKey = "quick_reaction_emojis"
     private const val Separator = "\n"
 
     fun load(context: Context): List<String> =

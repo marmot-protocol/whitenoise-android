@@ -26,7 +26,6 @@ import dev.ipf.whitenoise.android.state.TimelinePageOutcome.Advanced
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome.Unchanged
 import dev.ipf.whitenoise.android.ui.conversation.returnToLatestUnderGuard
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.sync.withLock
 
 /** Rows requested per conversation page and at opening; MDK accepts 1–200 and retains at most 200. */
 internal const val CONVERSATION_WINDOW_MAX_ROWS: UInt = 200u
@@ -572,15 +571,7 @@ internal suspend fun ConversationController.reportVisibleMessage(
     messageIdHex: String,
     expectedSubscription: ConversationTimelineSubscriptionHandle? = window.readySubscription,
     newestWhenSeen: Boolean = false,
-): Boolean =
-    timelineSubscriptionActiveCallMutex.withLock {
-        val handle = expectedSubscription ?: return@withLock false
-        if (!ownsTimelineHandle(handle) || !retainsTimelineRecord(messageIdHex)) return@withLock false
-        if (handle.latestInstalledWindow()?.keepsNewestInView(messageIdHex, newestWhenSeen) == true) {
-            return@withLock true
-        }
-        anchorWindowAt(handle, messageIdHex)
-    }
+): Boolean = reportVisibleAnchor(messageIdHex, expectedSubscription, newestWhenSeen)
 
 /**
  * Replaces a bounded history window with its newest page under the active-call guard (#4805).

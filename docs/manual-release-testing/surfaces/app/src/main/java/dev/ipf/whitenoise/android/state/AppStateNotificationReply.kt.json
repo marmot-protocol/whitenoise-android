@@ -18,6 +18,14 @@
         "test_ids": [
           "SEC-023"
         ]
+      },
+      {
+        "surface": "Notification inline reply admits via client token under a narrow per-group commit lock without timeline scans or wall-clock waits",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateNotificationReply.kt",
+        "anchor": "sendTextWithClientToken(account, group, body, clientToken)",
+        "test_ids": [
+          "NTF-016"
+        ]
       }
     ]
   },

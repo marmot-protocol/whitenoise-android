@@ -379,7 +379,7 @@ class MediaReplyDraftConcurrentEditIntegrationTest {
      * retained and reconciled before chat reopen reads the draft so already-sent picks never reappear.
      */
     @Test
-    fun acceptedReplyAfterPersistentRevisionConflictsDefersAndCleansOnReopen() =
+    fun acceptedReplyAfterPersistentRevisionConflictsCleansOnReopenAfterAccountSwitch() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             Dispatchers.setMain(dispatcher)
@@ -418,7 +418,8 @@ class MediaReplyDraftConcurrentEditIntegrationTest {
                 assertTrue(outcome.await())
                 assertEquals(2, boundary.currentDraft?.mediaAttachments?.size)
 
-                // Once contention subsides, reopening reconciles the deferred cleanup before restoring the shelf.
+                state.endMediaSessionSends(endedAccount = null)
+                // Reopening reconciles the deferred cleanup before restoring the shelf.
                 boundary.failNextInputsSavesWithConflict = 0
                 assertReopenedComposerRestoresNothing(state, controller, backgroundScope)
                 assertEquals("next message", boundary.currentDraft?.content)

@@ -758,7 +758,6 @@ private fun ControlledConversationRow(
         onEmojiUsed = {},
         isActionMenuOpen = false,
         onActionMenuOpenChange = {},
-        onQuickReactionsSave = {},
         onReplyPreviewClick = {},
         showSenderName = false,
         showSenderAvatar = false,

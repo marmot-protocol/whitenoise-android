@@ -848,6 +848,10 @@
         {
           "declaration": "spec.key.id",
           "represented_by": "ChatDefaults.bubble_colors"
+        },
+        {
+          "declaration": "spec.key.id",
+          "represented_by": "ChatDefaults.reaction.shortcuts"
         }
       ]
     },
@@ -896,6 +900,10 @@
         {
           "declaration": "\"enter_behavior\"",
           "represented_by": "Chats.enter_behavior"
+        },
+        {
+          "declaration": "\"quick_reactions\"",
+          "represented_by": "Chats.quick_reactions"
         },
         {
           "declaration": "\"custom_emoji\"",

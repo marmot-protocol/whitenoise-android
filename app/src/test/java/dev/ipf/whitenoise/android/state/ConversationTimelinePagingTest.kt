@@ -186,11 +186,10 @@ class ConversationTimelinePagingTest {
             val subscription = subscriptionWith(olderPage(), olderPage())
             withController(subscription) { controller ->
                 settle()
-                var checks = 0
                 val reached =
                     controller.loadSearchResultMessageAvailable(
                         ConversationSearchMatch(messageIdHex = TARGET_ID, timelineAt = 10uL),
-                    ) { checks++ == 0 }
+                    ) { subscription.backwardsCallCount == 0 }
                 assertFalse(reached)
                 assertEquals(1, subscription.backwardsCallCount)
             }

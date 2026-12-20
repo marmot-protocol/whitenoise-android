@@ -138,7 +138,6 @@ private fun ReactionRows(
                 onEmojiUsed = {},
                 isActionMenuOpen = menuOpen,
                 onActionMenuOpenChange = { menuOpen = it },
-                onQuickReactionsSave = {},
                 onReplyPreviewClick = {},
                 composerGate = ComposerGate.COMPOSER,
                 collapseLongMessages = true,

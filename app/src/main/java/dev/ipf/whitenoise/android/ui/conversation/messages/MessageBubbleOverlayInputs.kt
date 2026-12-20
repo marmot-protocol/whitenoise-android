@@ -53,5 +53,4 @@ internal class MessageBubbleOverlayInputs(
     val quickReactionEmojis: List<String>,
     val recentEmojis: List<String>,
     val onEmojiUsed: (String) -> Unit,
-    val onQuickReactionsSave: (List<String>) -> Unit,
 )

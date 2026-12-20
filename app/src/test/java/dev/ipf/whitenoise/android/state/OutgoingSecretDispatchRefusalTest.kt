@@ -129,7 +129,6 @@ class OutgoingSecretDispatchRefusalTest {
                     text = "Here is $SAMPLE_NSEC",
                     completionStore = completionStore,
                     completionKey = "reply-nsec",
-                    recoveryScope = "scope-1",
                     refusalAfterRecovery = { null },
                 )
             val ncryptsecOutcome =
@@ -140,7 +139,6 @@ class OutgoingSecretDispatchRefusalTest {
                     text = SAMPLE_NCRYPTSEC,
                     completionStore = completionStore,
                     completionKey = "reply-ncryptsec",
-                    recoveryScope = "scope-1",
                     refusalAfterRecovery = { null },
                 )
 

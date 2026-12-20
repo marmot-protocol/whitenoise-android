@@ -26,6 +26,14 @@
         "test_ids": [
           "CON-098"
         ]
+      },
+      {
+        "surface": "Passive visible-row anchoring warms event cards outside the active-call guard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationWindowAnchoring.kt",
+        "anchor": "internal suspend fun ConversationController.reportVisibleAnchor(",
+        "test_ids": [
+          "CON-077"
+        ]
       }
     ]
   },
