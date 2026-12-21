@@ -221,7 +221,7 @@ internal class NotificationCardPublisher
                     !NotificationPreviewPreferences.hasCurrentProvenance(context, notification)
             val current = if (needsLiveProof) activeConversationCard(tag, id) else null
             return if (NotificationPreviewPreferences.canExpose(context, notification, current)) {
-                notification
+                NotificationMarkReadNotice.render(context, notification, NotificationMarkReadNotice.read(notification))
             } else {
                 // A hidden card leaves its conversation shortcut generic, so the next rich post must publish it again.
                 notification.shortcutId?.let(conversationShortcuts::forgetShortcutSnapshot)

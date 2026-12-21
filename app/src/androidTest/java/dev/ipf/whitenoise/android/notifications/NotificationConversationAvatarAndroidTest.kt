@@ -106,6 +106,36 @@ class NotificationConversationAvatarAndroidTest {
         assertNotNull("the other chat stays in the shade after Mark read", row(DM_NAME))
     }
 
+    /** Checks the system template itself after a blocked Mark read update has had time to settle. */
+    @Test
+    fun markReadUnlockInstructionRemainsOnTheConversationCard() {
+        postGroupBesideADirectChat(presenter(), GROUP, "unread")
+        val shortcut = conversationShortcutId(NotificationFixtureDefaults.ACCOUNT_REF, GROUP)
+        val live = manager.activeNotifications.single { it.notification.shortcutId == shortcut }
+        val action =
+            NotificationAction(
+                NotificationActionKind.MARK_READ,
+                NotificationTarget(
+                    NotificationFixtureDefaults.ACCOUNT_REF,
+                    GROUP,
+                    conversationCardMessageIdHex(live.notification),
+                    NotificationTargetKind.MESSAGE,
+                ),
+                live.tag,
+                live.id,
+            )
+        assertTrue(postMarkReadNotice(context, action, NotificationMarkReadNotice.APP_LOCK))
+
+        openExpandedBundle(GROUP_NAME)
+        expandCard(GROUP_NAME)
+        val instruction = context.getString(R.string.app_lock_prompt_title)
+        val card = checkNotNull(row(GROUP_NAME))
+        capture("mark_read_unlock_instruction")
+        assertNotNull("the instruction belongs to the conversation card", card.findObject(By.textContains(instruction)))
+        assertNotNull("Mark read can still be retried", actionRow(GROUP_NAME))
+        assertNotNull("the other chat stays visible", row(DM_NAME))
+    }
+
     /**
      * Brand-new conversations: the very first card of a direct chat shows the peer in its circle and a group's shows
      * the group, in the heads-up, collapsed and expanded states, and a long first message keeps its picture. The

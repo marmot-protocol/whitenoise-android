@@ -116,24 +116,26 @@ class NotificationActionLockCoverageTest {
         assertTrue(isNotificationDeviceLocked(application))
     }
 
+    /** A locked device refuses Mark read and identifies the device as the lock to clear. */
     @Test
     fun lockedDeviceRefusesMarkReadWithoutQueueingWork() {
         run(NotificationActionKind.MARK_READ, deviceLocked = true)
 
         assertEquals(0, receiverWorkCount())
         assertEquals(
-            application.getString(R.string.notification_action_unlock_required),
+            application.getString(R.string.notification_action_device_unlock_required),
             ShadowToast.getTextOfLatestToast(),
         )
     }
 
+    /** A quick reaction on a locked device queues no work and shows the device lock message. */
     @Test
     fun lockedDeviceRefusesQuickReactionWithoutQueueingWork() {
         run(NotificationActionKind.REACT, deviceLocked = true, reaction = "👍")
 
         assertEquals(0, receiverWorkCount())
         assertEquals(
-            application.getString(R.string.notification_action_unlock_required),
+            application.getString(R.string.notification_action_device_unlock_required),
             ShadowToast.getTextOfLatestToast(),
         )
     }
@@ -151,7 +153,7 @@ class NotificationActionLockCoverageTest {
             run(NotificationActionKind.REPLY, deviceLocked = true, replyText = "secret from lockscreen")
 
             assertEquals(0, receiverWorkCount())
-            val notice = application.getString(R.string.notification_action_unlock_required)
+            val notice = application.getString(R.string.notification_action_device_unlock_required)
             assertEquals(notice, ShadowToast.getTextOfLatestToast())
             val updated =
                 manager.activeNotifications

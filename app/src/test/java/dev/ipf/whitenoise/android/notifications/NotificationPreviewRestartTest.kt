@@ -10,9 +10,11 @@ import dev.ipf.marmotkit.NotificationTrafficClassFfi
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
+import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -87,6 +89,96 @@ class NotificationPreviewRestartTest {
             assertRichReply(failed)
             assertEquals(listOf("Retry sending"), remoteInputHistory(failed))
         }
+
+    /** A blocked Mark read stays attached to its card through a later refresh and preview redaction. */
+    @Test
+    fun markReadNoticeSurvivesRefreshAndRedaction() =
+        runBlocking {
+            assertTrue(presenter(context).show(update(), shortNpub = { "sender" }))
+            val original = manager.activeNotifications.single()
+            val action = markReadAction(original.tag, original.id)
+            assertTrue(postMarkReadNotice(freshProcess(), action, NotificationMarkReadNotice.DEVICE_LOCK))
+            val revised = manager.activeNotifications.single()
+            assertEquals(original.key, revised.key)
+            assertEquals(
+                original.notification.actions.map { it.semanticAction to it.actionIntent },
+                revised.notification.actions.map { it.semanticAction to it.actionIntent },
+            )
+            assertEquals(
+                UserEventNotificationGroup.dismissalTime(original),
+                UserEventNotificationGroup.dismissalTime(revised),
+            )
+            assertRichReply(revised.notification)
+            val instruction = context.getString(R.string.notification_action_device_unlock_required)
+            assertEquals(instruction, revised.notification.extras.getString(Notification.EXTRA_SUB_TEXT))
+            val publicVersion = revised.notification.publicVersion
+            assertEquals(instruction, publicVersion.extras.getString(Notification.EXTRA_TEXT))
+
+            assertEquals(1, presenter(freshProcess()).refreshContactSenderName("account-a", "sender", "New nickname"))
+            val refreshed = manager.activeNotifications.single().notification
+            assertEquals(instruction, refreshed.extras.getString(Notification.EXTRA_SUB_TEXT))
+
+            val hidden = notificationWithoutPreview(context, refreshed)
+            assertEquals(instruction, hidden.extras.getString(Notification.EXTRA_SUB_TEXT))
+            assertTrue(hidden.extras.getBoolean(NotificationPreviewPreferences.EXTRA_HIDDEN))
+            assertTrue(hidden.actions.orEmpty().all { it.remoteInputs.isNullOrEmpty() })
+            val markRead = NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ
+            assertTrue(hidden.actions.orEmpty().any { it.semanticAction == markRead })
+        }
+
+    /** Hidden cards retain the app instruction without publishing App Lock status on the phone lock screen. */
+    @Test
+    fun hiddenCardShowsAppLockNoticeWithoutExposingPrivateDetails() =
+        runBlocking {
+            assertTrue(NotificationPreviewPreferences.setEnabled(context, false, scrub = { true }))
+            assertTrue(presenter(context).show(update(), shortNpub = { "sender" }))
+            val original = manager.activeNotifications.single()
+            val action = markReadAction(original.tag, original.id)
+            assertTrue(postMarkReadNotice(context, action, NotificationMarkReadNotice.APP_LOCK))
+
+            val card = manager.activeNotifications.single().notification
+            assertTrue(card.extras.getBoolean(NotificationPreviewPreferences.EXTRA_HIDDEN))
+            assertEquals(
+                context.getString(R.string.app_lock_prompt_title),
+                card.extras.getString(Notification.EXTRA_SUB_TEXT),
+            )
+            assertEquals(
+                context.getString(R.string.notification_hidden_content),
+                card.publicVersion.extras.getString(Notification.EXTRA_TEXT),
+            )
+            assertTrue(card.actions.orEmpty().all { it.remoteInputs.isNullOrEmpty() })
+        }
+
+    /** A newer message or a dismissed card must never inherit an old action's failure. */
+    @Test
+    fun markReadNoticeDoesNotReplaceNewOrDismissedCards() =
+        runBlocking {
+            val presenter = presenter(context)
+            assertTrue(presenter.show(update(), shortNpub = { "sender" }))
+            val original = manager.activeNotifications.single()
+            val action = markReadAction(original.tag, original.id)
+            assertTrue(presenter.show(update().copy(messageIdHex = "second"), shortNpub = { "sender" }))
+
+            assertFalse(postMarkReadNotice(context, action, NotificationMarkReadNotice.APP_LOCK))
+            assertNull(NotificationMarkReadNotice.read(manager.activeNotifications.single().notification))
+            manager.cancel(original.tag, original.id)
+            assertFalse(postMarkReadNotice(context, action, NotificationMarkReadNotice.APP_LOCK))
+            assertTrue(manager.activeNotifications.isEmpty())
+        }
+
+    /** Addresses the exact message and conversation posted by this fixture. */
+    private fun markReadAction(
+        tag: String,
+        id: Int,
+    ): NotificationAction =
+        testNotificationAction(
+            NotificationActionKind.MARK_READ,
+            "account-a",
+            "group-a",
+            "msg-a",
+            tag,
+            id,
+        )
 
     @Test
     fun laterPrivacyEpochRejectsOldLiveContentAfterRestart() =

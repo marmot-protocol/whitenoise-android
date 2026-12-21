@@ -11,6 +11,7 @@ internal enum class ConversationCardOp {
     DISMISS_CANCEL,
     MARK_REPLY_HANDLED,
     MARK_REPLY_FAILED,
+    MARK_READ_BLOCKED,
     CANCEL_IF_SAME_GENERATION,
 }
 
