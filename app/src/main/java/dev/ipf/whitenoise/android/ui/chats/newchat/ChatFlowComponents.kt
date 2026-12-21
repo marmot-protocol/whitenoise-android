@@ -116,7 +116,7 @@ internal fun ResolvingContactRow(modifier: Modifier = Modifier) {
  * One standalone action row on the group surface: leading glyph (or progress), title, optional value and
  * supporting text. Disabled rows keep a button semantic and explain themselves through [disabledReason].
  */
-@Suppress("LongParameterList", "LongMethod", "FunctionNaming")
+@Suppress("LongMethod")
 @Composable
 internal fun SettingsActionRow(
     icon: ImageVector,
@@ -321,7 +321,6 @@ internal fun FlowQuickActionRow(
 }
 
 @Composable
-@Suppress("FunctionNaming")
 internal fun NewMessageQuickActions(
     query: String,
     showMyQrLabel: String,

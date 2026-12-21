@@ -117,7 +117,6 @@ internal fun rememberGroupAvatarPresentation(
 
 /** Resolves and retains the displayed compatibility picture using the group's current source order. */
 @Composable
-@Suppress("LongParameterList")
 private fun rememberCompatibilityGroupAvatar(
     appState: WhiteNoiseAppState,
     group: AppGroupRecordFfi,

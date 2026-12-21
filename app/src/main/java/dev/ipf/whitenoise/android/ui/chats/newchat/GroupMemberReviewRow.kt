@@ -30,7 +30,6 @@ import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 
 /** Scrollable review body holding destination rows (with optional role switches) and member rows. */
 @Composable
-@Suppress("FunctionNaming", "LongParameterList")
 internal fun GroupMembersReviewBody(
     appState: WhiteNoiseAppState,
     groups: List<MemberReviewGroup>,
@@ -67,7 +66,6 @@ internal fun GroupMembersReviewBody(
 
 /** One compact member row; the admin switch trails it, or drops below when text is large or space is narrow. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun GroupMemberReviewRow(
     appState: WhiteNoiseAppState,
     member: RecipientSearch.Candidate,
@@ -128,7 +126,6 @@ internal fun GroupMemberReviewRow(
 
 /** Lists the reviewed destinations and their optional role controls inside the scrolling body. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun GroupReviewDestinationList(
     groups: List<MemberReviewGroup>,
     roles: GroupReviewDestinationRoles?,
@@ -152,7 +149,6 @@ internal fun GroupReviewDestinationList(
 
 /** Provides one Admin switch per group and stacks it below the name when space is limited. */
 @Composable
-@Suppress("FunctionNaming")
 private fun GroupReviewDestinationRoleRow(
     destination: MemberReviewGroup,
     roles: GroupReviewDestinationRoles,
@@ -181,7 +177,6 @@ private fun GroupReviewDestinationRoleRow(
 
 /** Shows the destination's group name and avatar. */
 @Composable
-@Suppress("FunctionNaming")
 private fun GroupReviewDestinationLabel(
     destination: MemberReviewGroup,
     modifier: Modifier = Modifier,
@@ -202,7 +197,6 @@ private fun GroupReviewDestinationLabel(
 
 /** A destination group's own picture, decoded single-use because no public-profile worker owns it. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun GroupReviewAvatar(
     group: MemberReviewGroup,
     size: Dp,

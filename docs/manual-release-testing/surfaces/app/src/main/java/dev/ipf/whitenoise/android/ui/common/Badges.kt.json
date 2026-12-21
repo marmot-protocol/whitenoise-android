@@ -1,0 +1,68 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/Badges.kt",
+  "legacy_sha256": "ce41c5017696b2eba95e292f9548a4f0c47d65359220a621ce88ee0e8b59267a",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "FailedDeliveryBadge",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/Badges.kt",
+        "anchor": "fun FailedDeliveryBadge(",
+        "test_ids": [
+          "AXY-001"
+        ]
+      },
+      {
+        "surface": "InvitationBadge",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/Badges.kt",
+        "anchor": "fun InvitationBadge(",
+        "test_ids": [
+          "AXY-001"
+        ]
+      },
+      {
+        "surface": "ManualUnreadDot",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/Badges.kt",
+        "anchor": "fun ManualUnreadDot(",
+        "test_ids": [
+          "AXY-001"
+        ]
+      },
+      {
+        "surface": "UnreadCountBadge",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/Badges.kt",
+        "anchor": "fun UnreadCountBadge(",
+        "test_ids": [
+          "AXY-001",
+          "CHL-022"
+        ]
+      },
+      {
+        "surface": "Shared chat-row badge diameter scales unread count, dot, and invitation badges together",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/Badges.kt",
+        "anchor": "fun chatRowBadgeDiameter(): Dp",
+        "test_ids": [
+          "AXY-001"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:invitation_pending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/Badges.kt",
+        "anchor": "R.string.invitation_pending",
+        "test_ids": [
+          "AXY-001"
+        ]
+      },
+      {
+        "surface": "string:send_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/Badges.kt",
+        "anchor": "R.string.send_failed",
+        "test_ids": [
+          "AXY-001"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

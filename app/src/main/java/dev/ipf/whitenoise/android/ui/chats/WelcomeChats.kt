@@ -68,7 +68,6 @@ private val HelpRows = listOf(WelcomeAction.Support, WelcomeAction.Learn, Welcom
  * list style for every other action follow.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun WelcomeChats(
     name: String?,
     onAction: (WelcomeAction, Rect?) -> Unit,
@@ -107,7 +106,6 @@ internal fun WelcomeChats(
 
 /** Looks like New Message's search field and opens it, with the field focused, from where it was tapped. */
 @Composable
-@Suppress("FunctionNaming")
 private fun WelcomeSearch(onOpen: (Rect?) -> Unit) {
     val (origin, open) = rememberMeasuredControlClick(onOpen)
     Surface(

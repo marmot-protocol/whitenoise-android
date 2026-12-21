@@ -84,7 +84,6 @@ internal class ChatListStateBatch(
     }
 
     /** Runs a captured state command or shows the folder exclusion dialog at the screen's batch call site. */
-    @Suppress("FunctionNaming")
     @Composable
     @NonRestartableComposable
     fun BatchEffect(
@@ -104,7 +103,6 @@ internal class ChatListStateBatch(
     }
 
     /** Reconciles selected IDs with loaded rows or the complete native view, depending on how they were selected. */
-    @Suppress("FunctionNaming")
     @Composable
     @NonRestartableComposable
     fun SelectionRevalidationEffect(
@@ -134,7 +132,6 @@ internal class ChatListStateBatch(
     }
 
     /** Shows recovery in the top bar even when the captured rows leave the selection or filter. */
-    @Suppress("FunctionNaming")
     @Composable
     @NonRestartableComposable
     fun RecoveryControls() {

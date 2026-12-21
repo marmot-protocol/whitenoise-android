@@ -55,7 +55,7 @@ internal data class WhiteNoisePageChoice<T>(
  * A [pinned] row, such as a setting's Default, stays above the search field: it never scrolls away or filters out,
  * and its tag uses [PINNED_CHOICE_INDEX].
  */
-@Suppress("FunctionNaming", "LongParameterList", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 internal fun <T> WhiteNoiseChoicePage(
     title: String,
@@ -141,7 +141,6 @@ private fun choicePageListModifier(count: Int): Modifier =
         .semantics { collectionInfo = CollectionInfo(count, 1) }
 
 /** One radio row of a [WhiteNoiseChoicePage]: a tap runs [onChosen] immediately and closes the page. */
-@Suppress("FunctionNaming")
 @Composable
 private fun <T> PopupSurfaceMotion.ChoicePageRow(
     choice: WhiteNoisePageChoice<T>,

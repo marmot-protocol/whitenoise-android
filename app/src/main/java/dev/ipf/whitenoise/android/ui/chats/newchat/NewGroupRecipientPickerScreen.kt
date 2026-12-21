@@ -189,7 +189,6 @@ private fun NewGroupRecipientAccountScreen(
 
 /** Memoizes merged directory matches so checkbox taps never re-merge or re-sort on Main. */
 @Composable
-@Suppress("LongParameterList")
 private fun rememberNewGroupPickerMatches(
     appState: WhiteNoiseAppState,
     query: String,
@@ -233,7 +232,6 @@ private fun rememberNewGroupPickerMatches(
 
 /** Memoizes [NewMessagePerson] rows for [matches] so selection changes skip full directory re-mapping. */
 @Composable
-@Suppress("LongParameterList")
 private fun rememberNewGroupPickerPeople(
     appState: WhiteNoiseAppState,
     matches: List<RecipientSearch.Candidate>,

@@ -13,7 +13,6 @@ import androidx.compose.ui.unit.dp
 internal val WhiteNoiseContentMaxWidth = 680.dp
 
 /** Centres [content] in a pane bounded by [WhiteNoiseContentMaxWidth] on wide windows. */
-@Suppress("FunctionNaming")
 @Composable
 fun AdaptiveContent(
     modifier: Modifier = Modifier,

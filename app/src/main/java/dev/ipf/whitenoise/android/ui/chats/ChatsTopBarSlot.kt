@@ -30,7 +30,6 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 /** The chat screen's top bar: the selection bar or the search header, over the recovery controls. */
 @Composable
 @NonRestartableComposable
-@Suppress("FunctionNaming")
 internal fun ChatsTopBarSlot(
     inputs: ChatListTopBarInputs,
     actions: ChatsScreenActions,
@@ -49,7 +48,6 @@ internal fun ChatsTopBarSlot(
 /** The account, search and filter header, with the attachment modes under it while search is open. */
 @Composable
 @NonRestartableComposable
-@Suppress("FunctionNaming")
 private fun ChatListSearchHeader(
     inputs: ChatListTopBarInputs,
     connectivityState: ConnectivityBannerState,

@@ -36,7 +36,6 @@ import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
  * [keyboardPreserving] keeps the composer's keyboard up while the menu is open, as the composer's own menus need.
  * Material 1.5.0-alpha25's grouped Expressive menu replaces the body later.
  */
-@Suppress("FunctionNaming")
 @Composable
 fun WhiteNoiseDropdownMenu(
     expanded: Boolean,
@@ -97,7 +96,6 @@ fun WhiteNoiseDropdownMenu(
 }
 
 /** Starts a group of rows: a divider after earlier rows, then the group's name as a heading. */
-@Suppress("FunctionNaming")
 @Composable
 private fun WhiteNoiseMenuSectionLabel(
     label: String,
@@ -117,7 +115,6 @@ private fun WhiteNoiseMenuSectionLabel(
 }
 
 /** One menu row: the label, an optional leading icon, and a trailing check on the chosen value of a choice menu. */
-@Suppress("FunctionNaming")
 @Composable
 private fun WhiteNoiseDropdownMenuRow(
     item: WhiteNoiseMenuItem,

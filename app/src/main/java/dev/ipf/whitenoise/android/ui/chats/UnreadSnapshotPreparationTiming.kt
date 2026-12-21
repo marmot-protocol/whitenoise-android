@@ -61,7 +61,6 @@ internal class UnreadSnapshotPreparationTiming(
  * result was composed (#3586). A result prepared before activation reports `success`. One that the filter
  * had to wait for reports `pending`, so a slow first frame is attributable to a missing snapshot.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun RecordUnreadFilterFirstResultFrame(
     active: Boolean,

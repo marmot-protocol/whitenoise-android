@@ -333,7 +333,6 @@ internal class MeasuredControlHandoff(
 
 /** Clears all retained geometry when the caller's account/runtime owner changes. */
 @Composable
-@Suppress("LongParameterList")
 internal fun rememberMeasuredControlHandoff(
     owner: Any?,
     destination: Any?,
@@ -370,7 +369,6 @@ internal fun Modifier.controlHandoffEndpoint(
 
 /** Draws only an empty measured outline above live content; it adds no interactive child. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun MeasuredControlHandoffHost(
     state: MeasuredControlHandoff,
     destination: Any?,
