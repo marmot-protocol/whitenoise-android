@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.ImageBitmap
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
@@ -31,6 +32,8 @@ internal data class AgentOverviewPeople(
     val agentName: String,
     val agentPictureUrl: String?,
     val allowRemoteAvatarFetch: Boolean = true,
+    /** The picture MarmotKit stores for the agent; while present the public [agentPictureUrl] is not fetched. */
+    val agentPicture: ImageBitmap? = null,
     val nameOf: (String) -> String,
 )
 

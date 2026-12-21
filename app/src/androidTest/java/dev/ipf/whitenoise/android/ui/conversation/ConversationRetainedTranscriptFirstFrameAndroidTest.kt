@@ -71,6 +71,35 @@ class ConversationRetainedTranscriptFirstFrameAndroidTest {
         assertFirstDraw(UpdateBoundary.Queued)
     }
 
+    /** A local catch-up page must put its newest row at the tail in the draw that first contains it. */
+    @Test
+    fun lateLocalWindowDrawsNewestAtTailImmediately() {
+        val fixture = mountFixture(overflowingHistory = true)
+        try {
+            val tailOffset =
+                composeRule.runOnIdle {
+                    val tail = fixture.controller.timeline.last().presentationId
+                    val offset = checkNotNull(fixture.lastDraw?.visibleItemOffsets?.get(tail))
+                    fixture.recording.set(true)
+                    offset
+                }
+            fixture.first.emitWindow(fixture.pageWithB)
+            val newestId = ConversationTimelineTestIds.MESSAGE_B
+            composeRule.waitUntil(timeoutMillis = FIRST_FRAME_TIMEOUT_MS) {
+                fixture.draws.any { newestId in it.messageIds }
+            }
+            val firstUpdatedDraw = fixture.draws.first { newestId in it.messageIds }
+            val newest = fixture.controller.timeline.last { it.record.messageIdHex == newestId }.presentationId
+            assertEquals(
+                "The first draw of the new window must keep the newest message at the tail",
+                tailOffset,
+                firstUpdatedDraw.visibleItemOffsets[newest],
+            )
+        } finally {
+            fixture.close()
+        }
+    }
+
     /** Controlled owner epochs supersede pending work without Android task-transition scheduling delays. */
     @Test
     fun controlledOwnerSupersessionWaitsForCurrentLocalWindow() {
@@ -557,6 +586,7 @@ class ConversationRetainedTranscriptFirstFrameAndroidTest {
         olderReader: Boolean = false,
         controlledOwner: Boolean = false,
         includeSecondAccount: Boolean = false,
+        overflowingHistory: Boolean = olderReader,
     ): RetainedFixture {
         stallWatchdog.phase("mount activity lookup")
         retainedActivity = composeRule.activity
@@ -564,7 +594,13 @@ class ConversationRetainedTranscriptFirstFrameAndroidTest {
         stallWatchdog.phase("mount fixture main hop")
         composeRule.runOnUiThread {
             retainedActivity.configureRetainedWindow()
-            fixture = RetainedFixture(replacement, olderReader, includeSecondAccount = includeSecondAccount)
+            fixture =
+                RetainedFixture(
+                    replacement,
+                    olderReader,
+                    includeSecondAccount = includeSecondAccount,
+                    overflowingHistory = overflowingHistory,
+                )
             if (controlledOwner) fixture.owner = ControlledConversationOwner(retainedActivity)
         }
         // This suite starts from a retained, authoritative transcript, not a cold route whose

@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.isKnownAgentAccount
 import dev.ipf.whitenoise.android.ui.conversation.LocalTailAvatarMotion
+import dev.ipf.whitenoise.android.ui.conversation.messages.senderAvatarPictureUrl
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 /**
@@ -85,13 +86,7 @@ internal fun AgentItemTimelineRow(
         }
         if (showAvatarGutter && context.showSenderAvatar) {
             Box(Modifier.align(Alignment.BottomStart).then(LocalTailAvatarMotion.current)) {
-                AgentRowAvatar(
-                    agentItem,
-                    agentName,
-                    appState,
-                    account,
-                    allowRemoteFetch = !controller.automaticMediaBlockedFor(agentItem.agentPubkeyHex),
-                )
+                AgentRowAvatar(agentItem, agentName, appState, account, controller)
             }
         }
     }
@@ -167,13 +162,17 @@ private fun AgentRowAvatar(
     agentName: String,
     appState: WhiteNoiseAppState,
     account: String?,
-    allowRemoteFetch: Boolean = true,
+    controller: ConversationController,
 ) {
+    val hex = agentItem.agentPubkeyHex
+    val allowRemoteFetch = !controller.automaticMediaBlockedFor(hex)
+    val picture = rememberAgentAvatarPicture(hex, controller, appState, AgentRowAvatarSize)
     Avatar(
         title = agentName,
-        seed = agentItem.agentPubkeyHex,
-        size = 30.dp,
-        pictureUrl = appState.contactAvatarSource(agentItem.agentPubkeyHex, accountRef = account),
+        seed = hex,
+        size = AgentRowAvatarSize,
+        pictureUrl = senderAvatarPictureUrl(appState.contactAvatarSource(hex, account), picture),
+        picture = picture,
         pictureDomain = AvatarImageLoader.publicProfiles(),
         allowRemoteFetch = allowRemoteFetch,
     )
@@ -219,3 +218,4 @@ internal fun AgentItemContent(
 private val AgentAvatarGutter = 36.dp
 private val AgentTrailingGutter = 24.dp
 private val AgentContentMaxWidth = 560.dp
+private val AgentRowAvatarSize = 30.dp

@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
@@ -12,13 +13,17 @@ import dev.ipf.whitenoise.android.state.hidesTranscriptSenderAvatars
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.rememberDurableAvatar
 
-/** Decoded sender picture MarmotKit stores for [sender]; remote fetches stay off for blocked or pending senders. */
+/**
+ * Decoded sender picture MarmotKit stores for [sender]; remote fetches stay off for blocked or pending senders. A
+ * [size] no larger than a chat row draws the row-sized copy while the full pixels load.
+ */
 @Composable
 internal fun rememberConversationSenderAvatarPicture(
     sender: String,
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     allowRemoteFetch: Boolean,
+    size: Dp? = null,
 ): ImageBitmap? =
     rememberDurableAvatar(
         appState,
@@ -28,6 +33,7 @@ internal fun rememberConversationSenderAvatarPicture(
             ?.avatarAsset,
         domain = MediaTrustDomain.publicProfiles(controller.boundAccountRef),
         acquireMissing = allowRemoteFetch,
+        rowCopyEdgePx = size?.let { with(LocalDensity.current) { it.roundToPx() } },
     )
 
 /** The URL to hand [Avatar]: a decoded picture replaces it unless the source is a private contact avatar. */
@@ -59,7 +65,7 @@ private fun ConversationSenderInlinePhoto(
     appState: WhiteNoiseAppState,
 ) {
     val allowRemoteFetch = !controller.automaticMediaBlockedFor(sender)
-    val picture = rememberConversationSenderAvatarPicture(sender, controller, appState, allowRemoteFetch)
+    val picture = rememberConversationSenderAvatarPicture(sender, controller, appState, allowRemoteFetch, size)
     Avatar(
         title = appState.displayName(sender),
         seed = sender,

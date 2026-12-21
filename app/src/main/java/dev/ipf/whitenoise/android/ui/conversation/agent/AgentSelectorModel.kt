@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.ImageBitmap
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 
 /**
@@ -28,6 +29,8 @@ internal data class AgentSelectorEntry(
     val targeted: Boolean = false,
     /** Whether remote profile-image fetches are allowed for this agent in the current conversation. */
     val allowRemoteAvatarFetch: Boolean = true,
+    /** The decoded picture MarmotKit stores for this agent; while present the public [pictureUrl] is not fetched. */
+    val picture: ImageBitmap? = null,
 ) {
     /** Current model name reported by the agent's session, if any. */
     val modelValue: String?

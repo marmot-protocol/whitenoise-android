@@ -1,21 +1,39 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import android.graphics.Bitmap
 import android.os.Looper
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.AvatarAcquisitionStateFfi
+import dev.ipf.marmotkit.AvatarAssetFfi
+import dev.ipf.marmotkit.AvatarAvailabilityFfi
+import dev.ipf.marmotkit.ConversationIdentityFfi
+import dev.ipf.marmotkit.PresentationSourceFfi
+import dev.ipf.marmotkit.SelectedAvatarFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.ReactionParticipant
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
+import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.ACCOUNT_ID
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.SECOND_MEMBER_HEX
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.SENDER_HEX
@@ -24,6 +42,11 @@ import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.TINY_PN
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.group
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.installBlockedSender
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.membersSnapshot
+import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.sampleAgentItem
+import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.sampleOperation
+import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.timelineMessage
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemRowContext
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemTimelineRow
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentLabAvatar
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentOverview
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentOverviews
@@ -37,6 +60,8 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -148,6 +173,126 @@ class SecondaryAvatarBlockedZeroFetchGuardTest {
         assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
     }
 
+    /**
+     * An agent whose picture MarmotKit already stores draws it on the first frame of every agent surface, the way a
+     * message sender does, instead of waiting on its profile URL, which these surfaces then never fetch.
+     */
+    @Test
+    fun agentSurfacesDrawTheStoredPictureOnTheirFirstFrameWithoutFetchingTheUrl() {
+        val fixture = ZeroFetchGuardFixtures.newFixture().also { activeFixture = it }
+        val state = fixture.state
+        runBlocking { state.warmProfilePresentationsBlocking(listOf(SENDER_HEX)) }
+        assertEquals(SENDER_PICTURE_URL, state.contactAvatarSource(SENDER_HEX, state.activeAccountRef))
+        AvatarImageLoader.clear()
+        AvatarImageLoader.attachProfileImageFetcher { url, _ ->
+            fetchedAvatarUrls += url
+            error("the profile URL is unreachable")
+        }
+        fetchedAvatarUrls.clear()
+        val controller =
+            ConversationController(
+                appState = state,
+                initialGroup = group(pending = false, name = "Team"),
+                initialMemberSnapshot = membersSnapshot(SENDER_HEX, SECOND_MEMBER_HEX),
+            ).also { trackedControllers += it }
+        installStoredAgentPicture(state, controller)
+        assertFalse(controller.automaticMediaBlockedFor(SENDER_HEX))
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent { WhiteNoiseTheme { AgentSurfaces(state, controller) } }
+        listOf(AGENT_ROW_TAG, OPERATION_ROW_TAG, OVERVIEW_TAG).forEach { tag ->
+            assertNotNull(
+                "$tag draws the stored picture on its first frame",
+                composeRule.onNode(hasTestTag(tag)).captureToImage().firstPixel(STORED_PICTURE_COLOR),
+            )
+        }
+
+        composeRule.mainClock.autoAdvance = true
+        repeat(5) {
+            composeRule.waitForIdle()
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(30L)
+        }
+        composeRule.waitForIdle()
+        assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
+    }
+
+    /** Gives the agent a READY stored picture in the chat's identities, with its pixels already decoded. */
+    private fun installStoredAgentPicture(
+        state: WhiteNoiseAppState,
+        controller: ConversationController,
+    ) {
+        val asset =
+            AvatarAssetFfi(
+                target = "profile:$SENDER_HEX",
+                reference = "stored-agent-picture",
+                availability = AvatarAvailabilityFfi.READY,
+                acquisition = AvatarAcquisitionStateFfi.IDLE,
+                contentRevision = 1uL,
+                byteCount = 64uL,
+            )
+        val stored = solidPicture(STORED_PICTURE_COLOR)
+        AvatarImageLoader.putCached(checkNotNull(asset.cacheKey(checkNotNull(state.activeAccountRef))), stored)
+        val identity =
+            ConversationIdentityFfi(
+                accountIdHex = SENDER_HEX,
+                displayName = "Mallory",
+                avatar = SelectedAvatarFfi.Placeholder(SENDER_HEX, PresentationSourceFfi.PEER_FALLBACK),
+                hasCachedProfile = true,
+                avatarAsset = asset,
+            )
+        controller.window.install(
+            MarmotWindowTestFakes.conversationFrame("Team").copy(identities = mapOf(SENDER_HEX to identity)),
+        )
+    }
+
+    @Composable
+    private fun AgentSurfaces(
+        state: WhiteNoiseAppState,
+        controller: ConversationController,
+    ) {
+        Column {
+            Box(Modifier.testTag(AGENT_ROW_TAG)) {
+                AgentItemTimelineRow(
+                    agentItem = sampleAgentItem(),
+                    controller = controller,
+                    appState = state,
+                    context = AgentItemRowContext(showSenderName = true, readOnly = true, showSenderAvatar = true),
+                )
+            }
+            Box(Modifier.testTag(OPERATION_ROW_TAG)) {
+                AgentOperationTimelineRow(timelineMessage(SENDER_HEX), sampleOperation(), controller, state)
+            }
+            Box(Modifier.testTag(OVERVIEW_TAG)) {
+                AgentOverviews(
+                    overviews = listOf(sampleAgentOverview()),
+                    appState = state,
+                    controller = controller,
+                    readOnly = true,
+                    onOpenActivity = {},
+                    selectedAgentHex = SENDER_HEX,
+                )
+            }
+        }
+    }
+
+    private fun solidPicture(color: Int): ImageBitmap =
+        Bitmap
+            .createBitmap(PICTURE_EDGE, PICTURE_EDGE, Bitmap.Config.ARGB_8888)
+            .apply { eraseColor(color) }
+            .asImageBitmap()
+
+    /** The first pixel of exactly [color], or null when the capture never draws it. */
+    private fun ImageBitmap.firstPixel(color: Int): Pair<Int, Int>? {
+        val bitmap = asAndroidBitmap()
+        for (y in 0 until bitmap.height) {
+            for (x in 0 until bitmap.width) {
+                if (bitmap.getPixel(x, y) == color) return x to y
+            }
+        }
+        return null
+    }
+
     @Composable
     @Suppress("FunctionNaming")
     private fun SecondaryAvatarSurfaces(
@@ -235,5 +380,15 @@ class SecondaryAvatarBlockedZeroFetchGuardTest {
             body = sessionBody,
             status = AgentStatus.Idle,
         )
+    }
+
+    private companion object {
+        const val AGENT_ROW_TAG = "agent-row"
+        const val OPERATION_ROW_TAG = "operation-row"
+        const val OVERVIEW_TAG = "agent-overview"
+        const val PICTURE_EDGE = 64
+
+        // Opaque magenta: no avatar palette, monogram or theme surface draws it.
+        const val STORED_PICTURE_COLOR = 0xFFFF00FF.toInt()
     }
 }

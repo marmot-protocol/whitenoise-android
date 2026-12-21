@@ -461,9 +461,9 @@ class OpenedInviteBlockedZeroFetchGuardTest {
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTopBar.kt" to
                     "allowRemoteFetch = allowHeaderRemoteAvatarFetch",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageReactionChrome.kt" to
-                    "rememberConversationSenderAvatarPicture(sender, controller, appState, allowRemoteFetch)",
+                    "rememberConversationSenderAvatarPicture(sender, controller, appState, allowRemoteFetch,",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageSenderInlinePhoto.kt" to
-                    "= rememberConversationSenderAvatarPicture(sender, controller, appState, allowRemoteFetch)",
+                    "= rememberConversationSenderAvatarPicture(sender, controller, appState, allowRemoteFetch,",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageSenderInlinePhoto.kt" to
                     "acquireMissing = allowRemoteFetch",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageSenderInlinePhoto.kt" to
@@ -491,7 +491,7 @@ class OpenedInviteBlockedZeroFetchGuardTest {
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentComposerSelector.kt" to
                     "val allowRemoteAvatar = !controller.automaticMediaBlockedFor(hex)",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverview.kt" to
-                    "val allowRemoteAvatarOf: (String) -> Boolean = { !controller.automaticMediaBlockedFor(it) }",
+                    "val allowFetchOf: (String) -> Boolean = { !controller.automaticMediaBlockedFor(it) }",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverviewSwitcher.kt" to
                     "allowRemoteAvatarFetch = allowRemoteAvatarFetchOf(hex)",
                 "src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberRoster.kt" to

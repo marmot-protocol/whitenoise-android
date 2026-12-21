@@ -185,7 +185,8 @@ internal fun rememberAgentSelectorEntries(
                 }
             }
         }
-    return entries to senders
+    // Each agent draws the picture MarmotKit stores for it on its first frame, as a message sender does.
+    return entries.map { it.copy(picture = rememberAgentAvatarPicture(it.pubkeyHex, controller, appState)) } to senders
 }
 
 /**

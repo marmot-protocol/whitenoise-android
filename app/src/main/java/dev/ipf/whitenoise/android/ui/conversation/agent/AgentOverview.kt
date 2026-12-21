@@ -16,6 +16,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -35,6 +36,7 @@ import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.conversation.messages.senderAvatarPictureUrl
 import dev.ipf.whitenoise.android.ui.group.canEditGroupSettings
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
@@ -108,10 +110,13 @@ internal fun AgentOverviews(
     AgentOverviewLayout(onOpenActivity) {
         val nameOf: (String) -> String = { appState.displayNameForAccount(account, it) }
         val pictureOf: (String) -> String? = { appState.contactAvatarSource(it, accountRef = account) }
-        val allowRemoteAvatarOf: (String) -> Boolean = { !controller.automaticMediaBlockedFor(it) }
+        val allowFetchOf: (String) -> Boolean = { !controller.automaticMediaBlockedFor(it) }
+        val storedPictures = rememberAgentAvatarPictures(overviews, unavailableHex, controller, appState)
         if (overviews.size > 1 || (unavailableHex != null && overviews.isNotEmpty())) {
             val hex = selection?.agentPubkeyHex
-            AgentOverviewSwitcher(overviews, hex, nameOf, pictureOf, onSelectAgent, unavailableHex, allowRemoteAvatarOf)
+            AgentOverviewSwitcher(overviews, hex, nameOf, pictureOf, onSelectAgent, unavailableHex, allowFetchOf) {
+                storedPictures[it]
+            }
         }
         when (selection) {
             is AgentOverviewSelection.Overview -> {
@@ -121,8 +126,9 @@ internal fun AgentOverviews(
                     val agentName = nameOf(hex)
                     val requests = rememberAgentRequestSender(overview.session, controller, appState)
                     val viewer = controller.conversationAccountIdHex
+                    val avatarFetch = allowFetchOf(hex)
                     val people =
-                        AgentOverviewPeople(viewer, agentName, pictureOf(hex), allowRemoteAvatarOf(hex), nameOf)
+                        AgentOverviewPeople(viewer, agentName, pictureOf(hex), avatarFetch, storedPictures[hex], nameOf)
                     val canSend = !readOnly && overview.sessionCanSend
                     val actions =
                         AgentItemActions(
@@ -138,7 +144,14 @@ internal fun AgentOverviews(
             }
             is AgentOverviewSelection.Unavailable -> {
                 val hex = selection.agentPubkeyHex
-                AgentOverviewUnavailableSection(hex, nameOf(hex), pictureOf(hex), allowRemoteAvatarOf(hex), onRetry)
+                AgentOverviewUnavailableSection(
+                    agentPubkeyHex = hex,
+                    agentName = nameOf(hex),
+                    agentPictureUrl = pictureOf(hex),
+                    allowRemoteAvatarFetch = allowFetchOf(hex),
+                    agentPicture = storedPictures[hex],
+                    onRetry = onRetry,
+                )
             }
             null -> Unit
         }
@@ -172,6 +185,7 @@ internal fun AgentOverviewUnavailableSection(
     agentName: String,
     agentPictureUrl: String?,
     allowRemoteAvatarFetch: Boolean = true,
+    agentPicture: ImageBitmap? = null,
     onRetry: (() -> Unit)? = null,
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -187,7 +201,8 @@ internal fun AgentOverviewUnavailableSection(
                 title = agentName,
                 seed = agentPubkeyHex,
                 size = AgentOverviewAvatarSize,
-                pictureUrl = agentPictureUrl,
+                pictureUrl = senderAvatarPictureUrl(agentPictureUrl, agentPicture),
+                picture = agentPicture,
                 pictureDomain = AvatarImageLoader.publicProfiles(),
                 allowRemoteFetch = allowRemoteAvatarFetch,
             )
@@ -346,7 +361,8 @@ private fun AgentOverviewHeader(
                 title = people.agentName,
                 seed = overview.agentPubkeyHex,
                 size = AgentOverviewAvatarSize,
-                pictureUrl = people.agentPictureUrl,
+                pictureUrl = senderAvatarPictureUrl(people.agentPictureUrl, people.agentPicture),
+                picture = people.agentPicture,
                 pictureDomain = AvatarImageLoader.publicProfiles(),
                 allowRemoteFetch = people.allowRemoteAvatarFetch,
             )
