@@ -49,7 +49,6 @@ class RelaysContentTest {
     private var opened: String? = null
     private var adds = 0
     private var refreshes = 0
-    private var publishes = 0
     private var restores = 0
 
     /** A relay in both lists appears once with both roles; a posting-only relay carries one role. */
@@ -66,7 +65,7 @@ class RelaysContentTest {
         render(relayLists(nip65 = listOf(POST), inbox = listOf(INBOX)))
         composeRule.onNodeWithTag("relay.publication.posting").assertExists()
         composeRule.onAllNodesWithText(app.getString(R.string.relay_list_published)).assertCountEquals(2)
-        composeRule.onNodeWithText(app.getString(R.string.relay_list_publish)).assertDoesNotExist()
+        composeRule.onNodeWithTag("relay.publication.publish").assertDoesNotExist()
         composeRule.onNodeWithText(app.getString(R.string.relay_lists_published_help)).assertExists()
         composeRule.onNodeWithTag("relay.publication.refresh").performClick()
         composeRule.runOnIdle { assertEquals(1, refreshes) }
@@ -82,12 +81,14 @@ class RelaysContentTest {
         composeRule.runOnIdle { assertEquals(1, restores) }
     }
 
-    @Test fun missingListOffersPublish() {
+    /** An incomplete lookup still offers a read-only refresh. */
+    @Test fun missingListOffersRefresh() {
         render(relayLists(nip65 = listOf(POST), inbox = emptyList(), missing = listOf(MissingRelayListKindFfi.INBOX)))
         composeRule.onNodeWithText(app.getString(R.string.relay_list_missing)).assertExists()
         composeRule.onNodeWithText(app.getString(R.string.relay_lists_missing_help)).assertExists()
-        composeRule.onNodeWithTag("relay.publication.publish").performClick()
-        composeRule.runOnIdle { assertEquals(1, publishes) }
+        composeRule.onNodeWithTag("relay.publication.publish").assertDoesNotExist()
+        composeRule.onNodeWithTag("relay.publication.refresh").performClick()
+        composeRule.runOnIdle { assertEquals(1, refreshes) }
     }
 
     /** Without a projection both statuses are unavailable and the saved-settings explainer shows. */
@@ -97,25 +98,25 @@ class RelaysContentTest {
         composeRule.onNodeWithTag("relays.restore").performScrollTo().assertIsNotEnabled()
     }
 
-    /** While refreshing the progress row replaces the actions; after a failure Retry names the failed operation. */
-    @Test fun runningAndFailedPublicationShowProgressThenRetry() {
+    /** The refresh progress row replaces the action. */
+    @Test fun runningRefreshShowsProgress() {
         render(
             relayLists(nip65 = listOf(POST), inbox = listOf(INBOX)),
-            publication = RelayPublicationState(running = RelayPublicationOperation.Refresh),
+            refresh = RelayListRefresh.Running,
         )
         composeRule.onNodeWithText(app.getString(R.string.relay_list_refreshing)).assertExists()
         composeRule.onNodeWithTag("relay.publication.refresh").assertDoesNotExist()
     }
 
-    /** A failed publish keeps the last status and offers Retry with the publish failure note. */
-    @Test fun failedPublishOffersRetry() {
+    /** A failed refresh keeps the last status and offers Retry. */
+    @Test fun failedRefreshOffersRetry() {
         render(
             relayLists(nip65 = listOf(POST), inbox = emptyList(), missing = listOf(MissingRelayListKindFfi.INBOX)),
-            publication = RelayPublicationState(failed = RelayPublicationOperation.PublishMissing),
+            refresh = RelayListRefresh.Failed,
         )
-        composeRule.onNodeWithText(app.getString(R.string.relay_list_publish_failed)).assertExists()
+        composeRule.onNodeWithText(app.getString(R.string.relay_list_refresh_failed)).assertExists()
         composeRule.onNodeWithTag("relay.publication.retry").performClick()
-        composeRule.runOnIdle { assertEquals(1, publishes) }
+        composeRule.runOnIdle { assertEquals(1, refreshes) }
     }
 
     /** An imported insecure address stays listed, flagged, with the callout above the lists. */
@@ -238,25 +239,24 @@ class RelaysContentTest {
         composeRule.onNodeWithText(app.getString(R.string.relay_restore_help)).assertExists()
     }
 
-    /** Publication disables every path to an edit, including opening a relay's role switches. */
-    @Test fun publicationDisablesAddRestoreAndRelayDetails() {
+    /** Refreshing disables every path to an edit, including opening a relay's role switches. */
+    @Test fun refreshDisablesAddRestoreAndRelayDetails() {
         render(
             relayLists(nip65 = listOf(POST), inbox = emptyList(), missing = listOf(MissingRelayListKindFfi.INBOX)),
-            publication = RelayPublicationState(running = RelayPublicationOperation.PublishMissing),
+            refresh = RelayListRefresh.Running,
         )
         composeRule.onNodeWithText(app.getString(R.string.add_relay)).performScrollTo().assertIsNotEnabled()
         composeRule.onNodeWithTag("relays.restore").performScrollTo().assertIsNotEnabled()
         composeRule.onNodeWithTag("relays.row.$POST").performScrollTo().assertIsNotEnabled()
     }
 
-    /** An in-flight edit disables both refresh and missing-list recovery so their snapshots cannot race. */
-    @Test fun editDisablesPublicationAndRefresh() {
+    /** An in-flight edit disables refresh until the updated list can be read. */
+    @Test fun editDisablesRefresh() {
         render(
             relayLists(nip65 = listOf(POST), inbox = emptyList(), missing = listOf(MissingRelayListKindFfi.INBOX)),
             busy = true,
         )
         composeRule.onNodeWithTag("relay.publication.refresh").assertIsNotEnabled()
-        composeRule.onNodeWithTag("relay.publication.publish").assertIsNotEnabled()
     }
 
     /** Submitting the real Add Relay sheet enters its labelled, disabled progress state without throwing. */
@@ -413,17 +413,16 @@ class RelaysContentTest {
     /** Renders the list content with counting callbacks. */
     private fun render(
         lists: AccountRelayListsFfi?,
-        publication: RelayPublicationState = RelayPublicationState(),
+        refresh: RelayListRefresh = RelayListRefresh.Idle,
         busy: Boolean = false,
     ) {
         composeRule.setUiOtherContent(darkTheme = false) {
             RelaysContent(
-                state = RelaysUiState(lists = lists, publication = publication, busy = busy),
+                state = RelaysUiState(lists = lists, refresh = refresh, busy = busy),
                 onBack = {},
                 onOpenRelay = { opened = it },
                 onAdd = { adds++ },
                 onRefresh = { refreshes++ },
-                onPublishMissing = { publishes++ },
                 onRestore = { restores++ },
             )
         }
