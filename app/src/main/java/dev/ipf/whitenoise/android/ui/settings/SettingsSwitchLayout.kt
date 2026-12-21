@@ -21,7 +21,7 @@ private val ListItemTrailingGap = 16.dp
 
 /**
  * Pulls a trailing action's touch padding into the list item's empty text-to-trailing gap, so a 40dp-wide
- * icon button adds 24dp beside the switch. Its touch target stops at the gap, short of the title's text,
+ * reset button adds 24dp beside the switch. Its touch target stops at the gap, short of the title's text,
  * and never reaches the switch. Mirrors in RTL.
  */
 internal fun Modifier.overlapListItemTrailingGap(): Modifier =
