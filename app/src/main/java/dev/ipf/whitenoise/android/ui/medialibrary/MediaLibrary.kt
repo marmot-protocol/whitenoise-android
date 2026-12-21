@@ -60,7 +60,6 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.presentFailure
-import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.SameInstanceKey
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
@@ -628,19 +627,6 @@ internal fun WhiteNoiseAppState.presentLibraryFileOpenOutcome(outcome: OpenAttac
     }
 }
 
-/**
- * Downloads a library file that is not on the device yet without opening it, reporting a failed download. The row
- * opens it from a later tap, once it is cached.
- */
-internal suspend fun downloadLibraryFile(
-    appState: WhiteNoiseAppState,
-    fetch: suspend () -> Any,
-) {
-    runCatchingCancellable { fetch() }.onFailure { error ->
-        appState.presentFailure(R.string.media_couldnt_load, "MEDIA_LIBRARY_FILE_DOWNLOAD", error)
-    }
-}
-
 /** One file row with open, save and share actions; its share runs in [shares], which outlives the row. */
 @Composable
 internal fun FileLibraryRow(
@@ -662,22 +648,6 @@ internal fun FileLibraryRow(
 
     val openAttachment = rememberInstallWarningAttachmentOpener(appState.displayName(row.sender))
 
-    // The tap is the user-initiated download trigger — files never auto-fetch
-    // in the library. A file that is not on the device yet is only downloaded,
-    // and the next tap opens it. Prefer retained bytes for own in-flight sends,
-    // mirroring the conversation file bubble.
-
-    /** The sender's in-memory retry bytes for this row, or null so the attachment is read from MDK. */
-    fun retainedBytes(): ByteArray? =
-        if (row.mine) {
-            controller
-                .pendingAttachmentsList(row.messageIdHex)
-                .getOrNull(row.attachmentIndex)
-                ?.inMemoryBytes
-        } else {
-            null
-        }
-
     /** Materializes the row's document for opening or saving by streaming it, whatever its size. */
     suspend fun fetchFile(requireVerification: Boolean) =
         materializeDocumentFile(
@@ -686,7 +656,7 @@ internal fun FileLibraryRow(
             messageIdHex = row.messageIdHex,
             attachmentIndex = row.attachmentIndex,
             reference = row.reference,
-            retained = retainedBytes(),
+            retained = row.retainedLibraryFileBytes(controller),
             requireVerification = requireVerification,
         )
 
@@ -710,20 +680,13 @@ internal fun FileLibraryRow(
                 .clickable(enabled = !inFlight && !shares.isSharing(row)) {
                     inFlight = true
                     scope.launch {
-                        val downloaded =
-                            retainedBytes() != null ||
-                                controller.hasCachedAttachmentAfterHydration(row.messageIdHex, row.attachmentIndex)
-                        if (!downloaded) {
-                            downloadLibraryFile(appState) { fetchFile(requireVerification = false) }
-                        } else {
-                            openLibraryFileRow(
-                                appState = appState,
-                                row = row,
-                                fetchFile = { fetchFile(requireVerification = retainedBytes() == null) },
-                                openAttachment = openAttachment,
-                            )
+                        try {
+                            handleLibraryFileTap(context, controller, row, openAttachment) {
+                                fetchFile(requireVerification = row.retainedLibraryFileBytes(controller) == null)
+                            }
+                        } finally {
+                            inFlight = false
                         }
-                        inFlight = false
                     }
                 }.padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,

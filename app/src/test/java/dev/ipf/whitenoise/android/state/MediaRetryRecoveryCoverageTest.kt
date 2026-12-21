@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.whitenoise.android.appMainKotlinFiles
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.kotlinBlockFrom
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,7 +32,27 @@ class MediaRetryRecoveryCoverageTest {
         val forgive = admission.indexOf("MediaRefusalLedger.forgive(it.reference.plaintextSha256)")
         assertTrue("admission must forgive a row found in history", forgive >= 0)
         assertTrue("before the native demand", forgive < admission.indexOf("requestNativeInteractiveAttachment("))
-        assertEquals("only Retry admits", listOf("AppState.kt"), filesCalling("requestAttachmentRetry("))
+        val retryCall = "requestAttachmentRetry("
+        assertEquals(
+            "only Retry admits",
+            listOf("AttachmentDownloadRetry.kt"),
+            filesCalling(retryCall),
+        )
+        val retryActions = appModuleSource("$STATE/AttachmentDownloadRetry.kt")
+        for (action in listOf("attachmentUserActions.retry", "attachmentUserActions.retryAndAwait")) {
+            val callStart = retryActions.indexOf("$action(")
+            assertTrue("$action must exist", callStart >= 0)
+            val arguments = retryActions.kotlinBlockFrom(callStart + action.length, action, '(', ')')
+            assertTrue(
+                "$action must admit the explicit Retry",
+                "admit = { requestAttachmentRetry(request) }" in arguments,
+            )
+        }
+        assertEquals(
+            "only these two Retry actions admit",
+            2,
+            Regex(Regex.escape(retryCall)).findAll(retryActions).count(),
+        )
     }
 
     /** A cached native state read expires with the media cache revision and is dropped by Retry and Cancel. */

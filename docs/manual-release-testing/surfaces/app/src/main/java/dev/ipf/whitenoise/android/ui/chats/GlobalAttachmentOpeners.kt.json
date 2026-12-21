@@ -22,6 +22,14 @@
         "test_ids": [
           "FIND-017"
         ]
+      },
+      {
+        "surface": "Global Files downloads a removed document before opening it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalAttachmentOpeners.kt",
+        "anchor": "downloadLibraryFile(context, controller, message, index, reference)",
+        "test_ids": [
+          "MED-037"
+        ]
       }
     ],
     "settings_controls": [
