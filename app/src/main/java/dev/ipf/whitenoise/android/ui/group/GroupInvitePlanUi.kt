@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -50,6 +51,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -75,25 +77,31 @@ internal fun rememberGroupInvitePlans(
     LaunchedEffect(owned, lifecycle) {
         val owner = owned ?: return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            // Held, retried or failed batches raise no event of their own, so an active plan is also re-read.
-            launch { owner.pollWhileActive(INVITE_PLAN_ACTIVE_POLL_MS) }
-            while (owner.owns()) {
-                // Kept inside the IO context so a cancellation cannot drop the native handle unreleased (#3718).
-                var subscription: EventsSubscription? = null
-                try {
-                    runCatchingCancellable { appState.marmotIo { subscription = subscribeEvents() } }
-                    val live = subscription
-                    if (live == null) {
-                        owner.refresh()
-                    } else {
-                        owner.observe({ withContext(Dispatchers.IO) { live.next() } }) { event ->
-                            event.changesInvitePlans(owner.accountRef, owner.groupIdHex)
+            owner.runExclusiveObserver {
+                coroutineScope {
+                    // Held, retried or failed batches raise no event of their own, so an active plan is also re-read.
+                    launch { owner.pollWhileActive(INVITE_PLAN_ACTIVE_POLL_MS) }
+                    while (owner.owns()) {
+                        // Kept inside IO so a cancellation cannot drop the native handle unreleased (#3718).
+                        var subscription: EventsSubscription? = null
+                        try {
+                            runCatchingCancellable { appState.marmotIo { subscription = subscribeEvents() } }
+                            val live = subscription
+                            if (live == null) {
+                                owner.refresh()
+                            } else {
+                                owner.observe({ withContext(Dispatchers.IO) { live.next() } }) { event ->
+                                    event.changesInvitePlans(owner.accountRef, owner.groupIdHex)
+                                }
+                            }
+                        } finally {
+                            subscription?.let {
+                                withContext(NonCancellable + Dispatchers.IO) { runCatching { it.destroy() } }
+                            }
                         }
+                        delay(INVITE_PLAN_SUBSCRIPTION_RETRY_MS)
                     }
-                } finally {
-                    subscription?.let { withContext(NonCancellable + Dispatchers.IO) { runCatching { it.destroy() } } }
                 }
-                delay(INVITE_PLAN_SUBSCRIPTION_RETRY_MS)
             }
         }
     }
@@ -236,8 +244,10 @@ private fun InvitePlanFailureLines(
     card.groupWideFailureRes?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium) }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val bidi = remember(rtl) { BidiFormatter.Builder(rtl).build() }
+    val fallbackLabel = stringResource(R.string.someone)
     card.failures.forEach { line ->
-        Text(stringResource(line.reasonRes, bidi.unicodeWrap(line.label)), style = MaterialTheme.typography.bodyMedium)
+        val display = line.label.ifBlank { fallbackLabel }
+        Text(stringResource(line.reasonRes, bidi.unicodeWrap(display)), style = MaterialTheme.typography.bodyMedium)
     }
     if (card.hiddenFailureCount > 0) {
         Text(
@@ -253,6 +263,7 @@ private fun InvitePlanFailureLines(
         val instructions = stringResource(R.string.group_invite_inbox_instructions_no_inbox_terminal)
         TextButton(
             onClick = { onCopy(instructions) },
+            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
             modifier = Modifier.testTag("group-invite-plan.copy-inbox.$index"),
         ) {
             Icon(
@@ -260,7 +271,7 @@ private fun InvitePlanFailureLines(
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.new_message_copy_inbox_instructions))
         }
     }

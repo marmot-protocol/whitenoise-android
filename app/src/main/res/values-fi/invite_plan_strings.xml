@@ -19,9 +19,9 @@
         <item quantity="one">%1$d ei voitu lisätä</item>
         <item quantity="other">%1$d ei voitu lisätä</item>
     </plurals>
-    <string name="group_invite_plan_hold_undelivered">Odotetaan aiemman ryhmämuutoksen saapumista releille ennen seuraavan erän lisäämistä.</string>
-    <string name="group_invite_plan_hold_catching_up">Odotetaan ryhmän synkronoitumista ajan tasalle ennen seuraavan erän lisäämistä.</string>
-    <string name="group_invite_plan_queued_detail">Odotetaan nykyisen erän valmistumista.</string>
+    <string name="group_invite_plan_hold_undelivered">Odotetaan aiempaa muutosta.</string>
+    <string name="group_invite_plan_hold_catching_up">Odotetaan ryhmän synkronoitumista.</string>
+    <string name="group_invite_plan_queued_detail">Alkaa nykyisen erän jälkeen.</string>
     <plurals name="group_invite_plan_more_failures">
         <item quantity="one">%1$d muuta ei voitu lisätä</item>
         <item quantity="other">%1$d muuta ei voitu lisätä</item>
@@ -33,6 +33,6 @@
     <string name="group_invite_plan_failed_not_admin">%1$s — ylläpitäjän oikeudet vaaditaan</string>
     <string name="group_invite_plan_failed_group_unavailable">%1$s — ryhmä ei ole enää käytettävissä</string>
     <string name="group_invite_plan_failed_prepare">%1$s — kutsua ei voitu valmistella</string>
-    <string name="group_invite_plan_group_not_admin">Et ole enää tämän ryhmän ylläpitäjä.</string>
-    <string name="group_invite_plan_group_unavailable">Tähän ryhmään ei voi enää lisätä jäseniä.</string>
+    <string name="group_invite_plan_group_not_admin">Et ole enää ylläpitäjä.</string>
+    <string name="group_invite_plan_group_unavailable">Tähän ryhmään ei voi lisätä jäseniä.</string>
 </resources>

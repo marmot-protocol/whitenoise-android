@@ -181,6 +181,81 @@ class GroupInvitePlansTest {
         assertEquals(0, groupCard.hiddenFailureCount)
     }
 
+    /** Failed invitees with blank labels stay in visible failures so UI renders a fallback instead of hiding them. */
+    @Test
+    fun projectInvitePlansKeepsBlankLabelFailedInviteeWithoutHidingIt() {
+        val projected =
+            projectInvitePlans(
+                plans =
+                    listOf(
+                        plan(
+                            id = "p-blank",
+                            status = AppInvitePlanStatusFfi.FAILED,
+                            updatedAtMs = NOW - 1_000L,
+                            members =
+                                listOf(
+                                    member(
+                                        0u,
+                                        ALICE,
+                                        AppInvitePlanMemberStatusFfi.Failed(
+                                            AppInvitePlanMemberFailureFfi.MissingInboxRoute,
+                                        ),
+                                    ),
+                                ),
+                        ),
+                    ),
+                dismissedThroughMs = 0L,
+                nowMs = NOW,
+            ) { "   " }
+
+        val card = projected.cards.single()
+        assertEquals(1, card.failures.size)
+        assertEquals("", card.failures.single().label)
+        assertTrue(card.failures.single().copiesInboxInstructions)
+        assertEquals(0, card.hiddenFailureCount)
+    }
+
+    /** Exclusive observer lock prevents two overlapping lifecycles from running concurrent observers on one holder. */
+    @Test
+    fun runExclusiveObserverPreventsConcurrentObservers() =
+        runBlocking {
+            val holder =
+                GroupInvitePlans(
+                    accountRef = ACCOUNT,
+                    groupIdHex = GROUP,
+                    readPlans = { emptyList() },
+                    present = { plans, dismissed -> projectInvitePlans(plans, dismissed, NOW) { it } },
+                    owns = { true },
+                )
+            val firstStarted = CompletableDeferred<Unit>()
+            val releaseFirst = CompletableDeferred<Unit>()
+            val concurrent = AtomicInteger()
+            var maxConcurrent = 0
+            val first =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    holder.runExclusiveObserver {
+                        maxConcurrent = maxOf(maxConcurrent, concurrent.incrementAndGet())
+                        firstStarted.complete(Unit)
+                        releaseFirst.await()
+                        concurrent.decrementAndGet()
+                    }
+                }
+            firstStarted.await()
+            val second =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    holder.runExclusiveObserver {
+                        maxConcurrent = maxOf(maxConcurrent, concurrent.incrementAndGet())
+                        concurrent.decrementAndGet()
+                    }
+                }
+            yield()
+            assertFalse(second.isCompleted)
+            releaseFirst.complete(Unit)
+            first.join()
+            second.join()
+            assertEquals(1, maxConcurrent)
+        }
+
     /** Dismissing hides finished cards up to their update timestamp, while newer finished plans still appear. */
     @Test
     fun dismissFinishedHidesShownTerminalPlansUntilANewerPlanFinishes() =

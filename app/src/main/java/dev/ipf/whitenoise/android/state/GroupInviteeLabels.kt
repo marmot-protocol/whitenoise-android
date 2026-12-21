@@ -168,12 +168,13 @@ internal fun inviteeLabels(
     }
 }
 
-/** Lowercased nonblank names held by more than one person in [cohort]. */
+/** Lowercased nonblank names held by more than one distinct person in [cohort]. */
 private fun duplicateInviteeNames(
     cohort: List<String>,
     name: (String) -> String,
 ): Set<String> =
     cohort
+        .distinctBy(::planMemberKey)
         .map { name(it).lowercase(Locale.ROOT) }
         .filter(String::isNotEmpty)
         .groupingBy { it }

@@ -55,6 +55,14 @@
         ]
       },
       {
+        "surface": "Invite plan fallback label for an unnamed failed invitee",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
+        "anchor": "R.string.someone",
+        "test_ids": [
+          "GRP-064"
+        ]
+      },
+      {
         "surface": "Invite plan card dismiss action",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
         "anchor": "R.string.dismiss",

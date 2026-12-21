@@ -19,9 +19,9 @@
         <item quantity="one">%1$d kişi eklenemedi</item>
         <item quantity="other">%1$d kişi eklenemedi</item>
     </plurals>
-    <string name="group_invite_plan_hold_undelivered">Sonraki grubu eklemeden önce önceki bir grup değişikliğinin rölelere ulaşması bekleniyor.</string>
-    <string name="group_invite_plan_hold_catching_up">Sonraki grubu eklemeden önce grubun yetişmesi bekleniyor.</string>
-    <string name="group_invite_plan_queued_detail">Geçerli grubun tamamlanması bekleniyor.</string>
+    <string name="group_invite_plan_hold_undelivered">Önceki bir değişiklik bekleniyor.</string>
+    <string name="group_invite_plan_hold_catching_up">Grubun yetişmesi bekleniyor.</string>
+    <string name="group_invite_plan_queued_detail">Geçerli gruptan sonra başlar.</string>
     <plurals name="group_invite_plan_more_failures">
         <item quantity="one">%1$d kişi daha eklenemedi</item>
         <item quantity="other">%1$d kişi daha eklenemedi</item>
@@ -33,6 +33,6 @@
     <string name="group_invite_plan_failed_not_admin">%1$s — yönetici izni gerekiyor</string>
     <string name="group_invite_plan_failed_group_unavailable">%1$s — grup artık kullanılamıyor</string>
     <string name="group_invite_plan_failed_prepare">%1$s — davet hazırlanamadı</string>
-    <string name="group_invite_plan_group_not_admin">Artık bu grupta yönetici değilsin.</string>
-    <string name="group_invite_plan_group_unavailable">Bu gruba artık üye eklenemiyor.</string>
+    <string name="group_invite_plan_group_not_admin">Artık yönetici değilsin.</string>
+    <string name="group_invite_plan_group_unavailable">Bu gruba üye eklenemiyor.</string>
 </resources>

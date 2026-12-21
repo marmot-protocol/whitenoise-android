@@ -65,6 +65,41 @@ class GroupInvitePlanScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText("sent", substring = true, ignoreCase = true).assertDoesNotExist()
     }
 
+    /** A failed invitee whose label could not be resolved renders the localized fallback name instead of dropping. */
+    @Test fun blankLabelFailureRendersLocalizedFallbackName() {
+        val presentation =
+            GroupInvitePlansPresentation(
+                cards =
+                    listOf(
+                        GroupInvitePlanCard(
+                            planId = "plan-blank",
+                            phase = GroupInvitePlanPhase.FAILED,
+                            totalCount = 1,
+                            addedCount = 0,
+                            remainingCount = 0,
+                            failedCount = 1,
+                            failures =
+                                listOf(
+                                    GroupInvitePlanFailureLine(
+                                        memberIdHex = "aa01",
+                                        label = "",
+                                        reasonRes = R.string.group_invite_plan_failed_no_relay,
+                                        copiesInboxInstructions = false,
+                                    ),
+                                ),
+                        ),
+                    ),
+            )
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                GroupInvitePlanCardList(presentation = presentation, onDismiss = {}, onCopy = {})
+            }
+        }
+        val expected =
+            app.getString(R.string.group_invite_plan_failed_no_relay, app.getString(R.string.someone))
+        composeRule.onNodeWithText(expected).assertExists()
+    }
+
     /** Renders [presentation] inside a fixed-width surface and captures its Roborazzi baseline. */
     private fun capture(
         name: String,

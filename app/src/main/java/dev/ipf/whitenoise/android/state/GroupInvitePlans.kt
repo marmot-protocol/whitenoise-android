@@ -179,16 +179,13 @@ private fun AppInvitePlanFfi.toCard(
         if (groupWide != null) {
             emptyList()
         } else {
-            failures.mapNotNull { failure ->
-                val name = label(failure.invitee.accountIdHex).trim()
-                name.takeIf(String::isNotEmpty)?.let {
-                    GroupInvitePlanFailureLine(
-                        memberIdHex = failure.invitee.accountIdHex,
-                        label = it,
-                        reasonRes = failure.invitee.reasonRes,
-                        copiesInboxInstructions = failure.missingInboxRoute,
-                    )
-                }
+            failures.map { failure ->
+                GroupInvitePlanFailureLine(
+                    memberIdHex = failure.invitee.accountIdHex,
+                    label = label(failure.invitee.accountIdHex).trim(),
+                    reasonRes = failure.invitee.reasonRes,
+                    copiesInboxInstructions = failure.missingInboxRoute,
+                )
             }
         }
     val visible = lines.take(MAX_VISIBLE_PLAN_FAILURES)
@@ -205,7 +202,7 @@ private fun AppInvitePlanFfi.toCard(
         failedCount = failures.size,
         groupWideFailureRes = groupWide,
         failures = visible,
-        hiddenFailureCount = if (groupWide != null) 0 else failures.size - visible.size,
+        hiddenFailureCount = if (groupWide != null) 0 else (failures.size - visible.size).coerceAtLeast(0),
         updatedAtMs = updatedAtMs.toLong(),
     )
 }
@@ -232,6 +229,12 @@ internal class GroupInvitePlans(
         private set
 
     private val reads = Mutex()
+    private val observerLock = Mutex()
+
+    /** Runs [block] exclusively for this holder so overlapping transitions never open duplicate streams or pollers. */
+    suspend fun runExclusiveObserver(block: suspend () -> Unit) {
+        observerLock.withLock { block() }
+    }
 
     /** Re-reads the plans; a failed advisory read keeps what is shown. */
     @Suppress("TooGenericExceptionCaught") // Every non-cancellation native failure leaves the prior state.

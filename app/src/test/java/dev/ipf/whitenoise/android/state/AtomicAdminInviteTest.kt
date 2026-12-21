@@ -3,14 +3,6 @@ package dev.ipf.whitenoise.android.state
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
-import dev.ipf.marmotkit.AppInvitePlanFfi
-import dev.ipf.marmotkit.AppInvitePlanMemberFailureFfi
-import dev.ipf.marmotkit.AppInvitePlanMemberFfi
-import dev.ipf.marmotkit.AppInvitePlanMemberStatusFfi
-import dev.ipf.marmotkit.AppInvitePlanSourceFfi
-import dev.ipf.marmotkit.AppInvitePlanStatusFfi
-import dev.ipf.marmotkit.AppInviteTreeModeFfi
-import dev.ipf.marmotkit.EventSizeClassFfi
 import dev.ipf.marmotkit.GroupConversationSnapshotFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
@@ -22,7 +14,6 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MemberResolutionOutcomeFfi
 import dev.ipf.marmotkit.MemberResolutionStatusFfi
 import dev.ipf.marmotkit.MissingKeyPackageReasonFfi
-import dev.ipf.marmotkit.OversizedArtifactFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
@@ -490,196 +481,12 @@ class AtomicAdminInviteTest {
         assertFalse(terminal.single().msg.contains(PEER))
     }
 
-    /** A mixed-limit plan surfaces execution failures omitted from memberOutcomes while applying confirmed roles. */
-    @Test
-    fun durablePlanPartialFailureSurfacesExecutionFailureWithConfirmedAdmin() =
-        runTest {
-            val plan =
-                testPlan(
-                    status = AppInvitePlanStatusFfi.COMPLETED_WITH_FAILURES,
-                    members =
-                        listOf(
-                            planMember(0u, PEER, initialAdmin = true, AppInvitePlanMemberStatusFfi.Confirmed("c1")),
-                            planMember(
-                                1u,
-                                OTHER,
-                                initialAdmin = false,
-                                AppInvitePlanMemberStatusFfi.Failed(
-                                    AppInvitePlanMemberFailureFfi.EventTooLarge(
-                                        OversizedArtifactFfi.WELCOME,
-                                        EventSizeClassFfi.UNDER64_KIB,
-                                    ),
-                                ),
-                            ),
-                        ),
-                )
-            Fixture(
-                planFactory = { _, _ -> plan },
-                selectedOverride = { listOf(PEER) },
-                outcomesOverride = { members ->
-                    // MDK leaves execution-failed members as SELECTED in memberOutcomes.
-                    members.map { MemberResolutionOutcomeFfi(it, MemberResolutionStatusFfi.SELECTED, 1u) }
-                },
-            ).exercise { fixture ->
-                fixture.state.setContactNickname(OTHER, "Carol")
-                fixture.controller.refreshManagementState()
-                assertTrue(fixture.controller.inviteMembers(listOf(PEER, OTHER), initialAdminRefs = listOf(PEER)))
-                assertEquals(listOf(SELF, PEER), fixture.controller.members.map { it.memberIdHex })
-                assertEquals(listOf(SELF, PEER), fixture.controller.group.admins)
-                val notice = fixture.state.currentPartialNotice()
-                assertEquals(AppText.Resource(R.string.toast_some_members_not_added), notice?.title)
-                assertEquals(
-                    AppText.Resource(R.string.group_invite_plan_failed_welcome_too_large, listOf("Carol")),
-                    notice?.detail,
-                )
-            }
-        }
-
-    /** An active multi-batch plan refreshes the roster for its first batch and reports batched progress. */
-    @Test
-    fun activeMultiBatchPlanRefreshesRosterAndReportsBatchedProgress() =
-        runTest {
-            val plan =
-                testPlan(
-                    status = AppInvitePlanStatusFfi.ACTIVE,
-                    members =
-                        listOf(
-                            planMember(0u, PEER, initialAdmin = false, AppInvitePlanMemberStatusFfi.Confirmed("c1")),
-                            planMember(1u, OTHER, initialAdmin = false, AppInvitePlanMemberStatusFfi.Pending),
-                        ),
-                )
-            Fixture(
-                planFactory = { _, _ -> plan },
-                selectedOverride = { listOf(PEER) },
-                plansReader = { listOf(plan) },
-            ).exercise { fixture ->
-                fixture.controller.refreshManagementState()
-                assertTrue(fixture.controller.inviteMembers(listOf(PEER, OTHER)))
-                assertEquals(2, fixture.snapshotReads)
-                assertEquals(listOf(SELF, PEER), fixture.controller.members.map { it.memberIdHex })
-                assertInviteNotice(
-                    fixture,
-                    R.string.toast_invitation_batch_in_progress,
-                    TransientNoticeKind.Information,
-                )
-                val activeIds =
-                    fixture.controller.invitePlans
-                        ?.presentation
-                        ?.activeInviteeIds
-                assertEquals(setOf(OTHER), activeIds)
-            }
-        }
-
-    /** A re-entrant queued plan with zero commits skips an extra roster read and reports queued status. */
-    @Test
-    fun reentrantQueuedPlanWithZeroPublishedSkipsRosterRefreshAndReportsQueued() =
-        runTest {
-            val plan =
-                testPlan(
-                    status = AppInvitePlanStatusFfi.ACTIVE,
-                    members = listOf(planMember(0u, PEER, initialAdmin = false, AppInvitePlanMemberStatusFfi.Pending)),
-                )
-            Fixture(
-                disposition = SendAcceptDispositionFfi.ACCEPTED_PENDING,
-                published = 0u,
-                planFactory = { _, _ -> plan },
-                selectedOverride = { emptyList() },
-                plansReader = { listOf(plan) },
-            ).exercise { fixture ->
-                fixture.controller.refreshManagementState()
-                assertEquals(1, fixture.snapshotReads)
-                assertTrue(fixture.controller.inviteMembers(listOf(PEER)))
-                assertEquals(1, fixture.snapshotReads)
-                assertInviteNotice(fixture, R.string.toast_invitation_queued, TransientNoticeKind.Information)
-                val activeIds =
-                    fixture.controller.invitePlans
-                        ?.presentation
-                        ?.activeInviteeIds
-                assertEquals(setOf(PEER), activeIds)
-            }
-        }
-
-    /** A zero-commit COMPLETED plan where everyone was already a member succeeds quietly without throwing. */
-    @Test
-    fun zeroCommitCompletedAlreadyMemberPlanSucceedsWithoutThrowing() =
-        runTest {
-            val plan =
-                testPlan(
-                    status = AppInvitePlanStatusFfi.COMPLETED,
-                    members =
-                        listOf(planMember(0u, PEER, initialAdmin = false, AppInvitePlanMemberStatusFfi.AlreadyMember)),
-                )
-            Fixture(
-                omitSummary = true,
-                planFactory = { _, _ -> plan },
-                selectedOverride = { emptyList() },
-            ).exercise { fixture ->
-                fixture.controller.refreshManagementState()
-                assertTrue(fixture.controller.inviteMembers(listOf(PEER)))
-                assertInviteNotice(fixture, R.string.toast_members_already_in_group, TransientNoticeKind.Information)
-                assertNull(fixture.controller.lastMutationError)
-            }
-        }
-
-    /** Uncertain native reply reconciliation counts active-plan Pending/InFlight invitees as accepted, not absent. */
-    @Test
-    fun uncertainReplyReconciliationTreatsActivePlanInviteesAsAccepted() =
-        runTest {
-            val activePlan =
-                testPlan(
-                    status = AppInvitePlanStatusFfi.ACTIVE,
-                    members =
-                        listOf(
-                            planMember(0u, PEER, initialAdmin = true, AppInvitePlanMemberStatusFfi.Confirmed("c1")),
-                            planMember(1u, OTHER, initialAdmin = true, AppInvitePlanMemberStatusFfi.Pending),
-                        ),
-                )
-            Fixture(
-                loseReply = true,
-                selectedOverride = { listOf(PEER) },
-                plansReader = { listOf(activePlan) },
-            ).exercise { fixture ->
-                fixture.controller.refreshManagementState()
-                assertTrue(
-                    fixture.controller.inviteMembers(listOf(PEER, OTHER), initialAdminRefs = listOf(PEER, OTHER)),
-                )
-                assertNull(fixture.state.currentPartialNotice())
-                assertInviteNotice(fixture, R.string.toast_invitation_unconfirmed, TransientNoticeKind.Information)
-                assertReconciliationOutcomes(listOf("start", "success"))
-            }
-        }
-
-    /** A failed post-commit management refresh never turns an already-accepted plan invitation into a failure. */
-    @Test
-    fun postCommitSnapshotFailureStillReportsAcceptedPlanInvite() =
-        runTest {
-            var reads = 0
-            Fixture(
-                failSecondSnapshotRead = true,
-                onSnapshotRead = { reads++ },
-            ).exercise { fixture ->
-                fixture.controller.refreshManagementState()
-                assertTrue(fixture.controller.inviteMembers(listOf(PEER)))
-                assertEquals(2, reads)
-                assertNull(fixture.controller.lastMutationError)
-                assertInviteNotice(fixture, R.string.toast_invitation_sending, TransientNoticeKind.Confirmation)
-            }
-        }
-
     private class Fixture(
         private val loseReply: Boolean = false,
         private val failBeforeCommit: Boolean = false,
         private val rejection: Throwable? = null,
         private val unavailable: Set<String> = emptySet(),
         private val disposition: SendAcceptDispositionFfi = SendAcceptDispositionFfi.PUBLISHED,
-        private val published: UInt = 1u,
-        private val omitSummary: Boolean = false,
-        private val planFactory: (List<String>, List<String>) -> AppInvitePlanFfi? = { _, _ -> null },
-        private val selectedOverride: ((List<String>) -> List<String>)? = null,
-        private val outcomesOverride: ((List<String>) -> List<MemberResolutionOutcomeFfi>)? = null,
-        private val plansReader: suspend () -> List<AppInvitePlanFfi> = { emptyList() },
-        private val failSecondSnapshotRead: Boolean = false,
-        private val onSnapshotRead: () -> Unit = {},
         private val npubReader: (suspend (String) -> String?)? = null,
     ) {
         init {
@@ -722,8 +529,6 @@ class AtomicAdminInviteTest {
                 initialMemberSnapshot = conversationTimelineMemberSnapshot(),
                 groupSnapshotReader = { _, _ ->
                     snapshotReads++
-                    onSnapshotRead()
-                    if (failSecondSnapshotRead && snapshotReads >= 2) error("local snapshot read failed")
                     current
                 },
                 initialAdminInviteWriter = { account, group, members, admins ->
@@ -732,48 +537,37 @@ class AtomicAdminInviteTest {
                     invocations += members.toList() to admins.toList()
                     rejection?.let { throw it }
                     if (failBeforeCommit) error("native commit rejected")
-                    val selected = selectedOverride?.invoke(members) ?: members.filterNot(unavailable::contains)
+                    val selected = members.filterNot(unavailable::contains)
                     current = snapshot(listOf(SELF) + selected, listOf(SELF) + admins.filter(selected::contains))
                     if (loseReply) error("native response lost after commit")
                     val result = nativeInviteResult(members, selected)
                     beforeReply()
                     result
                 },
-                invitePlansReader = { _, _ -> plansReader() },
+                invitePlansReader = { _, _ -> emptyList() },
             )
 
-        /** Builds the native plan-invite report for the requested subset using the fixture's current roster. */
+        /** Builds the native fast-path invite report for the requested subset. */
         private fun nativeInviteResult(
             members: List<String>,
             selected: List<String>,
         ): InviteMembersWithPlanResultFfi {
-            val plan = planFactory(members, selected)
             val summary =
-                if (omitSummary) {
-                    null
-                } else {
-                    SendSummaryFfi(
-                        published,
-                        emptyList(),
-                        disposition,
-                        SendMaintenanceDispositionFfi.READY,
-                    ).takeIf { selected.isNotEmpty() || plan != null }
-                }
-            val planMemberIds =
-                plan
-                    ?.members
-                    ?.mapTo(HashSet()) { it.accountIdHex }
-                    .orEmpty()
+                SendSummaryFfi(
+                    1u,
+                    emptyList(),
+                    disposition,
+                    SendMaintenanceDispositionFfi.READY,
+                ).takeIf { selected.isNotEmpty() }
             val outcomes =
-                outcomesOverride?.invoke(members)
-                    ?: members.map { member ->
-                        if (member in selected || member in planMemberIds) {
-                            MemberResolutionOutcomeFfi(member, MemberResolutionStatusFfi.SELECTED, 1u)
-                        } else {
-                            MemberResolutionOutcomeFfi(member, MemberResolutionStatusFfi.MISSING_KEY_PACKAGE, 0u)
-                        }
+                members.map { member ->
+                    if (member in selected) {
+                        MemberResolutionOutcomeFfi(member, MemberResolutionStatusFfi.SELECTED, 1u)
+                    } else {
+                        MemberResolutionOutcomeFfi(member, MemberResolutionStatusFfi.MISSING_KEY_PACKAGE, 0u)
                     }
-            return InviteMembersWithPlanResultFfi(InviteMembersResultFfi(summary, outcomes), plan)
+                }
+            return InviteMembersWithPlanResultFfi(InviteMembersResultFfi(summary, outcomes), plan = null)
         }
     }
 
@@ -784,43 +578,6 @@ class AtomicAdminInviteTest {
         val OTHER = "dd".repeat(32)
         const val NPUB_A = "npub1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1111"
         const val NPUB_B = "npub1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2222"
-
-        /** Builds a minimal durable invite plan fixture for controller invite tests. */
-        fun testPlan(
-            status: AppInvitePlanStatusFfi,
-            members: List<AppInvitePlanMemberFfi>,
-        ) = AppInvitePlanFfi(
-            planId = "plan-1",
-            groupIdHex = ConversationTimelineTestIds.GROUP_ID,
-            source = AppInvitePlanSourceFfi.INVITE,
-            status = status,
-            heldReason = null,
-            createdAtMs = 1_700_000_000_000uL,
-            updatedAtMs = 1_700_000_001_000uL,
-            nextAttemptAtMs = 0uL,
-            retryAttempts = 0u,
-            directoryIncompleteAttempts = 0u,
-            nextBatchSeq = 1uL,
-            inFlight = null,
-            pendingBatches = emptyList(),
-            terminalFailureKind = null,
-            members = members,
-        )
-
-        /** Builds one plan member fixture for controller invite tests. */
-        fun planMember(
-            position: UInt,
-            accountIdHex: String,
-            initialAdmin: Boolean,
-            status: AppInvitePlanMemberStatusFfi,
-        ) = AppInvitePlanMemberFfi(
-            position = position,
-            accountIdHex = accountIdHex,
-            initialAdmin = initialAdmin,
-            treeMode = AppInviteTreeModeFfi.INLINE,
-            status = status,
-            updatedAtMs = 1_700_000_001_000uL,
-        )
 
         fun snapshot(
             ids: List<String>,

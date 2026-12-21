@@ -308,10 +308,12 @@ internal fun GroupDetailsMembersPage(
                     item(key = "roster-status") { rosterLoadStatus() }
                 } else {
                     item(key = "roster-header") {
-                        PinnedWhile(memberSearchOpen) {
-                            memberHeader(visibleMembers)
-                            // Inside the header item, so the first member row keeps its lazy index.
-                            GroupInvitePlanCards(sections.invites.plans) { inputs.clipboard.copy(it) }
+                        Column {
+                            PinnedWhile(memberSearchOpen) { memberHeader(visibleMembers) }
+                            if (!memberSearchOpen) {
+                                // Inside the header item, so the first member row keeps its lazy index.
+                                GroupInvitePlanCards(sections.invites.plans) { inputs.clipboard.copy(it) }
+                            }
                         }
                     }
                     items(

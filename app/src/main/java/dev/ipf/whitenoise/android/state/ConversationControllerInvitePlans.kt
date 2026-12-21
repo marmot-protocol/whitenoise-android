@@ -74,18 +74,30 @@ internal suspend fun ConversationController.presentInviteResult(
 }
 
 /**
- * Which of [refs] an active plan in this group still holds as pending or in flight. After an uncertain reply these
- * people are queued by MDK, not failed. A failed read leaves nobody queued.
+ * Which of [refs] an active plan in this group still holds as pending or in flight with the requested [admins] role.
+ * After an uncertain reply these people are queued by MDK, not failed; an earlier ordinary-member plan cannot satisfy
+ * an initial-admin request. When queued members are observed, the shared plan holder refreshes so Members stays fresh.
  */
-internal suspend fun ConversationController.queuedInPlans(refs: List<String>): Set<String> {
+internal suspend fun ConversationController.queuedInPlans(
+    refs: List<String>,
+    admins: List<String> = emptyList(),
+): Set<String> {
+    if (refs.isEmpty()) return emptySet()
     val account = conversationAccountRef ?: return emptySet()
+    val adminKeys = admins.mapTo(HashSet(), ::planMemberKey)
     val plans = runCatchingCancellable { invitePlansReader(account, group.groupIdHex) }.getOrNull().orEmpty()
     val queued =
         plans
             .filter { it.status == AppInvitePlanStatusFfi.ACTIVE }
             .flatMap { it.members }
-            .filter {
-                it.status == AppInvitePlanMemberStatusFfi.Pending || it.status == AppInvitePlanMemberStatusFfi.InFlight
+            .filter { member ->
+                val stillAdding =
+                    member.status == AppInvitePlanMemberStatusFfi.Pending ||
+                        member.status == AppInvitePlanMemberStatusFfi.InFlight
+                val key = planMemberKey(member.accountIdHex)
+                stillAdding && (key !in adminKeys || member.initialAdmin)
             }.mapTo(HashSet()) { planMemberKey(it.accountIdHex) }
-    return refs.filterTo(HashSet()) { planMemberKey(it) in queued }
+    val matched = refs.filterTo(HashSet()) { planMemberKey(it) in queued }
+    if (matched.isNotEmpty()) invitePlans?.refresh()
+    return matched
 }

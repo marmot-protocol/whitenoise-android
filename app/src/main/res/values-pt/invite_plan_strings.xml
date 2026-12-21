@@ -22,9 +22,9 @@
         <item quantity="many">%1$d não puderam ser adicionadas</item>
         <item quantity="other">%1$d não puderam ser adicionadas</item>
     </plurals>
-    <string name="group_invite_plan_hold_undelivered">Aguardando uma alteração anterior do grupo chegar aos relays antes de adicionar o próximo lote.</string>
-    <string name="group_invite_plan_hold_catching_up">Aguardando o grupo se atualizar antes de adicionar o próximo lote.</string>
-    <string name="group_invite_plan_queued_detail">Aguardando o lote atual terminar.</string>
+    <string name="group_invite_plan_hold_undelivered">Aguardando uma alteração anterior.</string>
+    <string name="group_invite_plan_hold_catching_up">Aguardando o grupo se atualizar.</string>
+    <string name="group_invite_plan_queued_detail">Começa após o lote atual.</string>
     <plurals name="group_invite_plan_more_failures">
         <item quantity="one">Mais %1$d não pôde ser adicionada</item>
         <item quantity="many">Mais %1$d não puderam ser adicionadas</item>
@@ -37,6 +37,6 @@
     <string name="group_invite_plan_failed_not_admin">%1$s — permissão de administrador necessária</string>
     <string name="group_invite_plan_failed_group_unavailable">%1$s — grupo não está mais disponível</string>
     <string name="group_invite_plan_failed_prepare">%1$s — não foi possível preparar o convite</string>
-    <string name="group_invite_plan_group_not_admin">Você não é mais administrador neste grupo.</string>
-    <string name="group_invite_plan_group_unavailable">Este grupo não pode mais adicionar membros.</string>
+    <string name="group_invite_plan_group_not_admin">Você não é mais administrador.</string>
+    <string name="group_invite_plan_group_unavailable">Não é possível adicionar membros a este grupo.</string>
 </resources>

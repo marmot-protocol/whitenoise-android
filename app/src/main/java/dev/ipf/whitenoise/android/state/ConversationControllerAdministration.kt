@@ -181,7 +181,7 @@ internal suspend fun ConversationController.reconcileInitialAdminInvite(
         return null
     }
     val rostered = refs.filter { ref -> members.any { it.memberIdHex.equals(ref, ignoreCase = true) } }
-    val queued = queuedInPlans(refs - rostered.toSet())
+    val queued = queuedInPlans(refs - rostered.toSet(), admins)
     val absent = refs.filterNot { it in rostered || it in queued }
     val rosteredAdmins = admins.filter { admin -> rostered.any { it.equals(admin, ignoreCase = true) } }
     val rolesMatch = rosteredAdmins.all { ref -> group.admins.any { it.equals(ref, ignoreCase = true) } }

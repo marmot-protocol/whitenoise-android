@@ -22,9 +22,9 @@
         <item quantity="many">%1$d n’ont pas pu être ajoutées</item>
         <item quantity="other">%1$d n’ont pas pu être ajoutées</item>
     </plurals>
-    <string name="group_invite_plan_hold_undelivered">En attente qu’une modification précédente du groupe atteigne les relais avant d’ajouter le lot suivant.</string>
-    <string name="group_invite_plan_hold_catching_up">En attente de la mise à jour du groupe avant d’ajouter le lot suivant.</string>
-    <string name="group_invite_plan_queued_detail">En attente de la fin du lot en cours.</string>
+    <string name="group_invite_plan_hold_undelivered">En attente d’une modification précédente.</string>
+    <string name="group_invite_plan_hold_catching_up">En attente de la mise à jour du groupe.</string>
+    <string name="group_invite_plan_queued_detail">Commence après le lot en cours.</string>
     <plurals name="group_invite_plan_more_failures">
         <item quantity="one">%1$d autre n’a pas pu être ajoutée</item>
         <item quantity="many">%1$d autres n’ont pas pu être ajoutées</item>
@@ -37,6 +37,6 @@
     <string name="group_invite_plan_failed_not_admin">%1$s — autorisation d’administrateur requise</string>
     <string name="group_invite_plan_failed_group_unavailable">%1$s — groupe indisponible</string>
     <string name="group_invite_plan_failed_prepare">%1$s — impossible de préparer l’invitation</string>
-    <string name="group_invite_plan_group_not_admin">Vous n’êtes plus administrateur de ce groupe.</string>
-    <string name="group_invite_plan_group_unavailable">Ce groupe ne peut plus ajouter de membres.</string>
+    <string name="group_invite_plan_group_not_admin">Vous n’êtes plus administrateur.</string>
+    <string name="group_invite_plan_group_unavailable">Impossible d’ajouter des membres à ce groupe.</string>
 </resources>

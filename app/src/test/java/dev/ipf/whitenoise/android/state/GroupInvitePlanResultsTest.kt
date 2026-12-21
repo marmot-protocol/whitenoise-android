@@ -73,9 +73,9 @@ class GroupInvitePlanResultsTest {
         assertTrue(multiFailure is NoGroupMembersSelectedException)
     }
 
-    /** Active zero-commit plans report QUEUED and do not claim a roster change. */
+    /** Acceptance preserves MDK's summary disposition (including COMPLETION_UNKNOWN) and queues summaryless plans. */
     @Test
-    fun inviteAcceptanceAndChangedRosterFollowPlanStatusAndPublishedCount() {
+    fun inviteAcceptanceFollowsPlanStatusAndSummaryDisposition() {
         val queuedWithZeroPublished =
             InviteMembersWithPlanResultFfi(
                 InviteMembersResultFfi(
@@ -90,7 +90,6 @@ class GroupInvitePlanResultsTest {
                 plan(AppInvitePlanStatusFfi.ACTIVE),
             )
         assertEquals(InviteAcceptance.QUEUED, queuedWithZeroPublished.inviteAcceptance())
-        assertFalse(queuedWithZeroPublished.changedRoster)
 
         val queuedWithoutSummary =
             InviteMembersWithPlanResultFfi(
@@ -98,7 +97,21 @@ class GroupInvitePlanResultsTest {
                 plan(AppInvitePlanStatusFfi.ACTIVE),
             )
         assertEquals(InviteAcceptance.QUEUED, queuedWithoutSummary.inviteAcceptance())
-        assertFalse(queuedWithoutSummary.changedRoster)
+
+        val heldUncertain =
+            InviteMembersWithPlanResultFfi(
+                InviteMembersResultFfi(
+                    SendSummaryFfi(
+                        0u,
+                        emptyList(),
+                        SendAcceptDispositionFfi.COMPLETION_UNKNOWN,
+                        SendMaintenanceDispositionFfi.READY,
+                    ),
+                    emptyList(),
+                ),
+                plan(AppInvitePlanStatusFfi.ACTIVE),
+            )
+        assertEquals(InviteAcceptance.UNCONFIRMED, heldUncertain.inviteAcceptance())
 
         val activePublished =
             InviteMembersWithPlanResultFfi(
@@ -114,7 +127,42 @@ class GroupInvitePlanResultsTest {
                 plan(AppInvitePlanStatusFfi.ACTIVE),
             )
         assertEquals(InviteAcceptance.SENDING, activePublished.inviteAcceptance())
+    }
+
+    /** Roster refresh and success flags follow published batch count and terminal plan status. */
+    @Test
+    fun changedRosterAndSucceededFollowPlanStatusAndPublishedCount() {
+        val queuedZeroPublished =
+            InviteMembersWithPlanResultFfi(
+                InviteMembersResultFfi(
+                    SendSummaryFfi(
+                        0u,
+                        emptyList(),
+                        SendAcceptDispositionFfi.ACCEPTED_PENDING,
+                        SendMaintenanceDispositionFfi.READY,
+                    ),
+                    emptyList(),
+                ),
+                plan(AppInvitePlanStatusFfi.ACTIVE),
+            )
+        assertFalse(queuedZeroPublished.changedRoster)
+        assertTrue(queuedZeroPublished.succeeded)
+
+        val activePublished =
+            InviteMembersWithPlanResultFfi(
+                InviteMembersResultFfi(
+                    SendSummaryFfi(
+                        1u,
+                        emptyList(),
+                        SendAcceptDispositionFfi.ACCEPTED_PENDING,
+                        SendMaintenanceDispositionFfi.READY,
+                    ),
+                    emptyList(),
+                ),
+                plan(AppInvitePlanStatusFfi.ACTIVE),
+            )
         assertTrue(activePublished.changedRoster)
+        assertTrue(activePublished.succeeded)
 
         val completedWithoutSummary =
             InviteMembersWithPlanResultFfi(
@@ -122,6 +170,42 @@ class GroupInvitePlanResultsTest {
                 plan(AppInvitePlanStatusFfi.COMPLETED),
             )
         assertTrue(completedWithoutSummary.changedRoster)
+        assertTrue(completedWithoutSummary.succeeded)
+
+        val failedPlan =
+            InviteMembersWithPlanResultFfi(
+                InviteMembersResultFfi(null, emptyList()),
+                plan(AppInvitePlanStatusFfi.FAILED),
+            )
+        assertTrue(failedPlan.changedRoster)
+        assertFalse(failedPlan.succeeded)
+    }
+
+    /** Cohort deduplication prevents spurious npub suffixes when one invitee appears in both plan and outcomes. */
+    @Test
+    fun inviteeLabelsDeduplicatesCohortByAccountIdAcrossPlanAndOutcomes() {
+        val names = mapOf(ALICE to "Alex", BOB to "Alex", CAROL to "Sam")
+        val shortKeys = mapOf(ALICE to "npub1aaa", BOB to "npub1bbb", CAROL to "npub1ccc")
+        val samePersonRepeated = listOf(ALICE, ALICE.uppercase(), CAROL)
+        assertEquals(
+            listOf("Alex"),
+            inviteeLabels(
+                failed = listOf(ALICE),
+                cohort = samePersonRepeated,
+                shortKey = { shortKeys[planMemberKey(it)].orEmpty() },
+                displayName = { names[planMemberKey(it)].orEmpty() },
+            ),
+        )
+        val twoDistinctPeople = listOf(ALICE, ALICE.uppercase(), BOB)
+        assertEquals(
+            listOf("Alex (npub1aaa)", "Alex (npub1bbb)"),
+            inviteeLabels(
+                failed = listOf(ALICE, BOB),
+                cohort = twoDistinctPeople,
+                shortKey = { shortKeys[planMemberKey(it)].orEmpty() },
+                displayName = { names[planMemberKey(it)].orEmpty() },
+            ),
+        )
     }
 
     /** Plan execution failures and pre-plan skips merge case-insensitively without dropping either source. */

@@ -100,8 +100,9 @@ suspend fun ConversationController.inviteMembers(
                     if (outcome == GroupAdministrationCommitOutcome.ROSTER_CHANGED) {
                         return@track inviteRosterChanged(diagnostic)
                     }
-                    presentInviteResult(checkNotNull(acceptedReply), memberLabels)
-                    true
+                    val reply = checkNotNull(acceptedReply)
+                    presentInviteResult(reply, memberLabels)
+                    reply.succeeded
                 } catch (throwable: Throwable) {
                     diagnostic.invitationFailed(throwable, nativeInvoked, nativeAccepted)
                     throwable.rethrowIfCancellation()

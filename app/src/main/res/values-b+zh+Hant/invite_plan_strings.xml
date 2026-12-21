@@ -16,9 +16,9 @@
     <plurals name="group_invite_plan_not_added">
         <item quantity="other">%1$d 人無法新增</item>
     </plurals>
-    <string name="group_invite_plan_hold_undelivered">正在等待先前的群組變更到達中繼站，再新增下一批。</string>
-    <string name="group_invite_plan_hold_catching_up">正在等待群組完成同步，再新增下一批。</string>
-    <string name="group_invite_plan_queued_detail">正在等待目前批次完成。</string>
+    <string name="group_invite_plan_hold_undelivered">正在等待先前的變更。</string>
+    <string name="group_invite_plan_hold_catching_up">正在等待群組完成同步。</string>
+    <string name="group_invite_plan_queued_detail">將在目前批次完成後開始。</string>
     <plurals name="group_invite_plan_more_failures">
         <item quantity="other">另有 %1$d 人無法新增</item>
     </plurals>
@@ -29,6 +29,6 @@
     <string name="group_invite_plan_failed_not_admin">%1$s — 需要管理員權限</string>
     <string name="group_invite_plan_failed_group_unavailable">%1$s — 群組已無法使用</string>
     <string name="group_invite_plan_failed_prepare">%1$s — 無法準備邀請</string>
-    <string name="group_invite_plan_group_not_admin">你已不再是此群組的管理員。</string>
-    <string name="group_invite_plan_group_unavailable">此群組已無法再新增成員。</string>
+    <string name="group_invite_plan_group_not_admin">你已不再是管理員。</string>
+    <string name="group_invite_plan_group_unavailable">無法向此群組新增成員。</string>
 </resources>

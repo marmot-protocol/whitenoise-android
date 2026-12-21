@@ -25,9 +25,9 @@
         <item quantity="many">%1$d не удалось добавить</item>
         <item quantity="other">%1$d не удалось добавить</item>
     </plurals>
-    <string name="group_invite_plan_hold_undelivered">Ожидание доставки предыдущего изменения группы на реле перед добавлением следующей части.</string>
-    <string name="group_invite_plan_hold_catching_up">Ожидание синхронизации группы перед добавлением следующей части.</string>
-    <string name="group_invite_plan_queued_detail">Ожидание завершения текущей части.</string>
+    <string name="group_invite_plan_hold_undelivered">Ожидание предыдущего изменения.</string>
+    <string name="group_invite_plan_hold_catching_up">Ожидание синхронизации группы.</string>
+    <string name="group_invite_plan_queued_detail">Начнётся после текущей части.</string>
     <plurals name="group_invite_plan_more_failures">
         <item quantity="one">Ещё %1$d не удалось добавить</item>
         <item quantity="few">Ещё %1$d не удалось добавить</item>
@@ -41,6 +41,6 @@
     <string name="group_invite_plan_failed_not_admin">%1$s — требуются права администратора</string>
     <string name="group_invite_plan_failed_group_unavailable">%1$s — группа больше недоступна</string>
     <string name="group_invite_plan_failed_prepare">%1$s — не удалось подготовить приглашение</string>
-    <string name="group_invite_plan_group_not_admin">Вы больше не администратор этой группы.</string>
-    <string name="group_invite_plan_group_unavailable">В эту группу больше нельзя добавлять участников.</string>
+    <string name="group_invite_plan_group_not_admin">Вы больше не администратор.</string>
+    <string name="group_invite_plan_group_unavailable">В эту группу нельзя добавлять участников.</string>
 </resources>

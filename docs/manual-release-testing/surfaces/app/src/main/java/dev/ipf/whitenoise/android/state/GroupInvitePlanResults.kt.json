@@ -53,9 +53,17 @@
         ]
       },
       {
-        "surface": "setting:invite_result_detail_lines",
+        "surface": "setting:toast_invitation_unconfirmed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
-        "anchor": "R.string.invite_result_detail_lines",
+        "anchor": "R.string.toast_invitation_unconfirmed",
+        "test_ids": [
+          "GRP-064"
+        ]
+      },
+      {
+        "surface": "setting:group_members_not_added_count",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
+        "anchor": "R.string.group_members_not_added_count",
         "test_ids": [
           "GRP-064"
         ]

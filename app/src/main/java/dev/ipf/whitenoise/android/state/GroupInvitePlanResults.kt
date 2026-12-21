@@ -59,20 +59,22 @@ internal fun InviteMembersWithPlanResultFfi.requireAcceptedPlanInvite(): InviteM
 }
 
 /**
- * The commit acceptance this reply reports. An active plan with nothing published yet waits behind another plan or
- * change, so it is queued even if MDK's summary is missing; otherwise the summary's disposition decides.
+ * The commit acceptance this reply reports. When MDK returns a summary, its disposition is authoritative (preserving
+ * `COMPLETION_UNKNOWN` even on zero confirmed batches); without a summary, an active plan is queued.
  */
 internal fun InviteMembersWithPlanResultFfi.inviteAcceptance(): InviteAcceptance {
     val summary = invite.summary
-    if (plan?.status == AppInvitePlanStatusFfi.ACTIVE && (summary == null || summary.published == 0u)) {
-        return InviteAcceptance.QUEUED
+    if (summary != null) return summary.acceptDisposition.inviteAcceptance()
+    return if (plan?.status == AppInvitePlanStatusFfi.ACTIVE) {
+        InviteAcceptance.QUEUED
+    } else {
+        InviteAcceptance.UNCONFIRMED
     }
-    return summary?.acceptDisposition?.inviteAcceptance() ?: InviteAcceptance.UNCONFIRMED
 }
 
 /**
  * Whether this reply published a membership commit, or finished a plan, so the roster must be read again. A plan that
- * only queued work published nothing, so it neither reads the roster nor holds anything back for a commit.
+ * only queued work published nothing (`published == 0u` while `ACTIVE`), so it skips an extra roster read.
  */
 internal val InviteMembersWithPlanResultFfi.changedRoster: Boolean
     get() {
@@ -80,6 +82,13 @@ internal val InviteMembersWithPlanResultFfi.changedRoster: Boolean
         val published = invite.summary?.published ?: 0u
         return published > 0u || plan.status != AppInvitePlanStatusFfi.ACTIVE
     }
+
+/**
+ * Whether this invitation accomplished or queued work. An immediately failed persisted plan (`FAILED`) returns false
+ * so failed recipients stay staged for retry instead of reporting success.
+ */
+internal val InviteMembersWithPlanResultFfi.succeeded: Boolean
+    get() = plan?.status != AppInvitePlanStatusFfi.FAILED
 
 /**
  * One invitee a plan could not add. [groupWideRes] is set when the reason concerns the whole group rather than this
@@ -191,8 +200,8 @@ internal data class InviteNotice(
 )
 
 /**
- * The notice for a reply that persisted a plan. Failed people are listed with their reason, or one group-wide line when
- * they all failed for the same group reason; a plan still running adds whether it is queued or adding in batches.
+ * The concise one-line notice for a reply that persisted a plan. A single failure names the person and reason;
+ * multiple failures report the count (or one shared group-wide line) while the Members card lists each person.
  * Nothing here says an invitation was delivered: MDK reports each Welcome's delivery separately.
  */
 internal suspend fun InviteMembersWithPlanResultFfi.planInviteNotice(
@@ -201,36 +210,44 @@ internal suspend fun InviteMembersWithPlanResultFfi.planInviteNotice(
 ): InviteNotice? {
     val plan = plan ?: return null
     val failures = mergedInvitePlanFailures(plan, invite.memberOutcomes)
-    val running = planRunningTitle(plan)
     val failureDetail =
-        failures.sharedGroupWideRes()?.let { AppText.Resource(it) }
-            ?: failures.map { it.invitee }.failedInviteesDetailFor(
-                appState,
-                cohort = plan.members.map { it.accountIdHex } + invite.memberOutcomes.map { it.accountIdHex },
-                submittedLabels = submittedLabels,
-            )
-    if (failureDetail != null) {
-        val anyAccepted = plan.members.any { it.status !is AppInvitePlanMemberStatusFfi.Failed }
-        val detail =
-            running?.let { line ->
-                AppText.Resource(R.string.invite_result_detail_lines, listOf(failureDetail, AppText.Resource(line)))
-            } ?: failureDetail
-        val title = if (anyAccepted) R.string.toast_some_members_not_added else R.string.toast_couldnt_add_members
-        return InviteNotice(title, detail, TransientNoticeKind.Partial)
+        when {
+            failures.isEmpty() -> null
+            failures.sharedGroupWideRes() != null -> AppText.Resource(checkNotNull(failures.sharedGroupWideRes()))
+            failures.size == 1 ->
+                failures.map { it.invitee }.failedInviteesDetailFor(
+                    appState,
+                    cohort = plan.members.map { it.accountIdHex } + invite.memberOutcomes.map { it.accountIdHex },
+                    submittedLabels = submittedLabels,
+                )
+            else -> AppText.Resource(R.string.group_members_not_added_count, listOf(failures.size))
+        }
+    val running = planRunningTitle(plan)
+    return when {
+        failureDetail != null -> {
+            val anyAccepted = plan.members.any { it.status !is AppInvitePlanMemberStatusFfi.Failed }
+            val title = if (anyAccepted) R.string.toast_some_members_not_added else R.string.toast_couldnt_add_members
+            InviteNotice(title, failureDetail, TransientNoticeKind.Partial)
+        }
+        running != null -> InviteNotice(running)
+        plan.status == AppInvitePlanStatusFfi.COMPLETED && invite.summary == null ->
+            InviteNotice(R.string.toast_members_already_in_group)
+        else -> {
+            val acceptance = inviteAcceptance()
+            InviteNotice(acceptance.singleInviteTitle(), kind = acceptance.noticeKind())
+        }
     }
-    if (running != null) return InviteNotice(running)
-    if (plan.status == AppInvitePlanStatusFfi.COMPLETED && invite.summary == null) {
-        return InviteNotice(R.string.toast_members_already_in_group)
-    }
-    val acceptance = inviteAcceptance()
-    return InviteNotice(acceptance.singleInviteTitle(), kind = acceptance.noticeKind())
 }
 
-/** For a plan still running: queued when nothing is published yet, otherwise adding in batches. */
+/**
+ * For a plan still running: unconfirmed when held uncertain, queued when nothing is published yet, otherwise adding in
+ * batches (MDK sets `ACCEPTED_PENDING` whenever batches remain, even after confirming batch 1).
+ */
 @StringRes
 private fun InviteMembersWithPlanResultFfi.planRunningTitle(plan: AppInvitePlanFfi): Int? =
     when {
         plan.status != AppInvitePlanStatusFfi.ACTIVE -> null
-        inviteAcceptance() == InviteAcceptance.QUEUED -> R.string.toast_invitation_queued
+        inviteAcceptance() == InviteAcceptance.UNCONFIRMED -> R.string.toast_invitation_unconfirmed
+        (invite.summary?.published ?: 0u) == 0u -> R.string.toast_invitation_queued
         else -> R.string.toast_invitation_batch_in_progress
     }

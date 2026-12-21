@@ -32,11 +32,11 @@
     <!-- Joins two progress phrases on one line. -->
     <string name="group_invite_plan_summary_join" translatable="false">%1$s · %2$s</string>
     <!-- Members screen card: why adding members is paused. -->
-    <string name="group_invite_plan_hold_undelivered">Waiting for an earlier group change to reach relays before adding the next batch.</string>
+    <string name="group_invite_plan_hold_undelivered">Waiting for an earlier change.</string>
     <!-- Members screen card: why adding members is paused. -->
-    <string name="group_invite_plan_hold_catching_up">Waiting for the group to catch up before adding the next batch.</string>
+    <string name="group_invite_plan_hold_catching_up">Waiting for the group to catch up.</string>
     <!-- Members screen card: this invitation starts after the one above it finishes. -->
-    <string name="group_invite_plan_queued_detail">Waiting for the current batch to finish.</string>
+    <string name="group_invite_plan_queued_detail">Starts after current batch.</string>
     <!-- Members screen card: more people could not be added than the card lists by name. -->
     <plurals name="group_invite_plan_more_failures">
         <item quantity="one">%1$d more couldn’t be added</item>
@@ -57,7 +57,7 @@
     <!-- One person (%1$s) could not be added: White Noise could not prepare their invitation. -->
     <string name="group_invite_plan_failed_prepare">%1$s — couldn’t prepare invitation</string>
     <!-- Nobody else could be added because you are no longer an admin of this group. -->
-    <string name="group_invite_plan_group_not_admin">You’re no longer an admin in this group.</string>
+    <string name="group_invite_plan_group_not_admin">You’re no longer an admin.</string>
     <!-- Nobody else could be added because the group can no longer change. -->
-    <string name="group_invite_plan_group_unavailable">This group can’t add members anymore.</string>
+    <string name="group_invite_plan_group_unavailable">Can’t add members to this group.</string>
 </resources>
