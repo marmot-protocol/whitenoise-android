@@ -90,7 +90,7 @@ internal fun MediaVideoGridTile(
      * Opens a clip on the device or downloads one that is not, in place. The explicit Retry control lands here
      * directly, so it retries this tile's download even on the "+N" overflow tile.
      */
-    fun downloadOrOpen(retry: Boolean = state.failed || (localFile == null && load.transfer.needsDeliberateRetry)) {
+    fun downloadOrOpen(retry: Boolean = load.shouldRetryDownload(localFile)) {
         if (load.transfer.cancelling || load.sendingFromStagedFile || !load.cacheProbeReady) return
         val download = {
             load.promoteInteractiveDownload(retry)
@@ -99,17 +99,11 @@ internal fun MediaVideoGridTile(
         when {
             // The reader's own clip still held in memory for its upload is on the device whatever its file did.
             load.retainedPlaintextOnEntry -> onTap()
-            localFile != null && !retry ->
+            load.isLocalReady(localFile) && !retry ->
                 tapScope.launch {
-                    val playable = withContext(Dispatchers.IO) { validatedAttachmentCacheFile(localFile) }
-                    if (
-                        playable != null ||
-                        hasLocalVideoForReopen(controller, messageIdHex, attachmentIndex, load.retainedPlaintextOnEntry)
-                    ) {
-                        onTap()
-                    } else {
+                    reopenGridTileVideo(localFile, controller, messageIdHex, attachmentIndex, load, onTap) {
                         localFile = null
-                        state.reloadToken++
+                        state.resetMissingForReload()
                         download()
                     }
                 }
@@ -145,7 +139,7 @@ internal fun MediaVideoGridTile(
         sourceEpoch = epoch,
         controller = controller,
         appState = appState,
-        isReady = { localFile != null },
+        isReady = { load.isLocalReady(localFile) },
         ensureMaterialization = load::ensurePersistedMaterialization,
     )
 
@@ -169,7 +163,7 @@ internal fun MediaVideoGridTile(
         }
         if (!load.transferShown) {
             VideoGridTilePlayDisc(
-                readyPlay = load.sendingFromStagedFile || (!state.failed && load.cacheProbeReady && localFile != null),
+                readyPlay = load.readyToPlay(localFile),
                 failed = state.failed,
                 cacheProbeReady = load.cacheProbeReady,
                 startDownload = load.startDownload,
@@ -209,6 +203,29 @@ internal fun MediaVideoGridTile(
 
 /** Centered play/download/retry/progress disc for one album video tile. */
 @Suppress("FunctionNaming", "LongParameterList")
+/** Revalidates a cached grid-tile clip off-main before opening or restarting its download. */
+@Suppress("LongParameterList")
+private suspend fun reopenGridTileVideo(
+    localFile: java.io.File?,
+    controller: ConversationController,
+    messageIdHex: String,
+    attachmentIndex: Int,
+    load: VideoTileLoadState,
+    onOpen: () -> Unit,
+    onMissing: () -> Unit,
+) {
+    val playable = withContext(Dispatchers.IO) { validatedAttachmentCacheFile(localFile) }
+    reopenOrDownloadVideo(
+        playable = playable,
+        controller = controller,
+        messageIdHex = messageIdHex,
+        attachmentIndex = attachmentIndex,
+        retainedPlaintextOnEntry = load.retainedPlaintextOnEntry,
+        onOpen = { onOpen() },
+        onMissing = onMissing,
+    )
+}
+
 @Composable
 private fun VideoGridTilePlayDisc(
     readyPlay: Boolean,

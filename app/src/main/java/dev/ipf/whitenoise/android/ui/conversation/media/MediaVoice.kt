@@ -30,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -59,7 +58,6 @@ import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController.PlaybackStartResult
-import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.EphemeralPlaybackSlot
@@ -177,88 +175,6 @@ internal data class VoiceAttachmentMaterializationRequest(
     val priority: AttachmentDownloadPriority,
 )
 
-/** External file, codec, and platform-playback boundary used by voice-note presentation. */
-internal interface VoiceAttachmentPresentationRuntime {
-    /** Process-wide playback state observed by voice rows. */
-    val playbackState: kotlinx.coroutines.flow.StateFlow<VoicePlaybackController.PlaybackState>
-
-    /** Playback failures that require a corrupt cache entry to be invalidated. */
-    val playbackFailures: kotlinx.coroutines.flow.SharedFlow<VoicePlaybackController.PlaybackFailure>
-
-    /** Resolves or publishes the stable local file for one attachment. */
-    suspend fun materialize(request: VoiceAttachmentMaterializationRequest): java.io.File
-
-    /** Probes the playable duration of [file] in milliseconds. */
-    suspend fun durationMs(file: java.io.File): Int
-
-    /** Starts or resumes the keyed voice clip. */
-    suspend fun play(
-        key: String,
-        file: java.io.File,
-        ownerKey: String,
-        source: VoicePlaybackSource,
-    ): VoicePlaybackController.PlaybackStartResult
-
-    /** Pauses the active voice clip. */
-    fun pause()
-
-    /** Seeks the keyed voice clip to [positionMs]. */
-    fun seekTo(
-        key: String,
-        positionMs: Int,
-    )
-
-    /** Advances the process-wide voice speed preference. */
-    fun cycleSpeed()
-}
-
-private object DefaultVoiceAttachmentPresentationRuntime : VoiceAttachmentPresentationRuntime {
-    override val playbackState = VoicePlaybackController.state
-    override val playbackFailures = VoicePlaybackController.failures
-
-    /** Materializes the voice attachment through the shared attachment cache. */
-    override suspend fun materialize(request: VoiceAttachmentMaterializationRequest): java.io.File =
-        materializeVoiceAttachment(
-            context = request.context,
-            controller = request.controller,
-            messageIdHex = request.messageIdHex,
-            attachmentIndex = request.attachmentIndex,
-            reference = request.reference,
-            mine = request.mine,
-            priority = request.priority,
-            materializationOwner = request.presentationOwner,
-        )
-
-    override suspend fun durationMs(file: java.io.File): Int = VoicePlaybackController.probeDuration(file)
-
-    /** Starts platform playback with the captured attachment source and presentation owner kept together. */
-    override suspend fun play(
-        key: String,
-        file: java.io.File,
-        ownerKey: String,
-        source: VoicePlaybackSource,
-    ): VoicePlaybackController.PlaybackStartResult = VoicePlaybackController.play(key, file, ownerKey, source)
-
-    override fun pause() {
-        VoicePlaybackController.pause()
-    }
-
-    override fun seekTo(
-        key: String,
-        positionMs: Int,
-    ) {
-        VoicePlaybackController.seekTo(key, positionMs)
-    }
-
-    override fun cycleSpeed() {
-        VoicePlaybackController.cycleSpeed()
-    }
-}
-
-/** Test-injectable external-work boundary; production always uses the default runtime. */
-internal val LocalVoiceAttachmentPresentationRuntime =
-    staticCompositionLocalOf<VoiceAttachmentPresentationRuntime> { DefaultVoiceAttachmentPresentationRuntime }
-
 internal fun voicePlaybackKey(
     messageIdHex: String,
     attachmentIndex: Int,
@@ -304,8 +220,12 @@ internal fun MediaVoiceBubble(
     val cachedPlaintextOnEntry by retained
     val retainedPlaintextOnEntry =
         mine && controller.pendingAttachmentsList(messageIdHex).getOrNull(attachmentIndex)?.inMemoryBytes != null
-    var totalDurationMs by remember(pillKey, epoch) { mutableIntStateOf(0) }
+    val durationCacheKey = voiceDurationCacheKey(controller, pillKey, reference)
+    var totalDurationMs by remember(durationCacheKey, presentationRuntime) {
+        mutableIntStateOf(presentationRuntime.cachedDurationMs(durationCacheKey) ?: 0)
+    }
     var loading by remember(pillKey, epoch) { mutableStateOf(false) }
+    val startingPlayback = remember(pillKey, epoch) { mutableStateOf(false) }
     var failed by remember(pillKey, epoch) { mutableStateOf(false) }
     var storageFailed by remember(pillKey, epoch) { mutableStateOf(false) }
 
@@ -314,14 +234,7 @@ internal fun MediaVoiceBubble(
         storageFailed = cause.parksForStorage()
         failed = true
     }
-    // Auto-download gate (#407): retained/cached own clips always materialize;
-    // a cache-missing own clip waits during an explicit backlog pause. Incoming
-    // clips honor the Audio matrix row unless the attachment is already local.
-    // A cached voice file or controller plaintext
-    // cache means re-entering the chat should start at Play instead of showing
-    // a fake Download affordance. Policy can grant an idle intent but cannot
-    // revoke accepted work; a tap promotes the intent so manual fetch/playback
-    // remains available even when auto-download is off.
+    // Auto-download gate (#407): cached/retained clips stay playable; taps promote manual download.
     val automaticDownloadsPaused = controller.automaticEncryptedAttachmentDownloadsPaused(sender, messageIdHex)
     // The reader's Cancel is persisted per attachment, so policy cannot restart what they stopped.
     val cancelledByReader = controller.automaticAttachmentDownloadSuppressed(messageIdHex, attachmentIndex)
@@ -350,7 +263,10 @@ internal fun MediaVoiceBubble(
     ) {
         materializationIntent = materializationIntent.afterParkedDownloadFound()
     }
-    val hasLocal = localFile != null || cachedPlaintextOnEntry || retainedPlaintextOnEntry
+    val hasLocalPlaintext = cachedPlaintextOnEntry || retainedPlaintextOnEntry
+    val voiceReadyDeferred = canDeferCachedVoiceMaterialization(localFile, hasLocalPlaintext, totalDurationMs, failed)
+    val voiceReadyForPlay = localFile != null || voiceReadyDeferred
+    val hasLocal = localFile != null || hasLocalPlaintext
     val probesReady = cachedVoice.resolved.value && retained.resolved.value
     val idleRemote = isIdleRemoteAttachment(startDownload, probesReady, hasLocal)
     val transfer =
@@ -381,17 +297,13 @@ internal fun MediaVoiceBubble(
     val activeDurationMs =
         playback?.durationMs?.takeIf { it > 0 } ?: totalDurationMs
     val activePositionMs = playback?.positionMs ?: 0
-    val progressFraction =
-        if (activeDurationMs > 0) {
-            (activePositionMs.toFloat() / activeDurationMs.toFloat()).coerceIn(0f, 1f)
-        } else {
-            0f
-        }
+    val progressFraction = voiceProgressFraction(activePositionMs, activeDurationMs)
 
     /** Drops a corrupt cached voice file so the next play re-downloads it. */
     suspend fun clearBadVoiceCache(reason: String) {
         Log.w("MediaVoiceBubble", "voice_cache_cleared reason=${reason.replace(' ', '_')}")
         clearVoiceAttachmentCacheAfterPlaybackFailure(context, controller, messageIdHex, attachmentIndex, reference)
+        presentationRuntime.clearCachedDuration(durationCacheKey)
         localFile = null
         totalDurationMs = 0
         markFailed()
@@ -420,15 +332,16 @@ internal fun MediaVoiceBubble(
             priority = AttachmentDownloadPriority.Interactive,
         )
 
-    /** Plays a materialized voice file after validating it, re-materializing retained local clips when retired. */
-    suspend fun playReadyVoice(file: java.io.File) {
-        playOrRevalidateVoiceFile(
-            file = file,
-            request = materializationRequest,
-            runtime = presentationRuntime,
-            retainedPlaintextOnEntry = retainedPlaintextOnEntry,
-            validate = { validatedAttachmentCacheFile(file) },
+    /** Plays a voice clip, re-materializing retained local clips when its ephemeral copy was retired or deferred. */
+    suspend fun playReadyVoice(file: java.io.File?) {
+        startVoiceBubblePlayback(
+            startingPlayback,
+            file,
+            materializationRequest,
+            presentationRuntime,
+            retainedPlaintextOnEntry,
             onMissing = {
+                presentationRuntime.clearCachedDuration(durationCacheKey)
                 localFile = null
                 totalDurationMs = 0
                 reloadToken++
@@ -438,19 +351,16 @@ internal fun MediaVoiceBubble(
                 localFile = playable
                 val source =
                     controller.voicePlaybackSource(appState, messageIdHex, playbackTitleCopy, focusPlaybackMessage)
-                        ?: return@playOrRevalidateVoiceFile
-                val result = presentationRuntime.play(pillKey, playable, controller.group.groupIdHex, source)
+                        ?: return@startVoiceBubblePlayback
+                val result =
+                    presentationRuntime.play(pillKey, playable, controller.group.groupIdHex, source, durationCacheKey)
                 if (shouldInvalidateVoiceAttachmentCache(result)) clearBadVoiceCache("playback start failed")
             },
         )
     }
 
-    LaunchedEffect(pillKey, epoch, reference.mediaType, presentationRuntime) {
-        presentationRuntime.playbackFailures.collect { failure ->
-            if (failure.key == pillKey && failure.invalidatesCache) {
-                clearBadVoiceCache("playback error")
-            }
-        }
+    voicePlaybackFailureEffect(pillKey, epoch, reference.mediaType, presentationRuntime) {
+        clearBadVoiceCache("playback error")
     }
 
     voiceAutoMaterializationEffect(
@@ -462,6 +372,7 @@ internal fun MediaVoiceBubble(
         runtime = presentationRuntime,
         request = materializationRequest,
         retainedPlaintextOnEntry = retainedPlaintextOnEntry,
+        deferLocalMaterialization = voiceReadyDeferred,
         onLoadingChanged = { loading = it },
         onSucceeded = { failed = false },
         onFailed = { cause ->
@@ -477,7 +388,7 @@ internal fun MediaVoiceBubble(
         sourceEpoch = epoch,
         controller = controller,
         appState = appState,
-        isReady = { localFile != null },
+        isReady = { voiceReadyForPlay },
         ensureMaterialization = {
             if (failed) {
                 failed = false
@@ -487,23 +398,30 @@ internal fun MediaVoiceBubble(
         },
     )
 
-    // Surface a cached duration as soon as the file is materialized so the
-    // bubble shows "0:12" instead of "0:00" before the user taps Play.
-    LaunchedEffect(pillKey, epoch, localFile, presentationRuntime) {
+    LaunchedEffect(durationCacheKey, localFile, presentationRuntime) {
         val file = localFile ?: return@LaunchedEffect
         if (totalDurationMs == 0) {
-            val probed = presentationRuntime.durationMs(file)
+            val domain = receivedVoiceTrustDomain(controller, reference, mine, sender)
+            val probed = presentationRuntime.durationMs(file, durationCacheKey, domain)
             if (probed > 0) totalDurationMs = probed
         }
     }
 
+    val retryTransfer = {
+        controller.retryAttachmentTransfer(
+            messageIdHex,
+            attachmentIndex,
+            onAccepted = { controller.requestAttachmentDownload(messageIdHex, attachmentIndex) },
+            onFailure = { markFailed(it) },
+        )
+    }
     Column {
         VoiceAttachmentContent(
             loading = loading,
             failed = failed,
             storageBlocked = failed && storageFailed,
             startDownload = startDownload,
-            localFileAvailable = localFile != null,
+            localFileAvailable = voiceReadyForPlay,
             isPlaying = isPlayingThis,
             isPaused = isPausedThis,
             activePositionMs = activePositionMs,
@@ -514,47 +432,29 @@ internal fun MediaVoiceBubble(
             // The speed pill only makes sense for the clip that owns playback; a
             // seek needs a known duration to turn the track fraction into a position.
             playbackSpeed = playback?.speed?.takeIf { isPlayingThis || isPausedThis },
-            onSeek =
-                if ((isPlayingThis || isPausedThis) && activeDurationMs > 0) {
-                    { fraction -> presentationRuntime.seekTo(pillKey, (fraction * activeDurationMs).toInt()) }
-                } else {
-                    null
-                },
+            onSeek = voiceSeekHandler(isPlayingThis || isPausedThis, activeDurationMs, pillKey, presentationRuntime),
             onCycleSpeed = presentationRuntime::cycleSpeed,
             onLongPress = onLongPress,
-            transfer = transfer.takeUnless { localFile != null },
+            transfer = transfer.takeUnless { voiceReadyForPlay },
             sending = sending,
-            onRetryTransfer = {
-                controller.retryAttachmentTransfer(
-                    messageIdHex,
-                    attachmentIndex,
-                    onAccepted = { controller.requestAttachmentDownload(messageIdHex, attachmentIndex) },
-                    onFailure = { markFailed(it) },
-                )
-            },
+            onRetryTransfer = retryTransfer,
             onActionClick = {
-                when {
-                    failed ->
-                        controller.retryAttachmentTransfer(
-                            messageIdHex,
-                            attachmentIndex,
-                            onAccepted = { controller.requestAttachmentDownload(messageIdHex, attachmentIndex) },
-                            onFailure = { markFailed(it) },
-                        )
-                    loading || localFile == null ->
-                        controller.requestAttachmentDownload(messageIdHex, attachmentIndex)
-                    isPlayingThis -> {
+                handleVoiceBubbleActionClick(
+                    failed = failed,
+                    loading = loading,
+                    voiceReadyForPlay = voiceReadyForPlay,
+                    isPlayingThis = isPlayingThis,
+                    onRetry = retryTransfer,
+                    onDownload = { controller.requestAttachmentDownload(messageIdHex, attachmentIndex) },
+                    onPause = {
                         failed = false
                         presentationRuntime.pause()
-                    }
-                    else -> {
+                    },
+                    onPlay = {
                         failed = false
-                        scope.launch {
-                            val readyFile = localFile ?: return@launch
-                            playReadyVoice(readyFile)
-                        }
-                    }
-                }
+                        scope.launch { playReadyVoice(localFile) }
+                    },
+                )
             },
         )
         if (!mine && audioTranscription != null) {
