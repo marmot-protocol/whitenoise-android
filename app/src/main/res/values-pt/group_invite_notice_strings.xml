@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_member_invitation_delayed_too_large">Grande demais para os relays de entrada. O White Noise continuará tentando.</string>
+    <string name="group_member_invitation_expired">O convite expirou antes de a pessoa entrar. Remova-a e convide-a novamente.</string>
+    <string name="group_member_invitation_expired_off_roster">O convite expirou antes de a pessoa entrar</string>
+    <string name="group_member_invitation_expired_earlier">Um convite anterior expirou antes de a pessoa entrar</string>
+    <string name="group_member_invitation_expired_own_device">O convite para o seu outro dispositivo expirou</string>
+    <string name="group_invite_dismiss_expired_description">Fechar convite expirado para %1$s</string>
+    <string name="group_invite_dismiss_expired_own_device_description">Fechar convite expirado para o seu outro dispositivo</string>
+    <string name="group_invite_dismiss_failed">Não foi possível fechar. Tente novamente.</string>
+    <plurals name="group_expired_invitations_notice">
+        <item quantity="one">%d convite expirado</item>
+        <item quantity="other">%d convites expirados</item>
+    </plurals>
+</resources>

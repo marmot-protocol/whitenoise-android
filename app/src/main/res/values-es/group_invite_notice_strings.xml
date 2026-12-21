@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_member_invitation_delayed_too_large">Demasiado grande para sus relés de entrada. White Noise seguirá intentando.</string>
+    <string name="group_member_invitation_expired">La invitación caducó antes de que se uniera. Quita a esa persona del grupo y vuelve a invitarla.</string>
+    <string name="group_member_invitation_expired_off_roster">La invitación caducó antes de que se uniera</string>
+    <string name="group_member_invitation_expired_earlier">Una invitación anterior caducó antes de que se uniera</string>
+    <string name="group_member_invitation_expired_own_device">La invitación a tu otro dispositivo caducó</string>
+    <string name="group_invite_dismiss_expired_description">Cerrar la invitación caducada de %1$s</string>
+    <string name="group_invite_dismiss_expired_own_device_description">Cerrar la invitación caducada de tu otro dispositivo</string>
+    <string name="group_invite_dismiss_failed">No se pudo cerrar. Inténtalo de nuevo.</string>
+    <plurals name="group_expired_invitations_notice">
+        <item quantity="one">%d invitación caducada</item>
+        <item quantity="other">%d invitaciones caducadas</item>
+    </plurals>
+</resources>

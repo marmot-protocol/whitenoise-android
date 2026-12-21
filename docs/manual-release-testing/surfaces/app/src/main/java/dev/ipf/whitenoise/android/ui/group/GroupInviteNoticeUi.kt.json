@@ -1,0 +1,163 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteNoticeUi.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "InviteNoticeText",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteNoticeUi.kt",
+        "anchor": "fun InviteNoticeText(",
+        "test_ids": [
+          "GRP-065"
+        ]
+      },
+      {
+        "surface": "ExpiredInviteDismissAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteNoticeUi.kt",
+        "anchor": "fun ExpiredInviteDismissAction(",
+        "test_ids": [
+          "GRP-065"
+        ]
+      },
+      {
+        "surface": "MemberExpiredInviteDismissAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteNoticeUi.kt",
+        "anchor": "fun MemberExpiredInviteDismissAction(",
+        "test_ids": [
+          "GRP-065"
+        ]
+      },
+      {
+        "surface": "GroupExpiredInviteRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteNoticeUi.kt",
+        "anchor": "fun GroupExpiredInviteRow(",
+        "test_ids": [
+          "GRP-065"
+        ]
+      },
+      {
+        "surface": "ExpiredInviteRowContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteNoticeUi.kt",
+        "anchor": "fun ExpiredInviteRowContent(",
+        "test_ids": [
+          "GRP-065"
+        ]
+      },
+      {
+        "surface": "GroupExpiredInvitesNotice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteNoticeUi.kt",
+        "anchor": "fun GroupExpiredInvitesNotice(",
+        "test_ids": [
+          "GRP-065"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Pending Welcomes and expired invitations refresh on start, 30-second reconcile, Welcome/delivery events and roster changes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteNoticeUi.kt",
+        "anchor": "internal fun rememberGroupInviteNotices(",
+        "test_ids": [
+          "GRP-065"
+        ]
+      },
+      {
+        "surface": "Screen-level dismiss callback survives lazy list scrolling and reports failure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteNoticeUi.kt",
+        "anchor": "R.string.group_invite_dismiss_failed",
+        "test_ids": [
+          "GRP-065"
+        ]
+      },
+      {
+        "surface": "Member status: group_member_invitation_delayed_too_large",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteNoticeUi.kt",
+        "anchor": "R.string.group_member_invitation_delayed_too_large",
+        "test_ids": [
+          "GRP-065"
+        ]
+      },
+      {
+        "surface": "Member status: group_member_invitation_delayed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteNoticeUi.kt",
+        "anchor": "R.string.group_member_invitation_delayed",
+        "test_ids": [
+          "GRP-065"
+        ]
+      },
+      {
+        "surface": "Member status: group_member_invitation_expired",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteNoticeUi.kt",
+        "anchor": "R.string.group_member_invitation_expired",
+        "test_ids": [
+          "GRP-065"
+        ]
+      },
+      {
+        "surface": "Expired invitation dismiss label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteNoticeUi.kt",
+        "anchor": "R.string.dismiss",
+        "test_ids": [
+          "GRP-065"
+        ]
+      },
+      {
+        "surface": "Expired invitation dismiss accessibility label for a member",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteNoticeUi.kt",
+        "anchor": "R.string.group_invite_dismiss_expired_description",
+        "test_ids": [
+          "GRP-065"
+        ]
+      },
+      {
+        "surface": "Expired own-device invitation row title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteNoticeUi.kt",
+        "anchor": "R.string.you",
+        "test_ids": [
+          "GRP-065"
+        ]
+      },
+      {
+        "surface": "Below-roster status: group_member_invitation_expired_own_device",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteNoticeUi.kt",
+        "anchor": "R.string.group_member_invitation_expired_own_device",
+        "test_ids": [
+          "GRP-065"
+        ]
+      },
+      {
+        "surface": "Below-roster status: group_member_invitation_expired_off_roster",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteNoticeUi.kt",
+        "anchor": "R.string.group_member_invitation_expired_off_roster",
+        "test_ids": [
+          "GRP-065"
+        ]
+      },
+      {
+        "surface": "Below-roster status: group_member_invitation_expired_earlier",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteNoticeUi.kt",
+        "anchor": "R.string.group_member_invitation_expired_earlier",
+        "test_ids": [
+          "GRP-065"
+        ]
+      },
+      {
+        "surface": "Expired own-device invitation dismiss accessibility label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteNoticeUi.kt",
+        "anchor": "R.string.group_invite_dismiss_expired_own_device_description",
+        "test_ids": [
+          "GRP-065"
+        ]
+      },
+      {
+        "surface": "Group details expired invitations notice plural",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteNoticeUi.kt",
+        "anchor": "R.plurals.group_expired_invitations_notice",
+        "test_ids": [
+          "GRP-065"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

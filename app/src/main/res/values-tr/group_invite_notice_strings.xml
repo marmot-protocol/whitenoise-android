@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_member_invitation_delayed_too_large">Gelen kutusu röleleri için çok büyük. White Noise denemeye devam edecek.</string>
+    <string name="group_member_invitation_expired">Davet, kişi katılmadan önce sona erdi. Kişiyi çıkarıp yeniden davet et.</string>
+    <string name="group_member_invitation_expired_off_roster">Davet, kişi katılmadan önce sona erdi</string>
+    <string name="group_member_invitation_expired_earlier">Önceki bir davet, kişi katılmadan önce sona erdi</string>
+    <string name="group_member_invitation_expired_own_device">Diğer cihazına gönderilen davetin süresi doldu</string>
+    <string name="group_invite_dismiss_expired_description">%1$s için süresi dolan daveti kapat</string>
+    <string name="group_invite_dismiss_expired_own_device_description">Diğer cihazın için süresi dolan daveti kapat</string>
+    <string name="group_invite_dismiss_failed">Kapatılamadı. Tekrar dene.</string>
+    <plurals name="group_expired_invitations_notice">
+        <item quantity="one">%d süresi dolan davet</item>
+        <item quantity="other">%d süresi dolan davet</item>
+    </plurals>
+</resources>

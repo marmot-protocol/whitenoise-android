@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_member_invitation_delayed_too_large">對方的收件中繼站無法接收這麼大的邀請。White Noise 會繼續嘗試。</string>
+    <string name="group_member_invitation_expired">邀請在對方加入前已過期。請移除對方並重新邀請。</string>
+    <string name="group_member_invitation_expired_off_roster">邀請在對方加入前已過期</string>
+    <string name="group_member_invitation_expired_earlier">先前的一次邀請在對方加入前已過期</string>
+    <string name="group_member_invitation_expired_own_device">傳送到你另一台裝置的邀請已過期</string>
+    <string name="group_invite_dismiss_expired_description">關閉 %1$s 的過期邀請</string>
+    <string name="group_invite_dismiss_expired_own_device_description">關閉你另一台裝置的過期邀請</string>
+    <string name="group_invite_dismiss_failed">無法關閉。請再試一次。</string>
+    <plurals name="group_expired_invitations_notice">
+        <item quantity="other">%d 個過期邀請</item>
+    </plurals>
+</resources>
