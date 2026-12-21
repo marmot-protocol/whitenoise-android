@@ -11,26 +11,49 @@ import dev.ipf.whitenoise.android.ui.InstalledEmojiPicker
 
 /** Invalidates transient picker metadata after an MDK install or removal. MDK owns the library. */
 internal class EmojiSetLibrary {
-    private data class PickerCacheKey(
+    private data class CachedPicker(
         val account: String,
         val generation: Int,
         val revision: Int,
+        val picker: InstalledEmojiPicker,
     )
+
+    private val cacheLock = Any()
 
     var revision by mutableIntStateOf(0)
         private set
 
-    @Volatile
-    private var cachedPickerKey: PickerCacheKey? = null
+    private var cacheEpoch = 0L
+    private var cachedPicker: CachedPicker? = null
 
-    @Volatile
-    private var cachedPickerValue: InstalledEmojiPicker? = null
-
+    /** Invalidates cached picker entries and bumps [revision] after an MDK install or removal. */
     fun invalidate() {
-        cachedPickerKey = null
-        cachedPickerValue = null
+        synchronized(cacheLock) {
+            cacheEpoch++
+            cachedPicker = null
+        }
         revision++
     }
+
+    /** Drops cached picker metadata and decoded thumbnails on account switch or memory trim. */
+    fun clearCache() {
+        synchronized(cacheLock) {
+            cacheEpoch++
+            cachedPicker = null
+        }
+    }
+
+    /** Drops cached picker state and relay discovery markers for a signed-out or wiped [account]. */
+    fun forgetAccount(account: String) {
+        synchronized(cacheLock) {
+            cacheEpoch++
+            if (cachedPicker?.account == account) cachedPicker = null
+            discovered.removeAll { it.first == account }
+        }
+    }
+
+    /** Snapshots the cache invalidation epoch before loading installed emoji off the main thread. */
+    fun cacheEpoch(): Long = synchronized(cacheLock) { cacheEpoch }
 
     /** Returns the cached installed-emoji picker for the exact active owner and revision, or null. */
     fun cachedPicker(
@@ -38,20 +61,24 @@ internal class EmojiSetLibrary {
         generation: Int,
         revision: Int,
     ): InstalledEmojiPicker? =
-        cachedPickerValue?.takeIf {
-            cachedPickerKey == PickerCacheKey(account, generation, revision)
+        synchronized(cacheLock) {
+            cachedPicker
+                ?.takeIf { it.account == account && it.generation == generation && it.revision == revision }
+                ?.picker
         }
 
-    /** Retains one picker for the latest owner and revision, dropping any prior account's metadata and pixels. */
+    /** Retains one picker if [epoch] and [revision] are still current, dropping any prior account's pixels. */
     fun putPicker(
         account: String,
         generation: Int,
         revision: Int,
+        epoch: Long,
         picker: InstalledEmojiPicker,
     ) {
-        if (this.revision != revision) return
-        cachedPickerValue = picker
-        cachedPickerKey = PickerCacheKey(account, generation, revision)
+        synchronized(cacheLock) {
+            if (cacheEpoch != epoch || this.revision != revision) return
+            cachedPicker = CachedPicker(account, generation, revision, picker)
+        }
     }
 
     private val discovered = mutableSetOf<Pair<String, Int>>()
@@ -60,14 +87,14 @@ internal class EmojiSetLibrary {
     fun hasDiscovered(
         account: String,
         generation: Int,
-    ): Boolean = (account to generation) in discovered
+    ): Boolean = synchronized(cacheLock) { (account to generation) in discovered }
 
     /** Records a sync every relay answered. An incomplete or failed one is retried on the next open. */
     fun markDiscovered(
         account: String,
         generation: Int,
     ) {
-        discovered += account to generation
+        synchronized(cacheLock) { discovered += account to generation }
     }
 }
 

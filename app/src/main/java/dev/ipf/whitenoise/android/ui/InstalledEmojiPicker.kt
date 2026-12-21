@@ -70,6 +70,7 @@ internal fun rememberInstalledEmojiPicker(appState: WhiteNoiseAppState?): Instal
         val cached = appState.emojiSetLibrary.cachedPicker(account, generation, revision)
         val picker by produceState<InstalledEmojiPicker?>(cached) {
             if (value != null) return@produceState
+            val loadEpoch = appState.emojiSetLibrary.cacheEpoch()
             try {
                 val entries = appState.marmotIo { installedEmojiByCode(installedCustomEmoji(account)) }
                 if (appState.activeAccountRef == account && appState.runtimeGeneration == generation) {
@@ -89,7 +90,7 @@ internal fun rememberInstalledEmojiPicker(appState: WhiteNoiseAppState?): Instal
                                 appState.activeAccountRef == account && appState.runtimeGeneration == generation
                             }
                         }
-                    appState.emojiSetLibrary.putPicker(account, generation, revision, loaded)
+                    appState.emojiSetLibrary.putPicker(account, generation, revision, loadEpoch, loaded)
                     value = loaded
                 }
             } catch (cancelled: CancellationException) {
