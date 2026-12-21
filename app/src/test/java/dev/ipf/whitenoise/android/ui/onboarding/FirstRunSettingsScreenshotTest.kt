@@ -35,7 +35,7 @@ class FirstRunSettingsScreenshotTest : ShotsComposeTest() {
         rtl: Boolean = false,
     ) {
         // Keep the installed version and distribution stable across CI builds.
-        val updates = AppUpdateInfo("2026.11.17", null, null, null, null)
+        val updates = AppUpdateInfo("2026.12.21", null, null, null, null)
         composeRule.setContent {
             ShotsScaledTheme(
                 darkTheme = amoled,

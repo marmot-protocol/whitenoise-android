@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/marmotkit/STABLE_PROMOTION.json",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Match the tested staging revision to the Stable promotion record and verify the installed production version and MarmotKit build.",
+        "source": "app/src/main/marmotkit/STABLE_PROMOTION.json",
+        "anchor": "staging_commit",
+        "test_ids": [
+          "SET-019"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
