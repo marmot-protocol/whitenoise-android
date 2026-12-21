@@ -3,9 +3,16 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.LayoutDirection
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.InviteAcceptance
@@ -14,8 +21,10 @@ import dev.ipf.whitenoise.android.state.ProfileGroupInviteProgress
 import dev.ipf.whitenoise.android.state.ProfileGroupInviteResult
 import dev.ipf.whitenoise.android.state.ProfileGroupInviteSnapshot
 import dev.ipf.whitenoise.android.state.ProfileGroupInviteTarget
+import dev.ipf.whitenoise.android.ui.conversation.messages.PROFILE_GROUP_INVITE_STATUS_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.ProfileGroupInviteDetails
 import dev.ipf.whitenoise.android.ui.conversation.messages.ProfileGroupInviteStatus
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -51,6 +60,40 @@ class ProfileGroupInviteStatusScreenshotTest : ShotsComposeV2Test() {
             layoutDirection = LayoutDirection.Rtl,
         )
 
+    /** Captures the terminal strip when destinations report different delivery states. */
+    @Test
+    fun mixedAcceptanceStripLight() =
+        captureStrip(
+            "profile_group_invite_status_mixed_acceptance_light",
+            RUNNING_SNAPSHOT.copy(
+                groups =
+                    RUNNING_SNAPSHOT.groups
+                        .zip(listOf(InviteAcceptance.QUEUED, InviteAcceptance.UNCONFIRMED))
+                        .map { (group, acceptance) -> group.copy(result = ProfileGroupInviteResult.Accepted(acceptance)) },
+                phase = ProfileGroupInvitePhase.Finished,
+            ),
+        )
+
+    /** Exercises wrapping in the actual modal with long action labels and the system font scale. */
+    @Test
+    @OptIn(ExperimentalRoborazziApi::class)
+    @Config(qualifiers = "fi-ldrtl-w280dp-h780dp-mdpi", fontScale = 2f)
+    fun detailsPartialFailureLargeRtl() {
+        showStrip(PARTIAL_FAILURE_SNAPSHOT, darkTheme = true, fontScale = 2f, layoutDirection = LayoutDirection.Rtl)
+        composeRule.onNodeWithTag(PROFILE_GROUP_INVITE_STATUS_TEST_TAG).performClick()
+        composeRule.mainClock.advanceTimeBy(1_000)
+        val rowPositions =
+            listOf("Sulje", "Yritä uudelleen", "Ohita").map { label ->
+                composeRule
+                    .onNode(hasText(label) and hasAnyAncestor(hasTestTag("sheet.surface")))
+                    .assertIsDisplayed()
+                    .fetchSemanticsNode()
+                    .boundsInRoot.top
+            }
+        assertTrue("The details actions should wrap at 200% font scale: $rowPositions", rowPositions.distinct().size > 1)
+        captureScreenRoboImage("src/test/snapshots/profile_group_invite_details_large_rtl.png")
+    }
+
     /** Captures the details sheet content showing Admin role, failure guidance, and Wait outcome. */
     @Test
     fun detailsPartialFailureDark() {
@@ -74,6 +117,16 @@ class ProfileGroupInviteStatusScreenshotTest : ShotsComposeV2Test() {
         fontScale: Float = 1f,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     ) {
+        showStrip(snapshot, darkTheme, fontScale, layoutDirection)
+        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$name.png")
+    }
+
+    private fun showStrip(
+        snapshot: ProfileGroupInviteSnapshot,
+        darkTheme: Boolean,
+        fontScale: Float,
+        layoutDirection: LayoutDirection,
+    ) {
         composeRule.setContent {
             ShotsScaledTheme(darkTheme = darkTheme, fontScale = fontScale, layoutDirection = layoutDirection) {
                 Surface(modifier = Modifier.testTag(TAG)) {
@@ -86,7 +139,6 @@ class ProfileGroupInviteStatusScreenshotTest : ShotsComposeV2Test() {
                 }
             }
         }
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$name.png")
     }
 
     private companion object {

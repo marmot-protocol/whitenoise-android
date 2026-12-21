@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -53,6 +54,7 @@ internal data class BackgroundOperationSummary(
     val detail: String? = null,
     val count: String? = null,
     val maxTitleLines: Int = 1,
+    val maxDetailLines: Int = 1,
 )
 
 /** Actions available in the operation's current phase. */
@@ -130,7 +132,7 @@ private fun BackgroundOperationStatusRow(
         ) {
             icon()
             Column(modifier = Modifier.weight(1f)) {
-                Text(
+                EmojiLabel(
                     text = summary.title,
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = summary.maxTitleLines,
@@ -141,7 +143,7 @@ private fun BackgroundOperationStatusRow(
                         text = summary.detail,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = summary.maxDetailLines,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -183,9 +185,9 @@ private fun BackgroundOperationDetailsSheet(
     val terminal = rememberSheetTerminalMotion(sheet)
     WhiteNoiseModalBottomSheet(onDismissRequest = { terminal.close(onClose) }, sheetState = sheet) {
         details()
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.spaceLg, vertical = 12.dp),
-            horizontalArrangement = Arrangement.End,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
             TextButton(onClick = { terminal.close(onClose) }) { Text(stringResource(R.string.close)) }
             actions.cancel?.let { cancel -> TextButton(onClick = cancel) { Text(stringResource(R.string.cancel)) } }

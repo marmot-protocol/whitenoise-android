@@ -177,6 +177,27 @@ class AccountWipeMemberMuteRetentionTest {
             assertTrue(preserved.exists())
         }
 
+    @Test
+    fun refusedActiveWipeStillRetiresTheOldInviteResultAndRetry() =
+        runBlocking {
+            val state = appState()
+            val owner = state.profileGroupInvites
+            val failure = ProfileGroupInviteResult.Failed(ErrorPresentation(AppText.Plain("fail"), "report"))
+            assertTrue(
+                owner.start(WIPED_ACCOUNT, "Alex", listOf(ProfileGroupInviteTarget(GROUP, "Family")), { true }) { _, _ ->
+                    failure
+                },
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+            val terminal = checkNotNull(owner.state.value)
+            assertTrue(terminal.canRetry)
+            localCleanupCompleted = false
+            assertFalse(checkNotNull(state.signOutAndWipeActiveAccount()).native.localCleanup.completed)
+            assertEquals(WIPED_ACCOUNT, state.activeAccountRef)
+            assertNull(owner.state.value)
+            assertFalse(owner.retry(terminal.id))
+        }
+
     /** A refused wipe preserves the saved take, and a successful retry purges only the wiped account. */
     @Test
     fun voiceDraftPurgesOnlyWhenNativeWipeCompletes() =

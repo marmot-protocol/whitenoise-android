@@ -121,7 +121,11 @@ internal class ProfileGroupInvites(
     fun retry(expectedId: Long? = null): Boolean {
         val current = state.value?.takeIf { expectedId == null || it.id == expectedId }
         val lastRequest = request
-        if (current?.canRetry != true || lastRequest?.stillOwned() != true) return false
+        if (current?.canRetry != true) return false
+        if (lastRequest?.stillOwned() != true) {
+            clear()
+            return false
+        }
         val groups =
             current.groups.map { group ->
                 if (group.result is ProfileGroupInviteResult.Failed) {
@@ -209,7 +213,7 @@ internal class ProfileGroupInvites(
     }
 
     /** Drops both the visible snapshot and its retained retry handler. */
-    private fun clear() {
+    fun clear() {
         request = null
         snapshots.value = null
     }

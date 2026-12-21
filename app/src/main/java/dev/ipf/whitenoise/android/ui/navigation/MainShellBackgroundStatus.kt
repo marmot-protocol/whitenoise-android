@@ -25,7 +25,8 @@ internal data class MainShellBackgroundStatus(
 /** Observes whether forwarding or profile group-invite strips are visible for the active account and runtime. */
 @Composable
 internal fun rememberMainShellBackgroundStatusVisibility(appState: WhiteNoiseAppState): MainShellBackgroundStatus {
-    val forwardVisible by appState.forwarding.visible.collectAsState(initial = false)
+    val forwarding = appState.forwarding
+    val forwardVisible by forwarding.visible.collectAsState(initial = forwarding.isVisible)
     val inviteOwner = appState.profileGroupInvites
     val inviteId by inviteOwner.operationId.collectAsState(initial = inviteOwner.currentOperationId)
     val inviteVisible = !appState.appLock.screenVisible && inviteId?.let(inviteOwner::isVisible) == true

@@ -211,8 +211,8 @@ private suspend fun WhiteNoiseAppState.acknowledgeGroupChange(
     accountRef: String,
     groupIdHex: String,
 ): Boolean =
-    marmotIo {
-        if (this !== runtime || !wanted()) return@marmotIo false
+    marmotIoIfAvailable {
+        if (this !== runtime || !wanted()) return@marmotIoIfAvailable false
         for (caution in cautions) {
             when (caution) {
                 GroupChangeCaution.CatchingUp -> acknowledgeGroupCatchingUp(accountRef, groupIdHex)
@@ -220,7 +220,7 @@ private suspend fun WhiteNoiseAppState.acknowledgeGroupChange(
             }
         }
         true
-    }
+    } ?: false
 
 /** Normalizes a reviewed group-change member reference to lowercase hex off Main when needed. */
 private suspend fun WhiteNoiseAppState.resolveReviewedMemberRef(reference: String): String =

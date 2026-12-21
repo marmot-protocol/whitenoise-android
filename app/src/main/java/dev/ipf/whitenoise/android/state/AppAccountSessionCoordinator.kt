@@ -154,6 +154,8 @@ internal class AppAccountSessionCoordinator(
     private val stateDispatcher: CoroutineDispatcher,
     private val listenerTeardown: () -> AppRuntimeListenerTeardownOwner,
     private val activation: AppAccountSessionActivation,
+    /** One selection receipt authority, also consumed by the facade's native projection adapters. */
+    val handoff: AccountSwitchLocalSnapshotHandoff = AccountSwitchLocalSnapshotHandoff(),
 ) {
     private val lifetime = Mutex()
     private val activationWork = ActivationWork()
@@ -162,9 +164,6 @@ internal class AppAccountSessionCoordinator(
     suspend fun <T> withLifetime(block: suspend () -> T): T = lifetime.withLock { block() }
 
     val bootstrapAttempts = BootstrapAttemptCoordinator()
-
-    /** One selection receipt authority, also consumed by the facade's native projection adapters. */
-    val handoff = AccountSwitchLocalSnapshotHandoff()
 
     /** Outdates work begun for an account's copy once that copy is removed from this device. */
     val copyLifetimes = AccountCopyLifetimes()

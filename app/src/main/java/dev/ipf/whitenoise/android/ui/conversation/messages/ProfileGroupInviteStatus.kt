@@ -75,6 +75,10 @@ internal fun ProfileGroupInviteStatus(
         snapshot.groups.count { group ->
             group.result != ProfileGroupInviteResult.Pending && group.result != ProfileGroupInviteResult.Adding
         }
+    val showBatchAcceptanceNotes =
+        snapshot.isTerminal &&
+            snapshot.groups.size > 1 &&
+            snapshot.groups.all { it.result is ProfileGroupInviteResult.Accepted }
     key(snapshot.id) {
         BackgroundOperationStatus(
             summary =
@@ -85,6 +89,7 @@ internal fun ProfileGroupInviteStatus(
                     detail = profileGroupInviteDetail(snapshot),
                     count = if (snapshot.isTerminal) null else "$finished/${snapshot.groups.size}",
                     maxTitleLines = 2,
+                    maxDetailLines = if (showBatchAcceptanceNotes) Int.MAX_VALUE else 1,
                 ),
             actions =
                 BackgroundOperationActions(

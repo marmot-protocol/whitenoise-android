@@ -329,6 +329,52 @@ class ProfileGroupInviteWaitTest {
             }
         }
 
+    @Test
+    fun terminalInviteDoesNotSurviveAnAbortedAccountSwitch() =
+        runBlocking {
+            val state = appState()
+            val account = state.activeAccountRef
+            val terminal = finishFailedInvite(state.profileGroupInvites)
+            val switch = state.accountSwitchHandoff.beginRequest("other-account")
+            state.accountSwitchHandoff.finishRequest(switch)
+            assertEquals(account, state.activeAccountRef)
+            assertNull(state.profileGroupInvites.state.value)
+            assertFalse(state.profileGroupInvites.retry(terminal.id))
+        }
+
+    @Test
+    fun clearingAccountCachesDropsTerminalInviteState() =
+        runBlocking {
+            val state = appState()
+            val terminal = finishFailedInvite(state.profileGroupInvites)
+            state.clearCrossAccountCachesForTest()
+            assertNull(state.profileGroupInvites.state.value)
+            assertFalse(state.profileGroupInvites.retry(terminal.id))
+        }
+
+    @Test
+    fun retryOnStaleOwnershipClearsTerminalInviteState() =
+        runBlocking {
+            val owner = appState().profileGroupInvites
+            var owned = true
+            val terminal = finishFailedInvite(owner, stillOwned = { owned })
+            owned = false
+            assertFalse(owner.retry(terminal.id + 1))
+            assertEquals(terminal, owner.state.value)
+            assertFalse(owner.retry(terminal.id))
+            assertNull(owner.state.value)
+        }
+
+    private suspend fun finishFailedInvite(
+        owner: ProfileGroupInvites,
+        stillOwned: () -> Boolean = { true },
+    ): ProfileGroupInviteSnapshot {
+        val failed = ProfileGroupInviteResult.Failed(ErrorPresentation(AppText.Plain("fail"), "report"))
+        assertTrue(owner.start("account", "Alex", REVIEWED_TARGETS.take(1), stillOwned) { _, _ -> failed })
+        awaitWithMainLooper { owner.state.value?.isTerminal == true }
+        return checkNotNull(owner.state.value)
+    }
+
     /** A deferred Dismiss from an earlier attempt cannot clear a retry result that terminated with the same ID. */
     @Test
     fun deferredDismissFromPriorAttemptCannotClearRetryResult() =

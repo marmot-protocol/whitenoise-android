@@ -37,6 +37,7 @@ internal class AppForwarding(
         )
     val state: StateFlow<ForwardOperationSnapshot?> = operation.state
     val visible = state.map { it != null }.distinctUntilChanged()
+    val isVisible: Boolean get() = state.value != null
 
     /** Phase timings of the visible forward operation, present only while local diagnostics are active. */
     private var activeDiagnostics: ForwardDiagnostics? = null

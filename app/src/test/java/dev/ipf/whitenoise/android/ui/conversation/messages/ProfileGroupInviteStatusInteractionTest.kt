@@ -2,12 +2,15 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.InviteAcceptance
@@ -23,6 +26,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -160,7 +165,19 @@ class ProfileGroupInviteStatusInteractionTest {
             }
         }
         composeRule.onNodeWithText("Invitations submitted for selected groups").assertIsDisplayed()
-        composeRule.onNodeWithText("Some invitations are queued.", substring = true).assertIsDisplayed()
+        composeRule
+            .onNodeWithText("Some invitations are queued.", substring = true, useUnmergedTree = true)
+            .assertIsDisplayed()
+        val noteLayout = mutableListOf<TextLayoutResult>()
+        composeRule
+            .onNodeWithText("Some invitations aren’t confirmed yet.", substring = true, useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(noteLayout) }
+        val layout = noteLayout.single()
+        assertTrue("Both delivery notes should be visible", layout.lineCount >= 2)
+        val lastLine = layout.lineCount - 1
+        assertFalse(layout.isLineEllipsized(lastLine))
+        assertEquals(layout.layoutInput.text.length, layout.getLineEnd(lastLine, visibleEnd = true))
         composeRule.onNodeWithText("Retry").assertDoesNotExist()
         composeRule.onNodeWithTag(PROFILE_GROUP_INVITE_STATUS_TEST_TAG).performClick()
         composeRule.onNodeWithText("Invitation queued").assertIsDisplayed()
@@ -186,11 +203,7 @@ class ProfileGroupInviteStatusInteractionTest {
         try {
             composeRule.setThemed {
                 Surface {
-                    if (owned.value) {
-                        ProfileGroupInviteStatusHost(owner)
-                    } else {
-                        ProfileGroupInviteStatusHost(owner)
-                    }
+                    ProfileGroupInviteStatusHost(owner)
                 }
             }
             composeRule.onNodeWithText("Adding Maya").assertIsDisplayed()
