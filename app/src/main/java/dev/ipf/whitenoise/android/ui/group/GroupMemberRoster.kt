@@ -238,8 +238,10 @@ internal fun GroupMemberRosterRow(
         } else {
             inviteDeliveryNote(deliveries, member.memberIdHex, mutationPending)
         }
+    val canRemove = controller.canRemoveRosterMember(member, isSelfRow)
     val statusLine =
-        invitationNote?.let(::invitationStatusLine) ?: notice?.let { inviteNoticeStatusLine(it, member.memberIdHex) }
+        invitationNote?.let(::invitationStatusLine)
+            ?: notice?.let { inviteNoticeStatusLine(it, member.memberIdHex, canRemove) }
     val deviceBlock = accountDeviceBlock.takeIf { controller.isSelfAdmin && !isSelfRow }
     val secondary = memberSecondaryContent(statusLine, deviceBlock)
     ChatInfoMemberCard(
@@ -262,6 +264,19 @@ internal fun GroupMemberRosterRow(
         }
     }
 }
+
+/** Whether the viewer's member menu offers Remove for [member], gating the remove-and-reinvite prompt. */
+private fun ConversationController.canRemoveRosterMember(
+    member: AppGroupMemberRecordFfi,
+    isSelfRow: Boolean,
+): Boolean =
+    GroupMemberMenuAction.RemoveMember in
+        groupMemberMenuActions(
+            viewerIsMember = isSelfMember,
+            viewerIsAdmin = isSelfAdmin,
+            targetIsSelf = isSelfRow,
+            targetIsAdmin = isAuthoritativeAdmin(member),
+        )
 
 /** Renders the clickable profile row inside a member card without nesting sibling card actions. */
 @Suppress("FunctionNaming", "LongParameterList")

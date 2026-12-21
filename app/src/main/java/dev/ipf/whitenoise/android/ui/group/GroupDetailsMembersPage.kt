@@ -141,7 +141,7 @@ internal fun groupDetailsMemberSections(inputs: GroupDetailsMembersInputs): Grou
         expiredInvites = {
             rememberExpiredInvitePlacement(rosterReady, controller, inviteDeliveries, inviteNotices, activeAccountIdHex)
         },
-        expiredInvite = { GroupExpiredInviteRow(appState, it, inviteNotices, dismissExpired) },
+        expiredInvite = { GroupExpiredInviteRow(appState, controller, it, inviteNotices, dismissExpired) },
     )
 }
 

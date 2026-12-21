@@ -231,6 +231,15 @@ class GroupInviteNoticesTest {
             assertEquals(3, placement.count)
         }
 
+    /** Verifies below-roster avatar fetch allows own-device rows and blocks remote fetch when media is blocked. */
+    @Test
+    fun allowExpiredInviteAvatarFetchRespectsOwnDeviceAndMediaBlock() {
+        assertTrue(allowExpiredInviteAvatarFetch(ownDevice = true, automaticMediaBlocked = true))
+        assertTrue(allowExpiredInviteAvatarFetch(ownDevice = true, automaticMediaBlocked = false))
+        assertTrue(allowExpiredInviteAvatarFetch(ownDevice = false, automaticMediaBlocked = false))
+        assertFalse(allowExpiredInviteAvatarFetch(ownDevice = false, automaticMediaBlocked = true))
+    }
+
     /** Verifies Overview hides expired-invite notices whenever the roster is unavailable (lists == null). */
     @Test
     fun placementIsEmptyWhenRosterIsUnavailable() =

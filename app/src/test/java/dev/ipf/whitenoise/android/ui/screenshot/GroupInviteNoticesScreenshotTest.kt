@@ -8,12 +8,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -142,6 +146,54 @@ class GroupInviteNoticesScreenshotTest : ShotsComposeTest() {
         }
         composeRule.onNodeWithTag("chat_info.expired_invites_notice").assertIsDisplayed().performClick()
         assertEquals(1, opened)
+    }
+
+    /** Non-admin viewers who cannot remove the invitee see the neutral expired label instead of a remove prompt. */
+    @Test fun expiredStatusShowsNeutralLabelWhenViewerCannotRemoveMember() {
+        val expired = GroupInviteNotice.Expired(listOf("c-linus"))
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                Column {
+                    inviteNoticeStatusLine(expired, ADA, canRemoveMember = true)()
+                    inviteNoticeStatusLine(expired, LINUS, canRemoveMember = false)()
+                }
+            }
+        }
+        composeRule.onNodeWithText(app.getString(R.string.group_member_invitation_expired)).assertIsDisplayed()
+        composeRule
+            .onNodeWithText(app.getString(R.string.group_member_invitation_expired_off_roster))
+            .assertIsDisplayed()
+    }
+
+    /** Banner and status labels use TextDirection.Content so English fallback renders cleanly in RTL layouts. */
+    @Test fun expiredNoticeAndStatusUseContentTextDirectionInRtl() {
+        val expired = GroupInviteNotice.Expired(listOf("c-linus"))
+        composeRule.setContent {
+            ShotsTheme(rtl = true) {
+                Column {
+                    GroupExpiredInvitesNotice(count = 3, onOpen = {})
+                    inviteNoticeStatusLine(expired, LINUS, canRemoveMember = true)()
+                }
+            }
+        }
+        val noticeLayouts = mutableListOf<TextLayoutResult>()
+        val statusLayouts = mutableListOf<TextLayoutResult>()
+        composeRule
+            .onNodeWithTag("chat_info.expired_invites_notice")
+            .fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult]
+            .action
+            ?.invoke(noticeLayouts)
+        composeRule
+            .onNodeWithTag("group-member-invite-notice.$LINUS")
+            .fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult]
+            .action
+            ?.invoke(statusLayouts)
+        val noticeStyle = noticeLayouts.single().layoutInput.style
+        val statusStyle = statusLayouts.single().layoutInput.style
+        assertEquals(TextDirection.Content, noticeStyle.textDirection)
+        assertEquals(TextDirection.Content, statusStyle.textDirection)
     }
 
     /** Renders the overview notice and all Members pending-Welcome and expired-invitation row variants. */

@@ -21,11 +21,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import dev.ipf.marmotkit.EventsSubscription
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -38,8 +38,11 @@ import dev.ipf.whitenoise.android.state.GroupInviteNotice
 import dev.ipf.whitenoise.android.state.GroupInviteNotices
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.allowExpiredInviteAvatarFetch
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.changesPendingWelcomes
 import dev.ipf.whitenoise.android.state.expiredInvitePlacement
+import dev.ipf.whitenoise.android.state.openRuntimeEventStream
 import dev.ipf.whitenoise.android.state.recipientKey
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.toRecord
@@ -138,19 +141,19 @@ private suspend fun observeInviteNoticeEvents(
         }
     }
     while (owner.owns()) {
-        // Created inside the IO context so a cancellation cannot drop the native handle unreleased (#3718).
-        var subscription: EventsSubscription? = null
-        try {
-            runCatchingCancellable { appState.marmotIo { subscription = subscribeEvents() } }
-            subscription?.let { live ->
-                owner.observe(
-                    nextEvent = { withContext(Dispatchers.IO) { live.next() } },
-                    isChange = { event -> event.changesPendingWelcomes(owner.accountRef, owner.groupIdHex) },
-                    onPendingChange = { pendingTriggers.trySend(Unit) },
-                )
+        val stream = runCatchingCancellable { appState.openRuntimeEventStream() }.getOrNull()
+        if (stream != null) {
+            withContext(Dispatchers.IO) {
+                try {
+                    owner.observe(
+                        nextEvent = { stream.next() },
+                        isChange = { event -> event.changesPendingWelcomes(owner.accountRef, owner.groupIdHex) },
+                        onPendingChange = { pendingTriggers.trySend(Unit) },
+                    )
+                } finally {
+                    withContext(NonCancellable) { runCatching { stream.destroy() } }
+                }
             }
-        } finally {
-            subscription?.let { withContext(NonCancellable + Dispatchers.IO) { runCatching { it.destroy() } } }
         }
         if (owner.owns()) delay(INVITE_NOTICE_SUBSCRIPTION_RETRY_MS)
     }
@@ -207,10 +210,14 @@ internal fun rememberExpiredInvitePlacement(
         )
     }
 
-/** The member row's wrapping status line for [notice], tagged by the member's [memberIdHex]. */
+/**
+ * The member row's wrapping status line for [notice], tagged by the member's [memberIdHex]. Reserves the
+ * remove-and-reinvite prompt for viewers who can remove the member; others see the neutral expired label.
+ */
 internal fun inviteNoticeStatusLine(
     notice: GroupInviteNotice,
     memberIdHex: String,
+    canRemoveMember: Boolean = true,
 ): @Composable () -> Unit =
     {
         val label =
@@ -221,7 +228,12 @@ internal fun inviteNoticeStatusLine(
                     } else {
                         R.string.group_member_invitation_delayed
                     }
-                is GroupInviteNotice.Expired -> R.string.group_member_invitation_expired
+                is GroupInviteNotice.Expired ->
+                    if (canRemoveMember) {
+                        R.string.group_member_invitation_expired
+                    } else {
+                        R.string.group_member_invitation_expired_off_roster
+                    }
             }
         InviteNoticeText(label, Modifier.testTag("group-member-invite-notice.$memberIdHex"))
     }
@@ -235,7 +247,7 @@ private fun InviteNoticeText(
 ) {
     Text(
         stringResource(label),
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier,
     )
@@ -287,6 +299,7 @@ internal fun MemberExpiredInviteDismissAction(
 @Composable
 internal fun GroupExpiredInviteRow(
     appState: WhiteNoiseAppState,
+    controller: ConversationController,
     row: ExpiredInviteRow,
     notices: GroupInviteNotices?,
     onDismissExpired: (String) -> Unit,
@@ -298,6 +311,8 @@ internal fun GroupExpiredInviteRow(
         avatarUrl = appState.contactAvatarSource(row.inviteeHex),
         dismissing = notices?.dismissing.orEmpty().contains(row.key),
         onDismiss = { onDismissExpired(row.key) },
+        allowRemoteAvatarFetch =
+            allowExpiredInviteAvatarFetch(ownDevice, controller.automaticMediaBlockedFor(row.inviteeHex)),
     )
 }
 
@@ -313,6 +328,7 @@ internal fun ExpiredInviteRowContent(
     avatarUrl: String?,
     dismissing: Boolean,
     onDismiss: () -> Unit,
+    allowRemoteAvatarFetch: Boolean = true,
 ) {
     val status =
         when (row.kind) {
@@ -333,8 +349,10 @@ internal fun ExpiredInviteRowContent(
             secondaryContent = { InviteNoticeText(status) },
             avatarSeed = row.inviteeHex,
             avatarUrl = avatarUrl,
+            officialAccount = row.inviteeHex.takeIf { row.kind != ExpiredInviteRowKind.OWN_DEVICE },
             onClick = null,
             avatarDomain = AvatarImageLoader.publicProfiles(),
+            allowRemoteAvatarFetch = allowRemoteAvatarFetch,
         )
         ExpiredInviteDismissAction(
             description = description,
@@ -358,7 +376,6 @@ internal fun GroupExpiredInvitesNotice(
 ) {
     if (count <= 0) return
     WhiteNoiseCallout(
-        text = pluralStringResource(R.plurals.group_expired_invitations_notice, count, count),
         modifier =
             modifier
                 .padding(horizontal = Dimens.spaceLg)
@@ -367,5 +384,10 @@ internal fun GroupExpiredInvitesNotice(
                 .clickable(role = Role.Button, onClick = onOpen)
                 .testTag("chat_info.expired_invites_notice"),
         trailing = { Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null) },
-    )
+    ) {
+        Text(
+            pluralStringResource(R.plurals.group_expired_invitations_notice, count, count),
+            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+        )
+    }
 }

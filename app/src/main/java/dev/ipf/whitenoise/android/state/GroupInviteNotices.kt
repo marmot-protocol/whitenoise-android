@@ -169,6 +169,12 @@ internal fun memberInviteNotice(
     }
 }
 
+/** Whether a below-roster expired invitation row may fetch a remote avatar for its invitee. */
+internal fun allowExpiredInviteAvatarFetch(
+    ownDevice: Boolean,
+    automaticMediaBlocked: Boolean,
+): Boolean = ownDevice || !automaticMediaBlocked
+
 /** Why an expired invitation is listed below the roster instead of on a member row. */
 internal enum class ExpiredInviteRowKind {
     /** An invitation to another device of this account. */
