@@ -10,6 +10,8 @@ import dev.ipf.whitenoise.android.media.resetSharedAttachmentBodies
 import dev.ipf.whitenoise.android.media.stopAttachmentBodyProducers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 
 /**
@@ -23,12 +25,24 @@ internal suspend fun WhiteNoiseAppState.evictAttachmentBodies(
     current: () -> Boolean,
 ) {
     if (removals?.isEmpty() == true) return
-    val identities = removals?.map { AttachmentRemovalIdentity.from(account, it) }
+    val baseIdentities = removals?.map { AttachmentRemovalIdentity.from(account, it) }
     requireRemovalSession(current)
     check(AttachmentBodyFence.beginReconciliation(account)) { "attachment cleanup already running" }
     try {
+        val matchedSources =
+            if (baseIdentities == null) {
+                emptySet()
+            } else {
+                withContext(Dispatchers.IO) {
+                    requireRemovalSession(current)
+                    displayThumbnails.storedSources().filterTo(mutableSetOf()) { source ->
+                        baseIdentities.any { it.matchesSource(source) }
+                    }
+                }
+            }
+        val identities = baseIdentities?.map { it.withMatchedSources(matchedSources) }
         stopRemovalProducers(account, identities, current)
-        clearRemovalMemory(account, identities, current)
+        clearRemovalMemory(account, identities, matchedSources, current)
         withContext(Dispatchers.IO) {
             requireRemovalSession(current)
             if (identities == null) {
@@ -36,7 +50,7 @@ internal suspend fun WhiteNoiseAppState.evictAttachmentBodies(
                 purgeAttachmentPlayback(account)
                 resetSharedAttachmentBodies(appContext, account)
             } else {
-                removeIncrementalBodies(account, requireNotNull(removals), identities, current)
+                removeIncrementalBodies(account, requireNotNull(removals), identities, matchedSources, current)
             }
             requireRemovalSession(current)
             val thumbnailsRemoved =
@@ -45,6 +59,10 @@ internal suspend fun WhiteNoiseAppState.evictAttachmentBodies(
         }
     } finally {
         AttachmentBodyFence.endReconciliation(account)
+        withContext(NonCancellable + Dispatchers.Main.immediate) {
+            bumpMediaCacheRevision()
+            mediaThumbnailRevisionState.update { it + 1L }
+        }
     }
 }
 
@@ -70,15 +88,21 @@ private suspend fun WhiteNoiseAppState.stopRemovalProducers(
 private suspend fun WhiteNoiseAppState.clearRemovalMemory(
     account: String,
     identities: List<AttachmentRemovalIdentity>?,
+    matchedSources: Set<DisplayThumbnailSource>,
     current: () -> Boolean,
 ) = withContext(Dispatchers.Main.immediate) {
     requireRemovalSession(current)
+    val sourceKeys = matchedSources.mapTo(HashSet()) { it.attachmentKey }
     mediaMemoryCacheKeysSnapshot()
         .filter { key ->
-            if (identities == null) attachmentCacheAccount(key) == account else identities.any { it.matchesKey(key) }
+            if (identities == null) {
+                attachmentCacheAccount(key) == account
+            } else {
+                key in sourceKeys || identities.any { it.matchesKey(key) }
+            }
         }.forEach(::removeMediaMemoryCacheEntry)
     bumpMediaCacheRevision()
-    mediaThumbnailRevisionState.value += 1L
+    mediaThumbnailRevisionState.update { it + 1L }
 }
 
 /** Uses persisted thumbnail provenance plus direct display/source keys, never reading a removed native body. */
@@ -86,18 +110,11 @@ private suspend fun WhiteNoiseAppState.removeIncrementalBodies(
     account: String,
     removals: List<AttachmentBodyRemovalFfi>,
     identities: List<AttachmentRemovalIdentity>,
+    matchedSources: Set<DisplayThumbnailSource>,
     current: () -> Boolean,
 ) {
-    val sourceKeys =
-        displayThumbnails
-            .storedSources()
-            .filter { source -> identities.any { it.matchesSource(source) } }
-            .map { it.attachmentKey }
+    val sourceKeys = matchedSources.map { it.attachmentKey }
     val originalKeys = sourceKeys + identities.flatMap { it.directKeys() }
-    withContext(Dispatchers.Main.immediate) {
-        requireRemovalSession(current)
-        sourceKeys.forEach(::removeMediaMemoryCacheEntry)
-    }
     requireRemovalSession(current)
     originalKeys.toSet().forEach { key ->
         check(diskMediaCache.checkedRemove(key)) { "attachment original could not be removed" }
@@ -106,8 +123,12 @@ private suspend fun WhiteNoiseAppState.removeIncrementalBodies(
         requireRemovalSession(current)
         purgeAttachmentPlayback(account, identity.group, identity.messages, identity.index)
     }
+    val aliasesBySlot =
+        identities.groupBy({ it.group to it.index }, { it.messages }).mapValues { (_, sets) -> sets.flatten().toSet() }
     requireRemovalSession(current)
-    removeSharedAttachmentBodies(appContext, account, removals)
+    removeSharedAttachmentBodies(appContext, account, removals) { removal ->
+        aliasesBySlot[removal.groupIdHex.lowercase() to removal.attachmentIndex.toInt()].orEmpty()
+    }
 }
 
 /** Matches both native aliases and authenticated source provenance, preserving other owners and source slots. */

@@ -189,6 +189,122 @@ class SharedAttachmentBodyRemovalTest {
         assertFalse(filePath("alice", "message_incoming.txt").exists())
     }
 
+    /** Owned staging fails closed when bodyToken is null or belongs to a different account. */
+    @Test
+    fun ownedRecordFailsClosedOnNullOrWrongAccountToken() {
+        val wrongToken = requireNotNull(AttachmentBodyFence.capture("bob"))
+        listOf(null, wrongToken).forEachIndexed { index, token ->
+            val staged = file("alice", "message_invalid_$index.txt")
+            val failure =
+                runCatching {
+                    recordSharedMediaMessageFile(
+                        context,
+                        staged,
+                        "display",
+                        attachmentIndex = 0,
+                        ownership = SharedMediaOwnership("alice", "group", "source"),
+                        bodyToken = token,
+                    )
+                }
+            assertTrue(failure.exceptionOrNull() is IOException)
+            assertFalse(staged.exists())
+        }
+        assertTrue(readTrackedEntries(context).isEmpty())
+    }
+
+    /** A failed unlink during fence rejection keeps the entry indexed so journal replay removes it. */
+    @Test
+    fun failedFenceRejectionUnlinkKeepsEntryDurableForReplay() =
+        runBlocking {
+            val staleToken = requireNotNull(AttachmentBodyFence.capture("alice"))
+            AttachmentBodyFence.advance("alice")
+            val staged = file("alice", "message_stuck_reject.txt")
+            assertTrue(staged.delete())
+            assertTrue(staged.mkdir())
+            val blocker = File(staged, "busy").apply { writeText("lock") }
+            val failure =
+                runCatching {
+                    recordSharedMediaMessageFile(
+                        context,
+                        staged,
+                        "display",
+                        attachmentIndex = 3,
+                        ownership = SharedMediaOwnership("alice", "group", "source"),
+                        bodyToken = staleToken,
+                    )
+                }
+            assertTrue(failure.exceptionOrNull() is IOException)
+            assertEquals(staged.name, readTrackedEntries(context).single().fileName)
+            assertTrue(blocker.delete())
+            removeSharedAttachmentBodies(context, "alice", listOf(removal("display", "source", 3)))
+            assertFalse(staged.exists())
+            assertTrue(readTrackedEntries(context).isEmpty())
+        }
+
+    /** Missing-file pruning retains an entry when grant-cleanup persistence still fails. */
+    @Test
+    fun missingFilePruningPreservesPendingGrantCleanupRetry() {
+        val staged = tracked("grant-retry", "alice", "group", "display", "source", 3)
+        assertTrue(staged.delete())
+        val failingGrantContext = FailingRevokeAndCommitContext(context)
+        pruneMissingSharedMediaIndexEntries(failingGrantContext)
+        assertEquals(staged.name, readTrackedEntries(context).single().fileName)
+
+        pruneMissingSharedMediaIndexEntries(context)
+        assertTrue(readTrackedEntries(context).isEmpty())
+    }
+
+    /** Reset continues unlinking remaining account files after encountering an undeletable entry. */
+    @Test
+    fun resetContinuesUnlinkingRemainingFilesAfterFirstFailure() =
+        runBlocking {
+            val blocked = tracked("blocked", "alice", "group", "display", "source", 0)
+            val deletable = tracked("deletable", "alice", "group", "display", "source", 1)
+            val unindexed = file("alice", "document_other.pdf")
+            assertTrue(blocked.delete())
+            assertTrue(blocked.mkdir())
+            val blocker = File(blocked, "busy").apply { writeText("lock") }
+            try {
+                val failure = runCatching { resetSharedAttachmentBodies(context, "alice") }
+                assertTrue(failure.exceptionOrNull() is IOException)
+                assertFalse(deletable.exists())
+                assertFalse(unindexed.exists())
+            } finally {
+                blocker.delete()
+                blocked.delete()
+            }
+        }
+
+    /** Message purge clears stagedBodyTokens alongside stagedMessageFenceGenerations. */
+    @Test
+    fun purgeTrackedSharedMediaClearsStagedBodyTokens() =
+        runBlocking {
+            val staged = tracked("purge-token", "alice", "group", "display-purge", "source-purge", 0)
+            assertTrue(stagedBodyTokens.containsKey(staged.name))
+            purgeMessageSharedPlaintext(context, setOf("display-purge"))
+            assertFalse(stagedBodyTokens.containsKey(staged.name))
+        }
+
+    /** Filenames containing the index field delimiter are rejected before persistence. */
+    @Test
+    fun delimiterInFilenameIsRejectedOnWrite() {
+        val entry = TrackedSharedMediaEntry("bad|name.txt", "msg", "sha", 0)
+        assertTrue(runCatching { entry.encode() }.exceptionOrNull() is IllegalArgumentException)
+        val badFile = File(File(context.cacheDir, MediaCacheDirs.SHARED), "bad|name.txt")
+        val failure =
+            runCatching {
+                recordSharedMediaMessageFile(
+                    context,
+                    badFile,
+                    "display",
+                    attachmentIndex = 0,
+                    ownership = SharedMediaOwnership("alice", "group", "source"),
+                    bodyToken = requireNotNull(AttachmentBodyFence.capture("alice")),
+                )
+            }
+        assertTrue(failure.exceptionOrNull() is IOException)
+    }
+
     /** Seeds the durable index directly so the capacity behavior needs only one staging transaction. */
     private fun seedFullIndex(): File {
         val files = (0 until 512).map { file("alice", "message_seed-$it.txt").apply { setLastModified(100L + it) } }
@@ -242,7 +358,7 @@ class SharedAttachmentBodyRemovalTest {
     ) = AttachmentBodyRemovalFfi("group", display, source, index.toUInt(), state)
 
     /** Models durable index commit failure without changing the last successfully committed preference contents. */
-    private class FailingCommitContext(
+    private open class FailingCommitContext(
         base: Context,
     ) : ContextWrapper(base) {
         /** Wraps only the staged-media index preferences; all Android provider behavior delegates normally. */
@@ -276,5 +392,15 @@ class SharedAttachmentBodyRemovalTest {
                     method.invoke(editor, *(args ?: emptyArray())).let { if (it === editor) proxy else it }
                 }
             } as SharedPreferences.Editor
+    }
+
+    /** Fails both grant revocation and durable preference persistence to test missing-file retry retention. */
+    private class FailingRevokeAndCommitContext(
+        base: Context,
+    ) : FailingCommitContext(base) {
+        override fun revokeUriPermission(
+            uri: android.net.Uri?,
+            modeFlags: Int,
+        ): Unit = throw SecurityException("injected revoke failure")
     }
 }

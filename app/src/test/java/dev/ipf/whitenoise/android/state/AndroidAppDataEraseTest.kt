@@ -150,6 +150,29 @@ class AndroidAppDataEraseTest {
             assertEquals(DeviceEraseResult.Refused, result)
         }
 
+    /** An undeletable cursor entry never turns a user-requested platform erase into Refused. */
+    @Test
+    fun undeletableCursorDoesNotAbortPlatformStorageClear() =
+        runBlocking {
+            useTestWorkManager(context)
+            val cursorDir = java.io.File(context.noBackupFilesDir, "attachment-removal-cursors-v1").apply { mkdirs() }
+            val obstructed = java.io.File(cursorDir, "stuck.cursor").apply { mkdirs() }
+            val blocker = java.io.File(obstructed, "busy").apply { writeText("lock") }
+            try {
+                var storageCleared = false
+                val result =
+                    clearAndroidAppData(context, hasWindowFocus = { true }) {
+                        storageCleared = true
+                        true
+                    }
+                assertTrue(storageCleared)
+                assertEquals(DeviceEraseResult.Requested, result)
+            } finally {
+                blocker.delete()
+                obstructed.delete()
+            }
+        }
+
     /** An empty clipboard with no pending cleanup does not delay a focused erase. */
     @Test
     fun emptyClipboardAllowsStorageClear() =

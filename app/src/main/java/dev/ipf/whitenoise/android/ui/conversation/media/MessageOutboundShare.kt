@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.media.exportFileName
 import dev.ipf.whitenoise.android.media.exportMime
 import dev.ipf.whitenoise.android.media.forgetSharedMediaMessageFiles
 import dev.ipf.whitenoise.android.media.recordSharedMediaMessageFile
+import dev.ipf.whitenoise.android.media.retainUnlinkedSharedMediaFile
 import dev.ipf.whitenoise.android.media.scheduleSharedFileCleanup
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
 import dev.ipf.whitenoise.android.media.sharedPlaintextSuffix
@@ -162,7 +163,7 @@ internal suspend fun shareMessageExternally(
     val staged =
         stageMessageShareStreams(
             context = context,
-            accountRef = checkNotNull(controller.conversationAccountRef),
+            accountRef = controller.requireShareAccountRef(),
             sources = sources,
             acquireHandoff = { source ->
                 when (source) {
@@ -430,6 +431,20 @@ private suspend fun stageShareFile(
             OutboundShareStream(uri, plaintext.verification?.exportMime ?: source.mediaType)
         } catch (failure: Throwable) {
             if (file !in protectedFiles) runCatching { file.delete() }
+            if (file.exists()) {
+                runCatching { file.delete() }
+                if (file.exists()) {
+                    retainUnlinkedSharedMediaFile(
+                        context,
+                        file,
+                        source.messageIdHex,
+                        source.ciphertextSha256,
+                        source.sourceAttachmentIndex,
+                        messageFence,
+                        source.ownership,
+                    )
+                }
+            }
             throw failure
         }
     }

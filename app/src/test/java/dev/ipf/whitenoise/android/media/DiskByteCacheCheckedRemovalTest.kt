@@ -123,8 +123,18 @@ internal class DiskByteCacheCheckedRemovalTest : DiskByteCacheTestBase() {
                     }
                 },
             )
-        cache.put(key, byteArrayOf(9, 8, 7))
-        cache.put(otherKey, byteArrayOf(4, 5, 6))
+        cache.put(
+            key,
+            byteArrayOf(9, 8, 7),
+            cache.capturePublicationToken(),
+            bodyToken = checkNotNull(AttachmentBodyFence.capture(account)),
+        )
+        cache.put(
+            otherKey,
+            byteArrayOf(4, 5, 6),
+            cache.capturePublicationToken(),
+            bodyToken = checkNotNull(AttachmentBodyFence.capture("other-$account")),
+        )
         assertTrue(AttachmentBodyFence.beginReconciliation(account))
         try {
             assertFalse(cache.contains(key))
@@ -142,5 +152,66 @@ internal class DiskByteCacheCheckedRemovalTest : DiskByteCacheTestBase() {
         advanceOnLease = true
         assertEquals(null, cache.materialize(key))
         assertTrue(checkNotNull(dir.listFiles()).none { it.name.contains("-lease-") })
+    }
+
+    /** An account-fenced cache fails closed on null, wrong-account, or retired body tokens. */
+    @Test
+    fun fencedPutRejectsNullWrongAccountAndRetiredTokens() {
+        val account =
+            java.util.UUID
+                .randomUUID()
+                .toString()
+        val other = "other-$account"
+        val key = "$account|group|message|0"
+        val cache =
+            DiskByteCache(
+                cacheDir = dir,
+                maxBytes = 4096,
+                keyProvider = keyProvider,
+                bodyFenceAccount = ::attachmentCacheAccount,
+            )
+        val wrongToken = checkNotNull(AttachmentBodyFence.capture(other))
+        val retiredToken = checkNotNull(AttachmentBodyFence.capture(account))
+        AttachmentBodyFence.advance(account)
+
+        cache.put(key, byteArrayOf(1, 2, 3))
+        cache.put(key, byteArrayOf(1, 2, 3), cache.capturePublicationToken(), bodyToken = null)
+        cache.put(key, byteArrayOf(1, 2, 3), cache.capturePublicationToken(), bodyToken = wrongToken)
+        cache.put(key, byteArrayOf(1, 2, 3), cache.capturePublicationToken(), bodyToken = retiredToken)
+
+        assertFalse(cache.contains(key))
+        assertTrue(checkNotNull(dir.listFiles()).isEmpty())
+
+        val validToken = checkNotNull(AttachmentBodyFence.capture(account))
+        cache.put(key, byteArrayOf(7, 8, 9), cache.capturePublicationToken(), bodyToken = validToken)
+        assertTrue(cache.get(key)!!.contentEquals(byteArrayOf(7, 8, 9)))
+    }
+
+    /** Enumeration retries deleting orphaned companion files when the primary .enc file was already unlinked. */
+    @Test
+    fun checkedEnumerationRetriesOrphanedCompanionFileAfterPartialDelete() {
+        var blockTagDelete = true
+        val cache =
+            DiskByteCache(
+                cacheDir = dir,
+                maxBytes = 4096,
+                keyProvider = keyProvider,
+                deleteFile = { file -> if (blockTagDelete && file.name.endsWith(".tag")) false else file.delete() },
+            )
+        cache.put("tagged", byteArrayOf(1, 2, 3), cache.capturePublicationToken(), ciphertextTag = "a".repeat(64))
+        val enc = checkNotNull(dir.listFiles()).single { it.name.endsWith(".enc") }
+        val legacyTag = File(dir, enc.name.removeSuffix(".enc") + ".tag").apply { writeText("legacy-tag") }
+
+        assertFalse(cache.checkedForEachStoredEntry { _, _ -> false })
+        assertFalse(cache.checkedRemove("tagged"))
+        assertFalse(enc.exists())
+        assertTrue(legacyTag.exists())
+        assertEquals(1, cache.size())
+
+        assertFalse(cache.checkedForEachStoredEntry { _, _ -> true })
+        blockTagDelete = false
+        assertTrue(cache.checkedForEachStoredEntry { _, _ -> true })
+        assertFalse(legacyTag.exists())
+        assertEquals(0, cache.size())
     }
 }

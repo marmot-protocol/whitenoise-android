@@ -9,6 +9,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /** Exact runtime label and normalized native account ID; labels are never trimmed or case folded. */
 internal class AttachmentRemovalOwner(
@@ -29,7 +30,8 @@ internal class AttachmentRemovalOwner(
 
 /**
  * One atomic checkpoint file per native owner under Android's no-backup directory. A failed replacement leaves
- * the prior file intact; there is no optimistic in-memory checkpoint. All lifecycle changes share [lifecycleLock].
+ * the prior file intact; there is no optimistic in-memory checkpoint. Disk operations serialize on a
+ * directory-scoped IO lock, keeping Main-thread session updates free of storage waits.
  */
 internal class AttachmentRemovalCursorStore(
     noBackupDirectory: File,
@@ -43,12 +45,12 @@ internal class AttachmentRemovalCursorStore(
         Unit
     },
 ) {
-    internal val lifecycleLock = Any()
     private val directory = File(noBackupDirectory, "attachment-removal-cursors-v1")
+    private val fileLock = lockFor(directory)
 
     /** Reads the exact opaque cursor from disk, or null before this owner has a successful checkpoint. */
     fun read(owner: AttachmentRemovalOwner): String? =
-        synchronized(lifecycleLock) {
+        synchronized(fileLock) {
             val file = file(owner)
             if (!file.exists()) return@synchronized null
             val record = readOrDiscard(file) ?: return@synchronized null
@@ -61,14 +63,15 @@ internal class AttachmentRemovalCursorStore(
         }
 
     /**
-     * Writes and syncs a temporary file before atomic replacement. The lifecycle guard and replacement execute
-     * under the same lock as retirement/cleanup, preventing a retired session from recreating its checkpoint.
+     * Writes and syncs a temporary file before atomic replacement. Serializes with retirement/cleanup on
+     * [fileLock] while checking [current] only at entry and commit, preventing a retired session from recreating
+     * its checkpoint without blocking Main-thread callers on disk sync.
      */
     fun commit(
         owner: AttachmentRemovalOwner,
         cursor: String,
         current: () -> Boolean = { true },
-    ) = synchronized(lifecycleLock) {
+    ) = synchronized(fileLock) {
         check(current()) { "attachment removal session retired" }
         check(directory.isDirectory || directory.mkdirs()) { "attachment removal cursor directory unavailable" }
         val temporary = File.createTempFile("checkpoint-", ".tmp", directory)
@@ -84,24 +87,27 @@ internal class AttachmentRemovalCursorStore(
             check(current()) { "attachment removal session retired" }
             replace(temporary, file(owner))
         } finally {
-            if (temporary.exists()) check(temporary.delete()) { "attachment removal temporary cursor cleanup failed" }
+            Files.deleteIfExists(temporary.toPath())
         }
     }
 
     /** Deletes only this exact owner's checkpoint; a refused deletion remains visible for retry. */
-    fun clear(owner: AttachmentRemovalOwner) = synchronized(lifecycleLock) { delete(file(owner)) }
+    fun clear(owner: AttachmentRemovalOwner) = synchronized(fileLock) { delete(file(owner)) }
 
     /** Deletes every checkpoint and abandoned temporary file, without writing a replacement checkpoint. */
-    fun clearAll() = synchronized(lifecycleLock) { files().forEach(::delete) }
+    fun clearAll() = synchronized(fileLock) { files().forEach(::delete) }
 
     /** Removes checkpoints for departed labels or owner pairs absent from the accepted account inventory. */
-    fun removeAccounts(match: AccountResidueMatch) =
-        synchronized(lifecycleLock) {
-            files().filter { it.extension == "cursor" || it.extension == "tmp" }.forEach { file ->
-                val owner = readOrDiscard(file)?.first
-                if (owner != null && match.owner(owner.label, owner.accountIdHex)) delete(file)
-            }
+    fun removeAccounts(
+        match: AccountResidueMatch,
+        beforeDelete: () -> Unit = {},
+    ) = synchronized(fileLock) {
+        beforeDelete()
+        files().filter { it.extension == "cursor" || it.extension == "tmp" }.forEach { file ->
+            val owner = readOrDiscard(file)?.first
+            if (owner != null && match.owner(owner.label, owner.accountIdHex)) delete(file)
         }
+    }
 
     /** Enumerates this private directory, distinguishing an absent directory from a failed listing. */
     private fun files(): List<File> =
@@ -111,9 +117,9 @@ internal class AttachmentRemovalCursorStore(
             checkNotNull(directory.listFiles()) { "cursor directory unreadable" }.toList()
         }
 
-    /** Checks deletion rather than silently losing a cleanup retry. */
+    /** Unlinks atomically without following symlinks, throwing IOException on genuine deletion failure. */
     private fun delete(file: File) {
-        if (file.exists()) check(file.delete()) { "attachment removal cursor deletion failed" }
+        Files.deleteIfExists(file.toPath())
     }
 
     /** Discards unreadable checkpoints conservatively so the next drain must reconcile from a missing cursor. */
@@ -152,5 +158,19 @@ internal class AttachmentRemovalCursorStore(
         }
         val name = digest.digest().joinToString("") { "%02x".format(it) }
         return File(directory, "$name.cursor")
+    }
+
+    private companion object {
+        private val directoryLocks = ConcurrentHashMap<String, Any>()
+
+        /** Shares one IO lock across all store instances pointing at the same cursor directory. */
+        fun lockFor(directory: File): Any =
+            directoryLocks.computeIfAbsent(
+                directory
+                    .toPath()
+                    .toAbsolutePath()
+                    .normalize()
+                    .toString(),
+            ) { Any() }
     }
 }

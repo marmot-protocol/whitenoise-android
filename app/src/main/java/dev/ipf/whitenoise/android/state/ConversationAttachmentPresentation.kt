@@ -317,20 +317,18 @@ internal class ConversationAttachmentPresentation(
     }
 
     /** Cache a decoded thumbnail so re-renders / re-entry skip the decode. */
+    @Suppress("LongParameterList")
     fun cacheThumbnail(
         messageIdHex: String,
         attachmentIndex: Int,
         bitmap: android.graphics.Bitmap,
         maxEdgePx: Int,
+        bodyToken: dev.ipf.whitenoise.android.media.AttachmentBodyFence.Token?,
         durationMs: Long = 0L,
     ) {
         val account = accountRef ?: return
-        appState.cacheMediaThumbnail(
-            mediaCacheKey(account, messageIdHex, attachmentIndex),
-            bitmap,
-            maxEdgePx,
-            durationMs,
-        )
+        val cacheKey = mediaCacheKey(account, messageIdHex, attachmentIndex)
+        appState.cacheMediaThumbnail(cacheKey, bitmap, maxEdgePx, bodyToken, durationMs)
     }
 
     private companion object {
@@ -339,11 +337,32 @@ internal class ConversationAttachmentPresentation(
     }
 }
 
-/** Stores a decoded thumbnail under the pinned cache identity. */
+/** Stores a decoded thumbnail under the pinned cache identity using a pre-read body fence token. */
+@Suppress("LongParameterList")
 internal fun ConversationController.cacheThumbnail(
     messageIdHex: String,
     attachmentIndex: Int,
     bitmap: android.graphics.Bitmap,
     maxEdgePx: Int = dev.ipf.whitenoise.android.media.MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
+    bodyToken: dev.ipf.whitenoise.android.media.AttachmentBodyFence.Token?,
     durationMs: Long = 0L,
-): Unit = attachmentPresentation.cacheThumbnail(messageIdHex, attachmentIndex, bitmap, maxEdgePx, durationMs)
+): Unit = attachmentPresentation.cacheThumbnail(messageIdHex, attachmentIndex, bitmap, maxEdgePx, bodyToken, durationMs)
+
+/** Captures a pre-read body token from [request] or the controller's bound account. */
+internal fun ConversationController.captureThumbnailBodyToken(request: DisplayThumbnailRequest?) =
+    request?.generation?.bodyToken
+        ?: boundAccountRef?.let(dev.ipf.whitenoise.android.media.AttachmentBodyFence::capture)
+
+/** Caches a persisted display thumbnail using the pre-read body token captured with [request]. */
+internal fun ConversationController.cachePersistedThumbnail(
+    messageIdHex: String,
+    attachmentIndex: Int,
+    persisted: dev.ipf.whitenoise.android.media.MediaThumbnail,
+    request: DisplayThumbnailRequest,
+) = cacheThumbnail(
+    messageIdHex,
+    attachmentIndex,
+    persisted.bitmap,
+    persisted.maxEdgePx,
+    request.generation.bodyToken,
+)

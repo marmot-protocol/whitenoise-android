@@ -221,7 +221,7 @@ internal object EphemeralPlaybackStore {
         allowWhileBackgrounded: Boolean = false,
     ): EphemeralPlaybackEntry =
         synchronized(lock) {
-            val bodyCurrent = slot.owner == null || slot.bodyToken?.let(AttachmentBodyFence::isCurrent) == true
+            val bodyCurrent = slot.owner == null || AttachmentBodyFence.isCurrentFor(slot.bodyToken, slot.owner.account)
             check(bodyCurrent) { "Attachment body retired" }
             val blockedByBg = !allowWhileBackgrounded && appBackgrounded
             val staleGen = expectedBackgroundGeneration != null && expectedBackgroundGeneration != backgroundGeneration
@@ -253,11 +253,23 @@ internal object EphemeralPlaybackStore {
      * Returns false and deletes [entry]'s file when a purge or sweep superseded it.
      */
     fun commitPublication(entry: EphemeralPlaybackEntry): Boolean {
-        if (entry.key.owner == null) return commitCurrentPublication(entry)
-        val token = entry.bodyToken ?: return false
+        val owner = entry.key.owner ?: return commitCurrentPublication(entry)
         var committed = false
-        AttachmentBodyFence.publish(token) { committed = commitCurrentPublication(entry) }
+        val fenced =
+            AttachmentBodyFence.publishFor(entry.bodyToken, owner.account) {
+                committed = commitCurrentPublication(entry)
+            }
+        if (!fenced) rejectPendingPublication(entry)
         return committed
+    }
+
+    /** Removes a fence-rejected pending entry from in-memory tracking and deletes its uncommitted file. */
+    private fun rejectPendingPublication(entry: EphemeralPlaybackEntry) {
+        synchronized(lock) {
+            pendingEntries.remove(entry)
+            if (liveByPath[entry.file.absolutePath] === entry) liveByPath.remove(entry.file.absolutePath)
+        }
+        AttachmentPlaintextCache.deleteNowOrOnRelease(entry.file)
     }
 
     /** Publishes while the caller owns the account fence, or for independent test and draft inputs. */
@@ -267,8 +279,7 @@ internal object EphemeralPlaybackStore {
         synchronized(lock) {
             val stillPending = pendingEntries.remove(entry)
             val bgMismatch = !entry.allowWhileBackgrounded && entry.backgroundGeneration != backgroundGeneration
-            val bodyRetired = entry.key.owner != null && entry.bodyToken?.let(AttachmentBodyFence::isCurrent) != true
-            if (!stillPending || bgMismatch || bodyRetired) {
+            if (!stillPending || bgMismatch) {
                 if (liveByPath[entry.file.absolutePath] === entry) liveByPath.remove(entry.file.absolutePath)
                 accepted = false
                 displaced = null
@@ -510,13 +521,16 @@ internal object EphemeralPlaybackStore {
         }
     }
 
-    /** Stops registered decoders after retirement, without holding the store lock during callbacks. */
+    /** Stops registered decoders once after retirement, without holding the store lock during callbacks. */
     fun stopRemovedPlayback(files: Set<File>) {
         val callbacks =
             synchronized(lock) {
-                files.flatMap { retiredPurgeIdentities[it.absolutePath]?.removalCallbacks.orEmpty() }
+                files.flatMap { file ->
+                    val list = retiredPurgeIdentities[file.absolutePath]?.removalCallbacks ?: return@flatMap emptyList()
+                    list.toList().also { list.clear() }
+                }
             }
-        callbacks.forEach { it() }
+        callbacks.forEach { callback -> runCatching(callback).let {} }
     }
 
     /** Retires matching copies before IO and keeps their paths indexed until checked unlink succeeds. */

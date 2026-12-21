@@ -346,6 +346,9 @@ internal suspend fun materializeVideoAttachmentSource(
     bodyToken: AttachmentBodyFence.Token? = owner?.let { AttachmentBodyFence.capture(it.account) },
     resolveSource: suspend () -> AttachmentPlaintext,
 ): java.io.File {
+    if (owner != null && !AttachmentBodyFence.isCurrentFor(bodyToken, owner.account)) {
+        throw java.io.IOException("Attachment cleanup is in progress")
+    }
     val slot =
         videoEphemeralSlot(context, messageIdHex, attachmentIndex, reference)
             .copy(owner = owner, bodyToken = bodyToken)

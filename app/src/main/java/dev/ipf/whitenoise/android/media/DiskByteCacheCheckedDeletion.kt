@@ -32,15 +32,18 @@ internal fun checkedDeleteDiskCacheEntry(
 }
 
 /** Fences only the final rename so slow encryption and directory syncing never hold the account monitor. */
+@Suppress("LongParameterList")
 internal fun publishDiskCacheRename(
     temporary: File,
     target: File,
+    key: String,
     bodyToken: AttachmentBodyFence.Token?,
+    bodyFenceAccount: ((String) -> String)?,
     renameFile: (File, File) -> Boolean,
 ): Boolean {
-    if (bodyToken == null) return renameFile(temporary, target)
+    val account = bodyFenceAccount?.invoke(key) ?: return renameFile(temporary, target)
     var renamed = false
-    AttachmentBodyFence.publish(bodyToken) { renamed = renameFile(temporary, target) }
+    AttachmentBodyFence.publishFor(bodyToken, account) { renamed = renameFile(temporary, target) }
     return renamed
 }
 
@@ -56,11 +59,12 @@ internal fun isDiskCacheBodyReadable(
     bodyFenceAccount: ((String) -> String)?,
 ): Boolean = bodyFenceAccount == null || AttachmentBodyFence.capture(bodyFenceAccount(key)) != null
 
-/** Verifies a pre-read body token remained valid across decryption or lease materialization. */
+/** Verifies a pre-read or pre-write body token belongs to [key]'s account and remained valid. */
 internal fun isDiskCacheBodyCurrent(
+    key: String,
     token: AttachmentBodyFence.Token?,
     bodyFenceAccount: ((String) -> String)?,
-): Boolean = bodyFenceAccount == null || (token != null && AttachmentBodyFence.isCurrent(token))
+): Boolean = bodyFenceAccount == null || AttachmentBodyFence.isCurrentFor(token, bodyFenceAccount(key))
 
 /** Deletes indexed and directory-listed cache artifacts, failing closed on scan or unlink errors. */
 internal fun checkedClearDiskCacheDirectory(
@@ -72,4 +76,27 @@ internal fun checkedClearDiskCacheDirectory(
     val listed = checkedDiskCacheFiles(cacheDir) ?: return false
     val files = indexed + listed.filter { file -> suffixes.any(file.name::endsWith) }
     return checkedDeleteDiskCacheFiles(files.toSet(), deleteFile)
+}
+
+/** Visits every persisted envelope and retries partial deletions of tracked entries missing their primary file. */
+@Suppress("LongParameterList")
+internal fun checkedForEachDiskCacheEntry(
+    cacheDir: File,
+    suffix: String,
+    trackedSnapshot: () -> Set<String>,
+    readEntry: (String) -> ByteArray?,
+    visit: (String, ByteArray) -> Boolean,
+    removeEntry: (String) -> Boolean,
+): Boolean {
+    val files = checkedDiskCacheFiles(cacheDir) ?: return false
+    var complete = true
+    val diskEntries = files.filter { it.name.endsWith(suffix) }.mapTo(LinkedHashSet()) { it.name }
+    val tracked = trackedSnapshot()
+    diskEntries.forEach { hashed ->
+        val bytes = readEntry(hashed)
+        val visited = if (bytes == null) removeEntry(hashed) else visit(hashed, bytes)
+        if (!visited) complete = false
+    }
+    (tracked - diskEntries).forEach { hashed -> if (!removeEntry(hashed)) complete = false }
+    return complete
 }

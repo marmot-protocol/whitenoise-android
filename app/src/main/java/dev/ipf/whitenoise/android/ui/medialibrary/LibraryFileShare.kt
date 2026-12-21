@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.conversation.media.acquireAttachmentHandoffForShare
 import dev.ipf.whitenoise.android.ui.conversation.media.attachmentSource
 import dev.ipf.whitenoise.android.ui.conversation.media.presentMediaLaunchFailure
+import dev.ipf.whitenoise.android.ui.conversation.media.requireShareAccountRef
 import dev.ipf.whitenoise.android.ui.conversation.media.shareAttachmentExternally
 import dev.ipf.whitenoise.android.ui.conversation.media.sharedAttachmentOwnership
 import kotlinx.coroutines.CoroutineScope
@@ -100,7 +101,7 @@ internal fun rememberLibraryFileShares(
             runCatchingCancellable {
                 shareLibraryFile(
                     context = context,
-                    accountRef = checkNotNull(controller.conversationAccountRef),
+                    accountRef = controller.requireShareAccountRef(),
                     row = row,
                     chooserTitle = chooserTitle,
                     ownership = controller.sharedAttachmentOwnership(row.messageIdHex),

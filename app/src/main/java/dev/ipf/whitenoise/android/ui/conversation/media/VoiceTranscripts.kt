@@ -33,6 +33,7 @@ internal class ReceivedVoiceTranscripts(
     private val capacity: Int = DEFAULT_CAPACITY,
 ) {
     private val results = mutableStateMapOf<String, AudioTranscriptUi>()
+    private val recognitionLock = Any()
     private val recognitions = HashMap<Job, PlaybackAttachmentOwner>()
     private val owners = HashMap<String, PlaybackAttachmentOwner>()
     private val resultOrder = ArrayDeque<String>()
@@ -60,12 +61,12 @@ internal class ReceivedVoiceTranscripts(
     fun registerOwner(
         key: String,
         owner: PlaybackAttachmentOwner,
-    ) {
+    ) = synchronized(recognitionLock) {
         owners[key] = owner
     }
 
     /** Reports whether [key] already has process-only provenance registered. */
-    fun hasOwner(key: String): Boolean = key in owners
+    fun hasOwner(key: String): Boolean = synchronized(recognitionLock) { key in owners }
 
     /** Removes every epoch and alias of one source slot without revoking unrelated cached transcripts. */
     fun forgetAttachment(
@@ -74,7 +75,12 @@ internal class ReceivedVoiceTranscripts(
         aliases: Set<String>,
         index: Int,
     ) {
-        val keys = owners.filterValues { it.matches(account, group, aliases, index) }.keys
+        val keys =
+            synchronized(recognitionLock) {
+                owners.filterValues { it.matches(account, group, aliases, index) }.keys.toSet().also { matched ->
+                    matched.forEach(owners::remove)
+                }
+            }
         keys.forEach {
             results.remove(it)
             shown.remove(it)
@@ -82,26 +88,32 @@ internal class ReceivedVoiceTranscripts(
         cancelRecognitions { it.matches(account, group, aliases, index) }
         resultOrder.removeAll(keys)
         shownOrder.removeAll(keys)
-        keys.forEach(owners::remove)
     }
 
     /** Associates pending recognition with the same source identity as its cached result. */
     fun beginRecognition(
         key: String,
         job: Job,
-    ) {
+    ) = synchronized(recognitionLock) {
         owners[key]?.let { recognitions[job] = it }
+        Unit
     }
 
     /** Drops finished recognition ownership without retaining its coroutine. */
-    fun endRecognition(job: Job) {
-        recognitions.remove(job)
-    }
+    fun endRecognition(job: Job) =
+        synchronized(recognitionLock) {
+            recognitions.remove(job)
+            Unit
+        }
 
     /** Cancels matched producers after removing their registrations so cancellation callbacks are safe. */
     private fun cancelRecognitions(matches: (PlaybackAttachmentOwner) -> Boolean) {
-        val retired = recognitions.filterValues(matches).keys.toList()
-        retired.forEach(recognitions::remove)
+        val retired =
+            synchronized(recognitionLock) {
+                recognitions.filterValues(matches).keys.toList().also { matched ->
+                    matched.forEach(recognitions::remove)
+                }
+            }
         retired.forEach { it.cancel() }
     }
 
@@ -169,7 +181,7 @@ internal class ReceivedVoiceTranscripts(
         resultOrder.clear()
         shown.clear()
         shownOrder.clear()
-        owners.clear()
+        synchronized(recognitionLock) { owners.clear() }
     }
 
     private fun forgetPrefix(prefix: String) {
@@ -177,7 +189,7 @@ internal class ReceivedVoiceTranscripts(
         resultOrder.removeAll { it.startsWith(prefix) }
         shown.keys.removeAll { it.startsWith(prefix) }
         shownOrder.removeAll { it.startsWith(prefix) }
-        owners.keys.removeAll { it.startsWith(prefix) }
+        synchronized(recognitionLock) { owners.keys.removeAll { it.startsWith(prefix) } }
     }
 
     private companion object {
@@ -304,22 +316,26 @@ internal suspend fun runRecognizedTranscriptEffect(
     file: java.io.File?,
     attachmentKey: String,
     scope: VoiceTranscriptionScope,
-    onWorking: () -> Unit,
+    onPending: (AudioTranscriptUi?) -> Unit,
     load: suspend () -> AudioTranscriptUi?,
 ): AudioTranscriptUi? {
     val bodyToken = scope.captureBodyToken() ?: return null
     val owner = file?.let(dev.ipf.whitenoise.android.media.EphemeralPlaybackStore::attachmentOwner)
     scope.registerAttachment(attachmentKey, owner)
-    onWorking()
+    onPending(AudioTranscriptUi(AudioTranscriptPhase.WORKING))
     val recognitionJob = kotlin.coroutines.coroutineContext[Job]
     if (recognitionJob != null) scope.beginRecognition(attachmentKey, recognitionJob)
     val result =
         try {
-            load()
+            load().also {
+                if (recognitionJob?.isActive == false) throw kotlinx.coroutines.CancellationException()
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            onPending(null)
+            throw cancelled
         } finally {
             if (recognitionJob != null) scope.endRecognition(recognitionJob)
         }
-    kotlin.coroutines.coroutineContext[Job]?.let { if (!it.isActive) throw kotlinx.coroutines.CancellationException() }
     var pending: AudioTranscriptUi? = null
     scope.publishBody(bodyToken) {
         if (result?.phase == AudioTranscriptPhase.COMPLETE) {

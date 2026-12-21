@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.AttachmentBodyRemovalStateFfi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -198,6 +199,46 @@ class AttachmentRemovalJournalCoordinatorTest {
             assertEquals("A1", store.read(a))
             coordinator.deactivate()
         }
+
+    /** Main-thread lifecycle calls do not wait while a background cursor commit is blocked in disk I/O. */
+    @Test
+    fun lifecycleCallsDoNotBlockOnCursorDiskCommit() {
+        val enteredReplace = java.util.concurrent.CountDownLatch(1)
+        val releaseReplace = java.util.concurrent.CountDownLatch(1)
+        val store =
+            AttachmentRemovalCursorStore(temporary.newFolder()) { source, destination ->
+                enteredReplace.countDown()
+                check(releaseReplace.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                java.nio.file.Files.move(
+                    source.toPath(),
+                    destination.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                )
+            }
+        val bgScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob())
+        val coordinator =
+            AttachmentRemovalJournalCoordinator(
+                scope = bgScope,
+                cursors = store,
+                evict = { _, _, _ -> },
+                reconcile = { _, _ -> },
+                ioContext = kotlinx.coroutines.Dispatchers.IO,
+                onFailure = { _, failure -> throw AssertionError("unexpected failure", failure) },
+            )
+        coordinator.activate(a, "a") { _, _ -> page("A1", records = true) }
+        try {
+            assertTrue(enteredReplace.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            val paused = coordinator.pause()
+            coordinator.request(a)
+            coordinator.activate(b, "b") { _, _ -> page("B1", records = true) }
+            paused.close()
+            coordinator.deactivate()
+        } finally {
+            releaseReplace.countDown()
+            bgScope.cancel()
+        }
+    }
 
     /** Seeds two independent durable checkpoints for lifecycle tests. */
     private fun store() =

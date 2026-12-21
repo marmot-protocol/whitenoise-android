@@ -30,6 +30,20 @@ internal class AttachmentRemovalIdentity(
         return source.attachmentKey.substringAfterLast('|').toIntOrNull() == index && matchesKey(aliasedKey)
     }
 
+    /** Merges display aliases discovered in persisted thumbnail provenance into this slot's message set. */
+    fun withMatchedSources(sources: Set<DisplayThumbnailSource>): AttachmentRemovalIdentity {
+        val aliases =
+            sources
+                .filter(::matchesSource)
+                .map {
+                    it.attachmentKey
+                        .substringBeforeLast('|')
+                        .substringAfterLast('|')
+                        .lowercase()
+                }
+        return if (aliases.isEmpty()) this else AttachmentRemovalIdentity(account, group, messages + aliases, index)
+    }
+
     /** Names originals directly even when neither L1 nor a persistent thumbnail contains their key. */
     fun directKeys(): Set<String> = messages.mapTo(mutableSetOf()) { mediaCacheKey(account, group, it, index) }
 

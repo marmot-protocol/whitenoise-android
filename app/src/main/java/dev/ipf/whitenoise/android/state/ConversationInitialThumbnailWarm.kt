@@ -229,6 +229,7 @@ private suspend fun ConversationController.warmSingleDisplayThumbnail(
                 entry.target.attachmentIndex,
                 warmed.bitmap,
                 warmed.maxEdgePx,
+                entry.request.generation.bodyToken,
             )
             published = warmed
         } else {

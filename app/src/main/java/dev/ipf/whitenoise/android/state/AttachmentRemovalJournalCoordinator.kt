@@ -27,7 +27,7 @@ internal class AttachmentRemovalJournalCoordinator(
     private val onFailure: (AttachmentRemovalOwner, Exception) -> Unit = { _, _ -> },
     private val maxPages: Int = 64,
 ) {
-    private val lock = cursors.lifecycleLock
+    private val stateLock = Any()
     private val lane = Mutex()
     private var active: Session? = null
     private var worker: Worker? = null
@@ -39,7 +39,7 @@ internal class AttachmentRemovalJournalCoordinator(
         owner: AttachmentRemovalOwner,
         sessionToken: Any,
         readPage: suspend (String?, UInt) -> AttachmentBodyRemovalPageFfi,
-    ) = synchronized(lock) {
+    ) = synchronized(stateLock) {
         if (active?.owner == owner && active?.token == sessionToken) {
             requestLocked()
         } else {
@@ -51,38 +51,44 @@ internal class AttachmentRemovalJournalCoordinator(
 
     /** Coalesces triggers for the active owner; an inactive owner catches up on its next activation. */
     fun request(owner: AttachmentRemovalOwner? = null) =
-        synchronized(lock) {
+        synchronized(stateLock) {
             if (active != null && (owner == null || active?.owner == owner)) requestLocked()
         }
 
     /** Retires the current session before a caller clears its cursor or releases its runtime. */
     fun deactivate() =
-        synchronized(lock) {
+        synchronized(stateLock) {
             active = null
             requested = false
             retireWorker()
         }
 
-    /** Retires only a matched active account and atomically removes its persisted checkpoints. */
-    fun removeAccounts(match: AccountResidueMatch) =
-        synchronized(lock) {
-            active?.owner?.let { owner ->
-                if (match.owner(owner.label, owner.accountIdHex)) deactivate()
+    /** Retires only a matched active account and atomically removes its persisted checkpoints off Main. */
+    fun removeAccounts(match: AccountResidueMatch) {
+        cursors.removeAccounts(match) {
+            synchronized(stateLock) {
+                active?.owner?.let { owner ->
+                    if (match.owner(owner.label, owner.accountIdHex)) {
+                        active = null
+                        requested = false
+                        retireWorker()
+                    }
+                }
             }
-            cursors.removeAccounts(match)
         }
+    }
 
     /**
      * Temporarily retires journal work during app-data erase. Close the guard in finally on refusal/defer; an
      * accepted platform erase can retain it. Nested guards restore work only after the last guard closes.
      */
     fun pause(): AutoCloseable =
-        synchronized(lock) {
+        synchronized(stateLock) {
             pauses++
             retireWorker()
             var closed = false
             AutoCloseable {
-                synchronized(lock) {
+                synchronized(stateLock) {
                     if (!closed) {
                         closed = true
                         pauses--
@@ -92,7 +98,7 @@ internal class AttachmentRemovalJournalCoordinator(
             }
         }
 
-    /** Records a final trigger even while the preceding pass is about to finish. Caller holds [lock]. */
+    /** Records a final trigger even while the preceding pass is about to finish. Caller holds [stateLock]. */
     private fun requestLocked() {
         requested = true
         val session = active ?: return
@@ -116,7 +122,7 @@ internal class AttachmentRemovalJournalCoordinator(
             lane.withLock {
                 while (beginPass(running)) {
                     val result = drain(running).drain()
-                    synchronized(lock) {
+                    synchronized(stateLock) {
                         if (isCurrent(running) && result == AttachmentRemovalDrainResult.MORE) requested = true
                     }
                     yield()
@@ -131,7 +137,7 @@ internal class AttachmentRemovalJournalCoordinator(
         ) {
             if (isCurrent(running)) onFailure(running.session.owner, failure)
         } finally {
-            synchronized(lock) {
+            synchronized(stateLock) {
                 if (worker === running) {
                     worker = null
                     if (requested) requestLocked()
@@ -142,7 +148,7 @@ internal class AttachmentRemovalJournalCoordinator(
 
     /** Consumes one trigger atomically with the decision to release this worker at the end of catch-up. */
     private fun beginPass(running: Worker): Boolean =
-        synchronized(lock) {
+        synchronized(stateLock) {
             if (!isCurrent(running)) return@synchronized false
             if (!requested) {
                 worker = null
@@ -170,7 +176,7 @@ internal class AttachmentRemovalJournalCoordinator(
 
     /** Checks worker identity as well as session identity so a resumed pause never revives old callbacks. */
     private fun isCurrent(running: Worker): Boolean =
-        synchronized(lock) {
+        synchronized(stateLock) {
             worker === running && active === running.session && pauses == 0 && running.job.isActive
         }
 

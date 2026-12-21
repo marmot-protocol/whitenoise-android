@@ -35,9 +35,21 @@ internal data class TrackedSharedMediaEntry(
     val sourceMessageTag: String = "",
 ) {
     /** Encodes ownership alongside the original display identity, retaining compatibility with older entries. */
-    fun encode(): String =
-        listOf(fileName, messageTag, ciphertextTag, attachmentIndex.toString(), accountTag, groupTag, sourceMessageTag)
-            .joinToString(ENTRY_DELIMITER)
+    fun encode(): String {
+        require(isSafeSharedFileName(fileName)) { "unsafe shared media filename" }
+        val fields =
+            listOf(
+                fileName,
+                messageTag,
+                ciphertextTag,
+                attachmentIndex.toString(),
+                accountTag,
+                groupTag,
+                sourceMessageTag,
+            )
+        require(fields.none { it.contains(ENTRY_DELIMITER) }) { "shared media index field contains delimiter" }
+        return fields.joinToString(ENTRY_DELIMITER)
+    }
 }
 
 /** Reads the complete durable index, refusing corrupt ownership rather than acknowledging incomplete cleanup. */
@@ -73,8 +85,12 @@ private fun decodeEntry(raw: String): TrackedSharedMediaEntry? {
     )
 }
 
-/** Rejects empty or path-traversal filenames before joining them under the shared staging root. */
-private fun isSafeSharedFileName(name: String): Boolean {
+/** Rejects empty, delimiter-containing, NUL, or path-traversal filenames before joining under shared storage. */
+internal fun isSafeSharedFileName(name: String): Boolean {
     val relative = name == "." || name == ".."
-    return name.isNotEmpty() && !name.contains('/') && !relative
+    return name.isNotEmpty() &&
+        !name.contains('/') &&
+        !name.contains(ENTRY_DELIMITER) &&
+        !name.contains('\u0000') &&
+        !relative
 }

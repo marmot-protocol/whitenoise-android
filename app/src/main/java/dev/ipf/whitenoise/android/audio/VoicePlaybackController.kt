@@ -89,7 +89,7 @@ object VoicePlaybackController {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private val durationCache = VoiceDurationCache()
+    internal val durationCache = VoiceDurationCache()
 
     private var player: VoicePlaybackPlayer? = null
     private var applicationContext: Context? = null
@@ -105,7 +105,7 @@ object VoicePlaybackController {
     // requested target until this player confirms it.
     private var pendingSeek: VoicePendingSeek? = null
     private val playbackRequests = StalenessGuard()
-    private val ephemeralHold = VoicePlaybackEphemeralHold()
+    internal val ephemeralHold = VoicePlaybackEphemeralHold()
 
     // play() suspends while isolated voice playback prepares on IO; serialize callers.
     private val playSerializer = VoicePlaybackRequestSerializer()
@@ -229,12 +229,6 @@ object VoicePlaybackController {
         val owner = _state.value.source?.accountRef
         if (owner == null || owner == accountRef) stop()
         clearDurationCache()
-    }
-
-    /** Stops the removed active input and invalidates pending duration results for captured paths. */
-    internal fun retireAttachmentPaths(paths: Set<String>) {
-        if (ephemeralHold.ownsAny(paths)) stop()
-        durationCache.forgetPaths(paths)
     }
 
     internal fun cachedDurationForTest(file: File): Int? = durationCache.cachedForTest(file)

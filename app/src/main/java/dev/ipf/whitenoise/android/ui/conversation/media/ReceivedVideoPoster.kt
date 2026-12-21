@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.onSizeChanged
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.whitenoise.android.media.AttachmentBodyFence
 import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.holdCacheFileInUse
@@ -92,6 +93,7 @@ private fun pendingVideoPosterEffect(
         val bytes = retainedPendingVideoBytes ?: return@LaunchedEffect
         val needsPoster = state.needsPosterFor(requestedMaxEdgePx)
         if (requestedMaxEdgePx <= 0 || (!needsPoster && state.durationMs > 0L)) return@LaunchedEffect
+        val bodyToken = binding.controller.boundAccountRef?.let(AttachmentBodyFence::capture)
         val frame =
             withContext(Dispatchers.IO) {
                 val probed = pendingVideoPosterFrame(bytes, needsPoster, requestedMaxEdgePx)
@@ -99,9 +101,9 @@ private fun pendingVideoPosterEffect(
             }
         if (frame.durationMs > 0L) {
             state.durationMs = frame.durationMs
-            if (frame.bitmap == null) state.recordCachedDuration(binding, frame.durationMs)
+            if (frame.bitmap == null) state.recordCachedDuration(binding, frame.durationMs, bodyToken)
         }
-        frame.bitmap?.let { state.applyDecodedPoster(binding, decodeRequest, it, requestedMaxEdgePx) }
+        frame.bitmap?.let { state.applyDecodedPoster(binding, decodeRequest, it, requestedMaxEdgePx, bodyToken) }
     }
 }
 
@@ -120,6 +122,7 @@ private fun materializedVideoPosterEffect(
         val needsPoster = state.needsPosterFor(requestedMaxEdgePx)
         if (requestedMaxEdgePx <= 0 || (!needsPoster && state.durationMs > 0L)) return@LaunchedEffect
         val domain = receivedVideoTrustDomain(binding.controller, binding.reference, binding.mine, binding.sender)
+        val bodyToken = binding.controller.boundAccountRef?.let(AttachmentBodyFence::capture)
         val (bitmap, durationMs) =
             withContext(Dispatchers.IO) {
                 holdCacheFileInUse(file)
@@ -132,9 +135,9 @@ private fun materializedVideoPosterEffect(
             }
         if (durationMs > 0L) {
             state.durationMs = durationMs
-            if (bitmap == null) state.recordCachedDuration(binding, durationMs)
+            if (bitmap == null) state.recordCachedDuration(binding, durationMs, bodyToken)
         }
-        bitmap?.let { state.applyDecodedPoster(binding, decodeRequest, it, requestedMaxEdgePx) }
+        bitmap?.let { state.applyDecodedPoster(binding, decodeRequest, it, requestedMaxEdgePx, bodyToken) }
     }
 }
 
@@ -147,6 +150,7 @@ internal fun VideoTileState.needsPosterFor(requestedMaxEdgePx: Int): Boolean =
 private fun VideoTileState.recordCachedDuration(
     binding: VideoTileBinding,
     durationMs: Long,
+    bodyToken: AttachmentBodyFence.Token?,
 ) {
     if (durationMs <= 0L) return
     val cached = binding.controller.thumbnailEntryFor(binding.messageIdHex, binding.attachmentIndex) ?: return
@@ -156,20 +160,23 @@ private fun VideoTileState.recordCachedDuration(
             binding.attachmentIndex,
             cached.bitmap,
             cached.maxEdgePx,
+            bodyToken,
             durationMs,
         )
     }
 }
 
 /** Publishes and caches a decoded poster bitmap when it still improves on the displayed bucket. */
+@Suppress("LongParameterList")
 private fun VideoTileState.applyDecodedPoster(
     binding: VideoTileBinding,
     decodeRequest: ThumbnailDecodeRequest,
     bitmap: Bitmap,
     requestedMaxEdgePx: Int,
+    bodyToken: AttachmentBodyFence.Token?,
 ) {
     if (!needsPosterFor(requestedMaxEdgePx)) {
-        recordCachedDuration(binding, durationMs)
+        recordCachedDuration(binding, durationMs, bodyToken)
         return
     }
     binding.controller.cacheThumbnail(
@@ -177,6 +184,7 @@ private fun VideoTileState.applyDecodedPoster(
         binding.attachmentIndex,
         bitmap,
         requestedMaxEdgePx,
+        bodyToken,
         durationMs,
     )
     posterBitmap = bitmap.asImageBitmap()

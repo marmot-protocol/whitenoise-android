@@ -37,25 +37,27 @@ internal class AttachmentRemovalJournalDrain(
             val page = readPage(cursor, 256u)
             ensureCurrent()
             val reset = cursor == null || page.resetRequired
-            validateProgress(cursor, page, reset, visited)
-            if (reset) reconcile() else evict(page.removals)
-            ensureCurrent()
-            commit(page.nextCursor)
-            cursor = page.nextCursor
-            visited += page.nextCursor
-            if (!reset && !page.hasMore) return AttachmentRemovalDrainResult.CAUGHT_UP
+            val unchangedTerminal = !reset && !page.hasMore && page.removals.isEmpty() && page.nextCursor == cursor
+            validateProgress(page, reset, visited, unchangedTerminal)
+            if (!unchangedTerminal) {
+                if (reset) reconcile() else evict(page.removals)
+                ensureCurrent()
+                commit(page.nextCursor)
+                cursor = page.nextCursor
+                visited += page.nextCursor
+            }
+            if (unchangedTerminal || (!reset && !page.hasMore)) return AttachmentRemovalDrainResult.CAUGHT_UP
         }
         return AttachmentRemovalDrainResult.MORE
     }
 
     /** Rejects cycles/nonprogress before eviction or acknowledgement, allowing only an empty terminal repeat. */
     private fun validateProgress(
-        cursor: String?,
         page: AttachmentBodyRemovalPageFfi,
         reset: Boolean,
         visited: Set<String>,
+        unchangedTerminal: Boolean,
     ) {
-        val unchangedTerminal = !reset && !page.hasMore && page.removals.isEmpty() && page.nextCursor == cursor
         check(unchangedTerminal || page.nextCursor !in visited) { "attachment removal journal did not progress" }
         check(reset || !page.hasMore || page.removals.isNotEmpty()) {
             "attachment removal journal returned an empty continuation"

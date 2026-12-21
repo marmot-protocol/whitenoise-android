@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.media
 
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
+import dev.ipf.whitenoise.android.audio.retireAttachmentPlayback
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -32,7 +33,7 @@ internal suspend fun stopAttachmentBodyProducers(
     val paths = files.mapTo(HashSet()) { it.absolutePath }
     withContext(Dispatchers.Main.immediate) {
         EphemeralPlaybackStore.stopRemovedPlayback(files)
-        VoicePlaybackController.retireAttachmentPaths(paths)
+        VoicePlaybackController.retireAttachmentPlayback(paths, account, messageIdsHex, attachmentIndex)
     }
     return files
 }
@@ -46,11 +47,14 @@ internal fun unlinkRemovedPlaybackFile(file: File) {
 /** Gates final playback-file publication while leaving source reads and temp writes outside the fence. */
 internal fun publishAttachmentBodyIfCurrent(
     token: AttachmentBodyFence.Token?,
+    account: String? = null,
     publish: () -> Unit,
 ): Boolean =
-    if (token == null) {
-        publish()
-        true
-    } else {
-        AttachmentBodyFence.publish(token, publish)
+    when {
+        account != null -> AttachmentBodyFence.publishFor(token, account, publish)
+        token != null -> AttachmentBodyFence.publish(token, publish)
+        else -> {
+            publish()
+            true
+        }
     }

@@ -42,6 +42,7 @@ internal suspend fun removeSharedAttachmentBodies(
     context: Context,
     accountRef: String,
     removals: List<AttachmentBodyRemovalFfi>,
+    extraAliases: (AttachmentBodyRemovalFfi) -> Set<String> = { emptySet() },
 ) = withContext(Dispatchers.IO) {
     sharedPlaintextMutex.withLock {
         val accountTag = sharedAccountTag(context, accountRef)
@@ -50,9 +51,10 @@ internal suspend fun removeSharedAttachmentBodies(
                 if (removal.attachmentIndex > Int.MAX_VALUE.toUInt()) {
                     throw IOException("unrepresentable attachment slot")
                 }
+                val messageIds = setOf(removal.messageIdHex, removal.sourceMessageIdHex) + extraAliases(removal)
                 SharedRemovalTarget(
                     sharedGroupTag(context, removal.groupIdHex),
-                    setOf(removal.messageIdHex, removal.sourceMessageIdHex).mapTo(HashSet()) {
+                    messageIds.mapTo(HashSet()) {
                         requireNotNull(sharedPlaintextIdentifierTag(context, MESSAGE_TAG_DOMAIN, it))
                     },
                     removal.attachmentIndex.toInt(),
@@ -76,20 +78,32 @@ internal suspend fun resetSharedAttachmentBodies(
     sharedPlaintextMutex.withLock {
         val accountTag = sharedAccountTag(context, accountRef)
         val prefixes = sharedOwnerPrefixes(context, accountRef)
-        removeSharedEntriesChecked(context) { entry ->
-            entry.accountTag == accountTag || prefixes.any(entry.fileName::startsWith)
-        }
+        var failure =
+            runCatching {
+                removeSharedEntriesChecked(context) { entry ->
+                    entry.accountTag == accountTag || prefixes.any(entry.fileName::startsWith)
+                }
+            }.exceptionOrNull()
         val directory = File(context.cacheDir, MediaCacheDirs.SHARED)
         val files =
             if (directory.exists()) {
-                directory.listFiles() ?: throw IOException("could not list staged bodies")
+                directory.listFiles() ?: run {
+                    val listError = IOException("could not list staged bodies")
+                    failure?.addSuppressed(listError) ?: run { failure = listError }
+                    emptyArray()
+                }
             } else {
                 emptyArray()
             }
         files
             .filter { file ->
                 prefixes.any(file.name::startsWith) && isLegacyAttachmentSharedMediaFile(file.name)
-            }.forEach { unlinkSharedMediaChecked(context, it) }
+            }.forEach { file ->
+                runCatching { unlinkSharedMediaChecked(context, file) }.onFailure { error ->
+                    failure?.addSuppressed(error) ?: run { failure = error }
+                }
+            }
+        failure?.let { throw (it as? IOException) ?: IOException("could not reset shared attachments", it) }
     }
 }
 

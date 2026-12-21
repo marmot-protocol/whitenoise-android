@@ -92,4 +92,24 @@ class AttachmentRemovalCursorStoreTest {
         assertThrows(IOException::class.java) { store.commit(owner, "x".repeat(70_000)) }
         assertEquals("old", store.read(owner))
     }
+
+    /** Clear handles dangling symlinks and already-deleted files idempotently without TOCTOU failures. */
+    @Test
+    fun clearUnlinksDanglingSymlinkAndToleratesMissingFiles() {
+        val root = temporary.newFolder()
+        val store = AttachmentRemovalCursorStore(root)
+        val owner = AttachmentRemovalOwner("A", "aa")
+        store.commit(owner, "old")
+        val cursorDir = java.io.File(root, "attachment-removal-cursors-v1")
+        val dangling = java.io.File(cursorDir, "dangling.cursor").toPath()
+        java.nio.file.Files
+            .createSymbolicLink(dangling, java.io.File(root, "missing-target").toPath())
+        store.clearAll()
+        assertFalse(
+            java.nio.file.Files
+                .exists(dangling, java.nio.file.LinkOption.NOFOLLOW_LINKS),
+        )
+        store.clear(owner)
+        store.clearAll()
+    }
 }

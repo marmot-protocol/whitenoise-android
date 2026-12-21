@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.ReceivedVoiceTranscripts
 import dev.ipf.whitenoise.android.ui.conversation.media.VoiceTranscriptionScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -163,6 +164,130 @@ class AttachmentPlaybackAndTranscriptRemovalTest {
         assertNull(scopeA.result(keyRemoved))
         siblingJob.cancel(CancellationException("test cleanup"))
     }
+
+    /** Fence-rejected commitPublication removes pending tracking and deletes the uncommitted file. */
+    @Test
+    fun commitPublicationCleansUpPendingEntryAndFileWhenBodyTokenRetires() {
+        val cacheRoot = temporary.newFolder("cache-commit-reject")
+        val account = "acct-commit-${UUID.randomUUID()}".also(fixtureAccounts::add)
+        val owner = PlaybackAttachmentOwner(account, "grp", "disp", "src", 0)
+        val token = checkNotNull(AttachmentBodyFence.capture(account))
+        val slot =
+            EphemeralPlaybackSlot(
+                cacheRoot,
+                MediaCacheDirs.VOICE,
+                "disp",
+                0,
+                1uL,
+                owner = owner,
+                bodyToken = token,
+            )
+        val entry = EphemeralPlaybackStore.beginPublication(slot, allowWhileBackgrounded = true)
+        entry.file.parentFile?.mkdirs()
+        entry.file.writeText("pending-audio")
+        assertTrue(EphemeralPlaybackStore.isTrackedFile(entry.file))
+
+        AttachmentBodyFence.advance(account)
+        assertFalse(EphemeralPlaybackStore.commitPublication(entry))
+        assertFalse(EphemeralPlaybackStore.isTrackedFile(entry.file))
+        assertFalse(entry.file.exists())
+    }
+
+    /** A throwing decoder stop callback cannot prevent subsequent decoders from stopping. */
+    @Test
+    fun stopRemovedPlaybackIsolatesThrowingCallbacks() {
+        val cacheRoot = temporary.newFolder("cache-stop-isolate")
+        val account = "acct-stop-${UUID.randomUUID()}".also(fixtureAccounts::add)
+        val owner = PlaybackAttachmentOwner(account, "grp", "disp", "src", 1)
+        val file = publishCopy(cacheRoot, owner, "audio")
+        var secondStopped = 0
+        val detachFirst = EphemeralPlaybackStore.onAttachmentRemoved(file) { error("already released") }
+        val detachSecond = EphemeralPlaybackStore.onAttachmentRemoved(file) { secondStopped++ }
+        try {
+            val retired = EphemeralPlaybackStore.retireAttachments(account, "grp", setOf("src"), 1)
+            EphemeralPlaybackStore.stopRemovedPlayback(retired)
+            assertEquals(1, secondStopped)
+        } finally {
+            detachFirst()
+            detachSecond()
+            unlinkRemovedPlaybackFile(file)
+        }
+    }
+
+    /** Cancelling an active recognition effect resets pending state instead of stranding WORKING. */
+    @Test
+    fun cancelledTranscriptRecognitionClearsWorkingState() =
+        runBlocking {
+            val account = "acct-cancel-${UUID.randomUUID()}"
+            val transcripts = ReceivedVoiceTranscripts()
+            val scope = VoiceTranscriptionScope(transcripts, account, automatic = false, group = "grp")
+            val observed = mutableListOf<AudioTranscriptUi?>()
+            val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val job =
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+                    dev.ipf.whitenoise.android.ui.conversation.media.runRecognizedTranscriptEffect(
+                        file = null,
+                        attachmentKey = "disp#2#1",
+                        scope = scope,
+                        onPending = { observed += it },
+                        load = {
+                            entered.complete(Unit)
+                            kotlinx.coroutines.awaitCancellation()
+                        },
+                    )
+                }
+            entered.await()
+            transcripts.forgetAttachment(account, "grp", setOf("disp"), 2)
+            job.join()
+            assertEquals(AudioTranscriptPhase.WORKING, observed.first()?.phase)
+            assertNull(observed.last())
+        }
+
+    /** Owned playback materialization fails closed with IOException when bodyToken is null. */
+    @Test
+    fun ownedPlaybackMaterializationRejectsNullBodyToken() =
+        runBlocking {
+            val context = org.robolectric.RuntimeEnvironment.getApplication()
+            val account = "acct-null-token-${UUID.randomUUID()}".also(fixtureAccounts::add)
+            val owner = PlaybackAttachmentOwner(account, "grp", "disp", "src", 0)
+            val ref =
+                dev.ipf.marmotkit.MediaAttachmentReferenceFfi(
+                    locators = emptyList(),
+                    ciphertextSha256 = "a".repeat(64),
+                    plaintextSha256 = "b".repeat(64),
+                    nonceHex = "c".repeat(24),
+                    fileName = "voice.ogg",
+                    mediaType = "audio/ogg",
+                    version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
+                    sourceEpoch = 1uL,
+                    dim = null,
+                    thumbhash = null,
+                )
+            val voiceFailure =
+                runCatching {
+                    dev.ipf.whitenoise.android.ui.conversation.media.materializeVoiceAttachmentSource(
+                        context = context,
+                        messageIdHex = "disp",
+                        attachmentIndex = 0,
+                        reference = ref,
+                        owner = owner,
+                        bodyToken = null,
+                    ) { AttachmentPlaintext.Bytes(byteArrayOf(1, 2, 3)) }
+                }.exceptionOrNull()
+            val videoFailure =
+                runCatching {
+                    dev.ipf.whitenoise.android.ui.conversation.media.materializeVideoAttachmentSource(
+                        context = context,
+                        messageIdHex = "disp",
+                        attachmentIndex = 0,
+                        reference = ref.copy(mediaType = "video/mp4", fileName = "clip.mp4"),
+                        owner = owner,
+                        bodyToken = null,
+                    ) { AttachmentPlaintext.Bytes(byteArrayOf(1, 2, 3)) }
+                }.exceptionOrNull()
+            assertTrue(voiceFailure is IOException)
+            assertTrue(videoFailure is IOException)
+        }
 
     /** Allocates and commits one owned ephemeral voice playback copy. */
     private fun publishCopy(

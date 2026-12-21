@@ -208,7 +208,7 @@ internal fun ReceivedAudioTranscription(
                     file = file,
                     attachmentKey = attachmentKey,
                     scope = scope,
-                    onWorking = { pending = AudioTranscriptUi(AudioTranscriptPhase.WORKING) },
+                    onPending = { pending = it },
                     load = { loadAudioTranscript(context, file, scope, rematerializeForTranscription) },
                 )
             } else {

@@ -47,7 +47,8 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.HostPerformanceAttemptSlot
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.cacheThumbnail
+import dev.ipf.whitenoise.android.state.cachePersistedThumbnail
+import dev.ipf.whitenoise.android.state.captureThumbnailBodyToken
 import dev.ipf.whitenoise.android.state.displayAttachmentNativeState
 import dev.ipf.whitenoise.android.state.displayThumbnailRequest
 import dev.ipf.whitenoise.android.state.displayThumbnailRequestCurrent
@@ -698,6 +699,7 @@ internal fun rememberImageLoadState(
     LaunchedEffect(*keys, materializationIntent, reloadToken, requestedMaxEdgePx, owner) {
         if (isSeededPreview || requestedMaxEdgePx == 0) return@LaunchedEffect
         val thumbnailRequest = controller.displayThumbnailRequest(messageIdHex, attachmentIndex, reference)
+        val bodyToken = controller.captureThumbnailBodyToken(thumbnailRequest)
         val sourceCurrent = {
             ownerCurrent() && (thumbnailRequest == null || appState.displayThumbnailRequestCurrent(thumbnailRequest))
         }
@@ -743,14 +745,9 @@ internal fun rememberImageLoadState(
                 withContext(NonCancellable) { controller.evictCachedAttachment(messageIdHex, attachmentIndex) }
                 return@LaunchedEffect
             }
-            val persisted =
-                if (nativeState != null) {
-                    appState.readDisplayThumbnail(thumbnailRequest, requestedMaxEdgePx, nativeState)
-                } else {
-                    null
-                }
+            val persisted = nativeState?.let { appState.readDisplayThumbnail(thumbnailRequest, requestedMaxEdgePx, it) }
             if (persisted != null) {
-                controller.cacheThumbnail(messageIdHex, attachmentIndex, persisted.bitmap, persisted.maxEdgePx)
+                controller.cachePersistedThumbnail(messageIdHex, attachmentIndex, persisted, thumbnailRequest)
                 presentationPersisted = true
                 presentation = DecodedAttachmentPresentation.Static(persisted.bitmap)
                 presentationMaxEdgePx = persisted.maxEdgePx
@@ -799,7 +796,7 @@ internal fun rememberImageLoadState(
             availabilityProbe++
             if (decoded != null) {
                 presentationPersisted = false
-                recordDecodedStaticThumbnail(loadTarget, decoded, requestedMaxEdgePx, decodeRequest)
+                recordDecodedStaticThumbnail(loadTarget, decoded, requestedMaxEdgePx, decodeRequest, bodyToken)
                 mediaApplyHostAttempt.replace(appState.beginHostPerformance(HostPerformanceOperationFfi.MEDIA_APPLY))
                 presentation = decoded
                 presentationMaxEdgePx = requestedMaxEdgePx

@@ -5,10 +5,16 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.nativeAttachmentSourceId
 import kotlinx.coroutines.CancellationException
 
+/** Returns the conversation's owning account or cancels outbound staging cleanly when unavailable. */
+internal fun ConversationController.requireShareAccountRef(): String {
+    val account = conversationAccountRef
+    return account ?: cancelStagedShare("shared attachment account unavailable")
+}
+
 /** Captures the source alias before staging, including library rows that are outside the loaded timeline window. */
 internal fun ConversationController.sharedAttachmentOwnership(messageIdHex: String): SharedMediaOwnership =
     SharedMediaOwnership(
-        checkNotNull(conversationAccountRef),
+        requireShareAccountRef(),
         group.groupIdHex,
         nativeAttachmentSourceId(messageIdHex) ?: messageIdHex,
     )

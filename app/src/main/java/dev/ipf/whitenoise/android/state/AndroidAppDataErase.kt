@@ -30,7 +30,7 @@ internal suspend fun clearAndroidAppData(
     val clipboardReady = clearOwnedSensitiveClipboardBeforeStorageClear(context, hasWindowFocus)
     if (!clipboardReady) return DeviceEraseResult.AwaitingWindow
     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        AttachmentRemovalCursorStore(context.noBackupFilesDir).clearAll()
+        runCatching { AttachmentRemovalCursorStore(context.noBackupFilesDir).clearAll() }
     }
     return if (clearStorage()) DeviceEraseResult.Requested else DeviceEraseResult.Refused
 }

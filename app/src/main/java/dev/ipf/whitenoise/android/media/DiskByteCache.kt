@@ -248,7 +248,7 @@ internal class DiskByteCache(
                 // was wiped mid-read. Mirrors put()'s write-side guard (#154).
                 // See #376.
                 if (!isEntryCurrent(hashed, entry, generation)) return@executeEncryptedRead null
-                if (!isDiskCacheBodyCurrent(bodyToken, bodyFenceAccount)) return@executeEncryptedRead null
+                if (!isDiskCacheBodyCurrent(key, bodyToken, bodyFenceAccount)) return@executeEncryptedRead null
                 touchEntryIfStale(entry)
                 bytes
             }
@@ -321,7 +321,7 @@ internal class DiskByteCache(
                 afterLeasePlaintextWritten()
                 cancellationCheck()
                 if (!isEntryCurrent(hashed, entry, generation)) return@executeEncryptedRead null
-                if (!isDiskCacheBodyCurrent(bodyToken, bodyFenceAccount)) return@executeEncryptedRead null
+                if (!isDiskCacheBodyCurrent(key, bodyToken, bodyFenceAccount)) return@executeEncryptedRead null
                 touchEntryIfStale(entry)
                 leased = true
                 @Suppress("MissingUseCall") // Caller owns closing the returned lease.
@@ -411,6 +411,7 @@ internal class DiskByteCache(
         bodyToken: AttachmentBodyFence.Token? = null,
     ) {
         if (bytes.isEmpty() || bytes.size.toLong() > entryByteLimit) return
+        if (!isDiskCacheBodyCurrent(key, bodyToken, bodyFenceAccount)) return
         if (synchronized(this) { !publicationTokenIsCurrent(token) }) return
         afterPutEpochCaptured()
         ensureHydrated()
@@ -427,9 +428,9 @@ internal class DiskByteCache(
             abortPut(putContext.tmp)
             return
         }
+        val size = bytes.size.toLong()
         val evicted =
-            commitPut(hashed, file, bytes.size.toLong(), token, ciphertextTag, putContext, written, bodyToken)
-                ?: return
+            commitPut(key, hashed, file, size, token, ciphertextTag, putContext, written, bodyToken) ?: return
         deleteStaleEntries(evicted)
         onMutation()
     }
@@ -478,6 +479,7 @@ internal class DiskByteCache(
      */
     @Suppress("LongParameterList", "ReturnCount")
     private fun commitPut(
+        key: String,
         hashed: String,
         file: File,
         plaintextSize: Long,
@@ -498,7 +500,10 @@ internal class DiskByteCache(
                         index[hashed] === putContext.existingSnapshot &&
                         unresolvedEnvelopes.contains(hashed) == putContext.unresolvedAtStart
                 }
-            if (!canPublish || !publishDiskCacheRename(putContext.tmp, file, bodyToken, renameFile)) {
+            val renamed =
+                canPublish &&
+                    publishDiskCacheRename(putContext.tmp, file, key, bodyToken, bodyFenceAccount, renameFile)
+            if (!renamed) {
                 abortPut(putContext.tmp)
                 return@withFilePublication null
             }
@@ -550,19 +555,16 @@ internal class DiskByteCache(
         return removed
     }
 
-    /** Visits every persisted envelope, rejecting unreadable entries and checking deletion of unindexed artifacts. */
+    /** Visits every persisted envelope, retrying partial deletions of indexed or unresolved companions. */
     fun checkedForEachStoredEntry(visit: (String, ByteArray) -> Boolean): Boolean {
         ensureHydrated()
         val generation = cacheLifetime.capture()
-        val files = checkedDiskCacheFiles(cacheDir) ?: return false
-        var complete = checkedDeleteDiskCacheFiles(files.filter { it.name.endsWith(TMP_SUFFIX) }, deleteFile)
-        files.filter { it.name.endsWith(SUFFIX) }.forEach { file ->
-            val entry = synchronized(this) { index[file.name] }
-            val bytes = entry?.let { runCatching { readEncrypted(it, file.name) }.getOrNull() }
-            val visited = if (bytes == null) checkedRemoveStoredEntry(file.name) else visit(file.name, bytes)
-            if (!visited) complete = false
+        val tracked = { synchronized(this) { (index.keys + unresolvedEnvelopes).toSet() } }
+        val read: (String) -> ByteArray? = { h ->
+            synchronized(this) { index[h] }?.let { runCatching { readEncrypted(it, h) }.getOrNull() }
         }
-        return complete && cacheLifetime.isCurrent(generation)
+        return checkedForEachDiskCacheEntry(cacheDir, SUFFIX, tracked, read, visit, ::checkedRemoveStoredEntry) &&
+            cacheLifetime.isCurrent(generation)
     }
 
     /** Removes an opaque slot returned by [forEachStoredEntry], preserving concurrent publication fencing. */

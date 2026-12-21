@@ -89,7 +89,7 @@ internal suspend fun materializeDocumentFile(
     }
     return materializeDocumentAttachmentSource(
         context = context,
-        accountRef = checkNotNull(controller.conversationAccountRef),
+        accountRef = controller.requireShareAccountRef(),
         messageIdHex = messageIdHex,
         attachmentIndex = attachmentIndex,
         reference = reference,

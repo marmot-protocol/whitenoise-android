@@ -6,7 +6,6 @@ import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.whitenoise.android.media.AttachmentBodyFence
 import dev.ipf.whitenoise.android.media.DiskByteCache
-import dev.ipf.whitenoise.android.media.attachmentCacheAccount
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -37,7 +36,7 @@ internal interface AppAttachmentDownloadsHost {
     fun cacheMediaPlaintext(
         cacheKey: String,
         plaintext: ByteArray,
-        bodyToken: AttachmentBodyFence.Token? = AttachmentBodyFence.capture(attachmentCacheAccount(cacheKey)),
+        bodyToken: AttachmentBodyFence.Token?,
     ): Boolean
 
     /** Begins a host performance telemetry attempt for [operation]. */
@@ -213,7 +212,8 @@ internal class AppAttachmentDownloads(
 
     /** Exposes only active owner lifetime, never a second retained attachment record. */
     @Suppress("MaxLineLength") // Kept as an expression body by ktlint's formatter.
-    internal fun hasActiveAttachmentAcquisition(cacheKey: String): Boolean = inFlightAttachmentAcquisitions.isActive(cacheKey)
+    internal fun hasActiveAttachmentAcquisition(cacheKey: String): Boolean =
+        inFlightAttachmentAcquisitions.isActive(cacheKey)
 
     /**
      * Promotes a queued owner, marks it escalated so its own demand asks MDK explicitly once it runs, and reports

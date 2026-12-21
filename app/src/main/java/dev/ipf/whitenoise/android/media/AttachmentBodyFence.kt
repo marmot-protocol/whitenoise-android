@@ -12,17 +12,23 @@ internal object AttachmentBodyFence {
     internal class Token internal constructor(
         internal val account: Account,
         internal val generation: Long,
-    )
+    ) {
+        /** Exact owning account label bound when this token was captured. */
+        internal val accountRef: String
+            get() = account.accountRef
+    }
 
     /** State remains monotonic for this process, including across sign-out and a later sign-in. */
-    internal class Account {
+    internal class Account(
+        internal val accountRef: String,
+    ) {
         val generation = AtomicLong()
         val reconciling = AtomicBoolean()
     }
 
     /** Captures without waiting for cleanup; callers retry naturally after reconciliation completes. */
     fun capture(account: String): Token? {
-        val state = accounts.getOrPut(account) { Account() }
+        val state = accounts.getOrPut(account) { Account(account) }
         val token = Token(state, state.generation.get())
         return token.takeIf(::isCurrent)
     }
@@ -33,15 +39,21 @@ internal object AttachmentBodyFence {
         return !state.reconciling.get() && state.generation.get() == token.generation
     }
 
+    /** Checks both exact account ownership and generation currency, failing closed when null. */
+    fun isCurrentFor(
+        token: Token?,
+        account: String,
+    ): Boolean = token != null && token.accountRef == account && isCurrent(token)
+
     /** Retires existing producers atomically with respect to their final publication. */
     fun advance(account: String) {
-        val state = accounts.getOrPut(account) { Account() }
+        val state = accounts.getOrPut(account) { Account(account) }
         synchronized(state) { state.generation.incrementAndGet() }
     }
 
     /** Claims one nonblocking reconciliation owner and retires earlier captures before enumeration. */
     fun beginReconciliation(account: String): Boolean {
-        val state = accounts.getOrPut(account) { Account() }
+        val state = accounts.getOrPut(account) { Account(account) }
         return synchronized(state) {
             if (!state.reconciling.compareAndSet(false, true)) return@synchronized false
             state.generation.incrementAndGet()
@@ -64,6 +76,13 @@ internal object AttachmentBodyFence {
             block()
             true
         }
+
+    /** Publishes only when [token] is non-null, belongs to [account], and remains current. */
+    fun publishFor(
+        token: Token?,
+        account: String,
+        block: () -> Unit,
+    ): Boolean = token != null && token.accountRef == account && publish(token, block)
 }
 
 /** Number of pipe-delimited trailing segments (`group|message|index`) appended to a media cache key. */

@@ -102,7 +102,7 @@ class AttachmentRemovalJournalDrainTest {
             drain.drain()
             assertEquals(1, resets)
             assertEquals(listOf("C0", "C1", "H0"), reads)
-            assertEquals(listOf("C1", "H0", "H0"), checkpoints)
+            assertEquals(listOf("C1", "H0"), checkpoints)
         }
 
     /** A partial eviction failure replays the whole unacknowledged page on the next attempt. */
@@ -197,6 +197,25 @@ class AttachmentRemovalJournalDrainTest {
                 )
             assertEquals(AttachmentRemovalDrainResult.MORE, drain.drain())
             assertEquals("H0", cursor)
+        }
+
+    /** An idle unchanged terminal page returns CAUGHT_UP without invoking eviction or committing disk state. */
+    @Test
+    fun unchangedTerminalPageSkipsEvictAndCommit() =
+        runTest {
+            var evictions = 0
+            var commits = 0
+            val drain =
+                AttachmentRemovalJournalDrain(
+                    loadCursor = { "C0" },
+                    readPage = { _, _ -> page("C0") },
+                    reconcile = { error("unexpected reset") },
+                    evict = { evictions++ },
+                    commit = { commits++ },
+                )
+            assertEquals(AttachmentRemovalDrainResult.CAUGHT_UP, drain.drain())
+            assertEquals(0, evictions)
+            assertEquals(0, commits)
         }
 
     /** Constructs a native record retaining its original source-slot index. */

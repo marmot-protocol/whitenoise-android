@@ -163,6 +163,7 @@ internal suspend fun publishEphemeralPlaybackSource(
                         source,
                         permit,
                         slot.bodyToken,
+                        slot.owner?.account,
                     ) &&
                         EphemeralPlaybackStore.commitPublication(entry)
                 if (!published) {

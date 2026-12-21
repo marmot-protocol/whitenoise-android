@@ -141,6 +141,8 @@ private suspend fun publishNewDocumentArtifact(
                     artifact,
                     source,
                     permit,
+                    bodyToken,
+                    ownership?.accountRef,
                 )
             if (!published) documentIo("attachment cache publication aborted")
             recordSharedMediaMessageFile(

@@ -261,7 +261,12 @@ private suspend fun WhiteNoiseAppState.publishRetainedWarmThumbnails(
                     existing == null
             if (existing == null) recordDisplayThumbnailReadOutcome(hit = publishable)
             if (publishable) {
-                cacheMediaThumbnail(key, warm.stored.thumbnail.bitmap, warm.stored.thumbnail.maxEdgePx)
+                cacheMediaThumbnail(
+                    key,
+                    warm.stored.thumbnail.bitmap,
+                    warm.stored.thumbnail.maxEdgePx,
+                    warm.stored.token.bodyToken,
+                )
                 published[key] = warm.stored.thumbnail
             } else {
                 if (existing != null) published[key] = existing

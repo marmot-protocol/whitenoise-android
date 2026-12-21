@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.forgetSharedMediaMessageFiles
 import dev.ipf.whitenoise.android.media.recordSharedMediaMessageFile
+import dev.ipf.whitenoise.android.media.retainUnlinkedSharedMediaFile
 import dev.ipf.whitenoise.android.media.revokeSharedPlaintextGrant
 import dev.ipf.whitenoise.android.media.scheduleSharedFileCleanup
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
@@ -106,7 +107,7 @@ private fun requireVideoMessageFenceCurrent(
     }
 }
 
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "TooGenericExceptionCaught")
 private fun stageSharedVideoFile(
     context: android.content.Context,
     source: java.io.File,
@@ -127,8 +128,8 @@ private fun stageSharedVideoFile(
             sharedPlaintextSuffix(safeName),
             dir,
         )
-    writeSharedMediaFile(file, source)
     try {
+        writeSharedMediaFile(file, source)
         recordSharedMediaMessageFile(
             context = context,
             file = file,
@@ -139,8 +140,19 @@ private fun stageSharedVideoFile(
             ownership = ownership,
             bodyToken = bodyToken,
         )
-    } catch (failure: java.io.IOException) {
+    } catch (failure: Throwable) {
         runCatching { file.delete() }
+        if (file.exists()) {
+            retainUnlinkedSharedMediaFile(
+                context,
+                file,
+                messageIdHex,
+                ciphertextSha256,
+                attachmentIndex,
+                messageFence,
+                ownership,
+            )
+        }
         throw failure
     }
     val uri =
@@ -182,7 +194,7 @@ internal suspend fun shareMediaViewerAttachment(
     isCurrent: suspend () -> Boolean,
     requireOwner: () -> Unit,
 ) {
-    val accountRef = checkNotNull(controller.conversationAccountRef)
+    val accountRef = controller.requireShareAccountRef()
     val retainedBytes =
         retainedMediaFileBytes(controller, request.messageIdHex, request.attachmentIndex, request.mine)
     if (MediaReferenceSupport.isVideoMedia(request.reference) && retainedBytes != null) {
@@ -272,7 +284,9 @@ private fun writeSharedMediaFile(
     try {
         AttachmentPlaintextCache.protectPublicationFile(source)
         sourceProtected = true
-        val sourceBytes = source.takeIf { it.isFile }?.length()?.takeIf { it > 0L } ?: throw java.io.IOException("missing video source")
+        val sourceBytes =
+            source.takeIf { it.isFile }?.length()?.takeIf { it > 0L }
+                ?: throw java.io.IOException("missing video source")
         AttachmentPlaintextCache.requireEntryWithinLimit(file, sourceBytes)
         AttachmentPlaintextCache.protectPublicationFile(file)
         destinationProtected = true

@@ -19,12 +19,12 @@ internal fun WhiteNoiseAppState.cachedMediaPlaintext(cacheKey: String): ByteArra
 internal fun WhiteNoiseAppState.cacheMediaPlaintext(
     cacheKey: String,
     plaintext: ByteArray,
-    bodyToken: AttachmentBodyFence.Token? = AttachmentBodyFence.capture(attachmentCacheAccount(cacheKey)),
+    bodyToken: AttachmentBodyFence.Token?,
 ): Boolean {
     assertMainThread { "cacheMediaPlaintext" }
-    val token = bodyToken ?: return false
+    val account = attachmentCacheAccount(cacheKey)
     var retained = false
-    AttachmentBodyFence.publish(token) {
+    AttachmentBodyFence.publishFor(bodyToken, account) {
         val previous = mediaPlaintextCache.put(cacheKey, plaintext)
         retained = mediaPlaintextCache.get(cacheKey) === plaintext
         if (retained || previous != null) bumpMediaCacheRevision()
@@ -37,9 +37,9 @@ internal fun WhiteNoiseAppState.cacheUploadedAttachment(
     cacheKey: String,
     plaintext: ByteArray,
     ciphertextTag: String?,
-    bodyToken: AttachmentBodyFence.Token? = AttachmentBodyFence.capture(attachmentCacheAccount(cacheKey)),
+    bodyToken: AttachmentBodyFence.Token?,
 ) {
-    if (bodyToken == null || !AttachmentBodyFence.isCurrent(bodyToken)) return
+    if (!AttachmentBodyFence.isCurrentFor(bodyToken, attachmentCacheAccount(cacheKey))) return
     cacheMediaPlaintext(cacheKey, plaintext, bodyToken)
     // Disk expiry is hash-scoped; an untagged durable entry could outlive its retention window.
     if (ciphertextTag == null) return
@@ -71,13 +71,14 @@ internal fun WhiteNoiseAppState.cacheMediaThumbnail(
     cacheKey: String,
     thumbnail: android.graphics.Bitmap,
     maxEdgePx: Int = dev.ipf.whitenoise.android.media.MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
+    bodyToken: AttachmentBodyFence.Token?,
     durationMs: Long = 0L,
-    bodyToken: AttachmentBodyFence.Token? = AttachmentBodyFence.capture(attachmentCacheAccount(cacheKey)),
 ) {
     assertMainThread { "cacheMediaThumbnail" }
-    val token = bodyToken ?: return
-    AttachmentBodyFence.publish(token) {
-        val entry = mediaThumbnailCache.get(cacheKey).mergeThumbnailUpdate(thumbnail, maxEdgePx, durationMs) ?: return@publish
+    AttachmentBodyFence.publishFor(bodyToken, attachmentCacheAccount(cacheKey)) {
+        val entry =
+            mediaThumbnailCache.get(cacheKey).mergeThumbnailUpdate(thumbnail, maxEdgePx, durationMs)
+                ?: return@publishFor
         val previous = mediaThumbnailCache.put(cacheKey, entry)
         if (mediaThumbnailCache.get(cacheKey) === entry || previous != null) {
             mediaThumbnailRevisionState.update { it + 1L }

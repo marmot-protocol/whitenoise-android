@@ -246,7 +246,7 @@ private suspend fun shareOwnedTextAttachment(
     runCatchingCancellable {
         shareAttachmentExternally(
             context = context,
-            accountRef = checkNotNull(controller.boundAccountRef),
+            accountRef = controller.requireShareAccountRef(),
             attachmentIndex = attachmentIndex,
             reference = reference,
             chooserTitle = shareTitle,
