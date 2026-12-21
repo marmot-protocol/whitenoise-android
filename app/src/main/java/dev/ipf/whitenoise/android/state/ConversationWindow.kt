@@ -81,6 +81,9 @@ internal class ConversationWindowState {
     var frame by mutableStateOf<ConversationWindowFrame?>(null)
         private set
 
+    /** Ordered raw message IDs of the committed page, including rows hidden from the transcript. */
+    var pageMessageIds by mutableStateOf(emptyList<String>())
+
     /** Prepared header of the newest frame. */
     val header: ConversationHeaderFfi? get() = frame?.header
 
@@ -174,6 +177,7 @@ internal class ConversationWindowState {
     /** Forgets the frame when the window is retired. */
     fun clear() {
         frame = null
+        pageMessageIds = emptyList()
         readySubscription = null
         retainedMentionsViewer.clear()
     }
@@ -356,8 +360,13 @@ internal class FfiConversationWindowHandle(
     /** Extends the window towards older history from the installed revision. */
     override suspend fun paginateBackwards(count: UInt): TimelinePageOutcome = pageOutcome(OLDER, count)
 
-    /** Extends the window towards newer history from the installed revision. */
-    override suspend fun paginateForwards(count: UInt): TimelinePageOutcome = pageOutcome(NEWER, count)
+    /** Extends the window towards newer history, reanchoring a saturated window first. */
+    override suspend fun paginateForwards(count: UInt): TimelinePageOutcome {
+        val tailId = installer.installed?.forwardPagingAnchor() ?: return pageOutcome(NEWER, count)
+        val anchored =
+            installer.commandOutcome { window.setVisibleAnchor(it, tailId, CONVERSATION_WINDOW_DEFAULT_DEADLINE) }
+        return if (anchored is Unchanged) anchored else pageOutcome(NEWER, count)
+    }
 
     /** Page and sidecar of the newest installed replacement as one revision. */
     override fun latestInstalledWindow(): InstalledConversationWindow? = installer.installed

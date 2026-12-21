@@ -2739,10 +2739,10 @@ class ConversationController(
         commitPlan.departedIds.forEach(::removeProjectedRecord)
         if (prepared.mode == WindowApplyMode.REPLACE) trimStateForWindowReplacement()
         installAuthoritativeOrder(prepared, fastExtend = fastExtend)
-        val appliedRecords = prepared.records
         applyPreparedWindowRows(prepared, commitPlan, fastExtend, reconcileNewExtendedRecords)
         warmPreparedWindowIdentities(prepared)
         if (updatePagination) {
+            window.pageMessageIds = applied.messages.map(TimelineMessageRecordFfi::messageIdHex)
             hasMoreBefore = applied.hasMoreBefore
             hasMoreAfter = applied.hasMoreAfter
         }
@@ -2755,10 +2755,10 @@ class ConversationController(
         pruneMessageOverlaysToWindow()
         finalizePreparedWindowCommit(snapshot, prepared, commitPlan, fastExtend, previousFrame, installed?.frame)
         val preparingInitialPresentation = !hasPreparedInitialPresentation
-        markPagePublishedUnlessHeldForEventCards(preparingInitialPresentation, appliedRecords)
+        markPagePublishedUnlessHeldForEventCards(preparingInitialPresentation, prepared.records)
         val hydratedRecords =
             publishTimelinePageBeforeMarkdownHydration(
-                records = appliedRecords,
+                records = prepared.records,
                 warmEventCards = !preparingInitialPresentation,
                 precomputedPending = prepared.recordsNeedingMarkdownHydration,
                 publish = {
@@ -2771,7 +2771,7 @@ class ConversationController(
             )
         clearRecoveredOlderPageFailure(priorOldestId)
         scheduleProfilePresentationWarm(
-            records = appliedRecords,
+            records = prepared.records,
             hydratedRecords = hydratedRecords,
             markInitialPresentationReady = preparingInitialPresentation,
         )

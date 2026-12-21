@@ -48,8 +48,12 @@ internal sealed interface NewestEdgeRequest {
     /** Nothing to fetch or move. */
     data object None : NewestEdgeRequest
 
-    /** Fetch the page of newer rows ahead of the reader. */
-    data object NewerPage : NewestEdgeRequest
+    /** Fetch newer rows from this window's ordered raw slice, even if no visible row changed. */
+    data class NewerPage(
+        val pageMessageIds: List<String>,
+        val recoveryGeneration: Long,
+        val windowGeneration: String? = null,
+    ) : NewestEdgeRequest
 
     /** Return the parked window at [revision] to the latest, so new rows join it live. */
     data class ReturnToLatest(
@@ -93,26 +97,34 @@ internal fun newestEdgeRequest(
     anchored: Boolean,
     scrollCoordinator: ConversationScrollCoordinator,
     pagingRows: ConversationPagingRows,
-): NewestEdgeRequest {
+): NewestEdgeRequest? {
     if (scrollCoordinator.pausesAutomaticPaging || controller.automaticPaging.pausedForExplicitNavigation) {
         return NewestEdgeRequest.None
     }
-    val (newestVisibleIndex, newestEdgeIndex) = newestEdgeGeometry(timelineViewport, controller, pagingRows)
-    val newestMessageVisible = newestVisibleIndex <= newestEdgeIndex
     val pageInFlight = controller.isLoadingPage
+    val (renderedSize, pendingAttachmentCount) = pagingRows.read(controller)
+    val trailingRowCount = controller.conversationTrailingRowCount(renderedSize, pendingAttachmentCount)
+    val hasMoreAfter = controller.hasMoreAfterTimeline
+    val prefetchBlocked = controller.automaticNewerPagingBlocked
+    if (controller.awaitingNewerPagingLayout(anchored, timelineViewport, trailingRowCount)) return null
+    val (newestVisibleIndex, newestEdgeIndex) = newestEdgeGeometry(timelineViewport, renderedSize, trailingRowCount)
+    val newestMessageVisible = newestVisibleIndex <= newestEdgeIndex
     val frame = controller.window.frame
     return when {
         shouldPrefetchNewer(
             anchored = anchored,
-            hasMoreAfter = controller.hasMoreAfterTimeline,
+            hasMoreAfter = hasMoreAfter,
             pageInFlight = pageInFlight,
-            // A send leaves the viewport on this edge, so a forward page the engine could not answer must not be
-            // re-issued on every layout pass (#2764). Any page that advances, including a live window, releases it.
-            newerPrefetchBlocked = controller.automaticNewerPagingBlocked,
+            newerPrefetchBlocked = prefetchBlocked,
             newestVisibleIndex = newestVisibleIndex,
             newestEdgeIndex = newestEdgeIndex,
-        ) -> NewestEdgeRequest.NewerPage
-        !timelineViewport.hasMeasuredTimeline(controller.timeline) -> NewestEdgeRequest.None
+        ) ->
+            NewestEdgeRequest.NewerPage(
+                pageMessageIds = controller.window.pageMessageIds,
+                recoveryGeneration = controller.automaticPaging.newer.recoveryGeneration,
+                windowGeneration = frame?.revision?.generation,
+            )
+        !timelineViewport.hasMeasuredTimeline(controller.timeline, trailingRowCount) -> NewestEdgeRequest.None
         shouldReturnToLatestWindow(
             anchored = anchored,
             hasMoreAfter = controller.hasMoreAfterTimeline,
@@ -178,11 +190,9 @@ internal fun parkTarget(
  */
 private fun newestEdgeGeometry(
     timelineViewport: ConversationTimelineViewport,
-    controller: ConversationController,
-    pagingRows: ConversationPagingRows,
+    renderedSize: Int,
+    trailingRowCount: Int,
 ): Pair<Int, Int> {
-    val (renderedSize, pendingAttachmentCount) = pagingRows.read(controller)
-    val trailingRowCount = controller.conversationTrailingRowCount(renderedSize, pendingAttachmentCount)
     val newestEdgeIndex = conversationTimelineTailListIndex(renderedSize, trailingRowCount) ?: trailingRowCount
     val newestVisibleIndex =
         timelineViewport
@@ -198,7 +208,12 @@ internal fun newestMessageOnScreen(
     timelineViewport: ConversationTimelineViewport,
     controller: ConversationController,
     pagingRows: ConversationPagingRows,
-): Boolean = newestEdgeGeometry(timelineViewport, controller, pagingRows).let { (visible, edge) -> visible <= edge }
+): Boolean {
+    val (renderedSize, pendingAttachmentCount) = pagingRows.read(controller)
+    val trailingRowCount = controller.conversationTrailingRowCount(renderedSize, pendingAttachmentCount)
+    val (visible, edge) = newestEdgeGeometry(timelineViewport, renderedSize, trailingRowCount)
+    return visible <= edge
+}
 
 /**
  * Brings the transcript to its physical newest edge for Jump to newest, a landing's return to the newest and a send's

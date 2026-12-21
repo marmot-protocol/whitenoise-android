@@ -58,6 +58,9 @@ internal class ScriptedConversationTimelineSubscription(
     /** Holds a page reply while the receive loop commits an independently delivered replacement. */
     var beforeBackwardsReply: suspend () -> Unit = {}
 
+    /** Holds a forward reply while the test checks the viewport before that page lands. */
+    var beforeForwardsReply: suspend () -> Unit = {}
+
     /** Blocks the initial window read, which runs off the main thread, so a test can delay the first page. */
     @Volatile var beforeSnapshotReply: () -> Unit = {}
 
@@ -156,6 +159,7 @@ internal class ScriptedConversationTimelineSubscription(
     /** Returns the next scripted forward outcome, or the configured window once the script runs dry. */
     override suspend fun paginateForwards(count: UInt): TimelinePageOutcome {
         lifecycleEvents += "paginateForwards"
+        beforeForwardsReply()
         return forwardsOutcomes.removeFirstOrNull() ?: Advanced(forwardsPage)
     }
 
