@@ -28,10 +28,9 @@ internal class SwitchPreviewMentions(
 }
 
 /**
- * Distinct mention references the row flattener reaches in [rows]' previews, in row order. Each preview runs
- * through the row's own flattener with empty names, the shortest a resolved mention can render, so text past
- * a block's character budget spends none of the preload cap. The flattener gives each block the full budget
- * before trimming the joined text, so a later block can still count mentions the row trims.
+ * Distinct mention references within the text [rows]' previews can paint, in row order. Each preview runs
+ * through the row's own flattener with empty names, the shortest a resolved mention can render, so text
+ * past the row's character budget spends none of the preload cap.
  */
 internal fun previewMentionReferences(rows: Iterable<ChatListRowFfi>): List<String> {
     val references = LinkedHashSet<String>()
@@ -89,9 +88,11 @@ internal suspend fun WhiteNoiseAppState.loadSwitchPreviewMentions(rows: List<Cha
 }
 
 /**
- * Re-reads the stored names of the mentions a switch just published once, off the main thread, and applies
- * any that changed while [accountRef] and the profile-cache lifetime are still current. A snapshot can carry
- * a name captured before a later profile refresh, and a cached name never triggers its own re-read.
+ * Re-reads the stored profiles of the mentions a switch just published once, off the main thread, and applies
+ * them while [accountRef] and the profile-cache lifetime are still current. A snapshot can carry a name
+ * captured before a later profile refresh, and a cached name never triggers its own re-read. A stored profile
+ * without names still applies, so a cleared name stops showing; a read miss or a presentation that changed
+ * during the read keeps the cached one.
  */
 internal fun WhiteNoiseAppState.refreshSwitchPreviewMentionNames(
     accountRef: String,
@@ -100,12 +101,18 @@ internal fun WhiteNoiseAppState.refreshSwitchPreviewMentionNames(
     val ids = accountIds.distinct()
     if (ids.isEmpty()) return
     val lifetime = profileCacheLifetime.capture()
+    val revisions = ids.associate { it.lowercase(Locale.ROOT) to profileAccountRevisionForCompose(it) }
     mutationsScope.launch(Dispatchers.Default) {
         val seeds = runCatchingCancellable { loadSwitchProfileSeeds(ids) }.getOrNull() ?: return@launch
         withContext(Dispatchers.Main.immediate) {
-            if (activeAccountRef == accountRef && profileCacheLifetime.isCurrent(lifetime)) {
-                seeds.filter { it.displayName != null }.forEach(::applyAccountSwitchProfileSeed)
-            }
+            if (activeAccountRef != accountRef || !profileCacheLifetime.isCurrent(lifetime)) return@withContext
+            seeds
+                .filter { seed ->
+                    val unchanged =
+                        profileAccountRevisionForCompose(seed.accountIdHex) ==
+                            revisions[seed.accountIdHex.lowercase(Locale.ROOT)]
+                    unchanged && (seed.profile != null || seed.displayName != null)
+                }.forEach(::applyAccountSwitchProfileSeed)
         }
     }
 }

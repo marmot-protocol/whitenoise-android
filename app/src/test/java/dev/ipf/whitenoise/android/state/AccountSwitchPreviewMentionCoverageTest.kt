@@ -10,13 +10,17 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
 import dev.ipf.whitenoise.android.state.AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS
+import dev.ipf.whitenoise.android.ui.mdDoc
 import dev.ipf.whitenoise.android.ui.mdMention
+import dev.ipf.whitenoise.android.ui.mdParagraph
 import dev.ipf.whitenoise.android.ui.mdParagraphDoc
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -25,6 +29,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /** Account id of the profile that test chat previews mention. */
@@ -111,22 +117,84 @@ class AccountSwitchPreviewMentionCoverageTest {
     /** Mentions past the row's preview budget do not use up the preload cap before a later row's visible mention. */
     @Test
     fun previewMentionCapCountsOnlyMentionsTheRowPaints() {
-        val hidden = (0 until 32).map { "npub1" + it.toString().padStart(58, 'h') }
-        val long = mdParagraphDoc(MarkdownInlineFfi.Text("x".repeat(200)), *hidden.map(::mdMention).toTypedArray())
-        val rows =
-            listOf(
-                withPreviewMention(presentedRow(ACCOUNT_A)).row.let {
-                    it.copy(lastMessage = it.lastMessage?.copy(contentTokens = long))
-                },
-                withPreviewMention(presentedRow(ACCOUNT_B)).row,
-            )
+        val hidden = (0 until 32).map { "npub1" + it.toString().padStart(58, 'h') }.map(::mdMention)
+        val sameParagraph = mdParagraphDoc(MarkdownInlineFfi.Text("x".repeat(200)), *hidden.toTypedArray())
+        val nextParagraph = mdDoc(mdParagraph("x".repeat(199)), mdParagraph(hidden))
+        for (long in listOf(sameParagraph, nextParagraph)) {
+            val rows =
+                listOf(
+                    withPreviewMention(presentedRow(ACCOUNT_A)).row.let {
+                        it.copy(lastMessage = it.lastMessage?.copy(contentTokens = long))
+                    },
+                    withPreviewMention(presentedRow(ACCOUNT_B)).row,
+                )
 
-        assertEquals(listOf(PREVIEW_MENTION_NPUB), previewMentionReferences(rows))
+            assertEquals(listOf(PREVIEW_MENTION_NPUB), previewMentionReferences(rows))
+        }
     }
+
+    /** A member who cleared their name while the viewer was away stops showing the snapshot's old name. */
+    @Test
+    fun mentionClearedWhileAwayDropsTheOldName() =
+        runBlocking {
+            val storedName = AtomicReference<String?>(MENTION_NAME)
+            withMentionFixture({ storedName.get() }) { fixture ->
+                val app = fixture.appState
+                switchTo(fixture, ACCOUNT_B)
+                switchTo(fixture, ACCOUNT_A)
+                assertTrue(app.warmShortcutAccountSnapshot(ACCOUNT_B))
+                storedName.set(null)
+
+                assertEquals(MENTION_NAME, switchTo(fixture, ACCOUNT_B))
+                fixture.runOnMainLooperPumping {
+                    awaitMainLooper { app.mentionDisplayNameFor(ACCOUNT_B, PREVIEW_MENTION_NPUB) != MENTION_NAME }
+                }
+            }
+        }
+
+    /** A newer name that lands while the recheck reads stays; the recheck's older read is dropped. */
+    @Test
+    fun nameThatLandsDuringTheRecheckIsKept() =
+        runBlocking {
+            val storedName = AtomicReference<String?>(MENTION_NAME)
+            val race = AtomicBoolean(false)
+            val recheckRead = CountDownLatch(1)
+            lateinit var app: WhiteNoiseAppState
+            val profileRead = {
+                val stored = storedName.get()
+                if (race.compareAndSet(true, false)) {
+                    val newer = AccountSwitchProfileSeed(PREVIEW_MENTION_ID, mentionProfile(NEWEST), NEWEST, null)
+                    runBlocking(Dispatchers.Main) { app.applyAccountSwitchProfileSeed(newer) }
+                    recheckRead.countDown()
+                }
+                stored
+            }
+            withMentionFixture(profileRead) { fixture ->
+                app = fixture.appState
+                switchTo(fixture, ACCOUNT_B)
+                switchTo(fixture, ACCOUNT_A)
+                assertTrue(app.warmShortcutAccountSnapshot(ACCOUNT_B))
+                storedName.set(RENAMED)
+                race.set(true)
+
+                switchTo(fixture, ACCOUNT_B)
+                val olderReadApplied =
+                    fixture.runOnMainLooperPumping {
+                        awaitMainLooper { recheckRead.count == 0L }
+                        runCatching {
+                            awaitMainLooper(RECHECK_SETTLE_MS) {
+                                app.mentionDisplayNameFor(ACCOUNT_B, PREVIEW_MENTION_NPUB) == RENAMED
+                            }
+                        }.isSuccess
+                    }
+                assertFalse("the recheck must not replace a newer name with its older read", olderReadApplied)
+                assertEquals(NEWEST, app.mentionDisplayNameFor(ACCOUNT_B, PREVIEW_MENTION_NPUB))
+            }
+        }
 
     /** Runs [block] on a bootstrapped two-account fixture whose B preview mentions a profile named [storedName]. */
     private suspend fun withMentionFixture(
-        storedName: () -> String,
+        storedName: () -> String?,
         block: suspend (NotificationBootstrapTestFixture) -> Unit,
     ) {
         val fixture =
@@ -178,6 +246,8 @@ class AccountSwitchPreviewMentionCoverageTest {
         const val ACCOUNT_B = "account-b"
         const val MENTION_NAME = "Mallory"
         const val RENAMED = "Mallory Vale"
+        const val NEWEST = "Mallory V."
+        const val RECHECK_SETTLE_MS = 500L
         const val SWITCH_TIMEOUT_MS = 5_000L
 
         /** Creates one signed-in local-signing account summary. */
@@ -199,7 +269,7 @@ class AccountSwitchPreviewMentionCoverageTest {
             )
 
         /** Public profile metadata for the mentioned account. */
-        fun mentionProfile(name: String) =
+        fun mentionProfile(name: String?) =
             UserProfileMetadataFfi(
                 name = name,
                 displayName = name,
