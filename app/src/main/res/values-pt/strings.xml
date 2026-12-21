@@ -729,7 +729,7 @@
     <string name="relay_unusable_issue_title">Não é possível usar o endereço do relay</string>
     <string name="relay_unusable_issue_detail">Um endereço de relay importado é inválido ou inutilizável. Remova-o ou adicione um wss:// válido.</string>
     <string name="relay_unusable_address">Não pode ser usado</string>
-    <string name="profile_relays">Relays do perfil</string>
+    <string name="profile_relays">Relays da conta</string>
     <string name="relays_explanation">Relays publicam seu perfil, recebem convites e entregam mensagens.</string>
     <string name="restore_default_relays">Restaurar relays padrão</string>
     <string name="restore_default_relays_question">Restaurar os relays padrão?</string>

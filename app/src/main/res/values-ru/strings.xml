@@ -769,7 +769,7 @@
     <string name="relay_unusable_issue_title">Адрес реле нельзя использовать</string>
     <string name="relay_unusable_issue_detail">Импортированный адрес реле недействителен или непригоден. Удалите его или добавьте действующий wss://.</string>
     <string name="relay_unusable_address">Нельзя использовать</string>
-    <string name="profile_relays">Профильные реле</string>
+    <string name="profile_relays">Реле аккаунта</string>
     <string name="relays_explanation">Реле публикуют ваш профиль, принимают приглашения и доставляют сообщения.</string>
     <string name="restore_default_relays">Восстановить реле по умолчанию</string>
     <string name="restore_default_relays_question">Восстановить реле по умолчанию?</string>

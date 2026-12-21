@@ -984,7 +984,7 @@
     <string name="relay_unusable_issue_title">Releen osoitetta ei voi käyttää</string>
     <string name="relay_unusable_issue_detail">Tuotu releen osoite on virheellinen tai käyttökelvoton. Poista se tai lisää kelvollinen wss://-osoite.</string>
     <string name="relay_unusable_address">Ei käytettävissä</string>
-    <string name="profile_relays">Profiilin releet</string>
+    <string name="profile_relays">Tilin releet</string>
     <string name="relays_explanation">Releet julkaisevat profiilisi, vastaanottavat kutsut ja välittävät viestit.</string>
     <string name="restore_default_relays">Palauta oletusreleet</string>
     <string name="restore_default_relays_question">Palautetaanko oletusreleet?</string>
