@@ -9,7 +9,9 @@ name: relay-add-empty-cancel
 - assertVisible: Adding them gives invitations another way to reach you. Your other inbox relays stay.
 - assertVisible:
     id: relay.add.suggested
-    text: Add both White Noise relays
+    enabled: true
+    containsChild:
+      text: Add both White Noise relays
 - tapOn:
     id: confirmation.cancel
 - assertNotVisible:

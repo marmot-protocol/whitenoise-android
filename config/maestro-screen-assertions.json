@@ -5309,7 +5309,10 @@
           "case": "relay-add-empty-cancel",
           "selector": {
             "id": "relay.add.suggested",
-            "text": "Add both White Noise relays"
+            "enabled": true,
+            "containsChild": {
+              "text": "Add both White Noise relays"
+            }
           },
           "scope": "The generated account lacks both White Noise inbox relays. The warning opens the two-relay repair dialog, which cancels before publication.",
           "entry_assertion": {
