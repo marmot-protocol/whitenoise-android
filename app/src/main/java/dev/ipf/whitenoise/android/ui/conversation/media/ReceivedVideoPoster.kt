@@ -167,7 +167,10 @@ private fun VideoTileState.applyDecodedPoster(
     bitmap: Bitmap,
     requestedMaxEdgePx: Int,
 ) {
-    if (!needsPosterFor(requestedMaxEdgePx)) return
+    if (!needsPosterFor(requestedMaxEdgePx)) {
+        recordCachedDuration(binding, durationMs)
+        return
+    }
     binding.controller.cacheThumbnail(
         binding.messageIdHex,
         binding.attachmentIndex,

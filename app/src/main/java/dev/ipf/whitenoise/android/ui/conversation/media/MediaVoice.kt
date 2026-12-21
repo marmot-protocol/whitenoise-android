@@ -335,13 +335,14 @@ internal fun MediaVoiceBubble(
         )
 
     /** Plays a voice clip, re-materializing retained local clips when its ephemeral copy was retired or deferred. */
-    suspend fun playReadyVoice(file: java.io.File?) {
+    suspend fun playReadyVoice(target: java.io.File?) {
         startVoiceBubblePlayback(
             startingPlayback,
-            file,
+            target,
             materializationRequest,
             presentationRuntime,
             retainedPlaintextOnEntry,
+            validate = { file -> validatedAttachmentCacheFile(file) },
             onMissing = {
                 presentationRuntime.clearCachedDuration(durationCacheKey)
                 localFile = null

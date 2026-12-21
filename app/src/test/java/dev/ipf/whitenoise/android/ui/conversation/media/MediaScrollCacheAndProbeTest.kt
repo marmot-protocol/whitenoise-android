@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -295,8 +296,7 @@ class MediaScrollCacheAndProbeTest {
                 )
             }
         }
-        settle()
-
+        awaitVideoPlayAffordance()
         composeRule.onNodeWithText("0:15").assertIsDisplayed()
         assertEquals("cached poster + duration must skip eager video decryption", 0, materializations.get())
         assertEquals("cached poster + duration must skip isolated probe", 0, probes.get())
@@ -338,8 +338,7 @@ class MediaScrollCacheAndProbeTest {
                 )
             }
         }
-        settle()
-
+        awaitVideoPlayAffordance()
         composeRule.onNodeWithText("0:09").assertIsDisplayed()
         assertEquals(0, materializations.get())
 
@@ -381,6 +380,15 @@ class MediaScrollCacheAndProbeTest {
                     )
                 }
             }
+        }
+    }
+
+    /** Waits deterministically for the video Play affordance after off-main cache probes resolve. */
+    private fun awaitVideoPlayAffordance() {
+        val playLabel = ApplicationProvider.getApplicationContext<Context>().getString(R.string.reply_media_video)
+        composeRule.waitUntil(WAIT_MS) {
+            composeRule.waitForIdle()
+            composeRule.onAllNodesWithContentDescription(playLabel).fetchSemanticsNodes().isNotEmpty()
         }
     }
 

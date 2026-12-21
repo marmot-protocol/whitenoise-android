@@ -235,6 +235,7 @@ internal suspend fun startVoiceBubblePlayback(
     request: VoiceAttachmentMaterializationRequest,
     runtime: VoiceAttachmentPresentationRuntime,
     retainedPlaintextOnEntry: Boolean,
+    validate: (File) -> File? = ::validatedAttachmentCacheFile,
     onMissing: () -> Unit,
     onPlay: suspend (File) -> Unit,
 ) {
@@ -246,7 +247,7 @@ internal suspend fun startVoiceBubblePlayback(
             request = request,
             runtime = runtime,
             retainedPlaintextOnEntry = retainedPlaintextOnEntry,
-            validate = ::validatedAttachmentCacheFile,
+            validate = validate,
             onMissing = onMissing,
             onPlay = onPlay,
         )
