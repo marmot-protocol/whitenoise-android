@@ -541,8 +541,12 @@ This step makes the release public. Do not use it for a build rehearsal.
    minutes, CI reads the signed app/release/asset events from `ZAPSTORE_RELAY`,
    checks the accepted release ID (when returned), publisher, version/code,
    source commit, certificate, APK hash and size, then downloads the APK from
-   `ZAPSTORE_BLOSSOM` and verifies size/SHA-256. Both the legacy hash path and
-   v2 `<hash>.apk` path are accepted on that exact CDN; redirects are rejected.
+   `ZAPSTORE_BLOSSOM` and verifies size/SHA-256. The signed URL must use the
+   legacy `/<hash>` or v2 `/<hash>.apk` path on that exact CDN. For either path
+   on `https://cdn.zapstore.dev`, the verifier accepts one HTTP 307 redirect to
+   exactly `https://zsapk.b-cdn.net/blobs/<hash>.apk` with the reviewed hash.
+   All other redirects are rejected. Direct and redirected downloads must
+   return HTTP 200 and match the reviewed APK size and SHA-256.
    Exercise the shipped updater separately.
 
 Only `status: verified_public` in the sanitized `zapstore-publication-<run>-<attempt>`
