@@ -11,22 +11,31 @@ import dev.ipf.marmotkit.AccountDevicesActivationFfi
 import dev.ipf.marmotkit.AccountDevicesBlockFfi
 import dev.ipf.marmotkit.AccountDevicesBlockerFfi
 import dev.ipf.marmotkit.AccountDevicesReadinessFfi
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.GroupLeaveFailureFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
 import dev.ipf.marmotkit.MarmotEventFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppText
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.accountDevicesActivationReason
 import dev.ipf.whitenoise.android.state.accountDevicesRefusalDetail
 import dev.ipf.whitenoise.android.state.deviceUnlinkedAccount
 import dev.ipf.whitenoise.android.state.failureDetail
 import dev.ipf.whitenoise.android.state.wipeReport
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -36,6 +45,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
 
 /**
  * A group offers linked-device membership only when MDK says it is eligible, an unlinked device is reported as
@@ -47,6 +57,47 @@ class GroupAccountDevicesControlsTest {
     @get:Rule val compose = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    /** Group Info may still show the predecessor while native readiness already describes its successor. */
+    @Test fun anOpenGroupOverviewHidesLinkedDeviceStatusWhenTheGroupIsReinitialized() {
+        val account = "account"
+        val self = "a".repeat(64)
+        val group = UiOtherFixtures.groupRecord("ab".repeat(32), "12".repeat(32)).copy(name = "Weekend hikers")
+        val enabled = AccountDevicesReadinessFfi(AccountDevicesActivationFfi.ALREADY_ENABLED, null, emptyList())
+        val api = MarmotInterface::class.java
+        val runtime =
+            Proxy.newProxyInstance(api.classLoader, arrayOf(api)) { _, method, _ ->
+                if (method.name == "accountDevicesActivation") enabled else null
+            } as MarmotInterface
+        val state =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+                accountIdHexResolver = { self },
+                accounts = listOf(UiOtherFixtures.account(account, self)),
+                activeAccountRef = account,
+                profileReader = { null },
+                initialMarmotRuntime = AppMarmotRuntime("linked-device-overview-test", runtime),
+                marmotIoDispatcher = Dispatchers.Unconfined,
+            )
+        val localMember = AppGroupMemberRecordFfi(memberIdHex = self, account = account, local = true)
+        val members = GroupMemberSnapshot(listOf(localMember))
+        val controller = ConversationController(state, group, members, initialIsDm = false)
+        val label = context.getString(R.string.group_account_devices_enabled)
+        compose.setUiOtherContent {
+            GroupDetailsScreen(state, controller, onBack = {}, onLeft = {})
+        }
+        compose.onNodeWithText(label).assertExists()
+
+        compose.runOnIdle {
+            controller.applyGroupStateForTest(group.copy(reinitialized = true, successorGroupIdHex = "cd".repeat(32)))
+            controller.accountDevicesGroupRevision++
+            assertTrue(controller.isSelfMember)
+        }
+
+        compose.onNodeWithTag("chat_info.list").assertExists()
+        compose.onNodeWithText(label).assertDoesNotExist()
+    }
 
     /** Only MDK's Eligible answer offers the action, which asks for confirmation rather than acting at once. */
     @Test fun onlyAnEligibleGroupOffersTheAction() {
