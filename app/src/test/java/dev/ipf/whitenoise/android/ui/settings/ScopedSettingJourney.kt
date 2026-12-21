@@ -43,8 +43,10 @@ internal class ScopedSettingJourney<T : Any>(
 )
 
 /**
- * Captures [journey] in five full-screen steps: the device row, the Chat defaults page, the account picker, a chat's
- * row inheriting the account, and that chat's picker once it chose its own value. A step whose golden differs or is
+ * Captures [journey] as full-screen steps. A picker setting takes five: the device row, the Chat defaults page, the
+ * account picker, a chat's row inheriting the account, and that chat's picker once it chose its own value. An on/off
+ * switch takes four: the device row, Chat defaults with its reset row, a chat's row inheriting the account, and that
+ * chat's row with its reset row once it chose its own value. A step whose golden differs or is
  * missing does not stop the later steps, so one run writes every step's actual image; the first failure is rethrown.
  */
 internal fun <T : Any> ComposeContentTestRule.captureScopedSettingJourney(journey: ScopedSettingJourney<T>) {
@@ -72,20 +74,32 @@ internal fun <T : Any> ComposeContentTestRule.captureScopedSettingJourney(journe
         capture(journey, 1, "device", failures)
         step = STEP_ACCOUNT
         waitForIdle()
+        val inline = journey.spec.inlineBooleanSpec != null
+        val accountTag = chatDefaultsRowTag(overviewSpec)
+        if (inline) onNodeWithTag(scopedSettingResetTag(accountTag)).performScrollTo()
         capture(journey, 2, "account", failures)
-        onNodeWithTag(chatDefaultsRowTag(overviewSpec)).performScrollTo().performClick()
-        if (chooseLanguage) onNodeWithTag(chatDefaultsRowTag(TRANSLATION_TARGET)).performScrollTo().performClick()
-        capture(journey, 3, "account_picker", failures)
+        if (!inline) {
+            onNodeWithTag(accountTag).performScrollTo().performClick()
+            if (chooseLanguage) onNodeWithTag(chatDefaultsRowTag(TRANSLATION_TARGET)).performScrollTo().performClick()
+            capture(journey, 3, "account_picker", failures)
+        }
         step = STEP_CHAT
         waitForIdle()
         onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
         waitForIdle()
-        val row = onNodeWithTag(chatSettingRowTag(overviewSpec)).performScrollTo()
-        capture(journey, 4, "chat", failures)
+        val chatTag = chatSettingRowTag(overviewSpec)
+        val row = onNodeWithTag(chatTag).performScrollTo()
+        capture(journey, if (inline) 3 else 4, "chat", failures)
         appState.save(journey.spec, SettingScope.Chat(owner, controller.group.groupIdHex), journey.chat)
-        row.performClick()
-        if (chooseLanguage) onNodeWithTag(chatSettingRowTag(TRANSLATION_TARGET)).performScrollTo().performClick()
-        capture(journey, 5, "chat_picker", failures)
+        if (inline) {
+            waitForIdle()
+            onNodeWithTag(scopedSettingResetTag(chatTag)).performScrollTo()
+            capture(journey, 4, "chat_overridden", failures)
+        } else {
+            row.performClick()
+            if (chooseLanguage) onNodeWithTag(chatSettingRowTag(TRANSLATION_TARGET)).performScrollTo().performClick()
+            capture(journey, 5, "chat_picker", failures)
+        }
     } finally {
         controller.onCleared()
     }

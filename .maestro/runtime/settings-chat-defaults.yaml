@@ -12,25 +12,51 @@ name: settings-chat-defaults
     id: "settings.account.chat_defaults"
 - assertVisible:
     id: "settings.chat_defaults.group"
-- tapOn: "Wide group messages"
-- assertVisible: "Hide sender photos beside group messages for extra width."
-- assertVisible: "Use device default.*"
-- assertVisible: "On"
-- back
-- assertVisible:
-    id: "settings.chat_defaults.group"
 - scrollUntilVisible:
     element:
-      text: "Chat header shortcuts"
+      id: "settings.account.wide_group_messages"
     direction: DOWN
-- tapOn: "Chat header shortcuts"
+- assertVisible:
+    id: "settings.account.wide_group_messages"
+    checked: false
+- assertNotVisible:
+    id: "settings.account.wide_group_messages.reset"
+- tapOn:
+    id: "settings.account.wide_group_messages"
+- assertVisible:
+    id: "settings.account.wide_group_messages"
+    checked: true
+- scrollUntilVisible:
+    element:
+      id: "settings.account.wide_group_messages.reset"
+    direction: DOWN
+- assertVisible:
+    id: "settings.account.wide_group_messages.reset"
+- tapOn:
+    id: "settings.account.wide_group_messages.reset"
+- assertNotVisible:
+    id: "settings.account.wide_group_messages.reset"
+- assertVisible:
+    id: "settings.account.wide_group_messages"
+    checked: false
+- scrollUntilVisible:
+    element:
+      id: "settings.account.header.shortcuts"
+    direction: DOWN
+- tapOn:
+    id: "settings.account.header.shortcuts"
 - assertVisible: "Save"
 - assertVisible:
     id: "chatHeader.search"
 - back
 - assertVisible:
     id: "settings.chat_defaults.group"
-- tapOn: "Composer"
+- scrollUntilVisible:
+    element:
+      id: "settings.account.composer.toolbar"
+    direction: DOWN
+- tapOn:
+    id: "settings.account.composer.toolbar"
 - assertVisible: "Use device default.*"
 - assertVisible:
     id: "composer.customize"

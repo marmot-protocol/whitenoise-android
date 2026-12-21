@@ -864,6 +864,10 @@
         {
           "declaration": "spec.key.id",
           "represented_by": "ChatDefaults.reaction.shortcuts"
+        },
+        {
+          "declaration": "\"${spec.key.id}.reset\"",
+          "excluded": "Conditional reset action shown only beneath an overridden boolean setting; search lands on the parent setting switch."
         }
       ]
     },

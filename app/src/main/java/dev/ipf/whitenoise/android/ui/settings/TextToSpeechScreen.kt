@@ -39,9 +39,9 @@ import dev.ipf.whitenoise.android.state.resolvedTtsEnginePackage
 import dev.ipf.whitenoise.android.state.selectTtsVoice
 import dev.ipf.whitenoise.android.state.setTtsMediaMixEnabled
 import dev.ipf.whitenoise.android.state.setTtsMediaMixVolume
+import dev.ipf.whitenoise.android.state.toggleTtsAutoReadDeviceDefault
 import dev.ipf.whitenoise.android.state.ttsAutoReadForDevice
 import dev.ipf.whitenoise.android.state.ttsEngineChoice
-import dev.ipf.whitenoise.android.state.updateTtsAutoReadDeviceDefault
 import dev.ipf.whitenoise.android.ui.common.SpeechChoice
 import dev.ipf.whitenoise.android.ui.common.SpeechChoiceDialog
 import dev.ipf.whitenoise.android.ui.common.SpeechChoiceEditor
@@ -167,7 +167,7 @@ internal fun TextToSpeechScreen(
                         "auto_read",
                         R.string.tts_auto_read_default_global_title,
                         appState.ttsAutoReadForDevice().value,
-                        { appState.updateTtsAutoReadDeviceDefault(it) },
+                        { appState.toggleTtsAutoReadDeviceDefault() },
                         iconRes = R.drawable.ic_record_voice_over,
                         explanationRes = R.string.explanation_appearance_tts_auto_read,
                         subtitleRes = R.string.tts_auto_read_default_global_subtitle,

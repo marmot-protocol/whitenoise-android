@@ -8281,11 +8281,31 @@
         {
           "case": "groups-notifications-back",
           "selector": {
-            "text": "Chat settings"
+            "id": "chat_settings.screen"
           },
-          "scope": "Layer 2 Chat settings hub opened from Group details and dismissed with Back.",
+          "scope": "Group details opens Chat settings. Returning from Notifications, Chat header shortcuts and Composer keeps this screen active.",
           "opened_by": {
             "text": "Chat settings"
+          }
+        },
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "id": "chat_info.collapse_long_messages.reset"
+          },
+          "scope": "Toggling Collapse long messages off and back on leaves the reset action available until the chat override is cleared.",
+          "opened_by": {
+            "id": "chat_info.collapse_long_messages"
+          }
+        },
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "id": "chat_info.wide_group_messages.reset"
+          },
+          "scope": "Turning on Wide group messages reveals a reset action. Reset restores the inherited Off value and hides the action.",
+          "opened_by": {
+            "id": "chat_info.wide_group_messages"
           }
         }
       ]
@@ -8297,14 +8317,14 @@
         {
           "case": "groups-notifications-back",
           "selector": {
-            "text": "On"
+            "id": "chatHeader.search"
           },
-          "scope": "Per-chat Wide group messages picker opened from Chat settings, showing Default and its choices, dismissed with Back without changing the chat's choice.",
+          "scope": "Chat settings opens the Chat header shortcuts editor. Back closes it without saving.",
           "entry_assertion": {
-            "text": "Hide sender photos beside group messages for extra width."
+            "text": "Save"
           },
           "opened_by": {
-            "text": "Wide group messages"
+            "id": "chat_info.header.shortcuts"
           }
         }
       ]
@@ -8316,14 +8336,14 @@
         {
           "case": "groups-notifications-back",
           "selector": {
-            "text": "On"
+            "id": "chatHeader.search"
           },
-          "scope": "Per-chat Wide group messages picker opened from Chat settings, showing Default and its choices, dismissed with Back without changing the chat's choice.",
+          "scope": "Chat settings opens the Chat header shortcuts editor. Back closes it without saving.",
           "entry_assertion": {
-            "text": "Hide sender photos beside group messages for extra width."
+            "text": "Save"
           },
           "opened_by": {
-            "text": "Wide group messages"
+            "id": "chat_info.header.shortcuts"
           }
         }
       ]
@@ -8335,27 +8355,27 @@
         {
           "case": "groups-notifications-back",
           "selector": {
-            "text": "On"
+            "id": "chatHeader.search"
           },
-          "scope": "Per-chat Wide group messages picker opened from Chat settings, showing Default and its choices, dismissed with Back without changing the chat's choice.",
+          "scope": "Chat settings opens the Chat header shortcuts editor. Back closes it without saving.",
           "entry_assertion": {
-            "text": "Hide sender photos beside group messages for extra width."
+            "text": "Save"
           },
           "opened_by": {
-            "text": "Wide group messages"
+            "id": "chat_info.header.shortcuts"
           }
         },
         {
           "case": "settings-chat-defaults",
           "selector": {
-            "text": "On"
+            "id": "chatHeader.search"
           },
-          "scope": "Account Wide group messages picker opened from Chat defaults, showing Default and its choices, dismissed with Back without changing the account's choice.",
+          "scope": "Chat defaults opens the Chat header shortcuts editor. Back closes it without saving.",
           "entry_assertion": {
-            "text": "Hide sender photos beside group messages for extra width."
+            "text": "Save"
           },
           "opened_by": {
-            "text": "Wide group messages"
+            "id": "settings.account.header.shortcuts"
           }
         }
       ]
@@ -8365,39 +8385,13 @@
       "symbol": "ScopedChoiceDialog",
       "bindings": [
         {
-          "case": "groups-notifications-back",
+          "case": "presentation-selection-scoped-choice-cancel",
           "selector": {
-            "text": "On"
+            "text": "Use account default.*"
           },
-          "scope": "Per-chat Wide group messages picker opened from Chat settings, showing Default and its choices, dismissed with Back without changing the chat's choice.",
+          "scope": "Isolated fallback dialog with Wide group messages as a sample. Cancel dismisses it without selecting a value.",
           "entry_assertion": {
-            "text": "Hide sender photos beside group messages for extra width."
-          },
-          "opened_by": {
             "text": "Wide group messages"
-          }
-        },
-        {
-          "case": "settings-chat-defaults",
-          "selector": {
-            "text": "On"
-          },
-          "scope": "Account Wide group messages picker opened from Chat defaults, showing Default and its choices, dismissed with Back without changing the account's choice.",
-          "entry_assertion": {
-            "text": "Hide sender photos beside group messages for extra width."
-          },
-          "opened_by": {
-            "text": "Wide group messages"
-          }
-        },
-        {
-          "case": "presentation-selection-autoread-on",
-          "selector": {
-            "id": "scoped_setting.tts_auto_read.option.true"
-          },
-          "scope": "Per-chat Read messages aloud picker with Default naming the device's On; choosing On closes the dialog, then stores On for the chat.",
-          "entry_assertion": {
-            "text": "Read messages aloud"
           },
           "visible_on_entry": true
         }
@@ -8434,7 +8428,7 @@
             "text": "Save"
           },
           "opened_by": {
-            "text": "Chat header shortcuts"
+            "id": "chat_info.header.shortcuts"
           }
         },
         {
@@ -8447,7 +8441,7 @@
             "text": "Save"
           },
           "opened_by": {
-            "text": "Chat header shortcuts"
+            "id": "settings.account.header.shortcuts"
           }
         }
       ]
@@ -8466,7 +8460,7 @@
             "id": "composer.customize"
           },
           "opened_by": {
-            "text": "Composer"
+            "id": "chat_info.composer.toolbar"
           }
         },
         {
@@ -8479,7 +8473,7 @@
             "id": "composer.customize"
           },
           "opened_by": {
-            "text": "Composer"
+            "id": "settings.account.composer.toolbar"
           }
         }
       ],
@@ -8498,6 +8492,16 @@
           "opened_by": {
             "id": "settings.account.chat_defaults"
           }
+        },
+        {
+          "case": "settings-chat-defaults",
+          "selector": {
+            "id": "settings.account.wide_group_messages.reset"
+          },
+          "scope": "Turning on Wide group messages reveals a reset action. Reset restores the device default of Off and hides the action.",
+          "opened_by": {
+            "id": "settings.account.wide_group_messages"
+          }
         }
       ]
     },
@@ -8508,14 +8512,14 @@
         {
           "case": "settings-chat-defaults",
           "selector": {
-            "text": "On"
+            "id": "chatHeader.search"
           },
-          "scope": "Account Wide group messages picker opened from Chat defaults, showing Default and its choices, dismissed with Back without changing the account's choice.",
+          "scope": "Chat defaults opens the Chat header shortcuts editor. Back closes it without saving.",
           "entry_assertion": {
-            "text": "Hide sender photos beside group messages for extra width."
+            "text": "Save"
           },
           "opened_by": {
-            "text": "Wide group messages"
+            "id": "settings.account.header.shortcuts"
           }
         }
       ]
