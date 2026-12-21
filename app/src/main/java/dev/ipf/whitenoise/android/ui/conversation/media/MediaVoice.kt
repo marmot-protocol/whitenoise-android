@@ -234,19 +234,26 @@ internal fun MediaVoiceBubble(
         storageFailed = cause.parksForStorage()
         failed = true
     }
+    val hasLocalPlaintext = cachedPlaintextOnEntry || retainedPlaintextOnEntry
+    val hasLocal = localFile != null || hasLocalPlaintext
+    val probesReady = cachedVoice.resolved.value && retained.resolved.value
+    val voiceReadyDeferred = canDeferCachedVoiceMaterialization(localFile, hasLocalPlaintext, totalDurationMs, failed)
+    val voiceReadyForPlay = localFile != null || voiceReadyDeferred
+    val waitingForAvailability = shouldWaitForCachedVoiceAvailability(hasLocal, probesReady, totalDurationMs, failed)
     // Auto-download gate (#407): cached/retained clips stay playable; taps promote manual download.
     val automaticDownloadsPaused = controller.automaticEncryptedAttachmentDownloadsPaused(sender, messageIdHex)
     // The reader's Cancel is persisted per attachment, so policy cannot restart what they stopped.
     val cancelledByReader = controller.automaticAttachmentDownloadSuppressed(messageIdHex, attachmentIndex)
     val policyAllowsMaterialization =
-        shouldStartVoiceAttachmentDownload(
-            mine = mine,
-            audioAutoDownload = appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Audio) && !cancelledByReader,
-            automaticDownloadsPaused = automaticDownloadsPaused,
-            hasCachedAttachment = cachedPlaintextOnEntry,
-            hasCachedFile = localFile != null,
-            hasRetainedPlaintext = retainedPlaintextOnEntry,
-        )
+        !waitingForAvailability &&
+            shouldStartVoiceAttachmentDownload(
+                mine = mine,
+                audioAutoDownload = appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Audio) && !cancelledByReader,
+                automaticDownloadsPaused = automaticDownloadsPaused,
+                hasCachedAttachment = cachedPlaintextOnEntry,
+                hasCachedFile = localFile != null,
+                hasRetainedPlaintext = retainedPlaintextOnEntry,
+            )
     val materializationIntentState =
         rememberAttachmentMaterializationIntent(
             identity = "$messageIdHex#$attachmentIndex",
@@ -263,11 +270,6 @@ internal fun MediaVoiceBubble(
     ) {
         materializationIntent = materializationIntent.afterParkedDownloadFound()
     }
-    val hasLocalPlaintext = cachedPlaintextOnEntry || retainedPlaintextOnEntry
-    val voiceReadyDeferred = canDeferCachedVoiceMaterialization(localFile, hasLocalPlaintext, totalDurationMs, failed)
-    val voiceReadyForPlay = localFile != null || voiceReadyDeferred
-    val hasLocal = localFile != null || hasLocalPlaintext
-    val probesReady = cachedVoice.resolved.value && retained.resolved.value
     val idleRemote = isIdleRemoteAttachment(startDownload, probesReady, hasLocal)
     val transfer =
         rememberVoiceTileTransfer(
@@ -372,7 +374,8 @@ internal fun MediaVoiceBubble(
         runtime = presentationRuntime,
         request = materializationRequest,
         retainedPlaintextOnEntry = retainedPlaintextOnEntry,
-        deferLocalMaterialization = voiceReadyDeferred,
+        deferLocalMaterialization =
+            voiceReadyDeferred || (waitingForAvailability && !materializationIntent.readerRequested),
         onLoadingChanged = { loading = it },
         onSucceeded = { failed = false },
         onFailed = { cause ->
@@ -407,7 +410,7 @@ internal fun MediaVoiceBubble(
         }
     }
 
-    val retryTransfer = {
+    val retryTransfer: () -> Unit = {
         controller.retryAttachmentTransfer(
             messageIdHex,
             attachmentIndex,

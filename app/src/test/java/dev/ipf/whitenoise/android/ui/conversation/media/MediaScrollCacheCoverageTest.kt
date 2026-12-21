@@ -17,10 +17,13 @@ class MediaScrollCacheCoverageTest {
     @Test
     fun voiceDurationCacheAndBubbleDeferScrollInDecryption() {
         val playback = appModuleSource("$root/audio/VoicePlaybackController.kt")
-        val probe = playback.functionBody("probeDuration")
+        val probeStart = playback.indexOf("internal suspend fun probeDuration(")
+        assertTrue("VoicePlaybackController must declare probeDuration", probeStart >= 0)
+        val probeEnd = playback.indexOf("\n\n", probeStart).takeIf { it > probeStart } ?: playback.length
+        val probeDecl = playback.substring(probeStart, probeEnd)
         assertTrue(
             "probeDuration must delegate cacheKey and domain to durationCache.probeOrGet",
-            "probeOrGet(file, cacheKey, domain)" in probe,
+            "durationCache.probeOrGet(file, cacheKey, domain)" in probeDecl,
         )
         val cache = appModuleSource("$root/audio/VoiceDurationCache.kt").functionBody("probeOrGet")
         assertTrue("probeOrGet must check key before probing", "get(key)" in cache)
@@ -40,8 +43,12 @@ class MediaScrollCacheCoverageTest {
             "receivedVoiceTrustDomain(" in bubble,
         )
         assertTrue(
+            "MediaVoiceBubble must wait for local availability when a cached duration is present",
+            "shouldWaitForCachedVoiceAvailability(" in bubble,
+        )
+        assertTrue(
             "MediaVoiceBubble must defer eager materialization when cached and duration known",
-            "deferLocalMaterialization = voiceReadyDeferred" in bubble,
+            "deferLocalMaterialization =" in bubble && "voiceReadyDeferred" in bubble,
         )
         assertTrue(
             "MediaVoiceBubble must invalidate cached duration on corrupt cache",
@@ -76,11 +83,19 @@ class MediaScrollCacheCoverageTest {
             "rememberVideoTileLoadState must compute cachedDeferredReady",
             "canDeferCachedMaterialization(" in loadState,
         )
+        assertTrue(
+            "VideoTileLoadState.isLocalReady must include cachedDeferredReady",
+            "fun isLocalReady(localFile: File?): Boolean = localFile != null || cachedDeferredReady" in video,
+        )
 
         val grid = appModuleSource("$root/ui/conversation/media/MediaVideoGridTile.kt")
         assertTrue(
-            "MediaVideoGridTile must treat cachedDeferredReady as localReady",
-            "load.cachedDeferredReady" in grid,
+            "MediaVideoGridTile must check shared load.isLocalReady readiness",
+            "load.isLocalReady(localFile)" in grid,
+        )
+        assertTrue(
+            "MediaVideoGridTile must drive play disc from load.readyToPlay",
+            "load.readyToPlay(localFile)" in grid,
         )
     }
 }

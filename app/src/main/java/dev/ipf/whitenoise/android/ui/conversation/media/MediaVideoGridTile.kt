@@ -201,8 +201,6 @@ internal fun MediaVideoGridTile(
     }
 }
 
-/** Centered play/download/retry/progress disc for one album video tile. */
-@Suppress("FunctionNaming", "LongParameterList")
 /** Revalidates a cached grid-tile clip off-main before opening or restarting its download. */
 @Suppress("LongParameterList")
 private suspend fun reopenGridTileVideo(
@@ -216,16 +214,18 @@ private suspend fun reopenGridTileVideo(
 ) {
     val playable = withContext(Dispatchers.IO) { validatedAttachmentCacheFile(localFile) }
     reopenOrDownloadVideo(
-        playable = playable,
+        playableFile = playable,
         controller = controller,
         messageIdHex = messageIdHex,
         attachmentIndex = attachmentIndex,
         retainedPlaintextOnEntry = load.retainedPlaintextOnEntry,
         onOpen = { onOpen() },
-        onMissing = onMissing,
+        onRemoteMissing = onMissing,
     )
 }
 
+/** Centered play/download/retry/progress disc for one album video tile. */
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun VideoGridTilePlayDisc(
     readyPlay: Boolean,

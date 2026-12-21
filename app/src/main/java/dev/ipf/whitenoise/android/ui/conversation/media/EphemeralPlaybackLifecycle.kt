@@ -214,6 +214,17 @@ internal fun canDeferCachedVoiceMaterialization(
 ): Boolean = localFile == null && hasLocalPlaintext && totalDurationMs > 0 && !failed
 
 /**
+ * True when a voice clip already has a cached positive duration while off-main local availability probes are still
+ * pending, so automatic download policy waits for the availability result instead of decrypting eagerly on scroll-in.
+ */
+internal fun shouldWaitForCachedVoiceAvailability(
+    hasLocal: Boolean,
+    probesReady: Boolean,
+    totalDurationMs: Int,
+    failed: Boolean,
+): Boolean = !hasLocal && !probesReady && totalDurationMs > 0 && !failed
+
+/**
  * Guards concurrent Play taps while revalidating or lazily rematerializing a voice clip before invoking [onPlay] or
  * [onMissing].
  */

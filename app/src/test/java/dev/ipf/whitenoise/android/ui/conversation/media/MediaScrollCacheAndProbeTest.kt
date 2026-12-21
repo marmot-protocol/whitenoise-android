@@ -26,6 +26,8 @@ import dev.ipf.whitenoise.android.media.sandbox.MediaProbe
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
@@ -51,6 +53,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -157,6 +161,48 @@ class MediaScrollCacheAndProbeTest {
         }
         assertEquals("tapping Play must rematerialize locally once", 1, runtime.materializations.get())
         assertTrue("tapping Play on a cached clip must not request remote download", fixture.calls.isEmpty())
+    }
+
+    /**
+     * With audio auto-download enabled, a cached voice note waits for the off-main local availability check before
+     * starting automatic work, so holding that probe still produces zero eager decryptions and plays on tap.
+     */
+    @Test
+    fun cachedVoiceScrollInWithAutoDownloadWaitsForLocalProbeBeforeMaterializing() {
+        enableWifiAudioAutoDownload()
+        fixture.retainNatively(0, AUDIO_BYTES)
+        val probeEntered = CountDownLatch(1)
+        val releaseProbe = CountDownLatch(1)
+        fixture.onLocalAssetProbe = {
+            probeEntered.countDown()
+            releaseProbe.await(WAIT_MS, TimeUnit.MILLISECONDS)
+        }
+        val ref = reference(0).copy(fileName = "clip.m4a", mediaType = "audio/mp4")
+        val pillKey = voicePlaybackKey(request(0).messageIdHex, 0, ref.sourceEpoch)
+        val cacheKey = voiceDurationCacheKey(controller, pillKey, ref)
+        val runtime = SpyVoiceRuntime(initialDurations = mapOf(cacheKey to 12_000))
+
+        try {
+            setVoiceBubbleContent(ref, runtime)
+            assertTrue("local availability probe must start", probeEntered.await(WAIT_MS, TimeUnit.MILLISECONDS))
+            settle()
+            assertEquals(0, runtime.materializations.get())
+            assertTrue(fixture.calls.isEmpty())
+        } finally {
+            releaseProbe.countDown()
+        }
+        settle()
+
+        composeRule.onNodeWithText("0:12").assertIsDisplayed()
+        assertEquals(0, runtime.materializations.get())
+        val playLabel = ApplicationProvider.getApplicationContext<Context>().getString(R.string.voice_message_play)
+        composeRule.onNodeWithContentDescription(playLabel).assertIsDisplayed().performClick()
+        composeRule.waitUntil(WAIT_MS) {
+            composeRule.waitForIdle()
+            runtime.plays.get() == 1
+        }
+        assertEquals(1, runtime.materializations.get())
+        assertTrue(fixture.calls.isEmpty())
     }
 
     /** Tapping Play on a deferred cached voice bubble lazily rematerializes and starts playback in one tap. */
@@ -303,6 +349,39 @@ class MediaScrollCacheAndProbeTest {
             opened.get() == 1
         }
         assertEquals(0, materializations.get())
+    }
+
+    /** Enables validated Wi-Fi connectivity and audio auto-download in the test fixture. */
+    private fun enableWifiAudioAutoDownload() {
+        val network = fixture.state.network
+        network.hasActiveNetworkSnapshot = true
+        network.activeNetworkTypesSnapshot = setOf(MediaAutoDownloadNetwork.WiFi)
+        network.validatedInternetNetworks.update(1L, available = true)
+        network.noteUsableValidatedInternetSnapshot()
+        fixture.state.setMediaAutoDownload(MediaAutoDownloadType.Audio, MediaAutoDownloadNetwork.WiFi, true)
+        assertTrue(fixture.state.shouldAutoDownloadMedia(MediaAutoDownloadType.Audio))
+    }
+
+    /** Mounts a received [MediaVoiceBubble] backed by [runtime] for scroll-in tests. */
+    private fun setVoiceBubbleContent(
+        ref: dev.ipf.marmotkit.MediaAttachmentReferenceFfi,
+        runtime: SpyVoiceRuntime,
+    ) {
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                CompositionLocalProvider(LocalVoiceAttachmentPresentationRuntime provides runtime) {
+                    MediaVoiceBubble(
+                        messageIdHex = request(0).messageIdHex,
+                        attachmentIndex = 0,
+                        reference = ref,
+                        controller = controller,
+                        appState = fixture.state,
+                        presentationOwner = Any(),
+                        mine = false,
+                    )
+                }
+            }
+        }
     }
 
     /** Advances Compose idle passes so off-main cache probes settle before assertions. */
