@@ -1905,19 +1905,6 @@ class WhiteNoiseAppState private constructor(
         block: suspend () -> T,
     ): T = groupCommitLocks.withLock("$accountRef|$groupIdHex", block)
 
-    /** The chat list's title for [groupIdHex] while the chat list shows [accountRef], or null when it is not listed. */
-    internal fun chatTitle(
-        accountRef: String,
-        groupIdHex: String,
-    ): String? {
-        val controller = chatsController?.takeIf { it.accountRef == accountRef }
-        val item =
-            controller
-                ?.let { (it.items + it.archivedItems) }
-                ?.firstOrNull { it.group.groupIdHex.equals(groupIdHex, ignoreCase = true) }
-        return item?.let { chatListItemDisplayTitle(it, this, notificationGroupTitleCopy(appContext)) }
-    }
-
     /** Runs [block] holding this group's commit lock, taking it only when the caller does not hold it already. */
     internal suspend fun <T> withGroupCommitLockHeld(
         accountRef: String,

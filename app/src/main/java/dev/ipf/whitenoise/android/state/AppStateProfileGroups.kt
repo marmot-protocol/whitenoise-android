@@ -2,12 +2,26 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 
 internal val WhiteNoiseAppState.profileGroupPickerRevision: Long
     get() = chatsController?.memberSnapshotsRevision ?: 0L
 
 internal val WhiteNoiseAppState.groupPresentationChatsController: ChatsController?
     get() = chatsController
+
+/** The chat list's title for [groupIdHex] while the chat list shows [accountRef], or null when it is not listed. */
+internal fun WhiteNoiseAppState.chatTitle(
+    accountRef: String,
+    groupIdHex: String,
+): String? {
+    val controller = chatsController?.takeIf { it.accountRef == accountRef }
+    val item =
+        controller
+            ?.let { (it.items + it.archivedItems) }
+            ?.firstOrNull { it.group.groupIdHex.equals(groupIdHex, ignoreCase = true) }
+    return item?.let { chatListItemDisplayTitle(it, this, notificationGroupTitleCopy(appContext)) }
+}
 
 /** Add to Groups candidates for [accountIdHex], with chats beyond the window from [accountWide]. */
 internal fun WhiteNoiseAppState.profileAddableGroupsState(
