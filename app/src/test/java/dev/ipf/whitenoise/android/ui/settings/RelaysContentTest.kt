@@ -318,7 +318,7 @@ class RelaysContentTest {
         assertEquals(inbox, missingRelayRoles(existing, defaults.first(), inbox))
     }
 
-    /** A recommendation submits only Inbox, disables repeat taps, and offers a retry after failure. */
+    /** The warning triangle hides the recommendation until tapped; its dialog submits only Inbox and can retry. */
     @Test fun tappingSuggestedRelaySubmitsInboxOnlyAndCanRetry() {
         val url = MarmotClient.bootstrapRelays.first()
         val busy = mutableStateOf(false)
@@ -337,6 +337,8 @@ class RelaysContentTest {
                 },
             )
         }
+        composeRule.onNodeWithText(app.getString(R.string.relay_add_suggested, relayName(url))).assertDoesNotExist()
+        composeRule.onNodeWithTag("relay.add.inbox_warning").performClick()
         composeRule.onNodeWithText(app.getString(R.string.relay_add_both_whitenoise)).assertDoesNotExist()
         val suggestion = composeRule.onNodeWithText(app.getString(R.string.relay_add_suggested, relayName(url)))
         suggestion.assertIsEnabled().performClick()
@@ -351,7 +353,7 @@ class RelaysContentTest {
         composeRule.runOnIdle { assertEquals(2, submitted.size) }
     }
 
-    /** One tap submits both defaults together, only for Inbox, and can retry the same pair on failure. */
+    /** The warning dialog submits both defaults together, only for Inbox, and can retry the same pair on failure. */
     @Test fun addingBothWhiteNoiseRelaysSubmitsOneInboxRequest() {
         val defaults = MarmotClient.bootstrapRelays
         val busy = mutableStateOf(false)
@@ -373,6 +375,9 @@ class RelaysContentTest {
                 },
             )
         }
+        composeRule.onNodeWithText(app.getString(R.string.relay_add_both_whitenoise)).assertDoesNotExist()
+        composeRule.onNodeWithTag("relay.add.inbox_warning").performClick()
+        composeRule.onNodeWithText(app.getString(R.string.relay_inbox_suggestion_detail)).assertIsDisplayed()
         defaults.forEach { url ->
             composeRule.onNodeWithText(app.getString(R.string.relay_add_suggested, relayName(url))).assertDoesNotExist()
         }

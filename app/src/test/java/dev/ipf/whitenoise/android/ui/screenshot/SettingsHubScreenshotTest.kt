@@ -80,7 +80,7 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
                         AccountHubGroup(
                             readiness = ProfileReadiness.Unavailable,
                             onOpenLinkedDevices = {},
-                            relaySubtitle = app.getString(R.string.relay_health_unreachable_title),
+                            relayWarning = app.getString(R.string.relay_health_unreachable_title),
                             onOpenDetail = {},
                         )
                     }

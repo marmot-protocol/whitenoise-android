@@ -127,10 +127,6 @@
         {
           "declaration": "role.name",
           "represented_by": "Relays.add"
-        },
-        {
-          "declaration": "\"suggestion\"",
-          "excluded": "Recommendations depend on the account’s existing inbox relays. Search opens the Add relay action."
         }
       ]
     },

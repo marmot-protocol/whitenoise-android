@@ -4,12 +4,17 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import dev.ipf.marmotkit.AccountRelayHealthFfi
 import dev.ipf.marmotkit.AccountRelayWarningFfi
@@ -46,7 +51,7 @@ private fun RelayWarningKindFfi.copy(): RelayWarningCopy =
 
 /** The most severe confirmed warning, kept visible during a recheck that may end without a new event. */
 @StringRes
-internal fun AccountRelayHealthFfi.inboxWarningSubtitleRes(): Int? =
+internal fun AccountRelayHealthFfi.inboxWarningTitleRes(): Int? =
     (
         warnings.firstOrNull { it.severity == RelayWarningSeverityFfi.CRITICAL }
             ?: warnings.firstOrNull { it.severity == RelayWarningSeverityFfi.WARNING }
@@ -54,9 +59,12 @@ internal fun AccountRelayHealthFfi.inboxWarningSubtitleRes(): Int? =
         ?.copy()
         ?.titleRes
 
-/** Opens relay settings and surfaces the current inbox warning on the existing row. */
+/**
+ * Opens relay settings. A current inbox warning adds only a warning triangle before the chevron, named by
+ * [relayWarning] for screen readers; the Relays screen shows the warning itself and its repair.
+ */
 internal fun SettingsGroupScope.accountRelaysRow(
-    relaySubtitle: String?,
+    relayWarning: String?,
     onOpenRelays: () -> Unit,
 ) {
     row("relays") { context ->
@@ -64,10 +72,23 @@ internal fun SettingsGroupScope.accountRelaysRow(
             context = context,
             title = stringResource(R.string.relays),
             routeKey = SettingsDetail.Relays,
-            subtitle = relaySubtitle,
             explanation = stringResource(R.string.explanation_settings_relays),
             onClick = onOpenRelays,
             leading = { SettingsLeadingIcon(R.drawable.ic_settings_cell_tower) },
+            trailing =
+                relayWarning?.let { warning ->
+                    {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                painterResource(R.drawable.ic_warning),
+                                warning,
+                                Modifier.testTag("settings.relays.warning"),
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                            Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null)
+                        }
+                    }
+                },
         )
     }
 }

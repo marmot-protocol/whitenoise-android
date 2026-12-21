@@ -9,6 +9,8 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,11 +20,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.RelayAddressAttention
 import dev.ipf.whitenoise.android.state.relayAddressAttention
+import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTerminalBottomSheet
@@ -31,7 +35,7 @@ import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
- * The Add relay task sheet offers one-tap Inbox additions and keeps the manual URL and role controls available.
+ * The Add relay task sheet takes a manual URL and roles. A header warning offers the missing White Noise Inbox relays.
  */
 @Suppress("FunctionNaming", "LongMethod", "LongParameterList")
 @Composable
@@ -69,14 +73,16 @@ internal fun AddRelaySheet(
     WhiteNoiseTerminalBottomSheet(onDismiss = onDismiss, ownerKey = ownerKey, lockWhileClosing = true) { terminal ->
         val close = { terminal.close(onDismiss) }
         Column(Modifier.fillMaxWidth()) {
-            WhiteNoiseSheetHeader(title = stringResource(R.string.add_relay), onClose = close)
-            Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                SuggestedInboxRelayAction(
-                    relays = suggestedInboxRelays.takeIf { AccountRelayRole.Inbox in roles }.orEmpty(),
+            WhiteNoiseSheetHeader(title = stringResource(R.string.add_relay), onClose = close) {
+                InboxSuggestionWarning(
+                    relays = suggestedInboxRelays,
                     failure = suggestionFailure,
-                    enabled = !busy && terminal.acceptsInput,
+                    busy = busy,
+                    enabled = terminal.acceptsInput,
                     onAdd = { urls -> onAddSuggested(urls) { terminal.close(onDismiss) } },
                 )
+            }
+            Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 AddRelayUrlField(value, onion, invalid = duplicate || rejected)
                 SettingsSection(stringResource(R.string.use_for))
                 SettingsGroup(modifier = Modifier.testTag("relay.add.roles")) {
@@ -137,32 +143,38 @@ private fun AddRelayUrlField(
     )
 }
 
-/** Offers one action to add all missing default relays to Inbox. */
-@Suppress("FunctionNaming")
+/**
+ * A warning triangle in the sheet header when the White Noise relays are missing from Inbox. Tapping it explains why
+ * and offers one action that adds every missing default to Inbox; the dialog stays open until that edit succeeds.
+ */
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
-private fun SuggestedInboxRelayAction(
+private fun InboxSuggestionWarning(
     relays: List<String>,
     failure: String?,
+    busy: Boolean,
     enabled: Boolean,
     onAdd: (List<String>) -> Unit,
 ) {
     if (relays.isEmpty()) return
-    SettingsSection(stringResource(R.string.relay_suggested_inbox))
-    val title =
-        relays.singleOrNull()?.let { stringResource(R.string.relay_add_suggested, relayName(it)) }
-            ?: stringResource(R.string.relay_add_both_whitenoise)
-    SettingsGroup {
-        row("suggestion") { context ->
-            SettingsAction(
-                context = context,
-                title = title,
-                onClick = { onAdd(relays) },
-                modifier = Modifier.testTag("relay.add.suggested"),
-                subtitle = failure,
-                enabled = enabled,
-                leading = { SettingsLeadingIcon(R.drawable.ic_add) },
-                titleCanContainEmoji = false,
-            )
-        }
+    var open by rememberSaveable { mutableStateOf(false) }
+    val title = stringResource(R.string.relay_inbox_suggestion_title)
+    IconButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.testTag("relay.add.inbox_warning")) {
+        Icon(painterResource(R.drawable.ic_warning), title, tint = MaterialTheme.colorScheme.error)
     }
+    if (!open) return
+    ConfirmDialog(
+        title = title,
+        message = stringResource(R.string.relay_inbox_suggestion_detail),
+        confirmLabel =
+            relays.singleOrNull()?.let { stringResource(R.string.relay_add_suggested, relayName(it)) }
+                ?: stringResource(R.string.relay_add_both_whitenoise),
+        onConfirm = { onAdd(relays) },
+        onDismiss = { open = false },
+        identity = failure?.let { { Text(it, color = MaterialTheme.colorScheme.error) } },
+        confirmEnabled = enabled && !busy,
+        closeOnConfirm = false,
+        confirmTag = "relay.add.suggested",
+        emojiLabels = false,
+    )
 }

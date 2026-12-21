@@ -34,12 +34,12 @@ class RelayHealthTest {
         val notice = warning(RelayWarningKindFfi.SINGLE_INBOX_RELAY, RelayWarningSeverityFfi.NOTICE)
         val failing = warning()
         val critical = warning(RelayWarningKindFfi.INBOX_LIST_EMPTY, RelayWarningSeverityFfi.CRITICAL)
-        assertNull(health().inboxWarningSubtitleRes())
-        assertNull(health(warnings = listOf(notice)).inboxWarningSubtitleRes())
-        assertEquals(R.string.relay_health_failing_title, health(warnings = listOf(failing)).inboxWarningSubtitleRes())
+        assertNull(health().inboxWarningTitleRes())
+        assertNull(health(warnings = listOf(notice)).inboxWarningTitleRes())
+        assertEquals(R.string.relay_health_failing_title, health(warnings = listOf(failing)).inboxWarningTitleRes())
         assertEquals(
             R.string.relay_health_unreachable_title,
-            health(warnings = listOf(failing, critical)).inboxWarningSubtitleRes(),
+            health(warnings = listOf(failing, critical)).inboxWarningTitleRes(),
         )
     }
 
@@ -47,7 +47,7 @@ class RelayHealthTest {
     @Test fun inboxWarningSubtitleKeepsTheLastVerdictDuringARecheck() {
         val row = healthRow(state = RelayHealthStateFfi.FAILING, checkedAtUnix = CHECKED_AT, checking = true)
         val report = health(rows = listOf(row), warnings = listOf(warning(relays = listOf(row.url))))
-        assertEquals(R.string.relay_health_failing_title, report.inboxWarningSubtitleRes())
+        assertEquals(R.string.relay_health_failing_title, report.inboxWarningTitleRes())
     }
 
     /** A relay MDK has not checked shows only its connection state. */

@@ -57,7 +57,8 @@
     <string name="relay_health_previous_result">Resultado anterior: %1$s</string>
     <string name="explanation_relays_health_connection">Se este dispositivo está conectado ao relay agora. Ele nunca se conecta a um relay que recusa, e o motivo explica por quê.</string>
     <string name="explanation_relays_health_delivery">Se o relay entregou seus convites na última verificação, por que não e quando. Um relay conectado ainda pode recusá-los.</string>
-    <string name="relay_suggested_inbox">Relays sugeridos para a caixa de entrada</string>
+    <string name="relay_inbox_suggestion_title">Os relays do White Noise não estão na sua caixa de entrada</string>
+    <string name="relay_inbox_suggestion_detail">Adicioná-los dá aos convites outro caminho até você. Seus outros relays de entrada continuam.</string>
     <string name="relay_add_suggested">Adicionar %1$s</string>
     <string name="relay_add_both_whitenoise">Adicionar os dois relays do White Noise</string>
 </resources>
