@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerInvitePlans.kt",
         "anchor": "internal fun ConversationController.createGroupInvitePlans(",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       },
       {
@@ -16,7 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerInvitePlans.kt",
         "anchor": "internal suspend fun ConversationController.publishPlanInviteResult(",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       },
       {
@@ -24,7 +24,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerInvitePlans.kt",
         "anchor": "internal suspend fun ConversationController.queuedInPlans(",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       }
     ]

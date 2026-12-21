@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
         "anchor": "fun GroupInvitePlanCards(",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       },
       {
@@ -16,7 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
         "anchor": "fun GroupInvitePlanCardList(",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       },
       {
@@ -24,7 +24,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
         "anchor": "fun GroupInvitePlanCardView(",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       },
       {
@@ -32,7 +32,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
         "anchor": "fun InvitePlanFailureLines(",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       }
     ],
@@ -42,7 +42,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
         "anchor": "internal fun rememberGroupInvitePlans(",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       },
       {
@@ -51,7 +51,7 @@
         "anchor": "internal fun groupPendingInviteCount(",
         "test_ids": [
           "GRP-051",
-          "GRP-064"
+          "GRP-066"
         ]
       },
       {
@@ -59,7 +59,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
         "anchor": "R.string.someone",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       },
       {
@@ -67,7 +67,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
         "anchor": "R.string.dismiss",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       },
       {
@@ -75,7 +75,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
         "anchor": "R.plurals.group_invite_plan_more_failures",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       },
       {
@@ -83,7 +83,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
         "anchor": "R.string.group_invite_inbox_instructions_no_inbox_terminal",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       },
       {
@@ -91,7 +91,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
         "anchor": "R.string.new_message_copy_inbox_instructions",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       },
       {
@@ -99,7 +99,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
         "anchor": "R.plurals.group_invite_plan_added",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       },
       {
@@ -107,7 +107,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
         "anchor": "R.plurals.group_invite_plan_remaining",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       },
       {
@@ -115,7 +115,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
         "anchor": "R.plurals.group_invite_plan_not_added",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       },
       {
@@ -123,7 +123,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
         "anchor": "R.string.group_invite_plan_summary_join",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       },
       {
@@ -131,7 +131,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
         "anchor": "R.string.group_invite_plan_title_active",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       },
       {
@@ -139,7 +139,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
         "anchor": "R.string.group_invite_plan_title_paused",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       },
       {
@@ -147,7 +147,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
         "anchor": "R.string.group_invite_plan_title_queued",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       },
       {
@@ -155,7 +155,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
         "anchor": "R.string.group_invite_plan_title_partial_failure",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       },
       {
@@ -163,7 +163,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
         "anchor": "R.string.group_invite_plan_title_failed",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       },
       {
@@ -171,7 +171,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
         "anchor": "R.string.group_invite_plan_hold_undelivered",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       },
       {
@@ -179,7 +179,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
         "anchor": "R.string.group_invite_plan_hold_catching_up",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       },
       {
@@ -187,7 +187,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
         "anchor": "R.string.group_invite_plan_queued_detail",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       }
     ]

@@ -52,7 +52,7 @@
         "anchor": "val invites = rememberGroupInviteTracking(appState, controller, isDm)",
         "test_ids": [
           "GRP-051",
-          "GRP-064"
+          "GRP-066"
         ]
       },
       {
@@ -60,7 +60,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
         "anchor": "GroupInvitePlanCards(sections.invites.plans)",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       },
       {

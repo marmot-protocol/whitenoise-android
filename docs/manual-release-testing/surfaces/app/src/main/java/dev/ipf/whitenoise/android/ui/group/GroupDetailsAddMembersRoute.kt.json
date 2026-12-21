@@ -12,7 +12,7 @@
           "GRP-005",
           "GRP-030",
           "GRP-055",
-          "GRP-064"
+          "GRP-066"
         ]
       }
     ],
@@ -59,7 +59,7 @@
         "surface": "Add members picker excludes people still queued in an active invite plan",
         "anchor": "private fun rememberAddMembersExcludedIds(",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       }
     ]

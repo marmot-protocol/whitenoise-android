@@ -216,7 +216,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
         "anchor": "internal val invitePlans: GroupInvitePlans? by lazy { createGroupInvitePlans() }",
         "test_ids": [
-          "GRP-064"
+          "GRP-066"
         ]
       }
     ]
