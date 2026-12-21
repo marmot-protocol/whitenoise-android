@@ -66,6 +66,7 @@ class StalenessGuardCoverageTest {
                 "ConversationCardPostSynchronizer.kt" to listOf("dismissals", "shows"),
                 "TtsPaceTracker.kt" to listOf("engineQueueLifetime"),
                 "MessageDraftLocks.kt" to listOf("lifetimes"),
+                "GroupPendingCommitWatch.kt" to listOf("reads.capture()", "reads.runIfCurrent"),
             )
         migratedOwners.forEach { (fileName, owners) ->
             val source = sources.getValue(fileName)

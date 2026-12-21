@@ -20,14 +20,24 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.marmotkit.GroupPendingCommitStateFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ConversationTimelineTestDraftPersistence
+import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupPendingCommitWatch
 import dev.ipf.whitenoise.android.state.PendingCommitRead
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
+import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.groupPendingCommitRevision
 import dev.ipf.whitenoise.android.state.pendingCommitFixture
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -226,6 +236,63 @@ class GroupPendingCommitNoticeHostTest {
         composeRule.runOnIdle { screen.lifecycle.currentState = Lifecycle.State.STARTED }
         composeRule.waitForIdle()
         composeRule.runOnIdle { assertEquals(1, reads) }
+    }
+
+    /**
+     * A local change that starts and settles before the next frame leaves the in-flight flag unchanged, yet the
+     * STARTED host still reads once more through the controller's real revision and shows Sending.
+     */
+    @Test
+    fun mutationSettlingWithinOneFrameStillWakesTheRead() {
+        val controller =
+            ConversationController(
+                appState =
+                    WhiteNoiseAppState(
+                        context = RuntimeEnvironment.getApplication(),
+                        draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
+                        accountIdHexResolver = { ConversationTimelineTestIds.ACCOUNT_ID },
+                        accounts = emptyList(),
+                        activeAccountRef = ConversationTimelineTestIds.ACCOUNT_REF,
+                    ),
+                initialGroup = conversationTimelineTestGroup(),
+                initialMemberSnapshot = conversationTimelineMemberSnapshot(),
+                accountRefOverride = ConversationTimelineTestIds.ACCOUNT_REF,
+            )
+        var answer: PendingCommitRead = PendingCommitRead.Known(null)
+        var reads = 0
+        val watch =
+            GroupPendingCommitWatch(
+                read = {
+                    reads++
+                    answer
+                },
+                owns = { owned },
+            )
+        try {
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    CompositionLocalProvider(LocalLifecycleOwner provides screen) {
+                        GroupPendingCommitNoticeHost(watch, controller.groupPendingCommitRevision(), owned)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(GROUP_PENDING_COMMIT_TAG).assertDoesNotExist()
+            composeRule.runOnIdle {
+                assertEquals(1, reads)
+                // Start and finish inside one main-thread turn, so no frame observes the in-flight flag.
+                runBlocking {
+                    controller.mutationPresentation.runIfIdle(Unit) {
+                        answer = PendingCommitRead.Known(pendingCommitFixture())
+                    }
+                }
+                assertFalse(controller.mutationInFlight)
+            }
+            assertNotice(stuck = false)
+            composeRule.runOnIdle { assertEquals(2, reads) }
+        } finally {
+            controller.onCleared()
+        }
     }
 
     /** Keeps one actual host composed while tests change its lifecycle, revision or watcher. */

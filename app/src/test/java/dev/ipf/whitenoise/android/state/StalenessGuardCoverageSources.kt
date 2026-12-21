@@ -99,6 +99,7 @@ internal fun productionSources(): Map<String, String> =
         "ConversationController.kt",
         "ConversationTimelineSession.kt",
         "ConversationMutationPresentation.kt",
+        "GroupPendingCommitWatch.kt",
         "AccountUnreadStore.kt",
         "AttachmentOpenCoordinator.kt",
         "AttachmentTransferCoordinator.kt",

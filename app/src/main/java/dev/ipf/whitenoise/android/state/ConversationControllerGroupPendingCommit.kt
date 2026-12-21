@@ -32,9 +32,19 @@ internal fun ConversationController.ownsGroupPendingCommitRead(
         conversationRuntimeGeneration == runtime &&
         acceptsConversationActionOwner(account, groupIdHex)
 
-/** Local mutations and native group events can start or end the displayed pending change. */
+/**
+ * Local mutations, applied group records and native group events can start or end the displayed pending change.
+ * The settled-action count, not the in-flight flag, marks a mutation that starts and ends within one frame.
+ */
 internal fun ConversationController.groupPendingCommitRevision(): Any =
-    Triple(accountDevicesGroupRevision, managementState, mutationInFlight to lastMutationError)
+    listOf(
+        accountDevicesGroupRevision,
+        managementState,
+        mutationPresentation.settledActions,
+        mutationInFlight,
+        lastMutationError,
+        group,
+    )
 
 /** Recovery and both direct/queued give-up events wake the existing group-scoped convergence collector. */
 internal fun MarmotEventFfi.isGroupPendingCommitChange(

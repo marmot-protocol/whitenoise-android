@@ -43,7 +43,7 @@ internal fun MarmotEventFfi.isAccountDevicesEpochChange(
 
 /** What MDK's advisory answer depends on here: it is read again whenever any part of this changes. */
 internal fun ConversationController.accountDevicesRevision(): Any {
-    val mutation = mutationInFlight to lastMutationError
+    val mutation = Triple(mutationInFlight, mutationPresentation.settledActions, lastMutationError)
     return Triple(accountDevicesGroupRevision, managementState, mutation)
 }
 
