@@ -26,6 +26,7 @@ import dev.ipf.whitenoise.android.state.isNotificationMarkReadRetrySuppressed
 import dev.ipf.whitenoise.android.state.markNotificationMessageReadIfAllowed
 import dev.ipf.whitenoise.android.state.withRevokedPinnedTarget
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -83,6 +84,11 @@ class NotificationMarkReadRetryCoverageTest {
         // Prevent synchronous test WorkManager from starting a real runtime on the host application.
         (realContext.applicationContext as? WhiteNoiseApplication)?.appState?.setAppLockScreenVisibleForTest(true)
         cipher = seedNotificationReplyCipherForTests()
+        initializeFixture()
+    }
+
+    /** Creates a worker with a selectable dispatcher for the fake notification receiver. */
+    private fun initializeFixture(notificationDispatcher: CoroutineDispatcher = Dispatchers.IO) {
         fixture =
             NotificationBootstrapTestFixture(
                 context = realContext,
@@ -102,6 +108,7 @@ class NotificationMarkReadRetryCoverageTest {
                     markReadFailure?.let { throw it }
                     null
                 },
+                notificationDispatcher = notificationDispatcher,
             )
         workerContext = NotificationWorkerTestApplication(realContext, fixture.appState)
     }
@@ -367,6 +374,9 @@ class NotificationMarkReadRetryCoverageTest {
     @Test
     fun markReadWorkerDefersOnLockBudgetWhenAppLockEngagesDuringRuntimeStart() =
         runTest {
+            fixture.close()
+            // Attach the fake receiver on the same looper that drives the bootstrap deadline.
+            initializeFixture(notificationDispatcher = Dispatchers.Main.immediate)
             runtimeStartHook = { fixture.appState.setAppLockScreenVisibleForTest(true) }
             val workId = UUID.randomUUID()
             val action = testNotificationAction(NotificationActionKind.MARK_READ)
@@ -379,6 +389,8 @@ class NotificationMarkReadRetryCoverageTest {
 
             val result = pumpingMainLooper { worker.doWork() }
 
+            assertEquals(1, fixture.runtimeStartCalls.get())
+            assertFalse(fixture.appState.appLock.notificationActionsAllowed)
             assertEquals(Result.retry(), result)
             assertEquals(0, fixture.markReadCalls.get())
             assertEquals(
