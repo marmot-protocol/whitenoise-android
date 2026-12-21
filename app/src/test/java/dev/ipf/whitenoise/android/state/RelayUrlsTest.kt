@@ -175,8 +175,8 @@ class RelayUrlsTest {
                 requiredRelays = listOf("wss://relay.us.whitenoise.chat"),
             )
         assertEquals(
-            listOf("wss://external.example", "wss://relay.us.whitenoise.chat"),
-            allowedRelayUrlsForPublish(
+            RelayPublishValidation.Ready(listOf("wss://external.example", "wss://relay.us.whitenoise.chat")),
+            validateClassifiedRelayUrls(
                 plan,
                 listOf(
                     classified("wss://external.example", RelayEndpointPolicyFfi.ALLOWED),
@@ -191,8 +191,8 @@ class RelayUrlsTest {
     fun publishClassificationRejectsNewRelayThatMarmotKitBlocks() {
         val newRelay = "wss://unsafe.example"
         assertEquals(
-            null,
-            allowedRelayUrlsForPublish(
+            RelayPublishValidation.Rejected(RelayPublishValidationError.Blocked),
+            validateClassifiedRelayUrls(
                 RelayListEditPlan(
                     relays = listOf("wss://external.example", newRelay),
                     requiredRelays = listOf(newRelay),
@@ -209,8 +209,8 @@ class RelayUrlsTest {
     fun publishClassificationAcceptsMarmotKitTrailingSlashNormalization() {
         val newRelay = "wss://external.example"
         assertEquals(
-            listOf("wss://external.example/"),
-            allowedRelayUrlsForPublish(
+            RelayPublishValidation.Ready(listOf("wss://external.example/")),
+            validateClassifiedRelayUrls(
                 RelayListEditPlan(relays = listOf(newRelay), requiredRelays = listOf(newRelay)),
                 listOf(
                     classified(
@@ -467,8 +467,8 @@ class RelayUrlsTest {
         assertFalse(isAcceptableRelayUrl(onion))
         assertEquals(emptyList<String>(), normalizeRelayUrls(listOf(onion)))
         assertEquals(
-            listOf("wss://relay.example.com"),
-            allowedRelayUrlsForPublish(
+            RelayPublishValidation.Ready(listOf("wss://relay.example.com")),
+            validateClassifiedRelayUrls(
                 RelayListEditPlan(relays = listOf("wss://relay.example.com", "wss://$ONION_V3.onion")),
                 listOf(
                     classified("wss://relay.example.com", RelayEndpointPolicyFfi.ALLOWED),

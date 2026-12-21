@@ -56,7 +56,8 @@ class RelaysScreenScreenshotTest : ShotsComposeTest() {
         captureInboxSheet("relay_add_inbox_suggested_amoled.png", MarmotClient.bootstrapRelays)
     }
 
-    /** Large RTL text keeps the suggestions and the manual field in the same scrollable sheet. */
+    /** Large RTL text on a compact display scrolls while the submit button stays visible. */
+    @Config(qualifiers = "en-w360dp-h640dp-mdpi")
     @Test fun addInboxRelaySuggestionsRtlLarge() =
         captureInboxSheet(
             "relay_add_inbox_suggested_rtl_large.png",
@@ -70,7 +71,7 @@ class RelaysScreenScreenshotTest : ShotsComposeTest() {
         suggestions: List<String>,
         look: ShotsLook = ShotsLook.Amoled,
     ) {
-        composeRule.setScaledContent(look) {
+        composeRule.setThemedContent(look) {
             AddRelaySheet(
                 existing = emptyList(),
                 busy = false,
@@ -81,8 +82,10 @@ class RelaysScreenScreenshotTest : ShotsComposeTest() {
                 suggestedInboxRelays = suggestions,
             )
         }
+        composeRule.onNodeWithTag("relay.add.submit").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name")
         composeRule.onNodeWithTag("relay.add.url").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("relay.add.submit").assertIsDisplayed()
     }
 
     private fun capture(

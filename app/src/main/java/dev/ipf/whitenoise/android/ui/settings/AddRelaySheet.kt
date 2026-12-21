@@ -44,6 +44,10 @@ internal fun AddRelaySheet(
     ownerKey: Any? = Unit,
     initialRoles: Set<AccountRelayRole> = AccountRelayRole.entries.toSet(),
     suggestedInboxRelays: List<String> = emptyList(),
+    suggestionError: String? = null,
+    onAddSuggested: (List<String>, () -> Unit) -> Unit = { urls, close ->
+        onAdd(urls, setOf(AccountRelayRole.Inbox), close)
+    },
 ) {
     val value: TextFieldState = rememberTextFieldState()
     var roles by rememberSaveable { mutableStateOf(initialRoles) }
@@ -55,17 +59,23 @@ internal fun AddRelaySheet(
     val acceptable = currentValue.isNotEmpty() && attention == RelayAddressAttention.None
     val duplicate = acceptable && roles.isNotEmpty() && missingRelayRoles(existing, currentValue, roles).isEmpty()
     val rejected = rejectedUrls.singleOrNull() == currentValue
+    val suggestionFailure =
+        if (suggestedInboxRelays.isNotEmpty() && suggestedInboxRelays == rejectedUrls) {
+            suggestionError ?: stringResource(R.string.toast_relay_update_failed)
+        } else {
+            null
+        }
     val canAdd = acceptable && !duplicate && roles.isNotEmpty() && !busy
     WhiteNoiseTerminalBottomSheet(onDismiss = onDismiss, ownerKey = ownerKey, lockWhileClosing = true) { terminal ->
         val close = { terminal.close(onDismiss) }
         Column(Modifier.fillMaxWidth()) {
             WhiteNoiseSheetHeader(title = stringResource(R.string.add_relay), onClose = close)
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 SuggestedInboxRelayAction(
                     relays = suggestedInboxRelays.takeIf { AccountRelayRole.Inbox in roles }.orEmpty(),
-                    rejectedUrls = rejectedUrls,
+                    failure = suggestionFailure,
                     enabled = !busy && terminal.acceptsInput,
-                    onAdd = { urls -> onAdd(urls, setOf(AccountRelayRole.Inbox)) { terminal.close(onDismiss) } },
+                    onAdd = { urls -> onAddSuggested(urls) { terminal.close(onDismiss) } },
                 )
                 AddRelayUrlField(value, onion, invalid = duplicate || rejected)
                 SettingsSection(stringResource(R.string.use_for))
@@ -132,7 +142,7 @@ private fun AddRelayUrlField(
 @Composable
 private fun SuggestedInboxRelayAction(
     relays: List<String>,
-    rejectedUrls: List<String>,
+    failure: String?,
     enabled: Boolean,
     onAdd: (List<String>) -> Unit,
 ) {
@@ -141,7 +151,6 @@ private fun SuggestedInboxRelayAction(
     val title =
         relays.singleOrNull()?.let { stringResource(R.string.relay_add_suggested, relayName(it)) }
             ?: stringResource(R.string.relay_add_both_whitenoise)
-    val failure = if (relays == rejectedUrls) stringResource(R.string.toast_relay_update_failed) else null
     SettingsGroup {
         row("suggestion") { context ->
             SettingsAction(

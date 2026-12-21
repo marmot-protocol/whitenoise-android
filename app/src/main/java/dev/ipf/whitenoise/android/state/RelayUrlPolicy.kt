@@ -25,12 +25,14 @@ internal enum class RelayUrlValidationResult {
  * One relay-list replacement. [readOnlyRelays] are canonical NIP-65 entries MarmotKit keeps read-only,
  * so at least one allowed relay outside them must survive for the account to keep a posting relay.
  * [importedInboxRelays] go to MarmotKit before Android normalizes them, preserving the original authority.
+ * [keepExistingInboxRelays] requires every imported address to survive before publishing a recommendation.
  */
 internal data class RelayListEditPlan(
     val relays: List<String>,
     val requiredRelays: List<String> = emptyList(),
     val readOnlyRelays: Set<String> = emptySet(),
     val importedInboxRelays: List<String> = emptyList(),
+    val keepExistingInboxRelays: Boolean = false,
 )
 
 /** The declared addresses one relay edit starts from, with the canonical NIP-65 entries kept read-only. */
@@ -52,6 +54,7 @@ internal sealed interface RelayPublishValidation {
 
     data class Rejected(
         val error: RelayPublishValidationError,
+        val rejectedImports: List<String> = emptyList(),
     ) : RelayPublishValidation
 }
 
@@ -117,11 +120,12 @@ internal fun canRemoveRelay(
 /**
  * Keeps MarmotKit-approved endpoints while requiring all requested additions to survive classification,
  * and refuses a list whose only approved entries are read-only, which would leave no posting relay.
+ * A recommendation also fails if it would replace a published Inbox address that cannot be kept.
  */
-internal fun allowedRelayUrlsForPublish(
+internal fun validateClassifiedRelayUrls(
     plan: RelayListEditPlan,
     classified: List<RelayEndpointClassificationFfi>,
-): List<String>? {
+): RelayPublishValidation {
     val approved =
         classified.mapNotNull { item ->
             if (item.policy != RelayEndpointPolicyFfi.ALLOWED) return@mapNotNull null
@@ -130,10 +134,18 @@ internal fun allowedRelayUrlsForPublish(
                 allowImportedPorts = plan.importedInboxRelays.isNotEmpty(),
             )?.let { item.endpoint to it }
         }
+    if (plan.keepExistingInboxRelays) {
+        val retained = approved.map { (input, _) -> input }.toSet()
+        val rejected = (plan.importedInboxRelays - retained).distinct()
+        if (rejected.isNotEmpty()) return RelayPublishValidation.Rejected(RelayPublishValidationError.Blocked, rejected)
+    }
     val approvedInputs = approved.mapNotNull { (input, _) -> canonicalRelayUrl(input) }.toSet()
-    if (!approvedInputs.containsAll(plan.requiredRelays)) return null
     val allowedRelays = approved.map { (_, relay) -> relay }.distinct()
-    return allowedRelays.takeIf { relays -> relays.any { it !in plan.readOnlyRelays } }
+    return if (approvedInputs.containsAll(plan.requiredRelays) && allowedRelays.any { it !in plan.readOnlyRelays }) {
+        RelayPublishValidation.Ready(allowedRelays)
+    } else {
+        RelayPublishValidation.Rejected(RelayPublishValidationError.Blocked)
+    }
 }
 
 internal enum class RelayResolveTimeCheckResult {

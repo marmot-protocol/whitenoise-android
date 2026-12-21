@@ -356,16 +356,19 @@ class RelaysContentTest {
         val defaults = MarmotClient.bootstrapRelays
         val busy = mutableStateOf(false)
         val rejected = mutableStateOf(emptyList<String>())
-        val submitted = mutableListOf<Pair<List<String>, Set<AccountRelayRole>>>()
+        val failedDetail = "Remove invalid relay URLs first.\nwss://relay.nostr.band"
+        val submitted = mutableListOf<List<String>>()
         composeRule.setUiOtherContent(darkTheme = false) {
             AddRelaySheet(
                 existing = emptyList(),
                 busy = busy.value,
                 rejectedUrls = rejected.value,
                 suggestedInboxRelays = defaults,
+                suggestionError = failedDetail.takeIf { rejected.value.isNotEmpty() },
                 onDismiss = {},
-                onAdd = { urls, roles, _ ->
-                    submitted += urls to roles
+                onAdd = { _, _, _ -> error("The recommendation must use the dedicated Inbox action") },
+                onAddSuggested = { urls, _ ->
+                    submitted += urls
                     busy.value = true
                 },
             )
@@ -377,11 +380,11 @@ class RelaysContentTest {
         both.assertIsEnabled().performClick()
         both.assertIsNotEnabled()
         composeRule.runOnIdle {
-            assertEquals(listOf(defaults to setOf(AccountRelayRole.Inbox)), submitted)
+            assertEquals(listOf(defaults), submitted)
             busy.value = false
             rejected.value = defaults
         }
-        composeRule.onNodeWithText(app.getString(R.string.toast_relay_update_failed)).assertIsDisplayed()
+        composeRule.onNodeWithText(failedDetail).assertIsDisplayed()
         both.assertIsEnabled().performClick()
         composeRule.runOnIdle { assertEquals(2, submitted.size) }
     }

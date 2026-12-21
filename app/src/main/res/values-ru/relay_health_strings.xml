@@ -47,7 +47,7 @@
     <string name="relay_health_previous_result">Предыдущий результат: %1$s</string>
     <string name="explanation_relays_health_connection">Подключено ли это устройство к реле прямо сейчас. К реле, которое устройство отклоняет, оно не подключается, и причина объясняет почему.</string>
     <string name="explanation_relays_health_delivery">Доставило ли реле ваши приглашения при последней проверке входящих, почему нет и когда. Подключённое реле всё равно может их отклонять.</string>
-    <string name="relay_suggested_inbox">Рекомендуемые ретрансляторы для входящих</string>
+    <string name="relay_suggested_inbox">Рекомендуемые реле для входящих</string>
     <string name="relay_add_suggested">Добавить %1$s</string>
-    <string name="relay_add_both_whitenoise">Добавить оба ретранслятора White Noise</string>
+    <string name="relay_add_both_whitenoise">Добавить оба реле White Noise</string>
 </resources>

@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.RelayEndpointClassificationFfi
 import dev.ipf.marmotkit.RelayEndpointPolicyFfi
 import dev.ipf.marmotkit.RelayListFfi
+import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -61,15 +62,33 @@ class AccountRelaySettingsEditTest {
         runTest {
             val second = "wss://8.8.8.8"
             val pair = listOf(ADDED, second)
-            val allowed = RelayFixture()
-            assertNotNull(allowed.app.addAccountRelays(ACCOUNT, RelayListKind.Inbox, pair))
-            assertEquals(listOf(setOf(INBOX, OTHER_INBOX) + pair), allowed.inboxWrites)
+            val custom = "wss://münchen.example:8443"
+            val normalized = "wss://xn--mnchen-3ya.example:8443"
+            val allowed = RelayFixture(inbox = listOf(INBOX, custom), normalized = mapOf(custom to normalized))
+            assertNotNull(allowed.app.addAccountRelays(ACCOUNT, RelayListKind.Inbox, pair, keepExistingInboxRelays = true))
+            assertEquals(listOf(setOf(INBOX, normalized) + pair), allowed.inboxWrites)
             assertEquals(emptyList<Set<String>>(), allowed.nip65Writes)
 
             val blocked = RelayFixture(retired = setOf(second))
-            assertNull(blocked.app.addAccountRelays(ACCOUNT, RelayListKind.Inbox, pair))
+            assertNull(blocked.app.addAccountRelays(ACCOUNT, RelayListKind.Inbox, pair, keepExistingInboxRelays = true))
             assertEquals(emptyList<Set<String>>(), blocked.inboxWrites)
             assertEquals(emptyList<Set<String>>(), blocked.nip65Writes)
+        }
+
+    /** Recommendations never replace a retired Inbox entry and name it for manual review. */
+    @Test
+    fun recommendedInboxRelaysDoNotReplaceRetiredPublishedEntries() =
+        runTest {
+            val retired = "wss://relay.nostr.band"
+            val pair = listOf(ADDED, "wss://8.8.8.8")
+            val fixture = RelayFixture(inbox = listOf(retired), retired = setOf(retired), activeAccountRef = ACCOUNT)
+            val result = fixture.app.addAccountRelays(ACCOUNT, RelayListKind.Inbox, pair, keepExistingInboxRelays = true)
+            assertNull(result)
+            assertEquals(emptyList<Set<String>>(), fixture.inboxWrites)
+            assertEquals(emptyList<Set<String>>(), fixture.nip65Writes)
+            val context = fixture.app.appContext
+            val instruction = context.getString(R.string.error_remove_invalid_relay_urls_first)
+            assertEquals("$instruction\n$retired", fixture.app.toast?.detail?.resolve(context))
         }
 
     /** Adding a relay keeps an imported custom port if MarmotKit allows it. */
