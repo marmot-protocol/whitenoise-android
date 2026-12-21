@@ -178,13 +178,13 @@ class ConversationTranscriptRevealFrameTest {
             }
         mounted.subscription.emitWindow(timelinePage(*(history + catchUp).toTypedArray()))
         val expectedNewestId = catchUp.last().messageIdHex
+        lateinit var firstUpdatedFrame: Bitmap
         awaitConversationCondition {
-            val latest = conversation.timeline.last()
-            latest.record.messageIdHex == expectedNewestId
+            composeRule.mainClock.advanceTimeByFrame()
+            firstUpdatedFrame = drawRoot(mounted.view)
+            painted?.messageIds?.contains(expectedNewestId) == true
         }
         val newest = conversation.timeline.last().presentationId
-        composeRule.mainClock.advanceTimeByFrame()
-        val firstUpdatedFrame = drawRoot(mounted.view)
 
         val draw = checkNotNull(painted)
         assertTrue(
