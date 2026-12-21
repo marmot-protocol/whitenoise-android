@@ -57,4 +57,8 @@
     <string name="relay_health_previous_result">Vorheriges Ergebnis: %1$s</string>
     <string name="explanation_relays_health_connection">Ob dieses Gerät gerade mit dem Relay verbunden ist. Mit einem Relay, das dieses Gerät ablehnt, verbindet es sich nie; der Grund steht dabei.</string>
     <string name="explanation_relays_health_delivery">Ob das Relay deine Einladungen bei der letzten Posteingangsprüfung zugestellt hat, warum nicht und wann. Ein verbundenes Relay kann sie trotzdem ablehnen.</string>
+    <string name="relay_inbox_suggestion_title">White Noise-Relays fehlen in deinem Posteingang</string>
+    <string name="relay_inbox_suggestion_detail">Damit erreichen dich Einladungen auf einem weiteren Weg. Deine anderen Posteingangs-Relays bleiben.</string>
+    <string name="relay_add_suggested">%1$s hinzufügen</string>
+    <string name="relay_add_both_whitenoise">Beide White Noise-Relays hinzufügen</string>
 </resources>

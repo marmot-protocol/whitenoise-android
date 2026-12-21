@@ -2626,11 +2626,13 @@
     "relay-add-empty-cancel": {
       "suite": "relay-validation",
       "manual_ids": [
+        "SET-093",
         "SYS-002",
         "SYS-003"
       ],
-      "assertions": "Empty URL disables Add; dismiss the actual sheet and leave all native relay lists unchanged.",
-      "postcondition": "relay-lists-unchanged"
+      "assertions": "The header triangle opens a dialog offering both missing White Noise relays. Cancel returns to the empty URL form with Add disabled and leaves all native relay lists unchanged.",
+      "postcondition": "relay-lists-unchanged",
+      "fixture": "creation"
     },
     "relay-add-malformed-cancel": {
       "suite": "relay-validation",

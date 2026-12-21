@@ -5302,6 +5302,30 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
+      "symbol": "InboxSuggestionWarning",
+      "bindings": [
+        {
+          "case": "relay-add-empty-cancel",
+          "selector": {
+            "id": "relay.add.suggested",
+            "enabled": true,
+            "containsChild": {
+              "text": "Add both White Noise relays"
+            }
+          },
+          "scope": "The generated account lacks both White Noise inbox relays. The warning opens the two-relay repair dialog, which cancels before publication.",
+          "entry_assertion": {
+            "text": "Adding them gives invitations another way to reach you. Your other inbox relays stay."
+          },
+          "opened_by": {
+            "id": "relay.add.inbox_warning"
+          }
+        }
+      ],
+      "remaining": "SET-093 covers successful Inbox publication, retry after a failed attempt and adding only one missing relay."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
       "symbol": "RelayDetailsScreen",
       "bindings": [

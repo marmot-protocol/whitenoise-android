@@ -49,6 +49,8 @@ internal fun AccountScreen(
 ) {
     // A sign-in notice, alert or notification for this account opens its devices directly.
     SignInDevicesRequestEffect(appState) { onOpenDetail(SettingsDetail.LinkedDevices) }
+    val relayAccount = appState.activeAccountRef.takeIf { appState.activeAccount != null }
+    val relayWarning = rememberRelayHealthEvents(appState, relayAccount)?.health?.inboxWarningTitleRes()
     val readiness =
         rememberProfileReadiness(
             appState,
@@ -66,6 +68,7 @@ internal fun AccountScreen(
                     onOpenDetail = onOpenDetail,
                     devicesTier = appState.devicesRowTier(),
                     showChatDefaults = appState.settingOwner() != null,
+                    relayWarning = relayWarning?.let { stringResource(it) },
                 )
             }
         }
@@ -99,6 +102,7 @@ internal fun AccountHubGroup(
     onOpenLinkedDevices: (() -> Unit)? = null,
     devicesTier: SignInAlertTier = SignInAlertTier.Passive,
     showChatDefaults: Boolean = false,
+    relayWarning: String? = null,
     onOpenDetail: (SettingsDetail?) -> Unit,
 ) {
     SettingsGroup(
@@ -127,16 +131,7 @@ internal fun AccountHubGroup(
                 leading = { SettingsLeadingIcon(R.drawable.ic_settings_key) },
             )
         }
-        row("relays") { context ->
-            SettingsLink(
-                context = context,
-                title = stringResource(R.string.relays),
-                routeKey = SettingsDetail.Relays,
-                explanation = stringResource(R.string.explanation_settings_relays),
-                onClick = { onOpenDetail(SettingsDetail.Relays) },
-                leading = { SettingsLeadingIcon(R.drawable.ic_settings_cell_tower) },
-            )
-        }
+        accountRelaysRow(relayWarning) { onOpenDetail(SettingsDetail.Relays) }
         if (onOpenLinkedDevices != null) {
             row("linked_devices") { context ->
                 SettingsLink(

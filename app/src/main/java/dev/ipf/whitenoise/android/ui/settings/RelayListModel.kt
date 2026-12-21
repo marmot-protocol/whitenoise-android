@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.state.isAcceptableRelayUrl
 import dev.ipf.whitenoise.android.state.normalizeRelayUrls
 import dev.ipf.whitenoise.android.state.relayAddressAttention
 import dev.ipf.whitenoise.android.state.whiteNoiseDefaultRelays
+import java.net.URI
 import java.util.WeakHashMap
 
 /** Every relay in either list, in first-seen order, with the lists it serves. */
@@ -233,6 +234,32 @@ internal fun missingRelayRoles(
     selected: Set<AccountRelayRole>,
 ): Set<AccountRelayRole> {
     val normalized = normalizeRelayUrls(listOf(url)).singleOrNull() ?: return selected
-    val present = existing.filter { normalized in normalizeRelayUrls(listOf(it.url)) }.flatMap { it.roles }.toSet()
+    val present =
+        existing
+            .filter { relay ->
+                val inbox = AccountRelayRole.Inbox in relay.roles
+                normalized in normalizeRelayUrls(listOf(relay.url), allowImportedPorts = inbox)
+            }.flatMap { it.roles }
+            .toSet()
     return selected - present
 }
+
+/** Default inbox relays that the account has not already added to its inbox list. */
+internal fun suggestedInboxRelays(existing: List<AccountRelay>): List<String> {
+    val inbox =
+        existing
+            .filter { AccountRelayRole.Inbox in it.roles }
+            .mapNotNull { inboxSuggestionAddress(it.url) }
+            .toSet()
+    return whiteNoiseDefaultRelays(RelayListKind.Inbox).filterNot { inboxSuggestionAddress(it) in inbox }
+}
+
+/** Treats the implicit port and root slash as equivalent when matching recommendations. */
+private fun inboxSuggestionAddress(url: String): String? =
+    normalizeRelayUrls(listOf(url), allowImportedPorts = true).singleOrNull()?.let { relay ->
+        val uri = URI(relay)
+        val authority = uri.rawAuthority.removeSuffix(":443")
+        val path = uri.rawPath.takeUnless { it == "/" }.orEmpty()
+        val query = uri.rawQuery?.let { "?$it" }.orEmpty()
+        "wss://$authority$path$query"
+    }

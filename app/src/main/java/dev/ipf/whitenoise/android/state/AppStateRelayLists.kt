@@ -71,21 +71,32 @@ internal suspend fun WhiteNoiseAppState.addAccountRelay(
     kind: RelayListKind,
     relay: String,
     onPublished: (RelayListChange) -> Unit = {},
+): AccountRelayListsFfi? = addAccountRelays(account, kind, listOf(relay), onPublished = onPublished)
+
+/** Adds every requested relay in one publication of the selected list. */
+internal suspend fun WhiteNoiseAppState.addAccountRelays(
+    account: String?,
+    kind: RelayListKind,
+    relays: List<String>,
+    keepExistingInboxRelays: Boolean = false,
+    onPublished: (RelayListChange) -> Unit = {},
 ): AccountRelayListsFfi? {
     val guard = account?.let { RelayPublicationGuard(this, it) }
-    val validationError =
-        when (relayUrlValidationResult(relay)) {
-            RelayUrlValidationResult.Acceptable -> null
-            RelayUrlValidationResult.Invalid -> R.string.error_invalid_relay_url
+    val valid = relays.isNotEmpty() && relays.all(::isAcceptableRelayUrl)
+    val current = account?.takeIf { valid }?.let { loadRelayEditAddresses(it, kind) }
+    val plan =
+        current?.let {
+            relayListAfterAddition(it.relays, relays, kind)?.copy(
+                readOnlyRelays = it.readOnly,
+                keepExistingInboxRelays = keepExistingInboxRelays,
+            )
         }
-    val current = account?.takeIf { validationError == null }?.let { loadRelayEditAddresses(it, kind) }
-    val plan = current?.let { relayListAfterAddition(it.relays, relay)?.copy(readOnlyRelays = it.readOnly) }
     return when {
-        validationError != null -> {
+        !valid -> {
             if (guard != null) {
-                guard.runIfCurrent { present(R.string.toast_relay_update_failed, validationError) }
+                guard.runIfCurrent { present(R.string.toast_relay_update_failed, R.string.error_invalid_relay_url) }
             } else {
-                present(R.string.toast_relay_update_failed, validationError)
+                present(R.string.toast_relay_update_failed, R.string.error_invalid_relay_url)
             }
             null
         }
@@ -154,7 +165,17 @@ internal suspend fun WhiteNoiseAppState.publishAccountRelays(
                     RelayPublishValidationError.Blocked -> R.string.error_remove_invalid_relay_urls_first
                     RelayPublishValidationError.Unavailable -> R.string.error_couldnt_verify_relay_hosts
                 }
-            guard.runIfCurrent { present(R.string.toast_relay_update_failed, detail) }
+            guard.runIfCurrent {
+                val message =
+                    if (validation.rejectedImports.isEmpty()) {
+                        AppText.Resource(detail)
+                    } else {
+                        AppText.Plain(
+                            appContext.getString(detail) + "\n" + validation.rejectedImports.joinToString("\n"),
+                        )
+                    }
+                present(R.string.toast_relay_update_failed, message)
+            }
             null
         }
 
@@ -179,25 +200,21 @@ internal suspend fun WhiteNoiseAppState.publishAccountRelays(
 internal suspend fun WhiteNoiseAppState.loadAccountRelayLists(account: String): AccountRelayListsFfi? =
     runCatchingCancellable { marmotIo { accountRelayLists(account) } }.getOrNull()
 
-/** Applies MarmotKit's shared relay policy and strips only unsafe pre-existing entries. */
+/** Applies MarmotKit's shared relay policy before publishing the replacement. */
 private suspend fun WhiteNoiseAppState.relayPublishValidation(plan: RelayListEditPlan): RelayPublishValidation =
     if (plan.relays.isEmpty() || plan.relays.any { !isAcceptableRelayUrl(it) }) {
         RelayPublishValidation.Rejected(RelayPublishValidationError.Invalid)
     } else {
-        when (withContext(Dispatchers.IO) { requiredRelayResolveTimeCheckResult(plan) }) {
+        when (withContext(Dispatchers.IO) { requiredRelaysResolveTimeCheckResult(plan) }) {
             RelayResolveTimeCheckResult.Blocked ->
                 RelayPublishValidation.Rejected(RelayPublishValidationError.Blocked)
             RelayResolveTimeCheckResult.Unavailable ->
                 RelayPublishValidation.Rejected(RelayPublishValidationError.Unavailable)
             RelayResolveTimeCheckResult.Passed ->
                 runCatchingCancellable {
-                    marmotIo { classifyRelayEndpoints(plan.relays) }
+                    marmotIo { classifyRelayEndpoints((plan.importedInboxRelays + plan.relays).distinct()) }
                 }.fold(
-                    onSuccess = { classified ->
-                        allowedRelayUrlsForPublish(plan, classified)
-                            ?.let(RelayPublishValidation::Ready)
-                            ?: RelayPublishValidation.Rejected(RelayPublishValidationError.Blocked)
-                    },
+                    onSuccess = { classified -> validateClassifiedRelayUrls(plan, classified) },
                     onFailure = {
                         RelayPublishValidation.Rejected(RelayPublishValidationError.Unavailable)
                     },

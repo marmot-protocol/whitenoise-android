@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.whitenoise.android.state.RelayListKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.addAccountRelay
+import dev.ipf.whitenoise.android.state.addAccountRelays
 import dev.ipf.whitenoise.android.state.removeAccountRelay
 import dev.ipf.whitenoise.android.state.restoreDefaultAccountRelays
 
@@ -24,6 +25,20 @@ internal class AccountRelayEditor(
         } else {
             appState.removeAccountRelay(account, kind, url, operations::recordListEdit)
         }
+
+    /** Adds the addresses in one write and records it for remote-change detection. */
+    suspend fun add(
+        kind: RelayListKind,
+        urls: List<String>,
+        keepExistingInboxRelays: Boolean,
+    ): AccountRelayListsFfi? =
+        appState.addAccountRelays(
+            account,
+            kind,
+            urls,
+            keepExistingInboxRelays,
+            operations::recordListEdit,
+        )
 
     /** Restoring defaults publishes and records the address changes for both lists. */
     suspend fun restoreDefaults() = appState.restoreDefaultAccountRelays(account, operations::recordListEdit)

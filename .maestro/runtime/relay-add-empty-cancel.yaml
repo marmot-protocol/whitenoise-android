@@ -2,6 +2,23 @@ appId: dev.ipf.whitenoise.android.maestrolab
 name: relay-add-empty-cancel
 ---
 - runFlow: ../fixtures/open-fixture-relay-editor.yaml
+- assertNotVisible:
+    id: relay.add.suggested
+- tapOn:
+    id: relay.add.inbox_warning
+- assertVisible: Adding them gives invitations another way to reach you. Your other inbox relays stay.
+- assertVisible:
+    id: relay.add.suggested
+    enabled: true
+    containsChild:
+      text: Add both White Noise relays
+- tapOn:
+    id: confirmation.cancel
+- assertNotVisible:
+    id: relay.add.suggested
+- assertVisible:
+    id: relay.add.submit
+    enabled: false
 - back
 - assertNotVisible:
     id: relay.add.url

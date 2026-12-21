@@ -57,4 +57,8 @@
     <string name="relay_health_previous_result">Edellinen tulos: %1$s</string>
     <string name="explanation_relays_health_connection">Onko tämä laite juuri nyt yhteydessä releeseen. Laite ei koskaan yhdistä releeseen, jonka se torjuu, ja syy kerrotaan.</string>
     <string name="explanation_relays_health_delivery">Välittikö rele kutsusi viimeisimmässä saapuvien viestien tarkistuksessa, miksi ei ja milloin. Yhdistetty rele voi silti kieltäytyä niistä.</string>
+    <string name="relay_inbox_suggestion_title">White Noise -releet puuttuvat saapuvista</string>
+    <string name="relay_inbox_suggestion_detail">Niiden lisääminen antaa kutsuille toisen reitin perille. Muut saapuvien viestien releesi säilyvät.</string>
+    <string name="relay_add_suggested">Lisää %1$s</string>
+    <string name="relay_add_both_whitenoise">Lisää molemmat White Noise -releet</string>
 </resources>

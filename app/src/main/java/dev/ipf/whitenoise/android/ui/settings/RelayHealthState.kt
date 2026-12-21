@@ -137,17 +137,16 @@ internal class AccountRelayHealthState(
 }
 
 /**
- * The active account's relay health, made anew for each account or runtime. While the screen is started it reads
- * once and then follows MDK's change events; a new [lists] reads again, because a list edit changes the rows.
+ * The active account's relay health, made anew for each account or runtime. Reads native state and follows its
+ * change events while started. This observer never checks relays over the network.
  */
 @Composable
-internal fun rememberAccountRelayHealth(
+internal fun rememberRelayHealthEvents(
     appState: WhiteNoiseAppState,
     account: String?,
-    lists: AccountRelayListsFfi?,
 ): AccountRelayHealthState? {
     val holder =
-        remember(account, appState.runtimeGeneration) {
+        remember(appState, account, appState.runtimeGeneration) {
             account?.let { ref ->
                 AccountRelayHealthState(
                     account = ref,
@@ -159,11 +158,26 @@ internal fun rememberAccountRelayHealth(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(holder, lifecycle) {
         val state = holder ?: return@LaunchedEffect
-        appState.followEventsWhileStarted(lifecycle) { nextEvent ->
+        appState.followEventsWhileStarted(
+            lifecycle,
+            matches = { it is MarmotEventFfi.RelayHealthChanged && it.accountLabel == state.account },
+        ) { nextEvent ->
             state.refresh(forceNew = false)
             while (nextEvent != null) state.onEvent(nextEvent() ?: break)
         }
     }
+    return holder
+}
+
+/** Adds row liveness, check progress and list-edit updates for the full Relays screen. */
+@Composable
+internal fun rememberAccountRelayHealth(
+    appState: WhiteNoiseAppState,
+    account: String?,
+    lists: AccountRelayListsFfi?,
+): AccountRelayHealthState? {
+    val holder = rememberRelayHealthEvents(appState, account)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(holder, lifecycle) {
         val state = holder ?: return@LaunchedEffect
         appState.followRelayLivenessWhileStarted(state.account, lifecycle, state::followLiveness)

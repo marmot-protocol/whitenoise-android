@@ -34,6 +34,8 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.nativePushCapabilityForContext
 import dev.ipf.whitenoise.android.ui.chats.WelcomeChats
+import dev.ipf.whitenoise.android.ui.profile.ProfileReadiness
+import dev.ipf.whitenoise.android.ui.settings.AccountHubGroup
 import dev.ipf.whitenoise.android.ui.settings.AccountScreen
 import dev.ipf.whitenoise.android.ui.settings.ChatsScreen
 import dev.ipf.whitenoise.android.ui.settings.HelpSupportScreen
@@ -44,6 +46,8 @@ import dev.ipf.whitenoise.android.ui.settings.LearnScreen
 import dev.ipf.whitenoise.android.ui.settings.LearnWhiteNoiseScreen
 import dev.ipf.whitenoise.android.ui.settings.NotificationDeliveryScreen
 import dev.ipf.whitenoise.android.ui.settings.NotificationSoundsScreen
+import dev.ipf.whitenoise.android.ui.settings.SettingsList
+import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.settings.VoiceLanguageScreen
 import dev.ipf.whitenoise.android.ui.settings.VoiceNoteSettingsScreen
 import dev.ipf.whitenoise.android.ui.settings.learnTopicRowTag
@@ -66,6 +70,23 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
     @Test fun accountRtlLargeFont() {
         capture("settings_account_rtl_large_font", ShotsLook.LargeRtl) { AccountScreen(it, {}, {}) }
     }
+
+    /** The inbox warning appears as a subtitle in the same Relays row, keeping the Account layout intact. */
+    @Test fun accountInboxWarningLight() =
+        capture("settings_account_inbox_warning_light") {
+            SettingsScaffold(title = app.getString(R.string.account), onBack = {}) {
+                SettingsList {
+                    item(key = "search.Account.1") {
+                        AccountHubGroup(
+                            readiness = ProfileReadiness.Unavailable,
+                            onOpenLinkedDevices = {},
+                            relayWarning = app.getString(R.string.relay_health_unreachable_title),
+                            onOpenDetail = {},
+                        )
+                    }
+                }
+            }
+        }
 
     @Test fun chatsLight() = capture("settings_chats_light") { ChatsScreen(it, {}, {}) }
 

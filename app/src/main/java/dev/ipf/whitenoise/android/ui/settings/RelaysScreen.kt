@@ -68,10 +68,8 @@ internal fun RelaysScreen(
     var refresh by remember(account, feedbackRuntime) { mutableStateOf(RelayListRefresh.Idle) }
     val operations = remember(appState, account) { appState.relayOperationState(account) }
     val busy = operations.busy
-    var addSheet by rememberSaveable(account) { mutableStateOf(false) }
-    var rejectedUrl by rememberSaveable(account) { mutableStateOf<String?>(null) }
+    var addingInboxOnly by rememberSaveable(account) { mutableStateOf<Boolean?>(null) }
     var restoreDialog by rememberSaveable(account) { mutableStateOf(false) }
-    var addRoles by remember(account) { mutableStateOf(AccountRelayRole.entries.toSet()) }
     var removeInbox by remember(account) { mutableStateOf<List<String>?>(null) }
     val relayHealth = rememberAccountRelayHealth(appState, account, lists)
     // One scope per health holder, so a check is cancelled when the account or runtime changes.
@@ -156,10 +154,7 @@ internal fun RelaysScreen(
         review = review,
         onBack = onBack,
         onOpenRelay = onOpenRelay,
-        onAdd = {
-            addRoles = AccountRelayRole.entries.toSet()
-            addSheet = true
-        },
+        onAdd = { addingInboxOnly = false },
         onRefresh = {
             runRefresh { account?.let { appState.refreshAccountRelayLists(it) } }
         },
@@ -171,10 +166,7 @@ internal fun RelaysScreen(
                     checking = relayHealth.checking,
                     checkFailed = relayHealth.checkFailed,
                     onCheck = { healthScope.launch { relayHealth.check() } },
-                    onAddInbox = {
-                        addRoles = setOf(AccountRelayRole.Inbox)
-                        addSheet = true
-                    },
+                    onAddInbox = { addingInboxOnly = true },
                     onRemoveInbox = { removeInbox = it },
                 )
             },
@@ -199,27 +191,16 @@ internal fun RelaysScreen(
             onDismiss = { removeInbox = null },
         )
     }
-    if (addSheet) {
-        AddRelaySheet(
-            existing = relays,
+    addingInboxOnly?.let { inboxOnly ->
+        RelayAddition(
+            appState = appState,
+            editor = editor,
+            relays = relays,
             busy = busy,
-            rejectedUrl = rejectedUrl,
-            ownerKey = account to appState.runtimeGeneration,
-            initialRoles = addRoles,
-            onDismiss = { addSheet = false },
-            onAdd = { url, roles, finishExit ->
-                rejectedUrl = null
-                runEdit {
-                    var updated: AccountRelayListsFfi? = null
-                    var allAdded = true
-                    missingRelayRoles(relays, url, roles).forEach { role ->
-                        val result = editor.set(role.kind, url, present = true)
-                        if (result == null) allAdded = false else updated = result
-                    }
-                    if (allAdded) finishExit() else rejectedUrl = url
-                    updated
-                }
-            },
+            ownerKey = account to feedbackRuntime,
+            inboxOnly = inboxOnly,
+            runEdit = ::runEdit,
+            onDismiss = { addingInboxOnly = null },
         )
     }
     if (restoreDialog) {
@@ -238,6 +219,70 @@ internal fun RelaysScreen(
                 Modifier.explainOnLongPress(R.string.restore_defaults, R.string.explanation_relays_restore_confirm),
         )
     }
+}
+
+/** Owns the form state for manual relay entry and the optional Inbox repair. */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun RelayAddition(
+    appState: WhiteNoiseAppState,
+    editor: AccountRelayEditor,
+    relays: List<AccountRelay>,
+    busy: Boolean,
+    ownerKey: Any?,
+    inboxOnly: Boolean,
+    runEdit: (suspend () -> AccountRelayListsFfi?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var rejectedUrls by remember(ownerKey) { mutableStateOf(emptyList<String>()) }
+    var suggestionError by remember(ownerKey) { mutableStateOf<String?>(null) }
+
+    /** Sends one edit per missing role and leaves failures visible in this sheet instance. */
+    fun submitRelayAddition(
+        urls: List<String>,
+        roles: Set<AccountRelayRole>,
+        keepExistingInboxRelays: Boolean,
+        finishExit: () -> Unit,
+    ) {
+        runEdit {
+            rejectedUrls = emptyList()
+            suggestionError = null
+            val previousToast = appState.toast
+            var updated: AccountRelayListsFfi? = null
+            var allAdded = true
+            roles.forEach { role ->
+                val missing = urls.filter { role in missingRelayRoles(relays, it, roles) }
+                if (missing.isEmpty()) return@forEach
+                val result = editor.add(role.kind, missing, keepExistingInboxRelays)
+                if (result == null) allAdded = false else updated = result
+            }
+            if (allAdded) {
+                finishExit()
+            } else {
+                rejectedUrls = urls
+                if (keepExistingInboxRelays) {
+                    val currentToast = appState.toast?.takeIf { it !== previousToast }
+                    suggestionError = currentToast?.detail?.resolve(appState.appContext)
+                }
+            }
+            updated
+        }
+    }
+
+    AddRelaySheet(
+        existing = relays,
+        busy = busy,
+        rejectedUrls = rejectedUrls,
+        ownerKey = ownerKey,
+        initialRoles = if (inboxOnly) setOf(AccountRelayRole.Inbox) else AccountRelayRole.entries.toSet(),
+        suggestedInboxRelays = suggestedInboxRelays(relays),
+        suggestionError = suggestionError,
+        onDismiss = onDismiss,
+        onAdd = { urls, roles, finishExit -> submitRelayAddition(urls, roles, false, finishExit) },
+        onAddSuggested = { urls, finishExit ->
+            submitRelayAddition(urls, setOf(AccountRelayRole.Inbox), true, finishExit)
+        },
+    )
 }
 
 /** Loading frame or Retry fallback while [RelaysScreen] waits for a direct relay detail route's lists. */

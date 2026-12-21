@@ -13,6 +13,22 @@
           "SYS-003",
           "SYS-014"
         ]
+      },
+      {
+        "surface": "InboxSuggestionWarning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
+        "anchor": "fun InboxSuggestionWarning(",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "AddRelayUrlField",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
+        "anchor": "fun AddRelayUrlField(",
+        "test_ids": [
+          "SET-093"
+        ]
       }
     ],
     "settings_controls": [
@@ -62,6 +78,46 @@
           "SYS-001",
           "SYS-002",
           "SYS-003"
+        ]
+      },
+      {
+        "surface": "string:relay_inbox_suggestion_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
+        "anchor": "R.string.relay_inbox_suggestion_title",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "string:relay_inbox_suggestion_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
+        "anchor": "R.string.relay_inbox_suggestion_detail",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "string:relay_add_both_whitenoise",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
+        "anchor": "R.string.relay_add_both_whitenoise",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "string:relay_add_suggested",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
+        "anchor": "R.string.relay_add_suggested",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "string:toast_relay_update_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
+        "anchor": "R.string.toast_relay_update_failed",
+        "test_ids": [
+          "SET-093"
         ]
       }
     ],

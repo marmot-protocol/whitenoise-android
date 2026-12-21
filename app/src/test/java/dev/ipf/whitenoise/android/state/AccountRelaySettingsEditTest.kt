@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.RelayEndpointClassificationFfi
 import dev.ipf.marmotkit.RelayEndpointPolicyFfi
 import dev.ipf.marmotkit.RelayListFfi
+import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -87,6 +88,85 @@ class AccountRelaySettingsEditTest {
 
             assertEquals(listOf(setOf(INBOX, queriedRelay, ADDED)), fixture.inboxWrites)
             assertEquals(listOf(RelayListChange(RelayListKind.Inbox, setOf(ADDED), emptySet())), localEdits)
+        }
+
+    /** Adding a pair publishes once, and a rejected second address leaves the existing list intact. */
+    @Test
+    fun addingTwoInboxRelaysRequiresBothBeforePublishing() =
+        runTest {
+            val second = "wss://8.8.8.8"
+            val pair = listOf(ADDED, second)
+            val custom = "wss://münchen.example:8443"
+            val normalized = "wss://xn--mnchen-3ya.example:8443"
+            val allowed =
+                RelayFixture(
+                    inbox = listOf(INBOX, custom),
+                    classifyEndpoint = { if (it == custom) normalized else it },
+                )
+            val localEdits = mutableListOf<RelayListChange>()
+            val published =
+                allowed.app.addAccountRelays(
+                    ACCOUNT,
+                    RelayListKind.Inbox,
+                    pair,
+                    keepExistingInboxRelays = true,
+                    onPublished = localEdits::add,
+                )
+            assertNotNull(published)
+            assertEquals(listOf(RelayListChange(RelayListKind.Inbox, pair.toSet(), emptySet())), localEdits)
+            assertEquals(listOf(setOf(INBOX, normalized) + pair), allowed.inboxWrites)
+            assertEquals(emptyList<Set<String>>(), allowed.nip65Writes)
+
+            val blocked = RelayFixture(retired = setOf(second))
+            val rejected =
+                blocked.app.addAccountRelays(
+                    ACCOUNT,
+                    RelayListKind.Inbox,
+                    pair,
+                    keepExistingInboxRelays = true,
+                ) {
+                    error("Unexpected publication")
+                }
+            assertNull(rejected)
+            assertEquals(emptyList<Set<String>>(), blocked.inboxWrites)
+            assertEquals(emptyList<Set<String>>(), blocked.nip65Writes)
+        }
+
+    /** Recommendations never replace a retired Inbox entry and name it for manual review. */
+    @Test
+    fun recommendedInboxRelaysDoNotReplaceRetiredPublishedEntries() =
+        runTest {
+            val retired = "wss://relay.nostr.band"
+            val pair = listOf(ADDED, "wss://8.8.8.8")
+            val fixture = RelayFixture(inbox = listOf(retired), retired = setOf(retired), activeAccountRef = ACCOUNT)
+            val result =
+                fixture.app.addAccountRelays(ACCOUNT, RelayListKind.Inbox, pair, keepExistingInboxRelays = true)
+            assertNull(result)
+            assertEquals(emptyList<Set<String>>(), fixture.inboxWrites)
+            assertEquals(emptyList<Set<String>>(), fixture.nip65Writes)
+            val context = fixture.app.appContext
+            val instruction = context.getString(R.string.error_remove_invalid_relay_urls_first)
+            val detail = fixture.app.toast?.detail
+            assertEquals("$instruction\n$retired", detail?.resolve(context))
+        }
+
+    /** Adding a relay keeps an imported custom port if MarmotKit allows it. */
+    @Test
+    fun inboxAdditionPreservesOnlyAllowedImportedRelaysOnCustomPorts() =
+        runTest {
+            val allowed = "wss://münchen.example:8443"
+            val normalized = "wss://xn--mnchen-3ya.example:8443"
+            val retired = "wss://retired-relay.example:4443"
+            val fixture =
+                RelayFixture(
+                    inbox = listOf(allowed, retired),
+                    retired = setOf(retired),
+                    classifyEndpoint = { if (it == allowed) normalized else it },
+                )
+            assertNull(fixture.app.addAccountRelay(ACCOUNT, RelayListKind.Inbox, "wss://new-relay.example:8443"))
+            fixture.app.addAccountRelay(ACCOUNT, RelayListKind.Inbox, ADDED)
+            assertEquals(listOf(setOf(normalized, ADDED)), fixture.inboxWrites)
+            assertEquals(emptyList<Set<String>>(), fixture.nip65Writes)
         }
 
     /** Removing the last allowed posting relay is refused when the other posting relay is retired. */

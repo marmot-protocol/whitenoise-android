@@ -178,7 +178,7 @@ class RelaysContentTest {
             AddRelaySheet(
                 existing = emptyList(),
                 busy = false,
-                rejectedUrl = null,
+                rejectedUrls = emptyList(),
                 onDismiss = {},
                 onAdd = { _, _, _ -> },
             )
@@ -267,10 +267,10 @@ class RelaysContentTest {
             AddRelaySheet(
                 existing = emptyList(),
                 busy = busy.value,
-                rejectedUrl = null,
+                rejectedUrls = emptyList(),
                 onDismiss = {},
                 onAdd = { url, _, _ ->
-                    submittedUrl = url
+                    submittedUrl = url.single()
                     busy.value = true
                 },
             )
@@ -295,6 +295,103 @@ class RelaysContentTest {
         val existing = listOf(AccountRelay(A, setOf(AccountRelayRole.Profile)))
         assertEquals(setOf(AccountRelayRole.Inbox), missingRelayRoles(existing, A, AccountRelayRole.entries.toSet()))
         assertTrue(missingRelayRoles(existing, A, setOf(AccountRelayRole.Profile)).isEmpty())
+    }
+
+    /** A default is still useful when it's only configured for posting, even if another default is already in Inbox. */
+    @Test fun suggestedInboxRelaysExcludeEquivalentInboxAddressesButKeepProfileOnlyDefaults() {
+        val (inbox, profile) = MarmotClient.bootstrapRelays
+        val existing =
+            listOf(
+                AccountRelay("$inbox:443/", setOf(AccountRelayRole.Inbox)),
+                AccountRelay(profile, setOf(AccountRelayRole.Profile)),
+            )
+        assertEquals(listOf(profile), suggestedInboxRelays(existing))
+    }
+
+    /** A Unicode address on a custom port leaves the standard-port recommendation available. */
+    @Test fun inboxCustomPortDoesNotHideTheWhiteNoiseRecommendations() {
+        val defaults = MarmotClient.bootstrapRelays
+        val inbox = setOf(AccountRelayRole.Inbox)
+        val custom = defaults.first().replace('.', '。') + ":8443"
+        val existing = listOf(AccountRelay(custom, inbox))
+        assertEquals(defaults, suggestedInboxRelays(existing))
+        assertEquals(inbox, missingRelayRoles(existing, defaults.first(), inbox))
+    }
+
+    /** The warning triangle hides the recommendation until tapped; its dialog submits only Inbox and can retry. */
+    @Test fun tappingSuggestedRelaySubmitsInboxOnlyAndCanRetry() {
+        val url = MarmotClient.bootstrapRelays.first()
+        val busy = mutableStateOf(false)
+        val rejected = mutableStateOf(emptyList<String>())
+        val submitted = mutableListOf<Pair<String, Set<AccountRelayRole>>>()
+        composeRule.setUiOtherContent(darkTheme = false) {
+            AddRelaySheet(
+                existing = emptyList(),
+                busy = busy.value,
+                rejectedUrls = rejected.value,
+                suggestedInboxRelays = listOf(url),
+                onDismiss = {},
+                onAdd = { address, roles, _ ->
+                    submitted += address.single() to roles
+                    busy.value = true
+                },
+            )
+        }
+        composeRule.onNodeWithText(app.getString(R.string.relay_add_suggested, relayName(url))).assertDoesNotExist()
+        composeRule.onNodeWithTag("relay.add.inbox_warning").performClick()
+        composeRule.onNodeWithText(app.getString(R.string.relay_add_both_whitenoise)).assertDoesNotExist()
+        val suggestion = composeRule.onNodeWithText(app.getString(R.string.relay_add_suggested, relayName(url)))
+        suggestion.assertIsEnabled().performClick()
+        suggestion.assertIsNotEnabled()
+        composeRule.runOnIdle {
+            assertEquals(listOf(url to setOf(AccountRelayRole.Inbox)), submitted)
+            busy.value = false
+            rejected.value = listOf(url)
+        }
+        composeRule.onNodeWithText(app.getString(R.string.toast_relay_update_failed)).assertIsDisplayed()
+        suggestion.assertIsEnabled().performClick()
+        composeRule.runOnIdle { assertEquals(2, submitted.size) }
+    }
+
+    /** The warning dialog submits both defaults together, only for Inbox, and can retry the same pair on failure. */
+    @Test fun addingBothWhiteNoiseRelaysSubmitsOneInboxRequest() {
+        val defaults = MarmotClient.bootstrapRelays
+        val busy = mutableStateOf(false)
+        val rejected = mutableStateOf(emptyList<String>())
+        val failedDetail = "Remove invalid relay URLs first.\nwss://relay.nostr.band"
+        val submitted = mutableListOf<List<String>>()
+        composeRule.setUiOtherContent(darkTheme = false) {
+            AddRelaySheet(
+                existing = emptyList(),
+                busy = busy.value,
+                rejectedUrls = rejected.value,
+                suggestedInboxRelays = defaults,
+                suggestionError = failedDetail.takeIf { rejected.value.isNotEmpty() },
+                onDismiss = {},
+                onAdd = { _, _, _ -> error("The recommendation must use the dedicated Inbox action") },
+                onAddSuggested = { urls, _ ->
+                    submitted += urls
+                    busy.value = true
+                },
+            )
+        }
+        composeRule.onNodeWithText(app.getString(R.string.relay_add_both_whitenoise)).assertDoesNotExist()
+        composeRule.onNodeWithTag("relay.add.inbox_warning").performClick()
+        composeRule.onNodeWithText(app.getString(R.string.relay_inbox_suggestion_detail)).assertIsDisplayed()
+        defaults.forEach { url ->
+            composeRule.onNodeWithText(app.getString(R.string.relay_add_suggested, relayName(url))).assertDoesNotExist()
+        }
+        val both = composeRule.onNodeWithText(app.getString(R.string.relay_add_both_whitenoise))
+        both.assertIsEnabled().performClick()
+        both.assertIsNotEnabled()
+        composeRule.runOnIdle {
+            assertEquals(listOf(defaults), submitted)
+            busy.value = false
+            rejected.value = defaults
+        }
+        composeRule.onNodeWithText(failedDetail).assertIsDisplayed()
+        both.assertIsEnabled().performClick()
+        composeRule.runOnIdle { assertEquals(2, submitted.size) }
     }
 
     /** Reopening a screen shares its account's gate; switching accounts gets an independent operation state. */
