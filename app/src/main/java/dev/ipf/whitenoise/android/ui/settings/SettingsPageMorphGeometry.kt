@@ -4,8 +4,10 @@ import android.graphics.Picture
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -14,6 +16,88 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.isSpecified
 import dev.ipf.whitenoise.android.ui.theme.connectedRowBorderPath
 import kotlin.math.min
+
+/** Caches the fixed-header clip mask for one transition batch so outgoing frames keep one Skia path generation. */
+internal class SettingsPageHeaderMaskCache {
+    private var mask: Path? = null
+    private var size: Size = Size.Zero
+
+    /** Clears the cached mask when the measured body coverage changes. */
+    fun invalidate() {
+        mask = null
+    }
+
+    /** Returns the cached header mask for [hostSize], building it once against [bodyCoverage]. */
+    fun forSize(
+        hostSize: Size,
+        bodyCoverage: Path,
+    ): Path {
+        mask?.takeIf { size == hostSize }?.let { return it }
+        return Path()
+            .apply {
+                addRect(Rect(Offset.Zero, hostSize))
+                op(this, bodyCoverage, PathOperation.Difference)
+            }.also {
+                mask = it
+                size = hostSize
+            }
+    }
+}
+
+/** Returns [backplate] when opaque and matching every contour fill, allowing scrim-based body fades. */
+internal fun uniformOpaqueBackplate(
+    backplate: Color,
+    contours: List<SettingsContour>,
+): Color =
+    if (backplate.alpha >= 1f && contours.all { !it.fill.isSpecified || it.fill == backplate }) {
+        backplate
+    } else {
+        Color.Unspecified
+    }
+
+/** Computes the outgoing frozen-body backdrop for this morph's active [leaving] frame and [bodyCoverage]. */
+@Suppress("LongParameterList")
+internal fun SettingsPageMorph.outgoingBackdrop(
+    incomingBodyVisible: Boolean,
+    interiors: Path,
+    header: Path,
+    host: Rect,
+    hostSize: Size,
+    uniformBackplate: Color,
+): Color {
+    val frame = leaving ?: return Color.Unspecified
+    val clipTop = (maxOf(frame.bodyTop, bodyTop) - host.top).coerceAtLeast(0f)
+    return outgoingSettingsBodyBackdrop(
+        incomingBodyVisible,
+        interiors,
+        header,
+        bodyCoverage,
+        clipTop,
+        hostSize,
+        uniformBackplate,
+    )
+}
+
+/**
+ * Returns [uniformBackplate] for the outgoing frozen body only when the outgoing region below
+ * [clipTop] does not overlap the live [header] mask already painted on the canvas.
+ */
+@Suppress("LongParameterList")
+internal fun outgoingSettingsBodyBackdrop(
+    incomingBodyVisible: Boolean,
+    interiors: Path,
+    header: Path,
+    bodyCoverage: Path,
+    clipTop: Float,
+    hostSize: Size,
+    uniformBackplate: Color,
+): Color {
+    if (incomingBodyVisible || !uniformBackplate.isSpecified || bodyCoverage.isEmpty) return Color.Unspecified
+    val belowHeader = Path().apply { addRect(Rect(0f, clipTop, hostSize.width, hostSize.height)) }
+    val activeOutgoing = Path().apply { op(interiors, belowHeader, PathOperation.Intersect) }
+    val overlap = Path().apply { op(activeOutgoing, header, PathOperation.Intersect) }
+    return if (overlap.isEmpty) uniformBackplate else Color.Unspecified
+}
 
 private const val SEAM_PIXEL_OFFSET = 0.5f
 
@@ -180,6 +264,7 @@ internal fun nativeChromeMask(
     return result.asComposePath()
 }
 
+/** Paints one animated Settings group border and its internal seams clipped to its viewport. */
 internal fun DrawScope.drawContinuousContour(
     contour: SettingsContour,
     host: Rect,
@@ -188,7 +273,8 @@ internal fun DrawScope.drawContinuousContour(
     val bounds = contour.bounds.translate(-host.topLeft)
     val width = min(contour.width, min(bounds.width, bounds.height))
 
-    clipPath(Path().apply { addRect(contour.viewport.intersect(host).translate(-host.topLeft)) }) {
+    val clip = contour.viewport.intersect(host).translate(-host.topLeft)
+    clipPath(Path().apply { addRect(clip) }) {
         val chrome = connectedRowBorderPath(bounds, contour.corners, true, true, width)
         contour.seams.forEach { seam ->
             if (seam.start != seam.end) {
