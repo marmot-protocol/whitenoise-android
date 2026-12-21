@@ -175,7 +175,16 @@
       {
         "surface": "Leaves without a highlight compose once and still report their layout",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownRenderer.kt",
-        "anchor": "rememberMessageSearchHighlightModifier({ layoutResult }",
+        "anchor": "rememberMarkdownBodyTextHighlightModifier(",
+        "test_ids": [
+          "RDR-001",
+          "MSG-002"
+        ]
+      },
+      {
+        "surface": "Copy-link accessibility label resolves only when destinations exist",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownRenderer.kt",
+        "anchor": "R.string.copy",
         "test_ids": [
           "RDR-001",
           "MSG-002"
