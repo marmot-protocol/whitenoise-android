@@ -3,6 +3,32 @@ package dev.ipf.whitenoise.android.media
 import android.util.Log
 import dev.ipf.whitenoise.android.core.nostr.sha256
 import dev.ipf.whitenoise.android.core.nostr.toHex
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.AuthenticatedMetadata
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.CHUNKED_ENVELOPE_VERSION
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.DEFAULT_MAX_ENTRY_BYTES
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.ENCRYPTION_CHUNK_BYTES
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.ENVELOPE_CRYPTO_OVERHEAD_BYTES
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.ENVELOPE_MAGIC
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.Entry
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.EnvelopeHeader
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.FILE_NAME_MEMO_MAX_KEYS
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.FIXED_ENVELOPE_HEADER_BYTES
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.HeaderRead
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.HydratedIndex
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.LEGACY_ENVELOPE_VERSION
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.LEGACY_SINGLE_PAYLOAD_MAX_BYTES
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.LEGACY_SUFFIX
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.MAX_TAG_BYTES
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.METADATA_AAD_DOMAIN
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.METADATA_AUTH_BYTES
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.MIN_ENVELOPE_BYTES
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.PAYLOAD_AAD_DOMAIN
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.PAYLOAD_CRYPTO_OVERHEAD_BYTES
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.PutContext
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.SUFFIX
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.TAG
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.TMP_SUFFIX
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.WrittenEnvelope
 import dev.ipf.whitenoise.android.state.StalenessGuard
 import java.io.File
 import java.io.FileInputStream
@@ -114,7 +140,7 @@ internal class DiskByteCache(
         val installedEntries =
             synchronized(hydrationLock) {
                 cacheDir.mkdirs()
-                val legacyCleanupComplete = wipeLegacyPlaintext()
+                val legacyCleanupComplete = wipeLegacyDiskCachePlaintext(cacheDir)
                 val generationAtStart =
                     synchronized(this) {
                         if (legacyCleanupComplete) legacyPlaintextWiped = true
@@ -649,29 +675,6 @@ internal class DiskByteCache(
         runCatching { tmp.delete() }
     }
 
-    /** Deletes legacy plaintext `.bin` files and their tag peers; returns false when the scan or a delete failed. */
-    private fun wipeLegacyPlaintext(): Boolean {
-        val files = cacheDir.listFiles()
-        if (files == null) {
-            val directoryAbsent = !cacheDir.exists()
-            if (!directoryAbsent) Log.w(TAG, "failed to scan for legacy plaintext")
-            return directoryAbsent
-        }
-        var complete = true
-        for (file in files) {
-            if (!file.isFile || !file.name.endsWith(LEGACY_SUFFIX)) continue
-            val deleted = runCatching { file.delete() || !file.exists() }.getOrDefault(false)
-            if (!deleted) {
-                complete = false
-                Log.w(TAG, "failed to delete legacy plaintext")
-                continue
-            }
-            val encryptedPeer = File(file.parentFile, file.name.removeSuffix(LEGACY_SUFFIX) + SUFFIX)
-            if (!encryptedPeer.isFile) runCatching { legacyTagFileFor(file, LEGACY_SUFFIX).delete() }
-        }
-        return complete
-    }
-
     /** Deletes stale startup artifacts only while the observed cache generation remains current. */
     private fun deleteHydrationArtifactsIfGenerationMatches(
         generationAtStart: Long,
@@ -765,17 +768,6 @@ internal class DiskByteCache(
             plaintextBytes !in 1L..entryByteLimit ||
             fileBytes != expectedEnvelopeBytes(envelope, plaintextBytes)
 
-    /** Parsed cache envelope header: optional ciphertext tag, raw header bytes, version and declared plaintext size. */
-    private data class EnvelopeHeader(
-        val ciphertextTag: String?,
-        val bytes: ByteArray,
-        val version: Byte,
-        val plaintextBytes: Long?,
-    ) {
-        val headerBytes: Int
-            get() = bytes.size
-    }
-
     /** Encodes a versioned header, choosing chunk authentication for large plaintext. */
     private fun envelopeHeaderBytes(
         ciphertextTag: String?,
@@ -797,17 +789,6 @@ internal class DiskByteCache(
             System.arraycopy(tagBytes, 0, header, FIXED_ENVELOPE_HEADER_BYTES + plaintextLengthBytes, tagBytes.size)
         }
         return header
-    }
-
-    /** Outcome of authenticating an envelope header during hydration. */
-    private sealed interface HeaderRead {
-        class Valid(
-            val metadata: AuthenticatedMetadata,
-        ) : HeaderRead
-
-        data object Corrupt : HeaderRead
-
-        data object Transient : HeaderRead
     }
 
     /** Classifies an envelope header as authenticated, corrupt, or transiently unreadable. */
@@ -1155,79 +1136,5 @@ internal class DiskByteCache(
     /** Throttle recency touches so repeated reads don't dirty flash inodes every time. */
     private fun touchEntryIfStale(entry: Entry) {
         touchFileIfStale(entry.file, entry.lastTouchedMs) { entry.lastTouchedMs = it }
-    }
-
-    /** Envelope header plus its authenticated metadata IV and tag. */
-    private data class AuthenticatedMetadata(
-        val envelope: EnvelopeHeader,
-        val metadataIv: ByteArray,
-        val metadataAuthTag: ByteArray,
-    ) {
-        /**
-         * Identifies one written file generation: the authenticated metadata IV and tag are fresh per
-         * write, so a same-key replacement on the same path never shares them with the indexed entry.
-         */
-        fun envelopeId(): ByteArray = metadataIv + metadataAuthTag
-
-        /** Whether this file is the generation the index recorded, so a reader never pairs mixed generations. */
-        fun matches(expectedEnvelopeId: ByteArray): Boolean = envelopeId().contentEquals(expectedEnvelopeId)
-    }
-
-    /** Result of writing an envelope: exact byte length and its generation identity. */
-    private class WrittenEnvelope(
-        val bytes: Long,
-        val envelopeId: ByteArray,
-    )
-
-    /** State captured under the publication lock for one in-flight put. */
-    private data class PutContext(
-        val tmp: File,
-        val output: FileOutputStream,
-        val existingSnapshot: Entry?,
-        val unresolvedAtStart: Boolean,
-    )
-
-    /** Indexed entry: backing file, sizes, optional ciphertext tag, generation identity and last touch time. */
-    private class Entry(
-        val file: File,
-        val size: Int,
-        val plaintextSize: Long,
-        val tag: String?,
-        val envelopeId: ByteArray,
-        @Volatile var lastTouchedMs: Long = 0L,
-    )
-
-    /** Snapshot built off the index monitor during startup hydration. */
-    private data class HydratedIndex(
-        val index: LinkedHashMap<String, Entry>,
-        val residentBytes: Long,
-        val unresolvedEnvelopes: Set<String>,
-        val enumerationFailed: Boolean = false,
-    )
-
-    private companion object {
-        const val TAG = "DiskByteCache"
-        const val SUFFIX = ".enc"
-        const val LEGACY_SUFFIX = ".bin"
-        const val TMP_SUFFIX = ".tmp"
-        const val LEGACY_ENVELOPE_VERSION: Byte = 2
-        const val CHUNKED_ENVELOPE_VERSION: Byte = 3
-        const val MAX_TAG_BYTES = 255
-        const val METADATA_AUTH_BYTES = AES_GCM_IV_BYTES + AES_GCM_TAG_BYTES
-        const val PAYLOAD_CRYPTO_OVERHEAD_BYTES = AES_GCM_IV_BYTES + AES_GCM_TAG_BYTES
-        const val ENVELOPE_CRYPTO_OVERHEAD_BYTES = METADATA_AUTH_BYTES + PAYLOAD_CRYPTO_OVERHEAD_BYTES
-        const val FIXED_ENVELOPE_HEADER_BYTES = 6
-        const val MIN_ENVELOPE_BYTES = FIXED_ENVELOPE_HEADER_BYTES + ENVELOPE_CRYPTO_OVERHEAD_BYTES + 1L
-
-        // Large entries use independently authenticated chunks. This keeps
-        // read-time crypto scratch bounded without paying thousands of
-        // provider initializations for a supported multi-megabyte attachment.
-        const val ENCRYPTION_CHUNK_BYTES = 256 * 1024
-        const val LEGACY_SINGLE_PAYLOAD_MAX_BYTES = 1024 * 1024
-        const val DEFAULT_MAX_ENTRY_BYTES: Long = 16L * 1024L * 1024L
-        const val FILE_NAME_MEMO_MAX_KEYS = 512
-        val ENVELOPE_MAGIC = byteArrayOf('W'.code.toByte(), 'N'.code.toByte(), 'D'.code.toByte(), 'C'.code.toByte())
-        val METADATA_AAD_DOMAIN = "WN-DC-META".toByteArray(Charsets.UTF_8)
-        val PAYLOAD_AAD_DOMAIN = "WN-DC-PAY".toByteArray(Charsets.UTF_8)
     }
 }
