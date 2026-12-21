@@ -33,11 +33,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.AccountDevicesBlockFfi
 import dev.ipf.marmotkit.AccountDevicesReadinessFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
+import dev.ipf.whitenoise.android.state.ExpiredInvitePlacement
+import dev.ipf.whitenoise.android.state.ExpiredInviteRow
 import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
+import dev.ipf.whitenoise.android.state.GroupInviteNotices
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.ProvideLookalikeRows
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
@@ -83,6 +87,8 @@ internal class GroupDetailsMemberSections(
     val openMembers: () -> Unit,
     val rosterLoadError: @Composable () -> Unit,
     val inviteDeliveries: GroupInviteDeliveries?,
+    val expiredInvites: @Composable () -> ExpiredInvitePlacement = { ExpiredInvitePlacement.EMPTY },
+    val expiredInvite: @Composable (ExpiredInviteRow) -> Unit = {},
 )
 
 /** Builds the roster, header, row and section composables the details screen shares between its routes. */
@@ -92,7 +98,6 @@ internal fun groupDetailsMemberSections(inputs: GroupDetailsMembersInputs): Grou
     val appState = inputs.sheets.appState
     val controller = inputs.sheets.controller
     val isDm = inputs.sheets.isDm
-    val activeMutation by inputs.sheets.activeMutationState
     val rosterReady = inputs.sheets.addMember.rosterReady
     val activeAccountIdHex = inputs.sheets.addMember.activeAccountIdHex
     val clipboard = inputs.clipboard
@@ -112,26 +117,11 @@ internal fun groupDetailsMemberSections(inputs: GroupDetailsMembersInputs): Grou
         GroupMemberListHeader(inputs, memberViewState, membersExpanded, visibleMembers)
     }
     val inviteDeliveries = if (isDm) null else rememberGroupInviteDeliveries(appState, controller)
+    val inviteNotices = if (isDm) null else rememberGroupInviteNotices(appState, controller)
+    // Screen-level scope: scrolling a row out of the lazy list never cancels its dismissal.
+    val dismissExpired = rememberExpiredInviteDismisser(inviteNotices)
     val accountDeviceBlockers = rememberGroupAccountDeviceBlockers(accountDevicesReadiness, controller.isSelfAdmin)
-    val memberRow: @Composable (Int, AppGroupMemberRecordFfi, Int, GroupMemberRosterSurface) -> Unit =
-        { index, member, count, roster ->
-            GroupMemberRosterRow(
-                appState = appState,
-                controller = controller,
-                member = member,
-                index = index,
-                count = count,
-                isSelfRow = GroupProjector.isActiveAccountMember(member, activeAccountIdHex),
-                mutationPending =
-                    controller.isMemberMutationPending(member.memberIdHex) ||
-                        activeMutation?.target == member.memberIdHex,
-                nativeGroup = roster.token,
-                suppressChrome = roster.suppressChrome,
-                inviteDeliveries = inviteDeliveries,
-                accountDeviceBlock = accountDeviceBlockers[member.memberIdHex.lowercase()],
-                onCopy = { clipboard.copy(it) },
-            )
-        }
+    val memberRow = memberRowSection(inputs, inviteDeliveries, inviteNotices, accountDeviceBlockers, dismissExpired)
     val pendingInviteRow: @Composable (GroupPendingInvite) -> Unit = { invite ->
         GroupPendingInviteRow(appState, invite) { clipboard.copy(it) }
     }
@@ -148,7 +138,46 @@ internal fun groupDetailsMemberSections(inputs: GroupDetailsMembersInputs): Grou
         openMembers = openMembers,
         rosterLoadError = rosterLoadError,
         inviteDeliveries = inviteDeliveries,
+        expiredInvites = {
+            rememberExpiredInvitePlacement(rosterReady, controller, inviteDeliveries, inviteNotices, activeAccountIdHex)
+        },
+        expiredInvite = { GroupExpiredInviteRow(appState, controller, it, inviteNotices, dismissExpired) },
     )
+}
+
+/** One member card with this account's invitation status for them and, when it expired, its Dismiss action. */
+private fun memberRowSection(
+    inputs: GroupDetailsMembersInputs,
+    inviteDeliveries: GroupInviteDeliveries?,
+    inviteNotices: GroupInviteNotices?,
+    accountDeviceBlockers: Map<String, AccountDevicesBlockFfi>,
+    onDismissExpired: (String) -> Unit,
+): @Composable (Int, AppGroupMemberRecordFfi, Int, GroupMemberRosterSurface) -> Unit {
+    val appState = inputs.sheets.appState
+    val controller = inputs.sheets.controller
+    val activeAccountIdHex = inputs.sheets.addMember.activeAccountIdHex
+    val clipboard = inputs.clipboard
+    return { index, member, count, roster ->
+        val activeMutation by inputs.sheets.activeMutationState
+        GroupMemberRosterRow(
+            appState = appState,
+            controller = controller,
+            member = member,
+            index = index,
+            count = count,
+            isSelfRow = GroupProjector.isActiveAccountMember(member, activeAccountIdHex),
+            mutationPending =
+                controller.isMemberMutationPending(member.memberIdHex) ||
+                    activeMutation?.target == member.memberIdHex,
+            nativeGroup = roster.token,
+            suppressChrome = roster.suppressChrome,
+            inviteDeliveries = inviteDeliveries,
+            accountDeviceBlock = accountDeviceBlockers[member.memberIdHex.lowercase()],
+            onCopy = { clipboard.copy(it) },
+            inviteNotices = inviteNotices,
+            onDismissExpired = onDismissExpired,
+        )
+    }
 }
 
 /** Shows the roster load failure callout for groups whose authoritative member list failed or diverged. */
@@ -258,6 +287,7 @@ internal fun GroupDetailsMembersPage(
         val visibleMembers = lists?.visible
         val memberKeys = remember(visibleMembers) { visibleMembers?.let(::groupMemberRowKeys).orEmpty() }
         val pendingInvites = rememberGroupPendingInvites(lists != null, controller, inviteDeliveries)
+        val expiredInvites = if (lists != null) sections.expiredInvites().belowRoster else emptyList()
         ProvideLookalikeRows(appState, controller.boundAccountRef ?: appState.activeAccountRef) {
             GroupMembersScreen(
                 onBack = closeMembers,
@@ -276,10 +306,8 @@ internal fun GroupDetailsMembersPage(
                     ) { index ->
                         memberRow(index, visibleMembers[index], visibleMembers.size, roster)
                     }
-                    items(
-                        items = pendingInvites,
-                        key = { "${it.queued}:${it.memberRef}" },
-                    ) { pendingInviteRow(it) }
+                    items(items = pendingInvites, key = { "${it.queued}:${it.memberRef}" }) { pendingInviteRow(it) }
+                    items(items = expiredInvites, key = { "expired:${it.key}" }) { sections.expiredInvite(it) }
                 }
             }
         }

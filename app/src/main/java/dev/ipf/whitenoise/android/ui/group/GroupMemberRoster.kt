@@ -19,10 +19,13 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.LookalikeCandidate
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
+import dev.ipf.whitenoise.android.state.GroupInviteNotice
+import dev.ipf.whitenoise.android.state.GroupInviteNotices
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.inboxRelayInstructionsRes
 import dev.ipf.whitenoise.android.state.inviteDeliveryNote
+import dev.ipf.whitenoise.android.state.memberInviteNotice
 import dev.ipf.whitenoise.android.state.presentProfileInGroup
 import dev.ipf.whitenoise.android.state.profileGroupContextFor
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
@@ -215,11 +218,32 @@ internal fun GroupMemberRosterRow(
     inviteDeliveries: GroupInviteDeliveries? = null,
     accountDeviceBlock: AccountDevicesBlockFfi? = null,
     onCopy: (String) -> Unit = {},
+    inviteNotices: GroupInviteNotices? = null,
+    onDismissExpired: (String) -> Unit = {},
 ) {
+    val deliveries = inviteDeliveries?.deliveries.orEmpty()
+    val notice =
+        memberInviteNotice(
+            deliveries = deliveries,
+            notices = inviteNotices,
+            memberIdHex = member.memberIdHex,
+            isSelf = isSelfRow,
+            mutationPending = mutationPending,
+            queuedInviteRefs = controller.pendingInviteMemberRefs,
+        )
+    // An expired invitation replaces the delivery note: a stored Welcome cannot help once the group data is gone.
     val invitationNote =
-        inviteDeliveries?.let { inviteDeliveryNote(it.deliveries, member.memberIdHex, mutationPending) }
+        if (notice is GroupInviteNotice.Expired) {
+            null
+        } else {
+            inviteDeliveryNote(deliveries, member.memberIdHex, mutationPending)
+        }
+    val canRemove = controller.canRemoveRosterMember(member, isSelfRow)
+    val statusLine =
+        invitationNote?.let(::invitationStatusLine)
+            ?: notice?.let { inviteNoticeStatusLine(it, member.memberIdHex, canRemove) }
     val deviceBlock = accountDeviceBlock.takeIf { controller.isSelfAdmin && !isSelfRow }
-    val secondary = memberSecondaryContent(invitationNote?.let(::invitationStatusLine), deviceBlock)
+    val secondary = memberSecondaryContent(statusLine, deviceBlock)
     ChatInfoMemberCard(
         index = index,
         count = count,
@@ -233,9 +257,26 @@ internal fun GroupMemberRosterRow(
             invitationNote?.inboxRelayInstructionsRes()?.let { instructionsRes ->
                 MemberInboxInstructionsAction(member.memberIdHex, instructionsRes, onCopy)
             }
+            if (notice is GroupInviteNotice.Expired) {
+                val title = controller.memberDisplayName(member)
+                MemberExpiredInviteDismissAction(member.memberIdHex, title, inviteNotices, onDismissExpired)
+            }
         }
     }
 }
+
+/** Whether the viewer's member menu offers Remove for [member], gating the remove-and-reinvite prompt. */
+private fun ConversationController.canRemoveRosterMember(
+    member: AppGroupMemberRecordFfi,
+    isSelfRow: Boolean,
+): Boolean =
+    GroupMemberMenuAction.RemoveMember in
+        groupMemberMenuActions(
+            viewerIsMember = isSelfMember,
+            viewerIsAdmin = isSelfAdmin,
+            targetIsSelf = isSelfRow,
+            targetIsAdmin = isAuthoritativeAdmin(member),
+        )
 
 /** Renders the clickable profile row inside a member card without nesting sibling card actions. */
 @Suppress("FunctionNaming", "LongParameterList")
