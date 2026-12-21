@@ -16,6 +16,7 @@ import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
@@ -496,6 +497,6 @@ class ConversationGiphyPickerAvailabilityTest {
         const val WAIT_MS = 5_000L
         const val TEST_API_KEY = "test-giphy-key"
         const val TEST_GIPHY_URL = "https://media.giphy.com/media/abc123/giphy.gif"
-        const val TEST_GIPHY_WIRE = "$TEST_GIPHY_URL\nGIF via GIPHY"
+        val TEST_GIPHY_WIRE = RemoteGiphyMedia(TEST_GIPHY_URL, attribution = null).wireText()
     }
 }

@@ -44,19 +44,22 @@ class ConversationGiphyPickerCoverageTest {
             "val routeTarget = LocalControlHandoffEndpointCurrent.current" in rememberPicker,
         )
         assertTrue(
-            "picker must gate sheet on launcherAvailable, routeTarget, and presentation",
-            "launcherAvailable && routeTarget && !presentation.transcriptRoutedAway && " +
-                "!presentation.freezeRoutePresentation" in rememberPicker,
+            "picker must gate pending open and sheet on launcherAvailable, routeTarget, and presentation",
+            "val canHoldOpen = launcherAvailable && routeTarget && !presentation.transcriptRoutedAway" in
+                rememberPicker &&
+                "val sheetAvailable = canHoldOpen && !presentation.freezeRoutePresentation" in rememberPicker,
         )
+        val effectReset =
+            "LaunchedEffect(canHoldOpen, presentation.freezeRoutePresentation) { if (!sheetAvailable) resetPicker() }"
         assertTrue(
             "picker must clear open state when launcher, route target, or presentation disallows sheet",
-            "LaunchedEffect(launcherAvailable, routeTarget, presentation)" in rememberPicker &&
-                "if (!sheetAvailable)" in rememberPicker &&
+            "SideEffect { if (!canHoldOpen) resetPicker() }" in rememberPicker &&
+                effectReset in rememberPicker &&
                 "open = false" in rememberPicker,
         )
         assertTrue(
-            "launcher click must require routeTarget and !transcriptRoutedAway to avoid latching open",
-            "{ if (routeTarget && !presentation.transcriptRoutedAway) open = true }" in rememberPicker,
+            "launcher click must require canHoldOpen to avoid latching open",
+            "{ if (canHoldOpen) open = true }" in rememberPicker,
         )
         assertTrue(
             "picker must defer sheet dismissal to onAccepted with activeSendToken and reset via onSettled",

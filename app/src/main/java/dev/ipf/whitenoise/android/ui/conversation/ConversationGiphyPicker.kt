@@ -4,6 +4,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -67,21 +68,18 @@ internal fun rememberConversationGiphyPicker(
             editing = controller.editingMessageId != null,
             windowAllowsSend = controller.window.allowsSend,
         )
-    val sheetAvailable =
-        launcherAvailable && routeTarget && !presentation.transcriptRoutedAway && !presentation.freezeRoutePresentation
-    LaunchedEffect(launcherAvailable, routeTarget, presentation) {
-        if (!sheetAvailable) {
-            open = false
-            activeSendToken = 0
-        }
+    val canHoldOpen = launcherAvailable && routeTarget && !presentation.transcriptRoutedAway
+    val sheetAvailable = canHoldOpen && !presentation.freezeRoutePresentation
+    val resetPicker = {
+        open = false
+        activeSendToken = 0
     }
+    SideEffect { if (!canHoldOpen) resetPicker() }
+    LaunchedEffect(canHoldOpen, presentation.freezeRoutePresentation) { if (!sheetAvailable) resetPicker() }
     if (open && sheetAvailable) {
         GiphySearchSheet(
             apiKey = apiKey,
-            onDismiss = {
-                open = false
-                activeSendToken = 0
-            },
+            onDismiss = resetPicker,
             onSend = { wireText ->
                 if (open && activeSendToken == 0) {
                     val token = ++nextSendToken
@@ -90,10 +88,7 @@ internal fun rememberConversationGiphyPicker(
                         controller = controller,
                         wireText = wireText,
                         onAccepted = {
-                            if (activeSendToken == token) {
-                                activeSendToken = 0
-                                open = false
-                            }
+                            if (activeSendToken == token) resetPicker()
                             onAccepted()
                         },
                         onSettled = { if (activeSendToken == token) activeSendToken = 0 },
@@ -103,7 +98,7 @@ internal fun rememberConversationGiphyPicker(
         )
     }
     return if (launcherAvailable) {
-        { if (routeTarget && !presentation.transcriptRoutedAway) open = true }
+        { if (canHoldOpen) open = true }
     } else {
         null
     }
