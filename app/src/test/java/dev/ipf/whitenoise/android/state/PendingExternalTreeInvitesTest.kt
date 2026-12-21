@@ -5,6 +5,10 @@ import dev.ipf.marmotkit.ExternalTreeInviteHostFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.PendingExternalTreeInviteFfi
+import dev.ipf.whitenoise.android.state.ExternalTreeInviteFixtures.ACCOUNT
+import dev.ipf.whitenoise.android.state.ExternalTreeInviteFixtures.INVITE
+import dev.ipf.whitenoise.android.state.ExternalTreeInviteFixtures.SECOND
+import dev.ipf.whitenoise.android.state.ExternalTreeInviteFixtures.owner
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
@@ -203,7 +207,10 @@ class PendingExternalTreeInvitesTest {
                 ExternalTreeInviteHostFfi(ascii = "blossom.example", unicode = "blossom.example"),
                 ExternalTreeInviteHostFfi(ascii = "xn--blssom-wxa.example", unicode = "blössom.example"),
             )
-        assertEquals("blossom.example, blössom.example (xn--blssom-wxa.example)", externalTreeInviteHostLabel(hosts))
+        assertEquals(
+            "\u2066blossom.example\u2069, \u2066blössom.example\u2069 (\u2066xn--blssom-wxa.example\u2069)",
+            externalTreeInviteHostLabel(hosts),
+        )
     }
 
     /** A slow read cannot publish after its account selection changes away and back. */
@@ -406,42 +413,4 @@ class PendingExternalTreeInvitesTest {
             second.join()
             assertEquals(listOf(SECOND), owner.invites)
         }
-
-    /** Creates a native-free owner whose callbacks expose the tested account, action and lifetime boundaries. */
-    private fun owner(
-        read: suspend () -> List<PendingExternalTreeInviteFfi>,
-        accept: suspend (String, String) -> ExternalTreeInviteAcceptOutcomeFfi = { _, _ ->
-            ExternalTreeInviteAcceptOutcomeFfi.AlreadyProcessed
-        },
-        decline: suspend (String, String) -> Boolean = { _, _ -> true },
-        report: (ExternalTreeInviteAction, Throwable) -> Unit = { _, _ -> },
-        accountSelection: () -> Long = { 0L },
-        ownsAccount: () -> Boolean = { true },
-    ) = PendingExternalTreeInvites(
-        accountRef = ACCOUNT,
-        readInvites = { read() },
-        acceptInvite = accept,
-        declineInvite = decline,
-        accountSelection = accountSelection,
-        ownsAccount = ownsAccount,
-        reportFailure = report,
-    )
-
-    private companion object {
-        const val ACCOUNT = "alice"
-        val INVITE =
-            PendingExternalTreeInviteFfi(
-                deliveryIdHex = "a".repeat(64),
-                transportSenderHex = "b".repeat(64),
-                unverifiedGroupIdHex = "c".repeat(64),
-                unverifiedGroupName = "Book club",
-                unverifiedGroupDescription = null,
-                externalHosts =
-                    listOf(ExternalTreeInviteHostFfi(ascii = "blossom.example", unicode = "blossom.example")),
-                blobSize = 2_000_000u,
-                receivedAt = 1_790_000_000uL,
-                availableUntil = 1_790_600_000uL,
-            )
-        val SECOND = INVITE.copy(deliveryIdHex = "d".repeat(64), transportSenderHex = null, unverifiedGroupName = null)
-    }
 }

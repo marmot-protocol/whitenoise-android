@@ -1,10 +1,12 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -16,11 +18,15 @@ import dev.ipf.whitenoise.android.state.ExternalTreeInviteAction
 import dev.ipf.whitenoise.android.state.PendingExternalTreeInvites
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.externalTreeInviteHostLabel
+import dev.ipf.whitenoise.android.state.externalTreeInviteOwners
+import dev.ipf.whitenoise.android.state.externalTreeInviteRuntimeSignal
 import dev.ipf.whitenoise.android.state.isPendingExternalTreeInvitesChange
 import dev.ipf.whitenoise.android.state.presentFailure
+import dev.ipf.whitenoise.android.state.requireExternalTreeInviteOwner
 import dev.ipf.whitenoise.android.ui.devices.followEventsWhileStarted
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 
+private const val EXTERNAL_TREE_INVITE_TRANSITION_MS = 500L
 private const val EXTERNAL_TREE_INVITE_SUBSCRIPTION_RETRY_MS = 2_000L
 internal const val EXTERNAL_TREE_INVITE_TAG = "chats.external_tree_invite"
 internal const val EXTERNAL_TREE_INVITE_DECLINE_TAG = "chats.external_tree_invite.decline"
@@ -35,42 +41,47 @@ internal fun rememberPendingExternalTreeInvites(appState: WhiteNoiseAppState): P
     val accountRef = appState.activeAccountRef
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val runtimeGeneration = appState.runtimeGeneration
+    val runtimeSignal by appState.externalTreeInviteRuntimeSignal()
+    val runtime = appState.marmotOrNull()
     val invites =
-        remember(appState, accountRef, runtimeGeneration) {
+        remember(appState, accountRef, runtimeGeneration, runtime, runtimeSignal) {
+            if (runtime == null) return@remember null
             accountRef?.let { account ->
-                val runtime = appState.marmotOrNull()
                 val ownsAccount = {
-                    appState.activeAccountRef == account && appState.runtimeGeneration == runtimeGeneration
+                    appState.activeAccountRef == account &&
+                        appState.runtimeGeneration == runtimeGeneration &&
+                        appState.marmotOrNull() === runtime
                 }
-                PendingExternalTreeInvites(
-                    accountRef = account,
-                    readInvites = { ref ->
-                        appState.externalTreeInviteCall(runtime, ownsAccount) { pendingExternalTreeInvites(ref) }
-                    },
-                    acceptInvite = { ref, id ->
-                        appState.externalTreeInviteCall(runtime, ownsAccount) { acceptExternalTreeInvite(ref, id) }
-                    },
-                    declineInvite = { ref, id ->
-                        appState.externalTreeInviteCall(runtime, ownsAccount) { declineExternalTreeInvite(ref, id) }
-                    },
-                    accountSelection = appState.accountSwitchHandoff::capture,
-                    ownsAccount = ownsAccount,
-                    reportFailure = { action, failure ->
-                        if (appState.activeAccountRef == account && appState.runtimeGeneration == runtimeGeneration) {
-                            val (title, code) =
-                                when (action) {
-                                    ExternalTreeInviteAction.LOAD ->
-                                        R.string.toast_couldnt_accept_invite to "EXTERNAL_TREE_INVITE_LOAD"
-                                    ExternalTreeInviteAction.DECLINE ->
-                                        R.string.toast_couldnt_decline_invite to "EXTERNAL_TREE_INVITE_DECLINE"
-                                }
-                            appState.presentFailure(title, code, failure)
-                        }
-                    },
-                )
+                appState.externalTreeInviteOwners().get(account, runtimeGeneration, runtime) {
+                    PendingExternalTreeInvites(
+                        accountRef = account,
+                        readInvites = { ref ->
+                            appState.externalTreeInviteCall(runtime, ownsAccount) { pendingExternalTreeInvites(ref) }
+                        },
+                        acceptInvite = { ref, id ->
+                            appState.externalTreeInviteCall(runtime, ownsAccount) { acceptExternalTreeInvite(ref, id) }
+                        },
+                        declineInvite = { ref, id ->
+                            appState.externalTreeInviteCall(runtime, ownsAccount) { declineExternalTreeInvite(ref, id) }
+                        },
+                        accountSelection = appState.accountSwitchHandoff::capture,
+                        ownsAccount = ownsAccount,
+                        reportFailure = { action, failure ->
+                            if (ownsAccount()) {
+                                val (title, code) =
+                                    when (action) {
+                                        ExternalTreeInviteAction.LOAD ->
+                                            R.string.toast_couldnt_accept_invite to "EXTERNAL_TREE_INVITE_LOAD"
+                                        ExternalTreeInviteAction.DECLINE ->
+                                            R.string.toast_couldnt_decline_invite to "EXTERNAL_TREE_INVITE_DECLINE"
+                                    }
+                                appState.presentFailure(title, code, failure)
+                            }
+                        },
+                    )
+                }
             }
         }
-    DisposableEffect(invites) { onDispose { invites?.close() } }
     LaunchedEffect(invites, lifecycle) {
         val owner = invites ?: return@LaunchedEffect
         appState.followEventsWhileStarted(
@@ -86,15 +97,13 @@ internal fun rememberPendingExternalTreeInvites(appState: WhiteNoiseAppState): P
 
 /** Rechecks ownership after dispatch so queued work never uses a replacement runtime or account. */
 private suspend fun <T> WhiteNoiseAppState.externalTreeInviteCall(
-    runtime: MarmotInterface?,
+    runtime: MarmotInterface,
     ownsAccount: () -> Boolean,
     call: suspend MarmotInterface.() -> T,
 ): T {
     val selection = accountSwitchHandoff.capture()
     return marmotIo {
-        if (this !== runtime || !ownsAccount() || !accountSwitchHandoff.isCurrent(selection)) {
-            throw CancellationException("External invite owner changed")
-        }
+        requireExternalTreeInviteOwner(this === runtime && ownsAccount() && accountSwitchHandoff.isCurrent(selection))
         call()
     }
 }
@@ -108,15 +117,13 @@ internal fun ExternalTreeInviteNotices(
 ) {
     val invite = owner.oldestInvite ?: return
     val accountRef = appState.activeAccountRef
-    key(invite.deliveryIdHex) {
-        ExternalTreeInviteCard(
-            invite = invite,
-            senderName = invite.transportSenderHex?.let { appState.displayNameForAccount(accountRef, it) },
-            enabled = owner.busyDeliveryId == null,
-            onDecline = { appState.launchMutation { owner.decline(invite.deliveryIdHex) } },
-            onLoad = { appState.launchMutation { owner.load(invite.deliveryIdHex) } },
-        )
-    }
+    ExternalTreeInviteCard(
+        invite = invite,
+        senderName = invite.transportSenderHex?.let { appState.displayNameForAccount(accountRef, it) },
+        enabled = owner.busyDeliveryId == null,
+        onDecline = { appState.launchMutation { owner.decline(invite.deliveryIdHex) } },
+        onLoad = { appState.launchMutation { owner.load(invite.deliveryIdHex) } },
+    )
 }
 
 /**
@@ -133,22 +140,31 @@ internal fun ExternalTreeInviteCard(
     onLoad: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var readyDeliveryId by remember { mutableStateOf(invite.deliveryIdHex) }
+    LaunchedEffect(invite.deliveryIdHex) {
+        if (readyDeliveryId != invite.deliveryIdHex) {
+            delay(EXTERNAL_TREE_INVITE_TRANSITION_MS)
+            readyDeliveryId = invite.deliveryIdHex
+        }
+    }
     val title =
         ProfileSanitizer.displayName(invite.unverifiedGroupName)
             ?: stringResource(R.string.notification_group_invite)
     val from = senderName?.let { stringResource(R.string.invited_to_chat_by, it) }
     val note = stringResource(R.string.external_tree_invite_body, externalTreeInviteHostLabel(invite.externalHosts))
-    ChatListReminderCard(
-        title = title,
-        body = listOfNotNull(from, note).joinToString("\n"),
-        dismissLabel = stringResource(R.string.decline),
-        actionLabel = stringResource(R.string.external_tree_invite_load),
-        onDismiss = onDecline,
-        onAction = onLoad,
-        tag = EXTERNAL_TREE_INVITE_TAG,
-        dismissTag = EXTERNAL_TREE_INVITE_DECLINE_TAG,
-        actionTag = EXTERNAL_TREE_INVITE_LOAD_TAG,
-        modifier = modifier,
-        enabled = enabled,
-    )
+    key(invite.deliveryIdHex) {
+        ChatListReminderCard(
+            title = title,
+            body = listOfNotNull(from, note).joinToString("\n"),
+            dismissLabel = stringResource(R.string.decline),
+            actionLabel = stringResource(R.string.external_tree_invite_load),
+            onDismiss = onDecline,
+            onAction = onLoad,
+            tag = EXTERNAL_TREE_INVITE_TAG,
+            dismissTag = EXTERNAL_TREE_INVITE_DECLINE_TAG,
+            actionTag = EXTERNAL_TREE_INVITE_LOAD_TAG,
+            modifier = modifier,
+            enabled = enabled && readyDeliveryId == invite.deliveryIdHex,
+        )
+    }
 }
