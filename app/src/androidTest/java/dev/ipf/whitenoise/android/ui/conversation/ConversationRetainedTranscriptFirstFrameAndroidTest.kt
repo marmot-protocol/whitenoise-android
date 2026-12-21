@@ -595,7 +595,13 @@ class ConversationRetainedTranscriptFirstFrameAndroidTest {
         stallWatchdog.phase("mount fixture main hop")
         composeRule.runOnUiThread {
             retainedActivity.configureRetainedWindow()
-            fixture = RetainedFixture(replacement, olderReader, includeSecondAccount = includeSecondAccount, overflowingHistory = overflowingHistory)
+            fixture =
+                RetainedFixture(
+                    replacement,
+                    olderReader,
+                    includeSecondAccount = includeSecondAccount,
+                    overflowingHistory = overflowingHistory,
+                )
             if (controlledOwner) fixture.owner = ControlledConversationOwner(retainedActivity)
         }
         // This suite starts from a retained, authoritative transcript, not a cold route whose

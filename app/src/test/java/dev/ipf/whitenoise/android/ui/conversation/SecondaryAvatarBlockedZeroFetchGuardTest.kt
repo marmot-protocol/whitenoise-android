@@ -203,9 +203,14 @@ class SecondaryAvatarBlockedZeroFetchGuardTest {
         composeRule.setContent { WhiteNoiseTheme { AgentSurfaces(state, controller) } }
         listOf(AGENT_ROW_TAG, OPERATION_ROW_TAG, OVERVIEW_TAG).forEach { tag ->
             val firstFrame = composeRule.onNode(hasTestTag(tag)).captureToImage()
-            assertNotNull("$tag draws the stored picture on its first frame", firstFrame.firstPixel(STORED_PICTURE_COLOR))
+            assertNotNull(
+                "$tag draws the stored picture on its first frame",
+                firstFrame.firstPixel(STORED_PICTURE_COLOR),
+            )
             if (tag == OVERVIEW_TAG) {
-                firstFrame.asAndroidBitmap().captureRoboImage("src/test/snapshots/agent_overview_stored_avatar_first_frame.png")
+                firstFrame
+                    .asAndroidBitmap()
+                    .captureRoboImage("src/test/snapshots/agent_overview_stored_avatar_first_frame.png")
             }
         }
 

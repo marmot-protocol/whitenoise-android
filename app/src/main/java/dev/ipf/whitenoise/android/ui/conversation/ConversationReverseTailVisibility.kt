@@ -74,7 +74,9 @@ internal fun RequestTailOnFirstMeasure(
         val insertedPendingTail = atLiveTail && pendingRows.hasInsertedTailAfter(observed.value)
         observed.value = pendingRows
         val newerTail =
-            seededTail.committed.value && seededTail.initialTimelineAnchored.value && !controller.hasMoreAfterTimeline &&
+            seededTail.committed.value &&
+                seededTail.initialTimelineAnchored.value &&
+                !controller.hasMoreAfterTimeline &&
                 newestTail.arrivedAfter(observedTail.value, renderedTimeline)
         observedTail.value = newestTail
         if (seedHandoff || insertedPendingTail || newerTail) {
@@ -109,7 +111,7 @@ internal data class ConversationNewestTail(
             previousId != null &&
                 newestId != null &&
                 newestId != previousId &&
-                newest?.isPendingSend != true &&
+                !newest.isPendingSend &&
                 timelineContainsPresentationIdFromTail(timeline, previousId)
         val membershipShown = pendingMembershipId != null && pendingMembershipId != previous.pendingMembershipId
         return appended || membershipShown

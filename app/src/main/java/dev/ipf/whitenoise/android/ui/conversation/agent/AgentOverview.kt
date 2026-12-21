@@ -127,7 +127,14 @@ internal fun AgentOverviews(
                     val requests = rememberAgentRequestSender(overview.session, controller, appState)
                     val viewer = controller.conversationAccountIdHex
                     val people =
-                        AgentOverviewPeople(viewer, agentName, pictureOf(hex), allowFetchOf(hex), storedPictures[hex], nameOf)
+                        AgentOverviewPeople(
+                            viewer,
+                            agentName,
+                            pictureOf(hex),
+                            allowFetchOf(hex),
+                            storedPictures[hex],
+                            nameOf,
+                        )
                     val actions =
                         AgentItemActions(
                             agentName = agentName,
@@ -142,7 +149,14 @@ internal fun AgentOverviews(
             }
             is AgentOverviewSelection.Unavailable -> {
                 val hex = selection.agentPubkeyHex
-                AgentOverviewUnavailableSection(hex, nameOf(hex), pictureOf(hex), allowFetchOf(hex), storedPictures[hex], onRetry)
+                AgentOverviewUnavailableSection(
+                    hex,
+                    nameOf(hex),
+                    pictureOf(hex),
+                    allowFetchOf(hex),
+                    storedPictures[hex],
+                    onRetry,
+                )
             }
             null -> Unit
         }
