@@ -76,6 +76,7 @@ import dev.ipf.whitenoise.android.media.editor.EditorSourceStore
 import dev.ipf.whitenoise.android.media.editor.MarmotMessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftMutationResult
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
+import dev.ipf.whitenoise.android.media.mergeThumbnailUpdate
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationRouting
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPreferences
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
@@ -551,21 +552,20 @@ class WhiteNoiseAppState private constructor(
     internal fun cachedMediaThumbnailEntry(
         cacheKey: String,
         requestedMaxEdgePx: Int,
-    ): dev.ipf.whitenoise.android.media.MediaThumbnail? {
+    ): MediaThumbnail? {
         assertMainThread { "cachedMediaThumbnailEntry" }
         return mediaThumbnailCache.get(cacheKey)?.takeIf { it.satisfies(requestedMaxEdgePx) }
     }
 
-    /** Keeps at most one resolution per attachment, without allowing a late smaller decode to replace a larger one. */
+    /** Keeps at most one resolution per attachment, preserving larger decodes and positive video durations. */
     internal fun cacheMediaThumbnail(
         cacheKey: String,
         thumbnail: android.graphics.Bitmap,
         maxEdgePx: Int = dev.ipf.whitenoise.android.media.MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
+        durationMs: Long = 0L,
     ) {
         assertMainThread { "cacheMediaThumbnail" }
-        val cached = mediaThumbnailCache.get(cacheKey)
-        if (cached != null && cached.maxEdgePx > maxEdgePx) return
-        val entry = MediaThumbnail(thumbnail, maxEdgePx)
+        val entry = mediaThumbnailCache.get(cacheKey).mergeThumbnailUpdate(thumbnail, maxEdgePx, durationMs) ?: return
         val previous = mediaThumbnailCache.put(cacheKey, entry)
         if (mediaThumbnailCache.get(cacheKey) === entry || previous != null) {
             mediaThumbnailRevisionState.update { it + 1L }
