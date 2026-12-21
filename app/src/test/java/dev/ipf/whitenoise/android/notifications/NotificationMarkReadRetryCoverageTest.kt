@@ -30,7 +30,9 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -373,24 +375,22 @@ class NotificationMarkReadRetryCoverageTest {
     /** App Lock engaging during runtime startup defers on the lock budget without burning failure attempts. */
     @Test
     fun markReadWorkerDefersOnLockBudgetWhenAppLockEngagesDuringRuntimeStart() =
-        runTest {
+        runBlocking {
             fixture.close()
             // Attach the fake receiver on the same looper that drives the bootstrap deadline.
             initializeFixture(notificationDispatcher = Dispatchers.Main.immediate)
             runtimeStartHook = { fixture.appState.setAppLockScreenVisibleForTest(true) }
             val workId = UUID.randomUUID()
             val action = testNotificationAction(NotificationActionKind.MARK_READ)
-            val worker =
-                TestListenableWorkerBuilder
-                    .from<NotificationMarkReadWorker>(workerContext, NotificationMarkReadWorker::class.java)
-                    .setId(workId)
-                    .setInputData(NotificationActionWorkData.encode(action))
-                    .build()
+            val worker = buildMarkReadWorker(NotificationActionWorkData.encode(action), workId)
 
-            val result = pumpingMainLooper { worker.doWork() }
+            // Pace the paused main looper with real IO so virtual time cannot expire bootstrap first.
+            val result = withTimeout(30_000L) { pumpingMainLooper { worker.doWork() } }
 
             assertEquals(1, fixture.runtimeStartCalls.get())
             assertFalse(fixture.appState.appLock.notificationActionsAllowed)
+            assertTrue(fixture.appState.bootstrapCompleted)
+            assertTrue(fixture.appState.appLock.screenVisible)
             assertEquals(Result.retry(), result)
             assertEquals(0, fixture.markReadCalls.get())
             assertEquals(
