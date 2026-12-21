@@ -228,4 +228,20 @@
     <string name="devices_repair_auth_title">驗證身分以修復此裝置的連結</string>
     <string name="link_consent_report_guidance">已拒絕連結。請在「裝置」中開啟該登入記錄以回報。</string>
     <string name="link_touch_blocked">另一個應用程式遮住了 White Noise。請關閉它的視窗後再試一次。</string>
+    <string name="link_activity_section">最近的連結請求</string>
+    <string name="link_activity_explanation">此裝置收到的請求。已結束的請求會在幾分鐘後從此清單中移除。連線重新啟動時，清單會重設。</string>
+    <string name="link_activity_pending">等待回覆</string>
+    <string name="link_activity_linking">正在連結</string>
+    <string name="link_activity_linked">已連結</string>
+    <string name="link_activity_cannot_link">無法連結</string>
+    <string name="link_activity_ended_cancelled">已取消</string>
+    <string name="link_activity_ended_cancelled_elsewhere">已取消</string>
+    <string name="link_activity_ended_codes_differ">表情符號不符</string>
+    <string name="link_activity_ended_verification_failed">驗證失敗</string>
+    <string name="link_activity_ended_timed_out">已逾時</string>
+    <string name="link_activity_ended_answered_elsewhere">已在別處回覆</string>
+    <string name="link_activity_ended_cannot_link">未能連結</string>
+    <string name="link_activity_ended_update_other">需要更新 App</string>
+    <string name="link_activity_ended_rejected">連結請求遭拒</string>
+    <string name="link_activity_ended_link_failed">連結未完成</string>
 </resources>

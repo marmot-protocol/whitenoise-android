@@ -229,4 +229,20 @@
     <string name="devices_repair_auth_title">Bu cihazın bağlantısını onarmak için kimliğinizi doğrulayın</string>
     <string name="link_consent_report_guidance">Bağlantı reddedildi. Bildirmek için oturum açma kaydını Cihazlar bölümünde açın.</string>
     <string name="link_touch_blocked">Başka bir uygulama White Noise’u kapatıyor. Uygulamanın penceresini kapatıp tekrar deneyin.</string>
+    <string name="link_activity_section">Son bağlama istekleri</string>
+    <string name="link_activity_explanation">Bu cihazın aldığı istekler. Sona eren istekler birkaç dakika sonra bu listeden kaldırılır. Bağlantı yeniden başlatıldığında liste sıfırlanır.</string>
+    <string name="link_activity_pending">Yanıt bekleniyor</string>
+    <string name="link_activity_linking">Bağlanıyor</string>
+    <string name="link_activity_linked">Bağlandı</string>
+    <string name="link_activity_cannot_link">Bağlanamıyor</string>
+    <string name="link_activity_ended_cancelled">İptal edildi</string>
+    <string name="link_activity_ended_cancelled_elsewhere">İptal edildi</string>
+    <string name="link_activity_ended_codes_differ">Emojiler eşleşmedi</string>
+    <string name="link_activity_ended_verification_failed">Doğrulama başarısız oldu</string>
+    <string name="link_activity_ended_timed_out">Zaman aşımına uğradı</string>
+    <string name="link_activity_ended_answered_elsewhere">Başka bir yerde yanıtlandı</string>
+    <string name="link_activity_ended_cannot_link">Bağlanamadı</string>
+    <string name="link_activity_ended_update_other">Uygulama güncellemesi gerekiyor</string>
+    <string name="link_activity_ended_rejected">Bağlama isteği reddedildi</string>
+    <string name="link_activity_ended_link_failed">Bağlama tamamlanmadı</string>
 </resources>

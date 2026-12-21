@@ -230,4 +230,20 @@
     <string name="devices_repair_auth_title">Confirmez votre identité pour réparer l’association de cet appareil</string>
     <string name="link_consent_report_guidance">Association refusée. Ouvrez la connexion dans Appareils pour la signaler.</string>
     <string name="link_touch_blocked">Une autre application recouvre White Noise. Fermez sa fenêtre et réessayez.</string>
+    <string name="link_activity_section">Demandes d’association récentes</string>
+    <string name="link_activity_explanation">Demandes reçues par cet appareil. Les demandes terminées disparaissent de cette liste après quelques minutes. La liste est réinitialisée lorsque la connexion redémarre.</string>
+    <string name="link_activity_pending">En attente d’une réponse</string>
+    <string name="link_activity_linking">Association en cours</string>
+    <string name="link_activity_linked">Associé</string>
+    <string name="link_activity_cannot_link">Association impossible</string>
+    <string name="link_activity_ended_cancelled">Annulée</string>
+    <string name="link_activity_ended_cancelled_elsewhere">Annulée</string>
+    <string name="link_activity_ended_codes_differ">Les émojis ne correspondaient pas</string>
+    <string name="link_activity_ended_verification_failed">Échec de la vérification</string>
+    <string name="link_activity_ended_timed_out">Délai dépassé</string>
+    <string name="link_activity_ended_answered_elsewhere">Réponse donnée ailleurs</string>
+    <string name="link_activity_ended_cannot_link">L’association a échoué</string>
+    <string name="link_activity_ended_update_other">Mise à jour de l’application nécessaire</string>
+    <string name="link_activity_ended_rejected">Demande d’association refusée</string>
+    <string name="link_activity_ended_link_failed">L’association n’a pas abouti</string>
 </resources>

@@ -229,4 +229,20 @@
     <string name="devices_repair_auth_title">Bestätige deine Identität, um die Verknüpfung dieses Geräts zu reparieren</string>
     <string name="link_consent_report_guidance">Kopplung abgelehnt. Öffne die Anmeldung unter „Geräte“, um sie zu melden.</string>
     <string name="link_touch_blocked">Eine andere App verdeckt White Noise. Schließe ihr Fenster und versuche es erneut.</string>
+    <string name="link_activity_section">Letzte Verknüpfungsanfragen</string>
+    <string name="link_activity_explanation">Anfragen, die dieses Gerät erhalten hat. Beendete Anfragen verschwinden nach wenigen Minuten aus dieser Liste. Die Liste wird zurückgesetzt, wenn die Verbindung neu gestartet wird.</string>
+    <string name="link_activity_pending">Warten auf eine Antwort</string>
+    <string name="link_activity_linking">Wird verknüpft</string>
+    <string name="link_activity_linked">Verknüpft</string>
+    <string name="link_activity_cannot_link">Verknüpfung nicht möglich</string>
+    <string name="link_activity_ended_cancelled">Abgebrochen</string>
+    <string name="link_activity_ended_cancelled_elsewhere">Abgebrochen</string>
+    <string name="link_activity_ended_codes_differ">Emojis stimmten nicht überein</string>
+    <string name="link_activity_ended_verification_failed">Überprüfung fehlgeschlagen</string>
+    <string name="link_activity_ended_timed_out">Zeit abgelaufen</string>
+    <string name="link_activity_ended_answered_elsewhere">An anderer Stelle beantwortet</string>
+    <string name="link_activity_ended_cannot_link">Verknüpfung war nicht möglich</string>
+    <string name="link_activity_ended_update_other">App-Update erforderlich</string>
+    <string name="link_activity_ended_rejected">Verknüpfungsanfrage abgelehnt</string>
+    <string name="link_activity_ended_link_failed">Verknüpfung nicht abgeschlossen</string>
 </resources>

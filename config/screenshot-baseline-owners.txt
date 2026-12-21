@@ -13,6 +13,8 @@
 
 *ScreenshotTest
 
+*.DeviceLinkActivityScreenshotTest
+
 *.ConversationDictationTranscriptClearanceCoverageTest.newestRowWithFloatingDictationLight
 *.ConversationDictationTranscriptClearanceCoverageTest.newestRowWithFloatingDictationAmoledLargeRtl
 
