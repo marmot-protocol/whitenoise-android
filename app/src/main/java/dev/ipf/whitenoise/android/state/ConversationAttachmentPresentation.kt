@@ -338,3 +338,13 @@ internal class ConversationAttachmentPresentation(
         const val ATTACHMENT_REFERENCE_RESOLVE_BACKOFF_MILLIS = 150L
     }
 }
+
+/** Stores a decoded thumbnail under the pinned cache identity. */
+internal fun ConversationController.cacheThumbnail(
+    messageIdHex: String,
+    attachmentIndex: Int,
+    bitmap: android.graphics.Bitmap,
+    maxEdgePx: Int = dev.ipf.whitenoise.android.media.MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
+    durationMs: Long = 0L,
+): Unit = attachmentPresentation.cacheThumbnail(messageIdHex, attachmentIndex, bitmap, maxEdgePx, durationMs)
+

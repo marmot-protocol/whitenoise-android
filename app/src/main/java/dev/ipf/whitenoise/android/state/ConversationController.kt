@@ -891,7 +891,7 @@ class ConversationController(
             },
         )
     internal val inviteStreamScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val attachmentPresentation =
+    internal val attachmentPresentation =
         ConversationAttachmentPresentation(
             appState,
             conversationAccountRef,
@@ -2093,15 +2093,6 @@ class ConversationController(
             attachmentIndex,
             requestedMaxEdgePx,
         )
-
-    /** Stores a decoded thumbnail under the pinned cache identity. */
-    fun cacheThumbnail(
-        messageIdHex: String,
-        attachmentIndex: Int,
-        bitmap: android.graphics.Bitmap,
-        maxEdgePx: Int = dev.ipf.whitenoise.android.media.MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
-        durationMs: Long = 0L,
-    ): Unit = attachmentPresentation.cacheThumbnail(messageIdHex, attachmentIndex, bitmap, maxEdgePx, durationMs)
 
     /** Resolves interactive attachment bytes through the bounded presentation owner. */
     suspend fun downloadAttachment(
