@@ -153,6 +153,7 @@ class AiAgentsScreenTest {
             listOf("Claude Code", "Codex", "Cursor", "OpenCode", "Hermes", "OpenClaw", "Goose", "Pi", "Antigravity"),
             agentHarnesses.map { it.name },
         )
+        assertEquals(R.drawable.ic_agent_lab_gemini, agentHarnesses.single { it.id == "antigravity" }.iconRes)
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.works_with"))
         composeRule.onNodeWithText(app.getString(R.string.ai_agents_works_with)).assertExists()
         agentHarnesses.forEach { harness ->

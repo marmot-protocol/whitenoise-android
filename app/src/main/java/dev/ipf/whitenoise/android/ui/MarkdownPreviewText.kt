@@ -138,17 +138,21 @@ private fun MarkdownPreviewBuilder.appendPreviewCodeContent(
     )
 }
 
-/** Materializes bounded inline content separately so empty leaves cannot introduce block separators. */
+/**
+ * Materializes bounded inline content separately so empty leaves cannot introduce block separators. The
+ * segment gets only the budget left after earlier blocks, so mentions the row trims are never resolved.
+ */
 private fun MarkdownPreviewBuilder.appendPreviewInlineSegment(
     inlines: List<MarkdownInlineFfi>,
     codeStyle: MarkdownPreviewStyle,
     maxLength: Int,
     mentionDisplayName: ((String) -> String?)?,
 ) {
-    if (length >= maxLength) return
+    val remaining = maxLength - length - (if (length > 0) 1 else 0)
+    if (remaining <= 0) return
     appendPreviewSegment(
         buildMarkdownPreviewText(captureStyles) {
-            appendPreviewInlines(inlines, codeStyle, maxLength, mentionDisplayName, depth = 0)
+            appendPreviewInlines(inlines, codeStyle, remaining, mentionDisplayName, depth = 0)
         },
         maxLength,
     )
