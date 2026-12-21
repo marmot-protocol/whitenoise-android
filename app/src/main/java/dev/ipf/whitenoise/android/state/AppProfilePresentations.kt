@@ -340,7 +340,7 @@ internal class AppProfilePresentations(
                 )
             }
         val rawDisplayName = readRefreshedProfileDisplayName(accountIdHex, profile)
-        val canonicalNpub = readNpubPresentation(accountIdHex, epoch)
+        val canonicalNpub = readRefreshedIdentityPresentation(accountIdHex, epoch, rawDisplayName, profile)
         val hasProfileData = profile != null || rawDisplayName != null
         if (hasProfileData || canonicalNpub != null) {
             // Drop the result if an account switch / sign-out cleared the caches
@@ -444,7 +444,9 @@ internal class AppProfilePresentations(
         synchronized(lock) {
             val running = profileMaterializations[id]
             val needsIdentity =
-                includeMissingIdentity && npubs.get(id) == null && profilePresentations[id]?.displayName.isNullOrBlank()
+                includeMissingIdentity &&
+                    needsUnnamedIdentityWarm(id) &&
+                    profilePresentations[id]?.displayName.isNullOrBlank()
             when {
                 running != null -> ProfileMaterializationReservation(running, ownsRead = false)
                 profilePresentations.containsKey(id) && !needsIdentity -> null
@@ -492,7 +494,7 @@ internal class AppProfilePresentations(
         val seed = if (hasProfile) null else loadAccountSwitchProfileSeed(id)
         val localName =
             seed?.displayName ?: synchronized(lock) { profilePresentations[id]?.displayName }
-        val canonicalNpub = if (localName.isNullOrBlank()) readNpubPresentation(id, epoch) else null
+        val canonicalNpub = if (localName.isNullOrBlank()) readUnnamedIdentityPresentation(id, epoch) else null
         withContext(Dispatchers.Main.immediate) {
             if (profileCacheLifetime.isCurrent(epoch)) {
                 publishNpubPresentation(id, canonicalNpub)

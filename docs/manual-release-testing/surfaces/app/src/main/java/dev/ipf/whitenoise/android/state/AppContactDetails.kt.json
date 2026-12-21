@@ -18,7 +18,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppContactDetails.kt",
         "anchor": "fun contactDisplayNameCached(",
         "test_ids": [
-          "PRO-017"
+          "PRO-019"
         ]
       }
     ]

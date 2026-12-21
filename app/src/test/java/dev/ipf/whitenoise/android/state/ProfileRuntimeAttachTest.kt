@@ -7,8 +7,10 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.appModuleSource
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -23,8 +25,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 
 /** Name readers that ran before the native runtime existed warm their generated names once it attaches. */
 @RunWith(RobolectricTestRunner::class)
@@ -71,22 +76,102 @@ class ProfileRuntimeAttachTest {
         assertNull(runBlocking { profiles.readCoalescedNpubPresentation(PEER_HEX, includeDefaultPseudonym = true) })
         assertEquals(0, pseudonymCalls.get())
 
-        val runtimeSeenByInvalidation = mutableListOf<Boolean>()
+        val runtimeSeenByInvalidation = CopyOnWriteArrayList<Boolean>()
         val observer =
             Snapshot.registerGlobalWriteObserver { runtimeSeenByInvalidation += profiles.hasMarmotRuntime() }
         val before = profiles.revisions.global
+        val beforeRetained = profiles.revisions.retainedAvatarResetEpoch
         try {
             profiles.attachRuntime(coldAttach = true) { host.runtime = native }
+            shadowOf(Looper.getMainLooper()).idle()
         } finally {
             observer.dispose()
         }
         assertTrue("Cold attach invalidates name readers", profiles.revisions.global > before)
+        assertEquals("Cold attach keeps retained avatars", beforeRetained, profiles.revisions.retainedAvatarResetEpoch)
         assertTrue(runtimeSeenByInvalidation.isNotEmpty())
         assertTrue("Readers invalidated before the runtime was visible", runtimeSeenByInvalidation.all { it })
 
         // The invalidated reader recomposes, misses again and schedules a warm that can now reach the runtime.
         assertNull(profiles.cachedDefaultPseudonym(PEER_HEX))
         awaitOnMain { profiles.cachedDefaultPseudonym(PEER_HEX) == PSEUDONYM }
+        assertEquals(1, pseudonymCalls.get())
+    }
+
+    /** Off-main cold attach posts revision invalidation to Main instead of mutating Compose state on IO. */
+    @Test
+    fun offMainColdAttachPostsInvalidationToMainThread() {
+        val writeThreads = CopyOnWriteArrayList<Thread>()
+        val observer = Snapshot.registerGlobalWriteObserver { writeThreads += Thread.currentThread() }
+        val before = profiles.revisions.global
+        val beforeRetained = profiles.revisions.retainedAvatarResetEpoch
+        val attached = CountDownLatch(1)
+        try {
+            Thread {
+                profiles.attachRuntime(coldAttach = true) { host.runtime = native }
+                attached.countDown()
+            }.start()
+            assertTrue(attached.await(5, TimeUnit.SECONDS))
+            assertEquals(
+                "Off-main attach must not mutate Compose state synchronously",
+                before,
+                profiles.revisions.global,
+            )
+            assertTrue("No snapshot writes may occur on the worker thread", writeThreads.isEmpty())
+
+            shadowOf(Looper.getMainLooper()).idle()
+        } finally {
+            observer.dispose()
+        }
+        assertTrue("Draining Main invalidates profile revisions", profiles.revisions.global > before)
+        assertEquals(beforeRetained, profiles.revisions.retainedAvatarResetEpoch)
+        assertTrue(writeThreads.isNotEmpty())
+        assertTrue("All revision writes must run on Main", writeThreads.all { it === Looper.getMainLooper().thread })
+    }
+
+    /** Pre-attach identity warms return early without reserving a doomed flight that post-attach readers could join. */
+    @Test
+    fun detachedWarmNeverReservesDoomedFlightBeforeRuntimeAttaches() {
+        val dispatchedWhileDetached = AtomicInteger()
+        val pausedDispatcher =
+            object : CoroutineDispatcher() {
+                override fun dispatch(
+                    context: CoroutineContext,
+                    block: Runnable,
+                ) {
+                    if (!host.hasMarmotRuntime()) dispatchedWhileDetached.incrementAndGet()
+                    Dispatchers.IO.dispatch(context, block)
+                }
+            }
+        val detachedProfiles =
+            AppProfilePresentations(
+                appContext = ApplicationProvider.getApplicationContext(),
+                registry = ScopedCacheRegistry(),
+                marmotIoDispatcher = pausedDispatcher,
+                accountIdHexResolver = null,
+                profileReader = null,
+                profileDisplayNameReader = null,
+                npubPresentationReader = DefaultTestNpubPresentationReader,
+                profileRefreshRequest = null,
+                host = host,
+            )
+
+        detachedProfiles.scheduleNpubWarm(PEER_HEX, includeDefaultPseudonym = true)
+        assertNull(
+            runBlocking {
+                detachedProfiles.readCoalescedNpubPresentation(PEER_HEX, includeDefaultPseudonym = true)
+            },
+        )
+        assertEquals("Detached warm must not reserve or launch a doomed flight", 0, dispatchedWhileDetached.get())
+
+        detachedProfiles.attachRuntime(coldAttach = true) { host.runtime = native }
+        shadowOf(Looper.getMainLooper()).idle()
+        val resolved =
+            runBlocking {
+                detachedProfiles.readCoalescedNpubPresentation(PEER_HEX, includeDefaultPseudonym = true)
+            }
+        assertEquals(PEER_NPUB, resolved)
+        assertEquals(PSEUDONYM, detachedProfiles.defaultPseudonyms.get(PEER_HEX))
         assertEquals(1, pseudonymCalls.get())
     }
 
@@ -104,7 +189,8 @@ class ProfileRuntimeAttachTest {
     fun appStatePublishesRuntimeThroughOrderedAttach() {
         val source = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt")
         val publish = source.substringAfter("private fun publishMarmotRuntime(").substringBefore("\n    }\n")
-        val orderedAttach = "profiles.attachRuntime(coldAttach = marmotRuntime == null) { marmotRuntime = runtime }"
+        val orderedAttach =
+            "publishMarmotRuntimeWithProfileAttach(coldAttach = marmotRuntime == null) { marmotRuntime = runtime }"
         assertTrue(publish.contains(orderedAttach))
         assertFalse(publish.contains("invalidateAll("))
     }

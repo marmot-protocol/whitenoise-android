@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/core/MentionComposer.kt",
         "anchor": "private fun matchTier(",
         "test_ids": [
-          "PRO-017"
+          "PRO-019"
         ]
       }
     ]

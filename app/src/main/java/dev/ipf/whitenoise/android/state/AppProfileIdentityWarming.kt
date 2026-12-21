@@ -239,13 +239,24 @@ internal fun AppProfilePresentations.publishNpubPresentation(
     if (inserted || pendingBump) revisions.bump(accountIdHex)
 }
 
+/** True when no npub source can resolve an uncached [id] yet (detached runtime without a custom test reader). */
+private fun AppProfilePresentations.cannotResolveUncachedNpub(id: String): Boolean =
+    npubs.get(id) == null &&
+        !hasMarmotRuntime() &&
+        (npubPresentationReader == null || npubPresentationReader === DefaultTestNpubPresentationReader)
+
 /** Whether the requested identity presentation is complete; key-only paths never depend on default names. */
-private fun AppProfilePresentations.identityPresentationIsCached(
+internal fun AppProfilePresentations.identityPresentationIsCached(
     id: String,
     includeDefaultPseudonym: Boolean,
 ): Boolean =
     npubs.get(id) != null &&
-        (!includeDefaultPseudonym || !hasMarmotRuntime() || defaultPseudonyms.get(id) != null)
+        (
+            !includeDefaultPseudonym ||
+                !hasMarmotRuntime() ||
+                canonicalAccountIdHexOrNull(id) == null ||
+                defaultPseudonyms.get(id) != null
+        )
 
 /** Schedules one shared identity warm; only name readers opt into computing a default pseudonym. */
 internal fun AppProfilePresentations.scheduleNpubWarm(
@@ -253,7 +264,9 @@ internal fun AppProfilePresentations.scheduleNpubWarm(
     includeDefaultPseudonym: Boolean = false,
 ) {
     val id = if (includeDefaultPseudonym) canonicalAccountIdHexOrNull(accountIdHex) ?: return else accountIdHex
-    if (id.isBlank() || identityPresentationIsCached(id, includeDefaultPseudonym)) return
+    if (id.isBlank() || cannotResolveUncachedNpub(id) || identityPresentationIsCached(id, includeDefaultPseudonym)) {
+        return
+    }
     val epoch = profileCacheLifetime.capture()
     val reservation =
         identityWarms.reserveNpub(
@@ -315,7 +328,7 @@ internal suspend fun AppProfilePresentations.readCoalescedNpubPresentation(
 ): String? {
     val id = if (includeDefaultPseudonym) canonicalAccountIdHexOrNull(accountIdHex) ?: return null else accountIdHex
     return when {
-        id.isBlank() || !profileCacheLifetime.isCurrent(epoch) -> null
+        id.isBlank() || !profileCacheLifetime.isCurrent(epoch) || cannotResolveUncachedNpub(id) -> null
         else -> {
             val cached = npubs.get(id)
             if (cached != null && identityPresentationIsCached(id, includeDefaultPseudonym)) {

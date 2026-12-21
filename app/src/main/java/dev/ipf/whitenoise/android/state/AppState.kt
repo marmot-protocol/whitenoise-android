@@ -667,9 +667,7 @@ class WhiteNoiseAppState private constructor(
             AvatarImageLoader.clearStoredAvatars()
             network.invalidateRelayHealth()
         }
-        publishExternalTreeInviteRuntime {
-            profiles.attachRuntime(coldAttach = marmotRuntime == null) { marmotRuntime = runtime }
-        }
+        publishMarmotRuntimeWithProfileAttach(coldAttach = marmotRuntime == null) { marmotRuntime = runtime }
         StartupDiagnostics.bindNative(runtime.marmot)
         hostPerformance.publishEmitter(runtime, runtimeGeneration, runtimeHostPerformanceEmitter(runtime))
         attachmentPermissionRefresh.invalidateRuntime(runtime)

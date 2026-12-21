@@ -187,7 +187,13 @@ object RecipientSearch {
         val mergedKnown =
             known.map { candidate ->
                 discoveredById[candidate.accountIdHex.normalized()]?.let { remote ->
+                    val adoptRemoteName =
+                        !candidate.displayNameIsRealName &&
+                            remote.displayNameIsRealName &&
+                            remote.displayName.isNotBlank()
                     candidate.copy(
+                        displayName = if (adoptRemoteName) remote.displayName else candidate.displayName,
+                        displayNameIsRealName = candidate.displayNameIsRealName || adoptRemoteName,
                         searchProfile = remote.searchProfile,
                         searchRadius = remote.searchRadius,
                         searchMatchedField = remote.searchMatchedField,
@@ -237,17 +243,20 @@ object RecipientSearch {
     /** Maps directory matches using the selected searcher's explicit direct-follow flag. */
     fun discoveredCandidates(results: List<UserDirectorySearchResultFfi>): List<Candidate> =
         sortedUniqueResults(results).map { result ->
+            val publishedName =
+                ProfileSanitizer.displayName(result.profile?.displayName)
+                    ?: ProfileSanitizer.displayName(result.profile?.name)
             Candidate(
                 accountIdHex = result.accountIdHex.normalized(),
-                displayName =
-                    ProfileSanitizer.displayName(result.profile?.displayName)
-                        ?: ProfileSanitizer.displayName(result.profile?.name)
-                        ?: IdentityFormatter.short(result.npub),
+                displayName = publishedName ?: IdentityFormatter.short(result.npub),
                 npub = result.npub,
                 searchProfile = result.profile,
                 searchRadius = result.radius,
                 searchMatchedField = result.matchedField,
                 isFollowing = result.isFollowedBySearcher,
+                displayNameIsRealName =
+                    publishedName != null &&
+                        !PeoplePickerRanking.isKeyLabel(publishedName, result.npub, result.accountIdHex),
             )
         }
 

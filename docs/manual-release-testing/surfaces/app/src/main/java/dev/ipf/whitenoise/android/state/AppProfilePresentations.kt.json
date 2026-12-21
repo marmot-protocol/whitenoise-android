@@ -24,7 +24,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppProfilePresentations.kt",
         "anchor": "internal class AppProfilePresentations",
         "test_ids": [
-          "PRO-017"
+          "PRO-019"
         ]
       }
     ]

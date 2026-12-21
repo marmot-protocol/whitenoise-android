@@ -239,6 +239,73 @@ class RecipientSearchTest {
         assertEquals("Jack", match.searchProfile?.displayName)
     }
 
+    /** Streamed real names replace generated titles while preserving nicknames and chat provenance. */
+    @Test
+    fun mergeAdoptsStreamedRealNameForGeneratedContactWhilePreservingNicknamesAndProvenance() {
+        val unnamedHex = "a".repeat(64)
+        val nicknamedHex = "b".repeat(64)
+        val fallbackHex = "c".repeat(64)
+        val known =
+            listOf(
+                candidate(unnamedHex, "Quiet Otter").copy(
+                    source = RecipientSearch.Source.InDm,
+                    existingDmGroupIdHex = "dm-unnamed",
+                    displayNameIsRealName = false,
+                ),
+                candidate(nicknamedHex, "Local Nickname").copy(
+                    source = RecipientSearch.Source.InGroups(2),
+                    displayNameIsRealName = true,
+                ),
+                candidate(fallbackHex, "Calm Finch").copy(
+                    source = RecipientSearch.Source.InDm,
+                    existingDmGroupIdHex = "dm-fallback",
+                    displayNameIsRealName = false,
+                ),
+            )
+        val discovered =
+            RecipientSearch.discoveredCandidates(
+                listOf(
+                    searchResult(
+                        unnamedHex,
+                        radius = 1u,
+                        quality = MatchQualityFfi.EXACT,
+                        profile = profile(displayName = "Alice"),
+                    ),
+                    searchResult(
+                        nicknamedHex,
+                        radius = 1u,
+                        quality = MatchQualityFfi.EXACT,
+                        profile = profile(displayName = "Bob Public"),
+                    ),
+                    searchResult(
+                        fallbackHex,
+                        radius = 1u,
+                        quality = MatchQualityFfi.EXACT,
+                        profile = null,
+                    ),
+                ),
+            )
+
+        val merged = RecipientSearch.merge(known, discovered, activeAccountIdHex = null).associateBy { it.accountIdHex }
+
+        val unnamedMerged = merged.getValue(unnamedHex)
+        assertEquals("Alice", unnamedMerged.displayName)
+        assertTrue(unnamedMerged.displayNameIsRealName)
+        assertEquals(RecipientSearch.Source.InDm, unnamedMerged.source)
+        assertEquals("dm-unnamed", unnamedMerged.existingDmGroupIdHex)
+
+        val nicknamedMerged = merged.getValue(nicknamedHex)
+        assertEquals("Local Nickname", nicknamedMerged.displayName)
+        assertTrue(nicknamedMerged.displayNameIsRealName)
+        assertEquals(RecipientSearch.Source.InGroups(2), nicknamedMerged.source)
+
+        val fallbackMerged = merged.getValue(fallbackHex)
+        assertEquals("Calm Finch", fallbackMerged.displayName)
+        assertFalse(fallbackMerged.displayNameIsRealName)
+        assertEquals(RecipientSearch.Source.InDm, fallbackMerged.source)
+        assertEquals("dm-fallback", fallbackMerged.existingDmGroupIdHex)
+    }
+
     /** A private nickname owns presentation while both public names remain searchable aliases. */
     @Test
     fun localNicknameOverridesDirectoryLabelWithoutHidingPublicAliases() {

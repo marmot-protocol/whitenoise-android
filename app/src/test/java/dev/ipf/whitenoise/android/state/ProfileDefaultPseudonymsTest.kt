@@ -282,6 +282,24 @@ class ProfileDefaultPseudonymsTest {
             assertEquals("Local Name", app.transferAdminAuthoredName(VIEWER_HEX))
         }
 
+    /** Local profile materialization warms the default pseudonym so pure cache-only readers render it immediately. */
+    @Test
+    fun localMaterializationWarmsDefaultPseudonymForCachedReaders() =
+        runMainThreadTest {
+            val native = recordingNative()
+            val app = appState(native)
+            assertEquals(context.getString(R.string.unknown), app.contactDisplayNameCached(PEER_HEX))
+            assertEquals(0, native.npubCalls.get())
+            assertEquals(0, native.pseudonymCalls.get())
+
+            app.warmProfilePresentationsBlocking(listOf(PEER_HEX))
+
+            assertEquals(PSEUDONYM, app.contactDisplayNameCached(PEER_HEX))
+            assertEquals(PSEUDONYM, app.chatMemberTitleCached(PEER_HEX))
+            assertEquals(1, native.npubCalls.get())
+            assertEquals(1, native.pseudonymCalls.get())
+        }
+
     /** Confirms the same real-name precedence on the public, contact, roster and mention readers. */
     private fun assertNamedReaders(
         app: WhiteNoiseAppState,
@@ -375,8 +393,12 @@ class ProfileDefaultPseudonymsTest {
             } finally {
                 try {
                     withContext(NonCancellable) {
-                        states.forEach {
-                            it.profileScope.coroutineContext.job
+                        states.forEach { state ->
+                            state.profileScope.coroutineContext.job
+                                .cancelAndJoin()
+                            state.mutationsScope.coroutineContext.job
+                                .cancelAndJoin()
+                            state.notificationScope.coroutineContext.job
                                 .cancelAndJoin()
                         }
                     }

@@ -59,9 +59,15 @@ internal fun AppProfilePresentations.peekDefaultPseudonym(accountIdHex: String):
     }
 }
 
-/** Unnamed person title; explicit key labels continue to use the separate short-npub reader. */
-internal fun AppProfilePresentations.cachedUnnamedTitle(accountIdHex: String): String =
-    cachedDefaultPseudonym(accountIdHex) ?: cachedShortNpubOrUnknown(accountIdHex)
+/** Pure cache-only unnamed person title; callers own off-main warming through materialization or pre-warms. */
+internal fun AppProfilePresentations.cachedUnnamedTitle(accountIdHex: String): String {
+    val canonical = canonicalAccountIdHexOrNull(accountIdHex)
+    if (canonical != null) {
+        profileAccountRevisionForCompose(canonical)
+        defaultPseudonyms.get(canonical)?.let { return it }
+    }
+    return cachedShortNpubOrUnknown(accountIdHex)
+}
 
 /** Profile-sheet access to the shared cache-only generated-name reader. */
 internal fun WhiteNoiseAppState.defaultPseudonymOrNull(id: String): String? = profiles.cachedDefaultPseudonym(id)
@@ -74,13 +80,23 @@ internal fun WhiteNoiseAppState.authoredDisplayNameOrNull(accountIdHex: String):
     contactNickname(accountIdHex) ?: networkDisplayNameOrNull(accountIdHex)
 
 /**
- * Publishes a runtime through [assign] before a [coldAttach] refreshes every profile revision, so name readers that
- * ran without a runtime recompose against the attached runtime and warm their generated names.
+ * Publishes a runtime through [assign] before a [coldAttach] refreshes every profile revision on Main, so name
+ * readers that ran without a runtime recompose against the attached runtime and warm their generated names.
  */
 internal inline fun AppProfilePresentations.attachRuntime(
     coldAttach: Boolean,
     assign: () -> Unit,
 ) {
     assign()
-    if (coldAttach) revisions.invalidateAll()
+    if (coldAttach) {
+        revisions.postToMain {
+            if (hasMarmotRuntime()) revisions.invalidateAll(resetRetainedAvatars = false)
+        }
+    }
 }
+
+/** Publishes the runtime for external-tree invites and refreshes profile revisions on cold attach. */
+internal fun WhiteNoiseAppState.publishMarmotRuntimeWithProfileAttach(
+    coldAttach: Boolean,
+    assign: () -> Unit,
+) = publishExternalTreeInviteRuntime { profiles.attachRuntime(coldAttach = coldAttach, assign = assign) }

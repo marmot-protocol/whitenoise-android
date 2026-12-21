@@ -647,6 +647,7 @@ private class NestedInviteRuntimeFixture(
                 "recordHostTiming", "recordHostPerformance" -> ProductRecordResultFfi.IGNORED_DISABLED
                 "accountIdHex" -> readIdentity(name, args)
                 "npub" -> npubs.getValue(readIdentity(name, args))
+                "defaultProfilePseudonym" -> "Fallback ${readIdentity(name, args).take(8)}"
                 "displayName" -> names.getValue(readIdentity(name, args))
                 "isUserBlocked", "isFollowing" -> relationship(name, args)
                 // The profile asks once whether this build can reach the White Noise team.
