@@ -82,6 +82,7 @@ import dev.ipf.whitenoise.android.state.timelineMayContainHiddenRows
 import dev.ipf.whitenoise.android.state.timelineMayHaveRetentionExpiries
 import dev.ipf.whitenoise.android.state.transcriptPresentationNeedsRetry
 import dev.ipf.whitenoise.android.state.unreadCountDivergenceReport
+import dev.ipf.whitenoise.android.ui.LocalRecentEmojiRecentsOwner
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchFilterPicker
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
 import dev.ipf.whitenoise.android.ui.chats.isBrowsingAttachments
@@ -131,8 +132,7 @@ import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerSheet
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
 import dev.ipf.whitenoise.android.ui.group.isCurrentGroupMutationOwner
 import dev.ipf.whitenoise.android.ui.group.rememberGroupAddMemberDraft
-import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedMediaTilesState
-import dev.ipf.whitenoise.android.ui.medialibrary.toConversationViewerPages
+import dev.ipf.whitenoise.android.ui.medialibrary.rememberConversationViewerPages
 import dev.ipf.whitenoise.android.ui.rememberRecentEmojiRecentsOwner
 import dev.ipf.whitenoise.android.ui.settings.ChatComposerToolbarPage
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
@@ -611,14 +611,6 @@ internal fun ConversationScreen(
     val indicatorItemCount =
         renderedTimeline.size + trailingRowCount + olderHeaderCount +
             inlineTopErrorCount + groupRecoveryCount + (if (hasRetentionHistoryBoundary) 1 else 0) + 1
-    // Held, not read: the tiles rebuild off the main thread after every timeline change, and only an open media
-    // viewer needs them, so their arrival recomposes the viewer rather than the whole conversation.
-    val conversationMedia =
-        rememberSharedMediaTilesState(
-            controller = controller,
-            appState = appState,
-            myAccountId = conversationSelfAccountIdHex,
-        )
     val mediaCacheRevisionState = appState.mediaCacheRevision.collectAsState()
     val forwardEligibilityExpiries =
         remember(renderedTimeline) {
@@ -2360,47 +2352,52 @@ internal fun ConversationScreen(
         )
     ComposerSendMotionMediaGate(composerSendMotion, mediaViewerSessionState, sendMotionEnabled)
 
-    ConversationMotionHost(composerSendMotion, controller, surfaceMotionEnabled, settingsMotion, chrome) {
-        FocusedMessageScaffold(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .then(
-                        if (presentedImeBottom != null) {
-                            Modifier
-                                .heldImeBottomPadding(presentedImeBottom)
-                                .consumeHeldImeInsets()
-                        } else {
-                            Modifier
-                        },
-                    ).dismissTextSelectionOnOutsideTap(
-                        active = textSelectionMessageId != null,
-                        selectedBoundsInWindow = textSelectionBubbleBounds,
-                        onDismiss = ::clearTextSelection,
-                    ),
-            // The transcript consumes IME insets; the composer bottom bar is the sole
-            // owner of keyboard padding so the reply-preview chip and input row move
-            // as one cluster (#895, #1109).
-            contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-            // The transcript's own notice row is this screen's banner slot (#3312).
-            topNoticeSlot = false,
-            topBar = { ConversationTopBarSlot(appState, controller, batch, search, chrome, input, header, barActions) },
-            bottomBar = {
-                ConversationBottomBarSlot(
-                    appState,
-                    controller,
-                    context,
-                    batch,
-                    search,
-                    chrome,
-                    focus,
-                    input,
-                    attachments,
-                    routes,
-                    barActions,
-                )
-            },
-        ) { padding -> ConversationTranscriptContent(padding, transcript) }
+    CompositionLocalProvider(LocalRecentEmojiRecentsOwner provides recentEmojiRecentsOwner) {
+        ConversationMotionHost(composerSendMotion, controller, surfaceMotionEnabled, settingsMotion, chrome) {
+            FocusedMessageScaffold(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (presentedImeBottom != null) {
+                                Modifier
+                                    .heldImeBottomPadding(presentedImeBottom)
+                                    .consumeHeldImeInsets()
+                            } else {
+                                Modifier
+                            },
+                        ).dismissTextSelectionOnOutsideTap(
+                            active = textSelectionMessageId != null,
+                            selectedBoundsInWindow = textSelectionBubbleBounds,
+                            onDismiss = ::clearTextSelection,
+                        ),
+                // The transcript consumes IME insets; the composer bottom bar is the sole
+                // owner of keyboard padding so the reply-preview chip and input row move
+                // as one cluster (#895, #1109).
+                contentWindowInsets =
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                // The transcript's own notice row is this screen's banner slot (#3312).
+                topNoticeSlot = false,
+                topBar = {
+                    ConversationTopBarSlot(appState, controller, batch, search, chrome, input, header, barActions)
+                },
+                bottomBar = {
+                    ConversationBottomBarSlot(
+                        appState,
+                        controller,
+                        context,
+                        batch,
+                        search,
+                        chrome,
+                        focus,
+                        input,
+                        attachments,
+                        routes,
+                        barActions,
+                    )
+                },
+            ) { padding -> ConversationTranscriptContent(padding, transcript) }
+        }
     }
 
     /** Hosts the dialogs, sheets and pickers that overlay the transcript, plus the media draft and viewer sessions. */
@@ -2590,9 +2587,8 @@ internal fun ConversationScreen(
         if (mediaOwnerCurrent) {
             ConversationMediaViewerSessionHost(mediaViewerSessionState) { active ->
                 val request = active.request
-                val conversationVisuals = conversationMedia.value.visuals
                 val conversationVisualPages =
-                    remember(conversationVisuals) { conversationVisuals.toConversationViewerPages() }
+                    rememberConversationViewerPages(controller, appState, conversationSelfAccountIdHex)
                 ConversationMediaViewer(
                     controller = controller,
                     appState = appState,

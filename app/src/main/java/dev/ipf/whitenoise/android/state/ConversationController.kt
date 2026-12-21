@@ -2092,11 +2092,7 @@ class ConversationController(
     internal fun retainThumbnail(
         messageIdHex: String,
         attachmentIndex: Int,
-    ): AutoCloseable? =
-        attachmentPresentation.retainThumbnail(
-            messageIdHex = messageIdHex,
-            attachmentIndex = attachmentIndex,
-        )
+    ): AutoCloseable? = attachmentPresentation.retainThumbnail(messageIdHex, attachmentIndex)
 
     /** Returns cached pixels together with the largest request they can satisfy. */
     internal fun thumbnailEntryFor(
@@ -2116,7 +2112,8 @@ class ConversationController(
         attachmentIndex: Int,
         bitmap: android.graphics.Bitmap,
         maxEdgePx: Int = dev.ipf.whitenoise.android.media.MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
-    ): Unit = attachmentPresentation.cacheThumbnail(messageIdHex, attachmentIndex, bitmap, maxEdgePx)
+        durationMs: Long = 0L,
+    ): Unit = attachmentPresentation.cacheThumbnail(messageIdHex, attachmentIndex, bitmap, maxEdgePx, durationMs)
 
     /** Resolves interactive attachment bytes through the bounded presentation owner. */
     suspend fun downloadAttachment(

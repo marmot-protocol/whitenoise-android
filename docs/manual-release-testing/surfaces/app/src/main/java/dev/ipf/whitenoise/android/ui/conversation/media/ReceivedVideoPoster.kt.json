@@ -14,6 +14,16 @@
           "MED-044"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Cached video posters retain duration across scroll-in without re-decrypting until opened",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ReceivedVideoPoster.kt",
+        "anchor": "recordCachedDuration(",
+        "test_ids": [
+          "MED-030"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

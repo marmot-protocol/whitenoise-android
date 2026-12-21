@@ -47,14 +47,22 @@ class AgentLabTest {
         assertEquals(AgentLab.OpenAi, agentLabForModel("azure/gpt-4o"))
     }
 
-    /** A Gemini model keeps the Gemini mark on Antigravity; its other models show the Antigravity mark. */
+    /** Antigravity defaults to the Gemini mark when no other lab's model is named, matching Codex and Claude Code. */
     @Test
-    fun antigravityShowsGeminiForGeminiModels() {
+    fun antigravityDefaultsToGeminiMark() {
         val gemini = listOf(AgentSessionSetting("model", "Model", "gemini-2.5-pro", emptyList()))
         assertEquals(AgentLab.Google, agentLabFor("antigravity", gemini))
         val claude = listOf(AgentSessionSetting("model", "Model", "claude-sonnet-4", emptyList()))
-        assertEquals(AgentLab.Antigravity, agentLabFor("antigravity", claude))
-        assertEquals(AgentLab.Antigravity, agentLabFor(" Antigravity ", emptyList()))
+        assertEquals(AgentLab.Anthropic, agentLabFor("antigravity", claude))
+        assertEquals(AgentLab.Google, agentLabFor(" Antigravity ", emptyList()))
+        assertEquals(
+            AgentLab.Google,
+            agentLabFor("antigravity", listOf(AgentSessionSetting("model", "Model", "Orchestrator (Neon)"))),
+        )
+        assertEquals(
+            AgentLab.Google,
+            agentLabFor("antigravity", listOf(AgentSessionSetting("model", "Model", "default"))),
+        )
         assertEquals(AgentLab.Google, agentLabFor("codex", gemini))
         assertEquals(AgentLab.OpenAi, agentLabFor("codex", emptyList()))
         assertEquals(AgentLab.Anthropic, agentLabFor("claude-code", emptyList()))
@@ -110,7 +118,7 @@ class AgentLabTest {
     @Test
     fun firstRefreshWithoutAModelUsesTheHarness() {
         assertEquals(
-            AgentLab.Antigravity,
+            AgentLab.Google,
             agentLabAfterRefresh("antigravity", emptyList(), previous = null, hadPrevious = false),
         )
     }
@@ -122,12 +130,16 @@ class AgentLabTest {
         fun model(name: String) = listOf(AgentSessionSetting("model", "Model", name))
         assertNull(agentLabAfterRefresh("opencode", model("llama-3.3-70b"), AgentLab.Google, hadPrevious = true))
         assertEquals(
-            AgentLab.Antigravity,
+            AgentLab.Anthropic,
             agentLabAfterRefresh("antigravity", model("claude-sonnet-4"), AgentLab.Google, hadPrevious = true),
         )
         assertEquals(
             AgentLab.Google,
-            agentLabAfterRefresh("antigravity", model("gemini-2.5-pro"), AgentLab.Antigravity, hadPrevious = true),
+            agentLabAfterRefresh("antigravity", model("gemini-2.5-pro"), AgentLab.Anthropic, hadPrevious = true),
+        )
+        assertEquals(
+            AgentLab.Google,
+            agentLabAfterRefresh("antigravity", model("default"), AgentLab.Google, hadPrevious = true),
         )
     }
 }

@@ -187,7 +187,7 @@ internal fun ConversationTimelineItem(
                 messageDragSelection.finishMessageDrag(clearSelection = true)
             },
             quickReactionEmojis = quickReactionEmojis,
-            recentEmojis = recentEmojiRecentsOwner.recents,
+            recentEmojis = emptyList(),
             onEmojiUsed = { recentEmojiRecentsOwner.onEmojiUsed(it) },
             isActionMenuOpen = ownsMenu,
             onActionMenuOpenChange = { open ->

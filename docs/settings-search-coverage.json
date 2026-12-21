@@ -153,10 +153,6 @@
           "represented_by": "Relays.posting"
         },
         {
-          "declaration": "\"publish\"",
-          "excluded": "Per-relay fields or state-dependent publication action; private relay data/live status excluded, relay management stays indexed."
-        },
-        {
           "declaration": "\"receiving\"",
           "represented_by": "Relays.receiving"
         },

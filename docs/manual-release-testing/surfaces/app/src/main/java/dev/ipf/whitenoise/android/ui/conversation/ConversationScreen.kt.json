@@ -52,6 +52,14 @@
         "test_ids": [
           "CON-037"
         ]
+      },
+      {
+        "surface": "Lazy media-viewer pages mounted only while viewer is open",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "anchor": "rememberConversationViewerPages(controller, appState, conversationSelfAccountIdHex)",
+        "test_ids": [
+          "CON-001"
+        ]
       }
     ],
     "settings_controls": [

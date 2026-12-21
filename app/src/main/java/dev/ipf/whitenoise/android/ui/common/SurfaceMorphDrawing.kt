@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
@@ -219,6 +220,45 @@ internal fun DrawScope.drawSurfaceArrival(
     }
     landing?.let { drawClippedSurfaceMorph(it, presence, colors, ink, content) }
 }
+
+/**
+ * Draws [block] composited at [alpha] within [bounds]. When [backdrop] is an opaque solid color
+ * already painted across [bounds], paints [block] directly and blends a matching [backdrop]
+ * scrim (or [BlendMode.Modulate] over pure black) — avoiding an offscreen GPU render target.
+ */
+internal fun DrawScope.drawAtAlphaOverOpaque(
+    bounds: Rect,
+    alpha: Float,
+    backdrop: Color,
+    block: DrawScope.() -> Unit,
+) {
+    val clamped = alpha.coerceIn(0f, 1f)
+    if (clamped <= 0f) return
+    if (clamped >= 1f) {
+        block()
+        return
+    }
+    if (backdrop.isSpecified && backdrop.alpha >= 1f) {
+        block()
+        if (backdrop == Color.Black) {
+            drawRect(
+                Color(clamped, clamped, clamped, 1f),
+                topLeft = bounds.topLeft,
+                size = bounds.size,
+                blendMode = BlendMode.Modulate,
+            )
+        } else {
+            val quantizedAlpha = (clamped * MAX_CHANNEL_BYTE + ROUND_HALF).toInt().coerceIn(0, MAX_CHANNEL_BYTE)
+            val scrimAlpha = (MAX_CHANNEL_BYTE - quantizedAlpha) / MAX_CHANNEL_BYTE.toFloat()
+            drawRect(backdrop, topLeft = bounds.topLeft, size = bounds.size, alpha = scrimAlpha)
+        }
+        return
+    }
+    drawAtAlpha(bounds, clamped, block)
+}
+
+private const val MAX_CHANNEL_BYTE = 255
+private const val ROUND_HALF = 0.5f
 
 /** Draws [block] composited at [alpha] within [bounds]. */
 internal fun DrawScope.drawAtAlpha(

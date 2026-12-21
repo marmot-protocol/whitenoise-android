@@ -45,7 +45,7 @@ internal fun AccountRelayListsFfi.usesDefaultRelays(): Boolean =
             normalizeRelayUrls(stored).toSet() == normalizeRelayUrls(whiteNoiseDefaultRelays(kind)).toSet()
     }
 
-/** Published, Missing, or Status unavailable while there is no projection to read. */
+/** Published, Not found, or Status unavailable while there is no projection to read. */
 @StringRes
 internal fun relayListStatusRes(
     lists: AccountRelayListsFfi?,
@@ -133,25 +133,17 @@ internal enum class AccountRelayRole(
     Inbox(RelayListKind.Inbox, R.string.relay_role_inbox, R.string.relay_role_inbox_help, R.drawable.ic_inbox),
 }
 
-/** Refresh reloads the projection; PublishMissing asks MarmotKit to publish the lists it reports missing. */
-internal enum class RelayPublicationOperation(
-    @param:StringRes val progressRes: Int,
-    @param:StringRes val failureRes: Int,
-) {
-    Refresh(R.string.relay_list_refreshing, R.string.relay_list_refresh_failed),
-    PublishMissing(R.string.relay_list_publishing, R.string.relay_list_publish_failed),
+/** Progress and retry state for reading relay lists. */
+internal enum class RelayListRefresh {
+    Idle,
+    Running,
+    Failed,
 }
-
-/** Which publication operation is running or last failed; both null when idle. */
-internal data class RelayPublicationState(
-    val running: RelayPublicationOperation? = null,
-    val failed: RelayPublicationOperation? = null,
-)
 
 /** Everything the list screen renders from. */
 internal data class RelaysUiState(
     val lists: AccountRelayListsFfi?,
-    val publication: RelayPublicationState = RelayPublicationState(),
+    val refresh: RelayListRefresh = RelayListRefresh.Idle,
     val busy: Boolean = false,
 )
 

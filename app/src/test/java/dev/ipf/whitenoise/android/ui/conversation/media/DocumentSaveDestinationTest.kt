@@ -10,6 +10,10 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import dev.ipf.marmotkit.AttachmentDeclaredMatchFfi
+import dev.ipf.marmotkit.AttachmentKindFfi
+import dev.ipf.marmotkit.AttachmentOpenClassFfi
+import dev.ipf.marmotkit.AttachmentVerificationFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -428,6 +432,37 @@ class DocumentSaveDestinationTest {
             )
         }
 
+    /** MDK verifies a recorded voice note as MP4. Saving it under `video/mp4` would file it as a video. */
+    @Test
+    fun verifiedVoiceNoteSavesToDownloadsAsAudio() =
+        runTest {
+            val verdict =
+                AttachmentVerificationFfi(
+                    AttachmentKindFfi.MP4,
+                    "audio/mp4",
+                    AttachmentDeclaredMatchFfi.MATCHES,
+                    AttachmentOpenClassFfi.MEDIA,
+                    "voice.mp4",
+                )
+            val saved =
+                saveDocumentWithFallback(
+                    context = context(),
+                    source = VerifiedDocument(sourceFile, verdict),
+                    fileName = "voice.m4a",
+                    mediaType = "audio/mp4",
+                    fallback = null,
+                    beforePublish = {},
+                    destinationPreference = DocumentSaveDestinationPreferences.read(context()),
+                    treeAccess = treeAccess,
+                )
+
+            assertTrue(saved)
+            assertEquals(MediaStore.Downloads.EXTERNAL_CONTENT_URI, mediaProvider.insertedCollection)
+            val values = checkNotNull(mediaProvider.insertedValues)
+            assertEquals("audio/mp4", values.getAsString(MediaStore.MediaColumns.MIME_TYPE))
+            assertEquals("voice.m4a", values.getAsString(MediaStore.MediaColumns.DISPLAY_NAME))
+        }
+
     @Test
     fun unwritableChosenFolderIsRejectedWithoutOverwritingExistingPreference() {
         DocumentSaveDestinationPreferences.setAskEachTime(context(), treeAccess)
@@ -563,6 +598,7 @@ class DocumentSaveDestinationTest {
         private val outputFile: File,
     ) : ContentProvider() {
         var insertedCollection: Uri? = null
+        var insertedValues: ContentValues? = null
         var failOnFinalize: Boolean = false
         val deletedUris = mutableListOf<Uri>()
 
@@ -573,6 +609,7 @@ class DocumentSaveDestinationTest {
             values: ContentValues?,
         ): Uri {
             insertedCollection = uri
+            insertedValues = values?.let(::ContentValues)
             return Uri.withAppendedPath(uri, "1")
         }
 
