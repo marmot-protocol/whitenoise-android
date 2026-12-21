@@ -65,12 +65,15 @@ internal class InstalledEmojiPicker(
 internal fun rememberInstalledEmojiPicker(appState: WhiteNoiseAppState?): InstalledEmojiPicker? {
     val account = appState?.activeAccountRef ?: return null
     val generation = appState.runtimeGeneration
-    return key(appState, account, generation, appState.emojiSetLibrary.revision) {
-        val picker by produceState<InstalledEmojiPicker?>(null) {
+    val revision = appState.emojiSetLibrary.revision
+    return key(appState, account, generation, revision) {
+        val cached = appState.emojiSetLibrary.cachedPicker(account, generation, revision)
+        val picker by produceState<InstalledEmojiPicker?>(cached) {
+            if (value != null) return@produceState
             try {
                 val entries = appState.marmotIo { installedEmojiByCode(installedCustomEmoji(account)) }
                 if (appState.activeAccountRef == account && appState.runtimeGeneration == generation) {
-                    value =
+                    val loaded =
                         InstalledEmojiPicker(entries) { entry ->
                             val bytes =
                                 appState.marmotIo {
@@ -86,6 +89,8 @@ internal fun rememberInstalledEmojiPicker(appState: WhiteNoiseAppState?): Instal
                                 appState.activeAccountRef == account && appState.runtimeGeneration == generation
                             }
                         }
+                    appState.emojiSetLibrary.putPicker(account, generation, revision, loaded)
+                    value = loaded
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled

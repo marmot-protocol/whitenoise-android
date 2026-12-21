@@ -7,14 +7,51 @@ import dev.ipf.marmotkit.InstalledCustomEmojiFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.core.Nip30Emoji
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
+import dev.ipf.whitenoise.android.ui.InstalledEmojiPicker
 
 /** Invalidates transient picker metadata after an MDK install or removal. MDK owns the library. */
 internal class EmojiSetLibrary {
+    private data class PickerCacheKey(
+        val account: String,
+        val generation: Int,
+        val revision: Int,
+    )
+
     var revision by mutableIntStateOf(0)
         private set
 
+    @Volatile
+    private var cachedPickerKey: PickerCacheKey? = null
+
+    @Volatile
+    private var cachedPickerValue: InstalledEmojiPicker? = null
+
     fun invalidate() {
+        cachedPickerKey = null
+        cachedPickerValue = null
         revision++
+    }
+
+    /** Returns the cached installed-emoji picker for the exact active owner and revision, or null. */
+    fun cachedPicker(
+        account: String,
+        generation: Int,
+        revision: Int,
+    ): InstalledEmojiPicker? =
+        cachedPickerValue?.takeIf {
+            cachedPickerKey == PickerCacheKey(account, generation, revision)
+        }
+
+    /** Retains one picker for the latest owner and revision, dropping any prior account's metadata and pixels. */
+    fun putPicker(
+        account: String,
+        generation: Int,
+        revision: Int,
+        picker: InstalledEmojiPicker,
+    ) {
+        if (this.revision != revision) return
+        cachedPickerValue = picker
+        cachedPickerKey = PickerCacheKey(account, generation, revision)
     }
 
     private val discovered = mutableSetOf<Pair<String, Int>>()
