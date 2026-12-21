@@ -272,7 +272,7 @@ internal fun WhiteNoiseAppState.evictWipedAccountSwitchCaches(wipedRef: String) 
     evictAccountActionColors(wipedRef)
 }
 
-/** Runs post-publish avatar prewarm and schedules idle warming for secondary shortcut accounts. */
+/** Runs post-publish avatar prewarm and mention name recheck, then idle warming for other shortcut accounts. */
 internal fun WhiteNoiseAppState.onAccountSwitchPublished(
     label: String,
     generation: Long,
@@ -282,6 +282,7 @@ internal fun WhiteNoiseAppState.onAccountSwitchPublished(
     if (snapshot?.prewarmAvatarsAfterPublish == true && snapshot.presentedRows != null) {
         launchPostPublishSwitchAvatarPrewarm(label, snapshot.presentedRows, generation)
     }
+    snapshot?.let { refreshSwitchPreviewMentionNames(label, it.previewMentionAccountIds.values) }
     if (switchingAccounts) scheduleShortcutAccountSwitchWarmup()
 }
 
