@@ -252,7 +252,7 @@ class ConversationGroupPendingCommitTest {
         initialGroup = conversationTimelineTestGroup(),
         initialMemberSnapshot = conversationTimelineMemberSnapshot(),
         accountRefOverride = ACCOUNT,
-        groupConvergenceParkedReader = { _, _ -> false },
+        groupConvergenceReader = { _, _ -> GroupConvergenceState(parked = false) },
         runtimeEventStreamOpener = {
             object : RuntimeEventStream {
                 override suspend fun next(): MarmotEventFfi? = checkNotNull(events) { "no event stream" }.receive()

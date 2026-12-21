@@ -35,8 +35,9 @@ internal const val GROUP_SYNC_READ_RETRY_MS = 30_000L
 /** MDK keeps one stall run going for a day; the escalation is not shown longer than that. */
 internal const val GROUP_SYNC_STALL_TTL_MS = 24 * 60 * 60_000L
 
+/** A single escalation, with its own identity even if another arrives in the same millisecond. */
 @Immutable
-internal data class GroupSyncStall(
+internal class GroupSyncStall(
     val epoch: ULong,
     val reportedAt: Long,
 )
@@ -141,6 +142,20 @@ internal class GroupSyncStatus(
 
     /** Sync facts observed for [accountRef], when any have been recorded. */
     fun factsFor(accountRef: String?): GroupSyncFacts? = accountRef?.let { facts[it] }
+
+    /** Clears only the stall seen at the start of this still-owned read after a strictly newer epoch. */
+    fun confirmGroupProgress(
+        accountRef: String,
+        groupIdHex: String,
+        observedStall: GroupSyncStall?,
+        epoch: ULong?,
+    ) {
+        if (observedStall == null || epoch == null || epoch <= observedStall.epoch) return
+        val group = groupIdHex.lowercase()
+        update(accountRef) { current ->
+            if (current.stalls[group] === observedStall) current.copy(stalls = current.stalls - group) else current
+        }
+    }
 
     /** Applies one runtime event from any account. Cheap and non-suspending; it runs on the shared event loop. */
     fun onRuntimeEvent(event: MarmotEventFfi) {

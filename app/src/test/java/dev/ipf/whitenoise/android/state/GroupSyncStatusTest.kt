@@ -82,6 +82,34 @@ class GroupSyncStatusTest {
         assertEquals(GroupSyncFacts(), status.factsFor(ALICE))
     }
 
+    /** A delayed convergence read can clear its original stall only, even after sign-out and label reuse. */
+    @Test
+    fun readProgressClearsOnlyTheCapturedAccountAndChatStall() {
+        status.onRuntimeEvent(stalled())
+        val observed = status.factsFor(ALICE)?.stalls?.get(GROUP)
+        status.onRuntimeEvent(stalled(group = OTHER_GROUP))
+        status.onRuntimeEvent(MarmotEventFfi.EpochStallEscalated(ACCOUNT_ID, BOB, GROUP, 7uL, 3u))
+        status.confirmGroupProgress(BOB, GROUP, observed, 8uL)
+        status.confirmGroupProgress(ALICE, OTHER_GROUP, observed, 8uL)
+        status.confirmGroupProgress(ALICE, GROUP, observed, null)
+        status.confirmGroupProgress(ALICE, GROUP, observed, 7uL)
+        assertEquals(GroupSyncIndicator.Stalled, activity())
+        assertEquals(2, status.factsFor(ALICE)?.stalls?.size)
+        assertEquals(1, status.factsFor(BOB)?.stalls?.size)
+
+        status.onRuntimeEvent(stalled())
+        status.confirmGroupProgress(ALICE, GROUP, observed, 8uL)
+        assertEquals(GroupSyncIndicator.Stalled, activity())
+        val beforeSignOut = status.factsFor(ALICE)?.stalls?.get(GROUP)
+        status.forgetAccount(ALICE)
+        status.onRuntimeEvent(stalled())
+        status.confirmGroupProgress(ALICE, GROUP, beforeSignOut, 8uL)
+        assertEquals(GroupSyncIndicator.Stalled, activity())
+        val current = status.factsFor(ALICE)?.stalls?.get(GROUP)
+        status.confirmGroupProgress(ALICE, GROUP, current, 8uL)
+        assertNull(activity())
+    }
+
     /** A stall escalation is shown for at most a day. */
     @Test
     fun stallExpiresAfterADay() {

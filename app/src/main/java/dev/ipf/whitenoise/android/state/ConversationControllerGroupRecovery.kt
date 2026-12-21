@@ -34,6 +34,7 @@ internal interface ConversationGroupRecoveryHost {
     val controllerCleared: Boolean
     val timelineSessionLock: Any
     val freshGroupCreations: FreshGroupCreationRegistry
+    val groupSync: GroupSyncStatus
 
     fun isAccountTeardownRequested(): Boolean
 
@@ -72,7 +73,7 @@ internal interface ConversationGroupRecoveryHost {
 internal class ConversationGroupRecovery(
     private val host: ConversationGroupRecoveryHost,
     private val groupRecoveryStatusReader: suspend (String, String) -> GroupRecoveryStatusFfi,
-    private val groupConvergenceParkedReader: suspend (String, String) -> Boolean,
+    private val groupConvergenceReader: suspend (String, String) -> GroupConvergenceState,
     private val groupConvergenceRetrier: suspend (String, String) -> Unit,
     private val historyNoticeDismisser: suspend (String, String) -> Boolean,
     private val historyNoticesReader: suspend (String) -> List<HistoryNoticeFfi>,
@@ -403,39 +404,39 @@ internal class ConversationGroupRecovery(
     }
 
     /**
-     * Reads whether MDK parked this chat's convergence and publishes the answer under the recovery guards. Returns
-     * the published answer, or null when the read failed or lost ownership. A failed read keeps the last known
-     * answer, since it says nothing about whether the chat is parked.
+     * Publishes whether MDK parked convergence and reconciles the captured stall with the same read's epoch.
+     * Returns the published parked flag, or null when the read failed or lost ownership. A failed read keeps the
+     * last known answer.
      */
     private suspend fun refreshGroupConvergenceParked(): Boolean? {
-        val accountRef = host.conversationAccountRef
+        val accountRef = host.conversationAccountRef ?: return null
         val groupIdHex = host.groupIdHex
-        val runtimeGeneration = host.runtimeGeneration
+        val runtimeGeneration = host.conversationRuntimeGeneration
+        if (!ownsGroupRecoveryRead(accountRef, groupIdHex, runtimeGeneration)) return null
         val recoveryEpoch = groupRecoveryLifetime.capture()
         val readEpoch = groupConvergenceReads.advance()
+        val sync = host.groupSync
+        val observedStall = sync.factsFor(accountRef)?.stalls?.get(groupIdHex.lowercase())
         // A relay's lasting refusal of a confirmed change is read beside the flag, each keeping its own last answer.
-        val refused = accountRef?.let { account -> host.readGroupCommitRefusal(account, groupIdHex) }
+        val refused = host.readGroupCommitRefusal(accountRef, groupIdHex)
         // Any non-cancellation native failure keeps the last known answer.
-        val parked =
-            accountRef?.let { account ->
-                runCatchingCancellable { groupConvergenceParkedReader(account, groupIdHex) }.getOrNull()
-            }
+        val convergence = runCatchingCancellable { groupConvergenceReader(accountRef, groupIdHex) }.getOrNull()
         var published = false
         groupRecoveryLifetime.runIfCurrent(recoveryEpoch) {
             if (
                 groupConvergenceReads.isCurrent(readEpoch) &&
-                accountRef != null &&
                 ownsGroupRecoveryRead(accountRef, groupIdHex, runtimeGeneration)
             ) {
                 refused?.let(host::publishGroupCommitRefusal)
-                if (parked != null) {
-                    groupConvergenceParked = parked
-                    if (!parked) groupConvergenceRetryFailure = null
+                if (convergence != null) {
+                    groupConvergenceParked = convergence.parked
+                    if (!convergence.parked) groupConvergenceRetryFailure = null
+                    sync.confirmGroupProgress(accountRef, groupIdHex, observedStall, convergence.epoch)
                     published = true
                 }
             }
         }
-        if (parked == null) return null
+        if (convergence == null) return null
         // A group-state edge during the read only made this answer stale, so read again while this chat is still owned.
         // The rereads are bounded, so a steady stream of edges can't spin; the next event or foreground return reads.
         if (published) {
@@ -448,7 +449,7 @@ internal class ConversationGroupRecovery(
             groupConvergenceStaleRereads++
             groupConvergenceReadRequested.set(true)
         }
-        return if (published) parked else null
+        return if (published) convergence.parked else null
     }
 
     /**
