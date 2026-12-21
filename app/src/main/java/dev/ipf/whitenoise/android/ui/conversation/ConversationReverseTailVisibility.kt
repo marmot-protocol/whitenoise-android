@@ -10,9 +10,8 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 
 /**
- * Reverse-layout tail opens anchor at index 0 (the newest row), so a seeded row or newly-published
- * authoritative tail page is already at its physical end on the frame that measures it rather than
- * burning an extra blank frame in the baseline effect.
+ * Reverse-layout tail opens anchor at index 0 (the newest row), so the first authoritative tail page
+ * can appear as soon as measurement puts it at the end of the list.
  */
 @Suppress("LongParameterList")
 internal fun conversationReverseTailVisibilityCommitted(
@@ -25,7 +24,7 @@ internal fun conversationReverseTailVisibilityCommitted(
 ): Boolean {
     val reverseTailReady =
         anchorTailImmediately &&
-            (controller.initialTimelineSeedActive || controller.hasPublishedAuthoritativeTimeline) &&
+            controller.hasPublishedAuthoritativeTimeline &&
             controller.timeline.any(::conversationTimelineRowVisible)
     val anchoredForPaint = initialTimelineAnchored || reverseTailReady
     val tailPending = anchoredForPaint && anchorTailImmediately && !seededTailAlignmentCommitted
@@ -40,7 +39,7 @@ internal fun conversationReverseTailVisibilityCommitted(
 
 /**
  * Places a new tail before stable-key retention can leave it under the visible message. This covers the first
- * authoritative page replacing a painted seed, a collection inserting a new pending row, and a newer row or
+ * authoritative page replacing the preview rows, a collection inserting a new pending row, and a newer row or
  * pending membership arriving below the newest one while the reader follows the live tail, such as a catch-up
  * page published just after the entry committed. Each would otherwise keep the previous newest row at the bottom
  * until the append follow corrects it a frame or two later.

@@ -458,11 +458,8 @@ internal fun ConversationScreen(
         remember(controller, presentationState) {
             ConversationInitialEntryState(firstFrameSeed.awaitingAuthoritativeTimeline, presentationState)
         }
-    // Reveal from the first frame only when the authoritative page is already
-    // loaded (the preloaded chat-list-tap path anchors at the tail immediately).
-    // A direct open still awaiting its page must stay hidden until
-    // reconciliation scrolls to the tail, otherwise the grown page lays out at
-    // the clamped top spacer and flashes the oldest rows before jumping down.
+    // Capture readiness with the composed rows so a page arriving before redraw cannot expose the old preview.
+    val authoritativeTimelineComposed = controller.hasPublishedAuthoritativeTimeline
     val seededTailState =
         remember(controller, notificationOpenRequestId) {
             ConversationSeededTailState(
@@ -489,13 +486,13 @@ internal fun ConversationScreen(
             }
         }
     val acceptedSendRevealedTranscriptState = remember(controller, notificationOpenRequestId) { mutableStateOf(false) }
-    var acceptedSendRevealedTranscript by acceptedSendRevealedTranscriptState
-    val authoritativeEmptyPresentationReady =
-        initialEntry.authoritativeEmptyReady(controller, renderedTimeline.isNotEmpty())
+    val emptyReady = initialEntry.authoritativeEmptyReady(controller, renderedTimeline.isNotEmpty())
     val transcriptRevealReady = {
         conversationTranscriptReadyToReveal(
             initialPresentationCommitted =
-                transcriptVisibilityCommitted || acceptedSendRevealedTranscript || authoritativeEmptyPresentationReady,
+                acceptedSendRevealedTranscriptState.value ||
+                    emptyReady ||
+                    (authoritativeTimelineComposed && transcriptVisibilityCommitted),
             notificationOpenRequestId = notificationOpenRequestId,
             transcriptPresentationKnown = controller.hasKnownTranscriptPresentation,
             initialSearchRevealPending = navigationState.initialSearchRevealPending,
@@ -504,10 +501,9 @@ internal fun ConversationScreen(
     val transcriptReadyToReveal = transcriptRevealReady()
     val transcriptPresentationNeedsRetry =
         notificationOpenRequestId != 0L && controller.transcriptPresentationNeedsRetry
-    val emptyPresented = transcriptReadyToReveal && authoritativeEmptyPresentationReady && !transcriptRoutedAway
     SideEffect {
         if (!transcriptReadyToReveal) ConversationTranscriptDrawProbe.retire(controller)
-        if (emptyPresented) navigationState.markTranscriptPresented()
+        if (transcriptReadyToReveal && emptyReady && !transcriptRoutedAway) navigationState.markTranscriptPresented()
     }
 
     /**
@@ -1047,7 +1043,7 @@ internal fun ConversationScreen(
     // message via `mediaSender.sendStagedAttachments`, persisted across process death (issue #531).
     val staged =
         rememberConversationStagedAttachments(appState, controller, chat, mediaSender) {
-            acceptedSendRevealedTranscript = true
+            acceptedSendRevealedTranscriptState.value = true
             revealSentMessage()
         }
     val exits =
@@ -2018,7 +2014,7 @@ internal fun ConversationScreen(
                 return@LaunchedEffect
             }
             observedDictatedPendingSendRevision = dictatedPendingSendRevision
-            acceptedSendRevealedTranscript = true
+            acceptedSendRevealedTranscriptState.value = true
             revealSentMessage()
         }
     }
