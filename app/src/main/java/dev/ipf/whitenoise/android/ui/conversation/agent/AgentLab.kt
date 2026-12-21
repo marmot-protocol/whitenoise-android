@@ -7,7 +7,6 @@ internal enum class AgentLab {
     OpenAi,
     Anthropic,
     Google,
-    Antigravity,
 }
 
 /** The session setting that names the agent's model. */
@@ -36,23 +35,14 @@ internal fun agentLabForModel(model: String?): AgentLab? {
 internal const val ANTIGRAVITY_HARNESS = "antigravity"
 
 /**
- * The mark for an agent running [harness] with these session [settings]. A Gemini model shows the Gemini mark on any
- * harness, Antigravity's included, so the mark does not swap between the two as session data arrives. Otherwise
- * Antigravity, a harness that runs models of several labs, shows its own mark; any other harness takes the lab of its
- * model, falling back to single-lab harnesses (`claude-code`, `claude`, `codex`) before a session reports its model.
+ * The mark for an agent running [harness] with these session [settings]. A recognised model decides the mark on any
+ * harness; before a session names one (or when the model name is not recognised), default-lab harnesses
+ * (`claude-code`, `claude`, `codex`, `antigravity`) fall back to their own lab mark.
  */
 internal fun agentLabFor(
     harness: String,
     settings: List<AgentSessionSetting>,
-): AgentLab? {
-    val normalized = harness.trim().lowercase()
-    val modelLab = agentLabForSettings(settings)
-    return when {
-        modelLab == AgentLab.Google -> AgentLab.Google
-        normalized == ANTIGRAVITY_HARNESS -> AgentLab.Antigravity
-        else -> modelLab ?: harnessDefaultLabs[normalized]
-    }
-}
+): AgentLab? = agentLabForSettings(settings) ?: harnessDefaultLabs[harness.trim().lowercase()]
 
 /**
  * The mark after a session refresh, given the mark the same session showed before ([previous], when [hadPrevious]). A
@@ -81,6 +71,7 @@ private val harnessDefaultLabs =
         "claude-code" to AgentLab.Anthropic,
         "claude" to AgentLab.Anthropic,
         "codex" to AgentLab.OpenAi,
+        ANTIGRAVITY_HARNESS to AgentLab.Google,
     )
 
 private val providerLabs =

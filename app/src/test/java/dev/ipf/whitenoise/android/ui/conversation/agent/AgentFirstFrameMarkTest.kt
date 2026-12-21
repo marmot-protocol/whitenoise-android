@@ -45,11 +45,13 @@ class AgentFirstFrameMarkTest {
         controller?.onCleared()
     }
 
-    /** The newest usable session row gives the mark, Gemini winning on the Antigravity harness. */
+    /** The newest usable session row gives the mark, Antigravity defaulting to Gemini even before a model is named. */
     @Test
     fun loadedSessionGivesTheMark() {
         val marks = windowMarks(rows("gemini-2.5-pro"), emptySet(), listOf(agent.uppercase()))
         assertEquals(mapOf(agent.uppercase() to SeenAgentMark(SESSION, AgentLab.Google)), marks)
+        val antigravityNoModel = windowMarks(rows(null), emptySet(), listOf(agent))
+        assertEquals(SeenAgentMark(SESSION, AgentLab.Google), antigravityNoModel[agent])
         val claude = windowMarks(rows("claude-haiku-5-5", harness = "claude"), emptySet(), listOf(agent))
         assertEquals(AgentLab.Anthropic, claude[agent]?.lab)
     }
@@ -117,10 +119,21 @@ class AgentFirstFrameMarkTest {
     fun differentSessionStartsFromItsOwnData() {
         val slots = mutableStateOf(listOf(AgentSelectorSlot(agent, null, loading = true)))
         val labs = compose(rows("gemini-2.5-pro"), slots = slots)
-        val replaced = overview(rows(null, session = "replaced"))
+        val replaced = overview(rows(null, harness = "opencode", session = "replaced"))
         composeRule.runOnUiThread { slots.value = listOf(AgentSelectorSlot(agent, replaced, false)) }
         composeRule.waitForIdle()
-        assertEquals(listOf(AgentLab.Google, AgentLab.Antigravity), labs.distinct())
+        assertEquals(listOf(AgentLab.Google, null), labs.distinct())
+    }
+
+    /** A replaced Antigravity session without a model keeps the Gemini mark instead of flipping away. */
+    @Test
+    fun replacedAntigravitySessionWithoutModelKeepsGeminiMark() {
+        val slots = mutableStateOf(listOf(AgentSelectorSlot(agent, null, loading = true)))
+        val labs = compose(rows("gemini-2.5-pro"), slots = slots)
+        val replaced = overview(rows(null, harness = ANTIGRAVITY_HARNESS, session = "replaced"))
+        composeRule.runOnUiThread { slots.value = listOf(AgentSelectorSlot(agent, replaced, false)) }
+        composeRule.waitForIdle()
+        assertEquals(listOf(AgentLab.Google), labs.distinct())
     }
 
     /** The agent list comes from the rows in the composition they load in, so the button does not lag a frame. */
