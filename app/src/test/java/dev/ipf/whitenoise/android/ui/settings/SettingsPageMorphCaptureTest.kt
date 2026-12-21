@@ -191,11 +191,13 @@ class SettingsPageMorphCaptureTest {
                     requireNotNull(measuredHost),
                     1f,
                 )}",
-                page.active && morph.blocksPointerInput,
+                page.active && morph.animating && !morph.coversRoute,
             )
         }
         rule.mainClock.advanceTimeBy(240)
-        rule.runOnIdle { assertTrue("280 ms entry must still own input at 240 ms", morph.blocksPointerInput) }
+        rule.runOnIdle {
+            assertTrue("280 ms entry must still animate at 240 ms", morph.animating && !morph.coversRoute)
+        }
         rule.mainClock.advanceTimeBy(80)
         rule.runOnIdle {
             forward = false
@@ -205,10 +207,10 @@ class SettingsPageMorphCaptureTest {
         rule.mainClock.advanceTimeByFrame()
         rule.mainClock.advanceTimeByFrame()
         rule.mainClock.advanceTimeByFrame()
-        rule.runOnIdle { assertTrue("Back must admit a return transition", page.active && morph.blocksPointerInput) }
+        rule.runOnIdle { assertTrue("Back must admit a return transition", page.active && morph.coversRoute) }
         rule.mainClock.advanceTimeBy(240)
         rule.runOnIdle {
-            assertFalse("230 ms Back must release input by the next 16 ms frame", morph.blocksPointerInput)
+            assertFalse("230 ms Back must release input by the next 16 ms frame", morph.coversRoute || morph.animating)
         }
     }
 

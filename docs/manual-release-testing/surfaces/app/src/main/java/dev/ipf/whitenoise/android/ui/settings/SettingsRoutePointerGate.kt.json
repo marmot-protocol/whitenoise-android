@@ -1,0 +1,45 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsRoutePointerGate.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "Modifier.settingsHiddenRegionPointerGate",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsRoutePointerGate.kt",
+        "anchor": "fun Modifier.settingsHiddenRegionPointerGate(",
+        "test_ids": [
+          "SET-069",
+          "SET-070"
+        ],
+        "behavior": "Entering Settings routes accept taps immediately on visible headers and revealed content while consuming touches that start on still-hidden regions through release."
+      },
+      {
+        "surface": "Modifier.settingsBubbleArrivalPointerGate",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsRoutePointerGate.kt",
+        "anchor": "fun Modifier.settingsBubbleArrivalPointerGate(",
+        "test_ids": [
+          "SET-069"
+        ]
+      },
+      {
+        "surface": "Modifier.settingsBorderlessPointerGate",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsRoutePointerGate.kt",
+        "anchor": "fun Modifier.settingsBorderlessPointerGate(",
+        "test_ids": [
+          "SET-070"
+        ]
+      },
+      {
+        "surface": "Modifier.settingsTransitionAccessibilityGate",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsRoutePointerGate.kt",
+        "anchor": "fun Modifier.settingsTransitionAccessibilityGate(",
+        "test_ids": [
+          "SET-069",
+          "SET-070"
+        ],
+        "behavior": "Keeps clipped entering transition controls hidden from TalkBack semantic clicks and non-Back keyboard input until settled while keeping visible touch input live."
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
