@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toast_invitation_batch_in_progress">正在分批添加成员</string>
+    <string name="toast_members_already_in_group">所选人员已在此群组中</string>
+    <string name="group_invite_plan_title_active">正在分批添加成员</string>
+    <string name="group_invite_plan_title_paused">分批添加已暂停</string>
+    <string name="group_invite_plan_title_queued">更多成员正在排队</string>
+    <string name="group_invite_plan_title_partial_failure">部分成员未能添加</string>
+    <string name="group_invite_plan_title_failed">未能添加成员</string>
+    <plurals name="group_invite_plan_added">
+        <item quantity="other">已添加 %1$d / %2$d 人</item>
+    </plurals>
+    <plurals name="group_invite_plan_remaining">
+        <item quantity="other">剩余 %1$d 人</item>
+    </plurals>
+    <plurals name="group_invite_plan_not_added">
+        <item quantity="other">%1$d 人未能添加</item>
+    </plurals>
+    <string name="group_invite_plan_hold_undelivered">正在等待之前的更改。</string>
+    <string name="group_invite_plan_hold_catching_up">正在等待群组完成同步。</string>
+    <string name="group_invite_plan_queued_detail">将在当前批次完成后开始。</string>
+    <plurals name="group_invite_plan_more_failures">
+        <item quantity="other">另有 %1$d 人未能添加</item>
+    </plurals>
+    <string name="group_invite_plan_failed_welcome_too_large">%1$s — 邀请对于其中继器过大</string>
+    <string name="group_invite_plan_failed_event_too_large">%1$s — 群组更改对于中继器过大</string>
+    <string name="group_invite_plan_failed_upload">%1$s — 无法上传邀请数据</string>
+    <string name="group_invite_plan_failed_no_relay">%1$s — 没有可用的中继器</string>
+    <string name="group_invite_plan_failed_not_admin">%1$s — 需要管理员权限</string>
+    <string name="group_invite_plan_failed_group_unavailable">%1$s — 群组已不可用</string>
+    <string name="group_invite_plan_failed_prepare">%1$s — 无法准备邀请</string>
+    <string name="group_invite_plan_group_not_admin">你已不再是管理员。</string>
+    <string name="group_invite_plan_group_unavailable">无法向此群组添加成员。</string>
+</resources>

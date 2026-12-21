@@ -14,6 +14,7 @@ import androidx.compose.ui.res.vectorResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.GroupInvitePlans
 import dev.ipf.whitenoise.android.state.invitationInFlight
 import dev.ipf.whitenoise.android.state.inviteMembers
 import dev.ipf.whitenoise.android.state.submittedMemberLabels
@@ -42,7 +43,8 @@ internal fun GroupDetailsAddMembersRoute(
     val addReviewOpen = inputs.addMember.addReviewOpen
     val addSelection = inputs.addMember.addSelection
     val addAdminSelection = inputs.addMember.addAdminSelection
-    val inviteProjection = addMembersInviteProjection(inputs)
+    val invitePlans = rememberGroupInvitePlans(inputs.appState, controller)
+    val inviteProjection = addMembersInviteProjection(inputs, invitePlans)
 
     // The controller outlives recreation, which resets this screen's own record of the running invitation. Read at
     // use, so a Back in the same frame as Confirm sees the invitation it started.
@@ -63,7 +65,7 @@ internal fun GroupDetailsAddMembersRoute(
     }
 
     val reviewGroup = rememberAddMembersReviewGroup(inputs)
-    val excludeAccountIdHexes = rememberAddMembersExcludedIds(controller)
+    val excludeAccountIdHexes = rememberAddMembersExcludedIds(controller, invitePlans)
     inputs.detailsRoute {
         ContactPickerScreen(
             reviewGroup = reviewGroup,
@@ -131,15 +133,23 @@ private fun GroupDetailsActions.submitSelectedInvites(
     )
 }
 
-/** Memoizes the set of existing members and pending invitees excluded from the Add members picker. */
+/**
+ * Memoizes the existing members, pending invitees and people an active invite plan has yet to add, all excluded from
+ * the Add members picker. People a finished plan could not add stay selectable so they can be invited again.
+ */
 @Composable
-private fun rememberAddMembersExcludedIds(controller: ConversationController): Set<String> {
+private fun rememberAddMembersExcludedIds(
+    controller: ConversationController,
+    plans: GroupInvitePlans?,
+): Set<String> {
     val presentedMembers = controller.presentedMembers
     val pendingInviteMemberRefs = controller.pendingInviteMemberRefs
-    return remember(presentedMembers, pendingInviteMemberRefs) {
-        buildSet(presentedMembers.size + pendingInviteMemberRefs.size) {
+    val planned = plans?.presentation?.activeInviteeIds.orEmpty()
+    return remember(presentedMembers, pendingInviteMemberRefs, planned) {
+        buildSet(presentedMembers.size + pendingInviteMemberRefs.size + planned.size) {
             presentedMembers.forEach { add(it.memberIdHex) }
             addAll(pendingInviteMemberRefs)
+            addAll(planned)
         }
     }
 }
@@ -158,15 +168,28 @@ private fun GroupDetailsAddMemberInputs.clearStaged() {
     addAdminSelection.clear()
 }
 
+/** Pending invitees counted toward the large-group warning: in-flight commits plus active invite-plan invitees. */
+internal fun addMembersPendingInviteIds(
+    pendingInviteMemberRefs: List<String>,
+    plans: GroupInvitePlans?,
+): List<String> =
+    pendingInviteMemberRefs +
+        plans
+            ?.presentation
+            ?.activeInviteeIds
+            .orEmpty()
+
 /** Projects whether inviting the staged recipients makes the group large enough to warn. */
-private fun addMembersInviteProjection(inputs: GroupDetailsSheetInputs) =
-    largeGroupInviteProjection(
-        rosterReady = inputs.addMember.rosterReady,
-        authoritativeMemberIds = inputs.controller.members.map { it.memberIdHex },
-        activeAccountIdHex = inputs.addMember.activeAccountIdHex,
-        pendingInviteMemberIds = inputs.controller.pendingInviteMemberRefs,
-        stagedRecipientIds = inputs.addMember.addSelection.map { it.accountIdHex },
-    )
+private fun addMembersInviteProjection(
+    inputs: GroupDetailsSheetInputs,
+    plans: GroupInvitePlans?,
+) = largeGroupInviteProjection(
+    rosterReady = inputs.addMember.rosterReady,
+    authoritativeMemberIds = inputs.controller.members.map { it.memberIdHex },
+    activeAccountIdHex = inputs.addMember.activeAccountIdHex,
+    pendingInviteMemberIds = addMembersPendingInviteIds(inputs.controller.pendingInviteMemberRefs, plans),
+    stagedRecipientIds = inputs.addMember.addSelection.map { it.accountIdHex },
+)
 
 /** The group header shown in the Add members review dialog. */
 @Composable

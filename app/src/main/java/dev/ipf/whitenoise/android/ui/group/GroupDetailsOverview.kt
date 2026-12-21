@@ -257,16 +257,17 @@ private fun GroupDetailsNoticesSection(
 private fun GroupPeopleAndContentGroup(inputs: GroupDetailsOverviewInputs) {
     val controller = inputs.sheets.controller
     val hub = rememberSharedContentHub(controller, inputs.sharedMediaTiles, inputs.sharedAttachmentHistory)
-    val inviteDeliveries = inputs.members.inviteDeliveries
+    val invites = inputs.members.invites
     val pendingCount =
         remember(
             controller.members,
             controller.pendingInviteMemberRefs,
-            inviteDeliveries,
-            inviteDeliveries?.deliveries,
-            inviteDeliveries?.rosterAtRead,
+            invites,
+            invites.deliveries?.deliveries,
+            invites.deliveries?.rosterAtRead,
+            invites.plans?.presentation?.activeInviteeIds,
         ) {
-            groupPendingInvites(controller, inviteDeliveries).size
+            groupPendingInviteCount(controller, invites)
         }
     var mediaLibraryCategory by inputs.mediaLibraryCategoryState
     SettingsGroup(

@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Notice after inviting people: MDK added the first batch of members and keeps adding the rest in later batches. -->
+    <string name="toast_invitation_batch_in_progress">Adding members in batches</string>
+    <!-- Notice after inviting people: everyone selected was already a member, so nothing changed. -->
+    <string name="toast_members_already_in_group">Selected people are already in this group</string>
+    <!-- Members screen card title: a large invitation is adding members one batch at a time. -->
+    <string name="group_invite_plan_title_active">Adding members in batches</string>
+    <!-- Members screen card title: adding members is paused until the group is ready for the next batch. -->
+    <string name="group_invite_plan_title_paused">Adding members paused</string>
+    <!-- Members screen card title: another invitation waits for an earlier one to finish. -->
+    <string name="group_invite_plan_title_queued">More members queued</string>
+    <!-- Members screen card title: an invitation finished, but some people could not be added. -->
+    <string name="group_invite_plan_title_partial_failure">Some members couldn’t be added</string>
+    <!-- Members screen card title: an invitation finished without adding anyone. -->
+    <string name="group_invite_plan_title_failed">Couldn’t add members</string>
+    <!-- Members screen card: progress of a batched invitation. %1$d people added so far out of %2$d selected. The quantity is %2$d. -->
+    <plurals name="group_invite_plan_added">
+        <item quantity="one">%1$d of %2$d person added</item>
+        <item quantity="other">%1$d of %2$d people added</item>
+    </plurals>
+    <!-- Members screen card: how many selected people the invitation still has to add. -->
+    <plurals name="group_invite_plan_remaining">
+        <item quantity="one">%1$d remaining</item>
+        <item quantity="other">%1$d remaining</item>
+    </plurals>
+    <!-- Members screen card: how many selected people could not be added. -->
+    <plurals name="group_invite_plan_not_added">
+        <item quantity="one">%1$d couldn’t be added</item>
+        <item quantity="other">%1$d couldn’t be added</item>
+    </plurals>
+    <!-- Joins two progress phrases on one line. -->
+    <string name="group_invite_plan_summary_join" translatable="false">%1$s · %2$s</string>
+    <!-- Members screen card: why adding members is paused. -->
+    <string name="group_invite_plan_hold_undelivered">Waiting for an earlier change.</string>
+    <!-- Members screen card: why adding members is paused. -->
+    <string name="group_invite_plan_hold_catching_up">Waiting for the group to catch up.</string>
+    <!-- Members screen card: this invitation starts after the one above it finishes. -->
+    <string name="group_invite_plan_queued_detail">Starts after current batch.</string>
+    <!-- Members screen card: more people could not be added than the card lists by name. -->
+    <plurals name="group_invite_plan_more_failures">
+        <item quantity="one">%1$d more couldn’t be added</item>
+        <item quantity="other">%1$d more couldn’t be added</item>
+    </plurals>
+    <!-- One person (%1$s) could not be added: their invitation is too large for their relays. -->
+    <string name="group_invite_plan_failed_welcome_too_large">%1$s — invitation too large for their relays</string>
+    <!-- One person (%1$s) could not be added: the group change that adds them is too large for relays. -->
+    <string name="group_invite_plan_failed_event_too_large">%1$s — group change too large for relays</string>
+    <!-- One person (%1$s) could not be added: uploading invitation data failed. -->
+    <string name="group_invite_plan_failed_upload">%1$s — couldn’t upload invitation data</string>
+    <!-- One person (%1$s) could not be added: no relay could take the change. -->
+    <string name="group_invite_plan_failed_no_relay">%1$s — no usable relay</string>
+    <!-- One person (%1$s) could not be added: you are no longer an admin. -->
+    <string name="group_invite_plan_failed_not_admin">%1$s — admin permission required</string>
+    <!-- One person (%1$s) could not be added: the group can no longer change. -->
+    <string name="group_invite_plan_failed_group_unavailable">%1$s — group no longer available</string>
+    <!-- One person (%1$s) could not be added: White Noise could not prepare their invitation. -->
+    <string name="group_invite_plan_failed_prepare">%1$s — couldn’t prepare invitation</string>
+    <!-- Nobody else could be added because you are no longer an admin of this group. -->
+    <string name="group_invite_plan_group_not_admin">You’re no longer an admin.</string>
+    <!-- Nobody else could be added because the group can no longer change. -->
+    <string name="group_invite_plan_group_unavailable">Can’t add members to this group.</string>
+</resources>

@@ -1,0 +1,196 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "GroupInvitePlanCards",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
+        "anchor": "fun GroupInvitePlanCards(",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "GroupInvitePlanCardList",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
+        "anchor": "fun GroupInvitePlanCardList(",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "GroupInvitePlanCardView",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
+        "anchor": "fun GroupInvitePlanCardView(",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "InvitePlanFailureLines",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
+        "anchor": "fun InvitePlanFailureLines(",
+        "test_ids": [
+          "GRP-066"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Durable invite plans refresh on entry, group state and delivery events, and active-only polling",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
+        "anchor": "internal fun rememberGroupInvitePlans(",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "Members pending count combines pending deliveries and active invite-plan invitees without duplicates",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
+        "anchor": "internal fun groupPendingInviteCount(",
+        "test_ids": [
+          "GRP-051",
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "Invite plan fallback label for an unnamed failed invitee",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
+        "anchor": "R.string.someone",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "Invite plan card dismiss action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
+        "anchor": "R.string.dismiss",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "Invite plan overflow failure count",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
+        "anchor": "R.plurals.group_invite_plan_more_failures",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "Invite plan copy inbox relay instructions action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
+        "anchor": "R.string.group_invite_inbox_instructions_no_inbox_terminal",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "Invite plan copy inbox instructions button label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
+        "anchor": "R.string.new_message_copy_inbox_instructions",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "Invite plan progress added plural count",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
+        "anchor": "R.plurals.group_invite_plan_added",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "Invite plan progress remaining plural count",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
+        "anchor": "R.plurals.group_invite_plan_remaining",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "Invite plan progress not-added plural count",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
+        "anchor": "R.plurals.group_invite_plan_not_added",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "Invite plan summary separator",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
+        "anchor": "R.string.group_invite_plan_summary_join",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "Invite plan active title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
+        "anchor": "R.string.group_invite_plan_title_active",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "Invite plan paused title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
+        "anchor": "R.string.group_invite_plan_title_paused",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "Invite plan queued title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
+        "anchor": "R.string.group_invite_plan_title_queued",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "Invite plan partial failure title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
+        "anchor": "R.string.group_invite_plan_title_partial_failure",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "Invite plan failed title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
+        "anchor": "R.string.group_invite_plan_title_failed",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "Invite plan hold reason: undelivered group change",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
+        "anchor": "R.string.group_invite_plan_hold_undelivered",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "Invite plan hold reason: group catching up",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
+        "anchor": "R.string.group_invite_plan_hold_catching_up",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "Invite plan queued detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInvitePlanUi.kt",
+        "anchor": "R.string.group_invite_plan_queued_detail",
+        "test_ids": [
+          "GRP-066"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

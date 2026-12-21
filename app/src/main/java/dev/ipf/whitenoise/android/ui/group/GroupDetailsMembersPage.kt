@@ -86,10 +86,13 @@ internal class GroupDetailsMemberSections(
     val pendingInvite: @Composable (GroupPendingInvite) -> Unit,
     val openMembers: () -> Unit,
     val rosterLoadError: @Composable () -> Unit,
-    val inviteDeliveries: GroupInviteDeliveries?,
+    val invites: GroupInviteTracking,
     val expiredInvites: @Composable () -> ExpiredInvitePlacement = { ExpiredInvitePlacement.EMPTY },
     val expiredInvite: @Composable (ExpiredInviteRow) -> Unit = {},
-)
+) {
+    /** Per-person Welcome deliveries, shared by the roster rows and pending rows. */
+    val inviteDeliveries: GroupInviteDeliveries? get() = invites.deliveries
+}
 
 /** Builds the roster, header, row and section composables the details screen shares between its routes. */
 @Suppress("FunctionNaming", "LongMethod", "ComposableNaming", "CyclomaticComplexMethod")
@@ -116,12 +119,12 @@ internal fun groupDetailsMemberSections(inputs: GroupDetailsMembersInputs): Grou
     val memberHeader: @Composable (List<AppGroupMemberRecordFfi>) -> Unit = { visibleMembers ->
         GroupMemberListHeader(inputs, memberViewState, membersExpanded, visibleMembers)
     }
-    val inviteDeliveries = if (isDm) null else rememberGroupInviteDeliveries(appState, controller)
+    val invites = rememberGroupInviteTracking(appState, controller, isDm)
     val inviteNotices = if (isDm) null else rememberGroupInviteNotices(appState, controller)
     // Screen-level scope: scrolling a row out of the lazy list never cancels its dismissal.
     val dismissExpired = rememberExpiredInviteDismisser(inviteNotices)
     val accountDeviceBlockers = rememberGroupAccountDeviceBlockers(accountDevicesReadiness, controller.isSelfAdmin)
-    val memberRow = memberRowSection(inputs, inviteDeliveries, inviteNotices, accountDeviceBlockers, dismissExpired)
+    val memberRow = memberRowSection(inputs, invites.deliveries, inviteNotices, accountDeviceBlockers, dismissExpired)
     val pendingInviteRow: @Composable (GroupPendingInvite) -> Unit = { invite ->
         GroupPendingInviteRow(appState, invite) { clipboard.copy(it) }
     }
@@ -137,9 +140,15 @@ internal fun groupDetailsMemberSections(inputs: GroupDetailsMembersInputs): Grou
         pendingInvite = pendingInviteRow,
         openMembers = openMembers,
         rosterLoadError = rosterLoadError,
-        inviteDeliveries = inviteDeliveries,
+        invites = invites,
         expiredInvites = {
-            rememberExpiredInvitePlacement(rosterReady, controller, inviteDeliveries, inviteNotices, activeAccountIdHex)
+            rememberExpiredInvitePlacement(
+                rosterReady,
+                controller,
+                invites.deliveries,
+                inviteNotices,
+                activeAccountIdHex,
+            )
         },
         expiredInvite = { GroupExpiredInviteRow(appState, controller, it, inviteNotices, dismissExpired) },
     )
@@ -298,7 +307,15 @@ internal fun GroupDetailsMembersPage(
                 if (visibleMembers == null) {
                     item(key = "roster-status") { rosterLoadStatus() }
                 } else {
-                    item(key = "roster-header") { PinnedWhile(memberSearchOpen) { memberHeader(visibleMembers) } }
+                    item(key = "roster-header") {
+                        Column {
+                            PinnedWhile(memberSearchOpen) { memberHeader(visibleMembers) }
+                            if (!memberSearchOpen) {
+                                // Inside the header item, so the first member row keeps its lazy index.
+                                GroupInvitePlanCards(sections.invites.plans) { inputs.clipboard.copy(it) }
+                            }
+                        }
+                    }
                     items(
                         count = visibleMembers.size,
                         key = { memberKeys[it] },
