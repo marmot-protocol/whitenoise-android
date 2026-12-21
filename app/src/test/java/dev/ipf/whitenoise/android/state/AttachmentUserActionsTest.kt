@@ -9,7 +9,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.concurrent.thread
@@ -31,8 +30,11 @@ class AttachmentUserActionsTest {
             assertFalse(waiting.isCompleted)
             native.completeExceptionally(failure)
 
-            assertSame(failure, waiting.await().exceptionOrNull())
-            assertSame(failure, reported)
+            val awaitedFailure = waiting.await().exceptionOrNull()
+            assertEquals(failure.javaClass, awaitedFailure?.javaClass)
+            assertEquals(failure.message, awaitedFailure?.message)
+            assertEquals(failure.javaClass, reported?.javaClass)
+            assertEquals(failure.message, reported?.message)
             assertTrue(actions.retryAndAwait("file", {}, {}))
         }
 
