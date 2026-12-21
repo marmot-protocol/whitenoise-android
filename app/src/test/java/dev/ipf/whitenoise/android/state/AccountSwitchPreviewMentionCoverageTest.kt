@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.ui.mdParagraphDoc
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -164,7 +165,11 @@ class AccountSwitchPreviewMentionCoverageTest {
                 val stored = storedName.get()
                 if (race.compareAndSet(true, false)) {
                     val newer = AccountSwitchProfileSeed(PREVIEW_MENTION_ID, mentionProfile(NEWEST), NEWEST, null)
-                    runBlocking(Dispatchers.Main) { app.applyAccountSwitchProfileSeed(newer) }
+                    runBlocking {
+                        withTimeout(SWITCH_TIMEOUT_MS) {
+                            withContext(Dispatchers.Main) { app.applyAccountSwitchProfileSeed(newer) }
+                        }
+                    }
                     recheckRead.countDown()
                 }
                 stored
