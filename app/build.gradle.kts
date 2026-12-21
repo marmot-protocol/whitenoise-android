@@ -1399,8 +1399,8 @@ tasks.withType<Test>().configureEach {
     // Two GC threads per fork keep collector bursts within the CI CPU budget.
     maxHeapSize = "2g"
     jvmArgs("-XX:+UseParallelGC", "-XX:ParallelGCThreads=2")
-    // InvariantGateRegistryTest reads the registry from disk, so a registry-only edit must invalidate cached test
-    // results (CI restores the build cache) instead of leaving every unit-test variant UP-TO-DATE.
+    // InvariantGateRegistryTest reads the registry from disk, so a registry-only edit must invalidate local
+    // incremental/cached unit-test results instead of leaving every unit-test variant UP-TO-DATE.
     inputs
         .file(rootProject.file("docs/invariant-gates.md"))
         .withPropertyName("invariantGateRegistry")
@@ -1413,12 +1413,11 @@ tasks.withType<Test>().configureEach {
             rootProject.file("scripts/verify_dependency_security.py"),
         ).withPropertyName("dependencySecurityPolicy")
         .withPathSensitivity(PathSensitivity.RELATIVE)
-    // AndroidReleaseRuntimeWorkflowCoverageTest reads the workflows that enforce DEX method budgets and the ART
-    // verifier from disk, so a workflow-only edit must rerun it instead of reusing a cached pass.
+    // AndroidPrPreviewWorkflowCoverageTest scans every workflow file under .github/workflows, and
+    // AndroidReleaseRuntimeWorkflowCoverageTest reads the release-runtime workflow and shell verifier from disk.
     inputs
         .files(
-            rootProject.file(".github/workflows/android-ci.yml"),
-            rootProject.file(".github/workflows/android-release-runtime.yml"),
+            rootProject.fileTree(".github/workflows") { include("*.yml", "*.yaml") },
             rootProject.file("scripts/verify-release-runtime.sh"),
         ).withPropertyName("releaseRuntimeWorkflowGates")
         .withPathSensitivity(PathSensitivity.RELATIVE)
@@ -1427,6 +1426,13 @@ tasks.withType<Test>().configureEach {
     inputs
         .files(rootProject.fileTree("app/src/androidTest") { include("**/*.kt") })
         .withPropertyName("instrumentedInvariantGates")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    // AndroidManifestShareTargetTest and VideoMetadataScrubberFixtureTest read non-Kotlin androidTest files.
+    inputs
+        .files(
+            rootProject.file("app/src/androidTest/AndroidManifest.xml"),
+            rootProject.fileTree("app/src/androidTest/assets/video-metadata"),
+        ).withPropertyName("androidTestFixtureFiles")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     // CI verifies goldens in the complete variant test suites; these inputs also
     // keep focused local verifyRoborazzi tasks correct.
