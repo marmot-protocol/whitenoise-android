@@ -1855,7 +1855,7 @@ internal fun MainShell(
                                         backOutOfConversation(content)
                                     },
                                     onReturnToChats = {
-                                        notificationReadThroughCommitter.commit(commitNotificationReadThrough)
+                                        commitNotificationReadThrough()
                                         backOutOfConversation(content)
                                         shellNav(ShellNavEvent.ReturnToChats)
                                     },

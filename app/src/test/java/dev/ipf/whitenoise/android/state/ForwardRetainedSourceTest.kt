@@ -112,6 +112,29 @@ class ForwardRetainedSourceTest {
         assertArrayEquals(DOWNLOADED, prepared.plaintextBytes)
     }
 
+    /** A recorded voice note is MP4 to MDK. Forwarding it as `video/mp4` would show the recipient a video. */
+    @Test
+    fun verifiedVoiceNoteForwardsAsAudio() {
+        val verdict =
+            AttachmentVerificationFfi(
+                AttachmentKindFfi.MP4,
+                "audio/mp4",
+                AttachmentDeclaredMatchFfi.MATCHES,
+                AttachmentOpenClassFfi.MEDIA,
+                "voice.mp4",
+            )
+        val lease = RecordingLease(DOWNLOADED, verification = verdict)
+        val source = runBlocking { readRetainedForwardPlaintext { lease } }
+        val prepared = checkNotNull(source).prepare(reference().copy(fileName = "voice.m4a", mediaType = "audio/mp4"))
+        assertEquals("audio/mp4", prepared.mediaType)
+        assertEquals("voice.m4a", prepared.fileName)
+
+        val video = verdict.copy(declaredMediaType = "video/mp4")
+        val clip = ForwardPlaintext(DOWNLOADED, video).prepare(reference().copy(mediaType = "video/mp4"))
+        assertEquals("video/mp4", clip.mediaType)
+        assertEquals("voice.mp4", clip.fileName)
+    }
+
     /** An unavailable verdict, a mismatch and active content all stop before any copy or network fallback. */
     @Test
     fun unsafeRetainedFilesNeverFallBackToANetworkDownload() {

@@ -1,41 +1,10 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AccountRelayListsFfi
-import dev.ipf.marmotkit.MissingRelayListKindFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MarmotClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-
-/**
- * Publishes whichever relay lists the account is missing, seeded from the projection's `defaultRelays`. MarmotKit
- * fills that field with the account's own NIP-65 posting relays, not White Noise's defaults.
- */
-internal suspend fun WhiteNoiseAppState.publishMissingRelayLists(
-    account: String?,
-    onPublished: ((RelayListChange) -> Unit)? = null,
-): AccountRelayListsFfi? {
-    val guard = account?.let { RelayPublicationGuard(this, it) }
-    val current = account?.let { loadAccountRelayLists(it) }
-    return when {
-        account == null -> {
-            present(R.string.toast_relay_update_failed, R.string.no_active_account_period)
-            null
-        }
-        current == null -> {
-            guard?.runIfCurrent { present(R.string.toast_relay_update_failed, R.string.no_relay_projection) }
-            null
-        }
-        current.complete -> current
-        else ->
-            publishMissingAccountRelayKinds(current) { kind, plan ->
-                val before = onPublished?.let { loadRelayEditAddresses(account, kind)?.relays?.toSet() }
-                publishAccountRelays(account, kind, plan, requireNotNull(guard)) { relays ->
-                    relayListChange(kind, before, relays.toSet())?.let { onPublished?.invoke(it) }
-                }
-            }
-    }
-}
 
 /**
  * Replaces both relay lists with White Noise's defaults in one publication that declares no read or write roles, as
@@ -92,28 +61,6 @@ internal suspend fun WhiteNoiseAppState.restoreDefaultAccountRelays(
                 ?.let { loadAccountRelayLists(account) }
         }
     }
-}
-
-/**
- * Publishes only missing kinds through the caller's validated setter. The all-lists native publisher would
- * overwrite an existing custom list with defaults. The caller owns the account's relay-operation guard.
- */
-internal suspend fun publishMissingAccountRelayKinds(
-    current: AccountRelayListsFfi,
-    publish: suspend (RelayListKind, RelayListEditPlan) -> AccountRelayListsFfi?,
-): AccountRelayListsFfi? {
-    var updated = current
-    val plan = RelayListEditPlan(normalizeRelayUrls(current.defaultRelays))
-    for (missing in current.missing.distinct()) {
-        if (missing !in updated.missing) continue
-        val kind =
-            when (missing) {
-                MissingRelayListKindFfi.NIP65 -> RelayListKind.Nip65
-                MissingRelayListKindFfi.INBOX -> RelayListKind.Inbox
-            }
-        updated = publish(kind, plan) ?: return null
-    }
-    return updated
 }
 
 suspend fun WhiteNoiseAppState.accountRelayLists(): AccountRelayListsFfi? = activeAccountRef?.let { loadAccountRelayLists(it) }

@@ -9,10 +9,9 @@ import dev.ipf.whitenoise.android.core.MarmotClient
 private const val MAX_RELAYS_PER_REFRESH_FETCH = 16
 
 /**
- * Fetches the account's published relay lists instead of trusting the cache, so a list published from another client
- * shows up before the user decides to publish. Each batch's answer is merged into the cache the screen reads, so the
- * last batch returns the status of them all, and an empty or older answer never clears a list MarmotKit already
- * knows. Null when a fetch fails, so the caller keeps the last known status.
+ * Looks for relay lists published by this account, including from other clients. MarmotKit merges each batch into
+ * its cache and never clears a known list based on an empty or older answer. The last batch returns the merged status.
+ * Returns null on failure so the caller can keep showing the last known status.
  */
 internal suspend fun WhiteNoiseAppState.refreshAccountRelayLists(account: String): AccountRelayListsFfi? {
     val accountIdHex = accounts.firstOrNull { it.label == account }?.accountIdHex ?: return null

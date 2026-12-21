@@ -65,6 +65,7 @@ import dev.ipf.whitenoise.android.state.ChatListAvatarSeed
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.adoptableSelectedAvatarAsset
+import dev.ipf.whitenoise.android.state.chatMemberNameCached
 import dev.ipf.whitenoise.android.state.currentGroupAvatarItem
 import dev.ipf.whitenoise.android.state.headerRemoteAvatarFetchBlocked
 import dev.ipf.whitenoise.android.state.isPeerSourced
@@ -105,6 +106,24 @@ internal fun ConversationHeaderFrame(
         header()
         playbackTransport()
     }
+}
+
+/**
+ * The app's own title projection for the header. A cold or cross-account notification open can render
+ * before the window title, where the projection would say "Unknown" for a direct message. The title stays
+ * blank until the first roster load settles, and while the known peer has neither a cached name nor a
+ * cached npub; a settled roster without a peer still reads "Unknown" (#5791).
+ */
+private fun headerProjectedTitle(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    copy: GroupTitleCopy,
+): String {
+    val loading = controller.memberRosterLoadTracker.awaitingFirstOutcome
+    val title = controller.title(if (loading) copy.copy(unknownTitle = "") else copy)
+    val peer = controller.dmNicknamePeerAccount ?: return title
+    val unresolved = appState.profiles.chatMemberNameCached(peer) == null && appState.npubForDisplay(peer).isEmpty()
+    return if (unresolved) "" else title
 }
 
 /** Renders frozen route-owned conversation identity and the active top-bar mode. */
@@ -150,7 +169,7 @@ internal fun ConversationTopBar(
             dmPeerAccountIdHex = controller.dmNicknamePeerAccount,
             contactNickname = appState::contactNickname,
             preparedTitle = selectedChatPresentationTitle(controller.window.header?.selected, groupTitleCopy),
-            projectedTitle = { controller.title(groupTitleCopy) },
+            projectedTitle = { headerProjectedTitle(appState, controller, groupTitleCopy) },
         )
     val liveGroup = controller.group
     val liveAvatarAccount = controller.avatarAccount
