@@ -290,11 +290,22 @@ internal class SettingsCardMorph(
         val pictureAlpha = settingsMorphContentOut(t, leavingOver)
         bubbles.forEachIndexed { index, (bubble, alpha) ->
             val local = bubble.translate(-host.topLeft)
-            drawSettingsMorphBubble(local, colors, alpha * handover)
+            val bubbleAlpha = alpha * handover
+            drawSettingsMorphBubble(local, colors, bubbleAlpha)
             val card = if (fan) null else from.getOrNull(index)
             val picture = card?.picture
             if (picture != null) {
-                drawSettingsMorphPicture(picture, card.bounds, local, alpha * pictureAlpha, drawScratch)
+                val pictureBackdrop =
+                    colors.fill.takeIf { colors.outline == Color.Unspecified && bubbleAlpha >= 1f && it.alpha >= 1f }
+                        ?: Color.Unspecified
+                drawSettingsMorphPicture(
+                    picture,
+                    card.bounds,
+                    local,
+                    alpha * pictureAlpha,
+                    drawScratch,
+                    pictureBackdrop,
+                )
             }
         }
         if (!leavingOver) drawContent()

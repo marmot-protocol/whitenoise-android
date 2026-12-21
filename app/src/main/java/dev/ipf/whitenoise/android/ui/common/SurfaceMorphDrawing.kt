@@ -169,8 +169,11 @@ private fun DrawScope.drawSurfaceMorph(
         val corner = CornerRadius((card.radius - inset).coerceAtLeast(0f))
         val interior = Path().apply { addRoundRect(RoundRect(card.bounds.deflate(inset), corner)) }
         val visible = card.visibleBounds
+        val interiorBackdrop = if (fill >= 1f) fillColor else Color.Unspecified
         clipRect(visible.left, visible.top, visible.right, visible.bottom) {
-            clipPath(path) { clipPath(interior) { drawAtAlpha(card.bounds, cardInk, content) } }
+            clipPath(path) {
+                clipPath(interior) { drawAtAlphaOverOpaque(card.bounds, cardInk, interiorBackdrop, content) }
+            }
         }
     }
     val bounds = Rect(shape.left, shape.top, shape.right, shape.bottom)
@@ -198,26 +201,58 @@ internal fun surfaceArrivalPageAlpha(
     }
 
 /** Paints the native page once around the landing card and again only inside its moving outline. */
+@Suppress("LongParameterList")
 internal fun DrawScope.drawSurfaceArrival(
     landing: SurfaceMorphGeometry?,
     presence: Float,
     colors: SurfaceMorphColors,
     ink: Float,
     pageAlpha: Float = surfaceArrivalPageAlpha(landing, presence),
+    opaqueBackplate: Color = Color.Unspecified,
     content: (DrawScope.() -> Unit)?,
 ) {
     val effectivePageAlpha = pageAlpha * ink
     if (content != null && effectivePageAlpha > 0f) {
-        drawAtAlpha(Rect(0f, 0f, size.width, size.height), effectivePageAlpha) {
-            val card = landing?.card?.visibleBounds
-            if (card == null) {
-                content()
-            } else {
-                clipRect(card.left, card.top, card.right, card.bottom, ClipOp.Difference, content)
-            }
+        val card = landing?.card?.visibleBounds
+        val drawOutsideCard: DrawScope.() -> Unit = {
+            drawAtAlphaOverOpaque(
+                Rect(0f, 0f, size.width, size.height),
+                effectivePageAlpha,
+                opaqueBackplate,
+                content,
+            )
+        }
+        if (card == null) {
+            drawOutsideCard()
+        } else {
+            clipRect(card.left, card.top, card.right, card.bottom, ClipOp.Difference, drawOutsideCard)
         }
     }
     landing?.let { drawClippedSurfaceMorph(it, presence, colors, ink, content) }
+}
+
+/**
+ * Draws [block] composited at [alpha] within [bounds]. When [backdrop] is an opaque solid color
+ * already painted across [bounds], paints [block] directly and blends a `(1 - alpha)` [backdrop]
+ * scrim over it — identical to an alpha-only `saveLayer` without allocating an offscreen GPU buffer.
+ */
+internal fun DrawScope.drawAtAlphaOverOpaque(
+    bounds: Rect,
+    alpha: Float,
+    backdrop: Color,
+    block: DrawScope.() -> Unit,
+) {
+    val clamped = alpha.coerceIn(0f, 1f)
+    if (clamped >= 1f) {
+        block()
+        return
+    }
+    if (backdrop.isSpecified && backdrop.alpha >= 1f) {
+        block()
+        drawRect(backdrop, topLeft = bounds.topLeft, size = bounds.size, alpha = 1f - clamped)
+        return
+    }
+    drawAtAlpha(bounds, clamped, block)
 }
 
 /** Draws [block] composited at [alpha] within [bounds]. */

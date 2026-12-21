@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
@@ -119,28 +120,40 @@ internal class SettingsMorphDrawScratch {
 }
 
 /** Draws a leaving card's last frame inside its travelling [bubble], fitted to the bubble's width. */
+@Suppress("LongParameterList")
 internal fun DrawScope.drawSettingsMorphPicture(
     picture: Picture,
     card: Rect,
     bubble: Rect,
     alpha: Float,
     scratch: SettingsMorphDrawScratch? = null,
+    backdrop: Color = Color.Unspecified,
 ) {
-    if (alpha <= 0f || card.width <= 0f) return
+    val clamped = alpha.coerceIn(0f, 1f)
+    if (clamped <= 0f || card.width <= 0f) return
     val scale = bubble.width / card.width
     val clip =
         (scratch?.clip ?: Path()).apply {
             rewind()
             addRoundRect(RoundRect(bubble, CornerRadius(SettingsCardMorphCorner.toPx())))
         }
-    val paint = (scratch?.paint ?: Paint()).apply { this.alpha = alpha }
+    val useScrim = clamped < 1f && backdrop.isSpecified && backdrop.alpha >= 1f
+    val layered = clamped < 1f && !useScrim
     clipPath(clip) {
         drawIntoCanvas { canvas ->
-            canvas.saveLayer(bubble, paint)
+            if (layered) {
+                val paint = (scratch?.paint ?: Paint()).apply { this.alpha = clamped }
+                canvas.saveLayer(bubble, paint)
+            } else {
+                canvas.save()
+            }
             canvas.translate(bubble.left, bubble.top)
             canvas.scale(scale, scale)
             canvas.nativeCanvas.drawPicture(picture)
             canvas.restore()
+        }
+        if (useScrim) {
+            drawRect(backdrop, topLeft = bubble.topLeft, size = bubble.size, alpha = 1f - clamped)
         }
     }
 }
