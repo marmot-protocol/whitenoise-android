@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -27,6 +28,7 @@ internal fun EmojiLabel(
     overflow: TextOverflow = TextOverflow.Clip,
     style: TextStyle = LocalTextStyle.current,
     suffix: String = "",
+    onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
     val custom = LocalCustomEmoji.current
     val hasArtwork =
@@ -46,6 +48,7 @@ internal fun EmojiLabel(
             maxLines = maxLines,
             overflow = overflow,
             style = style,
+            onTextLayout = onTextLayout,
         )
         return
     }
@@ -71,5 +74,6 @@ internal fun EmojiLabel(
         maxLines = maxLines,
         overflow = overflow,
         style = style,
+        onTextLayout = onTextLayout,
     )
 }

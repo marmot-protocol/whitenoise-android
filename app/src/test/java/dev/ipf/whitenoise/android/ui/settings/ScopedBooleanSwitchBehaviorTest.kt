@@ -5,11 +5,18 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -18,8 +25,11 @@ import androidx.compose.ui.test.isOff
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.R
@@ -55,9 +65,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import kotlin.math.abs
 
 /**
- * Covers switches and separate reset actions in Chat settings and Chat defaults.
+ * Covers switches and their in-row reset buttons in Chat settings and Chat defaults.
  * Checks saved overrides across parent changes, recovery after failed writes,
  * and TalkBack semantics distinguish switch state and reset action target.
  */
@@ -110,6 +121,9 @@ class ScopedBooleanSwitchBehaviorTest {
             composeRule.onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
             val row = chatSettingRowTag(TTS_AUTO_READ)
             val resetRow = scopedSettingResetTag(row)
+            val resetTo = { value: String ->
+                hasContentDescription("Use account default for ${context.getString(TTS_AUTO_READ.title)} ($value)")
+            }
 
             // Inherited Off (device default is false).
             composeRule.onNodeWithTag(row).performScrollTo().assert(isOff())
@@ -127,11 +141,11 @@ class ScopedBooleanSwitchBehaviorTest {
             composeRule
                 .onNodeWithTag(resetRow)
                 .performScrollTo()
-                .assert(hasText("Use account default") and hasText("Off"))
+                .assert(resetTo("Off"))
 
             // Changing the account updates the reset hint while the chat stays Off.
             runBlocking { appState.saveSetting(TTS_AUTO_READ.key, SettingScope.Account(owner), true).getOrThrow() }
-            composeRule.awaitSavedSettingUi(hasTestTag(resetRow) and hasText("On"))
+            composeRule.awaitSavedSettingUi(hasTestTag(resetRow) and resetTo("On"))
             composeRule.onNodeWithTag(row).assert(isOff() and hasText("This chat"))
             assertFalse(appState.settingForChat(TTS_AUTO_READ.key, GROUP_ID, ACCOUNT_A).value)
 
@@ -189,6 +203,43 @@ class ScopedBooleanSwitchBehaviorTest {
         }
     }
 
+    /**
+     * The reset's touch target stays clear of the switch: a tap on the switch's centre toggles the row and
+     * keeps the override, and a second tap restores the chosen value. Returns the reset's unclipped bounds.
+     */
+    private fun verifySwitchAreaTogglesBesideReset(
+        appState: WhiteNoiseAppState,
+        spec: ScopedSettingSpec<Boolean>,
+        row: String,
+        inherited: Boolean,
+    ): Rect {
+        val resetDp = composeRule.onNodeWithTag(scopedSettingResetTag(row)).getUnclippedBoundsInRoot()
+        val reset =
+            with(composeRule.density) {
+                Rect(resetDp.left.toPx(), resetDp.top.toPx(), resetDp.right.toPx(), resetDp.bottom.toPx())
+            }
+        val switch = switchBounds(row)
+        assertFalse("reset $reset overlaps switch $switch", reset.overlaps(switch))
+        repeat(2) { tap ->
+            composeRule.onRoot().performTouchInput { click(switch.center) }
+            val expected = if (tap == 0) inherited else !inherited
+            awaitWrite { appState.settingForAccount(spec.key, ACCOUNT_A)?.explicitValue == expected }
+            composeRule.waitForIdle()
+        }
+        return reset
+    }
+
+    /** The decorative switch inside [row]: the descendant drawn at the Material switch's 52x32dp size. */
+    private fun switchBounds(row: String): Rect {
+        val width = with(composeRule.density) { 52.dp.toPx() }
+        val height = with(composeRule.density) { 32.dp.toPx() }
+        val node = composeRule.onNodeWithTag(row, useUnmergedTree = true).fetchSemanticsNode()
+        val all = generateSequence(listOf(node)) { level -> level.flatMap { it.children }.ifEmpty { null } }.flatten()
+        return all
+            .map { it.boundsInRoot }
+            .single { abs(it.width - width) < 1f && abs(it.height - height) < 1f }
+    }
+
     /** Exercise the real switch callback twice while writes are queued, without a timing-dependent delay. */
     private fun tapTwiceBeforeSave(
         appState: WhiteNoiseAppState,
@@ -234,9 +285,15 @@ class ScopedBooleanSwitchBehaviorTest {
             .onNodeWithTag(resetRow)
             .performScrollTo()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
-            .assert(hasText("Use device default") and hasText(inheritedLabel))
+            .assert(hasAnyAncestor(hasTestTag(row)))
+            .assertWidthIsEqualTo(48.dp)
+            .assertHeightIsEqualTo(48.dp)
             .assert(hasContentDescription("Use device default for ${context.getString(spec.title)} ($inheritedLabel)"))
-            .performClick()
+        val resetBounds = verifySwitchAreaTogglesBesideReset(appState, spec, row, inherited)
+        composeRule.awaitSavedSettingUi(hasTestTag(row) and chosenState and hasText("This account"))
+        // The touch padding reaching toward the title still belongs to the reset button.
+        val edge = with(composeRule.density) { 4.dp.toPx() }
+        composeRule.onRoot().performTouchInput { click(Offset(resetBounds.left + edge, resetBounds.center.y)) }
         awaitWrite { appState.settingForAccount(spec.key, ACCOUNT_A)?.explicitValue == null }
         composeRule.awaitSavedSettingUi(hasTestTag(row) and inheritedState)
         composeRule.onNodeWithTag(resetRow).assertDoesNotExist()
@@ -264,7 +321,10 @@ class ScopedBooleanSwitchBehaviorTest {
         composeRule.onNodeWithTag(resetRow).assertDoesNotExist()
     }
 
-    /** A failed reset keeps the account override and its reset row; a failed chat toggle keeps the chat inheriting. */
+    /**
+     * A failed reset keeps the account override and its reset button; a failed chat toggle keeps the chat
+     * inheriting.
+     */
     @Test
     fun failedResetAndFailedChatToggleKeepPriorState() {
         val failingPrefs = failingPreferences()
@@ -360,6 +420,7 @@ class ScopedBooleanSwitchBehaviorTest {
             .onNodeWithTag(resetRow)
             .performScrollTo()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assert(hasAnyAncestor(hasTestTag(row)))
             .assert(hasContentDescription("Use account default for $title ($inheritedLabel)"))
             .performClick()
         awaitWrite { appState.settingForChat(spec.key, GROUP_ID, ACCOUNT_A).explicitValue == null }

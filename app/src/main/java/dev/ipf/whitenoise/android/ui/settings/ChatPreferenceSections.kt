@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.settings
 
-import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.BUBBLE_COLORS
 import dev.ipf.whitenoise.android.state.COMPOSER_TOOLBAR
 import dev.ipf.whitenoise.android.state.HEADER_SHORTCUTS
@@ -16,15 +15,6 @@ private val chatSwitches = listOf(TTS_AUTO_READ, LONG_MESSAGE_COLLAPSE, WIDE_GRO
 /** Returns the typed switch preference for a row in either chat settings screen. */
 internal val ScopedSettingSpec<*>.inlineBooleanSpec: ScopedSettingSpec<Boolean>?
     get() = chatSwitches.firstOrNull { it === this }
-
-/** Keep the reset arrows distinct when all three reading preferences have overrides in the same group. */
-internal val ScopedSettingSpec<*>.resetIcon: Int
-    get() =
-        when (this) {
-            TTS_AUTO_READ -> R.drawable.ic_replay
-            LONG_MESSAGE_COLLAPSE -> R.drawable.ic_settings_backup_restore
-            else -> R.drawable.ic_editor_undo
-        }
 
 /** Scoped reading preferences after the combined Translation link. */
 internal val chatReadingSpecs: List<ScopedSettingSpec<*>> =
