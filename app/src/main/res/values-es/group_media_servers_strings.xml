@@ -10,7 +10,7 @@
     <string name="group_media_servers_tap_to_load">Los servidores personalizados solo cargan al tocarlos.</string>
     <string name="group_media_servers_section">Servidores</string>
     <string name="group_media_server_number">Servidor %1$d</string>
-    <string name="group_media_servers_text_only">Este grupo se creó sin servidores de archivos, así que no puede compartir fotos ni archivos.</string>
+    <string name="group_media_servers_text_only">Este grupo se creó sin servidores multimedia, así que no puede compartir fotos ni archivos.</string>
     <string name="group_media_servers_empty">No hay servidores de archivos configurados.</string>
     <string name="group_media_servers_admin_title">Los administradores controlan estos servidores</string>
     <string name="group_media_servers_member_detail">Solo los administradores pueden cambiar los servidores de archivos.</string>

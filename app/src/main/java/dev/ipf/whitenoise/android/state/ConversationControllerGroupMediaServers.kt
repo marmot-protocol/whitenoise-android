@@ -6,9 +6,9 @@ import dev.ipf.whitenoise.android.R
 
 /**
  * Replaces this group's encrypted-media blob endpoints in one admin commit.
- * Preserves every entry's `locatorKind` end-to-end, guards optimistic updates against account,
- * runtime, group, and subscription-authority races, and maps MDK policy refusals without exposing
- * raw diagnostic details.
+ * Preserves every entry's `locatorKind` end-to-end, guards both admission and optimistic updates
+ * against account, runtime, group, controller teardown, and subscription-authority races, and maps
+ * MDK policy refusals without exposing raw diagnostic details.
  */
 suspend fun ConversationController.replaceGroupMediaServers(endpoints: List<AppBlobEndpointFfi>): Boolean =
     withMutationLockResult(false) {
@@ -18,24 +18,33 @@ suspend fun ConversationController.replaceGroupMediaServers(endpoints: List<AppB
         val groupIdHex = group.groupIdHex
         val authorityEpochBefore = mutationPresentation.groupAuthorityEpoch
         val submitted = endpoints.map { AppBlobEndpointFfi(it.locatorKind, it.baseUrl) }
+        val isCurrentOwner: () -> Boolean = {
+            ownsMediaServerMutation(account, runtimeGenerationBefore, groupIdHex)
+        }
         runCatchingCancellable {
-            appState.withGroupCommitLock(account, groupIdHex) {
-                appState.runGroupChange(
-                    account,
-                    groupIdHex,
-                    actionLabel = R.string.group_media_servers,
-                ) {
-                    appState.marmotIo {
-                        replaceEncryptedMediaBlobEndpoints(account, groupIdHex, submitted)
+            val committed =
+                appState.withGroupCommitLock(account, groupIdHex) {
+                    // Queuing behind another commit can outlive this conversation or account.
+                    if (!isCurrentOwner()) return@withGroupCommitLock false
+                    appState.runGroupChange(
+                        account,
+                        groupIdHex,
+                        stillWanted = isCurrentOwner,
+                        actionLabel = R.string.group_media_servers,
+                    ) {
+                        // A retry the user continued past must reach MDK, or its acknowledgement outlives it.
+                        val admitted = isAdmittedGroupChange()
+                        appState.marmotIo {
+                            if (!admitted && !isCurrentOwner()) {
+                                false
+                            } else {
+                                replaceEncryptedMediaBlobEndpoints(account, groupIdHex, submitted)
+                                true
+                            }
+                        }
                     }
                 }
-            }
-            val ownsCurrentConversation =
-                appState.activeAccountRef == account &&
-                    conversationAccountRef == account &&
-                    appState.runtimeGeneration == runtimeGenerationBefore &&
-                    conversationRuntimeGeneration == runtimeGenerationBefore &&
-                    group.groupIdHex == groupIdHex
+            val ownsCurrentConversation = committed && isCurrentOwner()
             if (ownsCurrentConversation && mutationPresentation.groupAuthorityEpoch == authorityEpochBefore) {
                 val allowedKinds = submitted.map(AppBlobEndpointFfi::locatorKind).distinct()
                 group =
@@ -62,4 +71,18 @@ suspend fun ConversationController.replaceGroupMediaServers(endpoints: List<AppB
                 detail,
             )
         }.getOrDefault(false)
+    }
+
+/** True while this controller still owns the captured account, runtime generation, group, and presentation. */
+private fun ConversationController.ownsMediaServerMutation(
+    account: String,
+    runtimeGenerationBefore: Int,
+    groupIdHex: String,
+): Boolean =
+    when {
+        appState.activeAccountRef != account || conversationAccountRef != account -> false
+        appState.runtimeGeneration != runtimeGenerationBefore -> false
+        conversationRuntimeGeneration != runtimeGenerationBefore -> false
+        group.groupIdHex != groupIdHex -> false
+        else -> mutationPresentation.ownsCurrentPresentation()
     }

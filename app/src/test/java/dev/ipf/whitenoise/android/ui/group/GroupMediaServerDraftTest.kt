@@ -48,6 +48,13 @@ class GroupMediaServerDraftTest {
                 "https://blossom.example:0",
                 "https://blossom.example:65536",
                 "https://blossom.example:abc",
+                "https://[fe80::1%25eth0]",
+                "https://[fe80::1%eth0]",
+                "https://blossom.example/\u202Egpj.exe",
+                "https://blossom.example/\u2066a\u2069",
+                "https://blossom.example/\u061Cpath",
+                "https://blossom.example/\u200Epath",
+                "https://blossom.example/\u0007bell",
                 "https://blossom.example/" + "a".repeat(2040),
                 // Under 2048 UTF-16 chars, but over 2048 UTF-8 bytes (each 'é' is 2 UTF-8 bytes).
                 "https://blossom.example/" + "é".repeat(1020),
@@ -260,10 +267,20 @@ class GroupMediaServerDraftTest {
         assertTrue("0 available slots hides Use default servers", draft16.matchesDefaultBlossomServers(defaults))
     }
 
-    /** Wraps URLs in Unicode LTR isolate marks for RTL-safe display. */
+    /** Accepts valid bracketed IPv6 literals without zone IDs. */
     @Test
-    fun formatLtrUrlWrapsInUnicodeLtrIsolates() {
+    fun acceptsValidIpv6LiteralWithoutZoneId() {
+        val draft = GroupMediaServerDraft.fromEndpoints(listOf(blossom("https://blossom.divine.video")))
+        val added = draft.add("https://[2001:DB8::1]:8443/media") as MediaServerAddResult.Added
+        assertEquals("https://[2001:db8::1]:8443/media", added.entry.baseUrl)
+    }
+
+    /** Wraps URLs in Unicode LTR isolate marks and strips embedded BiDi and ISO control characters. */
+    @Test
+    fun formatLtrUrlWrapsInUnicodeLtrIsolatesAndStripsControlAndBidiChars() {
         assertEquals("\u2066https://blossom.example:8443/\u2069", formatLtrUrl("https://blossom.example:8443/"))
+        val spoofed = "https://blossom.example/\u2069\u202Egpj.exe\u061C\u200E\u200F\u2066\u0007\n\u007F"
+        assertEquals("\u2066https://blossom.example/gpj.exe\u2069", formatLtrUrl(spoofed))
     }
 
     /** Creates a `blossom-v1` FFI endpoint fixture. */

@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,6 +35,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AppBlobEndpointFfi
 import dev.ipf.whitenoise.android.R
@@ -252,6 +254,7 @@ internal fun GroupMediaServerAddForm(
             state = state.pendingUrlState,
             modifier = Modifier.fillMaxWidth().testTag(GROUP_MEDIA_SERVERS_INPUT_TAG),
             enabled = controlsEnabled && !state.draft.isFull,
+            textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
             label = { Text(stringResource(R.string.group_media_servers_address)) },
             supportingText = supportingText?.let { text -> { Text(text) } },
             errorMessage = errorText,

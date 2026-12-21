@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.R
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +17,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -303,6 +305,62 @@ class ConversationControllerGroupMediaServersTest {
             assertEquals(original, controller.group.encryptedMedia.defaultBlobEndpoints)
         }
 
+    /** Switching account, group, or runtimeGeneration while waiting on the commit lock skips native commit. */
+    @Test
+    fun ownerChangeWhileWaitingOnGroupCommitLockSkipsNativeCommit() =
+        runTest {
+            assertCommitLockOwnerChangeSkipsNative { state, _ -> state.replaceActiveAccountForTest("other-account") }
+            assertCommitLockOwnerChangeSkipsNative { _, controller ->
+                controller.group = conversationTimelineTestGroup().copy(groupIdHex = "ef".repeat(32))
+            }
+            assertCommitLockOwnerChangeSkipsNative { state, _ -> state.advanceRuntimeGenerationForTest() }
+        }
+
+    /** Holds the group commit lock, applies [mutateOwner], releases the lock, and verifies zero native writes. */
+    private suspend fun kotlinx.coroutines.test.TestScope.assertCommitLockOwnerChangeSkipsNative(
+        mutateOwner: (WhiteNoiseAppState, ConversationController) -> Unit,
+    ) {
+        var writes = 0
+        val state =
+            appState(
+                scripted { name, _ ->
+                    when (name) {
+                        "groupCommitDelivery" -> null
+                        "replaceEncryptedMediaBlobEndpoints" -> {
+                            writes++
+                            SUMMARY
+                        }
+                        else -> error("Unexpected native method: $name")
+                    }
+                },
+            )
+        val controller = ConversationController(state, conversationTimelineTestGroup())
+        val original = controller.group.encryptedMedia
+        val releaseLock = CompletableDeferred<Unit>()
+        val holder = launch { state.withGroupCommitLock(ACCOUNT, GROUP) { releaseLock.await() } }
+        runCurrent()
+
+        val result =
+            async {
+                controller.replaceGroupMediaServers(
+                    listOf(AppBlobEndpointFfi("blossom-v1", "https://stale.example")),
+                )
+            }
+        runCurrent()
+        assertFalse(result.isCompleted)
+
+        mutateOwner(state, controller)
+        releaseLock.complete(Unit)
+        holder.join()
+
+        assertFalse(result.await())
+        assertEquals(0, writes)
+        assertNull(controller.lastMutationError)
+        if (controller.group.groupIdHex == GROUP) {
+            assertEquals(original, controller.group.encryptedMedia)
+        }
+    }
+
     /** Pumps Robolectric's main looper until [done] returns true or the timeout expires. */
     private suspend fun awaitWithMainLooper(done: () -> Boolean) {
         withTimeout(TIMEOUT_MILLIS) {
@@ -366,6 +424,14 @@ class ConversationControllerGroupMediaServersTest {
             .getDeclaredMethod("setActiveAccountRef", String::class.java)
             .apply { isAccessible = true }
             .invoke(this, accountRef)
+    }
+
+    /** Advances runtimeGeneration via reflection for pre-commit runtime-switch ownership tests. */
+    private fun WhiteNoiseAppState.advanceRuntimeGenerationForTest() {
+        WhiteNoiseAppState::class.java
+            .getDeclaredMethod("setRuntimeGeneration", Int::class.javaPrimitiveType)
+            .apply { isAccessible = true }
+            .invoke(this, runtimeGeneration + 1)
     }
 
     private companion object {

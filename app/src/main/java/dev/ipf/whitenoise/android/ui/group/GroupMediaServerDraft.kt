@@ -36,7 +36,7 @@ internal data class GroupMediaServerEntry(
 
     /** Trailing-slash-stripped key used solely for duplicate-add detection and default-list equality. */
     val dedupeKey: String
-        get() = mediaServerDedupeKey(baseUrl)
+        get() = exactNormalizedUrl.trimEnd('/')
 }
 
 /** Immediate client-side validation outcomes; MDK remains authoritative on commit. */
@@ -214,8 +214,22 @@ internal data class GroupMediaServerDraft(
     }
 }
 
-/** Wraps a URL in Unicode LTR isolate marks so RTL locales never reorder ports or trailing slashes. */
-internal fun formatLtrUrl(url: String): String = "$LTR_ISOLATE_START$url$LTR_ISOLATE_END"
+/** Strips control and BiDi formatting characters and wraps [url] in Unicode LTR isolates for safe RTL display. */
+internal fun formatLtrUrl(url: String): String {
+    val sanitized = url.filterNot(::isUnsafeUrlControl)
+    return "$LTR_ISOLATE_START$sanitized$LTR_ISOLATE_END"
+}
+
+/** True for ISO control characters and Unicode BiDi formatting controls that can spoof or break URL display. */
+private fun isUnsafeUrlControl(ch: Char): Boolean =
+    when {
+        Character.isISOControl(ch) -> true
+        ch == '\u061C' -> true
+        ch in '\u200E'..'\u200F' -> true
+        ch in '\u202A'..'\u202E' -> true
+        ch in '\u2066'..'\u2069' -> true
+        else -> false
+    }
 
 private sealed interface ParsedMediaServerUrl {
     data class Valid(
@@ -240,7 +254,11 @@ private sealed interface ParsedMediaServerUrl {
 private fun parseAndNormalizeMediaServerUrl(rawInput: String): ParsedMediaServerUrl {
     val trimmed = rawInput.trim()
     val candidate = if ("://" in trimmed) trimmed else "$HTTPS_SCHEME://$trimmed"
-    if (trimmed.isEmpty() || candidate.toByteArray(Charsets.UTF_8).size > MAX_GROUP_MEDIA_SERVER_URL_BYTES) {
+    val invalidPrefix =
+        trimmed.isEmpty() ||
+            trimmed.any(::isUnsafeUrlControl) ||
+            candidate.toByteArray(Charsets.UTF_8).size > MAX_GROUP_MEDIA_SERVER_URL_BYTES
+    if (invalidPrefix) {
         return ParsedMediaServerUrl.Failure(MediaServerAddError.Invalid)
     }
     val uri =
@@ -328,6 +346,7 @@ private fun normalizeHost(
 ): String? {
     if (rawHost.isBlank()) return null
     if (rawHost.startsWith("[")) {
+        if ('%' in rawHost) return null
         val lower = rawHost.lowercase(Locale.ROOT)
         val parsed = runCatching { URI(HTTPS_SCHEME, null, lower, port, null, null, null) }.getOrNull()
         return lower.takeIf { parsed?.host != null }
@@ -391,6 +410,3 @@ private fun normalizeMediaServerUrlOrRaw(url: String): String {
     val valid = parseAndNormalizeMediaServerUrl(trimmed) as? ParsedMediaServerUrl.Valid
     return valid?.normalizedUrl ?: trimmed
 }
-
-/** Trailing-slash-stripped key for duplicate checks and default-server list comparison. */
-private fun mediaServerDedupeKey(url: String): String = normalizeMediaServerUrlOrRaw(url).trimEnd('/')
