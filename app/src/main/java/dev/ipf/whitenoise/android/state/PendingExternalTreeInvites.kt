@@ -128,9 +128,10 @@ internal class PendingExternalTreeInvites(
                     failure
                 }
             currentCoroutineContext().ensureActive()
-            if (!isCurrent(selection)) return
-            refresh()
-            if (failure != null && isCurrent(selection)) reportFailure(action, failure)
+            if (isCurrent(selection)) {
+                refresh()
+                if (failure != null && isCurrent(selection)) reportFailure(action, failure)
+            }
         } finally {
             busyDeliveryId = null
             actions.unlock()
