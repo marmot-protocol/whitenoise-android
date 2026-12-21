@@ -1,7 +1,9 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
-import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.marmotkit.GroupLifecycleStateFfi
+import dev.ipf.marmotkit.GroupMemberDetailsFfi
+import dev.ipf.marmotkit.GroupRosterFfi
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.ProductRecordResultFfi
@@ -109,8 +111,27 @@ class AgentColdChatControlsTest {
                     appState = fixture.state,
                     initialGroup = group(pending = false, name = "Stale Agent Group"),
                     initialMemberSnapshot = membersSnapshot(SENDER_HEX),
-                    groupRosterReader = { _, _ ->
-                        listOf(AppGroupMemberRecordFfi(memberIdHex = SENDER_HEX, account = null, local = false))
+                    groupRosterReader = { _, groupIdHex ->
+                        GroupRosterFfi(
+                            groupIdHex = groupIdHex,
+                            members =
+                                listOf(
+                                    GroupMemberDetailsFfi(
+                                        memberIdHex = SENDER_HEX,
+                                        account = null,
+                                        local = false,
+                                        isAdmin = false,
+                                        isSelf = false,
+                                        npub = "npub-$SENDER_HEX",
+                                        displayName = null,
+                                    ),
+                                ),
+                            epoch = 1uL,
+                            rosterRevision = 1uL,
+                            selfMembership = SelfMembershipFfi.REMOVED,
+                            memberCount = 1u,
+                            lifecycleState = GroupLifecycleStateFfi.STABLE,
+                        )
                     },
                 )
             try {
