@@ -41,12 +41,14 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Job
 import org.junit.After
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.TimeZone
 
 /**
  * A short cached transcript is at its physical end after its first measure, so it may paint in the frame
@@ -60,13 +62,21 @@ class ConversationTranscriptRevealFrameTest {
     val composeRule = createComposeRule()
 
     private var controller: ConversationController? = null
+    private val originalTimeZone = TimeZone.getDefault()
 
     /** Width the mounted screen is held to, unspecified until a test narrows its window. */
     private var hostWidth by mutableStateOf(Dp.Unspecified)
 
-    /** Uninstalls the draw probe and cancels conversation and app-state jobs. */
+    /** Keeps the message timestamps in the baseline independent of the test host. */
+    @Before
+    fun pinScreenshotTimeZone() {
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+    }
+
+    /** Restores the time zone, uninstalls the draw probe and cancels conversation jobs. */
     @After
     fun releaseFixture() {
+        TimeZone.setDefault(originalTimeZone)
         ConversationTranscriptDrawProbe.observer = null
         controller?.let { conversation ->
             conversation.onCleared()
@@ -183,7 +193,11 @@ class ConversationTranscriptRevealFrameTest {
             "The frame inserting the catch-up kept the older tail: ${draw.visibleItemOffsets}",
             draw.visibleItemOffsets[newest] == tailOffset,
         )
-        firstUpdatedFrame.captureRoboImage("src/test/snapshots/conversation_catch_up_first_frame.png")
+        // The newest rows are in the lower half. The top edge can still be fading in while they paint.
+        val tailTop = firstUpdatedFrame.height / 2
+        Bitmap
+            .createBitmap(firstUpdatedFrame, 0, tailTop, firstUpdatedFrame.width, firstUpdatedFrame.height - tailTop)
+            .captureRoboImage("src/test/snapshots/conversation_catch_up_first_frame.png")
     }
 
     /** A short catch-up may draw at the tail. A tall message must draw at its beginning from the first update. */
