@@ -43,10 +43,10 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cancelBlockedLeave
 import dev.ipf.whitenoise.android.state.conversationNotifyMode
 import dev.ipf.whitenoise.android.state.conversationVibrationPattern
-import dev.ipf.whitenoise.android.state.inviteProfileToGroups
 import dev.ipf.whitenoise.android.state.isRetired
 import dev.ipf.whitenoise.android.state.offersLocalAbandonment
 import dev.ipf.whitenoise.android.state.profileAddableGroupsState
+import dev.ipf.whitenoise.android.state.startProfileGroupInvites
 import dev.ipf.whitenoise.android.ui.chats.newchat.DangerActionRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupActingAccountIdentity
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupMemberReviewPair
@@ -67,7 +67,6 @@ import dev.ipf.whitenoise.android.ui.profile.rememberProfileAccountWideGroups
 import dev.ipf.whitenoise.android.ui.profile.rememberProfileGroupPickerState
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 @Composable
@@ -124,6 +123,7 @@ internal fun GroupDetailsScreen(
     controller: ConversationController,
     onBack: () -> Unit,
     onLeft: () -> Unit,
+    onProfileGroupInvitesStarted: () -> Unit = onLeft,
     // Jump back to a message in the conversation (Shared Media tile tap). The
     // caller closes details and reuses the existing focus-scroll mechanism.
     onJumpToMessage: (String) -> Unit = {},
@@ -205,8 +205,7 @@ internal fun GroupDetailsScreen(
         var mediaLibraryCategory by mediaLibraryCategoryState
         val showFolderCreateState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
         var showFolderCreate by showFolderCreateState
-        val addingDmPeerToGroupsState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
-        var addingDmPeerToGroups by addingDmPeerToGroupsState
+        val addingDmPeerToGroupsState = rememberUpdatedState(false)
         // Wait for the roster so a stale or empty snapshot cannot exclude candidates.
         val showAddMemberState =
             rememberSaveable(controller.group.groupIdHex, appState.activeAccountRef) {
@@ -434,7 +433,7 @@ internal fun GroupDetailsScreen(
             GroupDetailsRoute(detailsMorph, detailsViewport.first, detailsMotion, appState, content)
         }
         if (showDmAddToGroups && dmPeerAccountIdHex != null) {
-            BackHandler { if (!addingDmPeerToGroups) showDmAddToGroups = false }
+            BackHandler { showDmAddToGroups = false }
             detailsRoute {
                 val targetTitle =
                     rememberLiveConversationTitle(appState, controller, groupTitleCopy, dmPeerAccountIdHex)
@@ -442,26 +441,17 @@ internal fun GroupDetailsScreen(
                     appState = appState,
                     target = RecipientSearch.Candidate(dmPeerAccountIdHex, targetTitle, dmPeerNpub.orEmpty()),
                     state = dmAddableGroupsState,
-                    busy = addingDmPeerToGroups,
-                    onClose = { if (!addingDmPeerToGroups) showDmAddToGroups = false },
+                    busy = false,
+                    onClose = { showDmAddToGroups = false },
                     onRetry = {
                         dmAccountWideGroups.requestMembers(dmAddableGroupsState.pendingGroupIds, retry = true)
                     },
                     onAdd = { groups ->
-                        if (!addingDmPeerToGroups) {
-                            addingDmPeerToGroups = true
-                            appState.launchMutation {
-                                try {
-                                    val added =
-                                        appState.inviteProfileToGroups(
-                                            targetRef = dmPeerAccountIdHex,
-                                            targetGroupIds = groups.map { it.group.groupIdHex },
-                                        )
-                                    if (added) showDmAddToGroups = false
-                                } finally {
-                                    addingDmPeerToGroups = false
-                                }
-                            }
+                        if (appState.startProfileGroupInvites(dmPeerAccountIdHex, targetTitle, groups)) {
+                            showDmAddToGroups = false
+                            onProfileGroupInvitesStarted()
+                        } else if (appState.profileGroupInvites.isRunningForCurrentOwner()) {
+                            appState.present(R.string.profile_group_invite_already_running)
                         }
                     },
                 )

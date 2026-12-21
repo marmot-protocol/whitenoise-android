@@ -42,13 +42,13 @@ import dev.ipf.whitenoise.android.state.BlockOutcome
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.NoticeTier
+import dev.ipf.whitenoise.android.state.ProfileGroupInviteTarget
 import dev.ipf.whitenoise.android.state.ProfileGroupPickerLoadState
 import dev.ipf.whitenoise.android.state.ToastMessage
 import dev.ipf.whitenoise.android.state.TransientNotice
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.createProfileChatGroup
 import dev.ipf.whitenoise.android.state.forwardTargetsRevision
-import dev.ipf.whitenoise.android.state.inviteProfileToGroups
 import dev.ipf.whitenoise.android.state.isUserBlocked
 import dev.ipf.whitenoise.android.state.loadTeamReporting
 import dev.ipf.whitenoise.android.state.presentationNpubFromReference
@@ -57,6 +57,7 @@ import dev.ipf.whitenoise.android.state.profileNotificationOverrides
 import dev.ipf.whitenoise.android.state.promoteProfileInGroup
 import dev.ipf.whitenoise.android.state.rethrowIfCancellation
 import dev.ipf.whitenoise.android.state.setUserBlocked
+import dev.ipf.whitenoise.android.state.startProfileGroupInvites
 import dev.ipf.whitenoise.android.state.teamReportingAvailable
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.account.startingAccount
@@ -80,7 +81,6 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsContour
 import dev.ipf.whitenoise.android.ui.settings.SettingsRouteMotion
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.map
 
 /**
  * Null means the follow status is unknown — an initial read failure must not be
@@ -152,6 +152,7 @@ internal fun ProfileSheet(
     // (item, messageIdHex): the group-context latest-message row opens this group focused on that
     // message (#4892). Defaults to a plain open for entry points that own no jump.
     onOpenGroupAtMessage: (ChatListItem, String) -> Unit = { item, _ -> onOpenGroup(item, false) },
+    onReturnToChats: () -> Unit = onDismiss,
 ) {
     val clipboard = rememberClipboardCopier()
     val context = LocalContext.current
@@ -268,7 +269,6 @@ internal fun ProfileSheet(
     var pickerParent by remember(npub) { mutableStateOf(ProfileSheetPage.PROFILE) }
     var showContactEditorDialog by remember(npub) { mutableStateOf(false) }
     var contactEditorEntry by remember(npub) { mutableStateOf(Any()) }
-    var addingToGroups by remember(npub) { mutableStateOf(false) }
     var promotingAdmin by remember(npub) { mutableStateOf(false) }
     // UI guard covers both profile actions, including "Start new group". The
     // state-layer addable-groups helper still rejects self as a defensive check
@@ -420,27 +420,15 @@ internal fun ProfileSheet(
         }
     }
 
-    /** Adds the profile to the selected groups. */
-    fun addProfileToGroups(selected: List<ChatListItem>) {
+    /** Starts background group invitations for this profile and returns straight to the chat list. */
+    fun addProfileToGroups(selected: List<ProfileGroupInviteTarget>) {
         val targetHex = hex ?: return
-        if (!owner.canAct() || addingToGroups) return
-        addingToGroups = true
-        appState.launchMutation {
-            try {
-                owner.requireCurrent()
-                val previousToast = appState.toast
-                val allAdded =
-                    appState.inviteProfileToGroups(
-                        targetRef = targetHex,
-                        targetGroupIds = selected.map { it.group.groupIdHex },
-                    )
-                if (owner.canAct()) {
-                    feedback = personProfileFeedback(previousToast, appState.toast)
-                    if (allAdded) page = pickerParent
-                }
-            } finally {
-                addingToGroups = false
-            }
+        if (!owner.canAct()) return
+        if (appState.startProfileGroupInvites(targetHex, displayTitle, selected)) {
+            owner.leave { onReturnToChats() }
+        } else if (appState.profileGroupInvites.isRunningForCurrentOwner()) {
+            appState.present(R.string.profile_group_invite_already_running)
+            feedback = appState.toast
         }
     }
 
@@ -610,12 +598,9 @@ internal fun ProfileSheet(
         noticeScope = promotionScope ?: LocalTopNoticeScope.current,
         sourceContour = appState.pendingProfileContour,
         ownerKey = owner to appState.pendingProfilePresentationId,
-        dismissEnabled = { !creatingChat && !addingToGroups && !promotingAdmin },
+        dismissEnabled = { !creatingChat && !promotingAdmin },
         onDismissStart = owner::dispose,
-        onSourceDismiss =
-            ({ currentDismiss() }).takeUnless {
-                creatingChat || addingToGroups || promotingAdmin
-            },
+        onSourceDismiss = ({ currentDismiss() }).takeUnless { creatingChat || promotingAdmin },
         onDismissRequest = { currentDismiss() },
         properties =
             DialogProperties(
@@ -630,7 +615,7 @@ internal fun ProfileSheet(
         // Register against the modal dialog's dispatcher, not the activity's;
         // otherwise the dialog consumes Back before this nested route sees it.
         BackHandler {
-            if (!creatingChat && !addingToGroups && !promotingAdmin) {
+            if (!creatingChat && !promotingAdmin) {
                 profileSheetBackPage(page, pickerParent, openGroupsInCommon)?.let { page = it } ?: dismiss()
             }
         }
@@ -652,8 +637,8 @@ internal fun ProfileSheet(
                                 target = RecipientSearch.Candidate(recipientHex, displayTitle, npub),
                                 appState = appState,
                                 state = addableGroupsState,
-                                busy = addingToGroups,
-                                onClose = { if (!addingToGroups) page = pickerParent },
+                                busy = false,
+                                onClose = { page = pickerParent },
                                 onRetry = {
                                     accountWideGroups.requestMembers(addableGroupsState.pendingGroupIds, retry = true)
                                 },

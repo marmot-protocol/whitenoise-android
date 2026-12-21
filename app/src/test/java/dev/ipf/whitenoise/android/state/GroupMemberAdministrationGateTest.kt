@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import android.os.Looper
 import androidx.compose.runtime.MutableState
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
@@ -10,7 +11,9 @@ import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -18,6 +21,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -222,21 +226,39 @@ class GroupMemberAdministrationGateTest {
             assertNull(controller.lastMutationError)
         }
 
+    /** Both roles preserve the typed failure of each destination without looking up an uncached name. */
     @Test
-    fun profileInvitesPreserveRecipientGuidanceAndFailureCounts() =
+    fun backgroundProfileInvitesKeepTypedRecipientGuidanceForBothRoles() =
         runBlocking {
+            val groups =
+                listOf(
+                    ProfileGroupInviteTarget("one", "First group"),
+                    ProfileGroupInviteTarget("two", "Second group", makeAdmin = true),
+                )
             for ((failure, resource) in inviteFailures()) {
                 val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
                 val state = appState(initialMarmotRuntime = invitationFailureRuntime(failure, calls))
-                // Generic failures must not request profiles or encode an uncached recipient name.
                 if (resource != R.string.error_try_again) state.setContactNickname(invitee, "Carol")
-                assertFalse(state.inviteProfileToGroups(invitee, listOf("one", "two")))
-                assertEquals(List(2) { "inviteMembersDetailed" }, calls.filter { it.startsWith("inviteMembers") })
+                assertTrue(state.startProfileGroupInvites(invitee, "Carol", groups))
+                val owner = state.profileGroupInvites
+                withTimeout(5_000) {
+                    while (owner.state.value?.isTerminal != true) {
+                        shadowOf(Looper.getMainLooper()).idle()
+                        delay(10)
+                    }
+                }
+                assertEquals(
+                    listOf("inviteMembersDetailed", "inviteMembersDetailedWithInitialAdmins"),
+                    calls.filter { it.startsWith("inviteMembers") },
+                )
+                val progress = checkNotNull(owner.state.value)
+                assertEquals(groups, progress.groups.map { it.target })
+                val errors = progress.groups.map { (it.result as ProfileGroupInviteResult.Failed).error }
+                assertEquals(List(2) { expectedInviteDetail(state, resource) }, errors.map { it.message })
+                assertTrue(errors.all { "PROFILE_GROUP_INVITE" in it.report })
                 assertFalse(calls.any { it.contains("profile", ignoreCase = true) })
                 if (resource == R.string.error_try_again) assertFalse("npub" in calls)
-                assertEquals(AppText.Resource(R.string.toast_couldnt_add_members), state.toast?.title)
-                assertEquals(expectedInviteDetail(state, resource), state.toast?.detail)
-                assertTrue(state.toast?.copyable == true)
+                assertNull(state.toast)
             }
         }
 

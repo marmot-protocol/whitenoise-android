@@ -663,6 +663,7 @@ class WhiteNoiseAppState private constructor(
     /** Publishes a runtime, invalidates obsolete permission work, and seeds synchronization for retained accounts. */
     private fun publishMarmotRuntime(runtime: AppMarmotRuntime) {
         if (marmotRuntime !== runtime) {
+            profileGroupInvites.clear()
             AvatarImageLoader.clearStoredAvatars()
             network.invalidateRelayHealth()
         }
@@ -679,6 +680,7 @@ class WhiteNoiseAppState private constructor(
     /** Clears only the runtime that failed and immediately fences its permission callbacks. */
     private fun clearMarmotRuntime(runtime: AppMarmotRuntime) {
         if (marmotRuntime !== runtime) return
+        profileGroupInvites.clear()
         chatMuteOwner.upgrades.endBootstrap()
         StartupDiagnostics.unbindNative(runtime.marmot)
         HistoryBackupConditions.detach(runtime.marmot)
@@ -1377,12 +1379,10 @@ class WhiteNoiseAppState private constructor(
             enqueue = ::enqueueAttachmentDownload,
             foregroundEligible = { appInForeground && !appLock.screenVisible },
         )
-    internal val forwarding =
-        AppForwarding(
-            scope = mutationsScope,
-            isOwnerSignedIn = { isForwardOwnerSignedIn(it) },
-            buildTransport = { source, destination, diagnostics -> forwardTransport(source, destination, diagnostics) },
-        )
+    internal val forwarding = createAppForwarding(mutationsScope)
+
+    /** App-wide progress for the Add to groups flow. */
+    internal val profileGroupInvites = ProfileGroupInvites(mutationsScope)
     internal val draftWriter =
         CoalescingMessageDraftWriter(
             scope = mutationsScope,
@@ -1584,6 +1584,7 @@ class WhiteNoiseAppState private constructor(
             stateDispatcher = Dispatchers.Main.immediate,
             listenerTeardown = { runtimeListenerTeardownOwner },
             activation = AccountSessionActivation(),
+            handoff = AccountSwitchLocalSnapshotHandoff(onRequestStarted = profileGroupInvites::clear),
         )
     }
     internal val maintenanceLifecycle =
@@ -1908,19 +1909,6 @@ class WhiteNoiseAppState private constructor(
         block: suspend () -> T,
     ): T = groupCommitLocks.withLock("$accountRef|$groupIdHex", block)
 
-    /** The chat list's title for [groupIdHex] while the chat list shows [accountRef], or null when it is not listed. */
-    internal fun chatTitle(
-        accountRef: String,
-        groupIdHex: String,
-    ): String? {
-        val controller = chatsController?.takeIf { it.accountRef == accountRef }
-        val item =
-            controller
-                ?.let { (it.items + it.archivedItems) }
-                ?.firstOrNull { it.group.groupIdHex.equals(groupIdHex, ignoreCase = true) }
-        return item?.let { chatListItemDisplayTitle(it, this, notificationGroupTitleCopy(appContext)) }
-    }
-
     /** Runs [block] holding this group's commit lock, taking it only when the caller does not hold it already. */
     internal suspend fun <T> withGroupCommitLockHeld(
         accountRef: String,
@@ -2140,6 +2128,7 @@ class WhiteNoiseAppState private constructor(
     /** Retires observation tickets whenever destructive recovery replaces the runtime generation. */
     private fun applyDestructiveWipeRuntimeState(state: DestructiveAccountWipeRuntimeState) {
         if (runtimeGeneration != state.runtimeGeneration) {
+            profileGroupInvites.clear()
             AvatarImageLoader.clearStoredAvatars()
             shortcutSwitchWarmCache.clear()
             actionColors.clear()
@@ -2273,6 +2262,10 @@ class WhiteNoiseAppState private constructor(
 
     /** Runs short local DB, projection, or control-plane FFI work on [marmotIoDispatcher]. */
     suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = dispatchMarmot(marmotIoDispatcher, block)
+
+    /** Runs an IO operation only if its native runtime still exists when dispatched. */
+    internal suspend fun <T> marmotIoIfAvailable(block: suspend MarmotInterface.() -> T): T? =
+        withContext(marmotIoDispatcher) { marmotOrNull()?.requireAdmittedGroupChangeRuntime()?.block() }
 
     /** Measures one short FFI attempt on [marmotIoDispatcher] under the current analytics permission. */
     suspend fun <T> marmotIo(
@@ -3297,6 +3290,7 @@ class WhiteNoiseAppState private constructor(
      */
     internal fun clearCrossAccountCaches(interactiveSwitch: Boolean = false) {
         assertMainThread { "clearCrossAccountCaches" }
+        profileGroupInvites.clear()
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .resetForAccount()
         // Revoke decrypted speech and voice playback before another identity can use controls.

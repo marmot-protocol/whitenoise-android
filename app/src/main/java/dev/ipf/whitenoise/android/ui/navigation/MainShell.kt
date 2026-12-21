@@ -4,8 +4,6 @@ package dev.ipf.whitenoise.android.ui.navigation
 
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,7 +24,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -79,7 +76,6 @@ import dev.ipf.whitenoise.android.ui.conversation.canonicalMessageId
 import dev.ipf.whitenoise.android.ui.conversation.conversationScrollKey
 import dev.ipf.whitenoise.android.ui.conversation.hasVisibleComposer
 import dev.ipf.whitenoise.android.ui.conversation.media.attachmentInstallerHandoffEffect
-import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardOperationStatusHost
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationSurfaceState
 import dev.ipf.whitenoise.android.ui.devices.SignInDevicesRouteEffect
 import dev.ipf.whitenoise.android.ui.group.LocalChatDetailsSubScreens
@@ -1309,7 +1305,7 @@ internal fun MainShell(
             releaseNotificationFirstFrameGate = releaseNotificationFirstFrameGate,
         )
     }
-    val forwardOperationVisible by appState.forwarding.visible.collectAsState(initial = false)
+    val topStatus = rememberMainShellBackgroundStatusVisibility(appState)
     val playbackVisible = appState.observePlaybackTransportVisible()
     // The open or closing conversation beside the list owns the one player bar.
     val conversationBesideList = twoPane && (selectedChat != null || accountOwnedExitingConversationContent != null)
@@ -1329,20 +1325,9 @@ internal fun MainShell(
         dictationComposerRoute = dictationComposerRoute,
         appLockScreenVisible = appState.appLock.screenVisible,
         persistentTopContent = {
-            ForwardOperationStatusHost(appState)
-            if (voiceCapsule != null) {
-                PersistentVoiceCapture(voiceCapsule, padStatusBars = !forwardOperationVisible)
-            }
-            if (playbackInShell) {
-                Box(if (forwardOperationVisible || voiceCapsule != null) Modifier else Modifier.statusBarsPadding()) {
-                    dev.ipf.whitenoise.android.ui.conversation.PlaybackTransportBar(
-                        appState,
-                        onBodyClick = guardedPlaybackSourceOpen,
-                    )
-                }
-            }
+            MainShellPersistentTopBars(appState, topStatus, voiceCapsule, playbackInShell, guardedPlaybackSourceOpen)
         },
-        persistentTopContentConsumesStatusBars = forwardOperationVisible || playbackInShell || voiceCapsule != null,
+        persistentTopContentConsumesStatusBars = topStatus.anyVisible || playbackInShell || voiceCapsule != null,
         playbackHost = shellPlaybackHost,
         handoffOwner = appState.activeAccountRef to appState.runtimeGeneration,
         handoffDestination =
@@ -1391,6 +1376,12 @@ internal fun MainShell(
             onDismissProfile = {
                 chatListReturnHeadSnap = dismissChatListProfile(chatListReturnHeadSnap)
                 appState.clearPresentedProfile()
+            },
+            onReturnToChats = {
+                chatListReturnHeadSnap = dismissChatListProfile(chatListReturnHeadSnap)
+                returnToChatsFromProfile(appState, chatsController, ::closeConversationForNotificationRoute) {
+                    shellNav(ShellNavEvent.ReturnToChats)
+                }
             },
             onClosePicker = { chatListReturnHeadSnap = dismissChatListProfile(chatListReturnHeadSnap) },
         ) {
@@ -1837,6 +1828,11 @@ internal fun MainShell(
                                         // so durably commit the tap's read cursor here (#1016).
                                         commitNotificationReadThrough()
                                         backOutOfConversation(content)
+                                    },
+                                    onReturnToChats = {
+                                        commitNotificationReadThrough()
+                                        backOutOfConversation(content)
+                                        shellNav(ShellNavEvent.ReturnToChats)
                                     },
                                     // Beside the chat list, system Back leaves the app as it does from the list.
                                     systemBackClosesConversation = !twoPane,

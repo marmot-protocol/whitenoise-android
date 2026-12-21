@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_group_invite_adding_person">Aggiunta di %1$s</string>
+    <string name="profile_group_invite_stopping">Arresto degli inviti ai gruppi…</string>
+    <string name="profile_group_invite_cancelled">Aggiunta ai gruppi interrotta</string>
+    <string name="profile_group_invite_already_running">Attendi il completamento degli inviti ai gruppi in corso</string>
+    <plurals name="profile_group_invite_summary_failed">
+        <item quantity="one">%1$d invito a un gruppo non riuscito</item>
+        <item quantity="other">%1$d inviti ai gruppi non riusciti</item>
+    </plurals>
+    <plurals name="profile_group_invite_summary_skipped">
+        <item quantity="one">Invito saltato per %1$d gruppo</item>
+        <item quantity="other">Inviti saltati per %1$d gruppi</item>
+    </plurals>
+    <string name="profile_group_invite_details_title">Inviti per %1$s</string>
+    <string name="profile_group_invite_pending">In attesa</string>
+    <string name="profile_group_invite_adding">Aggiunta…</string>
+    <string name="profile_group_invite_waited">Saltato (Aspetta)</string>
+    <string name="profile_group_invite_failed">Invito non riuscito</string>
+    <string name="profile_group_invite_admin_status">%1$s · Ammin</string>
+    <string name="profile_group_invite_copy_report">Copia segnalazione errore</string>
+    <plurals name="profile_group_invite_skipped_short">
+        <item quantity="one">%1$d saltato</item>
+        <item quantity="other">%1$d saltati</item>
+    </plurals>
+</resources>

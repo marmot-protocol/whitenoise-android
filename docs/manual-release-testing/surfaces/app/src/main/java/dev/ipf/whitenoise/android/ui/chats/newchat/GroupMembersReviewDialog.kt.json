@@ -49,17 +49,6 @@
     ],
     "source_coverage": [
       {
-        "surface": "Invitation review scroll boundaries",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/GroupMembersReviewDialog.kt",
-        "anchor": "fadingVerticalScroll(",
-        "test_ids": [
-          "SCR-001",
-          "SCR-002",
-          "SCR-003",
-          "SCR-004"
-        ]
-      },
-      {
         "surface": "R.string.cancel",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/GroupMembersReviewDialog.kt",
         "anchor": "R.string.cancel",

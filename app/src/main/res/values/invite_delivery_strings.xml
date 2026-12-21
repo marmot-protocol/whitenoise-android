@@ -6,15 +6,8 @@
     <string name="toast_invitation_queued">Invitation queued</string>
     <!-- White Noise could not confirm whether the group change was sent. The Members screen shows its later state. -->
     <string name="toast_invitation_unconfirmed">Invitation not confirmed yet</string>
-    <string name="toast_invitations_sending_to_groups">Sending invitations to selected groups</string>
-    <string name="toast_invitations_queued">Invitations queued</string>
-    <string name="toast_invitations_unconfirmed">Invitations not confirmed yet</string>
     <!-- Adding one person to several groups: White Noise accepted the request for every group, but some invitations are queued or unconfirmed, so none is claimed as sent. -->
     <string name="toast_invitations_started_for_groups">Invitations submitted for selected groups</string>
-    <!-- Adding one person to several groups: the request was accepted for some groups, and the user chose to wait on the others. Two sentences. -->
-    <string name="toast_invitations_started_some_groups_waited">Invitations submitted for some groups. The others wait for you to try again.</string>
-    <!-- Adding one person to several groups: the request was accepted for some groups and failed for others. Two sentences. -->
-    <string name="toast_invitations_started_some_groups_failed">Invitations submitted for some groups. Some failed.</string>
     <string name="invite_note_some_queued">Some invitations are queued.</string>
     <string name="invite_note_some_unconfirmed">Some invitations aren’t confirmed yet.</string>
     <string name="invite_result_detail_lines" translatable="false">%1$s\n%2$s</string>

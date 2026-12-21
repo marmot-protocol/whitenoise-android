@@ -37,6 +37,7 @@ internal class AppForwarding(
         )
     val state: StateFlow<ForwardOperationSnapshot?> = operation.state
     val visible = state.map { it != null }.distinctUntilChanged()
+    val isVisible: Boolean get() = state.value != null
 
     /** Phase timings of the visible forward operation, present only while local diagnostics are active. */
     private var activeDiagnostics: ForwardDiagnostics? = null
@@ -125,3 +126,11 @@ internal class AppForwarding(
         return started
     }
 }
+
+/** Builds the app-wide forwarding owner wired to this state's mutation scope and transports. */
+internal fun WhiteNoiseAppState.createAppForwarding(scope: CoroutineScope): AppForwarding =
+    AppForwarding(
+        scope = scope,
+        isOwnerSignedIn = { isForwardOwnerSignedIn(it) },
+        buildTransport = { source, destination, diagnostics -> forwardTransport(source, destination, diagnostics) },
+    )

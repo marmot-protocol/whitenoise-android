@@ -4,6 +4,15 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "GroupMembersReviewBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/GroupMemberReviewRow.kt",
+        "anchor": "fun GroupMembersReviewBody(",
+        "test_ids": [
+          "GRP-030",
+          "GRP-034"
+        ]
+      },
+      {
         "surface": "GroupMemberReviewRow",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/GroupMemberReviewRow.kt",
         "anchor": "fun GroupMemberReviewRow(",
@@ -22,6 +31,22 @@
         ]
       },
       {
+        "surface": "GroupReviewDestinationRoleRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/GroupMemberReviewRow.kt",
+        "anchor": "fun GroupReviewDestinationRoleRow(",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "GroupReviewDestinationLabel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/GroupMemberReviewRow.kt",
+        "anchor": "fun GroupReviewDestinationLabel(",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
         "surface": "GroupReviewAvatar",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/GroupMemberReviewRow.kt",
         "anchor": "fun GroupReviewAvatar(",
@@ -32,6 +57,17 @@
       }
     ],
     "source_coverage": [
+      {
+        "surface": "Invitation review scroll boundaries",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/GroupMemberReviewRow.kt",
+        "anchor": "fadingVerticalScroll(",
+        "test_ids": [
+          "SCR-001",
+          "SCR-002",
+          "SCR-003",
+          "SCR-004"
+        ]
+      },
       {
         "surface": "R.string.member",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/GroupMemberReviewRow.kt",

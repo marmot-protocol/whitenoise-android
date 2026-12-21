@@ -305,7 +305,9 @@ internal fun accountSwitchProfileSeed(
     )
 
 /** Main-confined latest-wins owner for the one-shot account-switch handoff. */
-internal class AccountSwitchLocalSnapshotHandoff {
+internal class AccountSwitchLocalSnapshotHandoff(
+    private val onRequestStarted: () -> Unit = {},
+) {
     private val requests = StalenessGuard()
 
     /** The launch's chat-list read started beside `Marmot.start()`, until startup activation takes it. */
@@ -323,20 +325,22 @@ internal class AccountSwitchLocalSnapshotHandoff {
 
     /** Starts a switch request and discards any snapshot from its predecessor. */
     fun beginRequest(accountRef: String? = null): Long =
-        requests.advance {
-            pending = null
-            replaceRequest(accountRef)
-        }
+        requests
+            .advance {
+                pending = null
+                replaceRequest(accountRef)
+            }.also { onRequestStarted() }
 
     /** Reserves automatic succession only if the original logout intent still owns this exact generation. */
     fun beginRequestIfCurrent(
         expected: Long,
         accountRef: String,
     ): Long? =
-        requests.advanceIfCurrent(expected) {
-            pending = null
-            replaceRequest(accountRef)
-        }
+        requests
+            .advanceIfCurrent(expected) {
+                pending = null
+                replaceRequest(accountRef)
+            }?.also { onRequestStarted() }
 
     private fun replaceRequest(accountRef: String?) {
         requestedAccountRef = accountRef
