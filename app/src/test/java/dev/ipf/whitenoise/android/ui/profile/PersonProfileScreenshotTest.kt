@@ -43,6 +43,13 @@ class PersonProfileScreenshotTest : ShotsComposeTest() {
 
     @Test fun light() = profile("light")
 
+    @Test fun website() = profile("website", website = "https://example.com")
+
+    @Test fun websiteDark() = profile("website_dark", dark = true, website = "https://example.com")
+
+    @Test
+    fun websiteLargeRtl() = profile("website_large_rtl", rtl = true, scale = 1.6f, website = "https://example.com")
+
     @Test fun dark() = profile("dark", dark = true)
 
     @Test fun amoled() = profile("amoled", dark = true, amoled = true)
@@ -207,7 +214,7 @@ class PersonProfileScreenshotTest : ShotsComposeTest() {
     }
 
     /** Uses pure projection values and empty callbacks, with no native effects or private key material. */
-    @Suppress("LongParameterList")
+    @Suppress("LongParameterList", "LongMethod")
     private fun profile(
         name: String,
         dark: Boolean = false,
@@ -222,6 +229,7 @@ class PersonProfileScreenshotTest : ShotsComposeTest() {
         followed: Boolean = false,
         ready: Boolean = false,
         nip05: String = "alice@example.com",
+        website: String? = null,
     ) {
         composeRule.setContent {
             CompositionLocalProvider(
@@ -254,6 +262,7 @@ class PersonProfileScreenshotTest : ShotsComposeTest() {
                                 self,
                                 titleIsPublicKey = nameless,
                                 publishedNameIsPublicKey = nameless,
+                                website = website,
                             ),
                         scroll = rememberScrollState(),
                         follow = follow,

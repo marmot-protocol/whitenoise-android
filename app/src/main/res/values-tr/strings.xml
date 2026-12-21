@@ -2307,6 +2307,7 @@
     <string name="profile_suggest_name">İsim öner</string>
     <string name="profile_restore_saved_name">Kayıtlı adı geri yükle</string>
     <string name="profile_lightning_address">Lightning adresi</string>
+    <string name="profile_website">Web sitesi</string>
     <string name="profile_image_failed">Bu resim yüklenemedi. Başka bir resim seçin veya tekrar deneyin.</string>
     <string name="profile_publish_failed">Profiliniz kaydedilemedi. Bilgilerinizi kontrol edip tekrar deneyin.</string>
     <string name="developer_republish_help">Geçerli yerel materyali döndürmeden yeniden yayımlar.</string>

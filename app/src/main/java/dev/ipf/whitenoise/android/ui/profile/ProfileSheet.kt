@@ -32,7 +32,6 @@ import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
-import dev.ipf.whitenoise.android.core.Nip05Resolver
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.DmCreationInteraction
@@ -214,12 +213,15 @@ internal fun ProfileSheet(
         if (resolved != null) appState.refreshProfile(resolved)
     }
 
+    val profileWebsite = rememberProfileWebsite(appState, hex)
+
     val cachedProfile = hex?.let { appState.userProfile(it) }
     val profile =
         resolveProfileSheetMetadata(
             cached = cachedProfile,
             discovered = appState.pendingProfileMetadata,
             cachedAvatarUrl = hex?.let { appState.avatarUrl(it) },
+            website = profileWebsite,
         )
     val presentationNpub =
         presentationNpubFromReference(
@@ -250,10 +252,7 @@ internal fun ProfileSheet(
     val avatarImageAvailable = rememberOpenedProfileAvatar(appState, owner, hex, pictureUrl)
     val about = profile.about
     val nip05 = profile.nip05
-    var nip05ResolvedHex by remember(nip05) { mutableStateOf<String?>(null) }
-    LaunchedEffect(nip05) {
-        nip05ResolvedHex = nip05?.let { Nip05Resolver.resolve(it) }
-    }
+    val nip05ResolvedHex = rememberNip05ResolvedHex(nip05)
     val nip05Verified = recipientNip05Verified(nip05, nip05ResolvedHex, hex)
     val lightningAddress = profile.lightningAddress
     val activeAccountHex = appState.activeAccount?.accountIdHex
@@ -486,6 +485,7 @@ internal fun ProfileSheet(
                     self = targetIsSelf,
                     titleIsPublicKey = contactNickname == null && titleIsPublicKey,
                     publishedNameIsPublicKey = titleIsPublicKey,
+                    website = profile.website,
                 ),
             scroll = contentScrollState,
             follow = followRow,

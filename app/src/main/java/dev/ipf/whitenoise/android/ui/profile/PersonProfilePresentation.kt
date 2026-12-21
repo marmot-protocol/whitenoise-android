@@ -96,6 +96,8 @@ internal data class PersonProfilePresentation(
     val self: Boolean,
     val titleIsPublicKey: Boolean = false,
     val publishedNameIsPublicKey: Boolean = false,
+    /** Canonical http(s) profile website from kind-0 metadata (#5564), or null when none is stored. */
+    val website: String? = null,
 )
 
 /**

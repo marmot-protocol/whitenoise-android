@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.Nip05Address
 import dev.ipf.whitenoise.android.core.ProfileFieldValidation
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
+import dev.ipf.whitenoise.android.ui.parsedOpenableMarkdownLink
 
 internal data class ProfileSheetMetadata(
     val displayName: String?,
@@ -12,6 +13,7 @@ internal data class ProfileSheetMetadata(
     val about: String?,
     val nip05: String?,
     val lightningAddress: String?,
+    val website: String?,
 )
 
 private inline fun firstSanitizedProfileField(
@@ -30,6 +32,16 @@ private fun sanitizedProfileLightningAddress(raw: String?): String? =
         ?.takeIf { it.isNotEmpty() && ProfileFieldValidation.isAcceptableLud16(it) }
 
 /**
+ * The kind-0 website (#5564) canonicalized through the shared link policy, so display and the
+ * eventual open see the same destination. Only http(s) qualifies: a stored `mailto:` or any
+ * other scheme is not a website and never becomes tappable.
+ */
+private fun sanitizedProfileWebsite(raw: String?): String? =
+    parsedOpenableMarkdownLink(raw.orEmpty())
+        ?.destination
+        ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+
+/**
  * Keeps locally materialized fields authoritative without letting a sparse or
  * invalid cached record hide richer metadata carried by a discovery result.
  */
@@ -37,6 +49,7 @@ internal fun resolveProfileSheetMetadata(
     cached: UserProfileMetadataFfi?,
     discovered: UserProfileMetadataFfi?,
     cachedAvatarUrl: String?,
+    website: String? = null,
 ): ProfileSheetMetadata =
     ProfileSheetMetadata(
         displayName =
@@ -78,4 +91,5 @@ internal fun resolveProfileSheetMetadata(
                 discovered?.lud16,
                 sanitize = ::sanitizedProfileLightningAddress,
             ),
+        website = sanitizedProfileWebsite(website),
     )

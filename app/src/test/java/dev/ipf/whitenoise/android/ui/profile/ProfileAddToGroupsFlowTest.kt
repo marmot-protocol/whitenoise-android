@@ -651,6 +651,11 @@ private class NestedInviteRuntimeFixture(
                 "isUserBlocked", "isFollowing" -> relationship(name, args)
                 // The profile asks once whether this build can reach the White Noise team.
                 "moderationReportingAvailable" -> false
+                // The profile reads the target's kind-0 website (#5564); this fixture stores none.
+                "userProfileWebsite" -> {
+                    expect(name, args, listOf(targetHex))
+                    null
+                }
                 "groupCommitDelivery" -> {
                     expect(name, args, listOf(selfRef, group.groupIdHex))
                     null

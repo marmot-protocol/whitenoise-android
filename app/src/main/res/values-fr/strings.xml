@@ -2315,6 +2315,7 @@
     <string name="profile_suggest_name">Suggérer un nom</string>
     <string name="profile_restore_saved_name">Restaurer le nom enregistré</string>
     <string name="profile_lightning_address">Adresse Lightning</string>
+    <string name="profile_website">Site web</string>
     <string name="profile_image_failed">Impossible de charger cette image. Choisissez une autre image ou réessayez.</string>
     <string name="profile_publish_failed">Impossible d’enregistrer le profil. Réessayez.</string>
     <string name="developer_republish_help">Republie le matériel local actuel sans le renouveler.</string>

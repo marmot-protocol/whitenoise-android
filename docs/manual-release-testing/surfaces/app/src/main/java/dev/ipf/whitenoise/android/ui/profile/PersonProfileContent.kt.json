@@ -1,6 +1,6 @@
 {
   "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
-  "legacy_sha256": "ce847f790ca86133d370a5f7c6c41f82adc4975f5ad9c68855a89a9cce0a2770",
+  "legacy_sha256": "2e8a02122625f123e4d5624780ae6cd0371dd6ac1fbb26eef457f2be07277c9a",
   "categories": {
     "composable_surfaces": [
       {
@@ -49,6 +49,24 @@
           "ACC-001",
           "ACC-002",
           "PRO-001"
+        ]
+      },
+      {
+        "surface": "PersonProfileNip05Row",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
+        "anchor": "fun PersonProfileNip05Row(",
+        "test_ids": [
+          "ACC-001",
+          "PRO-001",
+          "FIND-007"
+        ]
+      },
+      {
+        "surface": "PersonProfileWebsiteRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
+        "anchor": "fun PersonProfileWebsiteRow(",
+        "test_ids": [
+          "ACC-028"
         ]
       },
       {
@@ -139,6 +157,14 @@
         "test_ids": [
           "ACC-001",
           "PRO-001"
+        ]
+      },
+      {
+        "surface": "R.string.profile_website",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
+        "anchor": "R.string.profile_website",
+        "test_ids": [
+          "ACC-028"
         ]
       },
       {

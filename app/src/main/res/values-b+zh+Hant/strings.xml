@@ -2261,6 +2261,7 @@
     <string name="profile_suggest_name">建議名稱</string>
     <string name="profile_restore_saved_name">還原已儲存的名稱</string>
     <string name="profile_lightning_address">Lightning 位址</string>
+    <string name="profile_website">網站</string>
     <string name="profile_image_failed">無法載入此圖片。請選擇其他圖片或重試。</string>
     <string name="profile_publish_failed">您的配置檔案無法儲存 。 檢查你的細節再試一次</string>
     <string name="developer_republish_help">重新發布目前本機資料，不進行輪替。</string>

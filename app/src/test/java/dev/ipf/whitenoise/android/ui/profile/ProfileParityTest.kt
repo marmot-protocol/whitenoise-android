@@ -21,6 +21,35 @@ import org.junit.Test
 import java.io.File
 
 class ProfileParityTest {
+    @Test
+    fun profileWebsiteIsCanonicalizedAndRejectsUnsafeValues() {
+        val valid =
+            resolveProfileSheetMetadata(
+                cached = null,
+                discovered = null,
+                cachedAvatarUrl = null,
+                website = " https://Example.com/about ",
+            )
+        assertEquals("https://example.com/about", valid.website)
+
+        assertNull(
+            resolveProfileSheetMetadata(
+                cached = null,
+                discovered = null,
+                cachedAvatarUrl = null,
+                website = "javascript:alert(1)",
+            ).website,
+        )
+        assertNull(
+            resolveProfileSheetMetadata(
+                cached = null,
+                discovered = null,
+                cachedAvatarUrl = null,
+                website = "https://user:password@example.com",
+            ).website,
+        )
+    }
+
     @Test fun sparseCachedProfileFallsBackToDiscoveryMetadataFieldByField() {
         val cached =
             UserProfileMetadataFfi(

@@ -34,12 +34,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -55,6 +58,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.Nip05Address
 import dev.ipf.whitenoise.android.ui.EmojiLabel
+import dev.ipf.whitenoise.android.ui.WebLinkConfirmation
 import dev.ipf.whitenoise.android.ui.account.StartingAccount
 import dev.ipf.whitenoise.android.ui.account.StartingAccountIndicator
 import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
@@ -71,6 +75,7 @@ import dev.ipf.whitenoise.android.ui.common.isKnownAgentAccount
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
+import dev.ipf.whitenoise.android.ui.openMarkdownLink
 import dev.ipf.whitenoise.android.ui.settings.CopyablePublicKey
 import dev.ipf.whitenoise.android.ui.settings.SettingsBottomAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsContour
@@ -80,6 +85,7 @@ import dev.ipf.whitenoise.android.ui.theme.AmoledProfileActionContainerColor
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
+import java.net.URI
 
 /**
  * Person Profile surface consuming real identity/relationship state and leaving every mutation to its owner.
@@ -268,28 +274,13 @@ private fun PersonProfileIdentity(
             }
         }
         person.nip05?.let { address ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related / 2),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    Nip05Address.forDisplay(address),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.MiddleEllipsis,
-                )
-                if (person.nip05Verified) {
-                    Icon(
-                        painterResource(R.drawable.ic_verified_filled),
-                        stringResource(R.string.profile_nip05_verified),
-                        Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            PersonProfileNip05Row(address = address, verified = person.nip05Verified)
         }
         person.lightningAddress?.let { address ->
             PersonProfileLightningRow(address = address, onCopy = onCopyLightning)
+        }
+        person.website?.let { url ->
+            PersonProfileWebsiteRow(url = url)
         }
         if (keyShown) {
             // One key: short until tapped, then copied and expanded in full (#3321, #3565).
@@ -302,6 +293,87 @@ private fun PersonProfileIdentity(
                 readyToChat = ready && person.titleIsPublicKey,
             )
         }
+    }
+}
+
+/** The declared NIP-05 address, with its verification check when the address resolved to this person. */
+@Suppress("FunctionNaming")
+@Composable
+private fun PersonProfileNip05Row(
+    address: String,
+    verified: Boolean,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related / 2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            Nip05Address.forDisplay(address),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.MiddleEllipsis,
+        )
+        if (verified) {
+            Icon(
+                painterResource(R.drawable.ic_verified_filled),
+                stringResource(R.string.profile_nip05_verified),
+                Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * The person's kind-0 website (#5813), already canonicalized to an openable http(s) destination
+ * by the metadata sanitizer. The tap opens the shared external-link confirmation first, and the
+ * confirmed open re-enters the link policy, so what opens is exactly what was validated.
+ */
+@Suppress("FunctionNaming")
+@Composable
+private fun PersonProfileWebsiteRow(url: String) {
+    val context = LocalContext.current
+    val host =
+        remember(url) {
+            runCatching { URI(url).host }.getOrNull()?.takeIf(String::isNotBlank) ?: url
+        }
+    var confirmWebsite by remember { mutableStateOf(false) }
+    Row(
+        modifier =
+            Modifier
+                .heightIn(min = 48.dp)
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.profile_website),
+                    onClick = { confirmWebsite = true },
+                ).padding(horizontal = WhiteNoiseSpacing.Related)
+                .testTag("person_profile.website"),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            host,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.MiddleEllipsis,
+        )
+        Icon(
+            painterResource(R.drawable.ic_open_in_new),
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    if (confirmWebsite) {
+        WebLinkConfirmation(
+            url = url,
+            onDismiss = { confirmWebsite = false },
+            onConfirm = {
+                confirmWebsite = false
+                openMarkdownLink(context, url)
+            },
+        )
     }
 }
 

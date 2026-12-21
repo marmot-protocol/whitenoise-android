@@ -2406,6 +2406,7 @@
     <string name="profile_suggest_name">Ehdota nimeä</string>
     <string name="profile_restore_saved_name">Palauta tallennettu nimi</string>
     <string name="profile_lightning_address">Lightning-osoite</string>
+    <string name="profile_website">Verkkosivusto</string>
     <string name="profile_image_failed">Kuvaa ei voitu ladata. Valitse toinen kuva tai yritä uudelleen.</string>
     <string name="profile_publish_failed">Profiilia ei voitu tallentaa. Tarkista tietosi ja yritä uudelleen.</string>
     <string name="developer_republish_help">Julkaisee nykyisen paikallisen materiaalin uudelleen vaihtamatta sitä.</string>

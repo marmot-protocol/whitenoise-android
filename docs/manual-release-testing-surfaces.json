@@ -19218,6 +19218,32 @@
         ]
       },
       {
+        "surface": "R.string.profile_website",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
+        "anchor": "R.string.profile_website",
+        "test_ids": [
+          "ACC-028"
+        ]
+      },
+      {
+        "surface": "PersonProfileNip05Row",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
+        "anchor": "fun PersonProfileNip05Row(",
+        "test_ids": [
+          "ACC-001",
+          "PRO-001",
+          "FIND-007"
+        ]
+      },
+      {
+        "surface": "PersonProfileWebsiteRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
+        "anchor": "fun PersonProfileWebsiteRow(",
+        "test_ids": [
+          "ACC-028"
+        ]
+      },
+      {
         "surface": "R.string.profile_unfollow",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
         "anchor": "R.string.profile_unfollow",

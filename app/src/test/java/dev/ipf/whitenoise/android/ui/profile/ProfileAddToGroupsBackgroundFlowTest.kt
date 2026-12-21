@@ -474,6 +474,8 @@ private class BackgroundInviteRuntimeFixture(
                 "displayName" -> names.getValue(readIdentity(name, args))
                 "isUserBlocked", "isFollowing" -> false
                 "moderationReportingAvailable" -> false
+                // The profile reads the target's kind-0 website (#5813); this fixture stores none.
+                "userProfileWebsite" -> null
                 "groupCommitDelivery" -> null
                 "groupConversationSnapshot" -> snapshot(name, args)
                 "inviteMembersDetailed" -> invite(name, args, withAdmins = false)
