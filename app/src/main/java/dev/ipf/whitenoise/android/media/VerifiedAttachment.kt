@@ -110,5 +110,27 @@ internal fun AttachmentVerificationFfi.requireForwardable() {
     }
 }
 
+/**
+ * Whether a local-only retained slot may be forwarded using only MDK's verified MIME and sanitized name.
+ *
+ * When a retained slot's wire descriptor could not be parsed (e.g. a legacy locator-less `imeta` tag), MDK's
+ * `HandoffSource` leaves `declaredMediaType` empty and sets `declaredMatch = UNRECOGNIZED`. Safe sniffed
+ * bodies are allowed while executables, runnable extensions, and declared-type mismatches stay refused.
+ */
+internal fun AttachmentVerificationFfi.canForwardLocalOnly(): Boolean {
+    val refused = openClass == AttachmentOpenClassFfi.RUNS_CODE || kind == AttachmentKindFfi.EXECUTABLE
+    return !refused &&
+        (
+            declaredMatch == AttachmentDeclaredMatchFfi.MATCHES ||
+                opaqueFile ||
+                (declaredMatch == AttachmentDeclaredMatchFfi.UNRECOGNIZED && declaredMediaType.isEmpty())
+        )
+}
+
+/** Enforces [canForwardLocalOnly] before materializing a local-only retained slot without a remote descriptor. */
+internal fun AttachmentVerificationFfi.requireForwardableLocalOnly() {
+    if (!canForwardLocalOnly()) throw UnverifiedForwardException()
+}
+
 /** A verification refusal is final. It must not trigger another network download. */
 internal class UnverifiedForwardException : IOException("attachment type cannot be forwarded")

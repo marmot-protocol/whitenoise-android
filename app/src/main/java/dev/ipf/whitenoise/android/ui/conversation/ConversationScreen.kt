@@ -411,7 +411,6 @@ internal fun ConversationScreen(
     // Non-null while the batch picker is open: the payloads captured when it opened.
     val batchActionStates =
         remember(chat.id, conversationAccountRef, appState.runtimeGeneration) { ConversationBatchActionStates() }
-    var batchForwardSnapshot by batchActionStates.forwardSnapshot
     var batchInfoOrigin by batchActionStates.infoOrigin
     var batchInfoSelection by batchActionStates.infoSelection
     val batchDeleteStates =
@@ -748,17 +747,13 @@ internal fun ConversationScreen(
             pendingTimelineRemovedMessageIds = pendingTimelineRemovals,
             eligibilityNowSeconds = eligibilityNowSeconds,
             mediaCacheRevisionState = mediaCacheRevisionState,
+            actionStates = batchActionStates,
         )
     }
     val selectionMode = presentationState.hasSelectedMessages
     LaunchedEffect(selectionMode) {
         if (selectionMode) clearTextSelection()
-        if (!selectionMode) {
-            batchForwardSnapshot = null
-            showBatchDeleteConfirm = false
-            batchInfoSelection = null
-            batchDeleteRetryState = null
-        }
+        if (!selectionMode) clearBatchSelectionOverlays(batchActionStates, batchDeleteStates)
     }
     val composerPresentation =
         rememberConversationComposerPresentation(

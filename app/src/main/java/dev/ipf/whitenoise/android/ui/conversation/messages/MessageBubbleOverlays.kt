@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.NonRestartableComposable
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.media.attachmentLabel
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -13,12 +14,17 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.authoritativeEditHistory
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.dismissReports
+import dev.ipf.whitenoise.android.state.localForwardSlots
+import dev.ipf.whitenoise.android.state.nativeOnlyForwardSlots
+import dev.ipf.whitenoise.android.state.nativeSourceMessageIdsByMessage
+import dev.ipf.whitenoise.android.state.ownsForwardProbe
 import dev.ipf.whitenoise.android.state.reportsFor
 import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.state.teamReportingAvailable
 import dev.ipf.whitenoise.android.ui.ComposerEmojiLibrary
 import dev.ipf.whitenoise.android.ui.common.allowedAvatarSource
 import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerSheet
+import dev.ipf.whitenoise.android.ui.conversation.probeBatchSlotsWithRetry
 import dev.ipf.whitenoise.android.ui.rememberConversationEmojiPicker
 import dev.ipf.whitenoise.android.ui.rememberInstalledEmojiPicker
 import dev.ipf.whitenoise.android.ui.settings.ChatQuickReactionEditor
@@ -106,18 +112,13 @@ private fun MessageBubbleSheets(
         MessageBubbleInfoHost(controller, appState, surfaces, actionInputs, inputs)
     }
     if (inputs.forwardPickerVisible && openForwardPayload != null) {
-        ForwardMessageSheet(
-            origin = surfaces.forwardOrigin,
+        MessageBubbleForwardSheetHost(
+            controller = controller,
             appState = appState,
-            payloads = listOf(openForwardPayload),
-            sourceAccountRef = controller.boundAccountRef,
-            originGroupIdHex = record.groupIdHex,
-            sourceActionsRestricted = { controller.restrictsLocalMessageActions },
-            onDismiss = {
-                surfaces.forwardSheetOpen = false
-                surfaces.forwardSnapshot = null
-                actionInputs.onActionMenuOpenChange(false)
-            },
+            surfaces = surfaces,
+            actionInputs = actionInputs,
+            inputs = inputs,
+            openForwardPayload = openForwardPayload,
         )
     }
     if (surfaces.deleteDialogOpen) {
@@ -129,6 +130,73 @@ private fun MessageBubbleSheets(
             actions = messageActions,
         )
     }
+}
+
+/** Forward sheet host for one bubble, preserving request persistence and confirmation gating. */
+@Composable
+@Suppress("FunctionNaming", "LongParameterList")
+private fun MessageBubbleForwardSheetHost(
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    surfaces: MessageBubbleSurfaceState,
+    actionInputs: MessageBubbleActions.Inputs,
+    inputs: MessageBubbleOverlayInputs,
+    openForwardPayload: dev.ipf.whitenoise.android.core.ForwardMessagePayload,
+) {
+    val onActionMenuOpenChange = actionInputs.onActionMenuOpenChange
+    val payloads = listOf(openForwardPayload)
+    val verifySubmit: (suspend () -> Boolean)? =
+        if (payloadsNeedNativeSubmitVerification(payloads, controller)) {
+            {
+                val mediaPayload = openForwardPayload as? ForwardMessagePayload.Media
+                val slots = mediaPayload?.localForwardSlots().orEmpty()
+                val nativeOnly = mediaPayload?.nativeOnlyForwardSlots().orEmpty()
+                val missing =
+                    slots.filter { slot ->
+                        slot in nativeOnly || !controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex)
+                    }
+                if (missing.isEmpty()) {
+                    true
+                } else {
+                    val account = controller.boundAccountRef
+                    val generation = appState.runtimeGeneration
+                    val groupIdHex = controller.group.groupIdHex
+                    val revision = appState.mediaCacheRevision.value
+                    val sameContext = {
+                        account != null &&
+                            controller.ownsForwardProbe(account, generation, groupIdHex) &&
+                            appState.mediaCacheRevision.value == revision
+                    }
+                    val sourceIds = listOfNotNull(mediaPayload).nativeSourceMessageIdsByMessage()
+                    val outcome = probeBatchSlotsWithRetry(controller, missing, nativeOnly, sourceIds, sameContext)
+                    val available = sameContext() && outcome.authoritative && outcome.available.containsAll(missing)
+                    if (!available && outcome.authoritative && sameContext()) {
+                        retireInvalidBubbleForward(appState, surfaces, onActionMenuOpenChange)
+                    }
+                    available
+                }
+            }
+        } else {
+            null
+        }
+    ForwardMessageSheet(
+        origin = surfaces.forwardOrigin,
+        appState = appState,
+        payloads = payloads,
+        sourceAccountRef = controller.boundAccountRef,
+        originGroupIdHex = actionInputs.item.record.groupIdHex,
+        newRequestId = surfaces.forwardRequestId,
+        confirmEnabled = inputs.forwardConfirmEnabled,
+        canSubmit = inputs.canConfirmForward,
+        verifySubmit = verifySubmit,
+        sourceActionsRestricted = { controller.restrictsLocalMessageActions },
+        onDismiss = {
+            surfaces.forwardRequestId = null
+            surfaces.forwardSheetOpen = false
+            surfaces.forwardSnapshot = null
+            onActionMenuOpenChange(false)
+        },
+    )
 }
 
 /** Message details sheet for a bubble, loading reports and enforcing live sender avatar eligibility. */

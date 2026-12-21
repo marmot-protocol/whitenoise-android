@@ -46,11 +46,15 @@ internal class MessageBubbleOverlayInputs(
     val canShare: Boolean,
     val onShare: () -> Unit,
     val onSave: () -> Unit,
-    val forwardEligibility: ForwardEligibility?,
-    val openForwardPayload: ForwardMessagePayload?,
-    val forwardPickerVisible: Boolean,
+    val forwardOverlay: MessageBubbleForwardOverlayState,
     val reactionTallies: List<ReactionTally>,
     val quickReactionEmojis: List<String>,
     val recentEmojis: List<String>,
     val onEmojiUsed: (String) -> Unit,
-)
+) {
+    val forwardEligibility: ForwardEligibility? get() = forwardOverlay.eligibility
+    val openForwardPayload: ForwardMessagePayload? get() = forwardOverlay.openPayload
+    val forwardPickerVisible: Boolean get() = forwardOverlay.pickerVisible
+    val forwardConfirmEnabled: Boolean get() = forwardOverlay.confirmEnabled
+    val canConfirmForward: () -> Boolean get() = forwardOverlay.canConfirm
+}

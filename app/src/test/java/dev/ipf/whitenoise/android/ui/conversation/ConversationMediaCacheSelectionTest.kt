@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
 import androidx.compose.runtime.Composer
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.runtime.getValue
@@ -30,13 +31,21 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AttachmentLocalAssetFfi
+import dev.ipf.marmotkit.AttachmentLocalTargetFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.MessageAttachments
+import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.awaitConversationCondition
@@ -44,6 +53,7 @@ import dev.ipf.whitenoise.android.state.conversationTimelineGroupRoster
 import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
 import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.localAssetFixture
 import dev.ipf.whitenoise.android.state.mediaCacheKey
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
@@ -51,11 +61,14 @@ import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewer
 import dev.ipf.whitenoise.android.ui.conversation.media.FullScreenMediaViewer
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerForwardActions
 import dev.ipf.whitenoise.android.ui.conversation.messages.KEPT_MESSAGE_CARD_TAG
+import dev.ipf.whitenoise.android.ui.conversation.messages.LocalForwardNativeFreshnessIntervalMs
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageAction
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
 import dev.ipf.whitenoise.android.ui.medialibrary.buildVisibleSharedMediaTiles
 import dev.ipf.whitenoise.android.ui.medialibrary.toConversationViewerPages
 import dev.ipf.whitenoise.android.ui.medialibrary.toGalleryViewerPages
+import dev.ipf.whitenoise.android.ui.share.applyLocalDirectChat
+import dev.ipf.whitenoise.android.ui.share.completeRetainedChatList
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -69,6 +82,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.IOException
+import java.lang.reflect.Proxy
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Media cache changes refresh selections, cards and viewer actions without invalidating the root. */
 @RunWith(RobolectricTestRunner::class)
@@ -248,6 +265,64 @@ class ConversationMediaCacheSelectionTest {
         forward.assertDoesNotExist()
     }
 
+    /**
+     * A transient native probe failure after cache eviction transitions an enabled viewer forward
+     * confirm button to disabled while keeping the open picker mounted, then recovers automatically
+     * once native availability succeeds again without any cache revision bump.
+     */
+    @Test
+    fun transientNativeProbeErrorKeepsViewerForwardPickerMounted() {
+        val probeAttempts = AtomicInteger(0)
+        val shouldFail = AtomicBoolean(true)
+        val conversation =
+            mountAlbumViewer(library = false, freshnessIntervalMs = 50L) { targets ->
+                probeAttempts.incrementAndGet()
+                if (shouldFail.get()) throw IOException("transient storage busy")
+                targets.map { localAssetFixture("recovered-${it.attachmentIndex}", 256uL) }
+            }
+        val accountRef = requireNotNull(conversation.boundAccountRef)
+        conversation.appState.liveSubscriptionOverrides.chatList = completeRetainedChatList()
+        conversation.appState.runtimeMirrors.blocks.install(
+            BlockListSnapshotFfi(revision = 0uL, users = emptyList()),
+            accountRef,
+        )
+        val chats = ChatsController(conversation.appState, accountRef) { _, _ -> emptyList() }
+        chats.applyLocalDirectChat("dest-group", ConversationTimelineTestIds.ACCOUNT_ID, "22".repeat(32))
+        conversation.appState.attachChatsController(chats)
+        conversation.appState.accountListLoaded = true
+        try {
+            composeRule.runOnIdle { cacheMediaBytes(conversation, 1) }
+            awaitForwardEnabled()
+            composeRule.onNodeWithTag(VIEWER_FORWARD).assertIsEnabled().performClick()
+            composeRule.onNodeWithTag("forward.title").assertIsDisplayed()
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithTag("chat.row.dest-group").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("chat.row.dest-group").performClick()
+            composeRule.onNodeWithTag("forward.confirm").assertIsEnabled()
+
+            val attemptsBeforeEviction = probeAttempts.get()
+            composeRule.runOnIdle { conversation.appState.removeMediaMemoryCacheEntry(cacheKey(conversation, 0)) }
+            composeRule.waitUntil(5_000) { probeAttempts.get() >= attemptsBeforeEviction + 3 }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("forward.title").assertIsDisplayed()
+            composeRule.onNodeWithTag("forward.confirm").assertIsNotEnabled()
+
+            val revisionBeforeRecovery = conversation.appState.mediaCacheRevision.value
+            shouldFail.set(false)
+            composeRule.waitUntil(5_000) {
+                runCatching {
+                    composeRule.onNodeWithTag("forward.confirm").assertIsEnabled()
+                    true
+                }.getOrDefault(false)
+            }
+            assertEquals(revisionBeforeRecovery, conversation.appState.mediaCacheRevision.value)
+        } finally {
+            conversation.appState.attachChatsController(null)
+            chats.onCleared()
+        }
+    }
+
     /** Waits for the viewer to observe the new cache entry and enable Forward. */
     private fun awaitForwardEnabled() {
         composeRule.waitUntil(5_000) {
@@ -257,8 +332,14 @@ class ConversationMediaCacheSelectionTest {
     }
 
     /** Hold image decoding apart from cache admission so only explicit downloads change eligibility. */
-    private fun mountAlbumViewer(library: Boolean): ConversationController {
-        val conversation = testChat(ALBUM)
+    private fun mountAlbumViewer(
+        library: Boolean,
+        freshnessIntervalMs: Long = 60_000L,
+        nativeLocalAssets: (List<AttachmentLocalTargetFfi>) -> List<AttachmentLocalAssetFfi> = { targets ->
+            targets.map { localAssetFixture(null, 0uL) }
+        },
+    ): ConversationController {
+        val conversation = testChat(ALBUM, nativeLocalAssets)
         composeRule.runOnIdle { cacheMediaBytes(conversation) }
         val tiles =
             buildVisibleSharedMediaTiles(
@@ -271,33 +352,35 @@ class ConversationMediaCacheSelectionTest {
         val pages = if (library) tiles.toGalleryViewerPages() else tiles.toConversationViewerPages()
         var open by mutableStateOf(true)
         composeRule.setContent {
-            WhiteNoiseTheme {
-                val actions = rememberMediaViewerForwardActions(conversation, conversation.appState)
-                if (open && library) {
-                    FullScreenMediaViewer(
-                        controller = conversation,
-                        appState = conversation.appState,
-                        pages = pages,
-                        startIndex = 0,
-                        onDismiss = { open = false },
-                        forwardActions = actions,
-                        imageBytes = { kotlinx.coroutines.awaitCancellation() },
-                    )
-                } else if (open) {
-                    ConversationMediaViewer(
-                        controller = conversation,
-                        appState = conversation.appState,
-                        conversationVisualPages = pages,
-                        messageIdHex = MEDIA_ID,
-                        attachments = ALBUM.withIndex().toList(),
-                        tappedAttachmentIndex = 0,
-                        sender = pages.first().sender,
-                        recordedAt = pages.first().recordedAt,
-                        mine = false,
-                        onDismiss = { open = false },
-                        forwardActions = actions,
-                        imageBytes = { kotlinx.coroutines.awaitCancellation() },
-                    )
+            CompositionLocalProvider(LocalForwardNativeFreshnessIntervalMs provides freshnessIntervalMs) {
+                WhiteNoiseTheme {
+                    val actions = rememberMediaViewerForwardActions(conversation, conversation.appState)
+                    if (open && library) {
+                        FullScreenMediaViewer(
+                            controller = conversation,
+                            appState = conversation.appState,
+                            pages = pages,
+                            startIndex = 0,
+                            onDismiss = { open = false },
+                            forwardActions = actions,
+                            imageBytes = { kotlinx.coroutines.awaitCancellation() },
+                        )
+                    } else if (open) {
+                        ConversationMediaViewer(
+                            controller = conversation,
+                            appState = conversation.appState,
+                            conversationVisualPages = pages,
+                            messageIdHex = MEDIA_ID,
+                            attachments = ALBUM.withIndex().toList(),
+                            tappedAttachmentIndex = 0,
+                            sender = pages.first().sender,
+                            recordedAt = pages.first().recordedAt,
+                            mine = false,
+                            onDismiss = { open = false },
+                            forwardActions = actions,
+                            imageBytes = { kotlinx.coroutines.awaitCancellation() },
+                        )
+                    }
                 }
             }
         }
@@ -375,7 +458,12 @@ class ConversationMediaCacheSelectionTest {
     }
 
     /** Starts a conversation over two text messages around one locator-less media message. */
-    private fun testChat(refs: List<MediaAttachmentReferenceFfi> = listOf(LOCATORLESS_PHOTO)): ConversationController {
+    private fun testChat(
+        refs: List<MediaAttachmentReferenceFfi> = listOf(LOCATORLESS_PHOTO),
+        nativeLocalAssets: (List<AttachmentLocalTargetFfi>) -> List<AttachmentLocalAssetFfi> = { targets ->
+            targets.map { localAssetFixture(null, 0uL) }
+        },
+    ): ConversationController {
         val group = conversationTimelineTestGroup()
         val records =
             listOf(
@@ -388,9 +476,29 @@ class ConversationMediaCacheSelectionTest {
             )
         val subscription = ScriptedConversationTimelineSubscription(timelinePage(*records.toTypedArray()))
         val scripted = ScriptedConversationLiveSubscriptions(listOf(subscription), group)
+        val boundary =
+            Proxy.newProxyInstance(
+                MarmotInterface::class.java.classLoader,
+                arrayOf(MarmotInterface::class.java),
+            ) { _, method, args ->
+                when (method.name.substringBefore('-')) {
+                    "displayName" -> "Fixture"
+                    "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
+                    "attachmentLocalAssets" -> {
+                        @Suppress("UNCHECKED_CAST")
+                        nativeLocalAssets(args[2] as List<AttachmentLocalTargetFfi>)
+                    }
+                    else -> error("Unexpected native call: ${method.name}")
+                }
+            } as MarmotInterface
+        val appState =
+            conversationTimelineTestAppState(
+                scripted.subscriptions,
+                marmotRuntime = AppMarmotRuntime("media-cache-selection-test", boundary),
+            )
         val conversation =
             ConversationController(
-                appState = conversationTimelineTestAppState(scripted.subscriptions),
+                appState = appState,
                 initialGroup = group,
                 initialMemberSnapshot = conversationTimelineMemberSnapshot(),
                 groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },

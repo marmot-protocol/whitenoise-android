@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.media.attachmentLabel
 import dev.ipf.whitenoise.android.media.exportFileName
 import dev.ipf.whitenoise.android.media.exportMime
 import dev.ipf.whitenoise.android.media.opaqueFile
+import dev.ipf.whitenoise.android.media.requireForwardableLocalOnly
 
 /** Keeps native type evidence beside the bytes across both retained and freshly downloaded forwards. */
 internal class ForwardPlaintext(
@@ -23,6 +24,19 @@ internal class ForwardPlaintext(
             fileName = verification?.exportFileName ?: reference.attachmentLabel,
             dim = if (opaque) null else reference.dim,
             thumbhash = if (opaque) null else reference.thumbhash,
+        )
+    }
+
+    /** Own the copy for a local-only retained slot, deriving MIME and filename strictly from MDK verification. */
+    fun prepareLocalOnly(): PendingAttachment {
+        val verified = verification ?: throw UnverifiedForwardException()
+        verified.requireForwardableLocalOnly()
+        return PendingAttachment(
+            plaintextBytes = bytes.copyOf(),
+            mediaType = verified.exportMime,
+            fileName = verified.exportFileName,
+            dim = null,
+            thumbhash = null,
         )
     }
 }

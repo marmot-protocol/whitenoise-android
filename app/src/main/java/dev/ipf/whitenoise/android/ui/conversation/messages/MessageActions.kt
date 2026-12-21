@@ -456,7 +456,7 @@ private fun ForwardTargetProgressRow(
  * unresolved request; explicit dismissal or acceptance discards that entry.
  */
 @Composable
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongParameterList")
 internal fun ForwardMessageSheet(
     appState: WhiteNoiseAppState,
     payloads: List<ForwardMessagePayload>,
@@ -466,10 +466,12 @@ internal fun ForwardMessageSheet(
     restoredRequest: PendingForwardRequest? = null,
     origin: Rect? = null,
     newRequestId: String? = null,
+    confirmEnabled: Boolean = true,
+    canSubmit: () -> Boolean = { true },
+    verifySubmit: (suspend () -> Boolean)? = null,
     sourceActionsRestricted: () -> Boolean = { false },
 ) {
-    // Plain remember on purpose: the encrypted store owns recreation, and the
-    // saved-state Bundle must not carry forward-request identifiers.
+    // Plain remember on purpose: the encrypted store owns recreation, and no request IDs enter saved-state Bundle.
     val requestId =
         remember(originGroupIdHex, newRequestId, restoredRequest?.requestId) {
             restoredRequest?.requestId ?: newRequestId ?: UUID.randomUUID().toString()
@@ -480,54 +482,52 @@ internal fun ForwardMessageSheet(
         onDispose { if (restoredRequest == null) openPickers.remove(requestId) }
     }
     var pickerTitles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    val dismissAndDiscard = {
-        appState.forwardRequestPersistence.discard(requestId)
-        onDismiss()
-    }
-    ForwardMessagePickerFullScreen(
-        origin = origin,
-        appState = appState,
-        messageCount = payloads.size,
-        attachmentCount =
-            payloads.sumOf { payload ->
-                (payload as? ForwardMessagePayload.Media)?.attachments?.size ?: 0
+    val submitCoordinator =
+        rememberForwardSheetSubmitCoordinator(
+            appState = appState,
+            requestId = requestId,
+            sourceAccountRef = sourceAccountRef,
+            payloads = payloads,
+            canSubmit = { !sourceActionsRestricted() && canSubmit() },
+            verifySubmit = verifySubmit,
+            onDismiss = onDismiss,
+        )
+    ForwardConfirmGate(
+        enabled = confirmEnabled && !submitCoordinator.verifying,
+        deferConfirmDismiss = verifySubmit != null,
+        onDismissStart = submitCoordinator::onDismissStart,
+        onSelectionMutated = submitCoordinator::onSelectionMutated,
+        asyncStartFailed = submitCoordinator.startFailed,
+    ) {
+        ForwardMessagePickerFullScreen(
+            origin = origin,
+            appState = appState,
+            messageCount = payloads.size,
+            attachmentCount = payloads.sumOf { (it as? ForwardMessagePayload.Media)?.attachments?.size ?: 0 },
+            originGroupIdHex = originGroupIdHex,
+            sourceAccountRef = sourceAccountRef,
+            onDismiss = submitCoordinator::onPickerDismiss,
+            onForward = { destinationAccountRef, targetGroupIds ->
+                submitCoordinator.onForward(destinationAccountRef, targetGroupIds, pickerTitles)
             },
-        originGroupIdHex = originGroupIdHex,
-        sourceAccountRef = sourceAccountRef,
-        onDismiss = dismissAndDiscard,
-        onForward = { destinationAccountRef, targetGroupIds ->
-            val started =
-                sourceAccountRef != null &&
-                    !sourceActionsRestricted() &&
-                    appState.forwarding.start(
-                        targetGroupIds = targetGroupIds,
-                        messages = payloads,
-                        sourceAccountRef = sourceAccountRef,
-                        destinationAccountRef = destinationAccountRef,
-                        targetTitles = pickerTitles,
-                    )
-            if (started) appState.forwardRequestPersistence.discard(requestId)
-            started
-        },
-        initialDestinationAccountRef = restoredRequest?.destinationAccountRef,
-        initialSelectedGroupIds = restoredRequest?.selectedGroupIds.orEmpty(),
-        onPickerStateChanged = { destinationAccountRef, selectedGroupIds, titles ->
-            pickerTitles = titles
-            if (sourceAccountRef != null) {
-                appState.forwardRequestPersistence.persist(
-                    PendingForwardRequest(
-                        requestId = requestId,
-                        sourceAccountRef = sourceAccountRef,
-                        originGroupIdHex = originGroupIdHex,
-                        payloads = payloads,
-                        destinationAccountRef = destinationAccountRef,
-                        selectedGroupIds = selectedGroupIds,
-                    ),
-                    restored = restoredRequest != null,
+            initialDestinationAccountRef = restoredRequest?.destinationAccountRef,
+            initialSelectedGroupIds = restoredRequest?.selectedGroupIds.orEmpty(),
+            onPickerStateChanged = { destinationAccountRef, selectedGroupIds, titles ->
+                pickerTitles = titles
+                submitCoordinator.onPickerSelectionChanged(destinationAccountRef, selectedGroupIds, originGroupIdHex)
+                persistForwardSheetState(
+                    appState,
+                    requestId,
+                    sourceAccountRef,
+                    originGroupIdHex,
+                    payloads,
+                    destinationAccountRef,
+                    selectedGroupIds,
+                    restoredRequest != null,
                 )
-            }
-        },
-    )
+            },
+        )
+    }
 }
 
 /** Outcome of validating one persisted forward request against a conversation. */
@@ -586,14 +586,6 @@ internal fun RestoredForwardRequestHost(
         }) { appState.presentTransient(R.string.forward_restore_discarded) }
     }
     restoration.visible?.takeUnless { controller.restrictsLocalMessageActions }?.let { request ->
-        ForwardMessageSheet(
-            appState = appState,
-            payloads = request.payloads,
-            sourceAccountRef = request.sourceAccountRef,
-            originGroupIdHex = request.originGroupIdHex,
-            onDismiss = restoration::dismiss,
-            restoredRequest = request,
-            sourceActionsRestricted = { controller.restrictsLocalMessageActions },
-        )
+        RestoredForwardMediaSheetHost(appState, controller, request, restoration)
     }
 }

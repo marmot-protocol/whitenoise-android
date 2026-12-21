@@ -566,11 +566,12 @@ internal fun MessageBubble(
             controller,
             appState,
         )
-    val forwardEligibility =
-        if (isActionMenuOpen || surfaces.forwardSheetOpen) forward.eligibility.value else null
-    val openForwardPayload =
-        currentForwardPickerPayload(surfaces, forwardEligibility, localActionsRestricted, onActionMenuOpenChange)
-    val forwardPickerVisible = surfaces.forwardSheetOpen && !deleted && openForwardPayload != null
+    val forwardOverlay = forward.overlayState(isActionMenuOpen, surfaces, deleted, localActionsRestricted)
+    if (surfaces.forwardSheetOpen && !forwardOverlay.pickerVisible) {
+        LaunchedEffect(Unit) {
+            retireInvalidBubbleForward(appState, surfaces, onActionMenuOpenChange)
+        }
+    }
     val reserveSenderAvatarSlot = controller.reservesTranscriptSenderAvatarSlot(appState, mine)
     val tallies = controller.reactions[record.messageIdHex].orEmpty()
     val reactionTallies = if (deleted) emptyList() else tallies
@@ -2183,9 +2184,7 @@ internal fun MessageBubble(
                             canShare = canShareMessage,
                             onShare = ::shareMessage,
                             onSave = ::saveAttachments,
-                            forwardEligibility = forwardEligibility,
-                            openForwardPayload = openForwardPayload,
-                            forwardPickerVisible = forwardPickerVisible,
+                            forwardOverlay = forwardOverlay,
                             reactionTallies = reactionTallies,
                             quickReactionEmojis = quickReactionEmojis,
                             recentEmojis = recentEmojis,

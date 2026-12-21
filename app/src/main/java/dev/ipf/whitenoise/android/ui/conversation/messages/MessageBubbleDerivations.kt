@@ -17,14 +17,16 @@ import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.core.TimelineProjector
-import dev.ipf.whitenoise.android.core.forwardMediaNeedsLocalBytes
 import dev.ipf.whitenoise.android.core.pollCopyText
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.forwardLocalCandidateIndices
+import dev.ipf.whitenoise.android.state.nativeOnlyForwardCandidateIndices
 import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.collectLatest
 
 // These calculations used to sit inside MessageBubble's remember blocks, which are inlined into the bubble's own
 // bytecode. Keeping them here holds MessageBubble below ART's per-method compile limit (#3150).
@@ -96,8 +98,79 @@ internal fun messageBubbleCanCopyText(
 /** Lazily projects eligibility for menu/accessibility and rechecks the source on gesture commit. */
 internal class MessageBubbleForwardAvailability(
     val eligibility: State<ForwardEligibility>,
+    val isReprobing: State<Boolean>,
     val resolvePayload: () -> ForwardMessagePayload?,
 )
+
+/** Tracks live host-cached plus revision-matched native-retained indices for locator-less bubble attachments. */
+internal class BubbleLocalForwardCacheState(
+    val cachedSources: State<Set<Int>>,
+    val isProbing: State<Boolean>,
+    val readCurrent: () -> Set<Int>,
+)
+
+/** Observes host and native retained availability only for locator-less or rejected local-only bubble attachments. */
+@Composable
+private fun rememberBubbleLocalForwardCacheState(
+    messageId: String,
+    cacheOnlyIndices: List<Int>,
+    nativeOnlyIndices: Set<Int>,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+): BubbleLocalForwardCacheState {
+    val freshnessIntervalMs = LocalForwardNativeFreshnessIntervalMs.current
+    val readHostCache =
+        remember(messageId, cacheOnlyIndices, nativeOnlyIndices, controller) {
+            {
+                cacheOnlyIndices.filterTo(mutableSetOf()) { index ->
+                    index !in nativeOnlyIndices && controller.hasCachedAttachment(messageId, index)
+                }
+            }
+        }
+    val cachedSources = remember(readHostCache) { mutableStateOf<Set<Int>>(readHostCache()) }
+    val probedNative = remember(readHostCache) { mutableStateOf<BubbleNativeProbeVerdict?>(null) }
+    val isProbing = remember(readHostCache) { mutableStateOf(false) }
+    if (cacheOnlyIndices.isNotEmpty()) {
+        LaunchedEffect(readHostCache, appState, freshnessIntervalMs) {
+            appState.mediaCacheRevision.collectLatest { revision ->
+                probeBubbleLocalForwardRevision(
+                    messageId,
+                    cacheOnlyIndices,
+                    nativeOnlyIndices,
+                    revision,
+                    freshnessIntervalMs,
+                    controller,
+                    appState,
+                    readHostCache,
+                    cachedSources,
+                    probedNative,
+                    isProbing,
+                )
+            }
+        }
+    }
+    return remember(readHostCache, cachedSources, probedNative, isProbing, appState) {
+        BubbleLocalForwardCacheState(
+            cachedSources = cachedSources,
+            isProbing = isProbing,
+            readCurrent = {
+                val account = appState.activeAccountRef
+                val generation = appState.runtimeGeneration
+                val revision = appState.mediaCacheRevision.value
+                val native =
+                    probedNative.value
+                        ?.takeIf {
+                            it.accountRef == account &&
+                                it.runtimeGeneration == generation &&
+                                it.revision == revision &&
+                                it.authoritative
+                        }?.available
+                        .orEmpty()
+                readHostCache() + native
+            },
+        )
+    }
+}
 
 /** Deadline and cache signals invalidate eligibility only where a forward affordance actually reads it. */
 @Composable
@@ -116,23 +189,11 @@ internal fun rememberMessageBubbleForwardAvailability(
     val deadline =
         if (expiry != null) rememberForwardEligibilityNowSeconds(listOf(expiry)) else 0uL
     val messageId = item.record.messageIdHex
-    val cacheOnlyIndices =
-        remember(attachments) {
-            attachments.accepted.mapNotNull { entry ->
-                entry.index.takeIf { forwardMediaNeedsLocalBytes(entry.value) }
-            }
-        }
-    val readCache =
-        remember(messageId, cacheOnlyIndices, controller) {
-            { cacheOnlyIndices.filterTo(mutableSetOf()) { controller.hasCachedAttachment(messageId, it) } }
-        }
-    val cachedSources = remember(readCache) { mutableStateOf(readCache()) }
-    if (cacheOnlyIndices.isNotEmpty()) {
-        LaunchedEffect(readCache, appState) {
-            appState.mediaCacheRevision.collect { cachedSources.value = readCache() }
-        }
-    }
-    return remember(item, editState, deleted, invalidated, persistedFailure, attachments, readCache, deadline) {
+    val cacheOnlyIndices = remember(attachments) { attachments.forwardLocalCandidateIndices() }
+    val nativeOnlyIndices = remember(attachments) { attachments.nativeOnlyForwardCandidateIndices() }
+    val cacheState =
+        rememberBubbleLocalForwardCacheState(messageId, cacheOnlyIndices, nativeOnlyIndices, controller, appState)
+    return remember(item, editState, deleted, invalidated, persistedFailure, attachments, cacheState, deadline) {
         fun resolve(cached: Set<Int>) =
             messageBubbleForwardEligibility(
                 item = item,
@@ -142,11 +203,25 @@ internal fun rememberMessageBubbleForwardAvailability(
                 persistedFailure = persistedFailure,
                 attachments = attachments,
                 cachedAttachmentIndices = cached,
+                retainedLocalOnlyIndices = cached.intersect(nativeOnlyIndices),
                 nowSeconds = (System.currentTimeMillis() / MILLIS_PER_SECOND).toULong(),
             )
         MessageBubbleForwardAvailability(
-            eligibility = derivedStateOf(structuralEqualityPolicy()) { resolve(cachedSources.value) },
-            resolvePayload = { (resolve(readCache()) as? ForwardEligibility.Eligible)?.payload },
+            eligibility = derivedStateOf(structuralEqualityPolicy()) { resolve(cacheState.cachedSources.value) },
+            isReprobing = cacheState.isProbing,
+            resolvePayload = {
+                resolveLiveBubbleForwardPayload(
+                    controller = controller,
+                    fallbackItem = item,
+                    fallbackEditState = editState,
+                    fallbackDeleted = deleted,
+                    fallbackInvalidated = invalidated,
+                    fallbackPersistedFailure = persistedFailure,
+                    fallbackAttachments = attachments,
+                    cachedAttachmentIndices = cacheState.readCurrent(),
+                    retainedLocalOnlyIndices = cacheState.readCurrent().intersect(nativeOnlyIndices),
+                )
+            },
         )
     }
 }
@@ -161,7 +236,7 @@ private const val MILLIS_PER_SECOND = 1000L
  * to the projector with its cached attachments.
  */
 @Suppress("LongParameterList") // Each input is supplied by the calling bubble's remember block.
-private fun messageBubbleForwardEligibility(
+internal fun messageBubbleForwardEligibility(
     item: TimelineMessage,
     editState: EditState?,
     deleted: Boolean,
@@ -170,6 +245,7 @@ private fun messageBubbleForwardEligibility(
     attachments: MessageAttachmentSet,
     cachedAttachmentIndices: Set<Int>,
     nowSeconds: ULong,
+    retainedLocalOnlyIndices: Set<Int> = emptySet(),
 ): ForwardEligibility {
     val record = item.record
     val failedCommittedMessage = persistedFailure && !MessageProjector.isPendingMedia(record)
@@ -194,9 +270,12 @@ private fun messageBubbleForwardEligibility(
         else ->
             MessageProjector.forwardEligibility(
                 message = record,
-                mediaReferences = attachments.references,
+                accepted = attachments.accepted,
+                rejected = attachments.rejected,
                 editedText = editState?.latestText?.takeIf { record.kind == CHAT_MESSAGE_KIND },
                 cachedAttachmentIndices = cachedAttachmentIndices,
+                retainedLocalOnlyIndices = retainedLocalOnlyIndices,
+                nativeSourceMessageIdHex = item.projected?.sourceMessageIdHex,
                 nowSeconds = nowSeconds,
             )
     }
@@ -261,27 +340,3 @@ private fun isDisappearingTimelineMessage(item: TimelineMessage): Boolean =
         item.retentionAtSendSeconds?.let { it > 0uL } == true
 
 private const val CHAT_MESSAGE_KIND = 9uL
-
-/** Retains text snapshots and closes the picker when its live source is no longer available. */
-@Composable
-internal fun currentForwardPickerPayload(
-    surfaces: MessageBubbleSurfaceState,
-    eligibility: ForwardEligibility?,
-    localActionsRestricted: Boolean,
-    onActionMenuOpenChange: (Boolean) -> Unit,
-): ForwardMessagePayload? {
-    // Text is self-contained; a media snapshot still needs its live source.
-    val openPayload =
-        surfaces.forwardSnapshot?.takeIf { payload ->
-            !localActionsRestricted &&
-                (payload is ForwardMessagePayload.Text || eligibility is ForwardEligibility.Eligible)
-        }
-    if (surfaces.forwardSheetOpen && openPayload == null) {
-        LaunchedEffect(Unit) {
-            surfaces.forwardSheetOpen = false
-            surfaces.forwardSnapshot = null
-            onActionMenuOpenChange(false)
-        }
-    }
-    return openPayload
-}

@@ -75,10 +75,9 @@ internal class DiskByteCache(
 
     private val index = LinkedHashMap<String, Entry>(8, 0.75f, true)
 
-    // Hydration-time transient auth failures leave valid envelopes on disk but
-    // outside the index until restart. Tracked here so expiry sweeps and exact-key
-    // removal can still delete them without trusting unauthenticated tags.
+    // Hydration-time transient failures leave envelopes outside the index until restart.
     private val unresolvedEnvelopes = mutableSetOf<String>()
+    private var hydrationEnumerationFailed = false
     private var residentBytes: Long = 0L
     private var hydrated = false
     private var legacyPlaintextWiped = false
@@ -86,13 +85,10 @@ internal class DiskByteCache(
     private val directoryMutationLock = ReentrantReadWriteLock(true)
     private val publicationLock = Any()
 
-    // Bumped on every clear(). A deferred put() captures this at schedule time
-    // and is rejected if a wipe intervened, so decrypted plaintext from a
-    // signed-out session can't be re-persisted after sign-out. See #154.
+    // Bumped on clear() so deferred puts cannot re-persist signed-out plaintext (#154).
     private val cacheLifetime = StalenessGuard()
 
-    // Bumped at the start of every non-empty removeByCiphertextTags sweep so an
-    // in-flight put cannot publish after expiry metadata was invalidated.
+    // Bumped on removeByCiphertextTags sweeps so in-flight puts cannot bypass expiry invalidation.
     private val expirySweeps = StalenessGuard()
     private val entryByteLimit = minOf(maxBytes, maxEntryBytes).coerceAtLeast(1L)
 
@@ -131,6 +127,7 @@ internal class DiskByteCache(
                     index.putAll(snapshot.index)
                     unresolvedEnvelopes.clear()
                     unresolvedEnvelopes.addAll(snapshot.unresolvedEnvelopes)
+                    hydrationEnumerationFailed = snapshot.enumerationFailed
                     residentBytes = snapshot.residentBytes
                     hydrated = true
                     index.isNotEmpty()
@@ -140,33 +137,31 @@ internal class DiskByteCache(
     }
 
     /**
-     * Yes/no probe — true iff bytes for [key] are currently indexed on
-     * disk. Doesn't read the file, doesn't promote LRU, doesn't fall
-     * through to anywhere. Lets a caller decide UI affordances (e.g. show
-     * a download chevron only on miss) without paying the read cost.
-     *
-     * Before the first hydration this reports a miss WITHOUT stat-ing the
-     * backing file: contains() is reached from composition (via
-     * `ConversationController.hasCachedAttachment`), and an inline
-     * `File.isFile`/`length()` would put the deferred directory I/O (#100)
-     * back on the caller's thread. A cold-start false only means the bubble
-     * shows its download affordance until the first real get/put hydrates
-     * the index off-thread. See #983.
+     * Non-blocking membership check against the hydrated index without stat-ing disk or promoting LRU (#100, #983).
+     * Reports false before the first off-thread hydration so composition callers never perform directory I/O.
      */
     fun contains(key: String): Boolean {
         val hashed = fileNameFor(key)
         return synchronized(this) { hydrated && index.containsKey(hashed) }
     }
 
-    /**
-     * Definitive off-main probe. Unlike [contains], this waits for cold-start
-     * hydration and for any in-flight publication before reporting a miss, so a
-     * same-key replacement detached during its directory sync still reads as
-     * present. It never decrypts the entry.
-     */
-    fun containsAfterHydration(key: String): Boolean {
+    /** Definitive off-main probe awaiting hydration and in-flight publications without decrypting. */
+    fun containsAfterHydration(key: String): Boolean = presenceAfterHydration(key) == DiskByteCachePresence.Present
+
+    /** Like [containsAfterHydration], separating unresolved startup-read envelopes from misses. */
+    internal fun presenceAfterHydration(key: String): DiskByteCachePresence {
         ensureHydrated()
-        return synchronized(publicationLock) { contains(key) }
+        val hashed = fileNameFor(key)
+        return synchronized(publicationLock) {
+            synchronized(this) {
+                when {
+                    hydrated && index.containsKey(hashed) -> DiskByteCachePresence.Present
+                    hydrated && (hydrationEnumerationFailed || unresolvedEnvelopes.contains(hashed)) ->
+                        DiskByteCachePresence.Unresolved
+                    else -> DiskByteCachePresence.Absent
+                }
+            }
+        }
     }
 
     /** The plaintext size recorded for [key] in the index, read without decrypting anything, or null on a miss. */
@@ -619,6 +614,7 @@ internal class DiskByteCache(
                         val indexed = index.values.flatMap(::filesFor).toSet()
                         index.clear()
                         unresolvedEnvelopes.clear()
+                        hydrationEnumerationFailed = false
                         residentBytes = 0L
                         hydrated = true
                         indexed
@@ -698,7 +694,7 @@ internal class DiskByteCache(
         var hydratedBytes = 0L
         val allFiles =
             cacheDir.listFiles()?.filter { it.isFile }
-                ?: return HydratedIndex(hydratedIndex, hydratedBytes, unresolvedDuringHydration)
+                ?: return HydratedIndex(hydratedIndex, hydratedBytes, unresolvedDuringHydration, cacheDir.exists())
 
         fun dropHydrationFiles(
             files: List<File>,
@@ -1206,6 +1202,7 @@ internal class DiskByteCache(
         val index: LinkedHashMap<String, Entry>,
         val residentBytes: Long,
         val unresolvedEnvelopes: Set<String>,
+        val enumerationFailed: Boolean = false,
     )
 
     private companion object {

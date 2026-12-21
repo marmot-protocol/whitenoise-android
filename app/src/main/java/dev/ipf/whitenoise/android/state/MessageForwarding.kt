@@ -214,7 +214,7 @@ internal suspend fun materializeForwardAttachment(
     downloadPlaintext: suspend (MediaAttachmentReferenceFfi) -> ForwardPlaintext,
 ): PendingAttachment {
     val reference =
-        source.reference.takeIf { it.sourceEpoch != 0uL }
+        source.reference?.takeIf { it.sourceEpoch != 0uL }
             ?: resolveAuthoritativeReference()?.takeIf { it.sourceEpoch != 0uL }
             ?: throw AttachmentReferenceNotReadyException()
     return downloadPlaintext(reference).prepare(reference)

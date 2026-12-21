@@ -30,15 +30,24 @@ internal val WhiteNoiseAppState.hiddenMessagesStore: MessageHideSecureStore
                 }
         }
 
-fun WhiteNoiseAppState.hiddenMessageIdsInGroup(
+/**
+ * Returns the locally hidden message IDs for [accountRef] and [groupIdHex], or `null` when the encrypted
+ * hidden-message store cannot currently be read (for example while the Keystore is unavailable at cold start).
+ */
+internal fun WhiteNoiseAppState.hiddenMessageIdsInGroupOrNull(
     accountRef: String?,
     groupIdHex: String,
-): Set<String> {
+): Set<String>? {
     val key = MessageHidePreferences.preferenceKey(accountRef, groupIdHex) ?: return emptySet()
     val ids = hiddenMessageIdsByAccountGroup[key]?.value ?: hiddenMessagesStore.readHiddenIdsOrNull(key)
     if (ids != null) scheduleChatUpgradeDiscoveryRetryIfPending(accountRef)
-    return ids.orEmpty()
+    return ids
 }
+
+fun WhiteNoiseAppState.hiddenMessageIdsInGroup(
+    accountRef: String?,
+    groupIdHex: String,
+): Set<String> = hiddenMessageIdsInGroupOrNull(accountRef, groupIdHex).orEmpty()
 
 /**
  * Hides one message on this device only, persisting it encrypted for its account and conversation, and retracts
