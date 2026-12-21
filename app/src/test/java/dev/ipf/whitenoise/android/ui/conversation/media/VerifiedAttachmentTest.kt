@@ -31,6 +31,17 @@ class VerifiedAttachmentTest {
         assertTrue(text.permitsPreview("text/plain"))
     }
 
+    /** MDK names the container, not its tracks: an audio-only MP4 may reach an audio player, never an image decoder. */
+    @Test
+    fun mp4ContainersPermitAudioPlayback() {
+        val voice = verifiedTestPhoto().copy(kind = AttachmentKindFfi.MP4, declaredMediaType = "audio/mp4")
+        assertTrue(voice.permitsPreview("audio/*"))
+        assertTrue(voice.permitsPreview("video/*"))
+        assertFalse(voice.permitsPreview("image/*"))
+        assertFalse(voice.copy(declaredMatch = AttachmentDeclaredMatchFfi.DIFFERS).permitsPreview("audio/*"))
+        assertFalse(voice.copy(kind = AttachmentKindFfi.M4A).permitsPreview("video/*"))
+    }
+
     /** A mismatch is neither an image decoder input nor a valid file for opening or forwarding as claimed. */
     @Test
     fun mismatchedOrUnknownTypesCannotBeOpenedOrForwardedAsDeclared() {

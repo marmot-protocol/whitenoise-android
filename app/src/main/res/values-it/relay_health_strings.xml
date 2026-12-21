@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="chats_inbox_relay_warning">Potresti perdere degli inviti</string>
+    <string name="chats_inbox_relay_warning_detail">Non hai relay in arrivo utilizzabili.</string>
+    <string name="chats_relay_list_changed">Il tuo elenco di relay è cambiato</string>
+    <string name="chats_relay_list_changed_detail">Controlla quali relay sono stati aggiunti o rimossi.</string>
+    <string name="chats_changed_inbox_relay_warning_detail">Potresti perdere degli inviti perché non hai relay in arrivo utilizzabili.</string>
+    <string name="relay_review_action">Controlla i relay</string>
+    <string name="relay_review_inbox_changes">Modifiche ai relay in arrivo</string>
+    <string name="relay_review_profile_changes">Modifiche ai relay del profilo</string>
+    <string name="relay_review_added">Aggiunti: %1$s</string>
+    <string name="relay_review_removed">Rimossi: %1$s</string>
     <string name="relay_health_connected">Connesso</string>
     <string name="relay_health_connecting">Connessione…</string>
     <string name="relay_health_offline">Non in linea</string>

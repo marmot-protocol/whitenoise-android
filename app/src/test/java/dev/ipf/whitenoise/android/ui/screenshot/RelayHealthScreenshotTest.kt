@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.RelayHealthFaultFfi
@@ -8,6 +10,8 @@ import dev.ipf.marmotkit.RelayHealthStateFfi
 import dev.ipf.marmotkit.RelayRepairActionFfi
 import dev.ipf.marmotkit.RelayWarningKindFfi
 import dev.ipf.marmotkit.RelayWarningSeverityFfi
+import dev.ipf.whitenoise.android.state.RelayListChange
+import dev.ipf.whitenoise.android.state.RelayListKind
 import dev.ipf.whitenoise.android.ui.settings.AccountRelay
 import dev.ipf.whitenoise.android.ui.settings.AccountRelayRole
 import dev.ipf.whitenoise.android.ui.settings.RelayDetailsScreen
@@ -85,6 +89,18 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
                 ),
             inbox = listOf(WORKING, BACKUP),
         )
+
+    /** The same Relay Settings as [noWarnings], with the observed changes and the existing Inbox check. */
+    @Test fun reviewChangedInbox() {
+        captureList(
+            name = "relay_health_review_changed_inbox_light.png",
+            view = RelayHealthView(health(rows = listOf(WORKING_ROW, BACKUP_ROW))),
+            inbox = listOf(WORKING, BACKUP),
+            review = listOf(RelayListChange(RelayListKind.Inbox, setOf(BACKUP), setOf(FAILING))),
+        )
+        composeRule.onNodeWithTag("relay.review.Inbox").assertIsDisplayed()
+        composeRule.onNodeWithTag("relays.restore").assertDoesNotExist()
+    }
 
     /** One healthy inbox relay: Add backup inbox relay is the primary action. */
     @Test fun oneHealthyRelay() =
@@ -183,6 +199,7 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
         name: String,
         view: RelayHealthView = DEFAULT_VIEW,
         inbox: List<String> = listOf(WORKING, FAILING),
+        review: List<RelayListChange>? = null,
     ) {
         composeRule.setScaledContent {
             RelaysContent(
@@ -194,6 +211,7 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
                 onPublishMissing = {},
                 onRestore = {},
                 health = view,
+                review = review,
             )
         }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name")

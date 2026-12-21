@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="chats_inbox_relay_warning">Вы можете пропустить приглашения</string>
+    <string name="chats_inbox_relay_warning_detail">У вас нет доступного реле для входящих приглашений.</string>
+    <string name="chats_relay_list_changed">Ваш список реле изменился</string>
+    <string name="chats_relay_list_changed_detail">Проверьте, какие реле добавлены или удалены.</string>
+    <string name="chats_changed_inbox_relay_warning_detail">Вы можете пропустить приглашения, потому что у вас нет доступного реле для входящих приглашений.</string>
+    <string name="relay_review_action">Проверить реле</string>
+    <string name="relay_review_inbox_changes">Изменения списка реле входящих</string>
+    <string name="relay_review_profile_changes">Изменения списка профильных реле</string>
+    <string name="relay_review_added">Добавлено: %1$s</string>
+    <string name="relay_review_removed">Удалено: %1$s</string>
     <string name="relay_health_connected">Подключено</string>
     <string name="relay_health_connecting">Подключение…</string>
     <string name="relay_health_offline">Не в сети</string>

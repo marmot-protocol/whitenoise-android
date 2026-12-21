@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="chats_inbox_relay_warning">Você pode perder convites</string>
+    <string name="chats_inbox_relay_warning_detail">Sua caixa de entrada não tem nenhum relay utilizável.</string>
+    <string name="chats_relay_list_changed">Sua lista de relays mudou</string>
+    <string name="chats_relay_list_changed_detail">Confira quais relays foram adicionados ou removidos.</string>
+    <string name="chats_changed_inbox_relay_warning_detail">Você pode perder convites porque sua caixa de entrada não tem nenhum relay utilizável.</string>
+    <string name="relay_review_action">Revisar relays</string>
+    <string name="relay_review_inbox_changes">Alterações nos relays de entrada</string>
+    <string name="relay_review_profile_changes">Alterações nos relays do perfil</string>
+    <string name="relay_review_added">Adicionados: %1$s</string>
+    <string name="relay_review_removed">Removidos: %1$s</string>
     <string name="relay_health_connected">Conectado</string>
     <string name="relay_health_connecting">Conectando…</string>
     <string name="relay_health_offline">Desconectado</string>

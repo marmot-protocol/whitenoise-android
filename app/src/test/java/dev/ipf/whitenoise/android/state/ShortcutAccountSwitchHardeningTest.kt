@@ -184,6 +184,41 @@ class ShortcutAccountSwitchHardeningTest {
             }
         }
 
+    /** Departing capture keeps resolved preview mentions so switching back restores `@name` on publish (#5792). */
+    @Test
+    fun departingCaptureRestoresResolvedPreviewMentionsAfterSwitchCacheClear() =
+        runBlocking {
+            val rowA = withPreviewMention(presentedRow(ACCOUNT_A))
+            val fixture =
+                NotificationBootstrapTestFixture(
+                    context = context,
+                    accounts = listOf(account(ACCOUNT_A, ACCOUNT_A_ID), account(ACCOUNT_B, ACCOUNT_B_ID)),
+                    emitStartupNotification = false,
+                    onPresentedRows = { label -> listOf(if (label == ACCOUNT_A) rowA else presentedRow(label)) },
+                )
+            fixture.use {
+                fixture.bootstrap()
+                val app = fixture.appState
+                app.setAppInForeground(true)
+                app.profiles.publishNostrEntityAccountId(PREVIEW_MENTION_NPUB, PREVIEW_MENTION_ID)
+                app.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(PREVIEW_MENTION_ID, null, "Mallory", null))
+                assertEquals("Mallory", app.mentionDisplayNameFor(ACCOUNT_A, PREVIEW_MENTION_NPUB))
+                withBoundControllerWindow(app, rowA, hasMoreBefore = false, hasMoreAfter = false) { controller ->
+                    app.attachChatsController(controller)
+                    app.captureDepartingShortcutAccountSnapshot(ACCOUNT_A)
+                }
+
+                app.clearCrossAccountCaches(interactiveSwitch = true)
+                val warm = checkNotNull(app.takeWarmShortcutAccountSwitchSnapshot(ACCOUNT_A, interactivePreloadPlan()))
+                app.stageAccountSwitchLocalSnapshot(ACCOUNT_A, switchingAccounts = true, requestGeneration = 0L, warm)
+                assertEquals(
+                    "switching back must show the mention name on the first frame",
+                    "Mallory",
+                    app.mentionDisplayNameFor(ACCOUNT_A, PREVIEW_MENTION_NPUB),
+                )
+            }
+        }
+
     /** Cold interactive switch runs avatar prewarm after publish clears caches so decoded bitmaps survive. */
     @Test
     fun coldInteractiveSwitchAvatarPrewarmRunsAfterPublishAndSurvivesCacheClear() =

@@ -145,6 +145,26 @@
           "excluded": "Per-relay fields or state-dependent publication action; private relay data/live status excluded, relay management stays indexed."
         },
         {
+          "declaration": "\"remove\"",
+          "excluded": "Per-relay fields or state-dependent publication action; private relay data/live status excluded, relay management stays indexed."
+        },
+        {
+          "declaration": "\"url\"",
+          "excluded": "Per-relay fields or state-dependent publication action; private relay data/live status excluded, relay management stays indexed."
+        },
+        {
+          "declaration": "relay.url",
+          "excluded": "Relay URLs/names, live publication status and per-relay edit/remove rows are user data. Add/restore management remains indexed."
+        },
+        {
+          "declaration": "role.name",
+          "excluded": "Relay URLs/names, live publication status and per-relay edit/remove rows are user data. Add/restore management remains indexed."
+        }
+      ]
+    },
+    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayPublicationRows.kt": {
+      "controls": [
+        {
           "declaration": "\"posting\"",
           "represented_by": "Relays.posting"
         },
@@ -161,28 +181,12 @@
           "excluded": "Per-relay fields or state-dependent publication action; private relay data/live status excluded, relay management stays indexed."
         },
         {
-          "declaration": "\"remove\"",
-          "excluded": "Per-relay fields or state-dependent publication action; private relay data/live status excluded, relay management stays indexed."
-        },
-        {
           "declaration": "\"retry\"",
           "excluded": "Retry, permission-grant failure, storage recovery and update-install progress actions exist only during a transient state and retain their visible parent management entry."
         },
         {
           "declaration": "\"running\"",
           "excluded": "Retry, permission-grant failure, storage recovery and update-install progress actions exist only during a transient state and retain their visible parent management entry."
-        },
-        {
-          "declaration": "\"url\"",
-          "excluded": "Per-relay fields or state-dependent publication action; private relay data/live status excluded, relay management stays indexed."
-        },
-        {
-          "declaration": "relay.url",
-          "excluded": "Relay URLs/names, live publication status and per-relay edit/remove rows are user data. Add/restore management remains indexed."
-        },
-        {
-          "declaration": "role.name",
-          "excluded": "Relay URLs/names, live publication status and per-relay edit/remove rows are user data. Add/restore management remains indexed."
         }
       ]
     },

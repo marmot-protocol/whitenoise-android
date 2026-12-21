@@ -204,18 +204,22 @@ internal fun ForwardTextActionsToMessageRow(
     keys: List<String> = actions.map(CustomAccessibilityAction::label),
 ) {
     val registry = LocalMessageRowTextActions.current ?: return
-    val owner = remember { Any() }
-    val latest = rememberUpdatedState(actions)
-    val labels = actions.map(CustomAccessibilityAction::label)
-    DisposableEffect(registry, owner) {
-        onDispose { registry.remove(owner) }
-    }
-    SideEffect {
-        registry.update(owner, labels, keys) { index ->
-            latest.value
-                .getOrNull(index)
-                ?.action
-                ?.invoke() == true
+    // Leaving this branch when actions become empty triggers DisposableEffect.onDispose to remove the owner,
+    // while leaves with no custom actions skip remember, DisposableEffect, and SideEffect entirely.
+    if (actions.isNotEmpty()) {
+        val owner = remember { Any() }
+        val latest = rememberUpdatedState(actions)
+        val labels = actions.map(CustomAccessibilityAction::label)
+        DisposableEffect(registry, owner) {
+            onDispose { registry.remove(owner) }
+        }
+        SideEffect {
+            registry.update(owner, labels, keys) { index ->
+                latest.value
+                    .getOrNull(index)
+                    ?.action
+                    ?.invoke() == true
+            }
         }
     }
 }

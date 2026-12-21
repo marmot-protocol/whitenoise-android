@@ -58,12 +58,17 @@ internal val AttachmentVerificationFfi.opaqueFile: Boolean
             declaredMatch == AttachmentDeclaredMatchFfi.UNRECOGNIZED &&
             openClass == AttachmentOpenClassFfi.DOCUMENT
 
-/** Even a matching generic declaration says nothing about which decoder may consume these bytes. */
+/**
+ * Even a matching generic declaration says nothing about which decoder may consume these bytes. MDK's MP4 kind
+ * names the container, so audio-only MP4 (a recorded voice note) may also reach an audio player.
+ */
 internal fun AttachmentVerificationFfi.permitsPreview(mediaType: String): Boolean {
     if (declaredMatch != AttachmentDeclaredMatchFfi.MATCHES) return false
     val type = mediaType.substringBefore(';').trim().lowercase()
+    val family = type.substringBefore('/')
     return when (openClass) {
-        AttachmentOpenClassFfi.MEDIA -> verifiedMime.substringBefore('/') == type.substringBefore('/')
+        AttachmentOpenClassFfi.MEDIA ->
+            verifiedMime.substringBefore('/') == family || (kind == AttachmentKindFfi.MP4 && family == "audio")
         AttachmentOpenClassFfi.DOCUMENT ->
             when (kind) {
                 AttachmentKindFfi.PDF -> type == "application/pdf"

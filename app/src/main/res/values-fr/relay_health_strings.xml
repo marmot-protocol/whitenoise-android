@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="chats_inbox_relay_warning">Vous risquez de manquer des invitations</string>
+    <string name="chats_inbox_relay_warning_detail">Vous n’avez aucun relais de réception utilisable.</string>
+    <string name="chats_relay_list_changed">Votre liste de relais a changé</string>
+    <string name="chats_relay_list_changed_detail">Vérifiez quels relais ont été ajoutés ou retirés.</string>
+    <string name="chats_changed_inbox_relay_warning_detail">Vous risquez de manquer des invitations, car vous n’avez aucun relais de réception utilisable.</string>
+    <string name="relay_review_action">Vérifier les relais</string>
+    <string name="relay_review_inbox_changes">Modifications des relais de réception</string>
+    <string name="relay_review_profile_changes">Modifications des relais du profil</string>
+    <string name="relay_review_added">Ajouts : %1$s</string>
+    <string name="relay_review_removed">Retraits : %1$s</string>
     <string name="relay_health_connected">Connecté</string>
     <string name="relay_health_connecting">Connexion…</string>
     <string name="relay_health_offline">Hors ligne</string>

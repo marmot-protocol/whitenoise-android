@@ -20,7 +20,7 @@ import dev.ipf.marmotkit.RelayHealthRowFfi
 import dev.ipf.marmotkit.RelayLivenessFfi
 import dev.ipf.marmotkit.RelayLivenessSubscription
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.normalizeRelayUrls
+import dev.ipf.whitenoise.android.state.canonicalRelayForHealth
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.devices.followEventsWhileStarted
 import kotlinx.coroutines.CompletableDeferred
@@ -235,9 +235,9 @@ internal data class RelayHealthView(
 
 /** MDK's row for [url], matched on the canonical address so a differently spelled list entry still finds it. */
 internal fun AccountRelayHealthFfi.rowFor(url: String): RelayHealthRowFfi? {
-    val canonical = canonicalRelay(url)
+    val canonical = canonicalRelayForHealth(url)
     return rows.firstOrNull { it.url == url }
-        ?: canonical?.let { rows.firstOrNull { row -> canonicalRelay(row.url) == it } }
+        ?: canonical?.let { rows.firstOrNull { row -> canonicalRelayForHealth(row.url) == it } }
 }
 
 /** The inbox list entries that name any of [urls], as the list spells them, for removing them from the list. */
@@ -245,16 +245,6 @@ internal fun inboxEntriesFor(
     lists: AccountRelayListsFfi,
     urls: List<String>,
 ): List<String> {
-    val wanted = urls.toSet() + urls.mapNotNull(::canonicalRelay)
-    return lists.inbox.relays.filter { it in wanted || canonicalRelay(it) in wanted }
+    val wanted = urls.toSet() + urls.mapNotNull(::canonicalRelayForHealth)
+    return lists.inbox.relays.filter { it in wanted || canonicalRelayForHealth(it) in wanted }
 }
-
-/**
- * The app's canonical address, without the slash of a root address, which names the same relay either way. A slash
- * after a path is kept, because `/inbox` and `/inbox/` are distinct endpoints.
- */
-private fun canonicalRelay(url: String): String? =
-    normalizeRelayUrls(listOf(url)).singleOrNull()?.let { relay ->
-        val root = relay.substringAfter("://").count { it == '/' } == 1
-        if (root && relay.endsWith('/')) relay.dropLast(1) else relay
-    }

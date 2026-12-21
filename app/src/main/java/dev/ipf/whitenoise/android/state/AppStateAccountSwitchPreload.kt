@@ -81,6 +81,7 @@ internal suspend fun WhiteNoiseAppState.loadAccountSwitchLocalSnapshot(
             recordAccountSwitchPreloadStage(accountRef, "cached-chat-rows-ready", rows.size)
             val avatarsDeferred =
                 startSwitchAvatarPrewarm(this, accountRef, presentedRows, generation, plan, prefetched == null)
+            val mentionsDeferred = async { loadSwitchPreviewMentions(rows) }
             val currentIds = switchTopBarIds(accountRef, plan)
             val picker =
                 if (initial.ids == currentIds) {
@@ -91,6 +92,7 @@ internal suspend fun WhiteNoiseAppState.loadAccountSwitchLocalSnapshot(
                 }
             val presentation = loadAccountSwitchPresentationSeeds(accountRef, generation, rows, plan, picker)
             val firstFrameAvatars = avatarsDeferred.await()
+            val mentions = mentionsDeferred.await()
             ensureAccountSwitchRequestIsCurrent(generation)
 
             AccountSwitchLocalSnapshot(
@@ -99,11 +101,12 @@ internal suspend fun WhiteNoiseAppState.loadAccountSwitchLocalSnapshot(
                 rows = rows,
                 groups = emptyList(),
                 memberIds = presentation.memberIds,
-                profiles = presentation.profiles,
+                profiles = mergePreviewMentionSeeds(presentation.profiles, mentions),
                 presentedRows = presentedRows,
                 firstFrameAvatars = firstFrameAvatars,
                 pickerRevisions = picker.revisions,
                 prewarmAvatarsAfterPublish = !plan.awaitColdAvatarWorkers && !plan.startupRestoration,
+                previewMentionAccountIds = mentions.accountIds,
             ).also { snapshot ->
                 if (plan.includePresentationSeeds) recordAccountSwitchIdentityState(accountRef, snapshot)
             }
@@ -279,6 +282,9 @@ internal fun WhiteNoiseAppState.stageAccountSwitchLocalSnapshot(
             )
         }
         localSnapshot.profiles.forEach(::applyAccountSwitchProfileSeed)
+        localSnapshot.previewMentionAccountIds.forEach { (reference, accountIdHex) ->
+            profiles.publishNostrEntityAccountId(reference, accountIdHex)
+        }
         accountSwitchHandoff.publish(requestGeneration, localSnapshot)
     } else if (switchingAccounts) {
         // A failed or intentionally deferred local snapshot cannot certify

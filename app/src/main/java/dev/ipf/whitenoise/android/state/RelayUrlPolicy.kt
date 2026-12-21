@@ -59,13 +59,14 @@ internal sealed interface RelayPublishValidation {
 }
 
 /** Canonicalizes secure public relay URLs without restricting them to White Noise-owned hosts. */
-internal fun normalizeRelayUrls(
-    relays: Iterable<String>,
-    allowImportedPorts: Boolean = false,
-): List<String> =
+internal fun normalizeRelayUrls(relays: Iterable<String>): List<String> =
     relays
-        .mapNotNull { canonicalRelayUrl(it, allowImportedPorts) }
+        .mapNotNull { canonicalRelayUrl(it) }
         .distinct()
+
+/** Compares relay URLs independently of explicit default ports and equivalent root paths. */
+internal fun canonicalRelayForHealth(url: String): String? =
+    canonicalRelayUrl(url, allowImportedPorts = true, forHealth = true)
 
 /** Returns whether a relay URL passes the synchronous structural and literal-host checks. */
 internal fun isAcceptableRelayUrl(url: String): Boolean = relayUrlValidationResult(url) == RelayUrlValidationResult.Acceptable
@@ -211,6 +212,7 @@ private fun Int.isRelayPortAllowed(allowImportedPorts: Boolean): Boolean =
 private fun canonicalRelayUrl(
     url: String,
     allowImportedPorts: Boolean = false,
+    forHealth: Boolean = false,
 ): String? {
     return runCatching {
         val uri = URI(url.trim())
@@ -227,10 +229,10 @@ private fun canonicalRelayUrl(
         val authorityHost = if (canonicalHost.contains(":")) "[$canonicalHost]" else canonicalHost
         val port =
             declaredPort
-                .takeIf { it >= 0 }
+                .takeIf { it >= 0 && !(forHealth && it == 443) }
                 ?.let { ":$it" }
                 .orEmpty()
-        val path = uri.rawPath.orEmpty()
+        val path = if (forHealth && uri.rawPath == "/") "" else uri.rawPath.orEmpty()
         val query = uri.rawQuery?.let { "?$it" }.orEmpty()
         "wss://$authorityHost$port$path$query"
     }.getOrNull()

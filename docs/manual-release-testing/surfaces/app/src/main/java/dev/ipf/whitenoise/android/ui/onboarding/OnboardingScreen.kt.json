@@ -192,6 +192,14 @@
         "test_ids": [
           "ONB-022"
         ]
+      },
+      {
+        "surface": "Sign-out handover to the next signed-in profile",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingScreen.kt",
+        "anchor": "appState.signOutHandoverPending()",
+        "test_ids": [
+          "ACC-013"
+        ]
       }
     ]
   },
