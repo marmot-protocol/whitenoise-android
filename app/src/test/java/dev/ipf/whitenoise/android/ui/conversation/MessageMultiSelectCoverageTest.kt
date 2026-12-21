@@ -109,7 +109,8 @@ class MessageMultiSelectCoverageTest {
             "Selection consumers derive labels and actions only when their state is read",
             "derivedStateOf(structuralEqualityPolicy())" in source &&
                 "orderedSelections.value" in source &&
-                "if (selections.isNotEmpty()) appState.profileRevisionForCompose" in source &&
+                "if (selections.isNotEmpty())" in source &&
+                "appState.profileRevisionForCompose" in source &&
                 "appState.displayName(selection.action.senderId)" in source,
         )
         assertTrue(
