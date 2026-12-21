@@ -41,6 +41,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.agentShortcutPinned
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
+import dev.ipf.whitenoise.android.state.canSendAgentControl
 import dev.ipf.whitenoise.android.state.eligibleControllerTargetHex
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
@@ -127,7 +128,7 @@ internal fun rememberAgentSelectorEntries(
 ): Pair<List<AgentSelectorEntry>, Map<String, AgentRequestSender>> {
     val account = controller.conversationAccountRef
     val viewer = controller.conversationAccountIdHex
-    val readOnly = !controller.canSendMessages || controller.group.pendingConfirmation
+    val readOnly = !controller.canSendAgentControl || controller.group.pendingConfirmation
     val progress = rememberAgentRequestProgress(controller)
     val senders = HashMap<String, AgentRequestSender>()
     // A refresh of the same session that names no model keeps the mark it already had, so the button never swaps marks;

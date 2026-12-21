@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.addressGroupTextForAgent
 import dev.ipf.whitenoise.android.state.agentModelMatches
 import dev.ipf.whitenoise.android.state.answersUnaddressed
+import dev.ipf.whitenoise.android.state.canSendAgentControl
 import dev.ipf.whitenoise.android.state.captureAgentPromptRoute
 import dev.ipf.whitenoise.android.state.currentControllerTargetHex
 import dev.ipf.whitenoise.android.state.mayMentionAgent
@@ -255,7 +256,7 @@ private fun rememberModelRetry(
                 !agentModelMatches(change.value, it.value) &&
                 body.rights.allowsChange(it, controller.conversationAccountIdHex)
         } ?: return null
-    if (!controller.canSendMessages || controller.group.pendingConfirmation) return null
+    if (!controller.canSendAgentControl || controller.group.pendingConfirmation) return null
     val progress = rememberAgentRequestProgress(controller)
     val sender = rememberAgentRequestSender(session, controller, controller.appState, progress)
     return { sender.send(AgentRequest.Set(model.id, change.value, "${model.label} · ${change.value}")) }

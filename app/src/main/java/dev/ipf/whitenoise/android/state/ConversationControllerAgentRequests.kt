@@ -19,6 +19,34 @@ import dev.ipf.whitenoise.android.ui.conversation.agent.allowsSecretAnswerTo
 import dev.ipf.whitenoise.android.ui.conversation.agent.secretAnswersAllowed
 
 /**
+ * Whether this conversation may show and submit non-secret agent controls immediately, including on a freshly opened
+ * positively seeded member chat before async `refreshMembers()` settles (#5878).
+ *
+ * Preserves every fail-closed safety gate (`inviteAcceptanceResolutionPending`, `showsBlockedLeave`,
+ * `outboundBlockedByBlockOrInvite`, terminal group states, and `window.allowsSend`), and keeps a known DM disabled
+ * before roster verification while its peer is still unresolved (`isDm && !membersVerified && dmPeerAccount == null`)
+ * so the block list runs once the peer resolves. Secret-question answers still enforce a verified 2-member roster
+ * separately via [allowsSecretAnswerTo] and live `groupMembers`.
+ */
+internal val ConversationController.canSendAgentControl: Boolean
+    get() =
+        !inviteAcceptanceResolutionPending &&
+            !showsBlockedLeave &&
+            !outboundBlockedByBlockOrInvite &&
+            !(isDm && !membersVerified && dmPeerAccount == null) &&
+            window.allowsSend &&
+            canAcceptReaction(
+                accountRef = conversationAccountRef,
+                membersVerified = membersVerified,
+                isSelfMember = isSelfMember,
+                seededSelfMember = seededSelfMember,
+                selfLeft = selfMembership.selfLeft,
+                unrecoverable = group.unrecoverable,
+                disbanding = group.disbanding,
+                disbanded = group.isRetired,
+            )
+
+/**
  * Sends an answer or a control to the agent in this chat.
  *
  * An existing pending request for [target] is reused. The agent settles it with an updated
@@ -39,12 +67,12 @@ internal suspend fun ConversationController.sendAgentRequest(
     // The chat and account are fixed before the first suspension and checked again under the lock.
     val groupId = group.groupIdHex
     return try {
-        val account = checkNotNull(boundAccountRef?.takeIf { canSendMessages && target.agent.isNotBlank() })
+        val account = checkNotNull(boundAccountRef?.takeIf { canSendAgentControl && target.agent.isNotBlank() })
         val progress = retainedAgentRequestProgress()
         val excludedIds = progress.excludedAdmissionIds(target.rowId)
         val admission =
             appState.withGroupCommitLock(account, groupId) {
-                check(canSendMessages && boundAccountRef == account && group.groupIdHex == groupId)
+                check(canSendAgentControl && boundAccountRef == account && group.groupIdHex == groupId)
                 if (request.isSecretAnswer && !allowsSecretAnswerTo(target.agent)) throw SecretAnswerRefused()
                 appState.marmotIo {
                     check(isCurrentAgentSession(account, groupId, target))
