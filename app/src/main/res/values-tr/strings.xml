@@ -2435,6 +2435,8 @@
         <item quantity="other">%1$d sohbet aktarıcısı</item>
     </plurals>
     <string name="profile_actions">Profil işlemleri</string>
+    <string name="profile_open_website">Web sitesini aç</string>
+    <string name="profile_website_display">Web sitesi: %1$s</string>
     <string name="profile_groups_section">Gruplar</string>
     <string name="group_actions">Grup işlemleri</string>
     <string name="profile_last_message_section">Bu grupta</string>

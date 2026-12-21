@@ -238,6 +238,22 @@
         "test_ids": [
           "PRO-016"
         ]
+      },
+      {
+        "surface": "Contact profile target and website refresh ownership",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
+        "anchor": "rememberProfileSheetTarget(",
+        "test_ids": [
+          "PRO-018"
+        ]
+      },
+      {
+        "surface": "Root profile website row and confirmation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
+        "anchor": "PersonProfileWebsite(",
+        "test_ids": [
+          "PRO-018"
+        ]
       }
     ]
   },

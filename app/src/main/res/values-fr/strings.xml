@@ -2443,6 +2443,8 @@
         <item quantity="other">%1$d relais de discussion</item>
     </plurals>
     <string name="profile_actions">Actions du profil</string>
+    <string name="profile_open_website">Ouvrir le site web</string>
+    <string name="profile_website_display">Site web : %1$s</string>
     <string name="profile_groups_section">Groupes</string>
     <string name="group_actions">Actions du groupe</string>
     <string name="profile_last_message_section">Dans ce groupe</string>

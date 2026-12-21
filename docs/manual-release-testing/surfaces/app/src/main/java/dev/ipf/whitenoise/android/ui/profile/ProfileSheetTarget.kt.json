@@ -1,0 +1,29 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetTarget.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "rememberProfileSheetTarget",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetTarget.kt",
+        "anchor": "fun rememberProfileSheetTarget(",
+        "test_ids": [
+          "ACC-001",
+          "PRO-001",
+          "PRO-018"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Contact website reread after relay refresh completes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetTarget.kt",
+        "anchor": "websiteSession.refreshCompleted()",
+        "test_ids": [
+          "PRO-018"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

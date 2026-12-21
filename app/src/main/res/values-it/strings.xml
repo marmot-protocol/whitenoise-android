@@ -2443,6 +2443,8 @@
         <item quantity="other">%1$d relay della chat</item>
     </plurals>
     <string name="profile_actions">Azioni profilo</string>
+    <string name="profile_open_website">Apri sito web</string>
+    <string name="profile_website_display">Sito web: %1$s</string>
     <string name="profile_groups_section">Gruppi</string>
     <string name="group_actions">Azioni gruppo</string>
     <string name="profile_last_message_section">In questo gruppo</string>
