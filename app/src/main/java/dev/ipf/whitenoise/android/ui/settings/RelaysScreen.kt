@@ -359,7 +359,7 @@ internal fun RelaysContent(
                 }
             }
             item(key = "search.Relays.4") { SettingsExplainer(stringResource(relayListsHelpRes(lists))) }
-            item(key = "search.Relays.5") { SettingsSection(stringResource(R.string.profile_relays)) }
+            accountRelaysHeading(relays.size.takeIf { lists != null })
             item(key = "search.Relays.6") {
                 SettingsGroup(
                     modifier = Modifier.testTag("relays.group"),
@@ -396,7 +396,7 @@ internal fun RelaysContent(
                     )
                 }
             }
-            item(key = "search.Relays.7") { SettingsExplainer(stringResource(R.string.relays_explanation)) }
+            accountRelaysFooter()
             if (review == null) {
                 relayRestoreSection(lists != null && !busy, defaultsInUse, onRestore)
             }

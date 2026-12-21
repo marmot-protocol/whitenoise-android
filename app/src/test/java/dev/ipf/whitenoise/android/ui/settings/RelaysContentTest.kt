@@ -60,6 +60,64 @@ class RelaysContentTest {
         assertEquals("b.example.com", relays[1].name)
     }
 
+    /** The relay count follows list edits while health is stale. */
+    @Test fun accountRelayHeadingFollowsDisplayedRowsWithStaleHealth() {
+        val urls = List(9) { index -> "wss://relay-${index + 1}.example.com" }
+        val total = mutableStateOf(8)
+        val staleHealth = RelayHealthView(health(rows = urls.take(8).map { healthRow(url = it) }))
+        composeRule.setUiOtherContent(darkTheme = false) {
+            val shown = urls.take(total.value)
+            RelaysContent(
+                state = RelaysUiState(lists = relayLists(nip65 = shown, inbox = shown.take(1))),
+                onBack = {},
+                onOpenRelay = {},
+                onAdd = {},
+                onRefresh = {},
+                onRestore = {},
+                health = staleHealth,
+            )
+        }
+
+        composeRule.onNodeWithText("Account relays (8)").assertIsDisplayed()
+        composeRule.onNodeWithTag("relays.row.${urls.first()}").assertIsDisplayed()
+        composeRule.runOnIdle { total.value = 9 }
+        composeRule.onNodeWithText("Account relays (9)").assertIsDisplayed()
+        composeRule.onNodeWithText("Account relays (8)").assertDoesNotExist()
+        composeRule.runOnIdle { total.value = 3 }
+        composeRule.onNodeWithText("Account relays (3)").assertIsDisplayed()
+        composeRule
+            .onNodeWithTag(RELAY_COUNT_GUIDANCE_TAG)
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    /** Shows guidance without a count while loading, then counts every displayed row including an unusable import. */
+    @Test fun accountRelayHeadingCountsTheLoadedListWithoutHealth() {
+        val lists = mutableStateOf<AccountRelayListsFfi?>(null)
+        composeRule.setUiOtherContent(darkTheme = false) {
+            RelaysContent(
+                state = RelaysUiState(lists = lists.value),
+                onBack = {},
+                onOpenRelay = {},
+                onAdd = {},
+                onRefresh = {},
+                onRestore = {},
+            )
+        }
+
+        composeRule.onNodeWithText("Account relays").assertIsDisplayed()
+        composeRule.onNodeWithText("Account relays (0)").assertDoesNotExist()
+        composeRule
+            .onNodeWithText("Aim for 3–5 reliable relays that cover invitations and your profile.")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.runOnIdle { lists.value = relayLists(nip65 = listOf(A, UNUSABLE), inbox = listOf(A)) }
+        composeRule.onNodeWithText("Account relays (2)").assertIsDisplayed()
+        composeRule.onNodeWithTag("relays.row.$UNUSABLE").assertExists()
+        composeRule.runOnIdle { lists.value = relayLists(nip65 = emptyList(), inbox = emptyList()) }
+        composeRule.onNodeWithText("Account relays (0)").assertIsDisplayed()
+    }
+
     /** Both lists published: Published statuses, Refresh status only, and Restore enabled away from the defaults. */
     @Test fun publishedListsOfferRefreshOnly() {
         render(relayLists(nip65 = listOf(POST), inbox = listOf(INBOX)))

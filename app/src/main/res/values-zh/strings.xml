@@ -710,7 +710,7 @@
     <string name="relay_unusable_issue_title">无法使用该中继地址</string>
     <string name="relay_unusable_issue_detail">某个导入的中继地址无效或不可用。请移除它或添加有效的 wss:// 地址。</string>
     <string name="relay_unusable_address">无法使用</string>
-    <string name="profile_relays">个人资料中继</string>
+    <string name="profile_relays">账户中继</string>
     <string name="relays_explanation">中继负责发布你的个人资料、接收邀请并传递消息。</string>
     <string name="restore_default_relays">恢复默认中继</string>
     <string name="restore_default_relays_question">恢复默认中继？</string>

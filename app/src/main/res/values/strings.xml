@@ -1053,7 +1053,7 @@
     <string name="relay_unusable_issue_title">Relay address can’t be used</string>
     <string name="relay_unusable_issue_detail">An imported relay address is invalid or unusable. Remove it or add a valid wss:// one.</string>
     <string name="relay_unusable_address">Can’t be used</string>
-    <string name="profile_relays">Profile relays</string>
+    <string name="profile_relays">Account relays</string>
     <string name="relays_explanation">Relays publish your profile, receive invitations and deliver messages.</string>
     <string name="restore_default_relays">Restore default relays</string>
     <string name="restore_default_relays_question">Restore default relays?</string>

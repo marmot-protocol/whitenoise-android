@@ -727,7 +727,7 @@
     <string name="relay_unusable_issue_title">Röle adresi kullanılamıyor</string>
     <string name="relay_unusable_issue_detail">İçe aktarılan bir röle adresi geçersiz veya kullanılamaz. Kaldırın veya geçerli bir wss:// adresi ekleyin.</string>
     <string name="relay_unusable_address">Kullanılamıyor</string>
-    <string name="profile_relays">Profil röleleri</string>
+    <string name="profile_relays">Hesap röleleri</string>
     <string name="relays_explanation">Röleler profilinizi yayımlar, davetleri alır ve mesajları iletir.</string>
     <string name="restore_default_relays">Varsayılan röleleri geri yükle</string>
     <string name="restore_default_relays_question">Varsayılan röleler geri yüklensin mi?</string>

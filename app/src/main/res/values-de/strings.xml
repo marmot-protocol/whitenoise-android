@@ -727,7 +727,7 @@
     <string name="relay_unusable_issue_title">Relay-Adresse kann nicht genutzt werden</string>
     <string name="relay_unusable_issue_detail">Eine importierte Relay-Adresse ist ungültig oder unbrauchbar. Entferne sie oder füge eine gültige wss://-Adresse hinzu.</string>
     <string name="relay_unusable_address">Nicht nutzbar</string>
-    <string name="profile_relays">Profil-Relays</string>
+    <string name="profile_relays">Konto-Relays</string>
     <string name="relays_explanation">Relays veröffentlichen dein Profil, empfangen Einladungen und liefern Nachrichten aus.</string>
     <string name="restore_default_relays">Standard-Relays wiederherstellen</string>
     <string name="restore_default_relays_question">Standard-Relays wiederherstellen?</string>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="relay_count_heading_with_total">Account relays (%1$d)</string>
+    <string name="relay_count_guidance">Aim for 3–5 reliable relays that cover invitations and your profile.</string>
+</resources>

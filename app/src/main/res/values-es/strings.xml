@@ -729,7 +729,7 @@
     <string name="relay_unusable_issue_title">No se puede usar la dirección del relé</string>
     <string name="relay_unusable_issue_detail">Una dirección de relé importada no es válida o no se puede usar. Quítala o añade una dirección wss:// válida.</string>
     <string name="relay_unusable_address">No se puede usar</string>
-    <string name="profile_relays">Relés del perfil</string>
+    <string name="profile_relays">Relés de la cuenta</string>
     <string name="relays_explanation">Los relés publican tu perfil, reciben invitaciones y entregan mensajes.</string>
     <string name="restore_default_relays">Restaurar relés predeterminados</string>
     <string name="restore_default_relays_question">¿Restaurar los relés predeterminados?</string>
