@@ -275,8 +275,15 @@ class EmojiSetSuggestionConcurrencyTest {
     /** Opening discovery finishing during a local install defers suggestions until the install finishes. */
     @Test fun openingSuggestionsRunAfterConcurrentLocalInstallFinishes() =
         runTest {
-            val localSet = emojiSetFixture(coordinate = "30030:${"3".repeat(64)}:local", eventIdHex = "e".repeat(64))
-            val localInstalled = localSet.copy(installed = installedInfoFixture(localSet.eventIdHex))
+            val localSet =
+                set.copy(
+                    coordinate = "30030:${"3".repeat(64)}:local",
+                    eventIdHex = "e".repeat(64),
+                )
+            val localInstalled =
+                localSet.copy(
+                    installed = InstalledEmojiSetStateFfi(localSet.eventIdHex, 0u, 0u, 1u, 10u, false),
+                )
             val discoveryGate = CompletableDeferred<Unit>()
             val backend = FakeEmojiSetsBackend()
             backend.listing = listOf(localSet)
@@ -312,7 +319,11 @@ class EmojiSetSuggestionConcurrencyTest {
     /** Settings preview opens a stored suggested set outside the capped listing even while relays are offline. */
     @Test fun previewUsesStoredMetadataWhenSetOutsideListingAndRelaysOffline() =
         runTest {
-            val other = emojiSetFixture(coordinate = "30030:${"4".repeat(64)}:listed", eventIdHex = "f".repeat(64))
+            val other =
+                set.copy(
+                    coordinate = "30030:${"4".repeat(64)}:listed",
+                    eventIdHex = "f".repeat(64),
+                )
             val backend = FakeEmojiSetsBackend()
             backend.listing = listOf(other)
             backend.stored[set.coordinate] = set

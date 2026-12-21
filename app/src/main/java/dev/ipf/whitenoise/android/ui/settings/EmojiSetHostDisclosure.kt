@@ -40,10 +40,7 @@ internal fun emojiSetImageHosts(set: EmojiSetFfi): List<String> =
 @Composable
 internal fun EmojiSetHostDisclosure(set: EmojiSetFfi) {
     val hosts = remember(set) { emojiSetImageHosts(set) }
-    val locale =
-        LocalConfiguration.current.locales.let { locales ->
-            if (!locales.isEmpty) locales[0] else Locale.getDefault()
-        }
+    val locale = LocalConfiguration.current.locales[0]
     val text =
         if (hosts.isEmpty()) {
             stringResource(R.string.emoji_sets_image_hosts_unknown)

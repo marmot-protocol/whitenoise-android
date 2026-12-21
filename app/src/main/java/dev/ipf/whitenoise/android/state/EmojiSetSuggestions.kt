@@ -63,5 +63,5 @@ internal suspend fun EmojiSetsController.openBrowser(
     if (!library.hasDiscovered(account, generation) && discoverInBackground()) {
         library.markDiscovered(account, generation)
     }
-    loadSuggestions()
+    loadSuggestions(deferIfBusy = true)
 }

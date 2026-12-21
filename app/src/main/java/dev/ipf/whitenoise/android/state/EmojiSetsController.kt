@@ -213,6 +213,7 @@ internal class EmojiSetsController(
         val query = search.trim().ifBlank { null }
         var succeeded = false
         operate {
+            pendingSuggestionLoad = false
             invalidateSuggestions()
             heldSyncNotice = null
             val complete = backend.discover(query)
@@ -229,14 +230,17 @@ internal class EmojiSetsController(
      * stored sets outside its window, while this read keeps the ones the list points to. Each read replaces the
      * last; a failure clears the rows behind a Retry notice, and a read retired by [close] never lands.
      */
-    suspend fun loadSuggestions() {
+    suspend fun loadSuggestions(deferIfBusy: Boolean = false) {
         val eligible = personalList && !closed && !state.searched
         if (!eligible) {
             pendingSuggestionLoad = false
             return
         }
-        if (state.busy) pendingSuggestionLoad = true
-        if (state.busy || !canLoadSuggestionsNow()) return
+        if (state.busy) {
+            if (deferIfBusy) pendingSuggestionLoad = true
+            return
+        }
+        if (!canLoadSuggestionsNow()) return
         pendingSuggestionLoad = false
         val read = ++suggestionReads
         state = state.copy(suggestions = state.suggestions.copy(loading = true, notice = null))
