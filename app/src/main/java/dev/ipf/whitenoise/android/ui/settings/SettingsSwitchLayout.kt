@@ -19,17 +19,14 @@ import androidx.compose.ui.unit.dp
 /** The list item's text-to-trailing gap, which a trailing action's own touch padding stands in for. */
 private val ListItemTrailingGap = 16.dp
 
-/** How far past that gap a trailing action's touch target reaches over the end of the text column. */
-private val TrailingActionTextOverlap = 8.dp
-
 /**
- * Pulls a trailing action's touch padding toward the text, through the list item's text-to-trailing gap
- * and [TrailingActionTextOverlap] beyond it, so a 48dp icon button adds 24dp beside the switch and its
- * touch target never reaches the switch. Mirrors in RTL.
+ * Pulls a trailing action's touch padding into the list item's empty text-to-trailing gap, so a 40dp-wide
+ * icon button adds 24dp beside the switch. Its touch target stops at the gap, short of the title's text,
+ * and never reaches the switch. Mirrors in RTL.
  */
 internal fun Modifier.overlapListItemTrailingGap(): Modifier =
     layout { measurable, constraints ->
-        val overlap = (ListItemTrailingGap + TrailingActionTextOverlap).roundToPx()
+        val overlap = ListItemTrailingGap.roundToPx()
         val placeable = measurable.measure(constraints)
         layout((placeable.width - overlap).coerceAtLeast(0), placeable.height) {
             placeable.placeRelative(-overlap, 0)
@@ -49,10 +46,11 @@ private val HyphenatedTextStyle = TextStyle(hyphens = Hyphens.Auto, lineBreak = 
 internal fun HyphenateOverflowingWords(
     text: String,
     enabled: Boolean,
-    content: @Composable (onTextLayout: (TextLayoutResult) -> Unit) -> Unit,
+    content: @Composable (onTextLayout: ((TextLayoutResult) -> Unit)?) -> Unit,
 ) {
     if (!enabled) {
-        content {}
+        // No callback keeps the text on Compose's plain-string layout path, unchanged for rows without hyphenation.
+        content(null)
         return
     }
     var hyphenatedAt by remember(text) { mutableStateOf<Constraints?>(null) }

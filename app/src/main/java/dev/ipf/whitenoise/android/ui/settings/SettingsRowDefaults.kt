@@ -50,7 +50,7 @@ internal fun SettingsRowTitle(
     editable: Boolean,
     destructive: Boolean = false,
     titleCanContainEmoji: Boolean = true,
-    onTextLayout: (TextLayoutResult) -> Unit = {},
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
     val color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     val textColor = color.dimmedUnless(editable)
@@ -66,7 +66,7 @@ internal fun SettingsRowTitle(
 internal fun SettingsRowSupportingText(
     text: String,
     editable: Boolean,
-    onTextLayout: (TextLayoutResult) -> Unit = {},
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
     EmojiLabel(
         text,

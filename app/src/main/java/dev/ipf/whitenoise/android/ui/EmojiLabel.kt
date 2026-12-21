@@ -28,7 +28,7 @@ internal fun EmojiLabel(
     overflow: TextOverflow = TextOverflow.Clip,
     style: TextStyle = LocalTextStyle.current,
     suffix: String = "",
-    onTextLayout: (TextLayoutResult) -> Unit = {},
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
     val custom = LocalCustomEmoji.current
     val hasArtwork =
@@ -74,6 +74,6 @@ internal fun EmojiLabel(
         maxLines = maxLines,
         overflow = overflow,
         style = style,
-        onTextLayout = onTextLayout,
+        onTextLayout = onTextLayout ?: {},
     )
 }

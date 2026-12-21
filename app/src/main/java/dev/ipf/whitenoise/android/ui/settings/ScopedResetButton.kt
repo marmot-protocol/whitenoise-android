@@ -3,7 +3,6 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -17,6 +16,13 @@ import dev.ipf.whitenoise.android.R
 
 /** Smaller than a leading glyph so the reset reads as secondary to the switch it sits beside. */
 private val ScopedResetIconSize = 20.dp
+
+/**
+ * The reset's touch target: as wide as the empty gap before the switch allows at 360dp beside the longest
+ * title (Wide group messages), and the full 48dp tall.
+ */
+private val ScopedResetTouchWidth = 40.dp
+private val ScopedResetTouchHeight = 48.dp
 
 /** The compact reset beside an overridden switch; TalkBack names the default, the setting and the value it restores. */
 @Composable
@@ -32,8 +38,10 @@ internal fun ScopedResetButton(
     IconButton(
         onClick = toggle.onResetToDefault,
         enabled = toggle.enabled,
-        // In the list item's trailing slot the button lays out at 40dp; pin the full 48dp touch target.
-        modifier = Modifier.testTag(scopedSettingResetTag(rowTag)).sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+        modifier =
+            Modifier
+                .testTag(scopedSettingResetTag(rowTag))
+                .size(width = ScopedResetTouchWidth, height = ScopedResetTouchHeight),
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_settings_backup_restore),

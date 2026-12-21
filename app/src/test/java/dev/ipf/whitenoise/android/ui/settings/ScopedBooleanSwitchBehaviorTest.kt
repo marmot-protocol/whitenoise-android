@@ -204,8 +204,9 @@ class ScopedBooleanSwitchBehaviorTest {
     }
 
     /**
-     * The reset's touch target stays clear of the switch: a tap on the switch's centre toggles the row and
-     * keeps the override, and a second tap restores the chosen value. Returns the reset's unclipped bounds.
+     * The reset's touch target stays clear of the switch and the title: a tap on the switch's centre toggles
+     * the row and keeps the override, and a tap on the title's last letter toggles it back without resetting.
+     * Returns the reset's unclipped bounds.
      */
     private fun verifySwitchAreaTogglesBesideReset(
         appState: WhiteNoiseAppState,
@@ -219,9 +220,18 @@ class ScopedBooleanSwitchBehaviorTest {
                 Rect(resetDp.left.toPx(), resetDp.top.toPx(), resetDp.right.toPx(), resetDp.bottom.toPx())
             }
         val switch = switchBounds(row)
+        val title =
+            composeRule
+                .onNode(
+                    hasText(context.getString(spec.title)) and hasAnyAncestor(hasTestTag(row)),
+                    useUnmergedTree = true,
+                ).fetchSemanticsNode()
+                .boundsInRoot
         assertFalse("reset $reset overlaps switch $switch", reset.overlaps(switch))
-        repeat(2) { tap ->
-            composeRule.onRoot().performTouchInput { click(switch.center) }
+        assertFalse("reset $reset overlaps title $title", reset.overlaps(title))
+        val titleEnd = Offset(title.right - with(composeRule.density) { 1.dp.toPx() }, title.center.y)
+        listOf(switch.center, titleEnd).forEachIndexed { tap, position ->
+            composeRule.onRoot().performTouchInput { click(position) }
             val expected = if (tap == 0) inherited else !inherited
             awaitWrite { appState.settingForAccount(spec.key, ACCOUNT_A)?.explicitValue == expected }
             composeRule.waitForIdle()
@@ -286,7 +296,7 @@ class ScopedBooleanSwitchBehaviorTest {
             .performScrollTo()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
             .assert(hasAnyAncestor(hasTestTag(row)))
-            .assertWidthIsEqualTo(48.dp)
+            .assertWidthIsEqualTo(40.dp)
             .assertHeightIsEqualTo(48.dp)
             .assert(hasContentDescription("Use device default for ${context.getString(spec.title)} ($inheritedLabel)"))
         val resetBounds = verifySwitchAreaTogglesBesideReset(appState, spec, row, inherited)
