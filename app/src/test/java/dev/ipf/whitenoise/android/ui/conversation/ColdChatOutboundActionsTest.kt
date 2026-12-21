@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import dev.ipf.marmotkit.GroupLifecycleStateFfi
+import dev.ipf.marmotkit.GroupMemberDetailsFfi
+import dev.ipf.marmotkit.GroupRosterFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
@@ -107,13 +110,26 @@ class ColdChatOutboundActionsTest {
                     appState = fixture.state,
                     initialGroup = group(pending = false, name = "Stale Seed Group"),
                     initialMemberSnapshot = membersSnapshot(SENDER_HEX),
-                    groupRosterReader = { _, _ ->
-                        listOf(
-                            dev.ipf.marmotkit.AppGroupMemberRecordFfi(
-                                memberIdHex = SENDER_HEX,
-                                account = null,
-                                local = false,
-                            ),
+                    groupRosterReader = { _, groupIdHex ->
+                        GroupRosterFfi(
+                            groupIdHex = groupIdHex,
+                            members =
+                                listOf(
+                                    GroupMemberDetailsFfi(
+                                        memberIdHex = SENDER_HEX,
+                                        account = null,
+                                        local = false,
+                                        isAdmin = false,
+                                        isSelf = false,
+                                        npub = "npub-$SENDER_HEX",
+                                        displayName = null,
+                                    ),
+                                ),
+                            epoch = 1uL,
+                            rosterRevision = 1uL,
+                            selfMembership = SelfMembershipFfi.REMOVED,
+                            memberCount = 1u,
+                            lifecycleState = GroupLifecycleStateFfi.STABLE,
                         )
                     },
                 )
