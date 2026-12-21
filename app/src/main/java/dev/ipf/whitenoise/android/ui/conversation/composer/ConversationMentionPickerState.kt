@@ -65,6 +65,7 @@ internal fun rememberConversationMentionPickerState(
                                 accountIdHex = member.memberIdHex,
                                 npub = mentionNpub,
                                 displayName = appState.contactDisplayNameCached(member.memberIdHex),
+                                displayNameIsRealName = appState.contactDisplayNameCachedOrNull(member.memberIdHex) != null,
                                 nip05 = appState.userProfile(member.memberIdHex)?.nip05,
                                 avatarUrl = appState.contactAvatarSource(member.memberIdHex),
                             )

@@ -82,7 +82,7 @@ internal fun GroupMemberIdentityRows(
  * A row matches when its display name, npub or hex key contains the query,
  * ignoring case. Matches rank by [PeoplePickerRanking]: exact name, name
  * prefix, name substring, then rows whose only hit is a key, including a key
- * shown as the fallback name. Ranking never adds a row, so eligibility stays
+ * shown as the fallback name. Generated labels match below authored names. Eligibility stays
  * with the caller. A blank query keeps every candidate in its input order.
  */
 internal fun rankedTransferAdminCandidates(
@@ -90,6 +90,7 @@ internal fun rankedTransferAdminCandidates(
     candidates: List<AppGroupMemberRecordFfi>,
     displayName: (AppGroupMemberRecordFfi) -> String,
     npub: (String) -> String,
+    hasRealName: (String) -> Boolean,
 ): List<AppGroupMemberRecordFfi> {
     val needle = query.trim()
     if (needle.isEmpty()) return candidates
@@ -97,7 +98,9 @@ internal fun rankedTransferAdminCandidates(
         val name = displayName(member)
         val memberNpub = npub(member.memberIdHex)
         val nameIsKey = PeoplePickerRanking.isKeyLabel(name, memberNpub, member.memberIdHex)
-        PeoplePickerRanking.nameTier(needle, if (nameIsKey) emptyList() else listOf(name), ignoreCase = true)
+        val authoredName = hasRealName(member.memberIdHex) && !nameIsKey
+        PeoplePickerRanking.nameTier(needle, if (authoredName) listOf(name) else emptyList(), ignoreCase = true)
+            ?: PeoplePickerRanking.Tier.OtherMatch.takeIf { !nameIsKey && name.contains(needle, ignoreCase = true) }
             ?: PeoplePickerRanking.Tier.KeyOnly.takeIf {
                 (nameIsKey && name.contains(needle, ignoreCase = true)) ||
                     memberNpub.contains(needle, ignoreCase = true) ||
@@ -172,6 +175,7 @@ internal fun WhiteNoiseAppState.showTransferAdminPicker(
                 query = query,
                 candidates = eligible,
                 displayName = { contactNickname(it.memberIdHex) ?: accountDisplayNameCached(it.memberIdHex) },
+                hasRealName = { contactDisplayNameCachedOrNull(it) != null },
                 npub = { hex ->
                     if (hex.equals(resolved, ignoreCase = true)) {
                         key

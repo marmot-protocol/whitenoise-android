@@ -138,7 +138,9 @@ internal fun deriveRecipientCandidates(
         activeAccountIdHex = activeAccountIdHex,
         displayName = appState::displayName,
         npub = appState::npubForDisplay,
-    )
+    ).map { candidate ->
+        candidate.copy(displayNameIsRealName = appState.contactDisplayNameCachedOrNull(candidate.accountIdHex) != null)
+    }
 
 internal fun canSubmitNewChatSheet(
     directMessage: Boolean,

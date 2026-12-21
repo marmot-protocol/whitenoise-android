@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/core/MentionComposer.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Mention ranking distinguishes generated display names from authored names",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/core/MentionComposer.kt",
+        "anchor": "private fun matchTier(",
+        "test_ids": [
+          "PRO-017"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

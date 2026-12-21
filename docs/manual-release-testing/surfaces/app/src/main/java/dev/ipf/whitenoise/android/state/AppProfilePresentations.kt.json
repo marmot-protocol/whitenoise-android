@@ -18,6 +18,14 @@
         "test_ids": [
           "NTF-035"
         ]
+      },
+      {
+        "surface": "Default names stay within the active account presentation cache",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppProfilePresentations.kt",
+        "anchor": "internal class AppProfilePresentations",
+        "test_ids": [
+          "PRO-017"
+        ]
       }
     ]
   },

@@ -42,6 +42,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.profileNotificationOverrides
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.LocalReadyPeople
+import dev.ipf.whitenoise.android.ui.common.READY_TO_CHAT_TEST_TAG
 import dev.ipf.whitenoise.android.ui.common.ReadyPeople
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.settings.publicKeyDisplayGroups
@@ -251,6 +252,44 @@ class PersonProfileRouteTest {
         assertEquals(plain.bottom - plain.top, ready.bottom - ready.top)
     }
 
+    /** A generated heading keeps the key copy action and the unnamed profile's ready status. */
+    @Test fun generatedHeadingRetainsTheKeyAndReadyStatus() {
+        show(metadata = profile.copy(name = null), defaultPseudonym = "Quiet Otter")
+        composeRule.onNodeWithText("Quiet Otter", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("person_profile.key_heading", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onAllNodesWithTag("person_profile.full_public_key", useUnmergedTree = true).assertCountEquals(1)
+        composeRule.runOnIdle { readyPeople.value = ReadyPeople.of(listOf(target), null) }
+        composeRule.onNodeWithTag("person_profile.copy_public_key").assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.StateDescription,
+                listOf(R.string.not_copied, R.string.friends_on_marmot_ready_label).joinToString(", ") {
+                    context.getString(it)
+                },
+            ),
+        )
+        composeRule.onAllNodesWithTag(READY_TO_CHAT_TEST_TAG, useUnmergedTree = true).assertCountEquals(1)
+        openPrivate()
+        composeRule.onNodeWithTag("person_profile.nickname").assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")),
+        )
+        composeRule.onNodeWithText("Quiet Otter", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    /** A private nickname hides generated fallback copy instead of labeling it as a published name. */
+    @Test fun nicknameOverGeneratedHeadingOmitsTheFallbackLine() {
+        show(initialNickname = "Local name", metadata = profile.copy(name = null), defaultPseudonym = "Quiet Otter")
+        composeRule.onNodeWithText("Local name", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("Quiet Otter", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onAllNodesWithTag("person_profile.full_public_key", useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    /** Published profile metadata takes precedence over an already warmed default name. */
+    @Test fun publishedNamePrecedesGeneratedHeading() {
+        show(defaultPseudonym = "Quiet Otter")
+        composeRule.onNodeWithText("Published name", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("Quiet Otter", useUnmergedTree = true).assertDoesNotExist()
+    }
+
     @Test fun nicknameOverANamelessProfileOmitsTheKeyFallbackLine() {
         show(initialNickname = "Local name", metadata = profile.copy(name = null))
         composeRule.onNodeWithTag("person_profile.name").assertExists()
@@ -449,6 +488,7 @@ class PersonProfileRouteTest {
         initialNickname: String? = null,
         onStartGroup: (RecipientSearch.Candidate) -> Unit = {},
         metadata: UserProfileMetadataFfi = profile,
+        defaultPseudonym: String? = null,
     ): WhiteNoiseAppState {
         val app =
             UiOtherFixtures.appState(
@@ -461,6 +501,7 @@ class PersonProfileRouteTest {
                     ),
                 accountIdHexResolver = { target },
             )
+        defaultPseudonym?.let { app.profiles.defaultPseudonyms.putIfCurrent(target, it) { true } }
         initialNickname?.let { app.setContactNickname(target, it) }
         app.presentDiscoveredProfile(publicKey, metadata)
         composeRule.setUiOtherContent {

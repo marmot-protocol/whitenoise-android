@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppProfileIdentityWarming.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Default names warm off-main with identity presentation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppProfileIdentityWarming.kt",
+        "anchor": "fun AppProfilePresentations.scheduleNpubWarm(",
+        "test_ids": [
+          "PRO-017"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

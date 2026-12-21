@@ -44,6 +44,8 @@ object RecipientSearch {
         /** The profile field live discovery matched, so an engine key hit ranks as a key. */
         val searchMatchedField: MatchedFieldFfi? = null,
         val isFollowing: Boolean = false,
+        /** False for a generated display label; published aliases still receive name tiers. */
+        val displayNameIsRealName: Boolean = true,
     ) {
         @Volatile
         @Transient
@@ -66,7 +68,9 @@ object RecipientSearch {
                     names.add(f)
                 }
             }
-            addLabel(displayName)
+            if (displayNameIsRealName || PeoplePickerRanking.isKeyLabel(displayName, npub, accountIdHex)) {
+                addLabel(displayName)
+            }
             addLabel(searchProfile?.displayName)
             addLabel(searchProfile?.name)
             val nip05 = searchProfile?.nip05?.let(::folded)
@@ -140,7 +144,7 @@ object RecipientSearch {
      * key and a NIP-05 local part counts as a username. An engine match on profile
      * text ranks as another match and one on a key field as a key; any other engine
      * match ranks as another match only when no local key signal applies, so a name
-     * field whose value is the person's own key still ranks as a key.
+     * field whose value is the person's own key still ranks as a key. Generated labels rank below names.
      */
     private fun matchTier(
         candidate: Candidate,
@@ -157,6 +161,10 @@ object RecipientSearch {
         return when {
             nameTier != null -> nameTier
             index.nip05?.contains(needle) == true || engineTextHit -> PeoplePickerRanking.Tier.OtherMatch
+            !candidate.displayNameIsRealName &&
+                folded(candidate.displayName).contains(needle) &&
+                !PeoplePickerRanking.isKeyLabel(candidate.displayName, candidate.npub, candidate.accountIdHex) ->
+                PeoplePickerRanking.Tier.OtherMatch
             matchesKeySignal(index, needle, engineKeyHit) -> PeoplePickerRanking.Tier.KeyOnly
             preMatched -> PeoplePickerRanking.Tier.OtherMatch
             else -> null
@@ -343,5 +351,9 @@ fun withLocalRecipientDisplayNames(
 ): List<RecipientSearch.Candidate> =
     candidates.map { candidate ->
         val nickname = ProfileSanitizer.displayName(localNickname(candidate.accountIdHex))
-        if (nickname == null || nickname == candidate.displayName) candidate else candidate.copy(displayName = nickname)
+        if (nickname == null || (nickname == candidate.displayName && candidate.displayNameIsRealName)) {
+            candidate
+        } else {
+            candidate.copy(displayName = nickname, displayNameIsRealName = true)
+        }
     }

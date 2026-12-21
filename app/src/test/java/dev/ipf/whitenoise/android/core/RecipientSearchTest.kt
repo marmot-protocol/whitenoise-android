@@ -445,7 +445,7 @@ class RecipientSearchTest {
         assertEquals(listOf(aliasExact, noraLee), RecipientSearch.browse("nora", listOf(noraLee, aliasExact), null))
     }
 
-    /** A key prefix and a short-npub fallback label match as keys, below a name substring. */
+    /** Keys and generated fallback labels remain below authored-name substrings; nicknames restore name priority. */
     @Test
     fun browseRanksKeyPrefixAndFallbackLabelsBelowNames() {
         val hex = "dada" + "1".repeat(60)
@@ -455,6 +455,11 @@ class RecipientSearchTest {
 
         assertEquals(listOf(substring, labelled), RecipientSearch.browse("dada", listOf(labelled, substring), null))
         assertEquals(listOf(labelled), RecipientSearch.browse("npub1dada", listOf(labelled, substring), null))
+        val generated = labelled.copy(displayName = "Dada", displayNameIsRealName = false)
+        assertEquals(listOf(substring, generated), RecipientSearch.browse("dada", listOf(generated, substring), null))
+        val renamed = withLocalRecipientDisplayNames(listOf(generated)) { "Dada" }.single()
+        assertTrue(renamed.displayNameIsRealName)
+        assertEquals(listOf(renamed, substring), RecipientSearch.browse("dada", listOf(renamed, substring), null))
     }
 
     /** A refreshed, followed key-only discovery hit cannot jump ahead of a known name match or duplicate it. */

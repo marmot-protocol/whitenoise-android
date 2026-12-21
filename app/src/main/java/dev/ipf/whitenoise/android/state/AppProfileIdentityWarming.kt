@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -15,7 +16,6 @@ import java.util.concurrent.atomic.AtomicLong
 
 private const val IDENTITY_WARM_FANOUT = 4
 private const val MAX_IN_FLIGHT_IDENTITY_WARMS = 4096
-private const val HEX_ACCOUNT_ID_LENGTH = 64
 
 /** Sentinel default for the test constructor so tests with a live runtime still exercise MarmotKit's encoder. */
 internal val DefaultTestNpubPresentationReader: suspend (String) -> String? = { null }
@@ -32,11 +32,7 @@ internal fun resolveDefaultNpubPresentationReader(
     }
 
 /** True when [value] is already a 64-character lowercase/uppercase hexadecimal Nostr public key. */
-internal fun isHexAccountId(value: String): Boolean {
-    val trimmed = value.trim()
-    return trimmed.length == HEX_ACCOUNT_ID_LENGTH &&
-        trimmed.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
-}
+internal fun isHexAccountId(value: String): Boolean = canonicalAccountIdHexOrNull(value) != null
 
 /** Result of attempting to reserve one deduplicated off-main hex -> npub or bech32 -> hex warm. */
 internal sealed interface IdentityWarmReservation {
@@ -90,6 +86,15 @@ internal class AppProfileIdentityWarms(
             maxEntries = MAX_IN_FLIGHT_IDENTITY_WARMS,
             lock = lock,
         )
+
+    private val defaultPseudonymRequests =
+        ScopedCache<String, Boolean>(registry, "default-pseudonym-warm-requests", MAX_IN_FLIGHT_IDENTITY_WARMS)
+
+    /** Lets a name reader upgrade a pending key flight before its native read completes. */
+    fun requestDefaultPseudonym(id: String) = defaultPseudonymRequests.put(id, true)
+
+    /** Consumes the name-read request; key-only flights otherwise skip default-name work. */
+    fun takeDefaultPseudonymRequest(id: String): Boolean = defaultPseudonymRequests.remove(id) == true
 
     /** Marks [accountIdHex] as needing one main-thread account revision bump. */
     fun markPendingNpubBump(accountIdHex: String) {
@@ -213,18 +218,41 @@ internal fun AppProfilePresentations.publishNpubPresentation(
     if (inserted || pendingBump) revisions.bump(accountIdHex)
 }
 
-/** Schedules at most one bounded off-main hex -> npub warm for [accountIdHex] behind [profileCacheLifetime]. */
-internal fun AppProfilePresentations.scheduleNpubWarm(accountIdHex: String) {
-    if (accountIdHex.isBlank() || npubs.get(accountIdHex) != null) return
+/** Reads a validated default name off-main. The flight owns publication, lifetime fencing and revision bumps. */
+internal suspend fun AppProfilePresentations.readDefaultPseudonymOffMain(accountIdHex: String): String? {
+    val canonical = canonicalAccountIdHexOrNull(accountIdHex) ?: return null
+    defaultPseudonyms.get(canonical)?.let { return it }
+    if (!hasMarmotRuntime()) return null
+    return runCatchingCancellable {
+        withContext(marmotIoDispatcher) { marmot().defaultProfilePseudonym(canonical) }
+    }.getOrNull()?.let(ProfileSanitizer::displayName)
+}
+
+/** Whether the requested identity presentation is complete; key-only paths never depend on default names. */
+private fun AppProfilePresentations.identityPresentationIsCached(
+    id: String,
+    includeDefaultPseudonym: Boolean,
+): Boolean =
+    npubs.get(id) != null &&
+        (!includeDefaultPseudonym || !hasMarmotRuntime() || defaultPseudonyms.get(id) != null)
+
+/** Schedules one shared identity warm; only name readers opt into computing a default pseudonym. */
+internal fun AppProfilePresentations.scheduleNpubWarm(
+    accountIdHex: String,
+    includeDefaultPseudonym: Boolean = false,
+) {
+    val id = if (includeDefaultPseudonym) canonicalAccountIdHexOrNull(accountIdHex) ?: return else accountIdHex
+    if (id.isBlank() || identityPresentationIsCached(id, includeDefaultPseudonym)) return
+    if (includeDefaultPseudonym) identityWarms.requestDefaultPseudonym(id)
     val epoch = profileCacheLifetime.capture()
     val reservation =
         identityWarms.reserveNpub(
-            accountIdHex = accountIdHex,
+            accountIdHex = id,
             isCurrent = { profileCacheLifetime.isCurrent(epoch) },
-            isCached = { npubs.get(accountIdHex) != null },
+            isCached = { identityPresentationIsCached(id, includeDefaultPseudonym) },
         )
     if (reservation is IdentityWarmReservation.Active && reservation.ownsRead) {
-        launchSharedNpubWarm(accountIdHex, epoch, reservation.completion)
+        launchSharedNpubWarm(id, epoch, reservation.completion, includeDefaultPseudonym)
     }
 }
 
@@ -235,7 +263,7 @@ internal fun AppProfilePresentations.preWarmNpubs(accountIdHexes: Iterable<Strin
         .map(String::trim)
         .filter(String::isNotEmpty)
         .distinct()
-        .forEach(::scheduleNpubWarm)
+        .forEach { scheduleNpubWarm(it, includeDefaultPseudonym = true) }
 }
 
 /**
@@ -257,11 +285,12 @@ internal suspend fun AppProfilePresentations.warmNpubsBlocking(accountIdHexes: I
             .map(String::trim)
             .filter(String::isNotEmpty)
             .distinct()
-            .filter { npubs.get(it) == null }
+            .mapNotNull(::canonicalAccountIdHexOrNull)
+            .filter { !identityPresentationIsCached(it, includeDefaultPseudonym = true) }
             .toList()
     if (ids.isEmpty()) return
     coroutineScope {
-        ids.map { id -> async { resolveNpubForDisplay(id) } }.awaitAll()
+        ids.map { id -> async { readCoalescedNpubPresentation(id, includeDefaultPseudonym = true) } }.awaitAll()
     }
 }
 
@@ -273,29 +302,32 @@ internal suspend fun AppProfilePresentations.warmNpubsBlocking(accountIdHexes: I
 internal suspend fun AppProfilePresentations.readCoalescedNpubPresentation(
     accountIdHex: String,
     epoch: Long = profileCacheLifetime.capture(),
-): String? =
-    when {
-        accountIdHex.isBlank() || !profileCacheLifetime.isCurrent(epoch) -> null
+    includeDefaultPseudonym: Boolean = false,
+): String? {
+    val id = if (includeDefaultPseudonym) canonicalAccountIdHexOrNull(accountIdHex) ?: return null else accountIdHex
+    return when {
+        id.isBlank() || !profileCacheLifetime.isCurrent(epoch) -> null
         else -> {
-            val cached = npubs.get(accountIdHex)
-            if (cached != null) {
-                npubPresentation(accountIdHex, cached) { null }.takeIf(String::isNotEmpty)
+            val cached = npubs.get(id)
+            if (cached != null && identityPresentationIsCached(id, includeDefaultPseudonym)) {
+                npubPresentation(id, cached) { null }.takeIf(String::isNotEmpty)
             } else {
+                if (includeDefaultPseudonym) identityWarms.requestDefaultPseudonym(id)
                 val reservation =
                     identityWarms.reserveNpub(
-                        accountIdHex = accountIdHex,
+                        accountIdHex = id,
                         isCurrent = { profileCacheLifetime.isCurrent(epoch) },
-                        isCached = { npubs.get(accountIdHex) != null },
+                        isCached = { identityPresentationIsCached(id, includeDefaultPseudonym) },
                     )
                 when (reservation) {
                     IdentityWarmReservation.Stale -> null
                     IdentityWarmReservation.Cached ->
                         npubs
-                            .get(accountIdHex)
-                            ?.let { npubPresentation(accountIdHex, it) { null }.takeIf(String::isNotEmpty) }
+                            .get(id)
+                            ?.let { npubPresentation(id, it) { null }.takeIf(String::isNotEmpty) }
                     is IdentityWarmReservation.Active -> {
                         if (reservation.ownsRead) {
-                            launchSharedNpubWarm(accountIdHex, epoch, reservation.completion)
+                            launchSharedNpubWarm(id, epoch, reservation.completion, includeDefaultPseudonym)
                         }
                         reservation.completion.await()
                     }
@@ -303,21 +335,34 @@ internal suspend fun AppProfilePresentations.readCoalescedNpubPresentation(
             }
         }
     }
+}
 
 /** Runs the single owned off-main npub lookup on [profileScope] under [AppProfileIdentityWarms.gate]. */
 private fun AppProfilePresentations.launchSharedNpubWarm(
     accountIdHex: String,
     epoch: Long,
     completion: CompletableDeferred<String?>,
+    includeDefaultPseudonym: Boolean,
 ) {
     profileScope.launch(marmotIoDispatcher) {
         var resolved: String? = null
         var published = false
         var reverseSeeded = false
         try {
-            resolved = identityWarms.gate.withPermit { readNpubPresentationOffMain(accountIdHex) }
+            val pseudonym =
+                identityWarms.gate.withPermit {
+                    resolved = readNpubPresentationOffMain(accountIdHex)
+                    val wantsName = identityWarms.takeDefaultPseudonymRequest(accountIdHex) || includeDefaultPseudonym
+                    if (resolved != null && wantsName) readDefaultPseudonymOffMain(accountIdHex) else null
+                }
+            val namePublished =
+                pseudonym != null &&
+                    defaultPseudonyms.putIfCurrent(accountIdHex, pseudonym) {
+                        profileCacheLifetime.isCurrent(epoch)
+                    }
+            if (namePublished) identityWarms.markPendingNpubBump(accountIdHex)
             val outcome = storeWarmedNpubIfCurrent(accountIdHex, resolved, epoch)
-            published = outcome.first
+            published = outcome.first || namePublished
             reverseSeeded = outcome.second
         } finally {
             identityWarms.releaseNpub(accountIdHex, completion)

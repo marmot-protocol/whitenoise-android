@@ -667,7 +667,9 @@ class WhiteNoiseAppState private constructor(
             AvatarImageLoader.clearStoredAvatars()
             network.invalidateRelayHealth()
         }
+        val coldAttach = marmotRuntime == null
         publishExternalTreeInviteRuntime { marmotRuntime = runtime }
+        if (coldAttach) profiles.revisions.invalidateAll()
         StartupDiagnostics.bindNative(runtime.marmot)
         hostPerformance.publishEmitter(runtime, runtimeGeneration, runtimeHostPerformanceEmitter(runtime))
         attachmentPermissionRefresh.invalidateRuntime(runtime)
@@ -4442,7 +4444,7 @@ class WhiteNoiseAppState private constructor(
         contactNicknameFor(activeAccountRef, accountIdHex)?.let { return it }
         profiles.profileDisplayName(accountIdHex)?.let { return it }
         requestProfile(accountIdHex)
-        return cachedShortNpubOrUnknown(accountIdHex)
+        return profiles.cachedUnnamedTitle(accountIdHex)
     }
 
     fun contactNickname(accountIdHex: String): String? = contactNicknameFor(activeAccountRef, accountIdHex)

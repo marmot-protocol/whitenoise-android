@@ -285,15 +285,15 @@ private fun PersonProfileIdentity(
                 onCopy = onCopy,
                 targetTestTag = "person_profile.copy_public_key",
                 textTestTag = "person_profile.full_public_key",
-                readyToChat = ready && person.titleIsPublicKey,
+                readyToChat = ready && person.publishedNameIsFallback,
             )
         }
     }
 }
 
 /**
- * The person's title and, when it differs, their published name. A nameless person is named by the complete key
- * block instead of a second shortened copy, and keeps an accessible heading (#3565).
+ * The person's title and, when it differs, their published name. Generated headings stay separate from published
+ * names; a key fallback uses the complete key block and keeps an accessible heading (#3565).
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -317,7 +317,7 @@ private fun PersonProfileNames(
         )
     } else {
         NameWithReadyToChat(
-            ready,
+            ready && !person.publishedNameIsFallback,
             MaterialTheme.typography.headlineSmall,
             Modifier.testTag("person_profile.name"),
             centered = true,
@@ -325,7 +325,7 @@ private fun PersonProfileNames(
             IdentityName(person.title, it, maxLines = Int.MAX_VALUE)
         }
     }
-    if (person.title != person.publishedName && !(person.publishedNameIsPublicKey && keyShown)) {
+    if (person.title != person.publishedName && !person.publishedNameIsFallback) {
         EmojiLabel(
             person.publishedName,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -334,7 +334,7 @@ private fun PersonProfileNames(
     }
     OfficialAccountTrustStatus(
         accountIdHexOrNpub = person.seed.takeIf { it.isNotBlank() } ?: person.publicKey,
-        displayName = person.publishedName.takeUnless { person.publishedNameIsPublicKey },
+        displayName = person.publishedName.takeUnless { person.publishedNameIsFallback },
         nip05 = person.nip05,
         allowImpersonationWarning = !person.self && person.hasTarget,
     )

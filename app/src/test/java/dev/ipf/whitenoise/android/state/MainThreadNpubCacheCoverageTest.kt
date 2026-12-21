@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
-import android.os.Looper
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotStateObserver
 import androidx.test.core.app.ApplicationProvider
@@ -44,7 +43,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
-import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -65,6 +63,7 @@ class MainThreadNpubCacheCoverageTest {
         runMainThreadTest {
             val npubCalls = AtomicInteger()
             val entityCalls = AtomicInteger()
+            val pseudonymCalls = AtomicInteger()
             val syncMainViolations = AtomicInteger()
             val releaseWarms = CountDownLatch(1)
             val npubDone = CountDownLatch(1)
@@ -72,6 +71,10 @@ class MainThreadNpubCacheCoverageTest {
             val runtime =
                 threadAssertingRuntime(
                     syncMainViolations = syncMainViolations,
+                    onDefaultPseudonym = {
+                        pseudonymCalls.incrementAndGet()
+                        "Quiet Otter"
+                    },
                     onNpub = { hex ->
                         assertTrue(releaseWarms.await(5, TimeUnit.SECONDS))
                         npubCalls.incrementAndGet()
@@ -116,6 +119,7 @@ class MainThreadNpubCacheCoverageTest {
                 assertTrue("account revision must invalidate on npub warm", accountInvalidations.get() >= 1)
                 assertTrue("entity revision must invalidate on bech32 warm", entityInvalidations.get() >= 1)
 
+                assertEquals("name requests share the key flight", 1, pseudonymCalls.get())
                 assertWarmDisplayReadersHitCache(appState)
                 assertEquals(1, npubCalls.get())
                 assertEquals(1, entityCalls.get())
@@ -383,6 +387,12 @@ class MainThreadNpubCacheCoverageTest {
             )
             assertFalse("$fn must not block via runBlocking", "runBlocking" in declaration)
         }
+        val defaults = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ProfileDefaultPseudonyms.kt")
+        listOf("runBlocking", "marmot()", "marmotIo", "defaultProfilePseudonym(", "import dev.ipf.marmotkit")
+            .forEach { forbidden ->
+                assertFalse("Default-name readers must stay cache-only: $forbidden", forbidden in defaults)
+            }
+        assertFalse("Display readers cannot call native pseudonyms", "defaultProfilePseudonym(" in readers)
         val uiRoot = "/dev/ipf/whitenoise/android/ui/"
         val offenders =
             appMainKotlinFiles()
@@ -419,7 +429,7 @@ class MainThreadNpubCacheCoverageTest {
         val expectedShort = IdentityFormatter.short(PEER_NPUB, prefix = 10, suffix = 8)
         assertEquals(PEER_NPUB, appState.npubForDisplay(PEER_HEX))
         assertEquals(expectedShort, appState.shortNpub(PEER_HEX))
-        assertEquals(expectedShort, appState.networkDisplayName(PEER_HEX))
+        assertEquals("Quiet Otter", appState.networkDisplayName(PEER_HEX))
         assertEquals(MENTION_HEX, appState.accountIdHexForMention(MENTION_NPUB))
         assertEquals(MENTION_NAME, appState.mentionDisplayName(MENTION_NPUB))
         assertTrue(appState.isRosterMember(MENTION_NPUB, listOf(member(MENTION_HEX))))
@@ -479,38 +489,6 @@ class MainThreadNpubCacheCoverageTest {
         }
         return state.also { createdAppStates += it }
     }
-
-    /** Creates a [MarmotInterface] proxy that records and throws if npub/accountIdHex runs on Main. */
-    private fun threadAssertingRuntime(
-        syncMainViolations: AtomicInteger = AtomicInteger(),
-        onNpub: (String) -> String,
-        onAccountIdHex: (String) -> String?,
-    ): MarmotInterface =
-        Proxy.newProxyInstance(
-            MarmotInterface::class.java.classLoader,
-            arrayOf(MarmotInterface::class.java),
-        ) { proxy, method, args ->
-            when (val name = method.name.substringBefore('-')) {
-                "toString" -> "thread-asserting-marmot"
-                "hashCode" -> System.identityHashCode(proxy)
-                "equals" -> proxy === args?.firstOrNull()
-                "npub" -> {
-                    if (Thread.currentThread() === Looper.getMainLooper().thread) {
-                        syncMainViolations.incrementAndGet()
-                        throw AssertionError("marmot().npub() called synchronously on Main thread")
-                    }
-                    onNpub(args!![0] as String)
-                }
-                "accountIdHex" -> {
-                    if (Thread.currentThread() === Looper.getMainLooper().thread) {
-                        syncMainViolations.incrementAndGet()
-                        throw AssertionError("marmot().accountIdHex() called synchronously on Main thread")
-                    }
-                    onAccountIdHex(args!![0] as String)
-                }
-                else -> error("Unexpected native call: $name")
-            }
-        } as MarmotInterface
 
     /** Runs a Main-thread test with deterministic Main scheduling and guaranteed scope teardown. */
     private fun runMainThreadTest(block: suspend TestScope.() -> Unit) =

@@ -32,6 +32,8 @@ object MentionComposer {
         val displayName: String,
         val nip05: String? = null,
         val avatarUrl: String? = null,
+        /** False for a generated display label; only authored names receive a name tier. */
+        val displayNameIsRealName: Boolean = true,
     )
 
     /**
@@ -108,7 +110,7 @@ object MentionComposer {
         return PeoplePickerRanking.ranked(candidates) { matchTier(it, q) }
     }
 
-    /** The ranking tier [candidate] reaches for [loweredQuery], or null when it does not match. */
+    /** Authored names outrank generated labels; unmatched [candidate] rows return null. */
     private fun matchTier(
         candidate: Candidate,
         loweredQuery: String,
@@ -119,10 +121,13 @@ object MentionComposer {
         PeoplePickerRanking
             .nameTier(
                 needle = loweredQuery,
-                names = if (nameIsKey) emptyList() else listOf(name),
+                names = if (candidate.displayNameIsRealName && !nameIsKey) listOf(name) else emptyList(),
                 usernames = listOfNotNull(nip05Local),
                 matchUsernameSubstrings = false,
             )?.let { return it }
+        if (!candidate.displayNameIsRealName && !nameIsKey && name.contains(loweredQuery)) {
+            return PeoplePickerRanking.Tier.OtherMatch
+        }
         val npub = candidate.npub.lowercase(Locale.ROOT)
         val keyMatches =
             (nameIsKey && name.contains(loweredQuery)) ||

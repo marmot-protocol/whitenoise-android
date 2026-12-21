@@ -66,6 +66,7 @@ internal class AppProfilePresentations(
             maxEntries = BoundedNpubCache.DEFAULT_MAX_ENTRIES,
         )
 
+    internal val defaultPseudonyms = DefaultPseudonymCache(registry)
     internal val revisions = ProfileRevisions(MAX_PROFILE_PRESENTATION_CACHE_ENTRIES)
 
     internal val profileRevision: Int get() = revisions.global
