@@ -67,18 +67,21 @@ internal fun WhiteNoiseAppState.captureDepartingShortcutAccountSnapshot(previous
             topBarIds.mapNotNull { id ->
                 userProfileCached(id)?.let { profile -> accountSwitchProfileSeed(id, profile, null) }
             }
+        val rows = presentedRows.map { it.row }
+        val mentions = cachedSwitchPreviewMentions(rows)
         val snapshot =
             AccountSwitchLocalSnapshot(
                 accountRef = label,
                 activeAccountIdHex = summary.accountIdHex,
-                rows = presentedRows.map { it.row },
+                rows = rows,
                 groups = emptyList(),
                 memberIds = emptyList(),
-                profiles = profileSeeds,
+                profiles = mergePreviewMentionSeeds(profileSeeds, mentions),
                 presentedRows = presentedRows,
                 firstFrameAvatars = cachedFirstFrameDurableAvatars(label, presentedRows),
                 pickerRevisions = pickerRevisions,
                 prewarmAvatarsAfterPublish = true,
+                previewMentionAccountIds = mentions.accountIds,
             )
         shortcutSwitchWarmCache.putIfUnchanged(
             ShortcutAccountSwitchWarmCache.Entry(
@@ -193,6 +196,12 @@ private suspend fun WhiteNoiseAppState.readAndStoreWarmShortcutSnapshot(
         } else {
             null
         }
+    val mentions =
+        if (profileSeeds != null) {
+            loadSwitchPreviewMentions(checkNotNull(presentedRows).map { it.row })
+        } else {
+            SwitchPreviewMentions.Empty
+        }
     val valid = presentedRows != null && profileSeeds != null && isWarmFenceStillCurrent(accountRef, fence)
     return if (valid) {
         val rows = checkNotNull(presentedRows)
@@ -203,11 +212,12 @@ private suspend fun WhiteNoiseAppState.readAndStoreWarmShortcutSnapshot(
                 rows = rows.map { it.row },
                 groups = emptyList(),
                 memberIds = emptyList(),
-                profiles = checkNotNull(profileSeeds),
+                profiles = mergePreviewMentionSeeds(checkNotNull(profileSeeds), mentions),
                 presentedRows = rows,
                 firstFrameAvatars = cachedFirstFrameDurableAvatars(accountRef, rows),
                 pickerRevisions = fence.pickerRevisions,
                 prewarmAvatarsAfterPublish = true,
+                previewMentionAccountIds = mentions.accountIds,
             )
         shortcutSwitchWarmCache.putIfUnchanged(
             ShortcutAccountSwitchWarmCache.Entry(

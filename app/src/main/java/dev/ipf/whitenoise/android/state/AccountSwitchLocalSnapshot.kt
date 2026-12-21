@@ -275,6 +275,8 @@ internal data class AccountSwitchLocalSnapshot(
     val pickerRevisions: Map<String, ProfileAccountRevision> = emptyMap(),
     /** Whether interactive switch avatars should be prewarmed off-path after publish clears prior caches. */
     val prewarmAvatarsAfterPublish: Boolean = false,
+    /** Preview mention npub/nprofile references mapped to account ids, reinstalled after the switch cache clear. */
+    val previewMentionAccountIds: Map<String, String> = emptyMap(),
 )
 
 internal data class AccountSwitchProfileSeed(

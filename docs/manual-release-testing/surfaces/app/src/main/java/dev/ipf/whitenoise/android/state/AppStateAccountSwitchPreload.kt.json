@@ -20,6 +20,23 @@
           "CHL-023",
           "NAV-006"
         ]
+      },
+      {
+        "surface": "Account-switch snapshots reinstall the target's preview mention names after the switch cache clear",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateAccountSwitchPreload.kt",
+        "anchor": "localSnapshot.previewMentionAccountIds.forEach",
+        "test_ids": [
+          "CHL-051",
+          "NAV-006"
+        ]
+      },
+      {
+        "surface": "Cold and startup switch snapshots resolve preview mention names before publish",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateAccountSwitchPreload.kt",
+        "anchor": "loadSwitchPreviewMentions(rows)",
+        "test_ids": [
+          "CHL-051"
+        ]
       }
     ]
   }
