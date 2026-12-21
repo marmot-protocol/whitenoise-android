@@ -248,6 +248,47 @@ class KeptMediaLiveStateTest {
         assertNoAcquisition(native)
     }
 
+    /** Stopping native observation when cached must discard prior samples so eviction starts clean. */
+    @Test
+    fun evictionAfterCollectingNativeProgressStartsWithoutStaleStatus() {
+        val surface = surface("video/mp4")
+        val native = KeptMediaNativeFixture(surface.appState, AttachmentTransferStateFfi.FAILED)
+        val cacheKey = mediaCacheKey(SWIPE_TEST_ACCOUNT_REF, SWIPE_TEST_GROUP_ID, SWIPE_TEST_MESSAGE_ID, 0)
+        var presentation: KeptMessagePresentation? = null
+        val labelsAfterEviction = mutableListOf<String>()
+        var recordingEviction = false
+        composeRule.setThemed {
+            KeptMediaTestHost(
+                surface.item,
+                conversation = surface.controller,
+                onPresentation = { updated ->
+                    presentation = updated
+                    if (recordingEviction) {
+                        val label = updated?.attachments?.singleOrNull()?.statusLabel
+                        if (label != null && label != "Available on this device") labelsAfterEviction.add(label)
+                    }
+                },
+            )
+        }
+        awaitPresentation {
+            presentation?.attachments?.singleOrNull()?.statusLabel == "Download failed. Open the original to retry"
+        }
+        composeRule.runOnIdle { surface.appState.cacheMediaPlaintext(cacheKey, byteArrayOf(1, 2, 3)) }
+        awaitPresentation { presentation?.attachments?.singleOrNull()?.statusLabel == "Available on this device" }
+
+        native.holdNextSubscription = true
+        recordingEviction = true
+        composeRule.runOnIdle { surface.appState.removeMediaMemoryCacheEntry(cacheKey) }
+        awaitPresentation { labelsAfterEviction.isNotEmpty() }
+        composeRule.waitForIdle()
+        assertEquals("Attachment unavailable", labelsAfterEviction.first())
+        assertFalse(labelsAfterEviction.contains("Download failed. Open the original to retry"))
+
+        native.publish(AttachmentTransferStateFfi.DOWNLOADING)
+        awaitPresentation { presentation?.attachments?.singleOrNull()?.statusLabel == "Downloading" }
+        assertNoAcquisition(native)
+    }
+
     @Test
     fun firstOwnFileProbeCommitsBeforeNativeFailureCanAppear() {
         val surface = surface("video/mp4", mine = true)

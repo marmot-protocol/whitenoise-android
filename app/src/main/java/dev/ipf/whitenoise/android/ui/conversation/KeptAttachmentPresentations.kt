@@ -32,7 +32,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.TileTransfer
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberAttachmentFirstFrameCacheResolution
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberAttachmentTransferStateFlow
 import dev.ipf.whitenoise.android.ui.medialibrary.mediaAttachments
-import kotlinx.coroutines.flow.emptyFlow
 
 /** The small visual vocabulary used by a kept attachment, including an explicit unsupported fallback. */
 internal enum class KeptAttachmentKind { Image, Audio, Video, File }
@@ -137,9 +136,14 @@ private fun rememberKeptAttachmentTransfer(
         initiallyAvailable = initiallyAvailable,
     ).collectAsStateWithLifecycle()
     val observeNative = host != AttachmentTransferState.Available
-    val native by remember(controller, id, index, reference.ciphertextSha256, reference.sourceEpoch, observeNative) {
-        if (observeNative) controller.attachmentNativeProgress(id, index) else emptyFlow()
-    }.collectAsStateWithLifecycle(initialValue = null)
+    val native =
+        if (observeNative) {
+            remember(controller, id, index, reference.ciphertextSha256, reference.sourceEpoch) {
+                controller.attachmentNativeProgress(id, index)
+            }.collectAsStateWithLifecycle(initialValue = null).value
+        } else {
+            null
+        }
     val cancellation by remember(controller, id, index) {
         controller.attachmentCancellationState(id, index)
     }.collectAsStateWithLifecycle()

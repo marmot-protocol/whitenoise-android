@@ -167,12 +167,19 @@ class MediaRetryRecoveryCoverageTest {
             appModuleSource("$CONVERSATION/KeptAttachmentPresentations.kt")
                 .functionBody("rememberKeptAttachmentTransfer")
         assertTrue("kept cards must use the guarded observer helper", "rememberAttachmentTransferStateFlow(" in kept)
-        val progressKeyStart = kept.indexOf("val native by remember(")
+        val observeStart = kept.indexOf("if (observeNative)")
+        assertTrue("kept native progress must dispose its collector when cached", observeStart >= 0)
+        val observeOpen = kept.indexOf('{', observeStart)
+        val observeBranch = kept.kotlinBlockFrom(observeOpen, "if (observeNative)")
+        assertTrue(
+            "kept native progress must collect inside the gated branch",
+            "collectAsStateWithLifecycle(" in observeBranch,
+        )
+        val progressKeyStart = observeBranch.indexOf("remember(")
         assertTrue("kept cards must remember native progress", progressKeyStart >= 0)
-        val progressKeys =
-            kept.kotlinBlockFrom(progressKeyStart + "val native by remember".length, "remember", '(', ')')
-        assertTrue("kept native progress must key on per-attachment availability", "observeNative" in progressKeys)
+        val progressKeys = observeBranch.kotlinBlockFrom(progressKeyStart + "remember".length, "remember", '(', ')')
         assertTrue("kept native progress must not restart on global cacheRevision", "cacheRevision" !in progressKeys)
+        assertTrue("kept native progress must not fall back to emptyFlow()", "emptyFlow(" !in kept)
     }
 
     /** Main source files, by name, with a line that calls [call] rather than declaring it. */
