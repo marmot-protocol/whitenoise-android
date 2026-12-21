@@ -615,9 +615,12 @@ class ConversationController(
         internal set
     internal var pageLoadInFlight by mutableStateOf<ConversationSearchPageDirection?>(null)
         internal set
-    var hasMoreBefore by mutableStateOf(false)
-        private set
-    internal var hasMoreAfter by mutableStateOf(false)
+    val hasMoreBefore: Boolean get() = window.pagePosition.hasMoreBefore
+    internal var hasMoreAfter: Boolean
+        get() = window.pagePosition.hasMoreAfter
+        set(value) {
+            window.pagePosition.hasMoreAfter = value
+        }
 
     /** Shared action slot, independent of the subscription attempt's lifetime. */
     val mutationInFlight: Boolean get() = mutationPresentation.inFlight
@@ -2739,14 +2742,7 @@ class ConversationController(
         installAuthoritativeOrder(prepared, fastExtend = fastExtend)
         applyPreparedWindowRows(prepared, commitPlan, fastExtend, reconcileNewExtendedRecords)
         warmPreparedWindowIdentities(prepared)
-        val revision = installed?.frame?.revision
-        val newWindow = revision != null && revision.generation != previousFrame?.revision?.generation
-        val newerEdgeChanged = updatePagination && publishPagePosition(applied)
-        automaticPaging.onPageApplied(
-            replaceWindow = replaceWindow,
-            revision = revision,
-            renewNewerDemand = newWindow || newerEdgeChanged,
-        )
+        commitPagePosition(applied, updatePagination, replaceWindow, previousFrame, installed?.frame)
         refreshAuthoritativeOrderForPrepared(applied, prepared, commitPlan, fastExtend)
         if (needsReadAnchorWindowRetain(fastExtend, commitPlan.departedIds, hadOptimisticMessages)) {
             readAnchoredAtSeconds.retainTimelineWindow()
@@ -2786,17 +2782,6 @@ class ConversationController(
             ),
         )
         onCommitted?.invoke()
-    }
-
-    /** Publishes the raw page position and reports whether the newest boundary or its availability changed. */
-    private fun publishPagePosition(page: TimelinePageFfi): Boolean {
-        val messageIds = page.messages.map(TimelineMessageRecordFfi::messageIdHex)
-        val changed =
-            messageIds.lastOrNull() != window.pageMessageIds.lastOrNull() || (page.hasMoreAfter && !hasMoreAfter)
-        window.pageMessageIds = messageIds
-        hasMoreBefore = page.hasMoreBefore
-        hasMoreAfter = page.hasMoreAfter
-        return changed
     }
 
     /** Reads cards through the conversation-owned presentation pipeline before committing later pages. */

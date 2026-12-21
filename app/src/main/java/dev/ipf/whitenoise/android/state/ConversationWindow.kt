@@ -81,8 +81,8 @@ internal class ConversationWindowState {
     var frame by mutableStateOf<ConversationWindowFrame?>(null)
         private set
 
-    /** Ordered raw message IDs of the committed page, including rows hidden from the transcript. */
-    var pageMessageIds by mutableStateOf(emptyList<String>())
+    val pagePosition = ConversationPagePosition()
+    val pageMessageIds: List<String> get() = pagePosition.messageIds
 
     /** Prepared header of the newest frame. */
     val header: ConversationHeaderFfi? get() = frame?.header
@@ -177,7 +177,7 @@ internal class ConversationWindowState {
     /** Forgets the frame when the window is retired. */
     fun clear() {
         frame = null
-        pageMessageIds = emptyList()
+        pagePosition.clearMessageIds()
         readySubscription = null
         retainedMentionsViewer.clear()
     }
