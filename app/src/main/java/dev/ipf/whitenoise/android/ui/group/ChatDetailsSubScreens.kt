@@ -26,6 +26,9 @@ internal enum class ChatDetailsDestination {
 
     /** Group-wide policy, relays, linked devices and administration controls. */
     GroupManagement,
+
+    /** The group's encrypted-media servers. */
+    MediaServers,
 }
 
 /**

@@ -1,0 +1,41 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerGroupMediaServers.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "R.string.error_try_again",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerGroupMediaServers.kt",
+        "anchor": "R.string.error_try_again",
+        "test_ids": [
+          "GRP-067"
+        ]
+      },
+      {
+        "surface": "R.string.group_media_servers",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerGroupMediaServers.kt",
+        "anchor": "R.string.group_media_servers",
+        "test_ids": [
+          "GRP-067"
+        ]
+      },
+      {
+        "surface": "R.string.group_media_servers_refused",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerGroupMediaServers.kt",
+        "anchor": "R.string.group_media_servers_refused",
+        "test_ids": [
+          "GRP-067"
+        ]
+      },
+      {
+        "surface": "R.string.toast_couldnt_update_group_media_servers",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerGroupMediaServers.kt",
+        "anchor": "R.string.toast_couldnt_update_group_media_servers",
+        "test_ids": [
+          "GRP-067"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

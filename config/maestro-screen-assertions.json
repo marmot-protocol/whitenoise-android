@@ -2776,6 +2776,43 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersEditor.kt",
+      "symbol": "GroupMediaServersConfirmDialog",
+      "bindings": [
+        {
+          "case": "groups-media-servers-cancel",
+          "selector": {
+            "text": "Update media servers\\?"
+          },
+          "scope": "Media servers update confirmation dialog opened from Edit servers -> Add -> Save and dismissed with Cancel without committing.",
+          "entry_assertion": {
+            "text": "Update media servers\\?"
+          },
+          "opened_by": {
+            "id": "group_media_servers.save"
+          }
+        }
+      ],
+      "remaining": "Confirmed commit propagation, order-only confirmation copy, and error-recovery paths remain covered by Robolectric Compose tests and manual test GRP-067."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
+      "symbol": "GroupMediaServersScreen",
+      "bindings": [
+        {
+          "case": "groups-media-servers-cancel",
+          "selector": {
+            "id": "group_media_servers.screen"
+          },
+          "scope": "Group media servers destination opened from Group management, exercised through Edit servers -> Add -> Save -> Cancel, and backed out without mutating group state.",
+          "opened_by": {
+            "id": "chat_info.media_servers"
+          }
+        }
+      ],
+      "remaining": "Live two-account propagation, media upload/tap-to-load on custom servers, member read-only view, text-only view, and RTL/200% font device checks remain covered by unit/Compose/Roborazzi tests and GRP-067."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupRelaySettingsScreen.kt",
       "symbol": "GroupRelaySettingsScreen",
       "bindings": [

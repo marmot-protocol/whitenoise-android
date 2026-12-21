@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_media_servers">媒體伺服器</string>
+    <plurals name="group_media_server_count">
+        <item quantity="other">%1$d 個伺服器</item>
+    </plurals>
+    <string name="group_media_servers_none">無</string>
+    <string name="group_media_servers_intro">加密媒體會依序上傳至這些伺服器。</string>
+    <string name="group_media_servers_tap_to_load">自訂伺服器僅在點選時載入。</string>
+    <string name="group_media_servers_section">伺服器</string>
+    <string name="group_media_server_number">伺服器 %1$d</string>
+    <string name="group_media_servers_text_only">此群組建立時未設定媒體伺服器，因此無法分享照片或檔案。</string>
+    <string name="group_media_servers_empty">尚未設定媒體伺服器。</string>
+    <string name="group_media_servers_admin_title">這些伺服器由管理員控制</string>
+    <string name="group_media_servers_member_detail">只有管理員可以變更媒體伺服器。</string>
+    <string name="group_media_servers_edit">編輯伺服器</string>
+    <string name="group_media_servers_address">伺服器位址</string>
+    <string name="group_media_servers_add">新增伺服器</string>
+    <string name="group_media_servers_remove">移除伺服器 %1$d</string>
+    <string name="group_media_servers_use_defaults">使用預設伺服器</string>
+    <string name="group_media_servers_limit">最多 16 個伺服器</string>
+    <string name="group_media_servers_last">群組至少需要一個伺服器</string>
+    <string name="group_media_servers_saving">正在儲存…</string>
+    <string name="group_media_servers_error_https">請使用 https:// 位址</string>
+    <string name="group_media_servers_error_invalid">請輸入有效的伺服器位址</string>
+    <string name="group_media_servers_error_duplicate">此伺服器已在清單中</string>
+    <string name="group_media_servers_announced_added">已新增伺服器 %1$s</string>
+    <string name="group_media_servers_announced_removed">已移除伺服器 %1$s</string>
+    <string name="group_media_servers_confirm_title">要更新媒體伺服器嗎？</string>
+    <string name="group_media_servers_confirm_message">僅適用於新媒體。現有媒體保留在原處。</string>
+    <string name="group_media_servers_confirm_added">已新增：%1$s</string>
+    <string name="group_media_servers_confirm_removed">已移除：%1$s</string>
+    <string name="group_media_servers_confirm_reordered">伺服器順序已更新。上傳會依新順序嘗試伺服器。</string>
+    <string name="group_media_servers_refused">某個伺服器位址未被接受。請檢查 https:// 位址後再試一次。</string>
+    <string name="toast_couldnt_update_group_media_servers">無法更新媒體伺服器</string>
+    <string name="explanation_chat_info_media_servers">檢視或變更儲存此群組加密媒體的 Blossom 伺服器。</string>
+</resources>

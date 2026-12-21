@@ -430,6 +430,15 @@
       "assertions": "Group relays destination can be opened from chat info and dismissed without editing or publishing relay configuration.",
       "postcondition": "none"
     },
+    "groups-media-servers-cancel": {
+      "suite": "groups",
+      "manual_ids": [
+        "GRP-001",
+        "GRP-067"
+      ],
+      "assertions": "Group media servers screen opens from Group management, stages an added server, shows the confirmation dialog, and cancels cleanly without publishing a group commit.",
+      "postcondition": "none"
+    },
     "creation-message-back": {
       "suite": "creation",
       "manual_ids": [
