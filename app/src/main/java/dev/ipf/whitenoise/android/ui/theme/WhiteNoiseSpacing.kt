@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.Dp
  */
 object WhiteNoiseSpacing {
     val CompactScreenMargin: Dp = Dimens.spaceLg
+    val ConversationContentInset: Dp = Dimens.spaceMd
     val SettingsSectionInset: Dp = Dimens.spaceXxl
     val Related: Dp = Dimens.spaceSm
     val FormField: Dp = Dimens.spaceLg
@@ -25,7 +26,7 @@ object WhiteNoiseSpacing {
 
     /**
      * Horizontal inset of banners and inline notices (callouts and conversation notices). Composer replacement
-     * notices are full-width panels and keep the composer's [CompactScreenMargin].
+     * notices are full-width panels with content aligned to the composer.
      */
     val NoticeHorizontalInset: Dp = Dimens.spaceMd
 

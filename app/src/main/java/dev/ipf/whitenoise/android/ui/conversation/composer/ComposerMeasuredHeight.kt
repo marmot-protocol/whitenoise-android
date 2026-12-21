@@ -17,8 +17,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import dev.ipf.whitenoise.android.ui.conversation.CompactViableComposerHeight
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
-internal val ComposerViewportHorizontalPadding = 16.dp
+internal val ComposerViewportHorizontalPadding = WhiteNoiseSpacing.ConversationContentInset
 private const val DIRECT_SLASH_REVEAL_START = 0.45f
 private const val DIRECT_SLASH_REVEAL_SPAN = 0.45f
 

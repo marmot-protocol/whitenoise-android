@@ -18,6 +18,8 @@ import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.core.RecipientSearch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -32,6 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
+import java.util.Collections
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -191,6 +194,113 @@ class AtomicAdminInviteTest {
                 }
             }
         }
+
+    /** Cold profile/npub caches still disambiguate duplicate names using the submitted picker keys. */
+    @Test
+    fun partialInviteDisambiguatesDuplicateNamesWithColdNpubCache() =
+        runTest {
+            Fixture(
+                unavailable = setOf(PEER, OTHER),
+                npubReader = { error("submitted picker npub should satisfy cold cache without off-main read") },
+            ).exercise { fixture ->
+                assertEquals("", fixture.state.npubForDisplay(PEER))
+                assertEquals("", fixture.state.displayName(PEER))
+                val labels =
+                    submittedMemberLabels(
+                        listOf(
+                            RecipientSearch.Candidate(PEER, "Alex", NPUB_A),
+                            RecipientSearch.Candidate(OTHER, "Alex", NPUB_B),
+                        ),
+                    )
+                val shortA = IdentityFormatter.short(NPUB_A, prefix = 10, suffix = 8)
+                val shortB = IdentityFormatter.short(NPUB_B, prefix = 10, suffix = 8)
+                val outcomes =
+                    listOf(
+                        MemberResolutionOutcomeFfi(PEER, MemberResolutionStatusFfi.MISSING_INBOX_ROUTE, 0u),
+                        MemberResolutionOutcomeFfi(OTHER, MemberResolutionStatusFfi.OBSOLETE_KEY_PACKAGE, 0u),
+                    )
+                assertEquals(
+                    AppText.Resource(
+                        R.string.invite_result_detail_lines,
+                        listOf(
+                            AppText.Resource(R.string.group_member_skipped_no_inbox, listOf("Alex ($shortA)")),
+                            AppText.Resource(R.string.group_member_skipped_update_needed, listOf("Alex ($shortB)")),
+                        ),
+                    ),
+                    outcomes.skippedGroupMembersDetailFor(fixture.state, labels),
+                )
+            }
+        }
+
+    /** Locally named duplicate contacts with blank submitted npubs resolve missing keys off-main. */
+    @Test
+    fun partialInviteDisambiguatesBlankSubmittedNpubsViaOffMainResolver() =
+        runTest {
+            val shortA = IdentityFormatter.short(NPUB_A, prefix = 10, suffix = 8)
+            val shortB = IdentityFormatter.short(NPUB_B, prefix = 10, suffix = 8)
+            val resolved = Collections.synchronizedSet(mutableSetOf<String>())
+            val reader: suspend (String) -> String? = { hex ->
+                resolved += hex
+                when (hex) {
+                    PEER -> NPUB_A
+                    OTHER -> NPUB_B
+                    else -> null
+                }
+            }
+            val blankLabels =
+                submittedMemberLabels(
+                    listOf(
+                        RecipientSearch.Candidate(PEER, "Alex", ""),
+                        RecipientSearch.Candidate(OTHER, "Alex", ""),
+                    ),
+                )
+            Fixture(npubReader = reader).exercise { fixture ->
+                seedLocalDuplicateAlex(fixture.state)
+                val outcomes =
+                    listOf(
+                        MemberResolutionOutcomeFfi(PEER, MemberResolutionStatusFfi.MISSING_INBOX_ROUTE, 0u),
+                        MemberResolutionOutcomeFfi(OTHER, MemberResolutionStatusFfi.OBSOLETE_KEY_PACKAGE, 0u),
+                    )
+                assertEquals(
+                    AppText.Resource(
+                        R.string.invite_result_detail_lines,
+                        listOf(
+                            AppText.Resource(R.string.group_member_skipped_no_inbox, listOf("Alex ($shortA)")),
+                            AppText.Resource(R.string.group_member_skipped_update_needed, listOf("Alex ($shortB)")),
+                        ),
+                    ),
+                    outcomes.skippedGroupMembersDetailFor(fixture.state, blankLabels),
+                )
+                assertEquals(setOf(PEER, OTHER), resolved.toSet())
+            }
+            resolved.clear()
+            Fixture(unavailable = setOf(PEER, OTHER), npubReader = reader).exercise { fixture ->
+                seedLocalDuplicateAlex(fixture.state)
+                fixture.controller.refreshManagementState()
+                val members = listOf("ee".repeat(32), PEER, OTHER)
+                assertTrue(fixture.controller.inviteMembers(members, memberLabels = blankLabels))
+                assertEquals(
+                    AppText.Resource(
+                        R.string.invite_result_detail_lines,
+                        listOf(
+                            AppText.Resource(R.string.group_member_skipped_not_ready, listOf("Alex ($shortA)")),
+                            AppText.Resource(R.string.group_member_skipped_not_ready, listOf("Alex ($shortB)")),
+                        ),
+                    ),
+                    fixture.state.currentPartialNotice()?.detail,
+                )
+                assertTrue(resolved.containsAll(setOf(PEER, OTHER)))
+            }
+        }
+
+    private suspend fun seedLocalDuplicateAlex(state: WhiteNoiseAppState) {
+        assertTrue(state.saveContactPrivateDetails(ACCOUNT, PEER, "Alex", "", ContactPictureChange.Keep) { true })
+        assertTrue(state.saveContactPrivateDetails(ACCOUNT, OTHER, "Alex", "", ContactPictureChange.Keep) { true })
+        assertEquals("Alex", state.displayName(PEER))
+        assertEquals("Alex", state.displayName(OTHER))
+        assertNull(state.profiles.cachedNpub(PEER))
+        assertNull(state.profiles.cachedNpub(OTHER))
+    }
 
     /** A partial invite whose commit is only queued keeps both the skipped people and the queued state. */
     @Test
@@ -377,6 +487,7 @@ class AtomicAdminInviteTest {
         private val rejection: Throwable? = null,
         private val unavailable: Set<String> = emptySet(),
         private val disposition: SendAcceptDispositionFfi = SendAcceptDispositionFfi.PUBLISHED,
+        private val npubReader: (suspend (String) -> String?)? = null,
     ) {
         init {
             ShadowLog.clear()
@@ -409,6 +520,7 @@ class AtomicAdminInviteTest {
                 },
                 accounts = listOf(AccountSummaryFfi(ACCOUNT, SELF, true, false, false, true, false)),
                 activeAccountRef = ACCOUNT,
+                npubPresentationReader = npubReader ?: DefaultTestNpubPresentationReader,
             )
         val controller: ConversationController =
             ConversationController(
@@ -467,6 +579,8 @@ class AtomicAdminInviteTest {
         val SELF = ConversationTimelineTestIds.ACCOUNT_ID
         val PEER = "cc".repeat(32)
         val OTHER = "dd".repeat(32)
+        const val NPUB_A = "npub1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1111"
+        const val NPUB_B = "npub1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2222"
 
         fun snapshot(
             ids: List<String>,

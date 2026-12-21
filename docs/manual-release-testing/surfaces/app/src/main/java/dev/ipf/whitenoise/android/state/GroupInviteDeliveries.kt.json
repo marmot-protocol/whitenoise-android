@@ -18,6 +18,30 @@
         "test_ids": [
           "GRP-051"
         ]
+      },
+      {
+        "surface": "Clipboard instructions: retrying no usable inbox relay",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInviteDeliveries.kt",
+        "anchor": "R.string.group_invite_inbox_instructions_no_inbox_retrying",
+        "test_ids": [
+          "GRP-051"
+        ]
+      },
+      {
+        "surface": "Clipboard instructions: terminal no usable inbox relay",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInviteDeliveries.kt",
+        "anchor": "R.string.group_invite_inbox_instructions_no_inbox_terminal",
+        "test_ids": [
+          "GRP-051"
+        ]
+      },
+      {
+        "surface": "Clipboard instructions: terminal inbox relays refused",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInviteDeliveries.kt",
+        "anchor": "R.string.group_invite_inbox_instructions_refused_terminal",
+        "test_ids": [
+          "GRP-051"
+        ]
       }
     ]
   },

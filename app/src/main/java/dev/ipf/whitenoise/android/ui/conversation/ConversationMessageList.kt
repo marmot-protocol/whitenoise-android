@@ -40,11 +40,12 @@ import dev.ipf.whitenoise.android.state.isLoadingOlder
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.launch
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTimelineContentType as TimelineContentType
 
 /** The scaffold background on each side of the transcript, which its edge bands also cover. */
-private val TRANSCRIPT_SIDE_GUTTER = 12.dp
+private val TRANSCRIPT_SIDE_GUTTER = WhiteNoiseSpacing.ConversationContentInset
 
 /**
  * The transcript's message list with its scroll indicator, loading and recovery overlays, day ribbon and

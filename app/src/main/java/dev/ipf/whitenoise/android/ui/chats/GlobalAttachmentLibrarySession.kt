@@ -20,7 +20,9 @@ import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.whitenoise.android.core.GlobalAttachmentItem
+import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.MessageSearchConstraints
+import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.media.attachmentLabel
 import dev.ipf.whitenoise.android.search.GlobalSearchContentKind
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -317,11 +319,13 @@ internal fun rememberSearchChats(
     controller: ChatsController,
     groupIds: Set<String>,
 ): List<ChatListItem> {
+    val resolved = remember(controller.boundAccountRef) { mutableStateMapOf<String, ChatListItem>() }
+    if (groupIds.isEmpty()) return emptyList()
+    val requested = remember(groupIds) { groupIds.mapTo(HashSet()) { it.lowercase(Locale.ROOT) } }
     val window = remember(controller.items, controller.archivedItems) { controller.items + controller.archivedItems }
     val known = remember(window) { window.mapTo(HashSet()) { it.group.groupIdHex.lowercase(Locale.ROOT) } }
-    val resolved = remember(controller.boundAccountRef) { mutableStateMapOf<String, ChatListItem>() }
     // Keyed on the listed chats outside the window only, so a finished lookup never cancels the next one.
-    val outside = remember(groupIds, known) { groupIds.mapTo(HashSet()) { it.lowercase(Locale.ROOT) } - known }
+    val outside = remember(requested, known) { requested - known }
     LaunchedEffect(outside) {
         // A lookup can miss while the chat list is changing underneath it, so the misses are tried again.
         repeat(LIBRARY_CHAT_LOOKUP_ATTEMPTS) { attempt ->
@@ -340,8 +344,30 @@ internal fun rememberSearchChats(
             }
         }
     }
-    return remember(window, known, resolved.size) { window + resolved.filterKeys { it !in known }.values }
+    return remember(window, requested, known, resolved.size) {
+        val inWindow = window.filter { it.group.groupIdHex.lowercase(Locale.ROOT) in requested }
+        inWindow + resolved.filterKeys { it in requested && it !in known }.values
+    }
 }
+
+/** Maps each referenced library chat to its display title, skipping title lookups while the list is empty. */
+@Composable
+internal fun rememberLibraryTitles(
+    libraryChats: List<ChatListItem>,
+    appState: WhiteNoiseAppState,
+    groupTitleCopy: GroupTitleCopy,
+    profileRev: Any,
+): Map<String, String> =
+    remember(libraryChats, groupTitleCopy, profileRev) {
+        if (libraryChats.isEmpty()) {
+            emptyMap()
+        } else {
+            libraryChats.associate { item ->
+                val title = chatListItemDisplayTitle(item, appState, groupTitleCopy)
+                item.group.groupIdHex.lowercase(Locale.ROOT) to title
+            }
+        }
+    }
 
 /** "You" for the active account's own attachments, otherwise the sender's profile name. */
 internal fun librarySenderLabel(

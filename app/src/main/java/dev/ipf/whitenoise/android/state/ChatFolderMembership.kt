@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.core.chatFolderChatIds
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
+import dev.ipf.whitenoise.android.core.referencesDisplayTitle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -231,15 +232,16 @@ internal fun WhiteNoiseAppState.nativeFolderMembership(
     return if (active.none(ChatListItem::inLeftScope) && archived.none(ChatListItem::inLeftScope)) {
         native
     } else {
+        val rule = preferences.folderRule(accountRef, folderId)
         val inputs =
             DepartedInputs(
                 accountRef = accountRef,
-                rule = preferences.folderRule(accountRef, folderId),
+                rule = rule,
                 manualChatIds = preferences.membershipFor(accountRef, folderId),
                 excludedChatIds = preferences.excludedChats(accountRef, folderId),
                 active = active,
                 archived = archived,
-                presentation = profileRevisionForCompose,
+                presentation = if (rule.referencesDisplayTitle()) profileRevisionForCompose else null,
             )
         val departed =
             chatFolderMembership
@@ -269,7 +271,7 @@ internal class DepartedInputs(
     val excludedChatIds: Set<String>,
     val active: List<ChatListItem>,
     val archived: List<ChatListItem>,
-    val presentation: ProfilePresentationRevision,
+    val presentation: ProfilePresentationRevision?,
 ) {
     /**
      * Equal when the folder's settings and the profile and nickname revision are equal, since a keyword can match a
@@ -334,13 +336,14 @@ internal fun departedFolderMatches(
     if (active.none(ChatListItem::inLeftScope) && archived.none(ChatListItem::inLeftScope)) return emptySet()
     val departed = chatFolderSource(rule, active, archived).filter(ChatListItem::inLeftScope)
     val departedIds = departed.mapTo(HashSet()) { it.foldedId }
+    val mutedIds = departed.mapNotNullTo(HashSet()) { item -> item.group.groupIdHex.takeIf { item.engineMuted() } }
     val matched =
         chatFolderChatIds(
             items = departed,
             manualChatIds = manualChatIds,
             rule = rule,
             activeAccountIdHex = activeAccountIdHex,
-            isMuted = { id -> departed.any { it.group.groupIdHex == id && it.engineMuted() } },
+            isMuted = { it in mutedIds },
             displayTitle = displayTitle,
             excludedChatIds = excludedChatIds,
         )
