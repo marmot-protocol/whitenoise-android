@@ -26,6 +26,15 @@ internal data class RestoredSourceVerdict(
     val outcomesByMessageId: Map<String, ForwardOffWindowSourceOutcome>,
     val verifiedViaMdk: Set<String> = emptySet(),
 ) {
+    /** True when this verdict recorded an authoritative MDK rejection for [account] and [generation]. */
+    fun hasAuthoritativeInvalid(
+        account: String?,
+        generation: Int,
+    ): Boolean =
+        accountRef == account &&
+            runtimeGeneration == generation &&
+            outcomesByMessageId.values.any { it == ForwardOffWindowSourceOutcome.Invalid }
+
     /** Aggregates off-window outcomes with live controller state (Invalid > Pending > Valid). */
     fun resolve(
         liveState: ForwardMediaSourceState,
@@ -34,11 +43,10 @@ internal data class RestoredSourceVerdict(
         generation: Int,
     ): ForwardMediaSourceState =
         when {
+            liveState == ForwardMediaSourceState.Invalid -> ForwardMediaSourceState.Invalid
+            hasAuthoritativeInvalid(account, generation) -> ForwardMediaSourceState.Invalid
             liveState != ForwardMediaSourceState.Pending -> liveState
             accountRef != account || runtimeGeneration != generation -> ForwardMediaSourceState.Pending
-            pendingPayloads.any {
-                outcomesByMessageId[it.sourceMessageIdHex] == ForwardOffWindowSourceOutcome.Invalid
-            } -> ForwardMediaSourceState.Invalid
             pendingPayloads.all {
                 outcomesByMessageId[it.sourceMessageIdHex] == ForwardOffWindowSourceOutcome.Valid &&
                     it.sourceMessageIdHex in verifiedViaMdk
@@ -78,6 +86,10 @@ internal data class RestoredSourceVerdict(
             var publishedUnsettled = false
             try {
                 repeat(mediaPayloads.size + RESTORED_OFF_WINDOW_EXTRA_PASSES) {
+                    if (trackers.offWindowVerdict.value?.hasAuthoritativeInvalid(account, generation) == true) {
+                        publishedUnsettled = false
+                        return false
+                    }
                     val liveState = restoredMediaSourceState(controller, mediaPayloads)
                     if (liveState == ForwardMediaSourceState.Invalid) return false
                     val pending = pendingRestoredMediaPayloads(controller, mediaPayloads, liveState)
@@ -92,14 +104,6 @@ internal data class RestoredSourceVerdict(
                         validatePendingRestoredSources(appState, controller, account, generation, pending)
                             ?: return false
                     if (!trackers.publishSourceVerdict(fresh, invalidationEpochBefore)) return false
-                    val anyRejected =
-                        pending.any {
-                            fresh.outcomesByMessageId[it.sourceMessageIdHex] == ForwardOffWindowSourceOutcome.Invalid
-                        }
-                    if (anyRejected) {
-                        publishedUnsettled = false
-                        return false
-                    }
                     val liveStateAfter = restoredMediaSourceState(controller, mediaPayloads)
                     val pendingAfter = pendingRestoredMediaPayloads(controller, mediaPayloads, liveStateAfter)
                     val resolved = fresh.resolve(liveStateAfter, pendingAfter, account, generation)

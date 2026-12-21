@@ -397,9 +397,10 @@ internal fun rememberRestoredForwardValidation(
         remember(request.requestId, appState, controller) { RestoredForwardTrackers(appState, controller, request) }
     val sourceKey = listOf(request.requestId, account, generation, pendingPayloads, freshnessMs)
     LaunchedEffect(sourceKey, trackers.sourceRecoveryEpoch.intValue) {
-        if (pendingPayloads.isNotEmpty() && account != null) {
+        val rejected = trackers.offWindowVerdict.value?.hasAuthoritativeInvalid(account, generation) == true
+        if (pendingPayloads.isNotEmpty() && account != null && !rejected) {
             trackers.observeSource(account, generation, pendingPayloads, freshnessMs)
-        } else if (pendingPayloads.isEmpty()) {
+        } else if (pendingPayloads.isEmpty() && !rejected) {
             trackers.offWindowVerdict.value = null
         }
     }

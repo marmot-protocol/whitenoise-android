@@ -9,6 +9,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.TimelineEditSummaryFfi
 import dev.ipf.whitenoise.android.core.ForwardAttachmentSource
@@ -139,8 +140,8 @@ class ForwardLocalAttachmentRound13RegressionTest {
     }
 
     /**
-     * Confirm's off-window MDK rejection cannot be masked if an older matching live projection briefly reappears in
-     * the controller timeline before the held lookup finishes.
+     * Confirm's off-window MDK rejection cannot be masked or retried if an older matching live projection briefly
+     * reappears in the controller timeline before the held lookup finishes: the mounted picker discards the request.
      */
     @Test
     fun restoredConfirmRejectsAuthoritativeMdkInvalidEvenIfOlderLiveProjectionReappears() {
@@ -148,21 +149,29 @@ class ForwardLocalAttachmentRound13RegressionTest {
         val ref = ForwardTestPendingStore.locatorPhoto("https://blossom.example/d5")
         val olderRecord = ForwardTestPendingStore.mediaRecord(msgId, 2uL, ref, "before-edit")
         val editedRecord = olderRecord.copy(plaintext = "after-edit", edit = TimelineEditSummaryFfi(1uL, "ed", 90uL))
-        val lookupPaused = AtomicBoolean(false)
-        val releaseLookup = CountDownLatch(1)
+        val calls = AtomicInteger(0)
+        val submitPaused = AtomicBoolean(false)
+        val releaseSubmit = CountDownLatch(1)
         val conversation =
             createForwardLocalProbeController(
                 controllers = controllers,
                 extraRecords = listOf(olderRecord),
                 onOpenMessageWindow = { id ->
                     if (id != msgId) return@createForwardLocalProbeController null
-                    lookupPaused.set(true)
-                    assertTrue(releaseLookup.await(5, TimeUnit.SECONDS))
-                    editedRecord
+                    if (calls.incrementAndGet() == 1) {
+                        olderRecord
+                    } else {
+                        submitPaused.set(true)
+                        assertTrue(releaseSubmit.await(5, TimeUnit.SECONDS))
+                        editedRecord
+                    }
                 },
             ) { emptyList() }
         val timelineWithOlder = conversation.timeline
         conversation.timeline = emptyList()
+        val store = ForwardTestPendingStore.install(conversation)
+        ForwardTestPendingStore.attachDestinationChats(conversation, chatsControllers, listOf("d"))
+        conversation.appState.accountListLoaded = true
         val payload =
             ForwardMessagePayload.Media(
                 conversation.group.groupIdHex,
@@ -170,21 +179,36 @@ class ForwardLocalAttachmentRound13RegressionTest {
                 "before-edit",
                 listOf(ForwardAttachmentSource(0, ref)),
             )
-        val result = launchRestoredSubmitVerify(conversation, "restored-reject-mask", listOf(payload), "d")
+        val request = ForwardTestPendingStore.pendingRequest("restored-reject-mask", conversation, listOf(payload), "d")
+        store.save(request)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalForwardNativeFreshnessIntervalMs provides 60_000L) {
+                RestoredForwardRequestHost(conversation.appState, conversation)
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) { calls.get() == 1 && isConfirmEnabled() }
+        composeRule.onNodeWithTag("forward.confirm").performClick()
         try {
-            composeRule.waitUntil(timeoutMillis = 5_000) { lookupPaused.get() }
-            composeRule.runOnIdle { conversation.timeline = timelineWithOlder }
-            releaseLookup.countDown()
-            composeRule.waitUntil(timeoutMillis = 5_000) { result.get() != null }
-            assertFalse("authoritative MDK Invalid must not be masked by older live row", result.get() == true)
+            composeRule.waitUntil(timeoutMillis = 5_000) { submitPaused.get() }
+            composeRule.runOnIdle {
+                conversation.timeline = timelineWithOlder
+                Snapshot.sendApplyNotifications()
+            }
+            releaseSubmit.countDown()
+            composeRule.waitUntil(timeoutMillis = 5_000) { store.current == null }
+            assertNull(
+                "rejected restored request must not start forwarding",
+                conversation.appState.forwarding.state.value,
+            )
         } finally {
-            releaseLookup.countDown()
+            releaseSubmit.countDown()
         }
     }
 
     /**
-     * On multi-payload restored submit, if sibling A finishes MDK lookup while B is suspended and A re-enters the
-     * timeline, gets an MDK-only edit, and leaves again, submit re-validates A and rejects the stale caption.
+     * On multi-payload restored submit's final off-window pass, if sibling A finishes MDK lookup while B's second
+     * lookup is suspended and A re-enters the timeline, gets an MDK-only edit, and leaves again, submit re-validates A
+     * (3rd lookup) via the submit-only timeline fence and rejects the stale caption.
      */
     @Test
     fun restoredMultiPayloadConfirmRevalidatesSiblingReenteredAndEditedDuringPeerLookup() {
@@ -194,7 +218,7 @@ class ForwardLocalAttachmentRound13RegressionTest {
         val recordA = AtomicReference(ForwardTestPendingStore.mediaRecord(idA, 2uL, refA, "a-original"))
         val recordB = ForwardTestPendingStore.mediaRecord(idB, 3uL, refB, "b-original")
         val (aLookups, bCalls) = AtomicInteger(0) to AtomicInteger(0)
-        val bPaused = AtomicBoolean(false)
+        val bSecondPaused = AtomicBoolean(false)
         val releaseB = CountDownLatch(1)
         val conversation =
             createForwardLocalProbeController(
@@ -204,8 +228,8 @@ class ForwardLocalAttachmentRound13RegressionTest {
                     when (id) {
                         idA -> recordA.get().also { aLookups.incrementAndGet() }
                         idB -> {
-                            if (bCalls.incrementAndGet() == 1) {
-                                bPaused.set(true)
+                            if (bCalls.incrementAndGet() == 2) {
+                                bSecondPaused.set(true)
                                 assertTrue(releaseB.await(5, TimeUnit.SECONDS))
                             }
                             recordB
@@ -224,13 +248,13 @@ class ForwardLocalAttachmentRound13RegressionTest {
             )
         val result = launchRestoredSubmitVerify(conversation, "restored-reentry", payloads, "dest-a")
         try {
-            composeRule.waitUntil(timeoutMillis = 5_000) { aLookups.get() == 1 && bPaused.get() }
+            composeRule.waitUntil(timeoutMillis = 5_000) { aLookups.get() == 2 && bSecondPaused.get() }
             composeRule.runOnIdle { conversation.timeline = timelineWithA }
             composeRule.runOnIdle { conversation.timeline = emptyList() }
             recordA.set(recordA.get().copy(plaintext = "a-edited", edit = TimelineEditSummaryFfi(1uL, "ed-a", 95uL)))
             releaseB.countDown()
             composeRule.waitUntil(timeoutMillis = 5_000) { result.get() != null }
-            assertTrue("A must be re-validated after timeline transition during B's lookup", aLookups.get() >= 2)
+            assertTrue("A must be re-validated a 3rd time after transition during B's final pass", aLookups.get() >= 3)
             assertFalse("stale A caption must be rejected on submit", result.get() == true)
         } finally {
             releaseB.countDown()
