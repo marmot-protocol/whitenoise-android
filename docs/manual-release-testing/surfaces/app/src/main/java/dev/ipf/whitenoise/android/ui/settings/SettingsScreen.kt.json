@@ -20,17 +20,6 @@
         ]
       },
       {
-        "surface": "SettingsDetailRoute",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsScreen.kt",
-        "anchor": "fun SettingsDetailRoute(",
-        "test_ids": [
-          "SET-001",
-          "SET-029",
-          "SET-082",
-          "SET-083"
-        ]
-      },
-      {
         "surface": "SettingsHomeContent",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsScreen.kt",
         "anchor": "fun SettingsHomeContent(",

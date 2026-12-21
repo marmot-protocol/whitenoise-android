@@ -10,10 +10,8 @@ import dev.ipf.whitenoise.android.ui.devices.LinkedDeviceChatNotices
 import dev.ipf.whitenoise.android.ui.devices.SignInAlertChatListNotice
 
 /**
- * Persistent notices shown above the chat list after temporary notices. Sign-in warnings appear first, followed
- * by device-link requests, the active notification profile (#3601), account history, the reminder to link this
- * device, history still arriving from other devices, and chats moving to or missing from linked devices. Search and
- * attachment browsing hide all of them. [chatNavigation] opens a chat selected from the Devices overlay
+ * Shows relay and sign-in warnings, device-link requests, the active notification profile, and account history.
+ * Search and attachment browsing hide these notices. [chatNavigation] opens chats from the Devices overlay
  * with the same return position as the visible list.
  */
 @Suppress("FunctionNaming")
@@ -24,8 +22,10 @@ internal fun ChatListPersistentNotices(
     visible: Boolean,
     sourceList: List<ChatListItem>,
     chatNavigation: ChatListNavigation,
+    relayNotice: @Composable () -> Unit = {},
 ) {
     if (!visible) return
+    relayNotice()
     val hasChats = sourceList.isNotEmpty()
     SignInAlertChatListNotice(appState)
     DeviceLinkRequestNotice(appState)

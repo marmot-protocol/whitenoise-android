@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="chats_inbox_relay_warning">You may miss invitations</string>
+    <string name="chats_inbox_relay_warning_detail">Your inbox has no usable relay.</string>
+    <string name="chats_relay_list_changed">Your relay list changed</string>
+    <string name="chats_relay_list_changed_detail">Review the relays that were added or removed.</string>
+    <string name="chats_changed_inbox_relay_warning_detail">You may miss invitations because your inbox has no usable relay.</string>
+    <string name="relay_review_action">Review relays</string>
+    <string name="relay_review_inbox_changes">Inbox relay changes</string>
+    <string name="relay_review_profile_changes">Profile relay changes</string>
+    <string name="relay_review_added">Added: %1$s</string>
+    <string name="relay_review_removed">Removed: %1$s</string>
     <string name="relay_health_connected">Connected</string>
     <string name="relay_health_connecting">Connecting…</string>
     <string name="relay_health_offline">Offline</string>
