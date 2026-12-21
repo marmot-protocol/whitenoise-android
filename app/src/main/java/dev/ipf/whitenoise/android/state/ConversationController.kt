@@ -615,9 +615,12 @@ class ConversationController(
         internal set
     internal var pageLoadInFlight by mutableStateOf<ConversationSearchPageDirection?>(null)
         internal set
-    var hasMoreBefore by mutableStateOf(false)
-        private set
-    internal var hasMoreAfter by mutableStateOf(false)
+    val hasMoreBefore: Boolean get() = window.pagePosition.hasMoreBefore
+    internal var hasMoreAfter: Boolean
+        get() = window.pagePosition.hasMoreAfter
+        set(value) {
+            window.pagePosition.hasMoreAfter = value
+        }
 
     /** Shared action slot, independent of the subscription attempt's lifetime. */
     val mutationInFlight: Boolean get() = mutationPresentation.inFlight
@@ -1517,9 +1520,6 @@ class ConversationController(
                     )
                 }
                 publishReadyTimelineSubscription(feed)
-                // Older recovery is revision-gated inside the commit: a queued command echo must
-                // not release its own failed attempt. Preserve forward prefetch's arrival budget.
-                automaticPaging.newer.reset()
                 publishRecoveryTimelineProjection(batch.mapNotNull { it.recoveryGeneration }.maxOrNull())
                 if (!batchCommitted) handoff.settled(batch.map { it.foregroundHandoff }, applied = false)
                 // Scroll-driven mark-read in the UI layer handles
@@ -2599,9 +2599,10 @@ class ConversationController(
     val olderPagingRecoveryGeneration: Long
         get() = automaticPaging.older.recoveryGeneration
 
-    /** Releases quiet older prefetch on a new drag; never changes the viewport or unread state. */
-    fun onOlderPagingGestureStarted() {
+    /** Lets the reader try automatic paging again on a fresh drag. */
+    fun onPagingGestureStarted() {
         automaticPaging.older.onUserGestureStarted()
+        automaticPaging.newer.onUserGestureStarted()
     }
 
     /**
@@ -2736,14 +2737,9 @@ class ConversationController(
         commitPlan.departedIds.forEach(::removeProjectedRecord)
         if (prepared.mode == WindowApplyMode.REPLACE) trimStateForWindowReplacement()
         installAuthoritativeOrder(prepared, fastExtend = fastExtend)
-        val appliedRecords = prepared.records
         applyPreparedWindowRows(prepared, commitPlan, fastExtend, reconcileNewExtendedRecords)
         warmPreparedWindowIdentities(prepared)
-        if (updatePagination) {
-            hasMoreBefore = applied.hasMoreBefore
-            hasMoreAfter = applied.hasMoreAfter
-        }
-        automaticPaging.onPageApplied(replaceWindow, prepared.mode, installed?.frame?.revision)
+        commitPagePosition(applied, updatePagination, replaceWindow, previousFrame, installed?.frame)
         refreshAuthoritativeOrderForPrepared(applied, prepared, commitPlan, fastExtend)
         if (needsReadAnchorWindowRetain(fastExtend, commitPlan.departedIds, hadOptimisticMessages)) {
             readAnchoredAtSeconds.retainTimelineWindow()
@@ -2752,10 +2748,10 @@ class ConversationController(
         pruneMessageOverlaysToWindow()
         finalizePreparedWindowCommit(snapshot, prepared, commitPlan, fastExtend, previousFrame, installed?.frame)
         val preparingInitialPresentation = !hasPreparedInitialPresentation
-        markPagePublishedUnlessHeldForEventCards(preparingInitialPresentation, appliedRecords)
+        markPagePublishedUnlessHeldForEventCards(preparingInitialPresentation, prepared.records)
         val hydratedRecords =
             publishTimelinePageBeforeMarkdownHydration(
-                records = appliedRecords,
+                records = prepared.records,
                 warmEventCards = !preparingInitialPresentation,
                 precomputedPending = prepared.recordsNeedingMarkdownHydration,
                 publish = {
@@ -2768,7 +2764,7 @@ class ConversationController(
             )
         clearRecoveredOlderPageFailure(priorOldestId)
         scheduleProfilePresentationWarm(
-            records = appliedRecords,
+            records = prepared.records,
             hydratedRecords = hydratedRecords,
             markInitialPresentationReady = preparingInitialPresentation,
         )

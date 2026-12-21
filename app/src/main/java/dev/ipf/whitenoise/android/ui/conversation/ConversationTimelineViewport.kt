@@ -11,6 +11,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
@@ -75,21 +76,31 @@ internal fun LazyListLayoutInfo.isItemFullyVisible(
 internal class ConversationTimelineViewport(
     private val listState: LazyListState,
 ) {
-    private var measuredTimelinePublication: List<TimelineMessage>? = null
+    private var measuredTimelinePublication by mutableStateOf<List<TimelineMessage>?>(null, referentialEqualityPolicy())
+    private var measuredTrailingRowCount by mutableIntStateOf(0)
     private var measuredNativeLayout: LazyListLayoutInfo? = null
     val senderGapMeasurements = ConversationSenderGapMeasurements()
 
     /** Whether a drag, fling or programmatic scroll is still moving the transcript. */
     val scrollInProgress: Boolean get() = listState.isScrollInProgress
 
-    /** A committed controller page is presentable only after its matching composition has measured. */
-    fun hasMeasuredTimeline(publication: List<TimelineMessage>): Boolean = measuredTimelinePublication === publication
+    /** Whether the layout has measured this publication and, when supplied, its rows below the messages. */
+    fun hasMeasuredTimeline(
+        publication: List<TimelineMessage>,
+        trailingRowCount: Int? = null,
+    ): Boolean =
+        measuredTimelinePublication === publication &&
+            (trailingRowCount == null || measuredTrailingRowCount == trailingRowCount)
 
     /** Acknowledges the immutable publication captured by the completed native list measure. */
-    fun onTimelineMeasured(publication: List<TimelineMessage>) {
-        measuredTimelinePublication = publication
+    fun onTimelineMeasured(
+        publication: List<TimelineMessage>,
+        trailingRowCount: Int = 0,
+    ) {
         // Capture the completed native object without subscribing this outer measure to its publication.
         measuredNativeLayout = Snapshot.withoutReadObservation { listState.layoutInfo }
+        measuredTrailingRowCount = trailingRowCount
+        measuredTimelinePublication = publication
     }
 
     var enabled by mutableStateOf(false)
@@ -318,6 +329,7 @@ internal fun Modifier.measureConversationTimelinePadding(
     basePadding: Dp,
     foregroundOverlap: Dp,
     timelinePublication: List<TimelineMessage>,
+    trailingRowCount: Int = 0,
 ): Modifier =
     layout { measurable, constraints ->
         val placeable =
@@ -326,7 +338,7 @@ internal fun Modifier.measureConversationTimelinePadding(
         val totalPaddingPx = (basePadding + foregroundOverlap).roundToPx()
         val overlapPx = foregroundOverlap.roundToPx()
         viewport.onPaddingMeasured(totalPaddingPx - overlapPx, overlapPx)
-        viewport.onTimelineMeasured(timelinePublication)
+        viewport.onTimelineMeasured(timelinePublication, trailingRowCount)
         layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
     }
 

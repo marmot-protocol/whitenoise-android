@@ -475,7 +475,7 @@ class ConversationTimelinePagingTest {
                     ConversationPageLoad.NOT_READY,
                     controller.loadOlderPageInternal(origin = ConversationPagingOrigin.AUTOMATIC),
                 )
-                controller.onOlderPagingGestureStarted()
+                controller.onPagingGestureStarted()
                 controller.loadOlderPageInternal(origin = ConversationPagingOrigin.AUTOMATIC)
                 assertEquals(1, subscription.backwardsCallCount)
                 assertEquals(before, controller.timeline.map { it.id })
@@ -500,7 +500,7 @@ class ConversationTimelinePagingTest {
             withController(subscription) { controller ->
                 controller.loadOlderPageInternal(origin = ConversationPagingOrigin.AUTOMATIC)
                 assertTrue(controller.automaticOlderPagingBlocked)
-                controller.onOlderPagingGestureStarted()
+                controller.onPagingGestureStarted()
                 assertEquals(
                     ConversationPageLoad.ADVANCED,
                     controller.loadOlderPageInternal(origin = ConversationPagingOrigin.AUTOMATIC),

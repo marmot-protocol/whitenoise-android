@@ -232,9 +232,12 @@ internal suspend fun ConversationController.loadNewerPageInternal(
                 unchangedPageLoad(outcome, ConversationSearchPageDirection.NEWER, origin)
             is TimelinePageOutcome.Advanced ->
                 applyNewerPage(outcome.page, priorMessageIds, trace, warmEventCards, installedAfterPage)
-        }.also {
-            trace.recordCompletion(it, startedMs)
-            hostAttempt.complete(it.hostOutcome())
+        }.also { load ->
+            if (automatic && load == ConversationPageLoad.INACTIVE) {
+                automaticPaging.newer.recordInterruptedRequest()
+            }
+            trace.recordCompletion(load, startedMs)
+            hostAttempt.complete(load.hostOutcome())
         }
     } catch (cancel: CancellationException) {
         trace.recordCompletion(ConversationPageLoad.INACTIVE, startedMs)
@@ -305,7 +308,8 @@ private suspend fun ConversationController.applyNewerPage(
         conversationScope?.launch { warmLaterPageEventCards(newerPage) }
     }
     clearRecoveredPageFailure(ConversationSearchPageDirection.NEWER)
-    automaticPaging.newer.reset()
+    // The collector already consumed this request. A same-edge reply must not reissue it.
+    automaticPaging.newer.reset(renewDemand = false)
     protectedTimelineMessageIds.clear()
     if (hasLoadedOlderPages) {
         protectedTimelineMessageIds.addAll(timelineRecords.keys)
