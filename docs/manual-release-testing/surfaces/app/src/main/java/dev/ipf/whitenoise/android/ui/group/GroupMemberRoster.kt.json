@@ -17,6 +17,19 @@
         ]
       },
       {
+        "surface": "GroupMemberPersonRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberRoster.kt",
+        "anchor": "fun GroupMemberPersonRow(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-049",
+          "GRP-051",
+          "SEC-014",
+          "PRO-014",
+          "SEC-028"
+        ]
+      },
+      {
         "surface": "PinnedWhile",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberRoster.kt",
         "anchor": "fun PinnedWhile(",
@@ -47,7 +60,7 @@
       {
         "surface": "Member row role with the inviter's invitation status below it",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberRoster.kt",
-        "anchor": "memberInvitationLine(inviteDeliveries, member.memberIdHex, mutationPending)",
+        "anchor": "inviteDeliveryNote(it.deliveries, member.memberIdHex, mutationPending)",
         "test_ids": [
           "GRP-051"
         ]
