@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityEntryInput
 import dev.ipf.whitenoise.android.state.IdentityImportOutcome
+import dev.ipf.whitenoise.android.state.WarmResumeRenderedSurface
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.randomProfilePseudonym
 import dev.ipf.whitenoise.android.state.recordProductObservation
@@ -20,6 +21,7 @@ import dev.ipf.whitenoise.android.state.recoverSavedProfileSetup
 import dev.ipf.whitenoise.android.state.removeUnlinkedAccount
 import dev.ipf.whitenoise.android.state.signOutHandoverPending
 import dev.ipf.whitenoise.android.ui.common.LoadingScreen
+import dev.ipf.whitenoise.android.ui.common.WarmResumeUsefulSurface
 import dev.ipf.whitenoise.android.ui.common.clearSensitiveClipboard
 import dev.ipf.whitenoise.android.ui.devices.UnlinkedProfileRemovalDialog
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerEntry
@@ -43,7 +45,8 @@ internal val OnboardingMaxContentWidth = 520.dp
 
 /**
  * Shows loading while sign-out hands over to another profile, first-run Chats whenever a nickname is
- * prepared, since showing it creates nothing, else Welcome.
+ * prepared, since showing it creates nothing, else Welcome. Only Welcome and first-run Chats report as
+ * a useful drawn destination.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -51,12 +54,16 @@ internal fun OnboardingRoute(appState: WhiteNoiseAppState) {
     val nickname = appState.firstRunChats.nickname
     if (appState.signOutHandoverPending()) {
         LoadingScreen()
-    } else if (nickname == null) {
-        OnboardingScreen(appState)
     } else {
-        FirstRunChatsScreen(appState, nickname)
+        WarmResumeUsefulSurface {
+            if (nickname == null) OnboardingScreen(appState) else FirstRunChatsScreen(appState, nickname)
+        }
     }
 }
+
+/** The warm-resume trace surface for the onboarding phase, tracing the sign-out handover as loading. */
+internal fun WhiteNoiseAppState.onboardingRenderedSurface(): WarmResumeRenderedSurface =
+    if (signOutHandoverPending()) WarmResumeRenderedSurface.FullScreenLoading else WarmResumeRenderedSurface.Onboarding
 
 /** Shows the app-owned profile sign-up form; Back cancels setup and dismisses an unsubmitted form. */
 @Composable

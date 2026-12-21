@@ -93,6 +93,7 @@ import dev.ipf.whitenoise.android.ui.navigation.shouldComposeProtectedMainShell
 import dev.ipf.whitenoise.android.ui.navigation.warmResumeFirstUsefulSurface
 import dev.ipf.whitenoise.android.ui.onboarding.ForegroundProfileSignUp
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingRoute
+import dev.ipf.whitenoise.android.ui.onboarding.onboardingRenderedSurface
 import dev.ipf.whitenoise.android.ui.onboarding.setup.AccountSetupScreen
 import dev.ipf.whitenoise.android.ui.settings.AccountWipeChrome
 import dev.ipf.whitenoise.android.ui.settings.DictationProviderChooser
@@ -534,10 +535,8 @@ internal fun WhiteNoiseApp(
                                     WarmResumeFrameSurface(
                                         warmResumeTraceToken,
                                         warmResumeEpoch,
-                                        WarmResumeRenderedSurface.Onboarding,
-                                    ) {
-                                        WarmResumeUsefulSurface { OnboardingRoute(appState) }
-                                    }
+                                        appState.onboardingRenderedSurface(),
+                                    ) { OnboardingRoute(appState) }
                                 AppPhase.Ready -> {
                                     val firstUsefulSurface = protectedFirstUsefulSurface
                                     LaunchedEffect(firstUsefulSurface, warmResumeTraceToken, warmResumeEpoch) {
