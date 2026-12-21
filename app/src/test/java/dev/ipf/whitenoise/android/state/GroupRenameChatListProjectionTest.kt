@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.ChatConversationKindFfi
+import dev.ipf.marmotkit.GroupConversationSnapshotFfi
+import dev.ipf.marmotkit.GroupRosterFfi
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.applyChatListSearchAndFilter
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
@@ -152,6 +154,60 @@ class GroupRenameChatListProjectionTest {
                 NEW_NAME,
                 chatListItemDisplayTitle(chats.archivedItems.single(), appState, GroupTitleCopy.Default),
             )
+            chats.onCleared()
+        }
+
+    /** A roster has no profile fields of its own and must not acknowledge an edit before native readback. */
+    @Test
+    fun memberAndManagementRefreshKeepLocalProfileUntilANewerRemoteEdit() =
+        runBlocking {
+            val appState = testAppState()
+            val chats = seededChats(appState)
+            val self = listOf(ACCOUNT_ID)
+            val fixture = testGroupMutationResult(self, self, ACCOUNT_ID, ACCOUNT_REF)
+            val old = group(OLD_NAME).copy(description = "Old details")
+            val mlsState = fixture.details.mlsState.copy(groupIdHex = GROUP_ID)
+            val details = fixture.details.copy(group = old, mlsState = mlsState)
+            var snapshot = GroupConversationSnapshotFfi(details, fixture.managementState)
+            val conversation =
+                ConversationController(
+                    appState = appState,
+                    initialGroup = old,
+                    groupProfileUpdater = { _, _, _, _ -> },
+                    groupSnapshotReader = { _, _ -> snapshot },
+                    groupRosterReader = { _, _ ->
+                        GroupRosterFfi(
+                            groupIdHex = GROUP_ID,
+                            members = details.members,
+                            epoch = 1uL,
+                            rosterRevision = 1uL,
+                            selfMembership = old.selfMembership,
+                            memberCount = 1u,
+                            lifecycleState = details.mlsState.lifecycleState,
+                        )
+                    },
+                )
+            assertTrue(conversation.updateGroupProfile(NEW_NAME, "New details"))
+            conversation.refreshMembers()
+            assertTrue(conversation.membersVerified)
+            assertTrue(conversation.refreshManagementState())
+            flushChatListRecompute()
+            assertEquals(NEW_NAME, conversation.group.name)
+            assertEquals("New details", conversation.group.description)
+            val edited = chats.items.single().group
+            assertEquals(NEW_NAME, edited.name)
+            assertEquals("New details", edited.description)
+            assertEquals(snapshot.managementState, conversation.managementState)
+
+            val remote = old.copy(name = REMOTE_NAME, description = "Remote details")
+            snapshot = snapshot.copy(details = details.copy(group = remote))
+            assertTrue(conversation.refreshManagementState())
+            flushChatListRecompute()
+            assertEquals(REMOTE_NAME, conversation.group.name)
+            assertEquals("Remote details", conversation.group.description)
+            val refreshed = chats.items.single().group
+            assertEquals(REMOTE_NAME, refreshed.name)
+            assertEquals("Remote details", refreshed.description)
             chats.onCleared()
         }
 

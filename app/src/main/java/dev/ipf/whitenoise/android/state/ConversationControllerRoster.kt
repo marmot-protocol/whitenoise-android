@@ -394,6 +394,15 @@ private fun ConversationController.logGroupRosterInvariant(
     )
 }
 
+/** Only valid full details can acknowledge profile edits. A members-only refresh has no profile of its own. */
+private fun ConversationController.resolveGroupDetails(details: GroupDetailsFfi): GroupRosterResolution {
+    val resolution = resolveAuthoritativeGroupRoster(details, conversationAccountIdHex)
+    if (resolution.invariant != null) return resolution
+    val applied = resolution.applied
+    val profile = reconcileLocalGroupProfile(applied.group)
+    return if (profile === applied.group) resolution else resolution.copy(applied = applied.copy(group = profile))
+}
+
 /** Returns whether committed details were applied, invalidating any roster refresh launched earlier. */
 internal fun ConversationController.applyMutationDetails(
     account: String,
@@ -401,7 +410,7 @@ internal fun ConversationController.applyMutationDetails(
     freshLeaveReadback: Boolean = false,
 ): Boolean {
     memberRosterRefreshGeneration.advance()
-    val resolution = resolveAuthoritativeGroupRoster(details, conversationAccountIdHex)
+    val resolution = resolveGroupDetails(details)
     val applied =
         applyResolvedGroupRoster(
             account = account,

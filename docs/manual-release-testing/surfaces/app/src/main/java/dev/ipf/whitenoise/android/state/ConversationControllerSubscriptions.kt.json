@@ -26,6 +26,14 @@
         "test_ids": [
           "CON-080"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerSubscriptions.kt",
+        "surface": "Reconcile profile fields after editing a group",
+        "anchor": "internal fun ConversationController.reconcileLocalGroupProfile(",
+        "test_ids": [
+          "GRP-002"
+        ]
       }
     ]
   },
