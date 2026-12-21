@@ -44,10 +44,10 @@ internal fun conversationReverseTailVisibilityCommitted(
  * page published just after the entry committed. Each would otherwise keep the previous newest row at the bottom
  * until the append follow corrects it a frame or two later.
  *
- * Own pending sends keep their own pin. Notification landing, search focus, unread entry and saved-position
- * restores never seed the tail, so they are not at the live tail here, and the coordinator refuses the request
- * whenever the reader is not following the tail. An incoming row taller than the viewport is pinned like any
- * other, then the append follow still moves it to its reading start.
+ * Own pending sends keep their own pin. A live arrival needs an anchored, committed transcript, and the
+ * coordinator only admits it while the reader follows the tail. Notification landing, search focus, unread
+ * entry and saved-position restore still own their placement. The append follow still places a tall incoming
+ * row at its reading start once its height is measured.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -57,14 +57,13 @@ internal fun RequestTailOnFirstMeasure(
     seededTail: ConversationSeededTailState,
     tailIndex: Int,
     collection: AttachmentCollectionTimeline,
+    renderedTimeline: List<TimelineMessage>,
 ) {
     val published = controller.hasPublishedAuthoritativeTimeline
     val handled = remember(controller, coordinator) { mutableStateOf(published) }
     val pendingRows = collection.pendingRows
     val observed = remember(coordinator) { mutableStateOf(pendingRows) }
-    val timeline = controller.timeline
-    val newest = timeline.lastOrNull(::conversationTimelineRowVisible)
-    val newestTail = ConversationNewestTail(newest, controller.pendingMembershipActivity?.id)
+    val newestTail = ConversationNewestTail(renderedTimeline.lastOrNull(), controller.pendingMembershipActivity?.id)
     val observedTail = remember(controller, coordinator) { mutableStateOf(newestTail) }
     val atLiveTail =
         (!seededTail.committed.value || seededTail.initialTimelineAnchored.value) && !controller.hasMoreAfterTimeline
@@ -74,7 +73,9 @@ internal fun RequestTailOnFirstMeasure(
         val seedHandoff = firstAuthoritativePage && !seededTail.committed.value
         val insertedPendingTail = atLiveTail && pendingRows.hasInsertedTailAfter(observed.value)
         observed.value = pendingRows
-        val newerTail = atLiveTail && newestTail.arrivedAfter(observedTail.value, timeline)
+        val newerTail =
+            seededTail.committed.value && seededTail.initialTimelineAnchored.value && !controller.hasMoreAfterTimeline &&
+                newestTail.arrivedAfter(observedTail.value, renderedTimeline)
         observedTail.value = newestTail
         if (seedHandoff || insertedPendingTail || newerTail) {
             coordinator.requestNewestTailOnNextMeasure(tailIndex, replacesPlacedReadingStart = false)

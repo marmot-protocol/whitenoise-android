@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MarkdownAutolinkKindFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
@@ -183,13 +184,14 @@ class ConversationTranscriptRevealFrameTest {
         }
         val newest = conversation.timeline.last().presentationId
         composeRule.mainClock.advanceTimeByFrame()
-        drawRoot(mounted.view)
+        val firstUpdatedFrame = drawRoot(mounted.view)
 
         val draw = checkNotNull(painted)
         assertTrue(
             "The frame inserting the catch-up kept the older tail: ${draw.visibleItemOffsets}",
             draw.visibleItemOffsets[newest] == tailOffset,
         )
+        firstUpdatedFrame.captureRoboImage("src/test/snapshots/conversation_catch_up_first_frame.png")
     }
 
     /** Counts the colors inside [bounds], more than one once text has painted over its bubble. */

@@ -18,7 +18,7 @@
       {
         "surface": "Keep a chat opened at its newest message pinned while newer rows arrive",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationReverseTailVisibility.kt",
-        "anchor": "newestTail.arrivedAfter(observedTail.value, timeline)",
+        "anchor": "newestTail.arrivedAfter(observedTail.value, renderedTimeline)",
         "test_ids": [
           "CON-002"
         ]

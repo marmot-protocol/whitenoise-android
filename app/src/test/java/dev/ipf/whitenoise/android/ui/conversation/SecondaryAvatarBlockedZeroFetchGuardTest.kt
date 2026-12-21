@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
+import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AvatarAcquisitionStateFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
@@ -201,10 +202,11 @@ class SecondaryAvatarBlockedZeroFetchGuardTest {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent { WhiteNoiseTheme { AgentSurfaces(state, controller) } }
         listOf(AGENT_ROW_TAG, OPERATION_ROW_TAG, OVERVIEW_TAG).forEach { tag ->
-            assertNotNull(
-                "$tag draws the stored picture on its first frame",
-                composeRule.onNode(hasTestTag(tag)).captureToImage().firstPixel(STORED_PICTURE_COLOR),
-            )
+            val firstFrame = composeRule.onNode(hasTestTag(tag)).captureToImage()
+            assertNotNull("$tag draws the stored picture on its first frame", firstFrame.firstPixel(STORED_PICTURE_COLOR))
+            if (tag == OVERVIEW_TAG) {
+                firstFrame.asAndroidBitmap().captureRoboImage("src/test/snapshots/agent_overview_stored_avatar_first_frame.png")
+            }
         }
 
         composeRule.mainClock.autoAdvance = true

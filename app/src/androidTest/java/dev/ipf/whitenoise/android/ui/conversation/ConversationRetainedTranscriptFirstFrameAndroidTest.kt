@@ -78,8 +78,8 @@ class ConversationRetainedTranscriptFirstFrameAndroidTest {
         try {
             val tailOffset =
                 composeRule.runOnIdle {
-                    val tail = fixture.controller.timeline.last().presentationId
-                    val offset = checkNotNull(fixture.lastDraw?.visibleItemOffsets?.get(tail))
+                    val tail = fixture.controller.timeline.last()
+                    val offset = checkNotNull(fixture.lastDraw?.visibleItemOffsets?.get(tail.presentationId))
                     fixture.recording.set(true)
                     offset
                 }
@@ -89,11 +89,12 @@ class ConversationRetainedTranscriptFirstFrameAndroidTest {
                 fixture.draws.any { newestId in it.messageIds }
             }
             val firstUpdatedDraw = fixture.draws.first { newestId in it.messageIds }
-            val newest = fixture.controller.timeline.last { it.record.messageIdHex == newestId }.presentationId
+            val newest = fixture.controller.timeline.last()
+            assertEquals(newestId, newest.record.messageIdHex)
             assertEquals(
                 "The first draw of the new window must keep the newest message at the tail",
                 tailOffset,
-                firstUpdatedDraw.visibleItemOffsets[newest],
+                firstUpdatedDraw.visibleItemOffsets[newest.presentationId],
             )
         } finally {
             fixture.close()
@@ -594,13 +595,7 @@ class ConversationRetainedTranscriptFirstFrameAndroidTest {
         stallWatchdog.phase("mount fixture main hop")
         composeRule.runOnUiThread {
             retainedActivity.configureRetainedWindow()
-            fixture =
-                RetainedFixture(
-                    replacement,
-                    olderReader,
-                    includeSecondAccount = includeSecondAccount,
-                    overflowingHistory = overflowingHistory,
-                )
+            fixture = RetainedFixture(replacement, olderReader, includeSecondAccount = includeSecondAccount, overflowingHistory = overflowingHistory)
             if (controlledOwner) fixture.owner = ControlledConversationOwner(retainedActivity)
         }
         // This suite starts from a retained, authoritative transcript, not a cold route whose
