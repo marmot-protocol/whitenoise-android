@@ -13,6 +13,7 @@ import dev.ipf.marmotkit.AccountDevicesBlockerFfi
 import dev.ipf.marmotkit.AccountDevicesReadinessFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.GroupLeaveFailureFfi
+import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotInterface
@@ -22,6 +23,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -29,6 +31,7 @@ import dev.ipf.whitenoise.android.state.accountDevicesActivationReason
 import dev.ipf.whitenoise.android.state.accountDevicesRefusalDetail
 import dev.ipf.whitenoise.android.state.deviceUnlinkedAccount
 import dev.ipf.whitenoise.android.state.failureDetail
+import dev.ipf.whitenoise.android.state.groupConversationSnapshotFixture
 import dev.ipf.whitenoise.android.state.wipeReport
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
@@ -60,9 +63,10 @@ class GroupAccountDevicesControlsTest {
 
     /** Group Info may still show the predecessor while native readiness already describes its successor. */
     @Test fun anOpenGroupOverviewHidesLinkedDeviceStatusWhenTheGroupIsReinitialized() {
-        val account = "account"
-        val self = "a".repeat(64)
-        val group = UiOtherFixtures.groupRecord("ab".repeat(32), "12".repeat(32)).copy(name = "Weekend hikers")
+        val account = "alice"
+        val self = ConversationTimelineTestIds.ACCOUNT_ID
+        var snapshot = groupConversationSnapshotFixture("Weekend hikers", admin = false)
+        val group = snapshot.details.group
         val enabled = AccountDevicesReadinessFfi(AccountDevicesActivationFfi.ALREADY_ENABLED, null, emptyList())
         val api = MarmotInterface::class.java
         val runtime =
@@ -82,7 +86,14 @@ class GroupAccountDevicesControlsTest {
             )
         val localMember = AppGroupMemberRecordFfi(memberIdHex = self, account = account, local = true)
         val members = GroupMemberSnapshot(listOf(localMember))
-        val controller = ConversationController(state, group, members, initialIsDm = false)
+        val controller =
+            ConversationController(
+                state,
+                group,
+                members,
+                initialIsDm = false,
+                groupSnapshotReader = { _, _ -> snapshot },
+            )
         val label = context.getString(R.string.group_account_devices_enabled)
         compose.setUiOtherContent {
             GroupDetailsScreen(state, controller, onBack = {}, onLeft = {})
@@ -90,7 +101,18 @@ class GroupAccountDevicesControlsTest {
         compose.onNodeWithText(label).assertExists()
 
         compose.runOnIdle {
-            controller.applyGroupStateForTest(group.copy(reinitialized = true, successorGroupIdHex = "cd".repeat(32)))
+            val predecessor = group.copy(reinitialized = true, successorGroupIdHex = "cd".repeat(32))
+            val lifecycle = GroupLifecycleStateFfi.REINITIALIZED
+            snapshot =
+                snapshot.copy(
+                    details =
+                        snapshot.details.copy(
+                            group = predecessor,
+                            mlsState = snapshot.details.mlsState.copy(lifecycleState = lifecycle),
+                        ),
+                    managementState = snapshot.managementState.copy(lifecycleState = lifecycle),
+                )
+            controller.applyGroupStateForTest(predecessor)
             controller.accountDevicesGroupRevision++
             assertTrue(controller.isSelfMember)
         }
