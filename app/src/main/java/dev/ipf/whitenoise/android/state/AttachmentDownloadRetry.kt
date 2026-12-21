@@ -28,16 +28,20 @@ internal suspend fun ConversationController.readmitRemovedLibraryDocument(
         attachmentTransferRequest(messageIdHex, attachmentIndex)
             ?.copy(sourceMessageIdHex = nativeAttachmentSourceId(messageIdHex)) ?: return false
     val key = request.cacheKey()
-    if (!ownsRetainedForegroundPresentation || !appState.attachmentUserActions.admissible(key, ticket)) return false
-    return appState.awaitAttachmentDownloadAdmission(request) &&
+    if (!ownsRetainedForegroundPresentation) return false
+    return appState.awaitAttachmentDownloadAdmission(request, ticket) &&
         ownsRetainedForegroundPresentation &&
         appState.attachmentUserActions.admissible(key, ticket)
 }
 
 /** Waits for explicit readmission before the library joins acquisition for the document. */
-private suspend fun WhiteNoiseAppState.awaitAttachmentDownloadAdmission(request: AttachmentTransferRequest): Boolean =
+private suspend fun WhiteNoiseAppState.awaitAttachmentDownloadAdmission(
+    request: AttachmentTransferRequest,
+    ticket: Long,
+): Boolean =
     attachmentUserActions.retryAndAwait(
         key = request.cacheKey(),
+        ticket = ticket,
         admit = { requestAttachmentRetry(request) },
         onAccepted = { acknowledgeAttachmentRetry(request) },
     )

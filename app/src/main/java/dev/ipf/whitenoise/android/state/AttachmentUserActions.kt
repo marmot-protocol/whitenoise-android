@@ -28,6 +28,12 @@ internal class AttachmentUserActions(
         var tail: Deferred<*>? = null
         var retry: Deferred<Result<Boolean>>? = null
         var retryToken = 0L
+
+        /** Only the current, unsettled Retry can share its native admission. */
+        fun pendingRetry(): Deferred<Result<Boolean>>? =
+            retry?.takeUnless {
+                it.isCompleted || !lifetime.isCurrent(retryToken)
+            }
     }
 
     private val lock = Any()
@@ -47,14 +53,19 @@ internal class AttachmentUserActions(
         admit: suspend () -> Unit,
         onAccepted: () -> Unit,
         onFailure: (Throwable) -> Unit,
-    ): Boolean = startRetry(key, admit, onAccepted, onFailure, joinPending = false) != null
+    ): Boolean = startRetry(key, admit, onAccepted, onFailure, ticket = null) != null
 
     /** Waits for the same admission used by a reader before a library tap starts materialization. */
     suspend fun retryAndAwait(
         key: String,
+        ticket: Long,
         admit: suspend () -> Unit,
         onAccepted: () -> Unit,
-    ): Boolean = checkNotNull(startRetry(key, admit, onAccepted, {}, joinPending = true)).await().getOrThrow()
+    ): Boolean {
+        val admission = startRetry(key, admit, onAccepted, {}, ticket) ?: return false
+        val result = admission.await()
+        return admissible(key, ticket) && result.getOrThrow()
+    }
 
     /** Starts one native admission or shares its result with a library tap waiting to join it. */
     private fun startRetry(
@@ -62,28 +73,37 @@ internal class AttachmentUserActions(
         admit: suspend () -> Unit,
         onAccepted: () -> Unit,
         onFailure: (Throwable) -> Unit,
-        joinPending: Boolean,
+        ticket: Long?,
     ): Deferred<Result<Boolean>>? =
         synchronized(lock) {
+            if (ticket != null && !admissible(key, ticket)) return null
             val lane = lanes.getOrPut(key, ::Lane)
-            val existing = lane.retry
-            if (existing != null && !existing.isCompleted && lane.lifetime.isCurrent(lane.retryToken)) {
-                return existing.takeIf { joinPending }
+            val existing = lane.pendingRetry()
+            if (existing != null) {
+                return existing.takeIf { ticket != null }
             }
             val token = lane.lifetime.advance()
             val previous = lane.tail
+
+            fun isCurrent() = lane.lifetime.isCurrent(token) && (ticket == null || admissible(key, ticket))
+
             lateinit var owner: Deferred<Result<Boolean>>
             owner =
                 scope.async(start = CoroutineStart.LAZY) {
                     try {
                         previous?.join()
-                        if (!lane.lifetime.isCurrent(token)) return@async Result.success(false)
+                        if (!synchronized(lock) { isCurrent() }) return@async Result.success(false)
                         admit()
-                        Result.success(synchronized(lock) { lane.lifetime.runIfCurrent(token, onAccepted) })
+                        val accepted =
+                            synchronized(lock) { isCurrent() && lane.lifetime.runIfCurrent(token, onAccepted) }
+                        Result.success(accepted)
                     } catch (cancel: CancellationException) {
                         throw cancel
                     } catch (failure: Exception) {
-                        val current = synchronized(lock) { lane.lifetime.runIfCurrent(token) { onFailure(failure) } }
+                        val current =
+                            synchronized(lock) {
+                                isCurrent() && lane.lifetime.runIfCurrent(token) { onFailure(failure) }
+                            }
                         if (current) Result.failure(failure) else Result.success(false)
                     } finally {
                         retire(key, lane, owner)
