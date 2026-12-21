@@ -325,20 +325,22 @@ internal class AccountSwitchLocalSnapshotHandoff(
 
     /** Starts a switch request and discards any snapshot from its predecessor. */
     fun beginRequest(accountRef: String? = null): Long =
-        requests.advance {
-            pending = null
-            replaceRequest(accountRef)
-        }.also { onRequestStarted() }
+        requests
+            .advance {
+                pending = null
+                replaceRequest(accountRef)
+            }.also { onRequestStarted() }
 
     /** Reserves automatic succession only if the original logout intent still owns this exact generation. */
     fun beginRequestIfCurrent(
         expected: Long,
         accountRef: String,
     ): Long? =
-        requests.advanceIfCurrent(expected) {
-            pending = null
-            replaceRequest(accountRef)
-        }?.also { onRequestStarted() }
+        requests
+            .advanceIfCurrent(expected) {
+                pending = null
+                replaceRequest(accountRef)
+            }?.also { onRequestStarted() }
 
     private fun replaceRequest(accountRef: String?) {
         requestedAccountRef = accountRef

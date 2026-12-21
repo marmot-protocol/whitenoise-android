@@ -69,7 +69,9 @@ class ProfileGroupInviteStatusScreenshotTest : ShotsComposeV2Test() {
                 groups =
                     RUNNING_SNAPSHOT.groups
                         .zip(listOf(InviteAcceptance.QUEUED, InviteAcceptance.UNCONFIRMED))
-                        .map { (group, acceptance) -> group.copy(result = ProfileGroupInviteResult.Accepted(acceptance)) },
+                        .map { (group, acceptance) ->
+                            group.copy(result = ProfileGroupInviteResult.Accepted(acceptance))
+                        },
                 phase = ProfileGroupInvitePhase.Finished,
             ),
         )
@@ -90,7 +92,10 @@ class ProfileGroupInviteStatusScreenshotTest : ShotsComposeV2Test() {
                     .fetchSemanticsNode()
                     .boundsInRoot.top
             }
-        assertTrue("The details actions should wrap at 200% font scale: $rowPositions", rowPositions.distinct().size > 1)
+        assertTrue(
+            "The details actions should wrap at 200% font scale: $rowPositions",
+            rowPositions.distinct().size > 1,
+        )
         captureScreenRoboImage("src/test/snapshots/profile_group_invite_details_large_rtl.png")
     }
 
