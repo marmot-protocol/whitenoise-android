@@ -5,6 +5,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -16,6 +17,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.shouldAutoDownloadRemoteGiphy
+import dev.ipf.whitenoise.android.ui.common.LocalControlHandoffEndpointCurrent
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.media.GiphySearchSheet
 
@@ -54,8 +56,9 @@ internal fun rememberConversationGiphyPicker(
     apiKey: String = BuildConfig.WHITENOISE_GIPHY_API_KEY,
 ): (() -> Unit)? {
     var open by remember(attachmentOrigin) { mutableStateOf(false) }
-    var nextSendToken by remember(attachmentOrigin) { mutableStateOf(0) }
-    var activeSendToken by remember(attachmentOrigin) { mutableStateOf(0) }
+    var nextSendToken by remember(attachmentOrigin) { mutableIntStateOf(0) }
+    var activeSendToken by remember(attachmentOrigin) { mutableIntStateOf(0) }
+    val routeTarget = LocalControlHandoffEndpointCurrent.current
     val launcherAvailable =
         giphyPickerLauncherAvailable(
             apiKeyConfigured = apiKey.isNotBlank(),
@@ -65,9 +68,9 @@ internal fun rememberConversationGiphyPicker(
             windowAllowsSend = controller.window.allowsSend,
         )
     val sheetAvailable =
-        launcherAvailable && !presentation.transcriptRoutedAway && !presentation.freezeRoutePresentation
-    LaunchedEffect(launcherAvailable, presentation.transcriptRoutedAway, presentation.freezeRoutePresentation) {
-        if (!launcherAvailable || presentation.transcriptRoutedAway || presentation.freezeRoutePresentation) {
+        launcherAvailable && routeTarget && !presentation.transcriptRoutedAway && !presentation.freezeRoutePresentation
+    LaunchedEffect(launcherAvailable, routeTarget, presentation) {
+        if (!sheetAvailable) {
             open = false
             activeSendToken = 0
         }
@@ -100,7 +103,7 @@ internal fun rememberConversationGiphyPicker(
         )
     }
     return if (launcherAvailable) {
-        { if (!presentation.transcriptRoutedAway) open = true }
+        { if (routeTarget && !presentation.transcriptRoutedAway) open = true }
     } else {
         null
     }

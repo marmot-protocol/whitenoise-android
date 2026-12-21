@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -20,6 +21,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.ACCOUNT
 import dev.ipf.whitenoise.android.state.stateBAccount
+import dev.ipf.whitenoise.android.ui.common.LocalControlHandoffEndpointCurrent
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.ACCOUNT_ID
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.SENDER_HEX
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.group
@@ -117,6 +119,68 @@ class ConversationGiphyPickerAvailabilityTest {
                     TEST_GIPHY_URL,
                 ),
             )
+        } finally {
+            controller.onCleared()
+            fixture.close()
+        }
+    }
+
+    /**
+     * An early tap during uninterrupted entry opens `GiphySearchSheet` once the transition settles, whereas backing
+     * out (`LocalControlHandoffEndpointCurrent == false`) and reopening the retained route while
+     * `freezeRoutePresentation` stays true clears the early tap so the sheet stays closed on the second visit.
+     */
+    @Test
+    fun earlyTapDuringEntryOpensOnSettleUnlessBackClearsRetainedRoute() {
+        val fixture = ZeroFetchGuardFixtures.newFixture()
+        val controller =
+            ConversationController(
+                appState = fixture.state,
+                initialGroup = group(pending = false, name = "Retained Route Chat"),
+                initialMemberSnapshot = membersSnapshot(SENDER_HEX),
+            )
+        var routeTarget by mutableStateOf(true)
+        var presentation by mutableStateOf(GiphyPickerPresentation(freezeRoutePresentation = true))
+        var launcher: (() -> Unit)? = null
+        val privacyNotice =
+            ApplicationProvider.getApplicationContext<Context>().getString(R.string.giphy_search_privacy)
+        try {
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    CompositionLocalProvider(LocalControlHandoffEndpointCurrent provides routeTarget) {
+                        launcher =
+                            rememberConversationGiphyPicker(
+                                controller,
+                                "origin-retained-route",
+                                ComposerGate.COMPOSER,
+                                presentation,
+                                onAccepted = {},
+                                apiKey = TEST_API_KEY,
+                            )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Tap during entry -> Back -> reopen same retained route while freeze stays true -> settle: stays closed.
+            composeRule.runOnIdle { requireNotNull(launcher).invoke() }
+            routeTarget = false
+            composeRule.waitForIdle()
+            routeTarget = true
+            composeRule.waitForIdle()
+            presentation = GiphyPickerPresentation()
+            composeRule.waitForIdle()
+            assertSheetClosed(privacyNotice)
+
+            // Uninterrupted entry tap while frozen opens cleanly as soon as transition freeze clears.
+            presentation = GiphyPickerPresentation(freezeRoutePresentation = true)
+            composeRule.waitForIdle()
+            composeRule.runOnIdle { requireNotNull(launcher).invoke() }
+            composeRule.waitForIdle()
+            assertSheetClosed(privacyNotice)
+            presentation = GiphyPickerPresentation()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(privacyNotice).assertIsDisplayed()
         } finally {
             controller.onCleared()
             fixture.close()
@@ -388,9 +452,15 @@ class ConversationGiphyPickerAvailabilityTest {
                         apiKey = TEST_API_KEY,
                     )
                 ComposerAttachmentMenu(
+                    anchorBounds = { IntRect(0, 600, 100, 680) },
                     expanded = true,
                     onDismiss = {},
-                    anchorBounds = { IntRect(0, 600, 100, 680) },
+                    onCamera = {},
+                    onGallery = {},
+                    onFiles = {},
+                    onLocation = {},
+                    onUser = {},
+                    onContact = {},
                     onSearchGifs = launcher,
                 )
             }

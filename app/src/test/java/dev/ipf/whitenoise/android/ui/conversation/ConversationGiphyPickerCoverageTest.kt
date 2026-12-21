@@ -40,19 +40,23 @@ class ConversationGiphyPickerCoverageTest {
             "giphyPickerLauncherAvailable(" in rememberPicker,
         )
         assertTrue(
-            "picker must gate sheet on launcherAvailable && !transcriptRoutedAway && !freezeRoutePresentation",
-            "launcherAvailable && !presentation.transcriptRoutedAway && !presentation.freezeRoutePresentation" in
-                rememberPicker,
-        )
-        val resetEffect =
-            "LaunchedEffect(launcherAvailable, presentation.transcriptRoutedAway, presentation.freezeRoutePresentation)"
-        assertTrue(
-            "picker must clear open state when launcher becomes unavailable or route transitions",
-            resetEffect in rememberPicker && "open = false" in rememberPicker,
+            "picker must observe route target via LocalControlHandoffEndpointCurrent",
+            "val routeTarget = LocalControlHandoffEndpointCurrent.current" in rememberPicker,
         )
         assertTrue(
-            "launcher click must ignore routed-away state to avoid latching open",
-            "{ if (!presentation.transcriptRoutedAway) open = true }" in rememberPicker,
+            "picker must gate sheet on launcherAvailable, routeTarget, and presentation",
+            "launcherAvailable && routeTarget && !presentation.transcriptRoutedAway && " +
+                "!presentation.freezeRoutePresentation" in rememberPicker,
+        )
+        assertTrue(
+            "picker must clear open state when launcher, route target, or presentation disallows sheet",
+            "LaunchedEffect(launcherAvailable, routeTarget, presentation)" in rememberPicker &&
+                "if (!sheetAvailable)" in rememberPicker &&
+                "open = false" in rememberPicker,
+        )
+        assertTrue(
+            "launcher click must require routeTarget and !transcriptRoutedAway to avoid latching open",
+            "{ if (routeTarget && !presentation.transcriptRoutedAway) open = true }" in rememberPicker,
         )
         assertTrue(
             "picker must defer sheet dismissal to onAccepted with activeSendToken and reset via onSettled",
