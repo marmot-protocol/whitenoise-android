@@ -279,7 +279,7 @@ class KeptMediaLiveStateTest {
         native.holdNextSubscription = true
         recordingEviction = true
         composeRule.runOnIdle { surface.appState.removeMediaMemoryCacheEntry(cacheKey) }
-        awaitPresentation { labelsAfterEviction.isNotEmpty() }
+        awaitPresentation { labelsAfterEviction.isNotEmpty() && !native.holdNextSubscription }
         composeRule.waitForIdle()
         assertEquals("Attachment unavailable", labelsAfterEviction.first())
         assertFalse(labelsAfterEviction.contains("Download failed. Open the original to retry"))
