@@ -1837,6 +1837,10 @@
     <string name="emoji_sets_installed">Установлен</string>
     <string name="emoji_sets_section_installed">Установленные</string>
     <string name="emoji_sets_section_discover">Обзор</string>
+    <string name="emoji_sets_section_suggested">Из вашего списка эмодзи</string>
+    <string name="emoji_sets_suggestions_loading">Загрузка предложений эмодзи…</string>
+    <string name="emoji_sets_suggestions_error">Не удалось загрузить предложения эмодзи.</string>
+    <string name="emoji_sets_suggestions_incomplete">Не удалось загрузить некоторые предложения эмодзи.</string>
     <string name="emoji_sets_builtin_shown">Предустановлен · %1$s</string>
     <string name="emoji_sets_builtin_hidden">Скрыт из выбора. По-прежнему виден в сообщениях.</string>
     <string name="emoji_sets_update_available">Доступно обновление</string>
@@ -1859,6 +1863,7 @@
     <string name="emoji_sets_emoji_failed">Не удалось загрузить %1$s.</string>
     <string name="emoji_sets_emoji_unavailable">%1$s недоступен на этом устройстве.</string>
     <string name="emoji_sets_install">Установить набор</string>
+    <string name="emoji_sets_suggestion_install_description">Установить %1$s</string>
     <string name="emoji_sets_update">Обновить набор</string>
     <string name="emoji_sets_check_update">Проверить обновление</string>
     <string name="emoji_sets_preparing_install">Подготовка к установке…</string>

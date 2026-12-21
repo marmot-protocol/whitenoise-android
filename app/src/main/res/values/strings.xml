@@ -2037,6 +2037,10 @@
     <string name="emoji_sets_installed">Installed</string>
     <string name="emoji_sets_section_installed">Installed</string>
     <string name="emoji_sets_section_discover">Discover</string>
+    <string name="emoji_sets_section_suggested">From your emoji list</string>
+    <string name="emoji_sets_suggestions_loading">Loading emoji suggestions…</string>
+    <string name="emoji_sets_suggestions_error">Couldn’t load emoji suggestions.</string>
+    <string name="emoji_sets_suggestions_incomplete">Some emoji suggestions couldn’t be loaded.</string>
     <string name="emoji_sets_builtin_shown">Pre-installed · %1$s</string>
     <string name="emoji_sets_builtin_hidden">Hidden from picker. Still shows in messages.</string>
     <string name="emoji_sets_update_available">Update available</string>
@@ -2062,6 +2066,8 @@
     <!-- %1$s is an emoji shortcode such as :fox:. -->
     <string name="emoji_sets_emoji_unavailable">%1$s isn’t available on this device.</string>
     <string name="emoji_sets_install">Install set</string>
+    <!-- %1$s is an emoji set title. Read by screen readers for a suggested set's Install button. -->
+    <string name="emoji_sets_suggestion_install_description">Install %1$s</string>
     <string name="emoji_sets_update">Update set</string>
     <string name="emoji_sets_check_update">Check for update</string>
     <string name="emoji_sets_preparing_install">Preparing install…</string>

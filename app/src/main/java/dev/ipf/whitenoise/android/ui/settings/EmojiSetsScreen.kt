@@ -15,7 +15,6 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,6 +44,8 @@ import dev.ipf.whitenoise.android.state.EmojiSetsController
 import dev.ipf.whitenoise.android.state.EmojiSetsState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.emojiSetsBackend
+import dev.ipf.whitenoise.android.state.openBrowser
+import dev.ipf.whitenoise.android.state.suggestedSets
 import dev.ipf.whitenoise.android.ui.BuiltinEmojiSetChoices
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactButton
@@ -53,6 +54,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.rememberBuiltinEmojiSetChoices
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /** The browser's Refresh action, which repeats discovery for the current query. */
@@ -65,7 +67,8 @@ private val EmojiSetSpacing = 8.dp
  *
  * In Settings the browser and one set's preview are separate pages (#4095): the browser passes [onOpenPreview], which
  * opens a set's page by its coordinate, and that page passes the coordinate as [previewCoordinate]. Without them, as
- * in the share flow, the preview opens in place over the browser.
+ * in the share flow, the preview opens in place over the browser. Only the browser opened from Settings or the
+ * composer suggests the sets from the account's own emoji list; a shared set's page and its profile stay on that set.
  */
 @Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
@@ -88,8 +91,9 @@ internal fun EmojiSetsScreen(
     }
     val generation = appState.runtimeGeneration
     key(appState, activeOwner, account, generation, initialAddress, previewCoordinate) {
+        val personal = targetAccount == null && initialAddress == null && previewCoordinate == null
         val backend = remember { appState.emojiSetsBackend(account, generation, activeOwner) }
-        val controller = remember { EmojiSetsController(backend, appState.emojiSetLibrary::invalidate) }
+        val controller = remember { EmojiSetsController(backend, personal, appState.emojiSetLibrary::invalidate) }
         val images = rememberEmojiSetImages(controller.state.preview, backend)
         val scope = rememberCoroutineScope()
         val search = remember(scope) { EmojiSetSearchCoordinator(scope) }
@@ -110,13 +114,7 @@ internal fun EmojiSetsScreen(
             } else if (initialAddress == null && restored != null) {
                 controller.restoreSearch(restored)
             } else if (initialAddress == null) {
-                // Show the local projection at once, then sync once per account and runtime like the sticker
-                // browser, keeping the rows usable meanwhile (#3882). Refresh forces another sync.
-                controller.load()
-                val library = appState.emojiSetLibrary
-                if (!library.hasDiscovered(account, generation) && controller.discoverInBackground()) {
-                    library.markDiscovered(account, generation)
-                }
+                controller.openBrowser(appState.emojiSetLibrary, account, generation)
             } else {
                 controller.open(initialAddress)
             }
@@ -147,9 +145,23 @@ internal fun EmojiSetsScreen(
             profileName = selected?.let { appState.accountDisplayNameCached(it.accountIdHex) },
             // Pre-installed sets are a device choice, so the share flow's per-profile browser leaves them out.
             builtinSets = rememberBuiltinEmojiSetChoices().takeIf { targetAccount == null },
+            suggestionActions = remember { suggestionActions(appState, controller, scope) }.takeIf { personal },
         )
     }
 }
+
+/**
+ * A suggestion installs as an app mutation, like the preview's Install, so an install that commits after the screen
+ * closes still refreshes the picker. Retry repeats only the list read, on the screen's scope.
+ */
+private fun suggestionActions(
+    appState: WhiteNoiseAppState,
+    controller: EmojiSetsController,
+    scope: CoroutineScope,
+) = EmojiSetSuggestionActions(
+    onInstall = { set -> appState.launchMutation { controller.installSuggestion(set) } },
+    onRetry = { scope.launch { controller.loadSuggestions() } },
+)
 
 /** A version, install or removal change starts with fresh image consent and tiles. */
 @Composable
@@ -182,6 +194,7 @@ internal fun EmojiSetsContent(
     builtinSets: BuiltinEmojiSetChoices? = null,
     previewPage: Boolean = false,
     onRetryPreview: (() -> Unit)? = null,
+    suggestionActions: EmojiSetSuggestionActions? = null,
 ) {
     val title = stringResource(R.string.emoji_sets_title)
     val query = rememberTextFieldState()
@@ -223,7 +236,7 @@ internal fun EmojiSetsContent(
                 }
             }
         } else if (set == null) {
-            EmojiSetBrowser(state, query, onSearch, onShow, builtinSets)
+            EmojiSetBrowser(state, query, onSearch, onShow, builtinSets, suggestionActions, onCancel)
         } else {
             // Images belong to one exact version and install state; a mismatch shows the unloaded preview.
             val setImages =
@@ -254,7 +267,11 @@ private fun EmojiSetsAccountTitle(
     }
 }
 
-/** Renders MDK search results and lets the user explicitly search or paste an address. */
+/**
+ * Renders MDK search results and lets the user explicitly search or paste an address. With [suggestions], the
+ * unfiltered library also lists the uninstalled sets from the account's emoji list, each in one section only.
+ */
+@Suppress("LongParameterList")
 @Composable
 private fun EmojiSetBrowser(
     state: EmojiSetsState,
@@ -262,15 +279,30 @@ private fun EmojiSetBrowser(
     onSearch: (String) -> Unit,
     onShow: (EmojiSetFfi) -> Unit,
     builtinSets: BuiltinEmojiSetChoices?,
+    suggestions: EmojiSetSuggestionActions?,
+    onCancel: () -> Unit,
 ) {
     val loading = state.busy || state.discovering
     // Search results replace the library, so the pre-installed rows return when the search is cleared.
     val listedBuiltins = builtinSets.takeIf { !state.searched }
+    val suggested = if (suggestions != null) state.suggestedSets() else emptyList()
+    val showingSuggestions =
+        suggestions != null &&
+            !state.searched &&
+            (suggested.isNotEmpty() || state.suggestions.loading || state.suggestions.notice != null)
     SettingsList {
         item { EmojiSetQuery(field, busy = loading, onSearch = onSearch) }
-        item { EmojiSetStatus(state, syncing = state.discovering) }
+        // Keep progress and Cancel reachable even if the installing row is no longer listed.
+        item {
+            EmojiSetStatus(
+                state,
+                syncing = state.discovering,
+                showProgress = suggested.none { it.coordinate == state.suggestions.installing },
+                onCancel = onCancel,
+            )
+        }
         // A failed or partial discovery shows only its notice, never the "no sets" message (#3882).
-        if (!loading && state.showsNoSets(builtinsListed = listedBuiltins != null)) {
+        if (!loading && !showingSuggestions && state.showsNoSets(builtinsListed = listedBuiltins != null)) {
             item {
                 WhiteNoiseEmptyState(
                     title = stringResource(R.string.emoji_sets_title),
@@ -281,7 +313,10 @@ private fun EmojiSetBrowser(
         // Installed sets, then relay results, under the sticker browser's headings (#3882).
         val (installed, discovered) = state.sets.partition { it.installed != null }
         emojiSetSection(R.string.emoji_sets_section_installed, installed, state.busy, onShow, listedBuiltins)
-        emojiSetSection(R.string.emoji_sets_section_discover, discovered, state.busy, onShow)
+        if (suggestions != null && !state.searched) emojiSetSuggestions(state, suggested, onShow, suggestions, onCancel)
+        val suggestedCoordinates = suggested.mapTo(HashSet()) { it.coordinate }
+        val discover = discovered.filter { it.coordinate !in suggestedCoordinates }
+        emojiSetSection(R.string.emoji_sets_section_discover, discover, state.busy, onShow)
     }
 }
 
@@ -318,38 +353,6 @@ private fun EmojiSetQuery(
             Text(findLabel)
         }
     }
-}
-
-/** Renders progress, including the browser's opening sync, and the typed result of the most recent operation. */
-@Composable
-internal fun EmojiSetStatus(
-    state: EmojiSetsState,
-    syncing: Boolean = false,
-    showProgress: Boolean = true,
-) {
-    if (showProgress) {
-        val progress = state.progress
-        val modifier = Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
-        if (progress != null && progress.totalEmoji > 0u) {
-            LinearProgressIndicator(
-                progress = { progress.completedEmoji.toFloat() / progress.totalEmoji.toFloat() },
-                modifier = modifier,
-            )
-        } else if (state.busy || syncing) {
-            LinearProgressIndicator(modifier = modifier)
-        }
-    }
-    val notice =
-        when (state.notice) {
-            EmojiSetNotice.Error -> R.string.emoji_sets_error
-            EmojiSetNotice.NotFound -> R.string.emoji_sets_not_found
-            EmojiSetNotice.Changed -> R.string.emoji_sets_changed
-            EmojiSetNotice.Cancelled -> R.string.emoji_sets_cancelled
-            EmojiSetNotice.DiscoveryIncomplete -> R.string.emoji_sets_discovery_incomplete
-            null -> null
-        }
-    notice?.let { SettingsExplainer(stringResource(it)) }
-    state.installedWithSkips?.let { SettingsExplainer(pluralStringResource(R.plurals.emoji_sets_skipped, it, it)) }
 }
 
 /** The set's title, else a readable identifier, else "Untitled set"; never a raw key or random identifier. */

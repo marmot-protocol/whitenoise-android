@@ -1741,6 +1741,10 @@
     <string name="emoji_sets_installed">Instalado</string>
     <string name="emoji_sets_section_installed">Instalados</string>
     <string name="emoji_sets_section_discover">Descobrir</string>
+    <string name="emoji_sets_section_suggested">Da sua lista de emoji</string>
+    <string name="emoji_sets_suggestions_loading">Carregando sugestões de emoji…</string>
+    <string name="emoji_sets_suggestions_error">Não foi possível carregar as sugestões de emoji.</string>
+    <string name="emoji_sets_suggestions_incomplete">Não foi possível carregar algumas sugestões de emoji.</string>
     <string name="emoji_sets_builtin_shown">Pré-instalado · %1$s</string>
     <string name="emoji_sets_builtin_hidden">Oculto no seletor. Continua aparecendo nas mensagens.</string>
     <string name="emoji_sets_update_available">Atualização disponível</string>
@@ -1759,6 +1763,7 @@
     <string name="emoji_sets_emoji_failed">Não foi possível carregar %1$s.</string>
     <string name="emoji_sets_emoji_unavailable">%1$s não está disponível neste dispositivo.</string>
     <string name="emoji_sets_install">Instalar conjunto</string>
+    <string name="emoji_sets_suggestion_install_description">Instalar %1$s</string>
     <string name="emoji_sets_update">Atualizar conjunto</string>
     <string name="emoji_sets_check_update">Verificar atualização</string>
     <string name="emoji_sets_preparing_install">Preparando instalação…</string>
