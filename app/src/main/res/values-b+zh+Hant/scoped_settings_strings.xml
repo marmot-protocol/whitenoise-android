@@ -14,6 +14,7 @@
     <string name="setting_this_account">此帳號</string>
     <string name="setting_use_account_default">沿用帳號預設設定</string>
     <string name="setting_use_device_default">沿用裝置預設設定</string>
+    <string name="setting_reset_to_default_cd">為「%2$s」%1$s（%3$s）</string>
     <string name="setting_use_theme_colors">使用主題色彩</string>
     <string name="chat_settings_reading_appearance">閱讀與外觀</string>
     <string name="chat_settings_controls">聊天控制項</string>

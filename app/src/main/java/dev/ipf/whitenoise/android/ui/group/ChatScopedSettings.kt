@@ -17,9 +17,11 @@ import dev.ipf.whitenoise.android.state.updateSetting
 import dev.ipf.whitenoise.android.translation.ScopedTranslationSettingsPage
 import dev.ipf.whitenoise.android.translation.TRANSLATION_ENABLED
 import dev.ipf.whitenoise.android.translation.TRANSLATION_TARGET
+import dev.ipf.whitenoise.android.ui.settings.ScopedBooleanSwitchState
 import dev.ipf.whitenoise.android.ui.settings.ScopedSettingPicker
 import dev.ipf.whitenoise.android.ui.settings.ScopedSettingRowState
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
+import dev.ipf.whitenoise.android.ui.settings.inlineBooleanSpec
 import dev.ipf.whitenoise.android.ui.settings.rowState
 import dev.ipf.whitenoise.android.ui.settings.scopedSettingRow
 
@@ -47,7 +49,31 @@ private fun <T : Any> chatRowState(
     controller: ConversationController,
     spec: ScopedSettingSpec<T>,
 ): ScopedSettingRowState {
-    val resolved = appState.settingForChat(spec.key, controller.group.groupIdHex, controller.boundAccountRef)
+    val groupIdHex = controller.group.groupIdHex
+    val accountRef = controller.boundAccountRef
+    val boolSpec = spec.inlineBooleanSpec
+    if (boolSpec != null) {
+        val resolved = appState.settingForChat(boolSpec.key, groupIdHex, accountRef)
+        val parent = appState.settingChatParent(boolSpec.key, accountRef)
+        val owner = appState.settingOwner(accountRef)
+        return boolSpec.rowState(
+            resolved = resolved,
+            level = SettingLevel.Chat,
+            booleanState =
+                ScopedBooleanSwitchState(
+                    checked = resolved.value,
+                    parentValue = parent.value,
+                    enabled = owner != null,
+                    onToggle = { value ->
+                        owner?.let { appState.updateSetting(boolSpec.key, SettingScope.Chat(it, groupIdHex), value) }
+                    },
+                    onResetToDefault = {
+                        owner?.let { appState.updateSetting(boolSpec.key, SettingScope.Chat(it, groupIdHex), null) }
+                    },
+                ),
+        )
+    }
+    val resolved = appState.settingForChat(spec.key, groupIdHex, accountRef)
     return spec.rowState(resolved, SettingLevel.Chat)
 }
 

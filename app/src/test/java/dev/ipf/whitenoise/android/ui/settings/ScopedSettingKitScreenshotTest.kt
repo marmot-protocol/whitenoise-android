@@ -16,10 +16,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.state.LONG_MESSAGE_COLLAPSE
 import dev.ipf.whitenoise.android.state.ResolvedSetting
 import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
 import dev.ipf.whitenoise.android.state.SettingLevel
 import dev.ipf.whitenoise.android.state.SettingSource
+import dev.ipf.whitenoise.android.state.TTS_AUTO_READ
 import dev.ipf.whitenoise.android.state.WIDE_GROUP_MESSAGES
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Rule
@@ -74,6 +76,29 @@ class ScopedSettingKitScreenshotTest {
         captureDialog("scoped_setting_kit_dialog_rtl_large_font_light", dark = false, rtlLargeFont = true)
     }
 
+    /** Inline boolean switches and their separate reset actions in the light theme. */
+    @Test
+    fun booleanSwitchRowsLight() {
+        captureBooleanSwitchRows("scoped_setting_kit_boolean_switches_light", dark = false)
+    }
+
+    /** Inline boolean switches and their separate reset actions on AMOLED dark surfaces. */
+    @Test
+    fun booleanSwitchRowsAmoledDark() {
+        captureBooleanSwitchRows("scoped_setting_kit_boolean_switches_amoled_dark", dark = true, amoled = true)
+    }
+
+    /** Inline boolean switches and reset actions in RTL at double font scale. */
+    @Test
+    @Config(qualifiers = "en-w320dp-h1600dp-mdpi")
+    fun booleanSwitchRowsRtlLargeFont() {
+        captureBooleanSwitchRows(
+            "scoped_setting_kit_boolean_switches_rtl_large_font_light",
+            dark = false,
+            rtlLargeFont = true,
+        )
+    }
+
     /** Records the four row states as golden [name]. */
     private fun captureRows(
         name: String,
@@ -124,8 +149,107 @@ class ScopedSettingKitScreenshotTest {
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/$name.png")
     }
 
+    /** Records inherited and overridden inline boolean switch states as golden [name]. */
+    private fun captureBooleanSwitchRows(
+        name: String,
+        dark: Boolean,
+        amoled: Boolean = false,
+        rtlLargeFont: Boolean = false,
+    ) {
+        composeRule.setContent {
+            KitTheme(dark, rtlLargeFont, amoled = amoled) {
+                Column(
+                    modifier =
+                        Modifier
+                            .testTag(ROWS_TAG)
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    SettingsGroup {
+                        ACCOUNT_BOOLEAN_ROWS.forEach { state ->
+                            scopedSettingRow(state, "account.${state.spec.key.id}") {}
+                        }
+                    }
+                    SettingsGroup {
+                        CHAT_BOOLEAN_ROWS.forEach { state ->
+                            scopedSettingRow(state, "chat.${state.spec.key.id}") {}
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(ROWS_TAG).captureRoboImage("src/test/snapshots/$name.png")
+    }
+
     private companion object {
         const val ROWS_TAG = "scoped_setting_kit.rows"
+
+        val ACCOUNT_BOOLEAN_ROWS =
+            listOf(
+                ScopedSettingRowState(
+                    TTS_AUTO_READ,
+                    "Off",
+                    SettingSource.Device,
+                    SettingLevel.Account,
+                    setHere = false,
+                    booleanState =
+                        ScopedBooleanSwitchState(
+                            checked = false,
+                            parentValue = false,
+                            onToggle = {},
+                            onResetToDefault = {},
+                        ),
+                ),
+                ScopedSettingRowState(
+                    WIDE_GROUP_MESSAGES,
+                    "On",
+                    SettingSource.Account,
+                    SettingLevel.Account,
+                    setHere = true,
+                    booleanState =
+                        ScopedBooleanSwitchState(
+                            checked = true,
+                            parentValue = false,
+                            customizedChats = 2,
+                            onToggle = {},
+                            onResetToDefault = {},
+                        ),
+                ),
+            )
+
+        val CHAT_BOOLEAN_ROWS =
+            listOf(
+                ScopedSettingRowState(
+                    LONG_MESSAGE_COLLAPSE,
+                    "Off",
+                    SettingSource.Account,
+                    SettingLevel.Chat,
+                    setHere = false,
+                    booleanState =
+                        ScopedBooleanSwitchState(
+                            checked = false,
+                            parentValue = false,
+                            onToggle = {},
+                            onResetToDefault = {},
+                        ),
+                ),
+                ScopedSettingRowState(
+                    WIDE_GROUP_MESSAGES,
+                    "Off",
+                    SettingSource.Chat,
+                    SettingLevel.Chat,
+                    setHere = true,
+                    booleanState =
+                        ScopedBooleanSwitchState(
+                            checked = false,
+                            parentValue = true,
+                            onToggle = {},
+                            onResetToDefault = {},
+                        ),
+                ),
+            )
 
         /** Account and chat rows showing inherited and explicitly set values. */
         val ROW_STATES =
@@ -162,10 +286,11 @@ class ScopedSettingKitScreenshotTest {
 private fun KitTheme(
     dark: Boolean,
     rtlLargeFont: Boolean,
+    amoled: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val direction = if (rtlLargeFont) LayoutDirection.Rtl else LayoutDirection.Ltr
     CompositionLocalProvider(LocalLayoutDirection provides direction) {
-        WhiteNoiseTheme(darkTheme = dark, fontScale = if (rtlLargeFont) 2f else 1f, content = content)
+        WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtlLargeFont) 2f else 1f, content = content)
     }
 }

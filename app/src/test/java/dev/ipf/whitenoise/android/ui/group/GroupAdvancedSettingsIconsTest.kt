@@ -34,10 +34,12 @@ import dev.ipf.whitenoise.android.audio.tts.EngineTrust
 import dev.ipf.whitenoise.android.audio.tts.TtsEngineInfo
 import dev.ipf.whitenoise.android.audio.tts.TtsResolutionResult
 import dev.ipf.whitenoise.android.state.AppReadAloud
+import dev.ipf.whitenoise.android.state.BUBBLE_COLORS
 import dev.ipf.whitenoise.android.state.COMPOSER_TOOLBAR
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.state.ScopedSettingSpec
 import dev.ipf.whitenoise.android.state.WIDE_GROUP_MESSAGES
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.awaitSavedSettingUi
@@ -47,6 +49,8 @@ import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.settings.ChatDefaultsScreen
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIconKey
 import dev.ipf.whitenoise.android.ui.settings.chatDefaultsRowTag
+import dev.ipf.whitenoise.android.ui.settings.inlineBooleanSpec
+import dev.ipf.whitenoise.android.ui.settings.scopedSettingResetTag
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -86,13 +90,15 @@ class GroupAdvancedSettingsIconsTest {
         composeRule.onNodeWithTag(chatSettingRowTag(COMPOSER_TOOLBAR)).performScrollTo().assertIsDisplayed()
     }
 
-    /** Preference rows are links, including the single entry for both translation settings. */
+    /** Direct boolean preferences are switches and the remaining preference rows are links. */
     @Test
     @Config(qualifiers = "en-w360dp-h1200dp-mdpi")
     fun rowsKeepTheirControlRoles() {
         render()
-        assertRoleCount(Role.Switch, 0)
-        assertRoleCount(Role.Button, OTHER_BUTTON_ROWS + chatScopedSettings(isDm = false).size)
+        val settings = chatScopedSettings(isDm = false)
+        val switches = settings.count { it.inlineBooleanSpec != null }
+        assertRoleCount(Role.Switch, switches)
+        assertRoleCount(Role.Button, OTHER_BUTTON_ROWS + (settings.size - switches))
         composeRule
             .onNodeWithTag(chatSettingRowTag(TRANSLATION_ENABLED))
             .assert(hasText(context.getString(R.string.chat_translation_settings)))
@@ -117,10 +123,19 @@ class GroupAdvancedSettingsIconsTest {
         assertLeadingIcon(hasTestTag("chat_info.folders"), R.drawable.ic_folder)
 
         val fromDevice = context.getString(R.string.setting_from_device)
+        val switchFromDevice = { setting: ScopedSettingSpec<*> ->
+            val onOff = if (setting.key.default() == true) R.string.setting_on else R.string.setting_off
+            context.getString(R.string.setting_value_with_detail, context.getString(onOff), fromDevice)
+        }
         val inheritedDefaults = context.getString(R.string.setting_inherited_defaults)
         chatScopedSettings(isDm = false).forEach { setting ->
             val row = hasTestTag(chatSettingRowTag(setting))
-            val description = if (setting == TRANSLATION_ENABLED) inheritedDefaults else fromDevice
+            val description =
+                when {
+                    setting == TRANSLATION_ENABLED -> inheritedDefaults
+                    setting.inlineBooleanSpec != null -> switchFromDevice(setting)
+                    else -> fromDevice
+                }
             composeRule
                 .onNode(row)
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, description))
@@ -131,7 +146,7 @@ class GroupAdvancedSettingsIconsTest {
         assertLeadingIcon(hasTestTag(chatSettingRowTag(TRANSLATION_TARGET)), TRANSLATION_TARGET.icon)
     }
 
-    /** The same row icons identify account defaults and a setting saved at the account level. */
+    /** The same row icons identify account defaults, customized switches, and their reset action. */
     @Test
     @Config(qualifiers = "en-w360dp-h1200dp-mdpi")
     fun accountRowsKeepTheirLeadingIconsWhenCustomized() {
@@ -141,12 +156,13 @@ class GroupAdvancedSettingsIconsTest {
             assertLeadingIcon(hasTestTag(chatDefaultsRowTag(setting)), setting.icon)
         }
 
-        val row = hasTestTag(chatDefaultsRowTag(WIDE_GROUP_MESSAGES))
+        val rowTag = chatDefaultsRowTag(WIDE_GROUP_MESSAGES)
+        val row = hasTestTag(rowTag)
         composeRule.onNode(row).performClick()
-        composeRule.onNodeWithTag("scoped_setting.${WIDE_GROUP_MESSAGES.key.id}.option.true").performClick()
         val thisAccount = hasText(context.getString(R.string.setting_this_account), substring = true)
         composeRule.awaitSavedSettingUi(row and thisAccount)
         assertLeadingIcon(row, WIDE_GROUP_MESSAGES.icon)
+        assertLeadingIcon(hasTestTag(scopedSettingResetTag(rowTag)), R.drawable.ic_editor_undo)
     }
 
     /** Count the actual leading slots and check that their decorative glyph has no spoken label. */
@@ -163,20 +179,31 @@ class GroupAdvancedSettingsIconsTest {
             .assert(!SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription))
     }
 
-    /** At 360 dp an inherited setting uses one line each for its name and effective value. */
+    /** At 360 dp a switch title and both lines of a link fit without wrapping. */
     @Test fun inheritedValueFitsBeneathItsTitle() {
         render()
-        val row = hasTestTag(chatSettingRowTag(WIDE_GROUP_MESSAGES))
-        composeRule.onNode(row).performScrollTo().assertIsDisplayed()
         val textNodes = SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)
-        composeRule.onAllNodes(hasAnyAncestor(row) and textNodes, useUnmergedTree = true).assertCountEquals(2)
-        listOf(WIDE_GROUP_MESSAGES.title, R.string.setting_off).forEach { label ->
-            val layouts = mutableListOf<TextLayoutResult>()
-            composeRule
-                .onNode(hasAnyAncestor(row) and hasText(context.getString(label)), useUnmergedTree = true)
-                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-            assertEquals(1, layouts.single().lineCount)
-        }
+        val switchRow = hasTestTag(chatSettingRowTag(WIDE_GROUP_MESSAGES))
+        composeRule.onNode(switchRow).performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodes(hasAnyAncestor(switchRow) and textNodes, useUnmergedTree = true).assertCountEquals(1)
+        val switchLayouts = mutableListOf<TextLayoutResult>()
+        composeRule
+            .onNode(
+                hasAnyAncestor(switchRow) and hasText(context.getString(WIDE_GROUP_MESSAGES.title)),
+                useUnmergedTree = true,
+            ).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(switchLayouts) }
+        assertEquals(1, switchLayouts.single().lineCount)
+
+        val linkRow = hasTestTag(chatSettingRowTag(BUBBLE_COLORS))
+        composeRule.onNode(linkRow).performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodes(hasAnyAncestor(linkRow) and textNodes, useUnmergedTree = true).assertCountEquals(2)
+        val linkTitleLayouts = mutableListOf<TextLayoutResult>()
+        composeRule
+            .onNode(
+                hasAnyAncestor(linkRow) and hasText(context.getString(BUBBLE_COLORS.title)),
+                useUnmergedTree = true,
+            ).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(linkTitleLayouts) }
+        assertEquals(1, linkTitleLayouts.single().lineCount)
     }
 
     /** Counts the merged preference rows that report [role]. */
