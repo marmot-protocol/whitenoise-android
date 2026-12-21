@@ -396,7 +396,7 @@ internal fun GroupDetailsScreen(
         val detailsDepth =
             when (detailsDestination) {
                 "details" -> 0
-                "edit", "notifications", "create-folder", "add-to-groups" -> 2
+                "edit", "notifications", "create-folder", "add-to-groups", "media-servers" -> 2
                 "add-members" -> if (membersExpanded) 2 else 1
                 "relays" -> if (isDm) 1 else 2
                 else -> 1

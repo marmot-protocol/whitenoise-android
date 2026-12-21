@@ -8,5 +8,6 @@ internal fun ChatDetailsDestination?.detailsRouteKey(isDm: Boolean): String? =
         ChatDetailsDestination.ChatSettings -> "chat-settings"
         ChatDetailsDestination.DmGroups -> if (isDm) "dm-groups" else null
         ChatDetailsDestination.GroupManagement -> if (!isDm) "group-management" else null
+        ChatDetailsDestination.MediaServers -> if (!isDm) "media-servers" else null
         ChatDetailsDestination.NotificationSettings, null -> null
     }

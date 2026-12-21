@@ -1,0 +1,182 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "GroupMediaServersRoute",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
+        "anchor": "fun GroupMediaServersRoute(",
+        "test_ids": [
+          "GRP-063"
+        ]
+      },
+      {
+        "surface": "GroupMediaServersScreen",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
+        "anchor": "fun GroupMediaServersScreen(",
+        "test_ids": [
+          "GRP-063"
+        ]
+      },
+      {
+        "surface": "GroupMediaServersBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
+        "anchor": "fun GroupMediaServersBody(",
+        "test_ids": [
+          "GRP-063"
+        ]
+      },
+      {
+        "surface": "GroupMediaServersSectionContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
+        "anchor": "fun GroupMediaServersSectionContent(",
+        "test_ids": [
+          "GRP-063"
+        ]
+      },
+      {
+        "surface": "GroupMediaServerRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
+        "anchor": "fun GroupMediaServerRow(",
+        "test_ids": [
+          "GRP-063"
+        ]
+      },
+      {
+        "surface": "GroupMediaServerTextOnlyRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
+        "anchor": "fun GroupMediaServerTextOnlyRow(",
+        "test_ids": [
+          "GRP-063"
+        ]
+      },
+      {
+        "surface": "GroupMediaServerEmptyRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
+        "anchor": "fun GroupMediaServerEmptyRow(",
+        "test_ids": [
+          "GRP-063"
+        ]
+      },
+      {
+        "surface": "GroupMediaServerLoadingRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
+        "anchor": "fun GroupMediaServerLoadingRow(",
+        "test_ids": [
+          "GRP-063"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:group_media_servers",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
+        "anchor": "R.string.group_media_servers",
+        "test_ids": [
+          "GRP-063"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.explanation_chat_info_media_servers",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
+        "anchor": "R.string.explanation_chat_info_media_servers",
+        "test_ids": [
+          "GRP-042",
+          "GRP-063"
+        ]
+      },
+      {
+        "surface": "R.string.group_media_server_number",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
+        "anchor": "R.string.group_media_server_number",
+        "test_ids": [
+          "GRP-063"
+        ]
+      },
+      {
+        "surface": "R.string.group_media_servers_admin_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
+        "anchor": "R.string.group_media_servers_admin_title",
+        "test_ids": [
+          "GRP-063"
+        ]
+      },
+      {
+        "surface": "R.string.group_media_servers_intro",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
+        "anchor": "R.string.group_media_servers_intro",
+        "test_ids": [
+          "GRP-063"
+        ]
+      },
+      {
+        "surface": "R.string.group_media_servers_last",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
+        "anchor": "R.string.group_media_servers_last",
+        "test_ids": [
+          "GRP-063"
+        ]
+      },
+      {
+        "surface": "R.string.group_media_servers_member_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
+        "anchor": "R.string.group_media_servers_member_detail",
+        "test_ids": [
+          "GRP-063"
+        ]
+      },
+      {
+        "surface": "R.string.group_media_servers_none",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
+        "anchor": "R.string.group_media_servers_none",
+        "test_ids": [
+          "GRP-063"
+        ]
+      },
+      {
+        "surface": "R.string.group_media_servers_remove",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
+        "anchor": "R.string.group_media_servers_remove",
+        "test_ids": [
+          "GRP-063"
+        ]
+      },
+      {
+        "surface": "R.string.group_media_servers_section",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
+        "anchor": "R.string.group_media_servers_section",
+        "test_ids": [
+          "GRP-063"
+        ]
+      },
+      {
+        "surface": "R.string.group_media_servers_tap_to_load",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
+        "anchor": "R.string.group_media_servers_tap_to_load",
+        "test_ids": [
+          "GRP-063"
+        ]
+      },
+      {
+        "surface": "R.string.group_media_servers_text_only",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
+        "anchor": "R.string.group_media_servers_text_only",
+        "test_ids": [
+          "GRP-063"
+        ]
+      },
+      {
+        "surface": "R.string.group_media_servers_empty",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
+        "anchor": "R.string.group_media_servers_empty",
+        "test_ids": [
+          "GRP-063"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -378,6 +378,8 @@ class StalenessGuardCoverageTest {
                 "ConversationController.kt:setArchived" to "serialized command with identity reconciliation",
                 // The conversation mutation mutex serializes this group profile command.
                 "ConversationController.kt:updateGroupAvatarUrl" to "conversation mutation mutex",
+                // The conversation mutation mutex serializes group media-server commits with owner/epoch checks.
+                "ConversationController.kt:replaceGroupMediaServers" to "conversation mutation mutex",
                 // The conversation mutation mutex serializes public/encrypted image replacement.
                 "ConversationController.kt:updateGroupImage" to "conversation mutation mutex",
                 // Runs inside updateGroupImage's mutation mutex. Native entry rechecks the captured viewer owner.

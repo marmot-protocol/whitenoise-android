@@ -1,0 +1,48 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: groups-media-servers-cancel
+---
+- runFlow: ../fixtures/runtime-ready.yaml
+- assertVisible: "Maestro group"
+- tapOn: "Maestro group"
+- runFlow: ../fixtures/assert-fixture-conversation.yaml
+- tapOn: "Maestro group"
+- assertVisible:
+    id: "chat_info.list"
+- scrollUntilVisible:
+    element:
+      text: "Group management"
+    direction: DOWN
+- tapOn: "Group management"
+- assertVisible: "Group management"
+- scrollUntilVisible:
+    element:
+      id: "chat_info.media_servers"
+    direction: DOWN
+- tapOn:
+    id: "chat_info.media_servers"
+- assertVisible:
+    id: "group_media_servers.screen"
+- assertVisible: "Servers"
+- tapOn:
+    id: "group_media_servers.edit"
+- tapOn:
+    id: "group_media_servers.input"
+- inputText: "media.example"
+- hideKeyboard
+- tapOn:
+    id: "group_media_servers.add"
+- tapOn:
+    id: "group_media_servers.save"
+- assertVisible:
+    text: "Update media servers\\?"
+- tapOn:
+    id: "group_media_servers.confirm.cancel"
+- assertNotVisible:
+    text: "Update media servers\\?"
+- tapOn:
+    id: "group_media_servers.cancel"
+- back
+- assertVisible: "Group management"
+- back
+- assertVisible:
+    id: "chat_info.list"
