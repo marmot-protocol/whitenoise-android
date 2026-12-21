@@ -61,8 +61,8 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Round 12 regressions covering MDK-only caption edits during native slot probes on unchanged timelines (live and
- * restored), prompt restored off-window retries after unrelated timeline updates, and restored verdict timeline/epoch
- * fencing against stale observer or confirm overwrites.
+ * restored), stable restored off-window lookups across unrelated incoming rows with fresh submit checks, and
+ * restored verdict fencing against stale observer or confirm overwrites.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])

@@ -4,11 +4,13 @@ import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.TimelineEditSummaryFfi
 import dev.ipf.whitenoise.android.core.ForwardAttachmentSource
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
@@ -22,8 +24,12 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback
 import dev.ipf.whitenoise.android.ui.conversation.messages.LocalForwardNativeFreshnessIntervalMs
 import dev.ipf.whitenoise.android.ui.conversation.messages.RestoredForwardRequestHost
+import dev.ipf.whitenoise.android.ui.conversation.messages.RestoredForwardTrackers
+import dev.ipf.whitenoise.android.ui.conversation.messages.verifyRestoredForwardForSubmit
 import dev.ipf.whitenoise.android.ui.conversation.projectSelectableMessages
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationBatchSelectionUiState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,8 +42,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Round 13 regression proving that unrelated timeline updates faster than the native freshness interval do not
@@ -66,8 +75,8 @@ class ForwardLocalAttachmentRound13RegressionTest {
     }
 
     /**
-     * Unrelated timeline updates arriving faster than the freshness interval neither restart off-window A's lookup nor
-     * postpone the scheduled metadata-only eviction probe for native-only B, which still retires the restored request.
+     * Distinct unrelated timeline updates arriving faster than the freshness interval neither restart off-window A's
+     * lookup nor postpone the scheduled metadata-only eviction probe for native-only B, which retires on time.
      */
     @Test
     fun unrelatedTimelineUpdatesFasterThanFreshnessIntervalDoNotPostponeNativeEvictionDetection() {
@@ -75,6 +84,8 @@ class ForwardLocalAttachmentRound13RegressionTest {
         val refA = ForwardTestPendingStore.locatorPhoto("https://blossom.example/d1")
         val recordA = ForwardTestPendingStore.mediaRecord(idA, 2uL, refA, "off-window-a")
         val recordB = ForwardTestPendingStore.mediaRecord(idB, 3uL, FORWARD_TEST_LOCATORLESS_PHOTO, "native-b")
+        val incoming1 = timelineRecord("d3".repeat(32), 4uL, plaintext = "incoming-1")
+        val incoming2 = timelineRecord("d4".repeat(32), 5uL, plaintext = "incoming-2")
         val allMethods = CopyOnWriteArrayList<String>()
         val evictB = AtomicBoolean(false)
         val (probeCalls, aLookups) = AtomicInteger(0) to AtomicInteger(0)
@@ -82,7 +93,7 @@ class ForwardLocalAttachmentRound13RegressionTest {
             createForwardLocalProbeController(
                 controllers = controllers,
                 allMethods = allMethods,
-                extraRecords = listOf(recordA, recordB),
+                extraRecords = listOf(recordA, recordB, incoming1, incoming2),
                 onOpenMessageWindow = { id ->
                     if (id == idA) recordA.also { aLookups.incrementAndGet() } else null
                 },
@@ -91,7 +102,12 @@ class ForwardLocalAttachmentRound13RegressionTest {
                 val evicted = evictB.get()
                 targets.map { localAssetFixture(if (evicted) null else "retained", if (evicted) 0uL else 128uL) }
             }
-        val baseWithoutA = conversation.timeline.filterNot { it.record.messageIdHex == idA }
+        val row1 = conversation.timeline.first { it.record.messageIdHex == incoming1.messageIdHex }
+        val row2 = conversation.timeline.first { it.record.messageIdHex == incoming2.messageIdHex }
+        val baseWithoutA =
+            conversation.timeline.filterNot {
+                it.record.messageIdHex in setOf(idA, incoming1.messageIdHex, incoming2.messageIdHex)
+            }
         conversation.timeline = baseWithoutA
         val store = installRestoredBatch(conversation, idA, refA, idB)
         composeRule.waitUntil(timeoutMillis = 5_000) {
@@ -101,25 +117,123 @@ class ForwardLocalAttachmentRound13RegressionTest {
         try {
             evictB.set(true)
             composeRule.runOnIdle {
-                conversation.timeline = baseWithoutA.toList()
+                conversation.timeline = baseWithoutA + row1
                 Snapshot.sendApplyNotifications()
             }
             composeRule.mainClock.advanceTimeBy(60L)
             composeRule.runOnIdle {
-                conversation.timeline = baseWithoutA.toList()
+                conversation.timeline = baseWithoutA + row1 + row2
                 Snapshot.sendApplyNotifications()
             }
             composeRule.mainClock.advanceTimeBy(80L)
-            composeRule.waitUntil(timeoutMillis = 5_000) {
-                composeRule.mainClock.advanceTimeByFrame()
-                probeCalls.get() >= 2 && store.current == null
-            }
+            composeRule.waitUntil(timeoutMillis = 5_000) { probeCalls.get() >= 2 }
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitUntil(timeoutMillis = 5_000) { store.current == null }
             assertEquals("unrelated timeline updates must not restart A's lookup", 1, aLookups.get())
             assertTrue("B's eviction probe must fire on time", probeCalls.get() >= 2)
             assertNull("evicted restored request must retire", store.current)
             assertFalse("probing must stay metadata-only", "readAttachmentAsset" in allMethods)
         } finally {
             composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    /**
+     * Confirm's off-window MDK rejection cannot be masked if an older matching live projection briefly reappears in
+     * the controller timeline before the held lookup finishes.
+     */
+    @Test
+    fun restoredConfirmRejectsAuthoritativeMdkInvalidEvenIfOlderLiveProjectionReappears() {
+        val msgId = "d5".repeat(32)
+        val ref = ForwardTestPendingStore.locatorPhoto("https://blossom.example/d5")
+        val olderRecord = ForwardTestPendingStore.mediaRecord(msgId, 2uL, ref, "before-edit")
+        val editedRecord = olderRecord.copy(plaintext = "after-edit", edit = TimelineEditSummaryFfi(1uL, "ed", 90uL))
+        val lookupPaused = AtomicBoolean(false)
+        val releaseLookup = CountDownLatch(1)
+        val conversation =
+            createForwardLocalProbeController(
+                controllers = controllers,
+                extraRecords = listOf(olderRecord),
+                onOpenMessageWindow = { id ->
+                    if (id != msgId) return@createForwardLocalProbeController null
+                    lookupPaused.set(true)
+                    assertTrue(releaseLookup.await(5, TimeUnit.SECONDS))
+                    editedRecord
+                },
+            ) { emptyList() }
+        val timelineWithOlder = conversation.timeline
+        conversation.timeline = emptyList()
+        val payload =
+            ForwardMessagePayload.Media(
+                conversation.group.groupIdHex,
+                msgId,
+                "before-edit",
+                listOf(ForwardAttachmentSource(0, ref)),
+            )
+        val result = launchRestoredSubmitVerify(conversation, "restored-reject-mask", listOf(payload), "d")
+        try {
+            composeRule.waitUntil(timeoutMillis = 5_000) { lookupPaused.get() }
+            composeRule.runOnIdle { conversation.timeline = timelineWithOlder }
+            releaseLookup.countDown()
+            composeRule.waitUntil(timeoutMillis = 5_000) { result.get() != null }
+            assertFalse("authoritative MDK Invalid must not be masked by older live row", result.get() == true)
+        } finally {
+            releaseLookup.countDown()
+        }
+    }
+
+    /**
+     * On multi-payload restored submit, if sibling A finishes MDK lookup while B is suspended and A re-enters the
+     * timeline, gets an MDK-only edit, and leaves again, submit re-validates A and rejects the stale caption.
+     */
+    @Test
+    fun restoredMultiPayloadConfirmRevalidatesSiblingReenteredAndEditedDuringPeerLookup() {
+        val (idA, idB) = "d6".repeat(32) to "d7".repeat(32)
+        val refA = ForwardTestPendingStore.locatorPhoto("https://blossom.example/d6")
+        val refB = ForwardTestPendingStore.locatorPhoto("https://blossom.example/d7")
+        val recordA = AtomicReference(ForwardTestPendingStore.mediaRecord(idA, 2uL, refA, "a-original"))
+        val recordB = ForwardTestPendingStore.mediaRecord(idB, 3uL, refB, "b-original")
+        val (aLookups, bCalls) = AtomicInteger(0) to AtomicInteger(0)
+        val bPaused = AtomicBoolean(false)
+        val releaseB = CountDownLatch(1)
+        val conversation =
+            createForwardLocalProbeController(
+                controllers = controllers,
+                extraRecords = listOf(recordA.get(), recordB),
+                onOpenMessageWindow = { id ->
+                    when (id) {
+                        idA -> recordA.get().also { aLookups.incrementAndGet() }
+                        idB -> {
+                            if (bCalls.incrementAndGet() == 1) {
+                                bPaused.set(true)
+                                assertTrue(releaseB.await(5, TimeUnit.SECONDS))
+                            }
+                            recordB
+                        }
+                        else -> null
+                    }
+                },
+            ) { emptyList() }
+        val timelineWithA = conversation.timeline.filter { it.record.messageIdHex == idA }
+        conversation.timeline = emptyList()
+        val gid = conversation.group.groupIdHex
+        val payloads =
+            listOf(
+                ForwardMessagePayload.Media(gid, idA, "a-original", listOf(ForwardAttachmentSource(0, refA))),
+                ForwardMessagePayload.Media(gid, idB, "b-original", listOf(ForwardAttachmentSource(0, refB))),
+            )
+        val result = launchRestoredSubmitVerify(conversation, "restored-reentry", payloads, "dest-a")
+        try {
+            composeRule.waitUntil(timeoutMillis = 5_000) { aLookups.get() == 1 && bPaused.get() }
+            composeRule.runOnIdle { conversation.timeline = timelineWithA }
+            composeRule.runOnIdle { conversation.timeline = emptyList() }
+            recordA.set(recordA.get().copy(plaintext = "a-edited", edit = TimelineEditSummaryFfi(1uL, "ed-a", 95uL)))
+            releaseB.countDown()
+            composeRule.waitUntil(timeoutMillis = 5_000) { result.get() != null }
+            assertTrue("A must be re-validated after timeline transition during B's lookup", aLookups.get() >= 2)
+            assertFalse("stale A caption must be rejected on submit", result.get() == true)
+        } finally {
+            releaseB.countDown()
         }
     }
 
@@ -231,6 +345,39 @@ class ForwardLocalAttachmentRound13RegressionTest {
             }
         }
         return store
+    }
+
+    /** Launches [verifyRestoredForwardForSubmit] on the Compose test scope and captures its boolean result. */
+    private fun launchRestoredSubmitVerify(
+        conversation: ConversationController,
+        requestId: String,
+        payloads: List<ForwardMessagePayload.Media>,
+        destinationGroupId: String,
+    ): AtomicReference<Boolean?> {
+        val request = ForwardTestPendingStore.pendingRequest(requestId, conversation, payloads, destinationGroupId)
+        val trackers = RestoredForwardTrackers(conversation.appState, conversation, request)
+        val result = AtomicReference<Boolean?>(null)
+        composeScope().launch {
+            result.set(
+                verifyRestoredForwardForSubmit(
+                    conversation.appState,
+                    conversation,
+                    conversation.boundAccountRef,
+                    conversation.appState.runtimeGeneration,
+                    payloads,
+                    trackers,
+                ),
+            )
+        }
+        return result
+    }
+
+    /** Captures a Compose [CoroutineScope] bound to [composeRule]'s test clock. */
+    private fun composeScope(): CoroutineScope {
+        val ref = AtomicReference<CoroutineScope>()
+        composeRule.setContent { ref.set(rememberCoroutineScope()) }
+        composeRule.waitForIdle()
+        return requireNotNull(ref.get())
     }
 
     /** True when the picker's confirm button is currently enabled. */

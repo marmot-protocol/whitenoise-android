@@ -87,10 +87,19 @@ internal data class RestoredSourceVerdict(
                     }
                     if (account == null) return false
                     val invalidationEpochBefore = trackers.sourceInvalidationEpoch
+                    val timelineVersionBefore = controller.timelineVersioned.version
                     val fresh =
                         validatePendingRestoredSources(appState, controller, account, generation, pending)
                             ?: return false
                     if (!trackers.publishSourceVerdict(fresh, invalidationEpochBefore)) return false
+                    val anyRejected =
+                        pending.any {
+                            fresh.outcomesByMessageId[it.sourceMessageIdHex] == ForwardOffWindowSourceOutcome.Invalid
+                        }
+                    if (anyRejected) {
+                        publishedUnsettled = false
+                        return false
+                    }
                     val liveStateAfter = restoredMediaSourceState(controller, mediaPayloads)
                     val pendingAfter = pendingRestoredMediaPayloads(controller, mediaPayloads, liveStateAfter)
                     val resolved = fresh.resolve(liveStateAfter, pendingAfter, account, generation)
@@ -98,7 +107,9 @@ internal data class RestoredSourceVerdict(
                         publishedUnsettled = false
                         return false
                     }
-                    if (resolved == ForwardMediaSourceState.Valid) {
+                    val siblingTimelineShifted =
+                        mediaPayloads.size > 1 && controller.timelineVersioned.version != timelineVersionBefore
+                    if (resolved == ForwardMediaSourceState.Valid && !siblingTimelineShifted) {
                         publishedUnsettled = false
                         return true
                     }
@@ -134,7 +145,7 @@ internal data class RestoredSourceVerdict(
     }
 }
 
-/** Validates off-window restored media sources with prompt timeline-shift retries and periodic recovery. */
+/** Validates off-window restored media sources with prompt MDK-proof retries and periodic recovery. */
 @Suppress("LongParameterList")
 internal suspend fun observeRestoredSourceValidation(
     appState: WhiteNoiseAppState,
@@ -148,19 +159,19 @@ internal suspend fun observeRestoredSourceValidation(
     var invalidationEpochBefore = trackers.sourceInvalidationEpoch
     var verdict = validatePendingRestoredSources(appState, controller, account, generation, pendingPayloads)
     if (verdict == null || !trackers.publishSourceVerdict(verdict, invalidationEpochBefore)) return
-    var immediateTimelineRetries = 0
+    var immediateRetries = 0
     var keepRetrying = verdict.hasIndeterminate(pendingPayloads)
     while (keepRetrying) {
         val nextRetries =
             verdict?.let {
-                nextRestoredSourceRetryCount(it, pendingPayloads, immediateTimelineRetries, freshnessIntervalMs)
+                nextRestoredSourceRetryCount(it, pendingPayloads, immediateRetries, freshnessIntervalMs)
             }
         val canRetry =
             nextRetries != null &&
                 appState.activeAccountRef == account &&
                 appState.runtimeGeneration == generation
         if (canRetry) {
-            immediateTimelineRetries = nextRetries
+            immediateRetries = nextRetries
             invalidationEpochBefore = trackers.sourceInvalidationEpoch
             verdict = validatePendingRestoredSources(appState, controller, account, generation, pendingPayloads)
             val published = verdict != null && trackers.publishSourceVerdict(verdict, invalidationEpochBefore)
@@ -175,14 +186,14 @@ internal suspend fun observeRestoredSourceValidation(
 private suspend fun nextRestoredSourceRetryCount(
     verdict: RestoredSourceVerdict,
     pendingPayloads: List<ForwardMessagePayload.Media>,
-    immediateTimelineRetries: Int,
+    immediateRetries: Int,
     freshnessIntervalMs: Long,
 ): Int? =
     when {
         verdict.isMissingMdkProofOnly(pendingPayloads) &&
-            immediateTimelineRetries < FORWARD_INDETERMINATE_RETRY_LIMIT -> {
+            immediateRetries < FORWARD_INDETERMINATE_RETRY_LIMIT -> {
             yield()
-            immediateTimelineRetries + 1
+            immediateRetries + 1
         }
         freshnessIntervalMs > 0L -> {
             delay(freshnessIntervalMs)
