@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.state.overrideCount
 import dev.ipf.whitenoise.android.state.settingForAccount
 import dev.ipf.whitenoise.android.state.settingForDevice
 import dev.ipf.whitenoise.android.state.settingOwner
+import dev.ipf.whitenoise.android.state.toggleSetting
 import dev.ipf.whitenoise.android.state.updateSetting
 import dev.ipf.whitenoise.android.translation.ScopedTranslationSettingsLink
 import dev.ipf.whitenoise.android.translation.ScopedTranslationSettingsPage
@@ -167,7 +168,7 @@ private fun <T : Any> accountRowState(
                     checked = setting.value,
                     parentValue = device.value,
                     customizedChats = customizedChats,
-                    onToggle = { value -> appState.updateSetting(boolSpec.key, SettingScope.Account(owner), value) },
+                    onToggle = { appState.toggleSetting(boolSpec.key, SettingScope.Account(owner)) },
                     onResetToDefault = { appState.updateSetting(boolSpec.key, SettingScope.Account(owner), null) },
                 ),
         )

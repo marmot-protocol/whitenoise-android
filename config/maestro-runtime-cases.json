@@ -266,9 +266,10 @@
     "settings-chat-defaults": {
       "suite": "settings",
       "manual_ids": [
-        "SET-120"
+        "SET-120",
+        "SET-124"
       ],
-      "assertions": "Chat defaults opens from Account and its Wide group messages picker offers Default following the device, then On and Off; Back closes the picker and returns through Account without saving a choice.",
+      "assertions": "Chat defaults opens from Account. One tap turns Wide group messages on. Reset restores the device default of Off and disappears. Chat header shortcuts and Composer still open, and Back returns through Account.",
       "postcondition": "none"
     },
     "navigation-profile-edit-cancel": {
@@ -544,9 +545,11 @@
       "suite": "groups",
       "manual_ids": [
         "GRP-016",
-        "SET-106"
+        "SET-106",
+        "SET-120",
+        "SET-124"
       ],
-      "assertions": "Conversation notification settings and both display pickers open through group details. Collapse long messages offers Default following the device, On and Off. Back restores group details.",
+      "assertions": "Back from Notifications returns to Chat settings. Collapse long messages keeps its reset action after toggling off and back on. Reset restores inheritance for both that switch and Wide group messages. Chat header shortcuts and Composer still open, and Back returns to group details.",
       "postcondition": "none"
     },
     "polls-cancel": {
@@ -3671,10 +3674,10 @@
     "presentation-selection-retained-pick":{"suite":"presentation","manual_ids":["ONB-001"],"assertions":"Actual retained profile sheet with two synthetic identities; verify selected identity or disabled/cancelled callback boundary.","postcondition":"presentation-checked","presentation":"selection-retained-pick","presentation_actions":["profile-selected"],"layer":"production-presentation-ui"},
     "presentation-selection-retained-cancel":{"suite":"presentation","manual_ids":["ONB-001"],"assertions":"Actual retained profile sheet with two synthetic identities; verify selected identity or disabled/cancelled callback boundary.","postcondition":"presentation-checked","presentation":"selection-retained-cancel","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
     "presentation-selection-retained-disabled":{"suite":"presentation","manual_ids":["ONB-001"],"assertions":"Actual retained profile sheet with two synthetic identities; verify selected identity or disabled/cancelled callback boundary.","postcondition":"presentation-checked","presentation":"selection-retained-disabled","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
-    "presentation-selection-autoread-on":{"suite":"presentation","manual_ids":["TTS-001"],"assertions":"Actual shared per-chat read-aloud picker and exact choice payload/callback order; hardware speech remains separate.","postcondition":"presentation-checked","presentation":"selection-autoread-on","presentation_actions":["dismiss","override-selected"],"layer":"production-presentation-ui"},
-    "presentation-selection-autoread-off":{"suite":"presentation","manual_ids":["TTS-001"],"assertions":"Actual shared per-chat read-aloud picker and exact choice payload/callback order; hardware speech remains separate.","postcondition":"presentation-checked","presentation":"selection-autoread-off","presentation_actions":["dismiss","override-selected"],"layer":"production-presentation-ui"},
-    "presentation-selection-autoread-default":{"suite":"presentation","manual_ids":["TTS-001"],"assertions":"Actual shared per-chat read-aloud picker and exact choice payload/callback order; hardware speech remains separate.","postcondition":"presentation-checked","presentation":"selection-autoread-default","presentation_actions":["dismiss","override-selected"],"layer":"production-presentation-ui"},
-    "presentation-selection-autoread-cancel":{"suite":"presentation","manual_ids":["TTS-001"],"assertions":"Actual shared per-chat read-aloud picker and exact choice payload/callback order; hardware speech remains separate.","postcondition":"presentation-checked","presentation":"selection-autoread-cancel","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
+    "presentation-selection-autoread-on":{"suite":"presentation","manual_ids":["SET-107","TTS-001"],"assertions":"The chat Read messages aloud switch inherits Off with no reset action. One tap dispatches On.","postcondition":"presentation-checked","presentation":"selection-autoread-on","presentation_actions":["toggle-on"],"layer":"production-presentation-ui"},
+    "presentation-selection-autoread-off":{"suite":"presentation","manual_ids":["SET-107","TTS-001"],"assertions":"The chat Read messages aloud switch inherits On with no reset action. One tap dispatches Off.","postcondition":"presentation-checked","presentation":"selection-autoread-off","presentation_actions":["toggle-off"],"layer":"production-presentation-ui"},
+    "presentation-selection-autoread-default":{"suite":"presentation","manual_ids":["SET-107","TTS-001"],"assertions":"The chat Read messages aloud switch is explicitly Off. The separate Use account default action dispatches a reset.","postcondition":"presentation-checked","presentation":"selection-autoread-default","presentation_actions":["reset"],"layer":"production-presentation-ui"},
+    "presentation-selection-scoped-choice-cancel":{"suite":"presentation","manual_ids":["SET-120"],"assertions":"The shared fallback dialog uses Wide group messages as a sample. Cancel dismisses it without selecting a value. The live setting uses a switch.","postcondition":"presentation-checked","presentation":"selection-scoped-choice-cancel","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
     "presentation-selection-disband-confirm":{"suite":"presentation","manual_ids":["GRP-001"],"assertions":"Actual destructive group confirmation; presentation callback does not disband the native fixture.","postcondition":"presentation-checked","presentation":"selection-disband-confirm","presentation_actions":["confirm"],"layer":"production-presentation-ui"},
     "presentation-selection-disband-cancel":{"suite":"presentation","manual_ids":["GRP-001"],"assertions":"Actual destructive group confirmation; presentation callback does not disband the native fixture.","postcondition":"presentation-checked","presentation":"selection-disband-cancel","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
     "presentation-selection-photo-photos":{"suite":"presentation","manual_ids":["GRP-001"],"assertions":"Actual new-group photo popup with bounded trigger; verify selected acquisition action after dismissal, without opening system providers.","postcondition":"presentation-checked","presentation":"selection-photo-photos","presentation_actions":["menu-dismissed","photos"],"layer":"production-presentation-ui"},

@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.settingChatParent
 import dev.ipf.whitenoise.android.state.settingForChat
 import dev.ipf.whitenoise.android.state.settingOwner
+import dev.ipf.whitenoise.android.state.toggleSetting
 import dev.ipf.whitenoise.android.state.updateSetting
 import dev.ipf.whitenoise.android.translation.ScopedTranslationSettingsPage
 import dev.ipf.whitenoise.android.translation.TRANSLATION_ENABLED
@@ -64,8 +65,8 @@ private fun <T : Any> chatRowState(
                     checked = resolved.value,
                     parentValue = parent.value,
                     enabled = owner != null,
-                    onToggle = { value ->
-                        owner?.let { appState.updateSetting(boolSpec.key, SettingScope.Chat(it, groupIdHex), value) }
+                    onToggle = {
+                        owner?.let { appState.toggleSetting(boolSpec.key, SettingScope.Chat(it, groupIdHex)) }
                     },
                     onResetToDefault = {
                         owner?.let { appState.updateSetting(boolSpec.key, SettingScope.Chat(it, groupIdHex), null) }

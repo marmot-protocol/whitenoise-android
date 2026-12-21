@@ -39,7 +39,9 @@ import dev.ipf.whitenoise.android.state.COMPOSER_TOOLBAR
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.state.LONG_MESSAGE_COLLAPSE
 import dev.ipf.whitenoise.android.state.ScopedSettingSpec
+import dev.ipf.whitenoise.android.state.TTS_AUTO_READ
 import dev.ipf.whitenoise.android.state.WIDE_GROUP_MESSAGES
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.awaitSavedSettingUi
@@ -156,13 +158,23 @@ class GroupAdvancedSettingsIconsTest {
             assertLeadingIcon(hasTestTag(chatDefaultsRowTag(setting)), setting.icon)
         }
 
-        val rowTag = chatDefaultsRowTag(WIDE_GROUP_MESSAGES)
-        val row = hasTestTag(rowTag)
-        composeRule.onNode(row).performClick()
+        val resets =
+            listOf(
+                TTS_AUTO_READ to R.drawable.ic_replay,
+                LONG_MESSAGE_COLLAPSE to R.drawable.ic_settings_backup_restore,
+                WIDE_GROUP_MESSAGES to R.drawable.ic_editor_undo,
+            )
         val thisAccount = hasText(context.getString(R.string.setting_this_account), substring = true)
-        composeRule.awaitSavedSettingUi(row and thisAccount)
-        assertLeadingIcon(row, WIDE_GROUP_MESSAGES.icon)
-        assertLeadingIcon(hasTestTag(scopedSettingResetTag(rowTag)), R.drawable.ic_editor_undo)
+        resets.forEach { (spec, _) ->
+            val row = hasTestTag(chatDefaultsRowTag(spec))
+            composeRule.onNode(row).performScrollTo().performClick()
+            composeRule.awaitSavedSettingUi(row and thisAccount)
+        }
+        resets.forEach { (spec, icon) ->
+            val tag = chatDefaultsRowTag(spec)
+            assertLeadingIcon(hasTestTag(tag), spec.icon)
+            assertLeadingIcon(hasTestTag(scopedSettingResetTag(tag)), icon)
+        }
     }
 
     /** Count the actual leading slots and check that their decorative glyph has no spoken label. */

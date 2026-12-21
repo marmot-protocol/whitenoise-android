@@ -20,7 +20,7 @@ import dev.ipf.whitenoise.android.state.SettingScope
 import dev.ipf.whitenoise.android.state.SettingSource
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.settingForDevice
-import dev.ipf.whitenoise.android.state.updateSetting
+import dev.ipf.whitenoise.android.state.toggleSetting
 import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
 
 /** The test tag of the separate reset-to-default action row underneath a boolean scoped switch tagged [rowTag]. */
@@ -143,7 +143,7 @@ private fun SettingsGroupScope.scopedBooleanSwitchRows(
                     Modifier
                         .testTag(scopedSettingResetTag(tag))
                         .semantics { contentDescription = resetDescription },
-                leading = { SettingsLeadingIcon(R.drawable.ic_editor_undo) },
+                leading = { SettingsLeadingIcon(spec.resetIcon) },
             )
         }
     }
@@ -200,7 +200,7 @@ internal fun ScopedDeviceSwitch(
         checked = appState.settingForDevice(spec.key).value,
         subtitle = subtitle?.let { stringResource(it) },
         modifier = Modifier.testTag(tag),
-        onCheckedChange = { appState.updateSetting(spec.key, SettingScope.Device, it) },
+        onCheckedChange = { appState.toggleSetting(spec.key, SettingScope.Device) },
         leading = { SettingsLeadingIcon(spec.icon) },
     )
 }

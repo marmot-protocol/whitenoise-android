@@ -157,6 +157,53 @@ class ScopedBooleanSwitchBehaviorTest {
         }
     }
 
+    /** Hold the write queue so both clicks see the inherited state before either save commits. */
+    @Test
+    fun twoTapsBeforeCommitKeepAnExplicitChoiceMatchingTheDefault() {
+        val appState = freshAppState()
+        val controller = groupController(appState)
+        var chat by mutableStateOf(false)
+        try {
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    if (chat) {
+                        GroupDetailsScreen(appState, controller, onBack = {}, onLeft = {})
+                    } else {
+                        ChatDefaultsScreen(appState, onBack = {})
+                    }
+                }
+            }
+            val accountTag = chatDefaultsRowTag(TTS_AUTO_READ)
+            tapTwiceBeforeSave(appState, accountTag)
+            awaitWrite { appState.settingForAccount(TTS_AUTO_READ.key, ACCOUNT_A)?.explicitValue == false }
+            composeRule.awaitSavedSettingUi(hasTestTag(accountTag) and isOff() and hasText("This account"))
+
+            chat = true
+            composeRule.onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
+            val chatTag = chatSettingRowTag(TTS_AUTO_READ)
+            tapTwiceBeforeSave(appState, chatTag)
+            awaitWrite { appState.settingForChat(TTS_AUTO_READ.key, GROUP_ID, ACCOUNT_A).explicitValue == false }
+            composeRule.awaitSavedSettingUi(hasTestTag(chatTag) and isOff() and hasText("This chat"))
+        } finally {
+            controller.onCleared()
+        }
+    }
+
+    /** Exercise the real switch callback twice while writes are queued, without a timing-dependent delay. */
+    private fun tapTwiceBeforeSave(
+        appState: WhiteNoiseAppState,
+        tag: String,
+    ) {
+        val row = composeRule.onNodeWithTag(tag).performScrollTo().assert(isOff())
+        val order = appState.scopedSettings.saveOrder
+        assertTrue(order.tryLock())
+        try {
+            row.performClick().performClick()
+        } finally {
+            order.unlock()
+        }
+    }
+
     /** Checks the account override and the accessible name of its device reset. */
     private fun verifyAccountSwitchCycle(
         appState: WhiteNoiseAppState,
