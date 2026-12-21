@@ -1,6 +1,9 @@
 package dev.ipf.whitenoise.android.ui.conversation.nostr
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
@@ -15,6 +18,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
@@ -60,6 +64,34 @@ class NostrEventReaderTest {
         } finally {
             AvatarImageLoader.resetProfileImageFetcherForTests()
         }
+    }
+
+    /** The same reader block retains the disclosure choice when its callbacks change. */
+    @Test
+    fun readerDisclosureStaysOpenWhenBlockRecomposes() {
+        val block =
+            MarkdownBlockFfi.Details(
+                summary = listOf(mdText("Reader section")),
+                open = false,
+                body = listOf(mdParagraph("Reader section content")),
+                blankLinesBefore = byteArrayOf(0),
+            )
+        var displayNameLookup by mutableStateOf<(String) -> String?>({ null })
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                NostrEventReaderBlock(
+                    block = block,
+                    mentionDisplayName = displayNameLookup,
+                    onNostrProfileTap = {},
+                )
+            }
+        }
+
+        val content = composeRule.onNodeWithText("Reader section content")
+        composeRule.onNodeWithText("Reader section").performClick()
+        content.assertIsDisplayed()
+        composeRule.runOnIdle { displayNameLookup = { "Alex" } }
+        content.assertIsDisplayed()
     }
 
     @Test

@@ -54,13 +54,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageSearch
-import dev.ipf.whitenoise.android.core.RecentEmojiList
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
+import dev.ipf.whitenoise.android.state.QUICK_REACTION_SETTING
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
@@ -76,12 +76,12 @@ import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sendSticker
+import dev.ipf.whitenoise.android.state.settingForChat
 import dev.ipf.whitenoise.android.state.snapshotReply
 import dev.ipf.whitenoise.android.state.timelineMayContainHiddenRows
 import dev.ipf.whitenoise.android.state.timelineMayHaveRetentionExpiries
 import dev.ipf.whitenoise.android.state.transcriptPresentationNeedsRetry
 import dev.ipf.whitenoise.android.state.unreadCountDivergenceReport
-import dev.ipf.whitenoise.android.ui.RecentEmojiPreferences
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchFilterPicker
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
 import dev.ipf.whitenoise.android.ui.chats.isBrowsingAttachments
@@ -137,10 +137,8 @@ import dev.ipf.whitenoise.android.ui.rememberRecentEmojiRecentsOwner
 import dev.ipf.whitenoise.android.ui.settings.ChatComposerToolbarPage
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 import dev.ipf.whitenoise.android.ui.settings.SettingsCardMorph
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberConversationMediaViewerSessionState as rememberViewerSession
 
@@ -1055,20 +1053,14 @@ internal fun ConversationScreen(
     // stalls the conversation screen's first frame. See #147.
     val recentEmojiRecentsOwner = rememberRecentEmojiRecentsOwner(context)
     val quickReactionEmojisState =
-        remember(context) {
-            mutableStateOf(RecentEmojiList.DefaultQuickChoices)
-        }
-    var quickReactionEmojis by quickReactionEmojisState
-    var quickReactionEmojisTouched by remember(context) { mutableStateOf(false) }
-    LaunchedEffect(context) {
-        val quick =
-            withContext(Dispatchers.IO) {
-                RecentEmojiPreferences.loadQuickReactions(context)
-            }
-        if (!quickReactionEmojisTouched) {
-            quickReactionEmojis = quick
-        }
-    }
+        rememberUpdatedState(
+            appState
+                .settingForChat(
+                    QUICK_REACTION_SETTING,
+                    controller.group.groupIdHex,
+                    controller.boundAccountRef,
+                ).value,
+        )
     // Selected-but-not-yet-sent attachments live in `staged`: an image album or documents that ship as one
     // message via `mediaSender.sendStagedAttachments`, persisted across process death (issue #531).
     val staged =
@@ -1284,15 +1276,6 @@ internal fun ConversationScreen(
             freezeRoutePresentation = freezeRoutePresentation,
         )
 
-    /** Persists the chosen quick-reaction emojis. */
-    fun saveQuickReactionEmojis(choices: List<String>) {
-        quickReactionEmojisTouched = true
-        scope.launch {
-            quickReactionEmojis =
-                withContext(Dispatchers.IO) { RecentEmojiPreferences.saveQuickReactions(context, choices) }
-        }
-    }
-
     /** Captures current mention geometry after each suspended positioning step. */
     fun mentionJumpLayout(
         targetMessageId: String,
@@ -1466,7 +1449,7 @@ internal fun ConversationScreen(
             collectPagingEdgeStops(listState, controller)
         }
         LaunchedEffect(listState, controller) {
-            collectOlderPagingRequests(listState, controller, seededTailState.initialTimelineAnchored)
+            collectOlderPagingRequests(listState, controller, seededTailState, scrollCoordinator)
         }
         // Loading the authoritative unread boundary can shift a capped subscription
         // window away from the newest edge. Page forward again as the reader reaches
@@ -2285,8 +2268,6 @@ internal fun ConversationScreen(
         rememberLatestTranscriptActions(
             object : ConversationTranscriptActions {
                 override fun clearSelectedText() = clearTextSelection()
-
-                override fun saveQuickReactions(choices: List<String>) = saveQuickReactionEmojis(choices)
             },
         )
     val rows =

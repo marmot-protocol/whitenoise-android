@@ -6,6 +6,8 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.Nip46ErrorFfi
 import dev.ipf.marmotkit.Nip46PermissionsFfi
 import dev.ipf.marmotkit.Nip46SessionFfiInterface
 import dev.ipf.whitenoise.android.R
@@ -125,7 +127,6 @@ internal class RemoteSignerPairing(
     private var attempt = 0L
     private var resumeStep: RemoteSignerStep = RemoteSignerStep.Connecting
     private var acknowledgedRequest: String? = null
-    private var lastOpen: Pair<RemoteSignerMethod, String>? = null
 
     /** Whether leaving now would abandon an account handoff that must finish. */
     val busy: Boolean
@@ -145,8 +146,7 @@ internal class RemoteSignerPairing(
         clipboardPaste = paste
         linkErrorRes = null
         if (chosen == RemoteSignerMethod.ConnectionCode) {
-            val config = JSONObject().put("relays", JSONArray(offerRelays)).put("name", REMOTE_SIGNER_CLIENT_NAME)
-            open(chosen, config.toString())
+            open(chosen, JSONObject().put("relays", JSONArray(offerRelays)))
         } else {
             prefill?.let { link.setTextAndPlaceCursorAtEnd(it.trim()) }
             step = RemoteSignerStep.EnterLink
@@ -161,7 +161,7 @@ internal class RemoteSignerPairing(
         clipboardPaste = clipboardPaste?.takeIf { it.matchesLink(value) }
         if (isBunkerLink(value)) {
             linkErrorRes = null
-            open(RemoteSignerMethod.BunkerLink, JSONObject().put("uri", value).toString())
+            open(RemoteSignerMethod.BunkerLink, JSONObject().put("uri", value))
         } else {
             linkErrorRes = R.string.remote_signer_error_not_bunker_link
         }
@@ -179,20 +179,18 @@ internal class RemoteSignerPairing(
     /** Tries a failed attempt again on its session, or starts over where reusing it cannot work. */
     fun retry() {
         val current = step as? RemoteSignerStep.Failed ?: return
-        val reopen = lastOpen
         when {
             current.failure.startOver -> {
                 link.clearText()
                 linkErrorRes = null
                 back()
             }
-            // A bunker link's secret is spent once its session connected; the signer needs a fresh link.
+            // Only an unspent link is still in the masked field. A successful handshake clears it before handoff.
             session == null && method == RemoteSignerMethod.BunkerLink -> {
-                link.clearText()
                 step = RemoteSignerStep.EnterLink
+                if (link.text.isNotEmpty()) submitLink()
             }
-            // No session to retry on: creating it failed, or it was already handed to the account step.
-            session == null && reopen != null -> open(reopen.first, reopen.second)
+            session == null && method == RemoteSignerMethod.ConnectionCode -> choose(RemoteSignerMethod.ConnectionCode)
             session == null -> back()
             else -> launchAttempt(::pair)
         }
@@ -228,22 +226,23 @@ internal class RemoteSignerPairing(
     fun dispose() {
         clipboardPaste = null
         link.clearText()
-        lastOpen = null
         linkErrorRes = null
         if (!busy) discard()
     }
 
+    /** Identify White Noise in both pairing directions before asking MDK for the permission review. */
     private fun open(
         chosen: RemoteSignerMethod,
-        configJson: String,
+        config: JSONObject,
     ) {
         discard()
-        lastOpen = chosen to configJson
+        val configJson = config.put("name", REMOTE_SIGNER_CLIENT_NAME).toString()
         val token = attempt
         step = RemoteSignerStep.Connecting
         job =
             scope.launch {
-                val created = runCatchingCancellable { host.newSession(configJson) }.getOrNull()
+                val opened = runCatchingCancellable { host.newSession(configJson) }
+                val created = opened.getOrNull()
                 val review =
                     created?.let { new ->
                         try {
@@ -260,14 +259,13 @@ internal class RemoteSignerPairing(
                         session = created
                         step = RemoteSignerStep.Review(chosen, review.getOrThrow())
                     }
-                    chosen == RemoteSignerMethod.BunkerLink -> {
-                        created?.cancel()
+                    chosen == RemoteSignerMethod.BunkerLink && opened.exceptionOrNull().isInvalidLink() -> {
                         linkErrorRes = R.string.remote_signer_error_invalid_link
                         step = RemoteSignerStep.EnterLink
                     }
                     else -> {
                         created?.cancel()
-                        step = RemoteSignerStep.Failed(RemoteSignerFailure.Unreachable)
+                        step = RemoteSignerStep.Failed(RemoteSignerFailure.SignInFailed)
                     }
                 }
             }
@@ -322,7 +320,6 @@ internal class RemoteSignerPairing(
             host.onBunkerLinkSpent(submittedLink, paste)
             link.clearText()
             linkErrorRes = null
-            lastOpen = null
         }
         val wrongAccount = expectedAccountHex != null && !userHex.equals(expectedAccountHex, ignoreCase = true)
         if (wrongAccount) {
@@ -333,7 +330,6 @@ internal class RemoteSignerPairing(
             session = null
             step =
                 if (handOffToAccount(host, active, userHex)) {
-                    lastOpen = null
                     RemoteSignerStep.Done
                 } else {
                     RemoteSignerStep.Failed(RemoteSignerFailure.SignInFailed)
@@ -348,6 +344,12 @@ internal class RemoteSignerPairing(
         session?.cancel()
         session = null
     }
+}
+
+/** Only a rejected URI warrants asking for another link. The runtime wraps native NIP-46 errors. */
+private fun Throwable?.isInvalidLink(): Boolean {
+    val error = (this as? MarmotKitException.Nip46)?.reason ?: this
+    return error is Nip46ErrorFfi.Invalid
 }
 
 private const val REMOTE_SIGNER_CLIENT_NAME = "White Noise"

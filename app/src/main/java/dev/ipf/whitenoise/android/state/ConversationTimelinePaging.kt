@@ -16,6 +16,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
@@ -206,7 +207,10 @@ private fun ConversationController.settleOlderPrefetchGuard(
  * `formal/conversation-window` models its in-flight check and guard use; change its replay fake with them.
  */
 @Suppress("TooGenericExceptionCaught", "ReturnCount")
-internal suspend fun ConversationController.loadNewerPageInternal(origin: PagingOrigin): ConversationPageLoad {
+internal suspend fun ConversationController.loadNewerPageInternal(
+    origin: PagingOrigin,
+    warmEventCards: Boolean = true,
+): ConversationPageLoad {
     val subscription = timelineSubscription
     if (!hasMoreAfter || isLoadingPage) return ConversationPageLoad.NO_PROGRESS
     if (subscription == null) return ConversationPageLoad.INACTIVE
@@ -220,12 +224,14 @@ internal suspend fun ConversationController.loadNewerPageInternal(origin: Paging
     val startedMs = SystemClock.elapsedRealtime()
     val hostAttempt = appState.beginHostPerformance(HostPerformanceOperationFfi.TIMELINE_PAGE)
     return try {
-        val outcome = pageNewerIfActive(subscription, trace)
+        var installedAfterPage: InstalledConversationWindow? = null
+        val outcome = pageNewerIfActive(subscription, origin, trace) { installedAfterPage = it }
         when (outcome) {
             null -> ConversationPageLoad.INACTIVE
             is TimelinePageOutcome.Unchanged ->
                 unchangedPageLoad(outcome, ConversationSearchPageDirection.NEWER, origin)
-            is TimelinePageOutcome.Advanced -> applyNewerPage(outcome.page, priorMessageIds, trace)
+            is TimelinePageOutcome.Advanced ->
+                applyNewerPage(outcome.page, priorMessageIds, trace, warmEventCards, installedAfterPage)
         }.also {
             trace.recordCompletion(it, startedMs)
             hostAttempt.complete(it.hostOutcome())
@@ -261,13 +267,21 @@ private fun ConversationPageLoad.hostOutcome(): HostPerformanceOutcomeFfi =
  * automatic-paging budget and the protected-row set. Returns [ConversationPageLoad.INACTIVE] when a
  * newer generation superseded the commit.
  */
+@Suppress("ReturnCount")
 private suspend fun ConversationController.applyNewerPage(
     page: TimelinePageFfi,
     priorMessageIds: Set<String>,
     trace: PerformanceTrace?,
+    warmEventCards: Boolean = true,
+    installedAfterPage: InstalledConversationWindow? = null,
 ): ConversationPageLoad {
-    // Outside the paging lock and before the apply timing: the page's cards are read first (#2238).
-    val newerPage = warmLaterPageEventCards(page)
+    // Outside the paging lock and before the apply timing: the page's cards are read first (#2238),
+    // except explicit jump walks that commit immediately and warm asynchronously post-commit (#5784).
+    val newerPage = if (warmEventCards) warmLaterPageEventCards(page) else page
+    val currentInstalled = timelineSubscription?.latestInstalledWindow()
+    if (installedAfterPage != null && !installedAfterPage.sameWindowPosition(currentInstalled)) {
+        return ConversationPageLoad.INACTIVE
+    }
     val appliedAtMs = SystemClock.elapsedRealtime()
     var committed = false
     tracedPagingSection(ConversationPagingTraceSection.APPLY) {
@@ -287,6 +301,9 @@ private suspend fun ConversationController.applyNewerPage(
         }
     }
     if (!committed) return ConversationPageLoad.INACTIVE
+    if (!warmEventCards) {
+        conversationScope?.launch { warmLaterPageEventCards(newerPage) }
+    }
     clearRecoveredPageFailure(ConversationSearchPageDirection.NEWER)
     automaticPaging.newer.reset()
     protectedTimelineMessageIds.clear()
@@ -353,22 +370,47 @@ private suspend fun ConversationController.pageOlderIfActive(
         // as the engine answering, and anchoring is already its own phase.
         timedWindowCommand(trace) {
             pageWithRetryBudget(handle, waitForNotReady = origin != PagingOrigin.AUTOMATIC) {
-                it.paginateBackwards(ConversationTimelinePageLimit)
+                withContext(Dispatchers.IO) { handle.paginateBackwards(ConversationTimelinePageLimit) }
             }
         }
     }
 
-/** Pages newer under the same active-call guard. */
+/**
+ * Pages newer under the same active-call guard, acquiring the lock per native attempt so retry
+ * backoff sleeps do not block explicit Jump to newest or target jumps, and stopping retries if a
+ * newer navigation replaced the window or paused automatic paging while sleeping (#5784).
+ */
 private suspend fun ConversationController.pageNewerIfActive(
     handle: PagingHandle,
+    origin: PagingOrigin,
     trace: PerformanceTrace? = null,
-): TimelinePageOutcome? =
-    timelineSubscriptionActiveCallMutex.withLock {
-        if (!retainsSubscription(handle)) return@withLock null
-        timedWindowCommand(trace) {
-            pageWithRetryBudget(handle) { it.paginateForwards(ConversationTimelinePageLimit) }
+    onInstalledAfterPage: ((InstalledConversationWindow?) -> Unit)? = null,
+): TimelinePageOutcome? {
+    if (!retainsSubscription(handle)) return null
+    var initialInstalled: InstalledConversationWindow? = null
+    var attempted = false
+    return timedWindowCommand(trace) {
+        pageWithRetryBudget(handle) {
+            timelineSubscriptionActiveCallMutex.withLock {
+                if (!retainsSubscription(handle)) return@withLock null
+                val currentInstalled = handle.latestInstalledWindow()
+                val replacedWindow = initialInstalled?.sameWindowPosition(currentInstalled) == false
+                val pausedAutomatic =
+                    origin == PagingOrigin.AUTOMATIC && automaticPaging.pausedForExplicitNavigation
+                if (attempted && (replacedWindow || pausedAutomatic)) return@withLock null
+                if (!attempted) {
+                    initialInstalled = currentInstalled
+                    attempted = true
+                }
+                withContext(Dispatchers.IO) { handle.paginateForwards(ConversationTimelinePageLimit) }.also {
+                    if (it is TimelinePageOutcome.Advanced) {
+                        onInstalledAfterPage?.invoke(handle.latestInstalledWindow())
+                    }
+                }
+            }
         }
     }
+}
 
 /**
  * Runs one page, waiting out not-ready and superseded windows for bounded budgets.
@@ -380,9 +422,9 @@ private suspend fun ConversationController.pageNewerIfActive(
 private suspend fun ConversationController.pageWithRetryBudget(
     handle: PagingHandle,
     waitForNotReady: Boolean = true,
-    page: suspend (PagingHandle) -> TimelinePageOutcome,
+    attempt: suspend () -> TimelinePageOutcome?,
 ): TimelinePageOutcome? {
-    var outcome = withContext(Dispatchers.IO) { page(handle) }
+    var outcome = attempt()
     var notReadyAttempts = 0
     var supersededAttempts = 0
     while (retainsSubscription(handle) && outcome is TimelinePageOutcome.Unchanged) {
@@ -401,12 +443,9 @@ private suspend fun ConversationController.pageWithRetryBudget(
                     }
                 }
                 else -> null
-            }
-        if (retryDelayMs == null) break
+            } ?: break
         delay(retryDelayMs)
-        if (retainsSubscription(handle)) {
-            outcome = withContext(Dispatchers.IO) { page(handle) }
-        }
+        outcome = if (retainsSubscription(handle)) attempt() else null
     }
     return outcome.takeIf { retainsSubscription(handle) }
 }

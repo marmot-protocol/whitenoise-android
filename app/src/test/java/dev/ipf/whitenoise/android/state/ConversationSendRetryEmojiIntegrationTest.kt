@@ -29,9 +29,9 @@ import java.net.UnknownHostException
 @Config(sdk = [36], qualifiers = "en")
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetryIntegrationFixture() {
-    /** A queued artwork send cannot adopt a later session after switching away and back. */
+    /** A queued artwork send still publishes once for its account after switching away and back (#5666). */
     @Test
-    fun queuedEmojiSendStaysBoundToItsOriginalAccountSession() =
+    fun queuedEmojiSendFinishesForItsAccountAcrossAnAccountSwitch() =
         runMainFixtureTest { fixture ->
             val state = appState(additionalAccounts = listOf(SendScenarioFixtures.secondAccountSummary()))
             var published = 0
@@ -59,9 +59,162 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
             assertTrue(state.setActiveAccount(ACCOUNT_REF, preloadPolicy = preload))
             orderGate.open()
             holder.await()
-            val failure = runCatching { send.await() }.exceptionOrNull()
-            assertTrue(failure is java.util.concurrent.CancellationException)
-            assertEquals(0, published)
+            send.await()
+            assertEquals(1, published)
+        }
+
+    /** A queued artwork send that fails while its account is inactive stays retryable when the chat reopens. */
+    @Test
+    fun queuedEmojiSendCanBeRetriedInItsChatAfterAnAccountSwitch() =
+        runMainFixtureTest { fixture ->
+            val state = appState(additionalAccounts = listOf(SendScenarioFixtures.secondAccountSummary()))
+            val controller =
+                fixture.track(
+                    emojiController(state) { throw EmojiUploadFailure(IllegalStateException("artwork rejected")) },
+                )
+            val orderGate = SendGate()
+            val holder = holdTextSendOrder(state, orderGate)
+            fixture.onCleanup {
+                orderGate.open()
+                holder.await()
+            }
+            orderGate.entered.await()
+            val send = async { state.sendConversationText(controller, "hi :party:") }
+            runCurrent()
+            val pending = controller.timeline.single()
+            assertEquals(MessageStatus.Pending, pending.status)
+
+            val preload = AccountSwitchPreloadPolicy.STARTUP_RESTORATION
+            assertTrue(state.setActiveAccount("bob", preloadPolicy = preload))
+            orderGate.open()
+            holder.await()
+            assertFalse(send.await())
+            assertEquals("bob", state.activeAccountRef)
+
+            assertTrue(state.setActiveAccount(ACCOUNT_REF, preloadPolicy = preload))
+            var publications = 0
+            val reopened =
+                fixture.track(
+                    emojiController(state) {
+                        publications += 1
+                        successfulSendSummary()
+                    },
+                )
+            val failed = reopened.optimisticMessages[pending.id]
+            assertEquals(MessageStatus.Failed, failed?.status)
+            reopened.retryFailedSend(checkNotNull(failed))
+            assertEquals(1, publications)
+            assertEquals(MessageStatus.Sent, reopened.timeline.single().status)
+        }
+
+    /** A failed wipe must not send an artwork message whose pending row the wipe already discarded. */
+    @Test
+    fun queuedEmojiSendDoesNotPublishAfterItsAccountWipeFails() =
+        runMainFixtureTest { fixture ->
+            val state = appState()
+            var sends = 0
+            val controller =
+                fixture.track(
+                    emojiController(state) {
+                        sends += 1
+                        successfulSendSummary()
+                    },
+                )
+            val orderGate = SendGate()
+            val holder = holdTextSendOrder(state, orderGate)
+            fixture.onCleanup {
+                orderGate.open()
+                holder.await()
+            }
+            orderGate.entered.await()
+            val send = async { state.sendConversationText(controller, "hi :party:") }
+            runCurrent()
+            val pending = controller.timeline.single()
+            assertEquals(MessageStatus.Pending, pending.status)
+
+            state.accountSession.teardownSuppression.suppressing(ACCOUNT_REF) {
+                state.clearInMemoryMediaCaches(endedAccount = ACCOUNT_REF)
+            }
+            assertEquals(ACCOUNT_REF, state.activeAccountRef)
+            assertFalse(controller.optimisticMessages.containsKey(pending.id))
+
+            orderGate.open()
+            holder.await()
+            val sent = send.await()
+            assertEquals(0, sends)
+            assertFalse(sent)
+            assertFalse(controller.optimisticMessages.containsKey(pending.id))
+        }
+
+    /** Wiping the current account does not stop another signed-in account's artwork upload. */
+    @Test
+    fun emojiUploadFinishesWhenTheOtherAccountIsWiped() =
+        runMainFixtureTest { fixture ->
+            val state = appState(additionalAccounts = listOf(SendScenarioFixtures.secondAccountSummary()))
+            val uploadGate = SendGate()
+            val publishedFor = mutableListOf<String>()
+            val controller =
+                fixture.track(
+                    customEmojiController(state) { account, _, _, ensureCurrent, publishLock ->
+                        uploadGate.pause()
+                        publishLock {
+                            ensureCurrent()
+                            publishedFor += account
+                            successfulSendSummary()
+                        }
+                    },
+                )
+            fixture.onCleanup { uploadGate.open() }
+            val send = async { state.sendConversationText(controller, "hi :party:") }
+            uploadGate.entered.await()
+            state.switchMediaSessionForTest("bob")
+            state.accountSession.teardownSuppression.suppressing("bob") {
+                state.clearInMemoryMediaCaches(endedAccount = "bob")
+                state.advanceLocalDeleteTestRuntime()
+                uploadGate.open()
+                send.await()
+            }
+
+            assertEquals(listOf(ACCOUNT_REF), publishedFor)
+        }
+
+    /** A refused publication can be retried if teardown leaves the sending account signed in. */
+    @Test
+    fun emojiUploadCanBeRetriedAfterItsOwnAccountTeardownFails() =
+        runMainFixtureTest { fixture ->
+            val state = appState()
+            val uploadGate = SendGate()
+            var publications = 0
+            val settlements = mutableListOf<Boolean>()
+            val controller =
+                fixture.track(
+                    customEmojiController(state) { _, _, _, ensureCurrent, publishLock ->
+                        uploadGate.pause()
+                        publishLock {
+                            ensureCurrent()
+                            publications += 1
+                            successfulSendSummary()
+                        }
+                    },
+                )
+            fixture.onCleanup { uploadGate.open() }
+            val send =
+                async { state.sendConversationText(controller, "hi :party:", onSendSettled = { settlements += it }) }
+            uploadGate.entered.await()
+            state.accountSession.teardownSuppression.suppressing(ACCOUNT_REF) {
+                uploadGate.open()
+                send.join()
+                assertEquals(0, publications)
+            }
+
+            val failed = controller.timeline.single()
+            assertEquals(MessageStatus.Failed, failed.status)
+            assertTrue(failed.mayHaveEmojiArtwork)
+            assertFalse(send.await())
+            assertEquals(listOf(false), settlements)
+            controller.retryFailedSend(failed)
+            assertEquals(1, publications)
+            assertEquals(MessageStatus.Sent, controller.timeline.single().status)
         }
 
     /**

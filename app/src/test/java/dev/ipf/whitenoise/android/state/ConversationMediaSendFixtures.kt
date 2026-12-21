@@ -92,14 +92,15 @@ import java.util.concurrent.CopyOnWriteArrayList
  * Joins every fixture-owned IO handoff before resetting Main, including after timeout.
  */
 internal suspend fun finishMediaFixture(
-    controller: ConversationController,
+    controller: ConversationController? = null,
     state: WhiteNoiseAppState,
 ) = withContext(NonCancellable) {
     val chats = state.chatsController
-    val scopes = fixtureScopes(controller) + fixtureScopes(state) + (chats?.let(::fixtureScopes) ?: emptyList())
-    controller.onCleared()
+    val controllerScopes = controller?.let(::fixtureScopes).orEmpty()
+    val scopes = controllerScopes + fixtureScopes(state) + chats?.let(::fixtureScopes).orEmpty()
+    controller?.onCleared()
     chats?.onCleared()
-    val jobs = scopes.map { it.coroutineContext.job }.distinct()
+    val jobs = (listOf(state.ttsAutoReadWatcher) + scopes.map { it.coroutineContext.job }).distinct()
     jobs.forEach { it.cancel() }
     jobs.forEach { it.join() }
 }
@@ -529,9 +530,11 @@ internal object ConversationMediaSendFixtures {
         scope: CoroutineScope,
         sender: ConversationMediaSender,
         handedOff: CompletableDeferred<Boolean>,
+        deleteDispatcher: CoroutineDispatcher,
     ) = VoiceRecordingReview(
         scope = scope,
         ownerIsCurrent = { true },
+        deleteDispatcher = deleteDispatcher,
         send = { file, duration, guard, complete ->
             sender.sendVoiceAttachment(file, duration, guard) { accepted ->
                 complete(accepted)

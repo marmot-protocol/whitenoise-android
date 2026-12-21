@@ -21,6 +21,7 @@ import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaAttachmentRejectionFfi
 import dev.ipf.marmotkit.MediaAttachmentRejectionKindFfi
+import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.marmotkit.ReceivedMessageFfi
@@ -176,6 +177,25 @@ class IncomingAttachmentAutoDownloadTest {
                 AttachmentDownloadWorker.uniqueWorkEnqueuer =
                     { manager, name, work -> manager.enqueueUniqueWork(name, ExistingWorkPolicy.KEEP, work) }
                 fixture.close()
+            }
+        }
+
+    /** Closing the channel drains buffered events before the receipt loop reopens its subscription. */
+    @Test
+    fun plainTextRuntimeReceiptsSkipAttachmentHistory() =
+        runBlocking {
+            persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
+            fixture(history = mixedHistory(), muted = true).use { fixture ->
+                fixture.bootstrap()
+                setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
+                fixture.ensureNotificationRuntimeStarted()
+                fixture.awaitRuntimeEventSubscription()
+                fixture.emitRuntimeEvent(receivedChatMessage(tags = emptyList()))
+                fixture.emitRuntimeEvent(receivedChatMessage(tags = listOf(MessageTagFfi(listOf("p", "imeta")))))
+                fixture.endRuntimeEventStreams()
+                fixture.awaitRuntimeEventSubscription()
+                assertEquals(0, fixture.attachmentHistoryPageCalls.get())
+                targetSlots().forEach { assertEquals(0, queued(request(it.index))) }
             }
         }
 
@@ -889,30 +909,32 @@ class IncomingAttachmentAutoDownloadTest {
         WorkManager.getInstance(context).getWorkInfosForUniqueWork(attachmentDownloadWorkName(request)).get()
 
     /** The runtime event MDK emits for a chat message [message] from a peer in the target group. */
-    private fun receivedChatMessage(message: String = MESSAGE) =
-        MarmotEventFfi.MessageReceived(
-            RuntimeMessageReceivedFfi(
-                accountIdHex = ACCOUNT_A,
-                accountLabel = ACCOUNT_A,
-                message =
-                    ReceivedMessageFfi(
-                        messageIdHex = message,
-                        groupIdHex = GROUP,
-                        sender = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-                        senderDisplayName = null,
-                        plaintext = "",
-                        contentTokens = MarkdownDocumentFfi(emptyList(), false, ByteArray(0)),
-                        kind = 9uL,
-                        tags = emptyList(),
-                        sourceEpoch = 1uL,
-                        retentionSeconds = null,
-                        retentionExpiresAt = null,
-                        recordedAt = System.currentTimeMillis().toULong() / 1_000uL,
-                        receivedAt = System.currentTimeMillis().toULong() / 1_000uL,
-                        sticker = null,
-                    ),
-            ),
-        )
+    private fun receivedChatMessage(
+        message: String = MESSAGE,
+        tags: List<MessageTagFfi> = listOf(MessageTagFfi(listOf("imeta", "m image/jpeg"))),
+    ) = MarmotEventFfi.MessageReceived(
+        RuntimeMessageReceivedFfi(
+            accountIdHex = ACCOUNT_A,
+            accountLabel = ACCOUNT_A,
+            message =
+                ReceivedMessageFfi(
+                    messageIdHex = message,
+                    groupIdHex = GROUP,
+                    sender = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                    senderDisplayName = null,
+                    plaintext = "",
+                    contentTokens = MarkdownDocumentFfi(emptyList(), false, ByteArray(0)),
+                    kind = 9uL,
+                    tags = tags,
+                    sourceEpoch = 1uL,
+                    retentionSeconds = null,
+                    retentionExpiresAt = null,
+                    recordedAt = System.currentTimeMillis().toULong() / 1_000uL,
+                    receivedAt = System.currentTimeMillis().toULong() / 1_000uL,
+                    sticker = null,
+                ),
+        ),
+    )
 
     private suspend fun awaitCount(
         counter: AtomicInteger,

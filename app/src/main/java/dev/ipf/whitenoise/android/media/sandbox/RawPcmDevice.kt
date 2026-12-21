@@ -23,6 +23,9 @@ internal interface RawPcmDevice : AutoCloseable {
     val capacityFrames: Int
     val legacyPriming: Boolean
 
+    /** Whether `pause` and `close` perform blocking AudioFlinger IPCs that should run off Main. */
+    val offMainTeardown: Boolean get() = false
+
     /**
      * Acknowledges a one-frame start threshold where supported; older devices use the explicit priming path.
      */
@@ -88,6 +91,7 @@ internal class AndroidRawPcmDevice(
     private val routeChanged = AtomicBoolean()
     private val routingListener = AudioRouting.OnRoutingChangedListener { routeChanged.set(true) }
     override val legacyPriming: Boolean get() = Build.VERSION.SDK_INT < 31
+    override val offMainTeardown: Boolean get() = true
     override val normalFrames: Int
     override val capacityFrames: Int get() = track.bufferCapacityInFrames
 

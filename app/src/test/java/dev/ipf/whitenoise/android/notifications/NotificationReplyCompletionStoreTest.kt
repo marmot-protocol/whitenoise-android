@@ -48,36 +48,57 @@ class NotificationReplyCompletionStoreTest {
         )
     }
 
-    /** Waiting for a safe send window does not persist an attempt that recovery could mistake for a send. */
+    /** Token-keyed attempts round-trip started state, committed ids, completion cleanup, and unsent retirement. */
     @Test
-    fun planningDoesNotStartAnAttempt() {
+    fun tokenAttemptLifecycleAndUnsentRetirementRoundTrip() {
         val store = store()
-        val prior = boundary(10uL, "prior")
-        assertEquals(prior, store.markStarted("prior", "group", prior))
+        assertFalse(store.markStartedWithToken("blank-token", "   "))
+        assertFalse(store.markStartedWithToken("oversized-token", "t".repeat(129)))
 
-        val planned = store.plannedBoundary("group", prior)
+        assertTrue(store.markStartedWithToken("reply-tok", "notif-reply-token-1"))
+        assertTrue(store.hasStarted("reply-tok"))
+        assertEquals(
+            NotificationReplyRecoveryLookup.TokenAttempt("notif-reply-token-1", committedMessageIdHex = null),
+            store.recoveryLookup("reply-tok"),
+        )
+        assertNull(store.committedMessageId("reply-tok"))
 
-        assertTrue(checkNotNull(planned).timelineAt > prior.timelineAt)
-        assertEquals(NotificationReplyRecoveryLookup.NotStarted, store.recoveryLookup("waiting"))
-        assertEquals(planned, store.markStarted("waiting", "group", planned))
+        assertFalse(store.retireUnsentTokenAttempt("reply-tok", "wrong-token"))
+        assertTrue(store.retireUnsentTokenAttempt("reply-tok", "notif-reply-token-1"))
+        assertEquals(NotificationReplyRecoveryLookup.NotStarted, store.recoveryLookup("reply-tok"))
+        assertFalse(store.hasStarted("reply-tok"))
+
+        assertTrue(store.markStartedWithToken("reply-tok", "notif-reply-token-1"))
+        assertTrue(store.markCommittedMessage("reply-tok", "D".repeat(64)))
+        assertEquals("d".repeat(64), store.committedMessageId("reply-tok"))
+        assertEquals(
+            NotificationReplyRecoveryLookup.TokenAttempt("notif-reply-token-1", committedMessageIdHex = "d".repeat(64)),
+            store.recoveryLookup("reply-tok"),
+        )
+        assertFalse(
+            "a committed token attempt must never be retired as unsent",
+            store.retireUnsentTokenAttempt("reply-tok", "notif-reply-token-1"),
+        )
+
+        store.markCompleted("reply-tok")
+        assertTrue(store.isCompleted("reply-tok"))
+        assertFalse(store.hasStarted("reply-tok"))
+        assertNull(store.committedMessageId("reply-tok"))
+        assertEquals(NotificationReplyRecoveryLookup.NotStarted, store.recoveryLookup("reply-tok"))
     }
 
-    /** Lock denial retires only the exact unsent attempt and leaves earlier recovery fences usable. */
+    /** An active token attempt does not pin legacy boundary fences after those legacy attempts finish. */
     @Test
-    fun lockDeniedAttemptClearsStartedMarkerAndRetainsEarlierFence() {
-        val store = store()
-        val first = boundary(10uL, "earlier")
-        val denied = boundary(20uL, "denied")
-        assertEquals(first, store.markStarted("first", "group", first))
-        assertEquals(denied, store.markStarted("denied", "group", denied))
-        assertFalse(store.retireUnsentAttempt("denied", first))
+    fun activeTokenAttemptDoesNotRetainLegacyRecoveryFences() {
+        val prefs = InMemorySharedPreferences()
+        val store = store(prefs)
+        store.markStartedWithToken("active-token", "notif-reply-token-active")
+        store.markStarted("legacy", "group", boundary(20uL, "before-legacy"))
 
-        assertTrue(store.retireUnsentAttempt("denied", denied))
+        store.markCompleted("legacy")
 
-        assertEquals(NotificationReplyRecoveryLookup.NotStarted, store.recoveryLookup("denied"))
-        assertEquals(denied, store.recoverySnapshot("first")?.nextAttemptBoundary)
-        assertTrue(store.markCommittedMessage("first", "c".repeat(64)))
-        assertFalse(store.retireUnsentAttempt("first", first))
+        assertFalse(prefs.contains(NotificationReplyCompletionStore.recoverySequenceStorageKey("legacy")))
+        assertTrue(store.hasStarted("active-token"))
     }
 
     @Test

@@ -17,11 +17,14 @@ import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ConversationPageLoad
+import dev.ipf.whitenoise.android.state.ConversationPagingOrigin
 import dev.ipf.whitenoise.android.state.ConversationWindowFrame
 import dev.ipf.whitenoise.android.state.NostrEntityAccountIdLookup
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isLoadingPage
+import dev.ipf.whitenoise.android.state.loadNewerPageInternal
 import dev.ipf.whitenoise.android.state.loadUntilMessageAvailable
 import dev.ipf.whitenoise.android.state.lookupNostrEntityAccountIdForDisplay
 import dev.ipf.whitenoise.android.state.tracedPagingSection
@@ -92,11 +95,19 @@ internal class ConversationUnreadMentionJump(
                     firstUnreadMessageId = inputs.entryFirstUnreadMessageId,
                     timeline = { controller.timeline },
                     mentionsActiveAccount = inputs.mentionsSelf,
-                    loadMessage = { lookup.load { controller.loadUntilMessageAvailable(it) } },
+                    loadMessage = {
+                        lookup.load { controller.loadUntilMessageAvailable(it, isCurrent = isCurrent) }
+                    },
                     hasMoreAfter = { controller.hasMoreAfterTimeline },
                     loadNewer = {
                         snapshotFlow { controller.isLoadingPage }.first { !it }
-                        isCurrent() && lookup.load { controller.loadNewerTimelinePage() }
+                        isCurrent() &&
+                            lookup.load {
+                                controller.loadNewerPageInternal(
+                                    ConversationPagingOrigin.EXPLICIT,
+                                    warmEventCards = false,
+                                ) == ConversationPageLoad.ADVANCED
+                            }
                     },
                     isCurrent = isCurrent,
                 )
@@ -159,10 +170,14 @@ internal class ConversationUnreadMentionJump(
     private suspend fun prepareMention(
         targetMessageId: String,
         lookup: ConversationMentionLookup,
+        isCurrent: () -> Boolean,
     ): Boolean {
         val loaded = hasRenderedMention(targetMessageId)
         if (loaded && timelineViewport.hasMeasuredTimeline(controller.timeline)) return true
-        return (loaded || lookup.load { controller.loadUntilMessageAvailable(targetMessageId) }) &&
+        return (
+            loaded ||
+                lookup.load { controller.loadUntilMessageAvailable(targetMessageId, isCurrent = isCurrent) }
+        ) &&
             timelineViewport.awaitTimelineLayout { controller.timeline } &&
             hasRenderedMention(targetMessageId)
     }
@@ -182,17 +197,21 @@ internal class ConversationUnreadMentionJump(
         navigationState.launchTranscriptNavigation(scope) {
             tracedPagingSection(ConversationMentionJumpTrace.TOTAL) {
                 val targetMessageId =
-                    nextUnreadMentionTarget(inputs, lookup) { navigationRequest.isCurrent() }
-                        ?: return@launchTranscriptNavigation
-                val available =
-                    tracedPagingSection(ConversationMentionJumpTrace.AVAILABILITY) {
-                        prepareMention(targetMessageId, lookup)
-                    }
-                if (!navigationRequest.isCurrent()) return@launchTranscriptNavigation
-                if (!available) {
-                    lookup.failed()
-                    return@launchTranscriptNavigation
-                }
+                    controller.automaticPaging.whileExplicitNavigationRuns {
+                        val resolved =
+                            nextUnreadMentionTarget(inputs, lookup) { navigationRequest.isCurrent() }
+                                ?: return@whileExplicitNavigationRuns null
+                        val available =
+                            tracedPagingSection(ConversationMentionJumpTrace.AVAILABILITY) {
+                                prepareMention(resolved, lookup, navigationRequest::isCurrent)
+                            }
+                        if (!navigationRequest.isCurrent()) return@whileExplicitNavigationRuns null
+                        if (!available) {
+                            lookup.failed()
+                            return@whileExplicitNavigationRuns null
+                        }
+                        resolved
+                    } ?: return@launchTranscriptNavigation
                 val reached = approachMention(targetMessageId, navigationRequest)
                 if (!reached || !navigationRequest.isCurrent()) return@launchTranscriptNavigation
                 lookup.landed()

@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicInteger
 internal class ReusableMediaTransport(
     private val context: Context,
     private val instanceName: String = "images",
-) : MediaDecodeTransport,
+) : InspectingMediaDecodeTransport,
     java.io.Closeable {
     private val gate = Semaphore(1)
     private val bindingLock = Any()
@@ -108,12 +108,27 @@ internal class ReusableMediaTransport(
         edge: Int,
         oriented: Boolean,
         operation: Int,
-    ): Bitmap? =
+    ): Bitmap? = decodeStill(bytes, edge, oriented, operation)?.bitmap
+
+    override fun decodeWithInspection(
+        bytes: ByteArray,
+        edge: Int,
+        oriented: Boolean,
+    ): DecodedImage? = decodeStill(bytes, edge, oriented, MediaDecodePolicy.DECODE)
+
+    private fun decodeStill(
+        bytes: ByteArray,
+        edge: Int,
+        oriented: Boolean,
+        operation: Int,
+    ): DecodedImage? =
         serialized {
             val capacity = MediaDecodePolicy.outputCapacity(edge) ?: return@serialized null
             SharedMemory.create("media-pixels", capacity).use { output ->
                 val result = request(bytes, edge, oriented, operation, output) ?: return@serialized null
-                copyPixels(result, output, edge)
+                copyPixels(result, output, edge)?.let {
+                    DecodedImage(it, validatedDecodedSourceInspection(result))
+                }
             }
         }
 
@@ -181,13 +196,7 @@ internal class ReusableMediaTransport(
             }
             SharedMemory.create("media-inspection", Int.SIZE_BYTES).use { output ->
                 val result = request(bytes, 1, false, operation, output) ?: return@serialized null
-                validatedImageInspection(
-                    result.getInt("width"),
-                    result.getInt("height"),
-                    result.getString("mime").orEmpty(),
-                    result.getInt("orientation"),
-                    svg = operation == MediaDecodePolicy.VIEWER_SVG_INSPECT,
-                )
+                validatedInspectionReply(result, svg = operation == MediaDecodePolicy.VIEWER_SVG_INSPECT)
             }
         }
 

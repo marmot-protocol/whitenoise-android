@@ -298,7 +298,7 @@ class FreshSweepCoverageTest {
         val mainConfinedMutations =
             Regex(
                 """withContext\(Dispatchers\.Main\.immediate\) \{\s*""" +
-                    """application\.appState\.ensureNotificationRuntimeStarted\(\)\s*""" +
+                    """application\.appState\.ensureNotificationActionRuntimeReady\(\)\s*""" +
                     """if \(!application\.appState\.appLock\.notificationActionsAllowed\) \{\s*""" +
                     """return@withContext NotificationMarkReadOutcome\.RetryableOrLocked\.Locked\s*\}\s*""" +
                     """application\.appState\.markNotificationMessageReadIfAllowed\(""",

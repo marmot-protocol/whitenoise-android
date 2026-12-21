@@ -119,7 +119,6 @@ open class MessageBubbleScreenshotFixtures {
         onEmojiUsed = {},
         isActionMenuOpen = isActionMenuOpen,
         onActionMenuOpenChange = {},
-        onQuickReactionsSave = {},
         onReplyPreviewClick = {},
         showSenderAvatar = showSenderAvatar,
         showSenderName = showSenderName,

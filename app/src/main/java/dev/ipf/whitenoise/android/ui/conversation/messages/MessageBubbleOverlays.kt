@@ -16,10 +16,12 @@ import dev.ipf.whitenoise.android.state.dismissReports
 import dev.ipf.whitenoise.android.state.reportsFor
 import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.state.teamReportingAvailable
+import dev.ipf.whitenoise.android.ui.ComposerEmojiLibrary
 import dev.ipf.whitenoise.android.ui.common.allowedAvatarSource
-import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerPurpose
 import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerSheet
-import dev.ipf.whitenoise.android.ui.conversation.reactions.ConfigureReactionsSheet
+import dev.ipf.whitenoise.android.ui.rememberConversationEmojiPicker
+import dev.ipf.whitenoise.android.ui.rememberInstalledEmojiPicker
+import dev.ipf.whitenoise.android.ui.settings.ChatQuickReactionEditor
 
 /**
  * The bubble's action menu, then the sheets and dialogs its actions open. Non-restartable, as are the two parts,
@@ -81,55 +83,9 @@ private fun MessageBubbleSheets(
     val deleted = actionInputs.deleted
     val actionsReadOnly = actionInputs.actionsReadOnly
     val mine = inputs.mine
-    val quickReactionEmojis = inputs.quickReactionEmojis
     val openForwardPayload = inputs.openForwardPayload
-    if (surfaces.emojiPickerOpen && !deleted && !actionsReadOnly) {
-        val pickingSlot = surfaces.configureReactionSlot
-        dev.ipf.whitenoise.android.ui.ComposerEmojiLibrary(
-            dev.ipf.whitenoise.android.ui
-                .rememberInstalledEmojiPicker(appState),
-            dev.ipf.whitenoise.android.ui
-                .rememberConversationEmojiPicker(controller),
-        ) {
-            EmojiPickerSheet(
-                purpose =
-                    if (pickingSlot == null) {
-                        EmojiPickerPurpose.USE
-                    } else {
-                        EmojiPickerPurpose.CONFIGURE_QUICK_REACTION
-                    },
-                recentEmojis = inputs.recentEmojis,
-                onEmojiUsed = inputs.onEmojiUsed,
-                onDismissRequest = {
-                    surfaces.emojiPickerOpen = false
-                    surfaces.configureReactionSlot = null
-                },
-                onEmojiPicked = { emoji ->
-                    surfaces.emojiPickerOpen = false
-                    if (pickingSlot == null) {
-                        messageActions.reactWithEmoji(emoji)
-                    } else {
-                        surfaces.pickConfigureReaction(pickingSlot, emoji)
-                        surfaces.configureReactionSlot = null
-                        surfaces.customizeReactionsOpen = true
-                    }
-                },
-                onConfigure =
-                    if (pickingSlot != null) {
-                        null
-                    } else {
-                        {
-                            surfaces.configureReactionsDraft = quickReactionEmojis
-                            surfaces.doubleTapReactionDraft = appState.swipePreferences.state.doubleTapReaction
-                            surfaces.emojiPickerOpen = false
-                            surfaces.customizeReactionsOpen = true
-                        }
-                    },
-            )
-        }
-    }
-    if (surfaces.customizeReactionsOpen && !deleted) {
-        ReactionConfiguration(appState, surfaces, inputs)
+    if (!deleted && !actionsReadOnly) {
+        MessageBubbleReactionSheets(controller, appState, surfaces, messageActions, inputs)
     }
     val editState = inputs.editState
     if (surfaces.editHistoryOpen && !deleted && editState != null) {
@@ -244,31 +200,34 @@ internal fun messageDetailsAttachmentLabels(record: AppMessageRecordFfi): List<S
         .parseAllImetaTags(record.tags, record.sourceEpoch ?: 0uL)
         .map { it.attachmentLabel.ifBlank { it.mediaType } }
 
-/** Keeps the shortcut in the slot picker draft until Done applies both choices. */
+/** Sends a reaction from the ordinary picker, or opens the current chat's shortcut editor. */
 @Composable
 @Suppress("FunctionNaming")
-private fun ReactionConfiguration(
+private fun MessageBubbleReactionSheets(
+    controller: ConversationController,
     appState: WhiteNoiseAppState,
     surfaces: MessageBubbleSurfaceState,
+    messageActions: MessageBubbleActions,
     inputs: MessageBubbleOverlayInputs,
 ) {
-    val onQuickReactionsSave = inputs.onQuickReactionsSave
-    ConfigureReactionsSheet(
-        current = surfaces.configureReactionsDraft,
-        doubleTapReaction = surfaces.doubleTapReactionDraft,
-        onDoubleTapChange = { surfaces.doubleTapReactionDraft = it },
-        onDismiss = { surfaces.customizeReactionsOpen = false },
-        onApply = { choices ->
-            val reaction = surfaces.doubleTapReactionDraft?.takeIf { it in choices }
-            appState.swipePreferences.setDoubleTapReaction(reaction)
-            onQuickReactionsSave(choices)
-            surfaces.customizeReactionsOpen = false
-        },
-        onPickSlot = { index, draft ->
-            surfaces.configureReactionsDraft = draft
-            surfaces.configureReactionSlot = index
-            surfaces.customizeReactionsOpen = false
-            surfaces.emojiPickerOpen = true
-        },
-    )
+    if (surfaces.emojiPickerOpen) {
+        ComposerEmojiLibrary(rememberInstalledEmojiPicker(appState), rememberConversationEmojiPicker(controller)) {
+            EmojiPickerSheet(
+                recentEmojis = inputs.recentEmojis,
+                onEmojiUsed = inputs.onEmojiUsed,
+                onDismissRequest = { surfaces.emojiPickerOpen = false },
+                onEmojiPicked = { emoji ->
+                    surfaces.emojiPickerOpen = false
+                    messageActions.reactWithEmoji(emoji)
+                },
+                onConfigure = {
+                    surfaces.emojiPickerOpen = false
+                    surfaces.customizeReactionsOpen = true
+                },
+            )
+        }
+    }
+    if (surfaces.customizeReactionsOpen) {
+        ChatQuickReactionEditor(appState, controller) { surfaces.customizeReactionsOpen = false }
+    }
 }

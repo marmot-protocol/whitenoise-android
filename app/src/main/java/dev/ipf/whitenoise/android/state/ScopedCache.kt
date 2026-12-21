@@ -25,21 +25,35 @@ internal class ScopedCacheRegistry {
         }
     }
 
-    fun clearAll() {
+    /** Clears registered caches; [interactiveSwitch] preserves entries explicitly scoped across signed-in switches. */
+    fun clearAll(interactiveSwitch: Boolean = false) {
         val snapshot = synchronized(registrationLock) { registrations.values.toList() }
         val byLock = IdentityHashMap<Any, MutableList<ScopedCacheRegistration>>()
         snapshot.forEach { registration ->
-            byLock.getOrPut(registration.lock) { mutableListOf() }.add(registration)
+            if (!interactiveSwitch || !registration.preserveOnInteractiveSwitch) {
+                byLock.getOrPut(registration.lock) { mutableListOf() }.add(registration)
+            }
         }
         byLock.values.forEach { group ->
             synchronized(group.first().lock) { group.forEach(ScopedCacheRegistration::clearLocked) }
         }
     }
+
+    /** Names of caches opting into preservation across interactive signed-in switches, for invariant tests. */
+    internal fun preservedOnInteractiveSwitchNames(): Set<String> =
+        synchronized(registrationLock) {
+            registrations.values
+                .filter { it.preserveOnInteractiveSwitch }
+                .mapTo(linkedSetOf(), ScopedCacheRegistration::name)
+        }
 }
 
 internal interface ScopedCacheRegistration {
     val name: String
     val lock: Any
+
+    /** Whether already-account-scoped entries survive interactive signed-in switches (still cleared on teardown). */
+    val preserveOnInteractiveSwitch: Boolean get() = false
 
     /** Called by [ScopedCacheRegistry] while holding [lock]. */
     fun clearLocked()
@@ -61,6 +75,7 @@ internal class ScopedCache<K : Any, V : Any>(
     override val lock: Any = Any(),
     observable: Boolean = false,
     lockFreePeek: Boolean = false,
+    override val preserveOnInteractiveSwitch: Boolean = false,
 ) : ScopedCacheRegistration {
     private val peekSnapshot: ConcurrentHashMap<K, V>? = if (lockFreePeek) ConcurrentHashMap() else null
     private val entries = BoundedEntryCache<K, V>(maxEntries, peekSnapshot?.let { map -> { key -> map.remove(key) } })

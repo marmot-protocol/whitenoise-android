@@ -29,6 +29,14 @@
         ]
       },
       {
+        "surface": "Mark read dismisses only the chosen card immediately after durable enqueue",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationActionReceiver.kt",
+        "anchor": "internal fun dismissMarkReadNotification(",
+        "test_ids": [
+          "NTF-030"
+        ]
+      },
+      {
         "surface": "Notification reaction could not be saved for sending",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationActionReceiver.kt",
         "anchor": "R.string.toast_reaction_failed",

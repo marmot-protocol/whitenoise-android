@@ -177,7 +177,10 @@ internal class ConversationMessageNavigator(
             }
             navigationState.targetHighlight.highlightWhile(targetMessageId) {
                 if (!navigationRequest.isCurrent()) return@highlightWhile false
-                val availability = controller.loadMessageAvailability(targetMessageId)
+                val availability =
+                    controller.automaticPaging.whileExplicitNavigationRuns {
+                        controller.loadMessageAvailability(targetMessageId, isCurrent = navigationRequest::isCurrent)
+                    }
                 if (!navigationRequest.isCurrent()) return@highlightWhile false
                 when (availability) {
                     MessageAvailability.AVAILABLE -> Unit
@@ -242,11 +245,13 @@ internal class ConversationMessageNavigator(
                             .any { canonicalMessageId(it) == target }
                     },
                     loadWindow = {
-                        scrollCoordinator.retryAcrossHostInterruptions(
-                            ownsNavigation = ::ownsScrollIntent,
-                            interruptible = { it == MessageAvailability.RETRYABLE },
-                            superseded = MessageAvailability.RETRYABLE,
-                        ) { controller.loadMessageAvailability(target, isCurrent = ::ownsScrollIntent) }
+                        controller.automaticPaging.whileExplicitNavigationRuns {
+                            scrollCoordinator.retryAcrossHostInterruptions(
+                                ownsNavigation = ::ownsScrollIntent,
+                                interruptible = { it == MessageAvailability.RETRYABLE },
+                                superseded = MessageAvailability.RETRYABLE,
+                            ) { controller.loadMessageAvailability(target, isCurrent = ::ownsScrollIntent) }
+                        }
                     },
                     loadedRecord = { controller.timeline.firstOrNull { it.record.messageIdHex == target }?.projected },
                     center = { isUnavailable ->
@@ -281,19 +286,21 @@ internal class ConversationMessageNavigator(
         bookmark: ConversationScrollBookmark,
         ownsNavigation: () -> Boolean,
     ): Boolean =
-        scrollCoordinator.restoreReaderAfterLanding(
-            bookmark = bookmark,
-            ownsNavigation = ownsNavigation,
-            resolveAnchorIndex = resolveScrollAnchorIndex,
-            rematerialize = { id ->
-                controller.loadMessageAvailability(id) == MessageAvailability.AVAILABLE
-            },
-            returnToNewest = {
-                controller.loadToNewestEdge(stillWanted = ownsNavigation)
-                withFrameNanos { }
-                tailIndex.value
-            },
-        )
+        controller.automaticPaging.whileExplicitNavigationRuns {
+            scrollCoordinator.restoreReaderAfterLanding(
+                bookmark = bookmark,
+                ownsNavigation = ownsNavigation,
+                resolveAnchorIndex = resolveScrollAnchorIndex,
+                rematerialize = { id ->
+                    controller.loadMessageAvailability(id, isCurrent = ownsNavigation) == MessageAvailability.AVAILABLE
+                },
+                returnToNewest = {
+                    controller.loadToNewestEdge(stillWanted = ownsNavigation, warmEventCards = false)
+                    withFrameNanos { }
+                    tailIndex.value
+                },
+            )
+        }
 
     /**
      * Centers and highlights a kept message when the open transcript still holds it. It supersedes earlier
@@ -322,23 +329,27 @@ internal class ConversationMessageNavigator(
 
     /** Loads and centers one indexed search result under a cancellable latest-wins request. */
     fun scrollToSearchMatch(match: ConversationSearchMatch) =
-        navigateToSearchTarget(match.messageIdHex) {
-            controller.loadSearchResultMessageAvailable(match)
+        navigateToSearchTarget(match.messageIdHex) { isCurrent ->
+            controller.loadSearchResultMessageAvailable(match, isCurrent)
         }
 
     /** A known ID lacks search timestamp metadata, so it uses the bounded reply-navigation loader. */
     fun scrollToSearchMatch(messageIdHex: String) =
-        navigateToSearchTarget(messageIdHex) {
-            controller.loadUntilMessageAvailable(messageIdHex)
+        navigateToSearchTarget(messageIdHex) { isCurrent ->
+            controller.loadUntilMessageAvailable(messageIdHex, isCurrent = isCurrent)
         }
 
     /** Uses the caller's loader, then centers and highlights only while the same request owns navigation. */
     private fun navigateToSearchTarget(
         messageIdHex: String,
-        load: suspend () -> Boolean,
+        load: suspend (isCurrent: () -> Boolean) -> Boolean,
     ) {
         navigationState.launchSearchTarget(scope) { navigationRequest ->
-            if (!load() || !navigationRequest.isCurrent()) return@launchSearchTarget
+            val loaded =
+                controller.automaticPaging.whileExplicitNavigationRuns {
+                    load(navigationRequest::isCurrent)
+                }
+            if (!loaded || !navigationRequest.isCurrent()) return@launchSearchTarget
             val timelineIndex =
                 controller.timeline
                     .filter(::conversationTimelineRowVisible)
@@ -406,7 +417,11 @@ internal class ConversationMessageNavigator(
                     isAnchorLoaded = { resolveScrollAnchorIndex(saved) != null },
                     isLoadingPage = { controller.isLoadingPage },
                     stillWanted = ::stillWanted,
-                    loadMatch = { controller.loadSearchResultMessageAvailable(match, ::stillWanted) },
+                    loadMatch = {
+                        controller.automaticPaging.whileExplicitNavigationRuns {
+                            controller.loadSearchResultMessageAvailable(match, ::stillWanted)
+                        }
+                    },
                     restore = ::restore,
                 )
             }

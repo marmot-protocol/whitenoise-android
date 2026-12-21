@@ -30,9 +30,9 @@ object NotificationActions {
     private const val EXTRA_NOTIFICATION_TAG = "dev.ipf.whitenoise.android.extra.NOTIFICATION_TAG"
     private const val EXTRA_NOTIFICATION_ID = "dev.ipf.whitenoise.android.extra.NOTIFICATION_ID"
     private const val EXTRA_INLINE_REACTION_CHOICES = "dev.ipf.whitenoise.android.extra.INLINE_REACTION_CHOICES"
-    private const val EXTRA_ACTION_SIGNATURE = "dev.ipf.whitenoise.android.extra.ACTION_SIGNATURE"
+    internal const val EXTRA_ACTION_SIGNATURE = "dev.ipf.whitenoise.android.extra.ACTION_SIGNATURE"
     private const val LEGACY_EXTRA_REACTION = "dev.ipf.whitenoise.android.extra.REACTION"
-    private const val URI_SCHEME = "whitenoise-notify"
+    internal const val URI_SCHEME = "whitenoise-notify"
 
     fun targetFromUpdate(
         update: NotificationUpdateFfi,
@@ -186,7 +186,7 @@ object NotificationActions {
             NotificationActionKind.MARK_READ -> ACTION_MARK_READ
         }
 
-    private fun kindForAction(action: String?): NotificationActionKind? =
+    internal fun kindForAction(action: String?): NotificationActionKind? =
         when (action) {
             ACTION_REPLY -> NotificationActionKind.REPLY
             ACTION_REACT -> NotificationActionKind.REACT
@@ -194,6 +194,15 @@ object NotificationActions {
             else -> null
         }
 }
+
+/**
+ * Cheap main-thread structural gate: checks only the action name, URI scheme, and presence of
+ * a non-blank signature extra without touching SharedPreferences or cryptographic state.
+ */
+internal fun hasPlausibleNotificationActionEnvelope(intent: Intent): Boolean =
+    NotificationActions.kindForAction(intent.action) != null &&
+        intent.data?.scheme == NotificationActions.URI_SCHEME &&
+        !intent.getStringExtra(NotificationActions.EXTRA_ACTION_SIGNATURE).isNullOrBlank()
 
 /** Destination-scoped request code so candidate actions for a newer message never mutate a visible card. */
 internal fun notificationActionRequestCode(

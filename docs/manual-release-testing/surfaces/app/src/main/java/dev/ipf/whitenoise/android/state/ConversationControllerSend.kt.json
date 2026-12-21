@@ -27,6 +27,14 @@
         "test_ids": [
           "MED-085"
         ]
+      },
+      {
+        "surface": "An artwork upload can finish when another account is wiped",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerSend.kt",
+        "anchor": "internal suspend fun ConversationController.publishComposerTextOnce(",
+        "test_ids": [
+          "MED-095"
+        ]
       }
     ],
     "composable_surfaces": [

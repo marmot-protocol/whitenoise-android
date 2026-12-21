@@ -210,6 +210,14 @@
         "test_ids": [
           "CON-003"
         ]
+      },
+      {
+        "surface": "Artwork send retains the runtime of the sending account across a second account's wipe",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
+        "anchor": "internal val conversationMarmot = appState.marmotOrNull()",
+        "test_ids": [
+          "MED-095"
+        ]
       }
     ]
   },

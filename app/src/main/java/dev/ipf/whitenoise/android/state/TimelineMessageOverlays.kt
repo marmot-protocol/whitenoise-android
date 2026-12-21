@@ -17,7 +17,7 @@ internal fun retainFailedOptimisticTextSend(
     optimistic: AppMessageRecordFfi,
     timelineOrder: ULong,
 ) {
-    val retentionAtSendSeconds = optimisticMessages[key]?.retentionAtSendSeconds
+    val pending = optimisticMessages[key]
     messageById[optimistic.messageIdHex] = optimistic
     optimisticMessages[key] =
         TimelineMessage(
@@ -25,7 +25,8 @@ internal fun retainFailedOptimisticTextSend(
             optimistic,
             MessageStatus.Failed,
             timelineOrder = timelineOrder,
-            retentionAtSendSeconds = retentionAtSendSeconds,
+            retentionAtSendSeconds = pending?.retentionAtSendSeconds,
+            mayHaveEmojiArtwork = pending?.mayHaveEmojiArtwork == true,
         )
 }
 
