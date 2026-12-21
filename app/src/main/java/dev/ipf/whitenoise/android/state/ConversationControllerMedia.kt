@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
+import dev.ipf.whitenoise.android.media.AttachmentBodyFence
 import dev.ipf.whitenoise.android.state.ConversationController.Companion.HEX_MESSAGE_ID
 import dev.ipf.whitenoise.android.state.ConversationController.Companion.albumExceedsRetainedCap
 import kotlinx.coroutines.Dispatchers
@@ -110,6 +111,7 @@ internal suspend fun ConversationController.performMediaUpload(
                 }
                 return
             }
+        retained.bodyPublicationToken = AttachmentBodyFence.capture(account)
         discardedDuringRetry.remove(key)
         // Every attempt reports its own transfer from the start, so a Retry never shows the last one's bytes.
         retained.clearTransferProgress()

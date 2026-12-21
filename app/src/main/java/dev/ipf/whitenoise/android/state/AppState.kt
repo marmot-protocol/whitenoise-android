@@ -537,6 +537,8 @@ class WhiteNoiseAppState private constructor(
     /** Encrypted retained originals, separate from the bounded display derivatives. */
     internal val diskMediaCache = createOriginalMediaCache(appContext, ::bumpMediaCacheRevision)
     internal val displayThumbnails = createDisplayThumbnailCache(appContext)
+    internal val attachmentRemovalCursors by lazy { AttachmentRemovalCursorStore(appContext.noBackupFilesDir) }
+    internal val attachmentRemovalJournal by lazy { createAttachmentRemovalJournal() }
     internal val displayAvatars = createDisplayAvatarCache(appContext)
 
     /** Serializes presentation-owned encoders whose queued bitmap references are weak and cancellable. */
@@ -2439,6 +2441,7 @@ class WhiteNoiseAppState private constructor(
             }
             bootstrapCompleted = true
             scheduleDisplayThumbnailReconciliation()
+            scheduleAttachmentRemovalDrain()
             wipeAccountsUnlinkedWhileAway()
         } catch (error: Throwable) {
             if (error !is CancellationException) appStateDebug(error) { "bootstrap failed: ${error.readableMessage()}" }
@@ -2749,6 +2752,7 @@ class WhiteNoiseAppState private constructor(
         preferences.edit().putString(ACTIVE_ACCOUNT_KEY, summary.label).apply()
         notificationDelivery.localNotificationSettings = null
         settings.reloadMediaAutoDownloadMatrix()
+        scheduleAttachmentRemovalDrain()
     }
 
     /** Runs post-create enrichment without delaying the accepted identity or actionable route. */
@@ -3100,6 +3104,7 @@ class WhiteNoiseAppState private constructor(
         preserveRetainedAccountRef: String? = null,
     ) {
         assertMainThread { "clearInMemoryMediaCaches" }
+        attachmentRemovalJournal.deactivate()
         displayThumbnails.retirePending()
         pendingSendDiagnostics.clear()
         mediaPlaintextCache.clear()
@@ -3664,9 +3669,7 @@ class WhiteNoiseAppState private constructor(
                 }.apply()
             settings.reloadMediaAutoDownloadMatrix()
             phase = if (next == null) AppPhase.Onboarding else AppPhase.Ready
-            next?.let { label ->
-                refreshedAccounts.firstOrNull { it.label == label }?.accountIdHex?.let { profiles.warmProfile(it) }
-            }
+            activatePostWipeAccount(next, refreshedAccounts)
             networkNotificationRecoverySuppressed = false
             if (restartNotifications) startNotificationListener()
             notificationNetworkRecovery.resumeIfPending()
@@ -3968,6 +3971,7 @@ class WhiteNoiseAppState private constructor(
         if (foreground) {
             // Resolve app lock before any automatic microphone recovery can start capture.
             appLock.onAppForegrounded()
+            scheduleAttachmentRemovalDrain()
             if (appLock.screenVisible) notificationOpenPriority.releaseRoute()
             dictationDiagnosticLifecycle.foreground { conversationDictation }
             NotificationStreamForegroundService.onAppForegrounded(initializedConversationDictation())

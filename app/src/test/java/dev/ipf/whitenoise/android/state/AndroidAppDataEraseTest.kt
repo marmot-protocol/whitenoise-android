@@ -131,6 +131,25 @@ class AndroidAppDataEraseTest {
             assertEquals(DeviceEraseResult.Requested, accepted)
         }
 
+    /** Cursor files are removed before platform admission; a refusal never claims the OS erased other data. */
+    @Test
+    fun cursorCleanupPrecedesRefusedPlatformClear() =
+        runBlocking {
+            useTestWorkManager(context)
+            val owner = AttachmentRemovalOwner("account", "aabb")
+            val cursors = AttachmentRemovalCursorStore(context.noBackupFilesDir)
+            cursors.commit(owner, "checkpoint")
+            var invoked = false
+            val result =
+                clearAndroidAppData(context, hasWindowFocus = { true }) {
+                    invoked = true
+                    assertEquals(null, cursors.read(owner))
+                    false
+                }
+            assertTrue(invoked)
+            assertEquals(DeviceEraseResult.Refused, result)
+        }
+
     /** An empty clipboard with no pending cleanup does not delay a focused erase. */
     @Test
     fun emptyClipboardAllowsStorageClear() =

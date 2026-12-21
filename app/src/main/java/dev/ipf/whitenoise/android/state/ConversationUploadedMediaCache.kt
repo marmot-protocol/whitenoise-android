@@ -9,6 +9,7 @@ internal suspend fun ConversationController.seedUploadedMediaCache(
     retained: RetainedMediaUpload,
     references: List<MediaAttachmentReferenceFfi>,
 ) {
+    val bodyToken = retained.bodyPublicationToken ?: return
     // Seed the decrypted-bytes AND decoded-thumbnail caches under the
     // confirmed id so the sender's own bubble renders instantly — no
     // Blossom round-trip and no decode spinner. One cache entry per
@@ -37,6 +38,7 @@ internal suspend fun ConversationController.seedUploadedMediaCache(
                 confirmedKey,
                 bytes,
                 references.getOrNull(index)?.ciphertextSha256,
+                bodyToken,
             )
             // Offload the multi-MB ARGB decode to Default; the
             // main-confined thumbnail-cache put resumes on Main.
@@ -45,7 +47,7 @@ internal suspend fun ConversationController.seedUploadedMediaCache(
             val decoded = mediaThumbnailDecoder(attachment, attachment.outgoingDomain)
             if (!mediaUploadSessionStillCurrent(account)) return@forEachIndexed
             if (decoded != null) {
-                appState.cacheMediaThumbnail(confirmedKey, decoded)
+                appState.cacheMediaThumbnail(confirmedKey, decoded, bodyToken = bodyToken)
             }
         }
     }
@@ -63,7 +65,7 @@ internal fun ConversationController.handoffOwnMediaCacheOnReconcile(
     val retained = retainedMediaUploads.get(optimisticKey)
     val boundRefs = projectedReferences.ifEmpty { retained?.uploadedReferences.orEmpty() }
     rebindPendingSharedMedia(optimisticKey.removePrefix("msg:"), projectedMessageIdHex, boundRefs)
-    if (retained == null) return
+    val bodyToken = retained?.bodyPublicationToken ?: return
     val account = conversationAccountRef?.takeIf(::mediaUploadSessionStillCurrent) ?: return
     // Seed every attachment under its own (messageId, attachmentIndex)
     // key so the projected album bubble's per-tile cache lookups all
@@ -77,6 +79,7 @@ internal fun ConversationController.handoffOwnMediaCacheOnReconcile(
             cacheKey,
             bytes,
             retained.uploadedReferences?.getOrNull(index)?.ciphertextSha256,
+            bodyToken,
         )
         // Register local publication before yielding, including files beyond L1 admission,
         // so a confirmed card waits for its disk copy instead of re-downloading from Blossom.
@@ -88,7 +91,7 @@ internal fun ConversationController.handoffOwnMediaCacheOnReconcile(
         appState.launchMutation {
             val decoded = decodeMediaThumbnailOffMain(posterSource)
             if (decoded != null && mediaUploadSessionStillCurrent(account)) {
-                appState.cacheMediaThumbnail(cacheKey, decoded)
+                appState.cacheMediaThumbnail(cacheKey, decoded, bodyToken = bodyToken)
             }
         }
     }
@@ -97,4 +100,3 @@ internal fun ConversationController.handoffOwnMediaCacheOnReconcile(
         activeUploadKeys.remove(optimisticKey)
     }
 }
-

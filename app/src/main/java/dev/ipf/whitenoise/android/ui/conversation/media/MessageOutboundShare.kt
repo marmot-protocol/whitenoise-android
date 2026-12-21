@@ -9,11 +9,13 @@ import android.content.Context
 import android.net.Uri
 import androidx.core.content.FileProvider
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.whitenoise.android.media.AttachmentBodyFence
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.media.SharedMediaOwnership
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.exportFileName
 import dev.ipf.whitenoise.android.media.exportMime
@@ -52,6 +54,10 @@ internal sealed interface MessageShareAttachmentSource {
     val mediaType: String
     val messageIdHex: String?
         get() = null
+    val ownership: SharedMediaOwnership?
+        get() = null
+    val sourceAttachmentIndex: Int
+        get() = attachmentIndex
     val ciphertextSha256: String?
         get() = null
 
@@ -59,6 +65,8 @@ internal sealed interface MessageShareAttachmentSource {
         override val attachmentIndex: Int,
         val reference: MediaAttachmentReferenceFfi,
         override val messageIdHex: String? = null,
+        override val ownership: SharedMediaOwnership? = null,
+        override val sourceAttachmentIndex: Int = attachmentIndex,
     ) : MessageShareAttachmentSource {
         override val fileName: String = reference.fileName
         override val mediaType: String = reference.mediaType
@@ -69,6 +77,8 @@ internal sealed interface MessageShareAttachmentSource {
         override val attachmentIndex: Int,
         val attachment: PendingAttachment,
         override val messageIdHex: String? = null,
+        override val ownership: SharedMediaOwnership? = null,
+        override val sourceAttachmentIndex: Int = attachmentIndex,
     ) : MessageShareAttachmentSource {
         override val fileName: String = attachment.fileName
         override val mediaType: String = attachment.mediaType
@@ -80,14 +90,15 @@ internal fun messageShareAttachmentSources(
     references: List<MediaAttachmentReferenceFfi>,
     retained: List<PendingAttachment>,
     messageIdHex: String? = null,
+    ownership: SharedMediaOwnership? = null,
 ): List<MessageShareAttachmentSource> =
     if (references.isNotEmpty()) {
         references.mapIndexed { index, reference ->
-            MessageShareAttachmentSource.Confirmed(index, reference, messageIdHex)
+            MessageShareAttachmentSource.Confirmed(index, reference, messageIdHex, ownership)
         }
     } else {
         retained.mapIndexed { index, attachment ->
-            MessageShareAttachmentSource.Retained(index, attachment, messageIdHex)
+            MessageShareAttachmentSource.Retained(index, attachment, messageIdHex, ownership)
         }
     }
 
@@ -128,7 +139,12 @@ internal suspend fun shareMessageExternally(
     // Re-read retained state at activation time. A stale optimistic row must
     // fail closed instead of sharing bytes captured before its ownership ended.
     val sources =
-        messageShareAttachmentSources(references, controller.pendingAttachmentsList(messageIdHex), messageIdHex)
+        messageShareAttachmentSources(
+            references,
+            controller.pendingAttachmentsList(messageIdHex),
+            messageIdHex,
+            controller.sharedAttachmentOwnership(messageIdHex),
+        )
     check(!text.isNullOrBlank() || sources.isNotEmpty()) { "Message no longer has shareable content" }
     // Resolve handler availability before decrypting or retaining any new
     // plaintext. Intent resolution depends on action + MIME, not real streams.
@@ -272,6 +288,9 @@ internal suspend fun stageMessageShareStreams(
     resolveSource: suspend (MessageShareAttachmentSource) -> AttachmentPlaintext,
 ): StagedMessageShareStreams {
     if (sources.isEmpty()) return StagedMessageShareStreams(emptyList(), emptyList())
+    val bodyToken =
+        AttachmentBodyFence.capture(accountRef)
+            ?: cancelStagedShare("shared attachment cleanup is in progress")
     val writePermit = captureSharedPlaintextWrite(accountRef)
     val messageFence = AttachmentCachePublication.captureMessageFence()
     val protectedFiles = mutableListOf<File>()
@@ -292,6 +311,9 @@ internal suspend fun stageMessageShareStreams(
                     ) {
                         throw CancellationException("shared message was removed")
                     }
+                    if (!AttachmentBodyFence.isCurrent(bodyToken)) {
+                        cancelStagedShare("shared attachment was removed")
+                    }
                     totalBytes = boundedShareTotal(totalBytes, handoff.byteCount)
                     OutboundShareStream(handoff.uri, handoff.verifiedMime)
                 } else {
@@ -311,7 +333,10 @@ internal suspend fun stageMessageShareStreams(
                                 throw CancellationException("shared message was removed")
                             }
                             totalBytes = boundedShareTotal(totalBytes, plaintext.size)
-                            stageShareFile(context, accountRef, source, plaintext, messageFence, protectedFiles)
+                            if (!AttachmentBodyFence.isCurrent(bodyToken)) {
+                                cancelStagedShare("shared attachment was removed")
+                            }
+                            stageShareFile(context, accountRef, source, plaintext, messageFence, protectedFiles, bodyToken)
                         }
                     } finally {
                         withContext(NonCancellable + Dispatchers.IO) { plaintext.close() }
@@ -362,6 +387,7 @@ private suspend fun stageShareFile(
     plaintext: AttachmentPlaintext,
     messageFence: Long,
     protectedFiles: MutableList<File>,
+    bodyToken: AttachmentBodyFence.Token,
 ): OutboundShareStream {
     val job = currentCoroutineContext()[Job]
     return withContext(Dispatchers.IO) {
@@ -391,8 +417,10 @@ private suspend fun stageShareFile(
                 file = file,
                 messageIdHex = source.messageIdHex,
                 ciphertextSha256 = source.ciphertextSha256,
-                attachmentIndex = source.attachmentIndex,
+                attachmentIndex = source.sourceAttachmentIndex,
                 messageFenceGeneration = messageFence,
+                ownership = source.ownership,
+                bodyToken = bodyToken,
             )
             // The cache file keeps its collision-safe generated name, while the
             // receiving app is told the attachment's own sanitized name, so

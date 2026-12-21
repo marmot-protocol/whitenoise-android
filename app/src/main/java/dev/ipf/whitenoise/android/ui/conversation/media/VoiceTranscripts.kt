@@ -11,11 +11,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import dev.ipf.whitenoise.android.media.AttachmentBodyFence
+import dev.ipf.whitenoise.android.media.PlaybackAttachmentOwner
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.endsVoiceTranscription
 import dev.ipf.whitenoise.android.state.isRetired
 import dev.ipf.whitenoise.android.ui.rememberOfflineSpeechReady
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.sync.Mutex
 
 /**
@@ -24,10 +27,14 @@ import kotlinx.coroutines.sync.Mutex
  * Entries are scoped by account and chat and evicted oldest first past [capacity].
  */
 @Stable
+// Cohesive transcript cache, visibility-override store, and active-recognition cancellation owner.
+@Suppress("TooManyFunctions")
 internal class ReceivedVoiceTranscripts(
     private val capacity: Int = DEFAULT_CAPACITY,
 ) {
     private val results = mutableStateMapOf<String, AudioTranscriptUi>()
+    private val recognitions = HashMap<Job, PlaybackAttachmentOwner>()
+    private val owners = HashMap<String, PlaybackAttachmentOwner>()
     private val resultOrder = ArrayDeque<String>()
     private val shown = mutableStateMapOf<String, Boolean>()
     private val shownOrder = ArrayDeque<String>()
@@ -47,6 +54,55 @@ internal class ReceivedVoiceTranscripts(
         value: AudioTranscriptUi,
     ) {
         putVoiceTranscriptEntry(results, resultOrder, key, value, capacity)
+    }
+
+    /** Records process-only provenance for transcript results and visibility choices. */
+    fun registerOwner(
+        key: String,
+        owner: PlaybackAttachmentOwner,
+    ) {
+        owners[key] = owner
+    }
+
+    /** Reports whether [key] already has process-only provenance registered. */
+    fun hasOwner(key: String): Boolean = key in owners
+
+    /** Removes every epoch and alias of one source slot without revoking unrelated cached transcripts. */
+    fun forgetAttachment(
+        account: String,
+        group: String,
+        aliases: Set<String>,
+        index: Int,
+    ) {
+        val keys = owners.filterValues { it.matches(account, group, aliases, index) }.keys
+        keys.forEach {
+            results.remove(it)
+            shown.remove(it)
+        }
+        cancelRecognitions { it.matches(account, group, aliases, index) }
+        resultOrder.removeAll(keys)
+        shownOrder.removeAll(keys)
+        keys.forEach(owners::remove)
+    }
+
+    /** Associates pending recognition with the same source identity as its cached result. */
+    fun beginRecognition(
+        key: String,
+        job: Job,
+    ) {
+        owners[key]?.let { recognitions[job] = it }
+    }
+
+    /** Drops finished recognition ownership without retaining its coroutine. */
+    fun endRecognition(job: Job) {
+        recognitions.remove(job)
+    }
+
+    /** Cancels matched producers after removing their registrations so cancellation callbacks are safe. */
+    private fun cancelRecognitions(matches: (PlaybackAttachmentOwner) -> Boolean) {
+        val retired = recognitions.filterValues(matches).keys.toList()
+        retired.forEach(recognitions::remove)
+        retired.forEach { it.cancel() }
     }
 
     /** The person's explicit show or hide for one message, or null to follow the automatic setting. */
@@ -70,6 +126,7 @@ internal class ReceivedVoiceTranscripts(
 
     /** Clears this account's results and visibility choices while leaving other accounts' scopes valid. */
     fun forgetAccount(account: String) {
+        cancelRecognitions { it.account == account }
         accountEpochs[account] = accountEpoch(account) + 1
         val prefix = "$account|"
         groupEpochs.keys.removeAll { it.startsWith(prefix) }
@@ -96,6 +153,7 @@ internal class ReceivedVoiceTranscripts(
         account: String,
         group: String,
     ) {
+        cancelRecognitions { it.account == account && it.groupIdHex.equals(group, true) }
         val prefix = "$account|$group|"
         groupEpochs[prefix] = groupEpoch(account, group) + 1
         forgetPrefix(prefix)
@@ -103,6 +161,7 @@ internal class ReceivedVoiceTranscripts(
 
     /** Revokes every scope and clears received transcripts when the app leaves the foreground. */
     fun clear() {
+        cancelRecognitions { true }
         generation++
         groupEpochs.clear()
         departedGroups.clear()
@@ -110,6 +169,7 @@ internal class ReceivedVoiceTranscripts(
         resultOrder.clear()
         shown.clear()
         shownOrder.clear()
+        owners.clear()
     }
 
     private fun forgetPrefix(prefix: String) {
@@ -117,6 +177,7 @@ internal class ReceivedVoiceTranscripts(
         resultOrder.removeAll { it.startsWith(prefix) }
         shown.keys.removeAll { it.startsWith(prefix) }
         shownOrder.removeAll { it.startsWith(prefix) }
+        owners.keys.removeAll { it.startsWith(prefix) }
     }
 
     private companion object {
@@ -142,6 +203,8 @@ private fun <T> putVoiceTranscriptEntry(
  * [automatic] mirrors the Dictation setting.
  */
 @Stable
+// Cohesive conversation-scoped transcript reader, writer, and body-fenced recognition boundary.
+@Suppress("TooManyFunctions")
 internal class VoiceTranscriptionScope(
     val transcripts: ReceivedVoiceTranscripts,
     private val account: String,
@@ -179,7 +242,9 @@ internal class VoiceTranscriptionScope(
         messageIdHex: String,
         value: Boolean,
     ) {
-        if (active) transcripts.setShown(messageKey(messageIdHex), value)
+        if (active) {
+            transcripts.setShown(messageKey(messageIdHex), value)
+        }
     }
 
     /** Reads a cached result only while this scope still owns the attachment. */
@@ -194,12 +259,77 @@ internal class VoiceTranscriptionScope(
         value: AudioTranscriptUi,
     ) {
         if (!active) return
+        if (!transcripts.hasOwner(attachmentKey(attachmentKey))) registerAttachment(attachmentKey)
         transcripts.storeResult(attachmentKey(attachmentKey), value)
+    }
+
+    /** Tracks recognition so exact-slot eviction can cancel an active provider request. */
+    fun beginRecognition(
+        key: String,
+        job: Job,
+    ) = transcripts.beginRecognition(attachmentKey(key), job)
+
+    /** Releases recognition ownership once its lease has closed. */
+    fun endRecognition(job: Job) = transcripts.endRecognition(job)
+
+    /** Captures admission before recognition or a local audio lease is acquired. */
+    fun captureBodyToken(): AttachmentBodyFence.Token? = AttachmentBodyFence.capture(account)
+
+    /** Publishes recognition output atomically with account-body retirement. */
+    fun publishBody(
+        token: AttachmentBodyFence.Token,
+        publish: () -> Unit,
+    ): Boolean = AttachmentBodyFence.publish(token) { if (active) publish() }
+
+    /** Links visibility and result keys to an exact source slot, including source aliases when available. */
+    fun registerAttachment(
+        key: String,
+        owner: PlaybackAttachmentOwner? = null,
+    ) {
+        val parts = key.split('#')
+        val index = parts.getOrNull(1)?.toIntOrNull() ?: return
+        val message = parts.first()
+        val identity = owner ?: PlaybackAttachmentOwner(account, group, message, message, index)
+        transcripts.registerOwner(attachmentKey(key), identity)
+        transcripts.registerOwner(messageKey(message), identity)
     }
 
     private fun messageKey(messageIdHex: String) = "${keyPrefix}m|$messageIdHex"
 
     private fun attachmentKey(key: String) = "${keyPrefix}a|$key"
+}
+
+/** Captures the body fence, tracks the active recognition job, and publishes only if still current. */
+internal suspend fun runRecognizedTranscriptEffect(
+    file: java.io.File?,
+    attachmentKey: String,
+    scope: VoiceTranscriptionScope,
+    onWorking: () -> Unit,
+    load: suspend () -> AudioTranscriptUi?,
+): AudioTranscriptUi? {
+    val bodyToken = scope.captureBodyToken() ?: return null
+    val owner = file?.let(dev.ipf.whitenoise.android.media.EphemeralPlaybackStore::attachmentOwner)
+    scope.registerAttachment(attachmentKey, owner)
+    onWorking()
+    val recognitionJob = kotlin.coroutines.coroutineContext[Job]
+    if (recognitionJob != null) scope.beginRecognition(attachmentKey, recognitionJob)
+    val result =
+        try {
+            load()
+        } finally {
+            if (recognitionJob != null) scope.endRecognition(recognitionJob)
+        }
+    kotlin.coroutines.coroutineContext[Job]?.let { if (!it.isActive) throw kotlinx.coroutines.CancellationException() }
+    var pending: AudioTranscriptUi? = null
+    scope.publishBody(bodyToken) {
+        if (result?.phase == AudioTranscriptPhase.COMPLETE) {
+            scope.storeResult(attachmentKey, result)
+            pending = null
+        } else {
+            pending = result
+        }
+    }
+    return pending
 }
 
 /** Null outside a conversation; transcription then falls back to the per-message toggle's own scope. */

@@ -1,0 +1,190 @@
+package dev.ipf.whitenoise.android.media
+
+import android.app.Application
+import dev.ipf.whitenoise.android.audio.VoiceDurationCache
+import dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptPhase
+import dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptUi
+import dev.ipf.whitenoise.android.ui.conversation.media.ReceivedVoiceTranscripts
+import dev.ipf.whitenoise.android.ui.conversation.media.VoiceTranscriptionScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+
+/** Behavioral checks for playback unlink, duration cache invalidation, and voice transcript eviction. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = Application::class)
+class AttachmentPlaybackAndTranscriptRemovalTest {
+    @get:Rule val temporary = TemporaryFolder()
+
+    private val fixtureAccounts = mutableListOf<String>()
+
+    /** Retires and deletes any remaining process playback records created by this fixture. */
+    @After
+    fun cleanup() {
+        fixtureAccounts.forEach { account ->
+            EphemeralPlaybackStore.retireAttachments(account).forEach { file ->
+                file.deleteRecursively()
+                EphemeralPlaybackStore.onFileDeleted(file)
+            }
+        }
+    }
+
+    /** Held playback files unlink immediately while open descriptors read; other accounts and drafts stay intact. */
+    @Test
+    fun heldPlaybackFileUnlinksImmediatelyWhilePreservingOtherAccountsAndDrafts() =
+        runBlocking {
+            val cacheRoot = temporary.newFolder("cache")
+            val accountA = "acct-a-${UUID.randomUUID()}".also(fixtureAccounts::add)
+            val accountB = "acct-b-${UUID.randomUUID()}".also(fixtureAccounts::add)
+            val ownerA = PlaybackAttachmentOwner(accountA, "grp", "disp-a", "src-a", 2)
+            val ownerB = PlaybackAttachmentOwner(accountB, "grp", "disp-a", "src-a", 2)
+            val fileA = publishCopy(cacheRoot, ownerA, "voice-a")
+            val fileB = publishCopy(cacheRoot, ownerB, "voice-b")
+            val draftFile =
+                File(File(cacheRoot, MediaCacheDirs.VOICE), "voice_draft_independent.m4a").apply {
+                    parentFile?.mkdirs()
+                    writeText("draft")
+                }
+            var stoppedA = 0
+            var stoppedB = 0
+            val detachA = EphemeralPlaybackStore.onAttachmentRemoved(fileA) { stoppedA++ }
+            val detachB = EphemeralPlaybackStore.onAttachmentRemoved(fileB) { stoppedB++ }
+            holdCacheFileInUse(fileA)
+            try {
+                fileA.inputStream().use { fd ->
+                    val removed = EphemeralPlaybackStore.retireAttachments(accountA, "grp", setOf("src-a"), 2)
+                    assertEquals(setOf(fileA), removed)
+                    EphemeralPlaybackStore.stopRemovedPlayback(removed)
+                    removed.forEach(::unlinkRemovedPlaybackFile)
+                    assertEquals(1, stoppedA)
+                    assertEquals(0, stoppedB)
+                    assertFalse(fileA.exists())
+                    assertEquals("voice-a", fd.readBytes().decodeToString())
+                    assertTrue(fileB.exists())
+                    assertTrue(draftFile.exists())
+                    assertNull(EphemeralPlaybackStore.attachmentOwner(fileA))
+                    assertEquals(ownerB, EphemeralPlaybackStore.attachmentOwner(fileB))
+                }
+            } finally {
+                detachA()
+                detachB()
+                releaseCacheFileInUse(fileA)
+            }
+        }
+
+    /** A failed playback unlink throws IOException and keeps provenance retired for the next journal retry. */
+    @Test
+    fun failedPlaybackUnlinkKeepsRetryProvenance() {
+        val cacheRoot = temporary.newFolder("cache-retry")
+        val account = "acct-retry-${UUID.randomUUID()}".also(fixtureAccounts::add)
+        val owner = PlaybackAttachmentOwner(account, "grp", "disp", "src", 0)
+        val file = publishCopy(cacheRoot, owner, "audio")
+        assertTrue(file.delete())
+        assertTrue(file.mkdir())
+        val obstruction = File(file, "busy").apply { writeText("lock") }
+        val first = EphemeralPlaybackStore.retireAttachments(account, "grp", setOf("src"), 0)
+        assertEquals(setOf(file), first)
+        assertTrue(runCatching { unlinkRemovedPlaybackFile(file) }.exceptionOrNull() is IOException)
+        assertEquals(owner, EphemeralPlaybackStore.attachmentOwner(file))
+        assertTrue(obstruction.delete())
+        val retry = EphemeralPlaybackStore.retireAttachments(account, "grp", setOf("src"), 0)
+        assertEquals(setOf(file), retry)
+        unlinkRemovedPlaybackFile(file)
+        assertFalse(file.exists())
+        assertNull(EphemeralPlaybackStore.attachmentOwner(file))
+    }
+
+    /** Duration eviction drops only removed paths and advances generation so in-flight probes cannot refill. */
+    @Test
+    fun durationCacheForgetsRemovedPathsAndFencesStaleProbes() {
+        val cache = VoiceDurationCache()
+        val removed = File("/tmp/removed-${UUID.randomUUID()}.m4a")
+        val sibling = File("/tmp/sibling-${UUID.randomUUID()}.m4a")
+        val staleGen = cache.captureGeneration()
+        cache.putIfCurrent(removed.absolutePath, 1_500, staleGen)
+        cache.putIfCurrent(sibling.absolutePath, 2_500, staleGen)
+        cache.forgetPaths(setOf(removed.absolutePath))
+        assertNull(cache.cachedForTest(removed))
+        assertEquals(2_500, cache.cachedForTest(sibling))
+        cache.putIfCurrent(removed.absolutePath, 1_500, staleGen)
+        assertNull(cache.cachedForTest(removed))
+        val freshGen = cache.captureGeneration()
+        cache.putIfCurrent(removed.absolutePath, 1_600, freshGen)
+        assertEquals(1_600, cache.cachedForTest(removed))
+    }
+
+    /** Transcript eviction cancels active ASR, removes only matching slots, and fences late publications. */
+    @Test
+    fun transcriptEvictionCancelsActiveRecognitionAndFencesLateResult() {
+        val account = "acct-tr-${UUID.randomUUID()}"
+        val otherAccount = "acct-other-${UUID.randomUUID()}"
+        val transcripts = ReceivedVoiceTranscripts()
+        val scopeA = VoiceTranscriptionScope(transcripts, account, automatic = false, group = "grp")
+        val scopeB = VoiceTranscriptionScope(transcripts, otherAccount, automatic = false, group = "grp")
+        val keyRemoved = "disp#2#1"
+        val keySibling = "disp#3#1"
+        scopeA.registerAttachment(keyRemoved, PlaybackAttachmentOwner(account, "grp", "disp", "src-alias", 2))
+        scopeA.registerAttachment(keySibling, PlaybackAttachmentOwner(account, "grp", "disp", "src-alias", 3))
+        scopeB.registerAttachment(keyRemoved, PlaybackAttachmentOwner(otherAccount, "grp", "disp", "src-alias", 2))
+        val complete = AudioTranscriptUi(AudioTranscriptPhase.COMPLETE, text = "hello")
+        scopeA.storeResult(keyRemoved, complete)
+        scopeA.storeResult(keySibling, complete)
+        scopeB.storeResult(keyRemoved, complete)
+        val staleToken = checkNotNull(scopeA.captureBodyToken())
+        val activeJob = Job()
+        val siblingJob = Job()
+        scopeA.beginRecognition(keyRemoved, activeJob)
+        scopeA.beginRecognition(keySibling, siblingJob)
+
+        AttachmentBodyFence.advance(account)
+        transcripts.forgetAttachment(account, "grp", setOf("src-alias"), 2)
+
+        assertTrue(activeJob.isCancelled)
+        assertFalse(siblingJob.isCancelled)
+        assertNull(scopeA.result(keyRemoved))
+        assertNotNull(scopeA.result(keySibling))
+        assertNotNull(scopeB.result(keyRemoved))
+        assertFalse(scopeA.publishBody(staleToken) { scopeA.storeResult(keyRemoved, complete) })
+        assertNull(scopeA.result(keyRemoved))
+        siblingJob.cancel(CancellationException("test cleanup"))
+    }
+
+    /** Allocates and commits one owned ephemeral voice playback copy. */
+    private fun publishCopy(
+        cacheRoot: File,
+        owner: PlaybackAttachmentOwner,
+        payload: String,
+    ): File {
+        val token = checkNotNull(AttachmentBodyFence.capture(owner.account))
+        val slot =
+            EphemeralPlaybackSlot(
+                cacheRoot = cacheRoot,
+                directoryName = MediaCacheDirs.VOICE,
+                messageIdHex = owner.messageIdHex,
+                attachmentIndex = owner.attachmentIndex,
+                sourceEpoch = 1uL,
+                owner = owner,
+                bodyToken = token,
+            )
+        val entry = EphemeralPlaybackStore.beginPublication(slot, allowWhileBackgrounded = true)
+        entry.file.parentFile?.mkdirs()
+        entry.file.writeText(payload)
+        assertTrue(EphemeralPlaybackStore.commitPublication(entry))
+        return entry.file
+    }
+}

@@ -103,6 +103,7 @@ internal class AccountResidueStore(
  */
 internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore> =
     listOf(
+        AccountResidueStore { attachmentRemovalJournal.removeAccounts(it) },
         AccountResidueStore { chatFolderPreferences.removeAccounts(it::trimmedLabel) },
         AccountResidueStore { chatMutePreferences.removeAccounts(remove = it::trimmedLabel) },
         AccountResidueStore { defaultDisappearingMessagesPreferences.removeAccounts(it::trimmedLabel) },

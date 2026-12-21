@@ -33,6 +33,7 @@ internal class PersistentDisplayThumbnails(
     private val removingKeys = mutableMapOf<String, Int>()
     private val removingTags = mutableMapOf<String, Int>()
     private val removingMessages = mutableMapOf<String, Int>()
+    private val removingSources = mutableSetOf<(DisplayThumbnailSource) -> Boolean>()
     private val queuedMessagePrefixes = mutableSetOf<String>()
 
     // Logical slot -> authenticated source. Payloads are decrypted to fill it only once per process; writes add to it
@@ -47,7 +48,11 @@ internal class PersistentDisplayThumbnails(
     var reconciledAtElapsedMillis: Long? = null
 
     /** Captures before an original read; weak revision cells disappear after their last request is released. */
-    fun captureGeneration(source: DisplayThumbnailSource): DisplayThumbnailToken =
+    fun captureGeneration(
+        source: DisplayThumbnailSource,
+        bodyToken: AttachmentBodyFence.Token? =
+            AttachmentBodyFence.capture(attachmentCacheAccount(source.attachmentKey)),
+    ): DisplayThumbnailToken =
         synchronized(requestLock) {
             val revision = fence.revisionFor(source)
             DisplayThumbnailToken(
@@ -59,7 +64,9 @@ internal class PersistentDisplayThumbnails(
                     fence.isGlobalActive() &&
                         source.attachmentKey !in removingKeys &&
                         removingMessages.keys.none { source.attachmentKey.startsWith(it, ignoreCase = true) } &&
-                        source.ciphertextTag !in removingTags,
+                        source.ciphertextTag !in removingTags &&
+                        removingSources.none { it(source) },
+                bodyToken = bodyToken,
             )
         }
 
@@ -268,6 +275,8 @@ internal class PersistentDisplayThumbnails(
         attachmentKey: String,
         edge: Int,
     ): StoredEdgeRead {
+        val account = attachmentCacheAccount(attachmentKey)
+        val bodyToken = AttachmentBodyFence.capture(account) ?: return StoredEdgeRead.Stale
         val key = slot(attachmentKey, edge)
         val bytes = disk.get(key) ?: return StoredEdgeRead.Miss
         val header = parseHeader(bytes)
@@ -276,9 +285,8 @@ internal class PersistentDisplayThumbnails(
             return StoredEdgeRead.Miss
         }
         if (header.source.attachmentKey != attachmentKey || header.edge != edge) return StoredEdgeRead.Miss
-        val token = captureGeneration(header.source)
-        // The token is captured after the read, so a removal that finished in between must still be caught:
-        // removal deletes every slot before it completes, so a slot that is gone now means these bytes are stale.
+        val token = captureGeneration(header.source, bodyToken)
+        // The account capture predates the read, so remove-and-repopulate cannot revive these old bytes.
         if (!isCurrent(token) || !disk.containsAfterHydration(key)) return StoredEdgeRead.Stale
         val bitmap = runCatching { decodePixels(bytes, header.offset, header.length) }.getOrNull()
         if (bitmap == null) {
@@ -313,13 +321,17 @@ internal class PersistentDisplayThumbnails(
                 bitmap.height in 1..entry.maxEdgePx
         if (!validBounds) return
         val bytes = encode(source, entry, sourceMessageIdHex) ?: return
+        val bodyToken = token.bodyToken ?: return
         synchronized(publicationLock) {
             if (isCurrent(token) && canPublish()) {
                 val key = slot(source.attachmentKey, entry.maxEdgePx)
-                disk.put(key, bytes, disk.capturePublicationToken(), source.ciphertextTag)
-                // Index the resolved source the header carries, so the slot maps to one id before and after restart.
+                disk.put(key, bytes, disk.capturePublicationToken(), source.ciphertextTag, bodyToken)
+                // Index the resolved source carried by the header, including after process restart.
                 synchronized(sourceIndex) { sourceIndex[key] = source.copy(sourceMessageIdHex = sourceMessageIdHex) }
-                if (!isCurrent(token) || !canPublish()) disk.remove(key)
+                if (!isCurrent(token) || !canPublish()) {
+                    synchronized(sourceIndex) { sourceIndex.remove(key) }
+                    disk.remove(key)
+                }
             }
         }
     }
@@ -329,6 +341,28 @@ internal class PersistentDisplayThumbnails(
         invalidate(attachmentKey = attachmentKey) {
             thumbnailDecodeBuckets.forEach { disk.remove(slot(attachmentKey, it)) }
         }
+
+    /** Checks all persisted sizes and epochs, retaining failed deletion targets for the next journal replay. */
+    fun checkedRemoveSources(predicate: (DisplayThumbnailSource) -> Boolean): Boolean {
+        var complete = false
+        invalidate(sourcePredicate = predicate) {
+            complete =
+                disk.checkedForEachStoredEntry { stored, bytes ->
+                    val parsed = parseHeader(bytes)
+                    if (parsed == null || predicate(parsed.source)) {
+                        val removed = disk.checkedRemoveStoredEntry(stored)
+                        if (removed && parsed != null) {
+                            val indexKey = slot(parsed.source.attachmentKey, parsed.edge)
+                            synchronized(sourceIndex) { sourceIndex.remove(indexKey) }
+                        }
+                        removed
+                    } else {
+                        true
+                    }
+                }
+        }
+        return complete
+    }
 
     /** Uses the persisted ciphertext tags to retire derivatives of unloaded expired messages. */
     fun removeByCiphertextTags(tags: Set<String>) {
@@ -347,11 +381,13 @@ internal class PersistentDisplayThumbnails(
         attachmentKey: String? = null,
         tags: Set<String> = emptySet(),
         messagePrefixes: Set<String> = emptySet(),
+        sourcePredicate: ((DisplayThumbnailSource) -> Boolean)? = null,
         block: () -> Unit,
     ) {
-        val global = attachmentKey == null && tags.isEmpty() && messagePrefixes.isEmpty()
+        val global = attachmentKey == null && tags.isEmpty() && messagePrefixes.isEmpty() && sourcePredicate == null
         val matches: (DisplayThumbnailSource) -> Boolean = {
-            it.attachmentKey == attachmentKey ||
+            sourcePredicate?.invoke(it) == true ||
+                it.attachmentKey == attachmentKey ||
                 it.ciphertextTag in tags ||
                 messagePrefixes.any { prefix -> it.attachmentKey.startsWith(prefix, ignoreCase = true) }
         }
@@ -359,6 +395,7 @@ internal class PersistentDisplayThumbnails(
             if (global) {
                 fence.beginGlobalInvalidation()
             } else {
+                sourcePredicate?.let(removingSources::add)
                 attachmentKey?.let(removingKeys::incrementFence)
                 messagePrefixes.forEach(removingMessages::incrementFence)
                 tags.forEach(removingTags::incrementFence)
@@ -373,6 +410,7 @@ internal class PersistentDisplayThumbnails(
                     fence.endGlobalInvalidation()
                 } else {
                     fence.retireMatching(matches)
+                    sourcePredicate?.let(removingSources::remove)
                     attachmentKey?.let(removingKeys::decrementFence)
                     messagePrefixes.forEach(removingMessages::decrementFence)
                     tags.forEach(removingTags::decrementFence)

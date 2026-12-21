@@ -44,7 +44,7 @@ class PlaybackPlaintextPurgeCoverageTest {
                 "state/ManageStorageCaches.kt",
                 "ui/conversation/composer/VoiceReviewComposer.kt",
                 "ui/conversation/media/MediaVideoCache.kt",
-                "ui/conversation/media/MediaVoice.kt",
+                "ui/conversation/media/MediaVoiceCache.kt",
                 "ui/conversation/media/VideoExport.kt",
             ),
             users,
@@ -54,7 +54,7 @@ class PlaybackPlaintextPurgeCoverageTest {
     /** Playback writers allocate randomized ephemeral names without message metadata, and purge/sweep reach them. */
     @Test
     fun playbackWritersUseRandomizedEphemeralFilesWithoutMetadata() {
-        listOf("ui/conversation/media/MediaVoice.kt", "ui/conversation/media/MediaVideoCache.kt").forEach { path ->
+        listOf("ui/conversation/media/MediaVoiceCache.kt", "ui/conversation/media/MediaVideoCache.kt").forEach { path ->
             val source = appModuleSource("$root/$path")
             assertFalse("$path must not write metadata-bearing filenames", "playbackPlaintextFileName(" in source)
             assertTrue("$path tracks ephemeral copies in EphemeralPlaybackStore", "EphemeralPlaybackStore." in source)
@@ -102,7 +102,7 @@ class PlaybackPlaintextPurgeCoverageTest {
                 "EphemeralPlaybackStore.retireIfTracked(file)" in videoLifecycle,
         )
         listOf(
-            "voice rows" to "$root/ui/conversation/media/MediaVoice.kt",
+            "voice rows" to "$root/ui/conversation/media/MediaVoiceCache.kt",
             "video surfaces" to "$root/ui/conversation/media/MediaVideoCache.kt",
             "media library voice rows" to "$root/ui/medialibrary/MediaLibraryVoiceTab.kt",
         ).forEach { (surface, path) ->
@@ -153,7 +153,7 @@ class PlaybackPlaintextPurgeCoverageTest {
             "single-flight materialization retires abandoned ephemeral outputs",
             "retireAbandonedEphemeralMaterialization" in videoCache &&
                 "retireAbandonedEphemeralMaterialization" in
-                appModuleSource("$root/ui/conversation/media/MediaVoice.kt"),
+                appModuleSource("$root/ui/conversation/media/MediaVoiceCache.kt"),
         )
         assertTrue(
             "transcription uses a dedicated lease that retires rematerialized copies",

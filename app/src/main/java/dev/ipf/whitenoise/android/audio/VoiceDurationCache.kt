@@ -47,6 +47,7 @@ internal class VoiceDurationCache {
     fun captureGeneration(): Long = generation.get()
 
     /** Stores [durationMs] for [key] only when positive and [capturedGeneration] is still current. */
+    @Synchronized
     fun putIfCurrent(
         key: String,
         durationMs: Int,
@@ -69,9 +70,17 @@ internal class VoiceDurationCache {
     }
 
     /** Advances the generation counter and evicts all cached clip durations. */
+    @Synchronized
     fun clear() {
         generation.incrementAndGet()
         entries.evictAll()
+    }
+
+    /** Invalidates probes before removing only durations derived from the captured playback paths. */
+    @Synchronized
+    fun forgetPaths(paths: Set<String>) {
+        generation.incrementAndGet()
+        paths.forEach(entries::remove)
     }
 
     /** Returns the cached duration for [file] in tests, or null if absent. */

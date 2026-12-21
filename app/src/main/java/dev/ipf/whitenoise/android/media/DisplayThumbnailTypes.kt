@@ -30,8 +30,11 @@ internal class DisplayThumbnailToken internal constructor(
     private val revision: AtomicLong,
     private val capturedRevision: Long,
     internal val admitted: Boolean,
+    internal val bodyToken: AttachmentBodyFence.Token?,
 ) {
     /** A matching source removal retires this token without affecting another attachment. */
-    internal fun sourceCurrent(): Boolean = revision.get() == capturedRevision
+    internal fun sourceCurrent(): Boolean {
+        val accountCurrent = bodyToken?.let(AttachmentBodyFence::isCurrent) == true
+        return revision.get() == capturedRevision && accountCurrent
+    }
 }
-

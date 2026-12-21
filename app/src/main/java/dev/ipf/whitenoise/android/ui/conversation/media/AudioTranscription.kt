@@ -172,11 +172,12 @@ internal fun ReceivedAudioTranscription(
     attachmentKey: String,
     toggle: AudioTranscriptionToggleState,
     completedInFooter: Boolean = false,
+    fallbackScope: VoiceTranscriptionScope? = null,
     locallyAvailable: Boolean = false,
     rematerializeForTranscription: (suspend () -> EphemeralMaterializationResult?)? = null,
 ) {
     val context = LocalContext.current
-    val provided = LocalVoiceTranscription.current
+    val provided = LocalVoiceTranscription.current ?: fallbackScope
     val scope = toggle.scope(provided)
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val started = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
@@ -201,19 +202,18 @@ internal fun ReceivedAudioTranscription(
     val canRecognize = shown && complete == null && hasAudioSource && started
     LaunchedEffect(scope, attachmentKey, canRecognize, explicit, file, attempt) {
         listingFailed = false
-        if (!canRecognize) {
-            pending = null
-            return@LaunchedEffect
-        }
-        pending = AudioTranscriptUi(AudioTranscriptPhase.WORKING)
-        val result = loadAudioTranscript(context, file, scope, rematerializeForTranscription)
-        coroutineContext.ensureActive()
-        if (result?.phase == AudioTranscriptPhase.COMPLETE) {
-            scope.storeResult(attachmentKey, result)
-            pending = null
-        } else {
-            pending = result
-        }
+        pending =
+            if (canRecognize) {
+                runRecognizedTranscriptEffect(
+                    file = file,
+                    attachmentKey = attachmentKey,
+                    scope = scope,
+                    onWorking = { pending = AudioTranscriptUi(AudioTranscriptPhase.WORKING) },
+                    load = { loadAudioTranscript(context, file, scope, rematerializeForTranscription) },
+                )
+            } else {
+                null
+            }
     }
 
     AudioTranscriptBody(

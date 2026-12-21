@@ -47,6 +47,7 @@ import dev.ipf.whitenoise.android.core.GlobalAttachmentPresentation
 import dev.ipf.whitenoise.android.core.globalAttachmentIsVideo
 import dev.ipf.whitenoise.android.core.globalAttachmentPresentation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.cachedMediaThumbnail
 import dev.ipf.whitenoise.android.state.mediaCacheKey
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.rememberedRelativeTime

@@ -23,6 +23,7 @@ internal data class EphemeralPlaybackKey(
     val attachmentIndex: Int,
     val sourceEpoch: ULong,
     val ciphertextSha256Lower: String?,
+    val owner: PlaybackAttachmentOwner? = null,
 )
 
 /** Attachment identity arguments for [EphemeralPlaybackStore] lookups, publications, and invalidations. */
@@ -33,6 +34,8 @@ internal data class EphemeralPlaybackSlot(
     val attachmentIndex: Int,
     val sourceEpoch: ULong,
     val ciphertextSha256: String? = null,
+    val owner: PlaybackAttachmentOwner? = null,
+    val bodyToken: AttachmentBodyFence.Token? = owner?.let { AttachmentBodyFence.capture(it.account) },
 ) {
     /** Normalized lowercase 64-hex ciphertext digest, or null when blank or malformed. */
     val normalizedHash: String? = ciphertextSha256?.takeIf(CiphertextSha256Pattern::matches)?.lowercase()
@@ -45,12 +48,13 @@ internal data class EphemeralPlaybackSlot(
             attachmentIndex = attachmentIndex,
             sourceEpoch = sourceEpoch,
             ciphertextSha256Lower = normalizedHash,
+            owner = owner,
         )
 
     /** Stable in-memory coordination key for single-flight and path-lock serialization; never used on disk. */
     val coordinationKey: String =
         "${key.directoryPath}#${key.messageIdHexLower}#${key.attachmentIndex}#${key.sourceEpoch}" +
-            "#${key.ciphertextSha256Lower.orEmpty()}"
+            "#${key.ciphertextSha256Lower.orEmpty()}#$owner"
 }
 
 /** One tracked ephemeral playback copy (either in-flight publication or committed for active session use). */
@@ -60,9 +64,11 @@ internal class EphemeralPlaybackEntry internal constructor(
     val file: File,
     internal val backgroundGeneration: Long = 0L,
     internal val allowWhileBackgrounded: Boolean = false,
+    internal val bodyToken: AttachmentBodyFence.Token? = null,
 ) {
     /** Count of successful lookups after commit, guarded by [EphemeralPlaybackStore.lock]. */
     internal var lookupCount: Int = 0
+    internal val removalCallbacks = HashSet<() -> Unit>()
 }
 
 /**
@@ -110,6 +116,7 @@ internal object EphemeralPlaybackStore {
 
     /** Returns the active ephemeral file for [slot] if still present and non-empty on disk, touching it. */
     fun lookup(slot: EphemeralPlaybackSlot): File? {
+        if (slot.owner != null && !(slot.bodyToken?.let(AttachmentBodyFence::isCurrent) == true)) return null
         val entry = synchronized(lock) { committedByKey[slot.key] } ?: return null
         val valid = entry.file.takeIf { it.isFile && it.length() > 0L }?.also(AttachmentPlaintextCache::touch)
         return synchronized(lock) {
@@ -125,6 +132,25 @@ internal object EphemeralPlaybackStore {
                 null
             }
         }
+    }
+
+    /** Looks up only the requested account and chat while retaining the source alias in the indexed key. */
+    fun lookupOwned(
+        slot: EphemeralPlaybackSlot,
+        account: String,
+        group: String,
+    ): File? {
+        val owner =
+            synchronized(lock) {
+                committedByKey.keys
+                    .firstOrNull { key ->
+                        key.owner?.account == account &&
+                            key.owner.groupIdHex.equals(group, true) &&
+                            key.copy(owner = null) == slot.key.copy(owner = null)
+                    }?.owner
+            } ?: return null
+        val token = AttachmentBodyFence.capture(account) ?: return null
+        return lookup(slot.copy(owner = owner, bodyToken = token))
     }
 
     /** Current background fence generation; callers capture before slow source/reference hops. */
@@ -195,6 +221,8 @@ internal object EphemeralPlaybackStore {
         allowWhileBackgrounded: Boolean = false,
     ): EphemeralPlaybackEntry =
         synchronized(lock) {
+            val bodyCurrent = slot.owner == null || slot.bodyToken?.let(AttachmentBodyFence::isCurrent) == true
+            check(bodyCurrent) { "Attachment body retired" }
             val blockedByBg = !allowWhileBackgrounded && appBackgrounded
             val staleGen = expectedBackgroundGeneration != null && expectedBackgroundGeneration != backgroundGeneration
             if (blockedByBg || staleGen) {
@@ -213,6 +241,7 @@ internal object EphemeralPlaybackStore {
                     file = file,
                     backgroundGeneration = backgroundGeneration,
                     allowWhileBackgrounded = allowWhileBackgrounded,
+                    bodyToken = slot.bodyToken,
                 )
             pendingEntries += entry
             liveByPath[file.absolutePath] = entry
@@ -224,12 +253,22 @@ internal object EphemeralPlaybackStore {
      * Returns false and deletes [entry]'s file when a purge or sweep superseded it.
      */
     fun commitPublication(entry: EphemeralPlaybackEntry): Boolean {
+        if (entry.key.owner == null) return commitCurrentPublication(entry)
+        val token = entry.bodyToken ?: return false
+        var committed = false
+        AttachmentBodyFence.publish(token) { committed = commitCurrentPublication(entry) }
+        return committed
+    }
+
+    /** Publishes while the caller owns the account fence, or for independent test and draft inputs. */
+    private fun commitCurrentPublication(entry: EphemeralPlaybackEntry): Boolean {
         val displaced: EphemeralPlaybackEntry?
         val accepted: Boolean
         synchronized(lock) {
             val stillPending = pendingEntries.remove(entry)
             val bgMismatch = !entry.allowWhileBackgrounded && entry.backgroundGeneration != backgroundGeneration
-            if (!stillPending || bgMismatch) {
+            val bodyRetired = entry.key.owner != null && entry.bodyToken?.let(AttachmentBodyFence::isCurrent) != true
+            if (!stillPending || bgMismatch || bodyRetired) {
                 if (liveByPath[entry.file.absolutePath] === entry) liveByPath.remove(entry.file.absolutePath)
                 accepted = false
                 displaced = null
@@ -402,6 +441,7 @@ internal object EphemeralPlaybackStore {
 
     /** Removes [file] completely from both live and retired purge indexes once the disk file is gone. */
     fun onFileDeleted(file: File) {
+        if (file.exists()) return
         synchronized(lock) {
             val path = file.absolutePath
             val live = liveByPath.remove(path)
@@ -444,6 +484,64 @@ internal object EphemeralPlaybackStore {
             }
         }
     }
+
+    /** Returns provenance while the playback copy is live or retained for checked deletion. */
+    fun attachmentOwner(file: File): PlaybackAttachmentOwner? =
+        synchronized(lock) {
+            (liveByPath[file.absolutePath] ?: retiredPurgeIdentities[file.absolutePath])?.key?.owner
+        }
+
+    /** Registers an active decoder against its existing tracked input, refusing a retired input. */
+    fun onAttachmentRemoved(
+        file: File,
+        stop: () -> Unit,
+    ): () -> Unit {
+        if (!isEphemeralPlaybackFileName(file.name)) return {}
+        val entry =
+            synchronized(lock) {
+                (liveByPath[file.absolutePath] ?: retiredPurgeIdentities[file.absolutePath])
+                    ?.takeUnless { file.absolutePath in purgedByRemovalPaths }
+                    ?.also { it.removalCallbacks += stop }
+            }
+        if (entry == null) stop()
+        return {
+            synchronized(lock) { entry?.removalCallbacks?.remove(stop) }
+            Unit
+        }
+    }
+
+    /** Stops registered decoders after retirement, without holding the store lock during callbacks. */
+    fun stopRemovedPlayback(files: Set<File>) {
+        val callbacks =
+            synchronized(lock) {
+                files.flatMap { retiredPurgeIdentities[it.absolutePath]?.removalCallbacks.orEmpty() }
+            }
+        callbacks.forEach { it() }
+    }
+
+    /** Retires matching copies before IO and keeps their paths indexed until checked unlink succeeds. */
+    fun retireAttachments(
+        account: String,
+        groupIdHex: String? = null,
+        messageIdsHex: Set<String> = emptySet(),
+        attachmentIndex: Int? = null,
+    ): Set<File> =
+        synchronized(lock) {
+            val matched =
+                (liveByPath.values + retiredPurgeIdentities.values)
+                    .filter {
+                        it.key.owner?.matches(account, groupIdHex, messageIdsHex, attachmentIndex) == true
+                    }.distinctBy { it.file.absolutePath }
+            matched.forEach { entry ->
+                val path = entry.file.absolutePath
+                liveByPath.remove(path)
+                pendingEntries.remove(entry)
+                if (committedByKey[entry.key] === entry) committedByKey.remove(entry.key)
+                retiredPurgeIdentities[path] = entry
+                purgedByRemovalPaths += path
+            }
+            matched.mapTo(HashSet()) { it.file }
+        }
 
     /**
      * Removes and schedules deletion of every tracked ephemeral copy (live or retired-but-held) under [cacheRoot]

@@ -93,6 +93,7 @@ internal suspend fun materializeDocumentFile(
         messageIdHex = messageIdHex,
         attachmentIndex = attachmentIndex,
         reference = reference,
+        ownership = controller.sharedAttachmentOwnership(messageIdHex),
         requireVerification = requireVerification,
         resolveVerification = { controller.retainedDocumentAsset(messageIdHex, attachmentIndex) },
         resolveSource = {

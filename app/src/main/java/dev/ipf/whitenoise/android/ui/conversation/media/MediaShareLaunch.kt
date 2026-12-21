@@ -3,11 +3,13 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.annotation.StringRes
+import dev.ipf.whitenoise.android.media.AttachmentBodyFence
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
+import dev.ipf.whitenoise.android.media.SharedMediaOwnership
 import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.forgetSharedMediaMessageFiles
@@ -46,12 +48,19 @@ internal suspend fun shareVideo(
     messageFence: Long = AttachmentCachePublication.captureMessageFence(),
     writePermit: SharedPlaintextWrite = captureSharedPlaintextWrite(accountRef),
     beforeLaunch: () -> Unit = {},
+    ownership: SharedMediaOwnership? = null,
+    attachmentIndex: Int = 0,
+    bodyToken: AttachmentBodyFence.Token? = AttachmentBodyFence.capture(accountRef),
 ): Result<Unit> =
     runCatchingCancellable {
+        val token = bodyToken ?: throw CancellationException("shared attachment cleanup is in progress")
         var stagedFile: java.io.File? = null
         try {
             val uri =
                 withSharedPlaintextWrite(writePermit) {
+                    if (!AttachmentBodyFence.isCurrent(token)) {
+                        throw CancellationException("shared attachment was removed")
+                    }
                     requireVideoMessageFenceCurrent(messageFence, messageIdHex, ciphertextSha256)
                     val (file, providerUri) =
                         stageSharedVideoFile(
@@ -62,6 +71,9 @@ internal suspend fun shareVideo(
                             messageIdHex,
                             ciphertextSha256,
                             messageFence,
+                            ownership,
+                            attachmentIndex,
+                            token,
                         )
                     stagedFile = file
                     providerUri
@@ -103,6 +115,9 @@ private fun stageSharedVideoFile(
     messageIdHex: String?,
     ciphertextSha256: String?,
     messageFence: Long,
+    ownership: SharedMediaOwnership?,
+    attachmentIndex: Int,
+    bodyToken: AttachmentBodyFence.Token,
 ): Pair<java.io.File, Uri> {
     val dir = java.io.File(context.cacheDir, MediaCacheDirs.SHARED).apply { mkdirs() }
     val safeName = MediaPipeline.safeDisplayName(fileName)
@@ -120,6 +135,9 @@ private fun stageSharedVideoFile(
             messageIdHex = messageIdHex,
             ciphertextSha256 = ciphertextSha256,
             messageFenceGeneration = messageFence,
+            attachmentIndex = attachmentIndex,
+            ownership = ownership,
+            bodyToken = bodyToken,
         )
     } catch (failure: java.io.IOException) {
         runCatching { file.delete() }
@@ -168,6 +186,10 @@ internal suspend fun shareMediaViewerAttachment(
     val retainedBytes =
         retainedMediaFileBytes(controller, request.messageIdHex, request.attachmentIndex, request.mine)
     if (MediaReferenceSupport.isVideoMedia(request.reference) && retainedBytes != null) {
+        val bodyToken =
+            AttachmentBodyFence.capture(accountRef)
+                ?: throw CancellationException("shared attachment cleanup is in progress")
+        val ownership = controller.sharedAttachmentOwnership(request.messageIdHex)
         val messageFence = AttachmentCachePublication.captureMessageFence()
         val writePermit = captureSharedPlaintextWrite(accountRef)
         withMaterializedVideoFile(
@@ -190,6 +212,9 @@ internal suspend fun shareMediaViewerAttachment(
                 messageFence = messageFence,
                 writePermit = writePermit,
                 beforeLaunch = video.publishGate(requireOwner),
+                ownership = ownership,
+                attachmentIndex = request.attachmentIndex,
+                bodyToken = bodyToken,
             ).getOrThrow()
         }
     } else {
@@ -210,6 +235,7 @@ internal suspend fun shareMediaViewerAttachment(
                     mine = request.mine,
                 )
             },
+            ownership = controller.sharedAttachmentOwnership(request.messageIdHex),
         ) {
             attachmentSource(
                 controller,

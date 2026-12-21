@@ -15,17 +15,17 @@ internal fun wipeLegacyDiskCachePlaintext(cacheDir: File): Boolean {
         return directoryAbsent
     }
     var complete = true
-    for (file in files) {
-        if (!file.isFile || !file.name.endsWith(LEGACY_SUFFIX)) continue
-        val deleted = runCatching { file.delete() || !file.exists() }.getOrDefault(false)
-        if (!deleted) {
-            complete = false
-            Log.w(TAG, "failed to delete legacy plaintext")
-            continue
+    files
+        .filter { it.isFile && it.name.endsWith(LEGACY_SUFFIX) }
+        .forEach { file ->
+            val deleted = runCatching { file.delete() || !file.exists() }.getOrDefault(false)
+            if (deleted) {
+                val encryptedPeer = File(file.parentFile, file.name.removeSuffix(LEGACY_SUFFIX) + SUFFIX)
+                if (!encryptedPeer.isFile) runCatching { legacyTagFileFor(file, LEGACY_SUFFIX).delete() }
+            } else {
+                complete = false
+                Log.w(TAG, "failed to delete legacy plaintext")
+            }
         }
-        val encryptedPeer = File(file.parentFile, file.name.removeSuffix(LEGACY_SUFFIX) + SUFFIX)
-        if (!encryptedPeer.isFile) runCatching { legacyTagFileFor(file, LEGACY_SUFFIX).delete() }
-    }
     return complete
 }
-

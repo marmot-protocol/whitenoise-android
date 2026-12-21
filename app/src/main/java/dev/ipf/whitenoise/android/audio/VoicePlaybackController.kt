@@ -231,6 +231,12 @@ object VoicePlaybackController {
         clearDurationCache()
     }
 
+    /** Stops the removed active input and invalidates pending duration results for captured paths. */
+    internal fun retireAttachmentPaths(paths: Set<String>) {
+        if (ephemeralHold.ownsAny(paths)) stop()
+        durationCache.forgetPaths(paths)
+    }
+
     internal fun cachedDurationForTest(file: File): Int? = durationCache.cachedForTest(file)
 
     internal fun seedDurationCacheForTest(

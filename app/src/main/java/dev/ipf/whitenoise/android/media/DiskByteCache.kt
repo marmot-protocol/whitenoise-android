@@ -29,6 +29,9 @@ import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.SUFFIX
 import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.TAG
 import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.TMP_SUFFIX
 import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.WrittenEnvelope
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.ensurePlaintextAllocationFits
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.requirePayloadExhausted
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.validatePlaintext
 import dev.ipf.whitenoise.android.state.StalenessGuard
 import java.io.File
 import java.io.FileInputStream
@@ -95,6 +98,8 @@ internal class DiskByteCache(
     private val afterLeasePlaintextWritten: () -> Unit = {},
     private val durableSync: Boolean = true,
     private val entryNamespace: String = "",
+    private val deleteFile: (File) -> Boolean = File::delete,
+    private val bodyFenceAccount: ((String) -> String)? = null,
 ) {
     /** Returns the private cache root shared by encrypted entries and ephemeral leases. */
     internal fun siblingCacheRoot(): File = cacheDir.parentFile ?: cacheDir
@@ -167,6 +172,7 @@ internal class DiskByteCache(
      * Reports false before the first off-thread hydration so composition callers never perform directory I/O.
      */
     fun contains(key: String): Boolean {
+        if (!isDiskCacheBodyReadable(key, bodyFenceAccount)) return false
         val hashed = fileNameFor(key)
         return synchronized(this) { hydrated && index.containsKey(hashed) }
     }
@@ -176,6 +182,7 @@ internal class DiskByteCache(
 
     /** Like [containsAfterHydration], separating unresolved startup-read envelopes from misses. */
     internal fun presenceAfterHydration(key: String): DiskByteCachePresence {
+        if (!isDiskCacheBodyReadable(key, bodyFenceAccount)) return DiskByteCachePresence.Absent
         ensureHydrated()
         val hashed = fileNameFor(key)
         return synchronized(publicationLock) {
@@ -192,6 +199,7 @@ internal class DiskByteCache(
 
     /** The plaintext size recorded for [key] in the index, read without decrypting anything, or null on a miss. */
     fun plaintextSizeOf(key: String): Long? {
+        if (!isDiskCacheBodyReadable(key, bodyFenceAccount)) return null
         ensureHydrated()
         val hashed = fileNameFor(key)
         return synchronized(this) { index[hashed]?.plaintextSize }
@@ -215,6 +223,8 @@ internal class DiskByteCache(
         smallOnly: Boolean,
         maxBytes: Long = Long.MAX_VALUE,
     ): ByteArray? {
+        val bodyToken = captureDiskCacheBodyToken(key, bodyFenceAccount)
+        if (bodyFenceAccount != null && bodyToken == null) return null
         val hashed = fileNameFor(key)
         ensureHydrated()
         // Look up (and LRU-promote) the entry under the lock, then read the
@@ -238,6 +248,7 @@ internal class DiskByteCache(
                 // was wiped mid-read. Mirrors put()'s write-side guard (#154).
                 // See #376.
                 if (!isEntryCurrent(hashed, entry, generation)) return@executeEncryptedRead null
+                if (!isDiskCacheBodyCurrent(bodyToken, bodyFenceAccount)) return@executeEncryptedRead null
                 touchEntryIfStale(entry)
                 bytes
             }
@@ -286,6 +297,8 @@ internal class DiskByteCache(
         key: String,
         cancellationCheck: () -> Unit = {},
     ): DiskByteCacheLease? {
+        val bodyToken = captureDiskCacheBodyToken(key, bodyFenceAccount)
+        if (bodyFenceAccount != null && bodyToken == null) return null
         val hashed = fileNameFor(key)
         ensureHydrated()
         val (entry, generation) = synchronized(this) { (index[hashed] ?: return null) to cacheLifetime.capture() }
@@ -308,6 +321,7 @@ internal class DiskByteCache(
                 afterLeasePlaintextWritten()
                 cancellationCheck()
                 if (!isEntryCurrent(hashed, entry, generation)) return@executeEncryptedRead null
+                if (!isDiskCacheBodyCurrent(bodyToken, bodyFenceAccount)) return@executeEncryptedRead null
                 touchEntryIfStale(entry)
                 leased = true
                 @Suppress("MissingUseCall") // Caller owns closing the returned lease.
@@ -394,6 +408,7 @@ internal class DiskByteCache(
         bytes: ByteArray,
         token: DiskByteCachePublicationToken,
         ciphertextTag: String? = null,
+        bodyToken: AttachmentBodyFence.Token? = null,
     ) {
         if (bytes.isEmpty() || bytes.size.toLong() > entryByteLimit) return
         if (synchronized(this) { !publicationTokenIsCurrent(token) }) return
@@ -412,7 +427,9 @@ internal class DiskByteCache(
             abortPut(putContext.tmp)
             return
         }
-        val evicted = commitPut(hashed, file, bytes.size.toLong(), token, ciphertextTag, putContext, written) ?: return
+        val evicted =
+            commitPut(hashed, file, bytes.size.toLong(), token, ciphertextTag, putContext, written, bodyToken)
+                ?: return
         deleteStaleEntries(evicted)
         onMutation()
     }
@@ -468,6 +485,7 @@ internal class DiskByteCache(
         ciphertextTag: String?,
         putContext: PutContext,
         written: WrittenEnvelope,
+        bodyToken: AttachmentBodyFence.Token?,
     ): List<Pair<String, List<File>>>? =
         withFilePublication {
             // A concurrent clear() (sign-out / account switch) or expiry sweep may
@@ -480,7 +498,7 @@ internal class DiskByteCache(
                         index[hashed] === putContext.existingSnapshot &&
                         unresolvedEnvelopes.contains(hashed) == putContext.unresolvedAtStart
                 }
-            if (!canPublish || !renameFile(putContext.tmp, file)) {
+            if (!canPublish || !publishDiskCacheRename(putContext.tmp, file, bodyToken, renameFile)) {
                 abortPut(putContext.tmp)
                 return@withFilePublication null
             }
@@ -510,6 +528,42 @@ internal class DiskByteCache(
      * from the L2 cache after expiry. No-op if absent.
      */
     fun remove(key: String) = removeStoredEntry(fileNameFor(key))
+
+    /** Deletes one logical entry only when every file is gone; failure preserves its retry inventory. */
+    fun checkedRemove(key: String): Boolean = checkedRemoveStoredEntry(fileNameFor(key))
+
+    /** Deletes an enumerated opaque slot without losing its index or unresolved record on unlink failure. */
+    fun checkedRemoveStoredEntry(hashed: String): Boolean {
+        ensureHydrated()
+        val removed =
+            withFilePublication {
+                val entry = synchronized(this) { index[hashed] }
+                val files = entry?.let(::filesFor) ?: filesForUnresolved(hashed)
+                if (!checkedDeleteDiskCacheEntry(cacheDir, hashed, files, deleteFile)) return@withFilePublication false
+                synchronized(this) {
+                    if (entry != null) detachEntryLocked(hashed, entry)
+                    unresolvedEnvelopes.remove(hashed)
+                }
+                true
+            }
+        if (removed) onMutation()
+        return removed
+    }
+
+    /** Visits every persisted envelope, rejecting unreadable entries and checking deletion of unindexed artifacts. */
+    fun checkedForEachStoredEntry(visit: (String, ByteArray) -> Boolean): Boolean {
+        ensureHydrated()
+        val generation = cacheLifetime.capture()
+        val files = checkedDiskCacheFiles(cacheDir) ?: return false
+        var complete = checkedDeleteDiskCacheFiles(files.filter { it.name.endsWith(TMP_SUFFIX) }, deleteFile)
+        files.filter { it.name.endsWith(SUFFIX) }.forEach { file ->
+            val entry = synchronized(this) { index[file.name] }
+            val bytes = entry?.let { runCatching { readEncrypted(it, file.name) }.getOrNull() }
+            val visited = if (bytes == null) checkedRemoveStoredEntry(file.name) else visit(file.name, bytes)
+            if (!visited) complete = false
+        }
+        return complete && cacheLifetime.isCurrent(generation)
+    }
 
     /** Removes an opaque slot returned by [forEachStoredEntry], preserving concurrent publication fencing. */
     private fun removeStoredEntry(hashed: String) {
@@ -630,19 +684,9 @@ internal class DiskByteCache(
             val files =
                 synchronized(publicationLock) {
                     synchronized(this) {
-                        // Revoke older readers, writers and filename lookups before exposing the cleared index.
-                        cacheLifetime.advance()
-                        synchronized(fileNameMemo) {
-                            // Memoized keys can contain account and attachment identifiers.
-                            fileNameMemoLifetime.advance()
-                            fileNameMemo.clear()
-                        }
+                        advanceAndClearMemoLocked()
                         val indexed = index.values.flatMap(::filesFor).toSet()
-                        index.clear()
-                        unresolvedEnvelopes.clear()
-                        hydrationEnumerationFailed = false
-                        residentBytes = 0L
-                        hydrated = true
+                        resetIndexLocked()
                         indexed
                     }
                 }
@@ -650,6 +694,45 @@ internal class DiskByteCache(
             wipeDiskCacheDirectory(cacheDir, files, suffixes, onFailure)
         }
         onMutation()
+    }
+
+    /** Clears disposable entries globally and retains the complete retry inventory if any unlink or scan fails. */
+    fun checkedClear(): Boolean {
+        val removed =
+            directoryMutationLock.write {
+                synchronized(publicationLock) {
+                    val indexed =
+                        synchronized(this) {
+                            advanceAndClearMemoLocked()
+                            index.values.flatMap(::filesFor) + unresolvedEnvelopes.flatMap(::filesForUnresolved)
+                        }
+                    val suffixes = listOf(SUFFIX, LEGACY_SUFFIX, TMP_SUFFIX, DISK_CACHE_LEGACY_TAG_SUFFIX)
+                    val cleared = checkedClearDiskCacheDirectory(cacheDir, indexed, suffixes, deleteFile)
+                    if (!cleared) return@synchronized false
+                    synchronized(this) { resetIndexLocked() }
+                    true
+                }
+            }
+        onMutation()
+        return removed
+    }
+
+    /** Revokes readers, writers and memoized keys before clearing index state. Caller holds `this`. */
+    private fun advanceAndClearMemoLocked() {
+        cacheLifetime.advance()
+        synchronized(fileNameMemo) {
+            fileNameMemoLifetime.advance()
+            fileNameMemo.clear()
+        }
+    }
+
+    /** Resets in-memory accounting after a clear. Caller holds `this`. */
+    private fun resetIndexLocked() {
+        index.clear()
+        unresolvedEnvelopes.clear()
+        hydrationEnumerationFailed = false
+        residentBytes = 0L
+        hydrated = true
     }
 
     /** Runs [block] under the publication lock while excluding a concurrent [clear]. */
@@ -966,12 +1049,12 @@ internal class DiskByteCache(
                         if (maxPlaintextBytes != null && plaintextBytes > maxPlaintextBytes) {
                             return@openAuthenticatedEnvelope null
                         }
-                        ensurePlaintextAllocationFits(plaintextBytes)
+                        ensurePlaintextAllocationFits(plaintextBytes, entryByteLimit, availablePlaintextAllocationBytes)
                         val plaintext = plaintextAllocator(plaintextBytes.toInt())
                         streamChunkedPayload(input, plaintextBytes, payloadAad) { decrypted, offset, chunkBytes ->
                             System.arraycopy(decrypted, 0, plaintext, offset, chunkBytes)
                         }
-                        validatePlaintext(plaintext)
+                        validatePlaintext(plaintext, entryByteLimit)
                         plaintext
                     }
                     else ->
@@ -1034,14 +1117,15 @@ internal class DiskByteCache(
         val maxLegacy = minOf(LEGACY_SINGLE_PAYLOAD_MAX_BYTES.toLong(), entryByteLimit)
         requireCacheEnvelope(plaintextBytes <= maxLegacy, "legacy encrypted cache payload exceeds safe limit")
         if (maxPlaintextBytes != null && plaintextBytes > maxPlaintextBytes) return null
-        ensurePlaintextAllocationFits(Math.addExact(ciphertextBytes, plaintextBytes))
+        val allocBytes = Math.addExact(ciphertextBytes, plaintextBytes)
+        ensurePlaintextAllocationFits(allocBytes, entryByteLimit, availablePlaintextAllocationBytes)
         val payloadIv = input.readExactly(AES_GCM_IV_BYTES)
         cancellationCheck()
         val ciphertext = input.readExactly(ciphertextBytes.toInt())
         requirePayloadExhausted(input)
         cancellationCheck()
         val plaintext = newAesGcmDecryptCipher(keyProvider.getOrCreate(), payloadIv, payloadAad).doFinal(ciphertext)
-        validatePlaintext(plaintext)
+        validatePlaintext(plaintext, entryByteLimit)
         requireCacheEnvelope(plaintext.size.toLong() == plaintextBytes, "invalid decrypted cache payload length")
         return plaintext
     }
@@ -1070,26 +1154,6 @@ internal class DiskByteCache(
         }
         requirePayloadExhausted(input)
         if (processed != plaintextBytes) throw IOException("invalid decrypted cache payload length")
-    }
-
-    /** Rejects trailing unauthenticated or undeclared bytes after the expected payload. */
-    private fun requirePayloadExhausted(input: InputStream) {
-        if (input.read() >= 0) throw IOException("encrypted cache payload exceeds entry limit")
-    }
-
-    /** Enforces entry and live-heap budgets before allocating plaintext storage. */
-    private fun ensurePlaintextAllocationFits(plaintextBytes: Long) {
-        val allocationLimit = minOf(entryByteLimit, Int.MAX_VALUE.toLong())
-        if (plaintextBytes !in 1L..allocationLimit) throw IOException("decrypted cache payload exceeds entry limit")
-        if (plaintextBytes > availablePlaintextAllocationBytes()) {
-            throw IOException("decrypted cache payload exceeds memory budget")
-        }
-    }
-
-    /** Enforces non-empty, bounded plaintext after authenticated decryption. */
-    private fun validatePlaintext(plaintext: ByteArray) {
-        if (plaintext.isEmpty()) throw IOException("empty decrypted cache payload")
-        if (plaintext.size.toLong() > entryByteLimit) throw IOException("decrypted cache payload exceeds entry limit")
     }
 
     /** Removes a corrupt envelope only if it is still the entry that failed authentication. */

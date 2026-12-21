@@ -10,23 +10,11 @@ import android.net.Uri
 import android.os.Build
 import androidx.annotation.VisibleForTesting
 import dev.ipf.whitenoise.android.BuildConfig
-import dev.ipf.whitenoise.android.media.AttachmentCachePublication
-import dev.ipf.whitenoise.android.media.AttachmentPlaintext
-import dev.ipf.whitenoise.android.media.MediaCacheDirs
-import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
-import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
-import dev.ipf.whitenoise.android.media.exportFileName
-import dev.ipf.whitenoise.android.media.exportMime
-import dev.ipf.whitenoise.android.media.recordSharedMediaMessageFile
-import dev.ipf.whitenoise.android.media.scheduleSharedFileCleanup
-import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
-import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
+import dev.ipf.whitenoise.android.media.verifiedMime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
-private val documentMaterializations = SingleFlight<String, java.io.File>()
-private val documentGrantNamespace = java.util.UUID.randomUUID()
 private const val MAX_DOCUMENT_EXTENSION_LENGTH = 12
 internal const val ANDROID_PACKAGE_MIME = "application/vnd.android.package-archive"
 internal const val GENERIC_BINARY_MIME = "application/octet-stream"
@@ -91,136 +79,6 @@ private val ACTIVE_CONTENT_EXTENSIONS =
     )
 private const val INERT_TEXT_MIME = "text/plain"
 private const val INERT_TEXT_EXTENSION = "txt"
-
-/**
- * Materialize a general document once into the bounded shared-media cache.
- * Opening and saving both reuse this complete artifact, avoiding a second
- * multi-megabyte byte-array-to-file copy after an attachment was downloaded.
- */
-@VisibleForTesting
-internal suspend fun materializeDocumentAttachment(
-    context: Context,
-    accountRef: String,
-    messageIdHex: String,
-    attachmentIndex: Int,
-    reference: dev.ipf.marmotkit.MediaAttachmentReferenceFfi,
-    resolveBytes: suspend () -> ByteArray,
-): java.io.File =
-    materializeDocumentAttachmentSource(context, accountRef, messageIdHex, attachmentIndex, reference) {
-        AttachmentPlaintext.Bytes(resolveBytes())
-    }
-
-/** Publishes a closeable document source and reuses a complete stable viewer file. */
-@Suppress("LongParameterList")
-internal suspend fun materializeDocumentAttachmentSource(
-    context: Context,
-    accountRef: String,
-    messageIdHex: String,
-    attachmentIndex: Int,
-    reference: dev.ipf.marmotkit.MediaAttachmentReferenceFfi,
-    requireVerification: Boolean = false,
-    resolveVerification: (suspend () -> dev.ipf.marmotkit.AttachmentLocalAssetFfi?)? = null,
-    resolveSource: suspend () -> AttachmentPlaintext,
-): java.io.File {
-    val writeGeneration = captureSharedPlaintextWrite(accountRef)
-    val file =
-        withContext(Dispatchers.IO) {
-            documentAttachmentCacheFile(context, accountRef, messageIdHex, attachmentIndex, reference, writeGeneration)
-        }
-    val attachmentKey =
-        AttachmentCachePublication.attachmentKey(messageIdHex, attachmentIndex, reference.sourceEpoch)
-    val flightKey = documentMaterializationFlightKey(file, requireVerification)
-    return documentMaterializations.run(flightKey) {
-        withContext(Dispatchers.IO) {
-            val permit =
-                AttachmentCachePublication.capturePermit(attachmentKey, reference.ciphertextSha256)
-                    ?: throw java.io.IOException("attachment cache publication unavailable")
-            val metadata = if (requireVerification) resolveVerification?.invoke() else null
-            val existing =
-                withSharedPlaintextWrite(writeGeneration) {
-                    // Removal may have purged the file while we checked its verdict. Do not start a new download.
-                    ensureViewerCurrent(attachmentKey, permit)
-                    val candidate = if (requireVerification) file.verifiedViewer(metadata) else file
-                    validatedAttachmentCacheFile(candidate)?.also {
-                        scheduleSharedFileCleanup(context)
-                    }
-                }
-            existing ?: run {
-                resolveSource().use { source ->
-                    val artifact = file.forVerifiedDocument(source.requireDocumentVerification(requireVerification))
-                    withSharedPlaintextWrite(writeGeneration) {
-                        // Resolve first. A slow download may outlive every previous cleanup job.
-                        // Arm under the publication lock so the worker cannot miss this file, even
-                        // during a long copy, and a failed enqueue cannot leave new plaintext.
-                        scheduleSharedFileCleanup(context)
-                        ensureViewerCurrent(attachmentKey, permit)
-                        validatedAttachmentCacheFile(artifact)?.takeIf { it.length() == source.size }?.let {
-                            return@withSharedPlaintextWrite it
-                        }
-                        val published =
-                            AttachmentCachePublication.publishSourceWithPermit(
-                                attachmentKey,
-                                artifact,
-                                source,
-                                permit,
-                            )
-                        if (!published) {
-                            throw java.io.IOException("attachment cache publication aborted")
-                        }
-                        recordSharedMediaMessageFile(
-                            context = context,
-                            file = artifact,
-                            messageIdHex = messageIdHex,
-                            ciphertextSha256 = reference.ciphertextSha256,
-                            attachmentIndex = attachmentIndex,
-                            messageFenceGeneration = permit.messageGeneration,
-                        )
-                        artifact
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun AttachmentPlaintext.requireDocumentVerification(requireVerification: Boolean) =
-    if (requireVerification && verification == null) {
-        throw java.io.IOException("attachment verification unavailable")
-    } else {
-        verification
-    }
-
-private fun documentAttachmentCacheFile(
-    context: Context,
-    accountRef: String,
-    messageIdHex: String,
-    attachmentIndex: Int,
-    reference: dev.ipf.marmotkit.MediaAttachmentReferenceFfi,
-    writeGeneration: SharedPlaintextWrite,
-): java.io.File {
-    // A surviving OS grant to a previously evicted file cannot regain access when it is staged after a wipe or restart.
-    val digestInput =
-        (
-            "$documentGrantNamespace\u0000$writeGeneration\u0000$messageIdHex\u0000$attachmentIndex\u0000" +
-                "${reference.plaintextSha256}\u0000" +
-                "${reference.ciphertextSha256}\u0000${reference.sourceEpoch}"
-        ).toByteArray()
-    val digest =
-        java.security.MessageDigest
-            .getInstance("SHA-256")
-            .digest(digestInput)
-            .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
-    val extension = documentAttachmentExtension(reference.fileName, reference.mediaType)
-    return java.io.File(
-        java.io.File(context.cacheDir, MediaCacheDirs.SHARED),
-        "${sharedPlaintextPrefix(context, accountRef)}document_$digest.$extension",
-    )
-}
-
-private fun documentAttachmentExtension(
-    fileName: String,
-    mediaType: String,
-): String = inertDocumentExtension(documentHandoffExtension(fileName, mediaType), mediaType)
 
 /**
  * The sender chooses both the file name and the declared type. When they name two different known types, the cached

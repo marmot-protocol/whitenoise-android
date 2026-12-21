@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.content.Context
 import android.util.Log
-import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -59,18 +58,11 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController.PlaybackStartResult
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
-import dev.ipf.whitenoise.android.media.AttachmentPlaintext
-import dev.ipf.whitenoise.android.media.EphemeralPlaybackSlot
-import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
-import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.KeyedMutexPool
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticAttachmentDownloadSuppressed
-import dev.ipf.whitenoise.android.state.downloadAttachmentSource
-import dev.ipf.whitenoise.android.state.evictCachedAttachment
 import dev.ipf.whitenoise.android.state.readerDownloadParkedForStorage
 import dev.ipf.whitenoise.android.state.recordReaderParkedDownload
 import dev.ipf.whitenoise.android.state.retryAttachmentTransfer
@@ -82,12 +74,9 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceSendingIndicator
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMediaTileShape
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMetrics
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /** Referential screen owner plus its account/runtime generations. */
@@ -120,7 +109,7 @@ internal data class VoicePresentationAttachmentKey(
 )
 
 /** Captures one exact controller/app/account/runtime generation for state and source ownership. */
-private fun voicePresentationOwnerKey(
+internal fun voicePresentationOwnerKey(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     accountRef: String?,
@@ -190,7 +179,7 @@ internal fun MediaVoiceBubble(
     val epoch = reference.sourceEpoch
     val pillKey = voicePlaybackKey(messageIdHex, attachmentIndex, epoch)
 
-    val cachedVoice = rememberCachedVoiceAttachmentFileState(context, messageIdHex, attachmentIndex, reference)
+    val cachedVoice = rememberCachedVoiceAttachmentFileState(messageIdHex, attachmentIndex, reference, controller)
     var localFile by cachedVoice.file
     val retained =
         rememberLocalAttachmentAvailability(

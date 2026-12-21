@@ -50,7 +50,9 @@ internal suspend fun WhiteNoiseAppState.clearSignedOutAccountResidue(accountRef:
     ImageSearchCache.shared.clear()
     attemptResidueCleanup("clipboard") { clearOwnedSensitiveClipboard(appContext) }
     cancelNotificationActionsFor(accountRef)
-    return wipeSignedOutMedia(accountRef)
+    val cursorCleared = clearAttachmentRemovalAccount(accountRef)
+    val mediaCleared = wipeSignedOutMedia(accountRef)
+    return cursorCleared && mediaCleared
 }
 
 /**
@@ -136,6 +138,9 @@ internal fun WhiteNoiseAppState.scheduleAccountResidueReconciliation(
     scheduleScopedSettingsMigration(accounts, accountListToken)
     val absent = AccountResidueMatch.absentFrom(accounts)
     mutationsScope.launch(Dispatchers.IO) {
+        attemptResidueCleanup("signed-out attachment cursor") {
+            clearSignedOutAttachmentRemovalCursors(accounts, accountListToken)
+        }
         accountResidueStores().forEach { store ->
             attemptResidueCleanup("account choice retention") {
                 accountListLifetime.runIfCurrent(accountListToken) { store.removeAccounts(absent) }

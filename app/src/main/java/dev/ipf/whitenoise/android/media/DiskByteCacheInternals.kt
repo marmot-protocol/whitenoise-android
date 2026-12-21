@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.media
 
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
 
 /** Internal index records and unchanged envelope constants for [DiskByteCache]. */
 internal object DiskByteCacheInternals {
@@ -98,4 +100,31 @@ internal object DiskByteCacheInternals {
     val ENVELOPE_MAGIC = byteArrayOf('W'.code.toByte(), 'N'.code.toByte(), 'D'.code.toByte(), 'C'.code.toByte())
     val METADATA_AAD_DOMAIN = "WN-DC-META".toByteArray(Charsets.UTF_8)
     val PAYLOAD_AAD_DOMAIN = "WN-DC-PAY".toByteArray(Charsets.UTF_8)
+
+    /** Rejects trailing unauthenticated or undeclared bytes after the expected payload. */
+    fun requirePayloadExhausted(input: InputStream) {
+        if (input.read() >= 0) throw IOException("encrypted cache payload exceeds entry limit")
+    }
+
+    /** Enforces entry and live-heap budgets before allocating plaintext storage. */
+    fun ensurePlaintextAllocationFits(
+        plaintextBytes: Long,
+        entryByteLimit: Long,
+        availableBytes: () -> Long,
+    ) {
+        val allocationLimit = minOf(entryByteLimit, Int.MAX_VALUE.toLong())
+        if (plaintextBytes !in 1L..allocationLimit) throw IOException("decrypted cache payload exceeds entry limit")
+        if (plaintextBytes > availableBytes()) {
+            throw IOException("decrypted cache payload exceeds memory budget")
+        }
+    }
+
+    /** Enforces non-empty, bounded plaintext after authenticated decryption. */
+    fun validatePlaintext(
+        plaintext: ByteArray,
+        entryByteLimit: Long,
+    ) {
+        if (plaintext.isEmpty()) throw IOException("empty decrypted cache payload")
+        if (plaintext.size.toLong() > entryByteLimit) throw IOException("decrypted cache payload exceeds entry limit")
+    }
 }

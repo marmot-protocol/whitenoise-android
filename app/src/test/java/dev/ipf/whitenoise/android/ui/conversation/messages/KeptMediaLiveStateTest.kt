@@ -17,8 +17,14 @@ import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.cacheMediaPlaintext
+import dev.ipf.whitenoise.android.state.cacheMediaThumbnail
+import dev.ipf.whitenoise.android.state.cacheThumbnail
+import dev.ipf.whitenoise.android.state.cachedMediaThumbnail
 import dev.ipf.whitenoise.android.state.localAssetFixture
 import dev.ipf.whitenoise.android.state.mediaCacheKey
+import dev.ipf.whitenoise.android.state.mediaMemoryCacheKeysSnapshot
+import dev.ipf.whitenoise.android.state.removeMediaMemoryCacheEntry
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope

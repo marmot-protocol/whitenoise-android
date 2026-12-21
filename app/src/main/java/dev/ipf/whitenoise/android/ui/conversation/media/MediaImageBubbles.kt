@@ -47,6 +47,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.HostPerformanceAttemptSlot
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.cacheThumbnail
 import dev.ipf.whitenoise.android.state.displayAttachmentNativeState
 import dev.ipf.whitenoise.android.state.displayThumbnailRequest
 import dev.ipf.whitenoise.android.state.displayThumbnailRequestCurrent
@@ -529,23 +530,6 @@ internal fun MediaImageGridTile(
         if (uploading) MediaTileUploadingScrim(Modifier.fillMaxSize())
     }
 }
-
-/** Everything an image surface's layout reads from [rememberImageLoadState]. */
-internal class ImageLoadState(
-    val decodeRequest: ThumbnailDecodeRequest,
-    val presentation: DecodedAttachmentPresentation?,
-    val failed: Boolean,
-    val storageFailed: Boolean,
-    val tooLargeToPreview: Boolean,
-    val transfer: TileTransfer,
-    val startDownload: Boolean,
-    val downloadActionReady: Boolean,
-    val cachedPlaintextOnEntry: Boolean,
-    val retainedPlaintextOnEntry: Boolean,
-    val animationSource: InlineAnimationSource,
-    val mediaApplyHostAttempt: HostPerformanceAttemptSlot,
-    val markFailed: (Throwable?) -> Unit,
-)
 
 /**
  * The image load shared by the single bubble and album tiles: thumbnail cache seed, failed, storage-parked and

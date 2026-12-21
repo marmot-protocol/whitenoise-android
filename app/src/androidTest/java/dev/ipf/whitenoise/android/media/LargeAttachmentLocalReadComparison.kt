@@ -6,6 +6,7 @@ import dev.ipf.whitenoise.android.state.DISK_MEDIA_CACHE_MAX_ENTRY_BYTES
 import dev.ipf.whitenoise.android.state.NativeAttachmentLocalAccess
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cacheKey
+import dev.ipf.whitenoise.android.state.cachedMediaPlaintext
 import dev.ipf.whitenoise.android.state.downloadAttachmentPlaintextSource
 import dev.ipf.whitenoise.android.state.resolveNativeAttachmentTarget
 import kotlinx.coroutines.Dispatchers

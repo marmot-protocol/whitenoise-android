@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.state.ATTACHMENT_PRESENTATION_MAX_BYTES
 import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
 import dev.ipf.whitenoise.android.state.StoredAttachment
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.cachedMediaThumbnail
 import dev.ipf.whitenoise.android.state.findNativeAttachment
 import dev.ipf.whitenoise.android.state.mediaCacheKey
 import dev.ipf.whitenoise.android.state.openNativeAttachment
@@ -205,7 +206,14 @@ private suspend fun decodeStoredVideoThumbnail(
         // Only a video the app already holds as a file has a poster here; copying a large video out just for a
         // thumbnail would cost more than the row is worth.
         decodeStoredVideoPoster {
-            cachedVideoAttachmentFile(context, attachment.messageIdHex, attachment.attachmentIndex, reference)
+            cachedVideoAttachmentFile(
+                context = context,
+                messageIdHex = attachment.messageIdHex,
+                attachmentIndex = attachment.attachmentIndex,
+                reference = reference,
+                account = account,
+                group = attachment.groupIdHex,
+            )
         }
     }
 

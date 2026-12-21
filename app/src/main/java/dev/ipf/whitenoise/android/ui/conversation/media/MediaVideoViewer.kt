@@ -103,8 +103,8 @@ internal fun VideoViewerPage(
     val fallbackResumePositions = remember(contentKey) { VideoResumePositions(capacity = 1) }
     val pendingSeekAfterRetireMs = remember(contentKey) { mutableStateOf<Long?>(null) }
     val localFileState =
-        rememberCachedVideoAttachmentFileState(
-            context = context,
+        rememberControllerCachedVideoFile(
+            controller = controller,
             messageIdHex = messageIdHex,
             attachmentIndex = attachmentIndex,
             reference = reference,

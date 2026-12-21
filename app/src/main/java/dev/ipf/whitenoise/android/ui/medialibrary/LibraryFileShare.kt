@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
+import dev.ipf.whitenoise.android.media.SharedMediaOwnership
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.OwnedAttachmentHandoff
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -21,6 +22,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.acquireAttachmentHandoff
 import dev.ipf.whitenoise.android.ui.conversation.media.attachmentSource
 import dev.ipf.whitenoise.android.ui.conversation.media.presentMediaLaunchFailure
 import dev.ipf.whitenoise.android.ui.conversation.media.shareAttachmentExternally
+import dev.ipf.whitenoise.android.ui.conversation.media.sharedAttachmentOwnership
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -101,6 +103,7 @@ internal fun rememberLibraryFileShares(
                     accountRef = checkNotNull(controller.conversationAccountRef),
                     row = row,
                     chooserTitle = chooserTitle,
+                    ownership = controller.sharedAttachmentOwnership(row.messageIdHex),
                     currentRow = {
                         val owned = { controller.ownsRetainedForegroundPresentation }
                         val resolve = currentResolver
@@ -135,6 +138,7 @@ internal suspend fun shareLibraryFile(
     chooserTitle: String,
     currentRow: suspend () -> SharedMediaRow?,
     acquireHandoff: (suspend () -> OwnedAttachmentHandoff?)? = null,
+    ownership: SharedMediaOwnership? = null,
     source: suspend () -> AttachmentPlaintext,
 ) = shareAttachmentExternally(
     context = context,
@@ -145,5 +149,6 @@ internal suspend fun shareLibraryFile(
     isCurrent = { currentRow()?.attachmentKey() == row.attachmentKey() },
     messageIdHex = row.messageIdHex,
     acquireHandoff = acquireHandoff,
+    ownership = ownership,
     plaintext = source,
 )

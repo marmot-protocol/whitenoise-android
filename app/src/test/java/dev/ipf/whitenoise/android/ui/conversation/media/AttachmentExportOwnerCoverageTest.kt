@@ -255,9 +255,9 @@ class AttachmentExportOwnerCoverageTest {
     /** External document open must keep forwarding ciphertextSha256 into capturePermit for retention fencing. */
     @Test
     fun documentMaterializationPassesCiphertextSha256ToCapturePermit() {
-        val source = appModuleSource("$MAIN_ROOT/ui/conversation/media/AttachmentExternalOpen.kt")
+        val source = appModuleSource("$MAIN_ROOT/ui/conversation/media/AttachmentDocumentMaterialization.kt")
         assertTrue(
-            "AttachmentExternalOpen.kt must pass reference.ciphertextSha256 to capturePermit",
+            "AttachmentDocumentMaterialization.kt must pass reference.ciphertextSha256 to capturePermit",
             "AttachmentCachePublication.capturePermit(attachmentKey, reference.ciphertextSha256)" in source,
         )
     }

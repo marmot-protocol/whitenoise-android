@@ -347,4 +347,3 @@ internal fun ConversationController.cacheThumbnail(
     maxEdgePx: Int = dev.ipf.whitenoise.android.media.MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
     durationMs: Long = 0L,
 ): Unit = attachmentPresentation.cacheThumbnail(messageIdHex, attachmentIndex, bitmap, maxEdgePx, durationMs)
-
