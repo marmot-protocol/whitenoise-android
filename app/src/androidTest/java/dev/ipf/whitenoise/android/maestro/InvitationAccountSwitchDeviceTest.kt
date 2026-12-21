@@ -18,7 +18,7 @@ import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.CreateGroupOptionsFfi
 import dev.ipf.marmotkit.DetailedGroupCreationResultFfi
-import dev.ipf.marmotkit.GroupInviteResultFfi
+import dev.ipf.marmotkit.InviteMembersWithPlanResultFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
 import dev.ipf.marmotkit.MarmotInterface
@@ -152,14 +152,14 @@ class InvitationAccountSwitchDeviceTest {
             return observe(create)
         }
 
-        override suspend fun inviteMembersDetailedWithInitialAdmins(
+        override suspend fun inviteMembersWithPlan(
             accountRef: String,
             groupIdHex: String,
             memberRefs: List<String>,
             initialAdminRefs: List<String>,
-        ): GroupInviteResultFfi =
+        ): InviteMembersWithPlanResultFfi =
             observe {
-                native.inviteMembersDetailedWithInitialAdmins(accountRef, groupIdHex, memberRefs, initialAdminRefs)
+                native.inviteMembersWithPlan(accountRef, groupIdHex, memberRefs, initialAdminRefs)
             }
 
         /** Delegates unchanged native commands while exposing their start and cancellation/completion boundary. */

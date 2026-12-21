@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toast_invitation_batch_in_progress">Üyeler gruplar hâlinde ekleniyor</string>
+    <string name="toast_members_already_in_group">Seçilen kişiler zaten bu grupta</string>
+    <string name="group_invite_plan_title_active">Üyeler gruplar hâlinde ekleniyor</string>
+    <string name="group_invite_plan_title_paused">Üye ekleme duraklatıldı</string>
+    <string name="group_invite_plan_title_queued">Sırada başka üyeler var</string>
+    <string name="group_invite_plan_title_partial_failure">Bazı üyeler eklenemedi</string>
+    <string name="group_invite_plan_title_failed">Üyeler eklenemedi</string>
+    <plurals name="group_invite_plan_added">
+        <item quantity="one">%2$d kişiden %1$d kişi eklendi</item>
+        <item quantity="other">%2$d kişiden %1$d kişi eklendi</item>
+    </plurals>
+    <plurals name="group_invite_plan_remaining">
+        <item quantity="one">%1$d kaldı</item>
+        <item quantity="other">%1$d kaldı</item>
+    </plurals>
+    <plurals name="group_invite_plan_not_added">
+        <item quantity="one">%1$d kişi eklenemedi</item>
+        <item quantity="other">%1$d kişi eklenemedi</item>
+    </plurals>
+    <string name="group_invite_plan_hold_undelivered">Sonraki grubu eklemeden önce önceki bir grup değişikliğinin rölelere ulaşması bekleniyor.</string>
+    <string name="group_invite_plan_hold_catching_up">Sonraki grubu eklemeden önce grubun yetişmesi bekleniyor.</string>
+    <string name="group_invite_plan_queued_detail">Geçerli grubun tamamlanması bekleniyor.</string>
+    <plurals name="group_invite_plan_more_failures">
+        <item quantity="one">%1$d kişi daha eklenemedi</item>
+        <item quantity="other">%1$d kişi daha eklenemedi</item>
+    </plurals>
+    <string name="group_invite_plan_failed_welcome_too_large">%1$s — davet röleleri için çok büyük</string>
+    <string name="group_invite_plan_failed_event_too_large">%1$s — grup değişikliği röleler için çok büyük</string>
+    <string name="group_invite_plan_failed_upload">%1$s — davet verileri yüklenemedi</string>
+    <string name="group_invite_plan_failed_no_relay">%1$s — kullanılabilir röle yok</string>
+    <string name="group_invite_plan_failed_not_admin">%1$s — yönetici izni gerekiyor</string>
+    <string name="group_invite_plan_failed_group_unavailable">%1$s — grup artık kullanılamıyor</string>
+    <string name="group_invite_plan_failed_prepare">%1$s — davet hazırlanamadı</string>
+    <string name="group_invite_plan_group_not_admin">Artık bu grupta yönetici değilsin.</string>
+    <string name="group_invite_plan_group_unavailable">Bu gruba artık üye eklenemiyor.</string>
+</resources>

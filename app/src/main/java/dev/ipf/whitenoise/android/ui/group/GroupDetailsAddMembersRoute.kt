@@ -14,6 +14,7 @@ import androidx.compose.ui.res.vectorResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.GroupInvitePlans
 import dev.ipf.whitenoise.android.state.invitationInFlight
 import dev.ipf.whitenoise.android.state.inviteMembers
 import dev.ipf.whitenoise.android.state.submittedMemberLabels
@@ -63,7 +64,8 @@ internal fun GroupDetailsAddMembersRoute(
     }
 
     val reviewGroup = rememberAddMembersReviewGroup(inputs)
-    val excludeAccountIdHexes = rememberAddMembersExcludedIds(controller)
+    val excludeAccountIdHexes =
+        rememberAddMembersExcludedIds(controller, rememberGroupInvitePlans(inputs.appState, controller))
     inputs.detailsRoute {
         ContactPickerScreen(
             reviewGroup = reviewGroup,
@@ -131,15 +133,23 @@ private fun GroupDetailsActions.submitSelectedInvites(
     )
 }
 
-/** Memoizes the set of existing members and pending invitees excluded from the Add members picker. */
+/**
+ * Memoizes the existing members, pending invitees and people an active invite plan has yet to add, all excluded from
+ * the Add members picker. People a finished plan could not add stay selectable so they can be invited again.
+ */
 @Composable
-private fun rememberAddMembersExcludedIds(controller: ConversationController): Set<String> {
+private fun rememberAddMembersExcludedIds(
+    controller: ConversationController,
+    plans: GroupInvitePlans?,
+): Set<String> {
     val presentedMembers = controller.presentedMembers
     val pendingInviteMemberRefs = controller.pendingInviteMemberRefs
-    return remember(presentedMembers, pendingInviteMemberRefs) {
-        buildSet(presentedMembers.size + pendingInviteMemberRefs.size) {
+    val planned = plans?.presentation?.activeInviteeIds.orEmpty()
+    return remember(presentedMembers, pendingInviteMemberRefs, planned) {
+        buildSet(presentedMembers.size + pendingInviteMemberRefs.size + planned.size) {
             presentedMembers.forEach { add(it.memberIdHex) }
             addAll(pendingInviteMemberRefs)
+            addAll(planned)
         }
     }
 }

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toast_invitation_batch_in_progress">正在分批新增成員</string>
+    <string name="toast_members_already_in_group">所選人員已在此群組中</string>
+    <string name="group_invite_plan_title_active">正在分批新增成員</string>
+    <string name="group_invite_plan_title_paused">分批新增已暫停</string>
+    <string name="group_invite_plan_title_queued">更多成員正在排隊</string>
+    <string name="group_invite_plan_title_partial_failure">部分成員無法新增</string>
+    <string name="group_invite_plan_title_failed">無法新增成員</string>
+    <plurals name="group_invite_plan_added">
+        <item quantity="other">已新增 %1$d / %2$d 人</item>
+    </plurals>
+    <plurals name="group_invite_plan_remaining">
+        <item quantity="other">剩餘 %1$d 人</item>
+    </plurals>
+    <plurals name="group_invite_plan_not_added">
+        <item quantity="other">%1$d 人無法新增</item>
+    </plurals>
+    <string name="group_invite_plan_hold_undelivered">正在等待先前的群組變更到達中繼站，再新增下一批。</string>
+    <string name="group_invite_plan_hold_catching_up">正在等待群組完成同步，再新增下一批。</string>
+    <string name="group_invite_plan_queued_detail">正在等待目前批次完成。</string>
+    <plurals name="group_invite_plan_more_failures">
+        <item quantity="other">另有 %1$d 人無法新增</item>
+    </plurals>
+    <string name="group_invite_plan_failed_welcome_too_large">%1$s — 邀請對其中繼站過大</string>
+    <string name="group_invite_plan_failed_event_too_large">%1$s — 群組變更對中繼站過大</string>
+    <string name="group_invite_plan_failed_upload">%1$s — 無法上傳邀請資料</string>
+    <string name="group_invite_plan_failed_no_relay">%1$s — 沒有可用的中繼站</string>
+    <string name="group_invite_plan_failed_not_admin">%1$s — 需要管理員權限</string>
+    <string name="group_invite_plan_failed_group_unavailable">%1$s — 群組已無法使用</string>
+    <string name="group_invite_plan_failed_prepare">%1$s — 無法準備邀請</string>
+    <string name="group_invite_plan_group_not_admin">你已不再是此群組的管理員。</string>
+    <string name="group_invite_plan_group_unavailable">此群組已無法再新增成員。</string>
+</resources>

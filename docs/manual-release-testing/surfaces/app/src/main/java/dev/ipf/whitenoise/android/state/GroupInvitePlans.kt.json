@@ -1,0 +1,33 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlans.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Durable invite-plan state holder fences reads by account/runtime and tracks dismissal timestamps",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlans.kt",
+        "anchor": "internal class GroupInvitePlans(",
+        "test_ids": [
+          "GRP-064"
+        ]
+      },
+      {
+        "surface": "Durable invite plans project active progress, hold reasons, queued order, and recent failures",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlans.kt",
+        "anchor": "internal fun projectInvitePlans(",
+        "test_ids": [
+          "GRP-064"
+        ]
+      },
+      {
+        "surface": "Invite-plan observer refreshes only on matching group state and invitation delivery events",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlans.kt",
+        "anchor": "internal fun MarmotEventFfi.changesInvitePlans(",
+        "test_ids": [
+          "GRP-064"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

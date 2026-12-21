@@ -125,14 +125,6 @@
         ]
       },
       {
-        "surface": "Reviewed group action context: R.string.group_action_add_members",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
-        "anchor": "R.string.group_action_add_members",
-        "test_ids": [
-          "GRP-034"
-        ]
-      },
-      {
         "surface": "Reviewed group action context: R.string.remove_photo",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
         "anchor": "R.string.remove_photo",
@@ -217,6 +209,14 @@
         "anchor": "internal val conversationMarmot = appState.marmotOrNull()",
         "test_ids": [
           "MED-095"
+        ]
+      },
+      {
+        "surface": "Shared durable invite-plan holder per conversation controller",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
+        "anchor": "internal val invitePlans: GroupInvitePlans? by lazy { createGroupInvitePlans() }",
+        "test_ids": [
+          "GRP-064"
         ]
       }
     ]

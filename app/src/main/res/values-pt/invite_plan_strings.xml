@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toast_invitation_batch_in_progress">Adicionando membros em lotes</string>
+    <string name="toast_members_already_in_group">As pessoas selecionadas já estão neste grupo</string>
+    <string name="group_invite_plan_title_active">Adicionando membros em lotes</string>
+    <string name="group_invite_plan_title_paused">Adição de membros em pausa</string>
+    <string name="group_invite_plan_title_queued">Mais membros na fila</string>
+    <string name="group_invite_plan_title_partial_failure">Não foi possível adicionar alguns membros</string>
+    <string name="group_invite_plan_title_failed">Não foi possível adicionar membros</string>
+    <plurals name="group_invite_plan_added">
+        <item quantity="one">%1$d de %2$d pessoa adicionada</item>
+        <item quantity="many">%1$d de %2$d pessoas adicionadas</item>
+        <item quantity="other">%1$d de %2$d pessoas adicionadas</item>
+    </plurals>
+    <plurals name="group_invite_plan_remaining">
+        <item quantity="one">%1$d restante</item>
+        <item quantity="many">%1$d restantes</item>
+        <item quantity="other">%1$d restantes</item>
+    </plurals>
+    <plurals name="group_invite_plan_not_added">
+        <item quantity="one">%1$d não pôde ser adicionada</item>
+        <item quantity="many">%1$d não puderam ser adicionadas</item>
+        <item quantity="other">%1$d não puderam ser adicionadas</item>
+    </plurals>
+    <string name="group_invite_plan_hold_undelivered">Aguardando uma alteração anterior do grupo chegar aos relays antes de adicionar o próximo lote.</string>
+    <string name="group_invite_plan_hold_catching_up">Aguardando o grupo se atualizar antes de adicionar o próximo lote.</string>
+    <string name="group_invite_plan_queued_detail">Aguardando o lote atual terminar.</string>
+    <plurals name="group_invite_plan_more_failures">
+        <item quantity="one">Mais %1$d não pôde ser adicionada</item>
+        <item quantity="many">Mais %1$d não puderam ser adicionadas</item>
+        <item quantity="other">Mais %1$d não puderam ser adicionadas</item>
+    </plurals>
+    <string name="group_invite_plan_failed_welcome_too_large">%1$s — convite grande demais para os relays</string>
+    <string name="group_invite_plan_failed_event_too_large">%1$s — alteração do grupo grande demais para os relays</string>
+    <string name="group_invite_plan_failed_upload">%1$s — não foi possível carregar os dados do convite</string>
+    <string name="group_invite_plan_failed_no_relay">%1$s — sem relay utilizável</string>
+    <string name="group_invite_plan_failed_not_admin">%1$s — permissão de administrador necessária</string>
+    <string name="group_invite_plan_failed_group_unavailable">%1$s — grupo não está mais disponível</string>
+    <string name="group_invite_plan_failed_prepare">%1$s — não foi possível preparar o convite</string>
+    <string name="group_invite_plan_group_not_admin">Você não é mais administrador neste grupo.</string>
+    <string name="group_invite_plan_group_unavailable">Este grupo não pode mais adicionar membros.</string>
+</resources>

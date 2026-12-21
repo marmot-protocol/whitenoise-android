@@ -1,7 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.MemberResolutionOutcomeFfi
+import dev.ipf.marmotkit.InviteMembersWithPlanResultFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.diagnostics.CreationOperation
@@ -63,7 +63,7 @@ suspend fun ConversationController.inviteMembers(
                 var nativeInvoked = false
                 var nativeAccepted = false
                 var absentBefore = false
-                var skippedOutcomes = emptyList<MemberResolutionOutcomeFfi>()
+                var acceptedReply: InviteMembersWithPlanResultFfi? = null
                 var acceptance = InviteAcceptance.UNCONFIRMED
                 val runtimeGeneration = appState.runtimeGeneration
                 try {
@@ -76,25 +76,19 @@ suspend fun ConversationController.inviteMembers(
                             if (!canAdministerMembersFromAuthoritativeRoster()) {
                                 return@withGroupCommitLock GroupAdministrationCommitOutcome.ROSTER_CHANGED
                             }
-                            val authorityEpoch = mutationPresentation.groupAuthorityEpoch
                             diagnostic.record(DmCreationPhase.CREATE, DmCreationOutcome.START)
                             absentBefore =
                                 refs.none { ref -> members.any { it.memberIdHex.equals(ref, ignoreCase = true) } }
                             nativeInvoked = true
                             val inviteResult =
                                 initialAdminInviteWriter(account, group.groupIdHex, refs, adminTargets)
-                            inviteResult.requireAcceptedInvite()
+                                    .requireAcceptedPlanInvite()
                             nativeAccepted = true
                             acceptance = inviteResult.inviteAcceptance()
-                            skippedOutcomes = inviteResult.invite.memberOutcomes
+                            acceptedReply = inviteResult
                             diagnostic.record(DmCreationPhase.CREATE, DmCreationOutcome.SUCCESS)
                             diagnostic.record(DmCreationPhase.PROJECTION, DmCreationOutcome.START)
-                            publishInitialAdminInviteResult(
-                                account,
-                                inviteResult,
-                                authorityEpoch,
-                                runtimeGeneration,
-                            )
+                            publishPlanInviteResult(inviteResult, runtimeGeneration)
                             diagnostic.projectionFinished(
                                 appState.runtimeGeneration == runtimeGeneration &&
                                     !controllerCleared &&
@@ -106,8 +100,7 @@ suspend fun ConversationController.inviteMembers(
                     if (outcome == GroupAdministrationCommitOutcome.ROSTER_CHANGED) {
                         return@track inviteRosterChanged(diagnostic)
                     }
-                    val skippedMembers = skippedOutcomes.skippedGroupMembersDetailFor(appState, memberLabels)
-                    presentInviteAccepted(skippedMembers, acceptance)
+                    presentInviteResult(checkNotNull(acceptedReply), memberLabels)
                     true
                 } catch (throwable: Throwable) {
                     diagnostic.invitationFailed(throwable, nativeInvoked, nativeAccepted)
