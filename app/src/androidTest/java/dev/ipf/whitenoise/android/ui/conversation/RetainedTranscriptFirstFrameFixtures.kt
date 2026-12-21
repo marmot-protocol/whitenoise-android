@@ -108,6 +108,7 @@ internal class RetainedFixture(
     val route: FixtureRoute = FixtureRoute(),
     appStateOverride: WhiteNoiseAppState? = null,
     includeSecondAccount: Boolean = false,
+    overflowingHistory: Boolean = olderReader,
 ) {
     private val group =
         conversationTimelineTestGroup().copy(groupIdHex = route.groupId, admins = listOf(route.accountId))
@@ -127,7 +128,7 @@ internal class RetainedFixture(
         }
     private val a = timelineRecord(route.messageA, 1uL, "fixture A").copy(groupIdHex = route.groupId)
     private val baseRows =
-        if (olderReader) {
+        if (overflowingHistory) {
             listOf(a) +
                 (2..24).map { index ->
                     timelineRecord(

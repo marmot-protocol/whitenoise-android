@@ -135,12 +135,14 @@ internal class ConversationIncomingAppendLandingQueue(
  *
  * [oversizedSeen] carries an oversized row an earlier, cancelled decision over the same burst measured, and
  * [onOversized] reports one this decision measures before it starts placing, so a cancellation cannot lose it.
+ * A committed live tail can measure immediately so its reading-start placement can finish before drawing.
  */
 @Suppress("LongParameterList") // The burst, its probes and tail, plus the frame source and the burst's observation.
 internal suspend fun ConversationScrollCoordinator.followAppendOrRevealIncomingStart(
     candidates: List<ConversationIncomingAppendCandidate>,
     probeFor: (ConversationIncomingAppendCandidate) -> ConversationReadingStartProbe,
     resolveTailIndex: () -> Int,
+    awaitFirstLayout: Boolean = true,
     oversizedSeen: Boolean = false,
     onOversized: () -> Unit = {},
     maxMeasureFrames: Int = INCOMING_APPEND_MEASURE_FRAMES,
@@ -156,7 +158,7 @@ internal suspend fun ConversationScrollCoordinator.followAppendOrRevealIncomingS
             reason = ConversationScrollReason.NewMessage,
             resultingMode = ConversationScrollMode.FollowingTail,
         ) {
-            awaitFrame()
+            if (awaitFirstLayout) awaitFrame()
             scrollToTail(resolveTailIndex())
             val target =
                 awaitHiddenIncomingStart(candidates, probeFor, maxMeasureFrames, awaitFrame, oversizedSeen, onOversized)

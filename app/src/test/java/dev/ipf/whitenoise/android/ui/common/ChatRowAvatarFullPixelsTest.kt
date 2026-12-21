@@ -74,6 +74,44 @@ class ChatRowAvatarFullPixelsTest {
         assertEquals("one stored read", 1, fixture.avatarReads.get())
     }
 
+    /** A small avatar outside the chat list draws resident row pixels while loading the full image. */
+    @Test
+    fun aRowSizedSurfaceOffTheChatListDrawsTheRowCopyWhileItsFullLoadRuns() {
+        Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).apply {
+            copyPixelsToBuffer(java.nio.ByteBuffer.allocate(byteCount))
+            recycle()
+        }
+        val fixture = ReturnFixture(readAvatars = { references -> references.map(::storedAvatar) })
+        fixture.appState.setAppInForeground(true)
+        val asset =
+            AvatarAssetFfi(TARGET, REFERENCE, AvatarAvailabilityFfi.READY, AvatarAcquisitionStateFfi.IDLE, 1uL, 1_024uL)
+        val key = checkNotNull(asset.cacheKey(ACCOUNT))
+        val rowCopy = ImageBitmap(ROW_EDGE, ROW_EDGE)
+        assertTrue(
+            ChatRowAvatarPixels.put(key, ChatRowAvatarPixels.Entry(rowCopy, ROW_EDGE), ChatRowAvatarPixels.epoch()),
+        )
+        val small = mutableListOf<ImageBitmap?>()
+        val large = mutableListOf<ImageBitmap?>()
+
+        // A header or sender avatar after the full picture was evicted: no chat-list edge, only its own size.
+        rule.setContent {
+            val smallImage = rememberDurableAvatar(fixture.appState, asset, ACCOUNT, rowCopyEdgePx = ROW_EDGE - 8)
+            val largeImage = rememberDurableAvatar(fixture.appState, asset, ACCOUNT, rowCopyEdgePx = ROW_EDGE + 1)
+            SideEffect {
+                small += smallImage
+                large += largeImage
+            }
+        }
+        rule.waitUntil(TIMEOUT_MS) { AvatarImageLoader.cachedImage(key) != null }
+        rule.waitForIdle()
+
+        assertSame("a surface no larger than the copy draws it on its first frame", rowCopy, small.first())
+        assertNull("a surface larger than the copy never upscales it", large.first())
+        assertSame("the full load still replaces the copy", AvatarImageLoader.cachedImage(key), small.last())
+        assertSame("both surfaces end on the full pixels", AvatarImageLoader.cachedImage(key), large.last())
+        assertTrue("the full pixels were read from storage", fixture.avatarReads.get() >= 1)
+    }
+
     @Test
     fun aCopyPublishedForAnEarlierPictureIsDroppedWhenThePictureChanges() {
         // Full loads stay off, so only the published row copy can draw the first picture.

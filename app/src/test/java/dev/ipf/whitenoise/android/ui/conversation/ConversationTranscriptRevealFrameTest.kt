@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MarkdownAutolinkKindFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
@@ -119,7 +120,7 @@ class ConversationTranscriptRevealFrameTest {
     fun relaidOutLinkDoesNotClipTheTranscript() {
         composeRule.mainClock.autoAdvance = false
         val fillers = (2..LINK_TRANSCRIPT_ROWS).map { timelineRecord(messageId(it), it.toULong(), "Row $it") }
-        val (view, _, _) = mountScreen(listOf(wrappedLinkRecord(messageId(1), 1uL)) + fillers)
+        val view = mountScreen(listOf(wrappedLinkRecord(messageId(1), 1uL)) + fillers).view
         var revealedFrames = 0
         for (frame in 0 until MAX_FRAMES) {
             if (frame > 0) composeRule.mainClock.advanceTimeByFrame()
@@ -145,6 +146,99 @@ class ConversationTranscriptRevealFrameTest {
                 .boundsInRoot
         assertTrue("\"$newest\" is laid out at $bounds but its text never painted", distinctColors(pixels, bounds) > 1)
     }
+
+    /**
+     * A catch-up page published after the entry committed adds newer rows below the newest one. Stable-key
+     * retention would keep the previous newest row at the bottom until the append follow scrolls a frame or two
+     * later, so the reader would see the older tail first. The rows must paint at the tail in the frame that
+     * inserts them.
+     */
+    @Test
+    fun newerRowsAfterTheCommitPaintAtTheTailInTheFrameThatInsertsThem() {
+        var painted: ConversationTranscriptDraw? = null
+        ConversationTranscriptDrawProbe.observer = { painted = it }
+        composeRule.mainClock.autoAdvance = false
+        val history = overflowingHistory()
+        val mounted = mountCommittedHistory(history)
+        val conversation = checkNotNull(controller)
+        val previousNewest = conversation.timeline.last().presentationId
+        val tailOffset = checkNotNull(painted?.visibleItemOffsets?.get(previousNewest)) { "No tail painted: $painted" }
+
+        val catchUp =
+            (OVERFLOWING_ROWS + 1..OVERFLOWING_ROWS + CATCH_UP_ROWS).map {
+                timelineRecord(messageId(it), it.toULong(), "Row $it")
+            }
+        mounted.subscription.emitWindow(timelinePage(*(history + catchUp).toTypedArray()))
+        val expectedNewestId = catchUp.last().messageIdHex
+        lateinit var firstUpdatedFrame: Bitmap
+        awaitConversationCondition {
+            composeRule.mainClock.advanceTimeByFrame()
+            firstUpdatedFrame = drawRoot(mounted.view)
+            painted?.messageIds?.contains(expectedNewestId) == true
+        }
+        val newest = conversation.timeline.last().presentationId
+
+        val draw = checkNotNull(painted)
+        assertTrue(
+            "The frame inserting the catch-up kept the older tail: ${draw.visibleItemOffsets}",
+            draw.visibleItemOffsets[newest] == tailOffset,
+        )
+        firstUpdatedFrame.captureRoboImage("src/test/snapshots/conversation_catch_up_first_frame.png")
+    }
+
+    /** A short catch-up may draw at the tail. A tall message must draw at its beginning from the first update. */
+    @Test
+    fun tallIncomingRowFirstDrawMatchesItsSettledReadingStart() {
+        var painted: ConversationTranscriptDraw? = null
+        ConversationTranscriptDrawProbe.observer = { painted = it }
+        composeRule.mainClock.autoAdvance = false
+        val history = overflowingHistory()
+        val mounted = mountCommittedHistory(history)
+        val previousNewest = checkNotNull(controller).timeline.last().presentationId
+        val tailOffset = checkNotNull(painted?.visibleItemOffsets?.get(previousNewest))
+        val row = OVERFLOWING_ROWS + 1
+        val body = (1..TALL_MESSAGE_LINES).joinToString("\n") { "Incoming line $it" }
+        val incoming = timelineRecord(messageId(row), row.toULong(), body)
+        mounted.subscription.emitWindow(timelinePage(*(history + incoming).toTypedArray()))
+
+        awaitConversationCondition {
+            composeRule.mainClock.advanceTimeByFrame()
+            drawRoot(mounted.view)
+            painted?.messageIds?.contains(incoming.messageIdHex) == true
+        }
+        val newest = checkNotNull(controller).timeline.last().presentationId
+        val firstOffset = painted?.visibleItemOffsets?.get(newest)
+        repeat(MAX_FRAMES) {
+            composeRule.mainClock.advanceTimeByFrame()
+            drawRoot(mounted.view)
+        }
+        val settledOffset = checkNotNull(painted?.visibleItemOffsets?.get(newest))
+        assertTrue("The long message must settle at its reading start", settledOffset != tailOffset)
+        assertTrue(
+            "The first frame placed the tall row at $firstOffset. Its reading start is at $settledOffset.",
+            firstOffset == settledOffset,
+        )
+    }
+
+    /** Mounts a transcript at its settled tail and draws through the composition-time reveal. */
+    private fun mountCommittedHistory(history: List<TimelineMessageRecordFfi>): MountedScreen {
+        val mounted = mountScreen(history)
+        var revealedFrames = 0
+        for (frame in 0 until MAX_FRAMES) {
+            if (frame > 0) composeRule.mainClock.advanceTimeByFrame()
+            drawRoot(mounted.view)
+            if (revealTagPresent()) revealedFrames++
+            if (revealedFrames == SETTLED_FRAMES) break
+        }
+        assertTrue("The transcript never settled after its reveal", revealedFrames == SETTLED_FRAMES)
+        return mounted
+    }
+
+    /** History long enough for the previous newest row to remain visible when newer messages are inserted. */
+    private fun overflowingHistory(): List<TimelineMessageRecordFfi> =
+        (1..OVERFLOWING_ROWS).map { row ->
+            timelineRecord(messageId(row), row.toULong(), "Row $row")
+        }
 
     /** Counts the colors inside [bounds], more than one once text has painted over its bubble. */
     private fun distinctColors(
@@ -299,6 +393,7 @@ class ConversationTranscriptRevealFrameTest {
             view = composeView,
             messageIds = records.map { it.messageIdHex },
             rowKeys = conversation.timeline.map { it.presentationId },
+            subscription = subscription,
         )
     }
 
@@ -307,6 +402,7 @@ class ConversationTranscriptRevealFrameTest {
         val view: View,
         val messageIds: List<String>,
         val rowKeys: List<String>,
+        val subscription: ScriptedConversationTimelineSubscription,
     )
 
     private companion object {
@@ -315,6 +411,11 @@ class ConversationTranscriptRevealFrameTest {
         const val SETTLED_FRAMES = 3
         const val MESSAGE_ID_BYTES = 32
         const val LINK_SEGMENTS = 4
+
+        /** Enough rows to overflow the viewport, so stable-key retention can hide a newer row below the tail. */
+        const val OVERFLOWING_ROWS = 30
+        const val CATCH_UP_ROWS = 2
+        const val TALL_MESSAGE_LINES = 60
 
         /**
          * Few enough rows that the transcript stays shorter than its viewport at both widths. No scroll edge

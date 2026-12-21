@@ -47,6 +47,7 @@ import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerActionRowHeight
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAgentSlot
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerShortcutTarget
+import dev.ipf.whitenoise.android.ui.conversation.messages.conversationSenderAvatarUrl
 import kotlin.math.roundToInt
 
 /** Keeps the toolbar slot's identity while its live agents change. */
@@ -135,24 +136,24 @@ internal fun rememberAgentSelectorEntries(
     val seenMarks = remember(controller) { HashMap<String, SeenAgentMark>() }
     // Until an agent has shown a mark, its latest session row in the loaded window gives one before its read lands.
     val windowMarks = rememberWindowAgentMarks(controller, agents, seenMarks)
+    val nameOf = { hex: String -> appState.displayNameForAccount(account, hex) }
     val entries =
         agents.map { slot ->
             val hex = slot.pubkeyHex
-            val name = appState.displayNameForAccount(account, hex)
-            val nameOf = { key: String -> appState.displayNameForAccount(account, key) }
-            val picture = appState.contactAvatarSource(hex, accountRef = account)
+            val picture = rememberAgentAvatarPicture(hex, controller, appState, AgentHeaderAvatarSize)
             val allowRemoteAvatar = !controller.automaticMediaBlockedFor(hex)
             val overview = slot.agent?.overview
             if (overview == null) {
                 AgentSelectorEntry(
                     hex,
-                    name,
-                    picture,
+                    nameOf(hex),
+                    conversationSenderAvatarUrl(hex, controller, appState),
                     null,
                     if (slot.loading) (seenMarks[hex] ?: windowMarks[hex])?.lab else null,
                     emptyList(),
                     slot.loading,
                     allowRemoteAvatarFetch = allowRemoteAvatar,
+                    picture = picture,
                 )
             } else {
                 key(hex) {
@@ -172,8 +173,8 @@ internal fun rememberAgentSelectorEntries(
                     if (session != null) SideEffect { seenMarks[hex] = SeenAgentMark(session, lab) }
                     AgentSelectorEntry(
                         pubkeyHex = hex,
-                        name = name,
-                        pictureUrl = picture,
+                        name = nameOf(hex),
+                        pictureUrl = conversationSenderAvatarUrl(hex, controller, appState),
                         status = overview.status,
                         session = overview.session.session,
                         label = overview.body.label,
@@ -181,6 +182,7 @@ internal fun rememberAgentSelectorEntries(
                         lab = lab,
                         settings = agentSelectorSettings(overview, viewer, readOnly, idle),
                         allowRemoteAvatarFetch = allowRemoteAvatar,
+                        picture = picture,
                     )
                 }
             }
