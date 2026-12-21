@@ -610,17 +610,7 @@ class ConversationRetainedTranscriptFirstFrameAndroidTest {
         awaitFixtureSetup(fixture) {
             fixture.controller.hasPublishedAuthoritativeTimeline && fixture.controller.timeline.isNotEmpty()
         }
-        ConversationTranscriptDrawProbe.observer = { frame ->
-            if (fixture.collectEveryDraw.get()) {
-                fixture.everyDraw.add(ExpectedOwnerDraw(fixture.rootOwnerAtCompletion, frame))
-            }
-            fixture.observe(frame)
-            fixture.activeRoute?.observe(frame)
-        }
-        ConversationTranscriptDrawProbe.foregroundGateObserver = fixture::observeGate
-        ConversationTranscriptDrawProbe.compositionRowsOverride = { controller, rows ->
-            if (controller === fixture.controller && fixture.paintStaleControl) fixture.staleRows else rows
-        }
+        observeFixtureDraws(fixture)
         stallWatchdog.phase("mount setContent")
         composeRule.setContent {
             val active = fixture.activeRoute ?: fixture
@@ -653,6 +643,21 @@ class ConversationRetainedTranscriptFirstFrameAndroidTest {
         stallWatchdog.phase("await initial transcript draw")
         awaitFixtureSetup(fixture) { fixture.initialDrawObserved.get() }
         return fixture
+    }
+
+    /** Records the active route's draws and lets stale-layer controls substitute the previously composed rows. */
+    private fun observeFixtureDraws(fixture: RetainedFixture) {
+        ConversationTranscriptDrawProbe.observer = { frame ->
+            if (fixture.collectEveryDraw.get()) {
+                fixture.everyDraw.add(ExpectedOwnerDraw(fixture.rootOwnerAtCompletion, frame))
+            }
+            fixture.observe(frame)
+            fixture.activeRoute?.observe(frame)
+        }
+        ConversationTranscriptDrawProbe.foregroundGateObserver = fixture::observeGate
+        ConversationTranscriptDrawProbe.compositionRowsOverride = { controller, rows ->
+            if (controller === fixture.controller && fixture.paintStaleControl) fixture.staleRows else rows
+        }
     }
 
     /** A setup timeout must release the controller before a caller can take ownership of the fixture. */

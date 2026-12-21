@@ -118,6 +118,7 @@ internal fun AgentOverviews(
                 storedPictures[it]
             }
         }
+        val selectedAvatar = selection?.agentPubkeyHex?.let(storedPictures::get)
         when (selection) {
             is AgentOverviewSelection.Overview -> {
                 val overview = selection.overview
@@ -126,15 +127,9 @@ internal fun AgentOverviews(
                     val agentName = nameOf(hex)
                     val requests = rememberAgentRequestSender(overview.session, controller, appState)
                     val viewer = controller.conversationAccountIdHex
-                    val people =
-                        AgentOverviewPeople(
-                            viewer,
-                            agentName,
-                            pictureOf(hex),
-                            allowFetchOf(hex),
-                            storedPictures[hex],
-                            nameOf,
-                        )
+                    val picture = pictureOf(hex)
+                    val allowFetch = allowFetchOf(hex)
+                    val people = AgentOverviewPeople(viewer, agentName, picture, allowFetch, selectedAvatar, nameOf)
                     val actions =
                         AgentItemActions(
                             agentName = agentName,
@@ -149,14 +144,9 @@ internal fun AgentOverviews(
             }
             is AgentOverviewSelection.Unavailable -> {
                 val hex = selection.agentPubkeyHex
-                AgentOverviewUnavailableSection(
-                    hex,
-                    nameOf(hex),
-                    pictureOf(hex),
-                    allowFetchOf(hex),
-                    storedPictures[hex],
-                    onRetry,
-                )
+                val picture = pictureOf(hex)
+                val allowFetch = allowFetchOf(hex)
+                AgentOverviewUnavailableSection(hex, nameOf(hex), picture, allowFetch, selectedAvatar, onRetry)
             }
             null -> Unit
         }
