@@ -228,4 +228,20 @@
     <string name="devices_repair_auth_title">验证身份以修复此设备的关联</string>
     <string name="link_consent_report_guidance">已拒绝关联。请在“设备”中打开该登录记录以举报。</string>
     <string name="link_touch_blocked">另一个应用遮住了 White Noise。请关闭它的窗口后重试。</string>
+    <string name="link_activity_section">最近的关联请求</string>
+    <string name="link_activity_explanation">此设备收到的请求。已结束的请求会在几分钟后从此列表中移除。连接重新启动时，列表会重置。</string>
+    <string name="link_activity_pending">等待答复</string>
+    <string name="link_activity_linking">正在关联</string>
+    <string name="link_activity_linked">已关联</string>
+    <string name="link_activity_cannot_link">无法关联</string>
+    <string name="link_activity_ended_cancelled">已取消</string>
+    <string name="link_activity_ended_cancelled_elsewhere">已取消</string>
+    <string name="link_activity_ended_codes_differ">表情符号不匹配</string>
+    <string name="link_activity_ended_verification_failed">验证失败</string>
+    <string name="link_activity_ended_timed_out">已超时</string>
+    <string name="link_activity_ended_answered_elsewhere">已在别处答复</string>
+    <string name="link_activity_ended_cannot_link">未能关联</string>
+    <string name="link_activity_ended_update_other">需要更新应用</string>
+    <string name="link_activity_ended_rejected">关联请求被拒绝</string>
+    <string name="link_activity_ended_link_failed">关联未完成</string>
 </resources>

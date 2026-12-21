@@ -11,6 +11,7 @@ import dev.ipf.marmotkit.DeviceGroupMoveStateFfi
 import dev.ipf.marmotkit.DeviceGroupMoveViewFfi
 import dev.ipf.marmotkit.NewDeviceLinkStateFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.DeviceLinkActivityView
 import dev.ipf.whitenoise.android.state.DeviceLinkAttempt
 import dev.ipf.whitenoise.android.state.LinkedDeviceChatCounts
 import dev.ipf.whitenoise.android.state.LinkedDeviceRosterState
@@ -45,7 +46,8 @@ internal data class LinkedDevicesActions(
 
 /**
  * What MDK reports about this device's standing beside the roster: the chat counts, whether its KeyPackage refresh
- * is overdue, whether it can no longer keep up with its device group, and the sign-ins and warning under review.
+ * is overdue, whether it can no longer keep up with its device group, recent incoming link requests,
+ * and the sign-ins and warning under review.
  */
 internal data class LinkedDevicesHealth(
     val counts: LinkedDeviceChatCounts = LinkedDeviceChatCounts(),
@@ -55,6 +57,7 @@ internal data class LinkedDevicesHealth(
     val busy: Boolean = false,
     val review: SignInReviewState = SignInReviewState(),
     val missedLinks: List<DeviceLinkAttempt> = emptyList(),
+    val linkActivity: DeviceLinkActivityView? = null,
 )
 
 /** Whether a move is still under way. MDK accepts no further move or link request while one is. */

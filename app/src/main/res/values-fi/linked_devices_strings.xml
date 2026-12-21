@@ -229,4 +229,20 @@
     <string name="devices_repair_auth_title">Vahvista henkilöllisyytesi korjataksesi tämän laitteen linkityksen</string>
     <string name="link_consent_report_guidance">Linkitys hylätty. Voit ilmoittaa siitä avaamalla kirjautumisen kohdassa Laitteet.</string>
     <string name="link_touch_blocked">Toinen sovellus peittää White Noisen. Sulje sen ikkuna ja yritä uudelleen.</string>
+    <string name="link_activity_section">Viimeaikaiset linkityspyynnöt</string>
+    <string name="link_activity_explanation">Tämän laitteen vastaanottamat pyynnöt. Päättyneet pyynnöt poistuvat tästä luettelosta muutaman minuutin kuluttua. Luettelo nollautuu, kun yhteys käynnistyy uudelleen.</string>
+    <string name="link_activity_pending">Odotetaan vastausta</string>
+    <string name="link_activity_linking">Linkitetään</string>
+    <string name="link_activity_linked">Linkitetty</string>
+    <string name="link_activity_cannot_link">Linkitys ei onnistu</string>
+    <string name="link_activity_ended_cancelled">Peruttu</string>
+    <string name="link_activity_ended_cancelled_elsewhere">Peruttu</string>
+    <string name="link_activity_ended_codes_differ">Emojit eivät täsmänneet</string>
+    <string name="link_activity_ended_verification_failed">Vahvistus epäonnistui</string>
+    <string name="link_activity_ended_timed_out">Aikakatkaisu</string>
+    <string name="link_activity_ended_answered_elsewhere">Vastattu muualla</string>
+    <string name="link_activity_ended_cannot_link">Linkitys ei onnistunut</string>
+    <string name="link_activity_ended_update_other">Sovellus on päivitettävä</string>
+    <string name="link_activity_ended_rejected">Linkityspyyntö hylätty</string>
+    <string name="link_activity_ended_link_failed">Linkitys ei valmistunut</string>
 </resources>

@@ -229,4 +229,20 @@
     <string name="devices_repair_auth_title">Confirm it\'s you to repair this device\'s link</string>
     <string name="link_consent_report_guidance">Link declined. Open the sign-in in Devices to report it.</string>
     <string name="link_touch_blocked">Another app is covering White Noise. Close its window and try again.</string>
+    <string name="link_activity_section">Recent link requests</string>
+    <string name="link_activity_explanation">Requests received by this device. Finished requests leave this list after a few minutes. The list resets when the connection restarts.</string>
+    <string name="link_activity_pending">Waiting for an answer</string>
+    <string name="link_activity_linking">Linking</string>
+    <string name="link_activity_linked">Linked</string>
+    <string name="link_activity_cannot_link">Cannot link</string>
+    <string name="link_activity_ended_cancelled">Cancelled</string>
+    <string name="link_activity_ended_cancelled_elsewhere">Cancelled</string>
+    <string name="link_activity_ended_codes_differ">Emoji did not match</string>
+    <string name="link_activity_ended_verification_failed">Verification failed</string>
+    <string name="link_activity_ended_timed_out">Timed out</string>
+    <string name="link_activity_ended_answered_elsewhere">Answered elsewhere</string>
+    <string name="link_activity_ended_cannot_link">Could not link</string>
+    <string name="link_activity_ended_update_other">App update needed</string>
+    <string name="link_activity_ended_rejected">Link request rejected</string>
+    <string name="link_activity_ended_link_failed">Linking did not finish</string>
 </resources>

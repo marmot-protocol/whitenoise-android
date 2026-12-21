@@ -231,4 +231,20 @@
     <string name="devices_repair_auth_title">Подтвердите личность, чтобы восстановить связь этого устройства</string>
     <string name="link_consent_report_guidance">Привязка отклонена. Откройте этот вход в разделе «Устройства», чтобы сообщить о нём.</string>
     <string name="link_touch_blocked">Другое приложение перекрывает White Noise. Закройте его окно и повторите попытку.</string>
+    <string name="link_activity_section">Недавние запросы на привязку</string>
+    <string name="link_activity_explanation">Запросы, полученные этим устройством. Завершённые запросы исчезают из этого списка через несколько минут. Список сбрасывается при перезапуске соединения.</string>
+    <string name="link_activity_pending">Ожидание ответа</string>
+    <string name="link_activity_linking">Привязка</string>
+    <string name="link_activity_linked">Связано</string>
+    <string name="link_activity_cannot_link">Привязка невозможна</string>
+    <string name="link_activity_ended_cancelled">Отменён</string>
+    <string name="link_activity_ended_cancelled_elsewhere">Отменён</string>
+    <string name="link_activity_ended_codes_differ">Эмодзи не совпали</string>
+    <string name="link_activity_ended_verification_failed">Проверка не пройдена</string>
+    <string name="link_activity_ended_timed_out">Время ожидания истекло</string>
+    <string name="link_activity_ended_answered_elsewhere">Ответ дан в другом месте</string>
+    <string name="link_activity_ended_cannot_link">Не удалось привязать</string>
+    <string name="link_activity_ended_update_other">Нужно обновить приложение</string>
+    <string name="link_activity_ended_rejected">Запрос на привязку отклонён</string>
+    <string name="link_activity_ended_link_failed">Привязка не завершена</string>
 </resources>

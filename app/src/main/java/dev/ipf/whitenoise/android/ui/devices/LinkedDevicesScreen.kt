@@ -79,6 +79,7 @@ internal fun LinkedDevicesContent(
             }
             linkedDevicesMoves(linking, actions.onDismissMoveSibling)
             linkedDevicesLinking(state, linking, actions.onLinkThisDevice)
+            linkedDevicesActivity(health.linkActivity)
             signInReview(health.review, actions.review)
             linkedDevicesMoveAction(state, linking, actions.onLinkThisDevice)
             val rosterChecked = state.roster != null || state.readFailed

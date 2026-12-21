@@ -229,4 +229,20 @@
     <string name="devices_repair_auth_title">Confirma tu identidad para reparar el vínculo de este dispositivo</string>
     <string name="link_consent_report_guidance">Se rechazó la vinculación. Abre el inicio de sesión en Dispositivos para denunciarlo.</string>
     <string name="link_touch_blocked">Otra aplicación está cubriendo White Noise. Cierra su ventana e inténtalo de nuevo.</string>
+    <string name="link_activity_section">Solicitudes de vinculación recientes</string>
+    <string name="link_activity_explanation">Solicitudes recibidas por este dispositivo. Las solicitudes finalizadas desaparecen de esta lista al cabo de unos minutos. La lista se restablece cuando se reinicia la conexión.</string>
+    <string name="link_activity_pending">Esperando una respuesta</string>
+    <string name="link_activity_linking">Vinculando</string>
+    <string name="link_activity_linked">Vinculado</string>
+    <string name="link_activity_cannot_link">No se puede vincular</string>
+    <string name="link_activity_ended_cancelled">Cancelada</string>
+    <string name="link_activity_ended_cancelled_elsewhere">Cancelada</string>
+    <string name="link_activity_ended_codes_differ">Los emojis no coincidían</string>
+    <string name="link_activity_ended_verification_failed">La verificación falló</string>
+    <string name="link_activity_ended_timed_out">Tiempo agotado</string>
+    <string name="link_activity_ended_answered_elsewhere">Respondida en otro lugar</string>
+    <string name="link_activity_ended_cannot_link">No se pudo vincular</string>
+    <string name="link_activity_ended_update_other">Se necesita actualizar la aplicación</string>
+    <string name="link_activity_ended_rejected">Solicitud de vinculación rechazada</string>
+    <string name="link_activity_ended_link_failed">La vinculación no se completó</string>
 </resources>
