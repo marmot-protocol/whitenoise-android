@@ -146,35 +146,86 @@ class ColdChatOutboundActionsTest {
         }
 
     /**
-     * Unseeded chats, non-member states, pending invites, terminal groups, and blocked or unresolved DM block mirrors
-     * fail closed on `canSendWithSeededMembership`, attachment queuing, and message edits.
+     * A cold DM with an empty roster cache stays disabled until roster verification resolves the peer and runs the
+     * block check; an unblocked peer then enables sends while a blocked peer stays disabled.
+     */
+    @Test
+    fun coldDmWithEmptyRosterCacheStaysDisabledUntilPeerResolves() =
+        runBlocking {
+            val fixture = ZeroFetchGuardFixtures.newFixture()
+            try {
+                val unblockedDm =
+                    ConversationController(
+                        appState = fixture.state,
+                        initialGroup = group(pending = false, name = ""),
+                        initialIsDm = true,
+                        initialMemberSnapshot = null,
+                        groupRosterReader = { _, groupIdHex -> dmRoster(groupIdHex) },
+                    )
+                try {
+                    assertFalse("unresolved DM peer starts disabled", unblockedDm.canSendWithSeededMembership)
+                    assertFalse(
+                        "unresolved DM peer refuses attachment queuing",
+                        unblockedDm.canQueueAttachmentBytes(listOf(sampleAttachment()), replyTarget = null),
+                    )
+                    unblockedDm.retryMembers()
+                    assertTrue("resolved unblocked DM peer enables sends", unblockedDm.canSendWithSeededMembership)
+                } finally {
+                    unblockedDm.onCleared()
+                }
+
+                ZeroFetchGuardFixtures.installBlockedSender(fixture.state, SENDER_HEX)
+                val blockedDm =
+                    ConversationController(
+                        appState = fixture.state,
+                        initialGroup = group(pending = false, name = ""),
+                        initialIsDm = true,
+                        initialMemberSnapshot = null,
+                        groupRosterReader = { _, groupIdHex -> dmRoster(groupIdHex) },
+                    )
+                try {
+                    assertFalse("blocked cold DM starts disabled", blockedDm.canSendWithSeededMembership)
+                    blockedDm.retryMembers()
+                    assertFalse("blocked DM stays disabled after peer resolves", blockedDm.canSendWithSeededMembership)
+                } finally {
+                    blockedDm.onCleared()
+                }
+            } finally {
+                fixture.close()
+            }
+        }
+
+    /**
+     * Row-seeded groups with an empty roster cache remain eligible, while non-member states, pending invites,
+     * terminal groups, and blocked or unresolved DM block mirrors fail closed.
      */
     @Test
     fun nonMembersPendingInvitesTerminalGroupsAndBlockedDmsFailClosed() =
         runBlocking {
             val fixture = ZeroFetchGuardFixtures.newFixture()
             try {
-                val cases =
-                    listOf(
-                        group(pending = false, name = "Unseeded") to null,
-                        group(pending = true, name = "Pending Invite") to membersSnapshot(SENDER_HEX),
-                        group(pending = false, name = "Removed").copy(selfMembership = SelfMembershipFfi.REMOVED) to
-                            membersSnapshot(SENDER_HEX),
-                        group(pending = false, name = "Left").copy(selfMembership = SelfMembershipFfi.LEFT) to
-                            membersSnapshot(SENDER_HEX),
-                        group(pending = false, name = "DeviceRemoved")
-                            .copy(selfMembership = SelfMembershipFfi.DEVICE_REMOVED) to membersSnapshot(SENDER_HEX),
-                        group(pending = false, name = "Unrecoverable").copy(unrecoverable = true) to
-                            membersSnapshot(SENDER_HEX),
-                        group(pending = false, name = "Disbanding").copy(disbanding = true) to
-                            membersSnapshot(SENDER_HEX),
-                        group(pending = false, name = "Disbanded").copy(disbanded = true) to
-                            membersSnapshot(SENDER_HEX),
-                        group(pending = false, name = "BlockedLeave").copy(leaveBlocked = true) to
-                            membersSnapshot(SENDER_HEX),
+                val rowSeededGroup =
+                    ConversationController(
+                        appState = fixture.state,
+                        initialGroup = group(pending = false, name = "Row Seeded Group"),
+                        initialIsDm = false,
+                        initialMemberSnapshot = null,
                     )
-                for ((initialGroup, snapshot) in cases) {
-                    assertColdSendRefused(fixture.state, initialGroup, snapshot, initialIsDm = false)
+                try {
+                    assertFalse("row-seeded group starts unverified", rowSeededGroup.membersVerified)
+                    assertTrue("selfMembership = MEMBER seeds membership", rowSeededGroup.seededSelfMember)
+                    assertTrue("row-seeded group admits cold sends", rowSeededGroup.canSendWithSeededMembership)
+                } finally {
+                    rowSeededGroup.onCleared()
+                }
+
+                for (initialGroup in failClosedGroupCases()) {
+                    assertColdSendRefused(
+                        fixture.state,
+                        initialGroup,
+                        membersSnapshot(SENDER_HEX),
+                        initialIsDm = false,
+                    )
                 }
 
                 ZeroFetchGuardFixtures.installBlockedSender(fixture.state, SENDER_HEX)
@@ -200,6 +251,19 @@ class ColdChatOutboundActionsTest {
                 unresolvedFixture.close()
             }
         }
+
+    /** Returns every non-member, pending-invite, terminal, and blocked-leave group state that must fail closed. */
+    private fun failClosedGroupCases(): List<dev.ipf.marmotkit.AppGroupRecordFfi> =
+        listOf(
+            group(pending = true, name = "Pending Invite"),
+            group(pending = false, name = "Removed").copy(selfMembership = SelfMembershipFfi.REMOVED),
+            group(pending = false, name = "Left").copy(selfMembership = SelfMembershipFfi.LEFT),
+            group(pending = false, name = "DeviceRemoved").copy(selfMembership = SelfMembershipFfi.DEVICE_REMOVED),
+            group(pending = false, name = "Unrecoverable").copy(unrecoverable = true),
+            group(pending = false, name = "Disbanding").copy(disbanding = true),
+            group(pending = false, name = "Disbanded").copy(disbanded = true),
+            group(pending = false, name = "BlockedLeave").copy(leaveBlocked = true),
+        )
 
     /** Asserts that a controller built from [initialGroup] refuses cold outbound eligibility, media queue, and edit. */
     private suspend fun assertColdSendRefused(
@@ -232,6 +296,38 @@ class ColdChatOutboundActionsTest {
 
     /** Builds a minimal valid in-memory attachment for queue-eligibility checks. */
     private fun sampleAttachment(): PendingAttachment = PendingAttachment(byteArrayOf(1, 2, 3), "image/png", "img.png")
+
+    /** Builds a 2-member DM roster containing the viewer and [SENDER_HEX]. */
+    private fun dmRoster(groupIdHex: String): GroupRosterFfi =
+        GroupRosterFfi(
+            groupIdHex = groupIdHex,
+            members =
+                listOf(
+                    GroupMemberDetailsFfi(
+                        memberIdHex = ACCOUNT_ID,
+                        account = ACCOUNT,
+                        local = true,
+                        isAdmin = true,
+                        isSelf = true,
+                        npub = "npub-$ACCOUNT_ID",
+                        displayName = null,
+                    ),
+                    GroupMemberDetailsFfi(
+                        memberIdHex = SENDER_HEX,
+                        account = null,
+                        local = false,
+                        isAdmin = false,
+                        isSelf = false,
+                        npub = "npub-$SENDER_HEX",
+                        displayName = null,
+                    ),
+                ),
+            epoch = 1uL,
+            rosterRevision = 1uL,
+            selfMembership = SelfMembershipFfi.MEMBER,
+            memberCount = 2u,
+            lifecycleState = GroupLifecycleStateFfi.STABLE,
+        )
 
     /** Builds a fixture whose block-list mirror is intentionally unresolved, as during cold startup. */
     private fun unresolvedBlockFixture(): MediaDownloadIntegrationFixture =
