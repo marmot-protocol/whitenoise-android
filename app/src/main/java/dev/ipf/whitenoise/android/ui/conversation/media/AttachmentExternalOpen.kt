@@ -361,7 +361,7 @@ internal suspend fun openAttachmentExternally(
             else -> null
         }
     if (refusal != null) return refusal
-    return withContext(Dispatchers.IO) { validatedAttachmentCacheFile(source) }
+    return withContext(Dispatchers.IO) { validatedOpenAttachmentSource(source) }
         ?.let { completeSource ->
             val classification =
                 withContext(Dispatchers.IO) {
@@ -410,8 +410,14 @@ private suspend fun openReadyAttachment(
         ) -> OpenAttachmentResult.InstallPermissionRequired
         else ->
             try {
-                val uri = withContext(Dispatchers.IO) { fileProviderUri(context.applicationContext, source) }
-                launchAttachmentIntent(context, uri, mediaType, dispatchGuard)
+                val uri = withContext(Dispatchers.IO) { openAttachmentContentUri(context, source) }
+                if (uri == null) {
+                    OpenAttachmentResult.MissingArtifact
+                } else {
+                    launchAttachmentIntent(context, uri, mediaType, dispatchGuard).also {
+                        markOpenAttachmentDispatched(source, it)
+                    }
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (_: SecurityException) {
@@ -561,30 +567,6 @@ private fun sanitizedAttachmentExtension(fileName: String): String =
     safeDocumentDisplayName(fileName)
         .substringAfterLast('.', "")
         .lowercase(java.util.Locale.ROOT)
-
-internal fun isValidAndroidPackageArchive(source: java.io.File): Boolean =
-    runCatching {
-        java.util.zip.ZipFile(source).use { archive ->
-            val manifest = archive.getEntry("AndroidManifest.xml")?.takeUnless { it.isDirectory } ?: return@use false
-            val header = ByteArray(ANDROID_BINARY_XML_HEADER_BYTES)
-            java.io.DataInputStream(archive.getInputStream(manifest)).use { input ->
-                input.readFully(header)
-            }
-            val declaredSize =
-                (header[4].toLong() and 0xffL) or
-                    ((header[5].toLong() and 0xffL) shl 8) or
-                    ((header[6].toLong() and 0xffL) shl 16) or
-                    ((header[7].toLong() and 0xffL) shl 24)
-            header[0] == 0x03.toByte() &&
-                header[1] == 0x00.toByte() &&
-                header[2] == 0x08.toByte() &&
-                header[ANDROID_BINARY_XML_VERSION_HIGH_INDEX] == 0x00.toByte() &&
-                declaredSize == manifest.size
-        }
-    }.getOrDefault(false)
-
-private const val ANDROID_BINARY_XML_HEADER_BYTES = 8
-private const val ANDROID_BINARY_XML_VERSION_HIGH_INDEX = 3
 
 internal fun requiresAndroidPackageInstallPermission(
     mediaType: String,

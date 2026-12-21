@@ -10,13 +10,15 @@ import dev.ipf.whitenoise.android.share.OutboundShareStream
 import dev.ipf.whitenoise.android.share.launchOutboundShare
 import dev.ipf.whitenoise.android.share.outboundShareChooser
 import dev.ipf.whitenoise.android.share.outboundShareIntent
+import dev.ipf.whitenoise.android.state.OwnedAttachmentHandoff
 import kotlinx.coroutines.CancellationException
 
 /**
- * Stages one attachment's whole verified file, read through [plaintext], for Android's share sheet: its original
- * bytes and filename, never a reader's truncated preview, and none of its message's caption or other attachments.
- * [isCurrent] is checked again once the file is staged, so a reader closed or switched meanwhile opens no share sheet
- * and its staged plaintext is deleted.
+ * Stages one attachment's whole verified file, preferring an MDK handoff lease via [acquireHandoff] and falling
+ * back to [plaintext] only when no retained MDK body exists, for Android's share sheet: its original bytes and
+ * verified name, never a reader's truncated preview, and none of its message's caption or other attachments.
+ * [isCurrent] is checked again once staged, so a reader closed or switched meanwhile opens no share sheet and
+ * releases its undispatched lease or staged plaintext.
  */
 @Suppress("LongParameterList")
 internal suspend fun shareAttachmentExternally(
@@ -27,6 +29,7 @@ internal suspend fun shareAttachmentExternally(
     chooserTitle: String,
     isCurrent: suspend () -> Boolean,
     messageIdHex: String? = null,
+    acquireHandoff: (suspend () -> OwnedAttachmentHandoff?)? = null,
     plaintext: suspend () -> AttachmentPlaintext,
 ) = shareStagedAttachments(
     context = context,
@@ -34,19 +37,22 @@ internal suspend fun shareAttachmentExternally(
     sources = listOf(MessageShareAttachmentSource.Confirmed(attachmentIndex, reference, messageIdHex)),
     chooserTitle = chooserTitle,
     beforeLaunch = { if (!isCurrent()) throw CancellationException("shared attachment owner changed") },
+    acquireHandoff = acquireHandoff?.let { acquire -> { acquire() } },
 ) { plaintext() }
 
-/** One verified attachment of a multi-attachment share, read through [plaintext] only while it is staged. */
+/** One verified attachment of a multi-attachment share, acquiring a handoff lease or fallback [plaintext] on demand. */
 internal class OutboundShareAttachment(
     val reference: MediaAttachmentReferenceFfi,
     val messageIdHex: String? = null,
+    val attachmentIndex: Int? = null,
+    val acquireHandoff: (suspend () -> OwnedAttachmentHandoff?)? = null,
     val plaintext: suspend () -> AttachmentPlaintext,
 )
 
 /**
  * Stages every attachment's whole verified file as one bounded set and opens one share sheet for them, with no
  * caption. [beforeLaunch] runs once the set is staged and throws to cancel it, so no share sheet opens and every
- * staged file is deleted.
+ * undispatched lease or staged file is cleaned up.
  */
 internal suspend fun shareAttachmentsExternally(
     context: Context,
@@ -57,22 +63,25 @@ internal suspend fun shareAttachmentsExternally(
 ) = shareStagedAttachments(
     context = context,
     accountRef = accountRef,
-    // A source's index is its position here, so the same file attached to two messages is still staged twice.
+    // A source's index is its position in [attachments] for lookup; each closure captures its original MDK slot index.
     sources =
         attachments.mapIndexed { position, attachment ->
             MessageShareAttachmentSource.Confirmed(position, attachment.reference, attachment.messageIdHex)
         },
     chooserTitle = chooserTitle,
     beforeLaunch = beforeLaunch,
+    acquireHandoff = { source -> attachments[source.attachmentIndex].acquireHandoff?.invoke() },
 ) { source -> attachments[source.attachmentIndex].plaintext() }
 
 /** Resolves a share target before staging any plaintext, then stages [sources] and launches after [beforeLaunch]. */
+@Suppress("LongParameterList")
 private suspend fun shareStagedAttachments(
     context: Context,
     accountRef: String,
     sources: List<MessageShareAttachmentSource>,
     chooserTitle: String,
     beforeLaunch: suspend () -> Unit,
+    acquireHandoff: (suspend (MessageShareAttachmentSource) -> OwnedAttachmentHandoff?)? = null,
     resolveSource: suspend (MessageShareAttachmentSource) -> AttachmentPlaintext,
 ) {
     // Resolve handler availability before decrypting or retaining any new plaintext, as the message Share does.
@@ -87,7 +96,7 @@ private suspend fun shareStagedAttachments(
             },
         )
     outboundShareChooser(context, probe, chooserTitle)
-    val staged = stageMessageShareStreams(context, accountRef, sources, resolveSource)
+    val staged = stageMessageShareStreams(context, accountRef, sources, acquireHandoff, resolveSource)
     launchStagedMessageShare(staged, context, beforeLaunch) { streams ->
         launchOutboundShare(context, outboundShareIntent(null, streams), chooserTitle)
     }

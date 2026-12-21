@@ -165,7 +165,9 @@ internal suspend fun shareMediaViewerAttachment(
     requireOwner: () -> Unit,
 ) {
     val accountRef = checkNotNull(controller.conversationAccountRef)
-    if (MediaReferenceSupport.isVideoMedia(request.reference)) {
+    val retainedBytes =
+        retainedMediaFileBytes(controller, request.messageIdHex, request.attachmentIndex, request.mine)
+    if (MediaReferenceSupport.isVideoMedia(request.reference) && retainedBytes != null) {
         val messageFence = AttachmentCachePublication.captureMessageFence()
         val writePermit = captureSharedPlaintextWrite(accountRef)
         withMaterializedVideoFile(
@@ -199,6 +201,15 @@ internal suspend fun shareMediaViewerAttachment(
             chooserTitle = chooserTitle,
             isCurrent = isCurrent,
             messageIdHex = request.messageIdHex,
+            acquireHandoff = {
+                acquireAttachmentHandoffForShare(
+                    controller = controller,
+                    messageIdHex = request.messageIdHex,
+                    attachmentIndex = request.attachmentIndex,
+                    reference = request.reference,
+                    mine = request.mine,
+                )
+            },
         ) {
             attachmentSource(
                 controller,

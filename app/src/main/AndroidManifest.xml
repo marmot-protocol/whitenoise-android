@@ -169,6 +169,12 @@
             android:authorities="${applicationId}.private-share"
             android:exported="false"
             android:grantUriPermissions="false" />
+        <!-- Read-only opaque-token bridge for MDK attachment handoff leases; never exposes account roots. -->
+        <provider
+            android:name=".media.AttachmentHandoffProvider"
+            android:authorities="${applicationId}.attachment-handoff"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <receiver
             android:name=".notifications.PinnedConversationPinReceiver"
             android:exported="false" />

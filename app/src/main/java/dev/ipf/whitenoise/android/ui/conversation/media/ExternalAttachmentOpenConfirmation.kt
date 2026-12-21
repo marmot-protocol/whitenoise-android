@@ -154,7 +154,7 @@ internal suspend fun resolveExternalOpenConfirmationPrompt(
             isSplitAndroidPackageFileName(fileName) ||
             verification?.canOpenDocument(requestedInstaller = false) == false
     val completeSource =
-        if (skipPrompt) null else withContext(Dispatchers.IO) { validatedAttachmentCacheFile(source) }
+        if (skipPrompt) null else withContext(Dispatchers.IO) { validatedOpenAttachmentSource(source) }
     return completeSource?.let { validated ->
         val resolvedName = verification?.fileName ?: fileName
         val resolvedMime = verification?.verifiedMime ?: mediaType
