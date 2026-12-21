@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.state.forwardNativeOnlyCandidateIndices
 import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageAttachmentSet
 import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
+import dev.ipf.whitenoise.android.ui.conversation.timelineRetentionExpiries
 import java.util.UUID
 
 /** Capture the opening account and runtime once for each retained controller. */
@@ -344,8 +345,7 @@ internal fun rememberMediaViewerForwardActions(
     var attached by remember(controller) { mutableStateOf(true) }
     var request by remember(controller) { mutableStateOf<PendingForwardRequest?>(null) }
     var requestedPage by remember(controller) { mutableStateOf<MediaViewerPage?>(null) }
-    val retentionExpiries =
-        remember(controller.timeline) { controller.timeline.mapNotNull { it.record.retentionExpiresAt } }
+    val retentionExpiries = remember(controller.timeline) { controller.timelineRetentionExpiries() }
     val nowSeconds = rememberForwardEligibilityNowSeconds(retentionExpiries)
     val mediaCacheRevision = appState.mediaCacheRevision.collectAsState()
     val nativeCache = rememberMediaViewerForwardNativeCache(controller)

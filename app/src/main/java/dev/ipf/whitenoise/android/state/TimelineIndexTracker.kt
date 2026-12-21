@@ -101,6 +101,15 @@ internal class TimelineItemIndex(
     var maybeHiddenRowCount: Int = 0
         private set
 
+    var agentItemCount: Int = 0
+        private set
+
+    var agentSettlementRowCount: Int = 0
+        private set
+
+    var emojiSourceCandidateCount: Int = 0
+        private set
+
     private val mutableUnprojectedRecordIds = hashSetOf<String>()
 
     /** Retained record ids in `timelineRecords` that have no projected item in this index. */
@@ -140,6 +149,9 @@ internal class TimelineItemIndex(
         localExpiryDeadlineCount = 0
         nonAuthoritativeCount = 0
         maybeHiddenRowCount = 0
+        agentItemCount = 0
+        agentSettlementRowCount = 0
+        emojiSourceCandidateCount = 0
         keysBefore.forEach { itemId ->
             val messageId = itemId.removePrefix(PROJECTED_ITEM_PREFIX)
             if (hasRecord(messageId)) mutableUnprojectedRecordIds.add(messageId)
@@ -224,6 +236,9 @@ internal class TimelineItemIndex(
         if (hasLocalExpiryDeadline(item)) localExpiryDeadlineCount += 1
         if (item.authoritativeOrder == null) nonAuthoritativeCount += 1
         if (mayHideInConversationTimeline(item)) maybeHiddenRowCount += 1
+        if (hasAgentItem(item)) agentItemCount += 1
+        if (hasAgentSettlementRow(item)) agentSettlementRowCount += 1
+        if (mayBeEmojiSourceRow(item)) emojiSourceCandidateCount += 1
         mutableUnprojectedRecordIds.remove(key.removePrefix(PROJECTED_ITEM_PREFIX))
     }
 
@@ -236,6 +251,9 @@ internal class TimelineItemIndex(
         if (hasLocalExpiryDeadline(item)) localExpiryDeadlineCount -= 1
         if (item.authoritativeOrder == null) nonAuthoritativeCount -= 1
         if (mayHideInConversationTimeline(item)) maybeHiddenRowCount -= 1
+        if (hasAgentItem(item)) agentItemCount -= 1
+        if (hasAgentSettlementRow(item)) agentSettlementRowCount -= 1
+        if (mayBeEmojiSourceRow(item)) emojiSourceCandidateCount -= 1
         if (!stillPresent) {
             val messageId = key.removePrefix(PROJECTED_ITEM_PREFIX)
             if (hasRecord(messageId)) mutableUnprojectedRecordIds.add(messageId)
@@ -247,14 +265,23 @@ internal class TimelineItemIndex(
         var expiryCount = 0
         var nonAuthCount = 0
         var hiddenCount = 0
+        var agentCount = 0
+        var settlementCount = 0
+        var emojiCount = 0
         delegate.values.forEach { item ->
             if (hasLocalExpiryDeadline(item)) expiryCount += 1
             if (item.authoritativeOrder == null) nonAuthCount += 1
             if (mayHideInConversationTimeline(item)) hiddenCount += 1
+            if (hasAgentItem(item)) agentCount += 1
+            if (hasAgentSettlementRow(item)) settlementCount += 1
+            if (mayBeEmojiSourceRow(item)) emojiCount += 1
         }
         localExpiryDeadlineCount = expiryCount
         nonAuthoritativeCount = nonAuthCount
         maybeHiddenRowCount = hiddenCount
+        agentItemCount = agentCount
+        agentSettlementRowCount = settlementCount
+        emojiSourceCandidateCount = emojiCount
         val messageId = removedKey.removePrefix(PROJECTED_ITEM_PREFIX)
         if (hasRecord(messageId)) mutableUnprojectedRecordIds.add(messageId)
         revision.bump()
@@ -265,6 +292,22 @@ internal class TimelineItemIndex(
 private fun mayHideInConversationTimeline(item: TimelineMessage): Boolean =
     MessageProjector.isEdit(item.record) ||
         item.projected?.let { it.agentItem != null || it.isAgentOwnThreadMessage() } == true
+
+/** True when [item] carries a projected agent item. */
+private fun hasAgentItem(item: TimelineMessage): Boolean = item.projected?.agentItem != null
+
+/** True when [item] is an agent item or carries agent settlement tags. */
+private fun hasAgentSettlementRow(item: TimelineMessage): Boolean {
+    val projected = item.projected ?: return false
+    return projected.agentItem != null || projected.tags.agentSettlementIds().any()
+}
+
+/** Conservative O(1) check for rows whose text and media/tags could define a received custom emoji shortcode. */
+private fun mayBeEmojiSourceRow(item: TimelineMessage): Boolean {
+    if (item.record.plaintext.indexOf(':') < 0) return false
+    val projected = item.projected
+    return if (projected != null) projected.media.isNotEmpty() else item.record.tags.isNotEmpty()
+}
 
 private const val PROJECTED_ITEM_PREFIX = "msg:"
 

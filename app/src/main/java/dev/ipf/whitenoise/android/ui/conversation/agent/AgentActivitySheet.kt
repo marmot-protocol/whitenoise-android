@@ -37,6 +37,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.rememberKnownAgents
+import dev.ipf.whitenoise.android.state.timelineMayContainAgentSettlements
 import dev.ipf.whitenoise.android.ui.common.StateContent
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
@@ -81,7 +82,9 @@ internal fun rememberConversationAgentActivity(
     val projected =
         remember(controller) {
             derivedStateOf(structuralEqualityPolicy()) {
-                controller.timeline.mapNotNull { row ->
+                val currentTimeline = controller.timeline
+                if (!controller.timelineMayContainAgentSettlements) return@derivedStateOf emptyList()
+                currentTimeline.mapNotNull { row ->
                     row.projected?.takeIf { it.isAgentSettlementRow() }
                 }
             }

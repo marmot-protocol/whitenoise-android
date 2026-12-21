@@ -646,8 +646,8 @@ internal fun ConversationScreen(
     /** Records the first visible frame after a recovery projection for diagnostics. */
     @Composable
     fun recoveryFirstFrameEffect() {
-        LaunchedEffect(controller, controller.recoveryProjectionGeneration, renderedTimeline) {
-            val generation = controller.recoveryProjectionGeneration
+        val generation = controller.recoveryProjectionGeneration
+        LaunchedEffect(controller, generation, renderedTimeline.takeIf { generation > 0L }) {
             if (generation > 0L) {
                 withFrameNanos { }
                 appState.recoveryDiagnostics.recordFirstVisibleFrame(generation)
@@ -728,10 +728,12 @@ internal fun ConversationScreen(
     viewportEvidenceEffect()
 
     messageDragSelection.messageDragSelectionEffects(selectionTimeline)
+    val selectionMode = presentationState.hasSelectedMessages
+    val activeSelectionTimeline = selectionTimeline.takeIf { selectionMode }
     LaunchedEffect(
         controller,
         selectedMessages,
-        selectionTimeline,
+        activeSelectionTimeline,
         eligibilityNowSeconds,
         controller.deletedMessageIds,
         controller.pendingTimelineRemovedMessageIds,
@@ -743,14 +745,13 @@ internal fun ConversationScreen(
         observeBatchSelectionCache(
             controller = controller,
             selectedMessages = selectedMessages,
-            timeline = selectionTimeline,
+            timeline = activeSelectionTimeline,
             pendingTimelineRemovedMessageIds = pendingTimelineRemovals,
             eligibilityNowSeconds = eligibilityNowSeconds,
             mediaCacheRevisionState = mediaCacheRevisionState,
             actionStates = batchActionStates,
         )
     }
-    val selectionMode = presentationState.hasSelectedMessages
     LaunchedEffect(selectionMode) {
         if (selectionMode) clearTextSelection()
         if (!selectionMode) clearBatchSelectionOverlays(batchActionStates, batchDeleteStates)
@@ -1451,16 +1452,13 @@ internal fun ConversationScreen(
     searchBackAndPagingEffects()
     val entryUnreadDividerRetiredState = remember(entryUnreadSessionIdentity) { mutableStateOf(false) }
     var entryUnreadDividerRetired by entryUnreadDividerRetiredState
-    LaunchedEffect(controller, entryFirstUnreadMessageId, controller.timeline) {
-        if (hasSentMessageAfterUnreadBoundary(controller.timeline, entryFirstUnreadMessageId)) {
-            entryUnreadDividerRetired = true
-        }
-    }
+    EntryUnreadDividerRetirementEffect(controller, entryFirstUnreadMessageId, entryUnreadDividerRetiredState)
     var unreadDivergenceLogged by remember(controller) { mutableStateOf(false) }
 
     /** Reports unread-count divergence once per controller and re-anchors the transcript across keyboard changes. */
     val unreadReportAndImeReanchorEffects: @Composable () -> Unit = {
-        LaunchedEffect(controller, initialTimelineAnchored, controller.timeline.size) {
+        val divergenceKey = controller.timeline.size.takeIf { !unreadDivergenceLogged }
+        LaunchedEffect(controller, initialTimelineAnchored, divergenceKey) {
             if (!initialTimelineAnchored || unreadDivergenceLogged || controller.timeline.isEmpty()) {
                 return@LaunchedEffect
             }
