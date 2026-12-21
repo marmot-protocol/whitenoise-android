@@ -139,7 +139,7 @@ internal fun groupDetailsMemberSections(inputs: GroupDetailsMembersInputs): Grou
         rosterLoadError = rosterLoadError,
         inviteDeliveries = inviteDeliveries,
         expiredInvites = {
-            rememberExpiredInvitePlacement(controller, inviteDeliveries, inviteNotices, activeAccountIdHex)
+            rememberExpiredInvitePlacement(rosterReady, controller, inviteDeliveries, inviteNotices, activeAccountIdHex)
         },
         expiredInvite = { GroupExpiredInviteRow(appState, it, inviteNotices, dismissExpired) },
     )

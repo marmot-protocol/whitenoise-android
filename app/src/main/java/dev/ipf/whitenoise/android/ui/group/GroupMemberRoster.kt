@@ -222,7 +222,15 @@ internal fun GroupMemberRosterRow(
     onDismissExpired: (String) -> Unit = {},
 ) {
     val deliveries = inviteDeliveries?.deliveries.orEmpty()
-    val notice = memberInviteNotice(deliveries, inviteNotices, member.memberIdHex, isSelfRow, mutationPending)
+    val notice =
+        memberInviteNotice(
+            deliveries = deliveries,
+            notices = inviteNotices,
+            memberIdHex = member.memberIdHex,
+            isSelf = isSelfRow,
+            mutationPending = mutationPending,
+            queuedInviteRefs = controller.pendingInviteMemberRefs,
+        )
     // An expired invitation replaces the delivery note: a stored Welcome cannot help once the group data is gone.
     val invitationNote =
         if (notice is GroupInviteNotice.Expired) {

@@ -49,6 +49,8 @@ import dev.ipf.whitenoise.android.ui.common.rememberTransientNoticeOf
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -81,16 +83,12 @@ internal fun rememberGroupInviteNotices(
                 GroupInviteNotices(
                     accountRef = account,
                     groupIdHex = groupIdHex,
-                    readPending = {
-                        appState.marmotIo { pendingWelcomeDeliveries(account) }.map { it.toRecord() }
-                    },
+                    readPending = { appState.marmotIo { pendingWelcomeDeliveries(account) }.map { it.toRecord() } },
                     // Group-scoped, so MDK answers it without waiting on the account's sign-in check.
                     readExpired = {
                         appState.marmotIo { expiredInvitations(account, groupIdHex) }.map { it.toRecord() }
                     },
-                    dismissCustody = { custodyId ->
-                        appState.marmotIo { dismissExpiredInvitation(account, custodyId) }
-                    },
+                    dismissCustody = { id -> appState.marmotIo { dismissExpiredInvitation(account, id) } },
                     rosterIds = { controller.members.map { it.memberIdHex } },
                     owns = {
                         appState.activeAccountRef == account &&
@@ -110,12 +108,20 @@ internal fun rememberGroupInviteNotices(
     val rosterIds =
         remember(controller.members) { controller.members.mapTo(HashSet()) { recipientKey(it.memberIdHex) } }
     val lastRoster = remember(owned) { LastRoster() }
-    LaunchedEffect(owned, rosterIds) {
+    LaunchedEffect(owned, lifecycle, rosterIds) {
         val owner = owned ?: return@LaunchedEffect
         val previous = lastRoster.ids
         lastRoster.ids = rosterIds
-        // The started reconcile already reads on entry; only a later roster change needs another read.
-        if (previous != null && previous != rosterIds) owner.requestAll()
+        // The started reconcile already reads on entry and resume; only a live roster change while started re-reads.
+        if (previous != null && previous != rosterIds && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            var refreshed = false
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                if (!refreshed) {
+                    refreshed = true
+                    owner.requestAll()
+                }
+            }
+        }
     }
     return owned
 }
@@ -124,22 +130,31 @@ internal fun rememberGroupInviteNotices(
 private suspend fun observeInviteNoticeEvents(
     appState: WhiteNoiseAppState,
     owner: GroupInviteNotices,
-) {
+) = coroutineScope {
+    val pendingTriggers = Channel<Unit>(Channel.CONFLATED)
+    launch {
+        for (signal in pendingTriggers) {
+            if (owner.owns()) owner.requestPending()
+        }
+    }
     while (owner.owns()) {
         // Created inside the IO context so a cancellation cannot drop the native handle unreleased (#3718).
         var subscription: EventsSubscription? = null
         try {
             runCatchingCancellable { appState.marmotIo { subscription = subscribeEvents() } }
             subscription?.let { live ->
-                owner.observe({ withContext(Dispatchers.IO) { live.next() } }) { event ->
-                    event.changesPendingWelcomes(owner.accountRef, owner.groupIdHex)
-                }
+                owner.observe(
+                    nextEvent = { withContext(Dispatchers.IO) { live.next() } },
+                    isChange = { event -> event.changesPendingWelcomes(owner.accountRef, owner.groupIdHex) },
+                    onPendingChange = { pendingTriggers.trySend(Unit) },
+                )
             }
         } finally {
             subscription?.let { withContext(NonCancellable + Dispatchers.IO) { runCatching { it.destroy() } } }
         }
-        delay(INVITE_NOTICE_SUBSCRIPTION_RETRY_MS)
+        if (owner.owns()) delay(INVITE_NOTICE_SUBSCRIPTION_RETRY_MS)
     }
+    pendingTriggers.close()
 }
 
 /**
@@ -161,28 +176,34 @@ internal fun rememberExpiredInviteDismisser(notices: GroupInviteNotices?): (Stri
     }
 }
 
-/** Where each expired invitation's Dismiss shows, recomputed only when an input changes. */
+/**
+ * Where each expired invitation's Dismiss shows, gated on [rosterReady] and [ConversationController.presentedMembers]
+ * so Overview never advertises Dismiss actions that Members hides while the roster is loading or failed.
+ */
 @Composable
 internal fun rememberExpiredInvitePlacement(
+    rosterReady: Boolean,
     controller: ConversationController,
     deliveries: GroupInviteDeliveries?,
     notices: GroupInviteNotices?,
     selfIdHex: String?,
 ): ExpiredInvitePlacement =
     remember(
-        controller.members,
+        rosterReady,
+        controller.presentedMembers,
+        controller.pendingInviteMemberRefs,
         deliveries?.deliveries,
         notices,
         notices?.expired,
-        notices?.pending,
         notices?.rosterAtExpiredRead,
         selfIdHex,
     ) {
         expiredInvitePlacement(
             notices = notices,
             deliveries = deliveries?.deliveries.orEmpty(),
-            rosterIds = controller.members.map { it.memberIdHex },
+            rosterIds = if (rosterReady) controller.presentedMembers.map { it.memberIdHex } else null,
             selfIdHex = selfIdHex,
+            queuedInviteRefs = controller.pendingInviteMemberRefs,
         )
     }
 
@@ -297,7 +318,6 @@ internal fun ExpiredInviteRowContent(
         when (row.kind) {
             ExpiredInviteRowKind.OWN_DEVICE -> R.string.group_member_invitation_expired_own_device
             ExpiredInviteRowKind.OFF_ROSTER -> R.string.group_member_invitation_expired_off_roster
-            ExpiredInviteRowKind.SUPERSEDED -> R.string.group_member_invitation_expired_earlier
         }
     val description =
         if (row.kind == ExpiredInviteRowKind.OWN_DEVICE) {

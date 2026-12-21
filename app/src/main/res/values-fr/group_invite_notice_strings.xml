@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="group_member_invitation_delayed_too_large">Trop volumineuse pour ses relais de réception. White Noise continue d’essayer.</string>
-    <string name="group_member_invitation_expired">L’invitation a expiré avant que la personne ne rejoigne le groupe. Retirez-la et invitez-la à nouveau.</string>
-    <string name="group_member_invitation_expired_off_roster">L’invitation a expiré avant que la personne ne rejoigne le groupe</string>
-    <string name="group_member_invitation_expired_earlier">Une invitation précédente a expiré avant que la personne ne rejoigne le groupe</string>
-    <string name="group_member_invitation_expired_own_device">L’invitation à votre autre appareil a expiré</string>
+    <string name="group_member_invitation_delayed_too_large">Trop volumineuse pour ses relais. Nouvelle tentative en cours.</string>
+    <string name="group_member_invitation_expired">Invitation expirée. Retirez puis réinvitez.</string>
+    <string name="group_member_invitation_expired_off_roster">Invitation expirée</string>
+    <string name="group_member_invitation_expired_own_device">Invitation pour un autre appareil expirée</string>
     <string name="group_invite_dismiss_expired_description">Fermer l’invitation expirée pour %1$s</string>
     <string name="group_invite_dismiss_expired_own_device_description">Fermer l’invitation expirée pour votre autre appareil</string>
     <string name="group_invite_dismiss_failed">Impossible de fermer. Réessayez.</string>

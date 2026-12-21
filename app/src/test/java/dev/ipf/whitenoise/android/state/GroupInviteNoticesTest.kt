@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** Unit tests for [GroupInviteNotices], notice precedence, placement, independent locks, and dismissal. */
 class GroupInviteNoticesTest {
-    /** Verifies FFI projections keep only UI-safe fields and map sizeClass presence to sizeRefused. */
+    /** Verifies FFI projections keep only UI-safe fields and map sizeClass presence and commit id. */
     @Test
     fun ffiProjectionsMapPendingWelcomesAndExpiredInvitations() {
         val pendingUnknown =
@@ -51,12 +51,22 @@ class GroupInviteNoticesTest {
                 availableUntil = 500uL,
                 observedAt = 510uL,
             ).toRecord()
-        assertEquals(ExpiredInviteRecord("cust-1", GROUP, "CC", ownDevice = true, availableUntil = 500L), expired)
+        assertEquals(
+            ExpiredInviteRecord(
+                custodyId = "cust-1",
+                groupIdHex = GROUP,
+                inviteeHex = "CC",
+                ownDevice = true,
+                availableUntil = 500L,
+                commitIdHex = "commit-1",
+            ),
+            expired,
+        )
     }
 
-    /** Verifies group-scoped filtering and per-recipient aggregation for pending Welcomes and expired invitations. */
+    /** Verifies group-scoped filtering and canonical normalized hex aggregation for pending and expired records. */
     @Test
-    fun loadingFiltersByGroupAndAggregatesPerInvitee() {
+    fun loadingFiltersByGroupAndStoresCanonicalHexKeys() {
         val pending =
             currentPendingWelcomes(
                 listOf(
@@ -67,21 +77,24 @@ class GroupInviteNoticesTest {
                 GROUP,
             )
         assertEquals(setOf("aa"), pending.keys)
+        assertEquals("aa", pending.getValue("aa").recipientHex)
         assertTrue(pending.getValue("aa").sizeRefused)
         assertEquals(250L, pending.getValue("aa").recordedAt)
 
         val expired =
             currentExpiredInvites(
                 listOf(
-                    ExpiredInviteRecord("c1", GROUP, "CC", ownDevice = false, availableUntil = 100L),
-                    ExpiredInviteRecord("c2", GROUP.uppercase(), " cc ", ownDevice = true, availableUntil = 300L),
-                    ExpiredInviteRecord("c1", GROUP, "cc", ownDevice = false, availableUntil = 200L),
+                    expiredRecord("c1", " CC ", availableUntil = 100L, commitIdHex = "AA11"),
+                    ExpiredInviteRecord("c2", GROUP.uppercase(), "cc", ownDevice = true, availableUntil = 300L),
+                    expiredRecord("c1", "cc", availableUntil = 200L),
                     ExpiredInviteRecord("c3", "other", "dd", ownDevice = false, availableUntil = 400L),
                 ),
                 GROUP,
             )
         assertEquals(setOf("cc"), expired.keys)
+        assertEquals("cc", expired.getValue("cc").inviteeHex)
         assertEquals(listOf("c1", "c2"), expired.getValue("cc").custodyIds)
+        assertEquals(setOf("aa11"), expired.getValue("cc").commitIds)
         assertTrue(expired.getValue("cc").ownDevice)
         assertEquals(300L, expired.getValue("cc").availableUntil)
     }
@@ -109,72 +122,77 @@ class GroupInviteNoticesTest {
                     "aa" to delivery("aa", InviteDeliveryStatus.DELAYED, createdAt = 100L),
                     "cc" to delivery("cc", InviteDeliveryStatus.RELAY_STORED, createdAt = 150L),
                 )
-            // Self row never gets any notice even when pending has an entry.
             assertNull(memberInviteNotice(deliveries, holder, "SELF", isSelf = true, mutationPending = false))
-            // Tracked delivery suppresses legacy pending Welcome (deduplication).
             assertNull(memberInviteNotice(deliveries, holder, "AA", isSelf = false, mutationPending = false))
-            // Legacy pending Welcome without delivery record surfaces its sizeRefused state.
             assertEquals(
                 GroupInviteNotice.WelcomePending(sizeRefused = true),
                 memberInviteNotice(deliveries, holder, "BB", isSelf = false, mutationPending = false),
             )
-            // Pending roster change suppresses legacy pending Welcome.
             assertNull(memberInviteNotice(deliveries, holder, "BB", isSelf = false, mutationPending = true))
-            // Unsuperseded expired invitation wins over older delivery record AND pending roster mutation.
             assertEquals(
                 GroupInviteNotice.Expired(listOf("c-exp")),
                 memberInviteNotice(deliveries, holder, "CC", isSelf = false, mutationPending = true),
             )
-            // Own-device expired invitation never attaches to a member row.
             assertNull(memberInviteNotice(deliveries, holder, "own", isSelf = false, mutationPending = false))
         }
 
     /**
-     * Verifies a stale expired custody record from an earlier invite never clobbers a re-invited member's newer live
-     * invitation, and instead moves below the roster as a dismissible superseded row.
+     * Verifies stale expired records never clobber a re-invited member's live invitation (including Waiting with empty
+     * devices, queued re-invites, newer delivery timestamps, and different commit ids), are excluded from placement
+     * and Overview count, and cannot be falsely superseded by a backfilled legacy PendingWelcome timestamp.
      */
     @Test
     fun staleExpiredRecordDoesNotClobberReinvitedLiveInvitation() =
         runBlocking {
             val holder =
                 loadedHolder(
-                    pending = listOf(PendingWelcomeRecord(GROUP, "bb", sizeRefused = false, recordedAt = 2_000L)),
+                    pending =
+                        listOf(
+                            // Backfilled repair-index timestamp after availableUntil must not supersede own expiry.
+                            PendingWelcomeRecord(GROUP, "legacy", sizeRefused = false, recordedAt = 2_500L),
+                        ),
                     expired =
                         listOf(
-                            ExpiredInviteRecord("c-old-aa", GROUP, "aa", ownDevice = false, availableUntil = 2_000L),
-                            ExpiredInviteRecord("c-old-bb", GROUP, "bb", ownDevice = false, availableUntil = 2_000L),
-                            ExpiredInviteRecord("c-live-cc", GROUP, "cc", ownDevice = false, availableUntil = 2_000L),
+                            expiredRecord("c-wait", "wait", availableUntil = 2_000L),
+                            expiredRecord("c-queued", "queued", availableUntil = 2_000L),
+                            expiredRecord("c-commit", "commit", availableUntil = 2_000L, commitIdHex = "commit-old"),
+                            expiredRecord("c-newer", "newer", availableUntil = 2_000L),
+                            expiredRecord("c-legacy", "legacy", availableUntil = 2_000L),
+                            expiredRecord("c-live", "live", availableUntil = 2_000L),
                         ),
-                    roster = listOf("aa", "bb", "cc"),
+                    roster = listOf("wait", "queued", "commit", "newer", "legacy", "live"),
                 )
             val deliveries =
                 mapOf(
-                    "aa" to delivery("aa", InviteDeliveryStatus.SENDING, createdAt = 2_500L),
-                    "cc" to delivery("cc", InviteDeliveryStatus.SENDING, createdAt = 1_500L),
+                    // Waiting delivery with devices = emptyList() -> createdAt == 0L still supersedes old expiry.
+                    "wait" to delivery("wait", InviteDeliveryStatus.QUEUED, createdAt = 0L),
+                    "commit" to delivery("commit", InviteDeliveryStatus.SENDING, inviteIdHex = "commit-new"),
+                    "newer" to delivery("newer", InviteDeliveryStatus.SENDING, createdAt = 2_500L),
+                    "live" to delivery("live", InviteDeliveryStatus.SENDING, createdAt = 1_500L),
                 )
-            // AA was removed and re-invited with a newer tracked delivery: member row keeps delivery note.
-            assertNull(memberInviteNotice(deliveries, holder, "aa", isSelf = false, mutationPending = false))
-            // BB was removed and re-invited with a newer legacy pending Welcome: member row keeps WelcomePending.
+            val queued = listOf("QUEUED")
+
+            assertNull(memberInviteNotice(deliveries, holder, "wait", false, mutationPending = false, queued))
+            assertNull(memberInviteNotice(deliveries, holder, "queued", false, mutationPending = false, queued))
+            assertNull(memberInviteNotice(deliveries, holder, "commit", false, mutationPending = false, queued))
+            assertNull(memberInviteNotice(deliveries, holder, "newer", false, mutationPending = false, queued))
+            // Backfilled legacy PendingWelcome must NOT falsely supersede its own expired invitation.
             assertEquals(
-                GroupInviteNotice.WelcomePending(sizeRefused = false),
-                memberInviteNotice(deliveries, holder, "bb", isSelf = false, mutationPending = false),
+                GroupInviteNotice.Expired(listOf("c-legacy")),
+                memberInviteNotice(deliveries, holder, "legacy", false, mutationPending = false, queued),
             )
-            // CC's delivery is older than its expiry deadline: Expired still wins on CC's member row.
             assertEquals(
-                GroupInviteNotice.Expired(listOf("c-live-cc")),
-                memberInviteNotice(deliveries, holder, "cc", isSelf = false, mutationPending = false),
+                GroupInviteNotice.Expired(listOf("c-live")),
+                memberInviteNotice(deliveries, holder, "live", false, mutationPending = false, queued),
             )
 
-            val placement = expiredInvitePlacement(holder, deliveries, listOf("aa", "bb", "cc"), selfIdHex = "self")
-            assertEquals(setOf("cc"), placement.onRoster)
-            assertEquals(
-                listOf(
-                    ExpiredInviteRow("aa", "aa", ExpiredInviteRowKind.SUPERSEDED),
-                    ExpiredInviteRow("bb", "bb", ExpiredInviteRowKind.SUPERSEDED),
-                ),
-                placement.belowRoster,
-            )
-            assertEquals(3, placement.count)
+            // Superseded expired records are excluded from both belowRoster and Overview count.
+            val roster = listOf("wait", "queued", "commit", "newer", "legacy", "live")
+            val placement =
+                expiredInvitePlacement(holder, deliveries, roster, selfIdHex = "self", queuedInviteRefs = queued)
+            assertEquals(setOf("legacy", "live"), placement.onRoster)
+            assertTrue(placement.belowRoster.isEmpty())
+            assertEquals(2, placement.count)
         }
 
     /** Verifies placement routes on-roster, off-roster, own-device, and recently-removed members consistently. */
@@ -200,7 +218,6 @@ class GroupInviteNoticesTest {
                     owns = { true },
                 )
             holder.refreshExpired()
-            // Remove "removed" from the live roster before the next expired read finishes.
             roster.remove("removed")
             val placement = expiredInvitePlacement(holder, emptyMap(), roster, selfIdHex = "SELF")
             assertEquals(setOf("on"), placement.onRoster)
@@ -211,13 +228,30 @@ class GroupInviteNoticesTest {
                 ),
                 placement.belowRoster,
             )
-            // Count equals exact onRoster + belowRoster; "removed" waits for the next read.
             assertEquals(3, placement.count)
         }
 
-    /** Verifies a stalled pending read never blocks expired reads, dismissal, or expired reconciliation. */
+    /** Verifies Overview hides expired-invite notices whenever the roster is unavailable (lists == null). */
     @Test
-    fun hangingPendingReadNeverBlocksExpiredReadOrDismissal() =
+    fun placementIsEmptyWhenRosterIsUnavailable() =
+        runBlocking {
+            val holder =
+                loadedHolder(
+                    expired =
+                        listOf(
+                            ExpiredInviteRecord("c1", GROUP, "aa", ownDevice = false, availableUntil = 100L),
+                            ExpiredInviteRecord("c2", GROUP, "self", ownDevice = true, availableUntil = 100L),
+                        ),
+                )
+            val placement = expiredInvitePlacement(holder, emptyMap(), rosterIds = null, selfIdHex = "self")
+            assertEquals(ExpiredInvitePlacement.EMPTY, placement)
+            assertEquals(0, placement.count)
+            assertTrue(placement.belowRoster.isEmpty())
+        }
+
+    /** Verifies a stalled pending read never blocks expired reads, dismissal, or subscription teardown/reconnect. */
+    @Test
+    fun hangingPendingReadNeverBlocksExpiredReadDismissalOrSubscriptionTeardown() =
         runBlocking {
             val pendingGate = CompletableDeferred<List<PendingWelcomeRecord>>()
             val store = mutableListOf(ExpiredInviteRecord("c1", GROUP, "aa", ownDevice = false, availableUntil = 100L))
@@ -234,11 +268,17 @@ class GroupInviteNoticesTest {
                     dismissCustody = { id -> store.removeAll { it.custodyId == id } },
                     owns = { true },
                 )
-            val stuckPending = launch(start = CoroutineStart.UNDISPATCHED) { holder.refreshPending() }
+            val stuckPending = launch(start = CoroutineStart.UNDISPATCHED) { holder.requestPending() }
             yield()
             assertEquals(1, pendingCalls.get())
 
-            // Expired read and dismissal complete immediately while pending read is still suspended.
+            // observe returns immediately when the event stream closes, even while readPending is hung.
+            val events = ArrayDeque(listOf("hit", null))
+            val triggered = AtomicInteger()
+            holder.observe({ events.removeFirstOrNull() }, { it == "hit" }) { triggered.incrementAndGet() }
+            assertEquals(1, triggered.get())
+
+            // Expired read and dismissal also complete immediately while pending read stays hung.
             holder.refreshExpired()
             assertEquals(setOf("aa"), holder.expired.keys)
             assertEquals(ExpiredInviteDismissal.DISMISSED, holder.dismiss("aa"))
@@ -248,6 +288,41 @@ class GroupInviteNoticesTest {
             pendingGate.complete(listOf(PendingWelcomeRecord(GROUP, "bb", sizeRefused = false, recordedAt = 100L)))
             stuckPending.join()
             assertEquals(setOf("bb"), holder.pending.keys)
+        }
+
+    /** Verifies cancelling a waiting SingleFlightRead caller never drops another caller's coalesced trigger. */
+    @Test
+    fun cancellingWaitingRequestNeverDropsCoalescedTrailingRead() =
+        runBlocking {
+            val firstGate = CompletableDeferred<List<PendingWelcomeRecord>>()
+            val calls = AtomicInteger()
+            val holder =
+                GroupInviteNotices(
+                    accountRef = ACCOUNT,
+                    groupIdHex = GROUP,
+                    readPending = {
+                        if (calls.incrementAndGet() == 1) {
+                            firstGate.await()
+                        } else {
+                            listOf(PendingWelcomeRecord(GROUP, "second", sizeRefused = false, recordedAt = 200L))
+                        }
+                    },
+                    readExpired = { emptyList() },
+                    dismissCustody = {},
+                    owns = { true },
+                )
+            val first = launch(start = CoroutineStart.UNDISPATCHED) { holder.requestPending() }
+            val cancelledWaiter = launch(start = CoroutineStart.UNDISPATCHED) { holder.requestPending() }
+            val survivingWaiter = launch(start = CoroutineStart.UNDISPATCHED) { holder.requestPending() }
+            yield()
+            cancelledWaiter.cancel()
+            cancelledWaiter.join()
+
+            firstGate.complete(listOf(PendingWelcomeRecord(GROUP, "first", sizeRefused = false, recordedAt = 100L)))
+            first.join()
+            survivingWaiter.join()
+            assertEquals(2, calls.get())
+            assertEquals(setOf("second"), holder.pending.keys)
         }
 
     /** Verifies failed advisory reads preserve existing state independently for pending and expired maps. */
@@ -316,7 +391,6 @@ class GroupInviteNoticesTest {
                     assertEquals(ExpiredInviteDismissal.DISMISSED, holder.dismiss("AA"))
                 }
             yield()
-            // Row stays visible and disabled in dismissing while in flight; duplicate dismiss is ignored.
             assertTrue("aa" in holder.dismissing)
             assertTrue("aa" in holder.expired)
             assertEquals(ExpiredInviteDismissal.ABANDONED, holder.dismiss("aa"))
@@ -328,7 +402,6 @@ class GroupInviteNoticesTest {
             assertTrue(holder.expired.isEmpty())
             assertEquals(0, pendingCalls.get())
 
-            // A fresh holder built against the same durable store sees no expired invitations.
             val restarted =
                 GroupInviteNotices(
                     accountRef = ACCOUNT,
@@ -347,7 +420,6 @@ class GroupInviteNoticesTest {
     fun dismissalResultIsJudgedByRereadAndRespectsOwnership() =
         runBlocking {
             val store = mutableListOf(ExpiredInviteRecord("c1", GROUP, "aa", ownDevice = false, availableUntil = 100L))
-            // Concurrent dismissal on another device: call throws NotFound, but re-read no longer lists c1.
             val concurrent =
                 GroupInviteNotices(
                     accountRef = ACCOUNT,
@@ -363,7 +435,6 @@ class GroupInviteNoticesTest {
             concurrent.refreshExpired()
             assertEquals(ExpiredInviteDismissal.DISMISSED, concurrent.dismiss("aa"))
 
-            // Real failure: call throws and re-read still lists c2.
             val failing =
                 GroupInviteNotices(
                     accountRef = ACCOUNT,
@@ -379,7 +450,6 @@ class GroupInviteNoticesTest {
             assertEquals(ExpiredInviteDismissal.FAILED, failing.dismiss("bb"))
             assertTrue("bb" in failing.expired)
 
-            // Ownership flips false mid-multi-device dismissal: remaining custody IDs are skipped.
             val owned = AtomicBoolean(true)
             val called = mutableListOf<String>()
             val fenced =
@@ -438,7 +508,7 @@ class GroupInviteNoticesTest {
         assertFalse(groupEvent.changesPendingWelcomes(ACCOUNT, GROUP))
     }
 
-    /** Verifies account/group/runtime ownership fences late reads and stops observe and reconcile loops. */
+    /** Verifies account/group/runtime ownership fences late reads and stops reconcile immediately without sleeping. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun ownershipFencesLateReadsAndStopsReconcile() =
@@ -460,7 +530,6 @@ class GroupInviteNoticesTest {
             pendingJob.join()
             assertTrue(holderA.pending.isEmpty())
 
-            // Reconcile polls independently on interval and exits when ownership flips false.
             val ownedB = AtomicBoolean(true)
             val expiredReads = AtomicInteger()
             val holderB =
@@ -507,12 +576,29 @@ class GroupInviteNoticesTest {
             it.refreshExpired()
         }
 
-    /** Builds an [InviteDeliveryRecord] with optional [createdAt] timestamp. */
+    /** Builds an [ExpiredInviteRecord] for [GROUP] with optional [commitIdHex]. */
+    private fun expiredRecord(
+        custodyId: String,
+        inviteeHex: String,
+        availableUntil: Long = 100L,
+        ownDevice: Boolean = false,
+        commitIdHex: String? = null,
+    ): ExpiredInviteRecord = ExpiredInviteRecord(custodyId, GROUP, inviteeHex, ownDevice, availableUntil, commitIdHex)
+
+    /** Builds an [InviteDeliveryRecord] with optional [createdAt] timestamp and [inviteIdHex]. */
     private fun delivery(
         recipient: String,
         status: InviteDeliveryStatus,
         createdAt: Long = 0L,
-    ): InviteDeliveryRecord = InviteDeliveryRecord(GROUP, recipient, status, createdAt = createdAt)
+        inviteIdHex: String? = null,
+    ): InviteDeliveryRecord =
+        InviteDeliveryRecord(
+            groupIdHex = GROUP,
+            recipientHex = recipient,
+            status = status,
+            createdAt = createdAt,
+            inviteIdHex = inviteIdHex,
+        )
 
     private companion object {
         const val ACCOUNT = "account"

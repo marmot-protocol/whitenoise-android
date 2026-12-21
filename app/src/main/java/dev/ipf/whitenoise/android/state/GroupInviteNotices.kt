@@ -26,18 +26,26 @@ internal data class PendingWelcomeRecord(
 internal fun PendingWelcomeDeliveryFfi.toRecord(): PendingWelcomeRecord =
     PendingWelcomeRecord(groupIdHex, recipientHex, sizeRefused = sizeClass != null, recordedAt = recordedAt.toLong())
 
-/** One expired invitation custody record: the dismissal key, the invitee and when the hosted group data lapsed. */
+/** One expired invitation custody record: dismissal key, invitee, commit id and when hosted group data lapsed. */
 internal data class ExpiredInviteRecord(
     val custodyId: String,
     val groupIdHex: String,
     val inviteeHex: String,
     val ownDevice: Boolean,
     val availableUntil: Long,
+    val commitIdHex: String? = null,
 )
 
-/** Projects MDK's expired invitation without key package, commit, epoch or leaf details. */
+/** Projects MDK's expired invitation without key package, epoch or leaf details. */
 internal fun AppExpiredInvitationFfi.toRecord(): ExpiredInviteRecord =
-    ExpiredInviteRecord(custodyId, groupIdHex, inviteeAccountIdHex, isOwnDevice, availableUntil.toLong())
+    ExpiredInviteRecord(
+        custodyId = custodyId,
+        groupIdHex = groupIdHex,
+        inviteeHex = inviteeAccountIdHex,
+        ownDevice = isOwnDevice,
+        availableUntil = availableUntil.toLong(),
+        commitIdHex = commitIdHex,
+    )
 
 /** Every pending Welcome for one recipient in the open group: refused for size if any was, newest time recorded. */
 internal data class PendingWelcome(
@@ -48,13 +56,14 @@ internal data class PendingWelcome(
 
 /**
  * Every expired invitation custody record for one invitee in the open group. [availableUntil] is the latest deadline
- * among them: a Welcome created at or after it belongs to a newer invitation.
+ * among them, and [commitIds] holds their normalized commit ids when present.
  */
 internal data class ExpiredInvite(
     val inviteeHex: String,
     val custodyIds: List<String>,
     val ownDevice: Boolean,
     val availableUntil: Long,
+    val commitIds: Set<String> = emptySet(),
 )
 
 /** What a member row adds beyond the delivery note from [GroupInviteDeliveries]. */
@@ -70,7 +79,7 @@ internal sealed interface GroupInviteNotice {
     ) : GroupInviteNotice
 }
 
-/** This group's pending Welcomes, one per recipient. MDK's query is account-wide, so the group is filtered here. */
+/** This group's pending Welcomes, one per canonical recipient key. MDK's query is account-wide, so we filter here. */
 internal fun currentPendingWelcomes(
     records: List<PendingWelcomeRecord>,
     groupIdHex: String,
@@ -78,15 +87,21 @@ internal fun currentPendingWelcomes(
     records
         .filter { it.groupIdHex.equals(groupIdHex, ignoreCase = true) }
         .groupBy { recipientKey(it.recipientHex) }
-        .mapValues { (_, welcomes) ->
+        .mapValues { (key, welcomes) ->
             PendingWelcome(
-                recipientHex = welcomes.first().recipientHex,
+                recipientHex = key,
                 sizeRefused = welcomes.any { it.sizeRefused },
                 recordedAt = welcomes.maxOf { it.recordedAt },
             )
         }
 
-/** This group's expired invitations, one per invitee, filtered again in case MDK widens the group-scoped query. */
+/** Normalizes an optional commit id hex, returning null when absent or blank. */
+private fun normalizedCommitId(hex: String?): String? {
+    val normalized = hex?.let(::recipientKey)
+    return normalized?.takeIf(String::isNotEmpty)
+}
+
+/** This group's expired invitations, one per canonical invitee key, filtered again defensively by group. */
 internal fun currentExpiredInvites(
     records: List<ExpiredInviteRecord>,
     groupIdHex: String,
@@ -94,35 +109,45 @@ internal fun currentExpiredInvites(
     records
         .filter { it.groupIdHex.equals(groupIdHex, ignoreCase = true) }
         .groupBy { recipientKey(it.inviteeHex) }
-        .mapValues { (_, expired) ->
+        .mapValues { (key, expired) ->
             ExpiredInvite(
-                inviteeHex = expired.first().inviteeHex,
+                inviteeHex = key,
                 custodyIds = expired.map { it.custodyId }.distinct(),
                 ownDevice = expired.any { it.ownDevice },
                 availableUntil = expired.maxOf { it.availableUntil },
+                commitIds = expired.mapNotNull { normalizedCommitId(it.commitIdHex) }.toSet(),
             )
         }
 
 /**
- * Whether a newer invitation replaced [expired]: a delivery or pending Welcome for the same invitee created at or
- * after its deadline. The expired invitation's own Welcome was created before that deadline, so it never qualifies.
- * MDK normally retires the record when the invitee is removed; this guards a record that outlived the removal.
+ * Whether a newer re-invitation replaced [expired]: a queued invite in [queuedInviteKeys], a Waiting
+ * ([InviteDeliveryStatus.QUEUED]) delivery (even before devices are populated so [InviteDeliveryRecord.createdAt] is
+ * 0), a tracked delivery from a different Add commit, or a tracked delivery created at or after
+ * [ExpiredInvite.availableUntil]. [PendingWelcomeDeliveryFfi.recordedAt] is intentionally excluded because MDK's
+ * repair-index backfill (`reconcile_pending_welcome_delivery_index`) stamps `unix_now_seconds()`, so an expired
+ * invitation's own legacy Welcome could otherwise supersede itself.
  */
 internal fun isSuperseded(
     expired: ExpiredInvite,
     deliveries: Map<String, InviteDeliveryRecord>,
-    pending: Map<String, PendingWelcome>,
+    queuedInviteKeys: Set<String> = emptySet(),
 ): Boolean {
     val key = recipientKey(expired.inviteeHex)
-    val newest = maxOf(deliveries[key]?.createdAt ?: 0L, pending[key]?.recordedAt ?: 0L)
-    return newest > 0L && newest >= expired.availableUntil
+    if (key in queuedInviteKeys) return true
+    val delivery = deliveries[key] ?: return false
+    if (delivery.status == InviteDeliveryStatus.QUEUED) return true
+    val deliveryCommit = normalizedCommitId(delivery.inviteIdHex)
+    if (deliveryCommit != null && expired.commitIds.isNotEmpty() && deliveryCommit !in expired.commitIds) {
+        return true
+    }
+    return delivery.createdAt > 0L && delivery.createdAt >= expired.availableUntil
 }
 
 /**
- * The notice a rostered member's row shows. Your own row never gets one. An expired invitation that no newer one
- * superseded is terminal and wins over any delivery note and over a pending roster change, because removing them is
- * its remedy. A delivery record suppresses a pending Welcome, since its note already covers it; only a legacy Welcome
- * without a record shows as pending.
+ * The notice a rostered member's row shows. Your own row never gets one. An expired invitation that no newer
+ * re-invitation superseded is terminal and wins over any delivery note and over a pending roster change, because
+ * removing them is its remedy. A delivery record suppresses a pending Welcome, since its note already covers it;
+ * only a legacy Welcome without a record shows as pending.
  */
 internal fun memberInviteNotice(
     deliveries: Map<String, InviteDeliveryRecord>,
@@ -130,12 +155,14 @@ internal fun memberInviteNotice(
     memberIdHex: String,
     isSelf: Boolean,
     mutationPending: Boolean,
+    queuedInviteRefs: Collection<String> = emptyList(),
 ): GroupInviteNotice? {
     if (notices == null || isSelf) return null
     val key = recipientKey(memberIdHex)
+    val queuedKeys = queuedInviteRefs.mapTo(HashSet(), ::recipientKey)
     val expired = notices.expired[key]
     return when {
-        expired != null && !expired.ownDevice && !isSuperseded(expired, deliveries, notices.pending) ->
+        expired != null && !expired.ownDevice && !isSuperseded(expired, deliveries, queuedKeys) ->
             GroupInviteNotice.Expired(expired.custodyIds)
         mutationPending || key in deliveries -> null
         else -> notices.pending[key]?.let { GroupInviteNotice.WelcomePending(it.sizeRefused) }
@@ -149,12 +176,9 @@ internal enum class ExpiredInviteRowKind {
 
     /** The invitee is no longer on the roster. */
     OFF_ROSTER,
-
-    /** A newer invitation to the same invitee replaced it; the member row shows that one. */
-    SUPERSEDED,
 }
 
-/** One expired invitation listed below the roster, keyed by its invitee. */
+/** One expired invitation listed below the roster, keyed by its canonical invitee hex. */
 internal data class ExpiredInviteRow(
     val key: String,
     val inviteeHex: String,
@@ -176,26 +200,30 @@ internal data class ExpiredInvitePlacement(
 }
 
 /**
- * Places each expired invitation exactly once, matching [memberInviteNotice]. An invitee who was on the roster at the
- * read but is off it now left after it; MDK retires that record on removal, so it waits for the read the roster change
- * starts instead of flashing below the roster. [selfIdHex] routes your own account's entry to the own-device row.
+ * Places each unsuperseded expired invitation exactly once, matching [memberInviteNotice]. Returns
+ * [ExpiredInvitePlacement.EMPTY] when [rosterIds] is null (roster loading or failed), so Overview never advertises
+ * Dismiss actions that Members hides. Superseded expired invitations (replaced by a newer live delivery or queued
+ * re-invite) are excluded from both [ExpiredInvitePlacement.onRoster] and [ExpiredInvitePlacement.belowRoster].
  */
 internal fun expiredInvitePlacement(
     notices: GroupInviteNotices?,
     deliveries: Map<String, InviteDeliveryRecord>,
-    rosterIds: Collection<String>,
+    rosterIds: Collection<String>?,
     selfIdHex: String?,
+    queuedInviteRefs: Collection<String> = emptyList(),
 ): ExpiredInvitePlacement {
-    if (notices == null || notices.expired.isEmpty()) return ExpiredInvitePlacement.EMPTY
+    if (notices == null || rosterIds == null || notices.expired.isEmpty()) return ExpiredInvitePlacement.EMPTY
     val roster = rosterIds.mapTo(HashSet(), ::recipientKey)
+    val queuedKeys = queuedInviteRefs.mapTo(HashSet(), ::recipientKey)
     val self = selfIdHex?.takeIf { it.isNotBlank() }?.let(::recipientKey)
     val onRoster = HashSet<String>()
     val below = ArrayList<ExpiredInviteRow>()
     notices.expired.toSortedMap().forEach { (key, expired) ->
+        val ownDevice = expired.ownDevice || key == self
+        if (!ownDevice && isSuperseded(expired, deliveries, queuedKeys)) return@forEach
         val kind =
             when {
-                expired.ownDevice || key == self -> ExpiredInviteRowKind.OWN_DEVICE
-                isSuperseded(expired, deliveries, notices.pending) -> ExpiredInviteRowKind.SUPERSEDED
+                ownDevice -> ExpiredInviteRowKind.OWN_DEVICE
                 key in roster -> null
                 key in notices.rosterAtExpiredRead -> return@forEach
                 else -> ExpiredInviteRowKind.OFF_ROSTER
@@ -234,27 +262,23 @@ internal enum class ExpiredInviteDismissal {
 }
 
 /**
- * Runs one read at a time. [request] joins a read already waiting to start, so a burst of triggers costs one read
- * after the current one; [await] always waits for a read that starts after it was called.
+ * Runs one read at a time. [request] sets a dirty flag drained by the lock holder before unlocking, so bursts
+ * coalesce to one trailing read and cancelling a waiting caller never drops another caller's trigger.
  */
 private class SingleFlightRead(
     private val read: suspend () -> Unit,
 ) {
     private val lock = Mutex()
-    private val waiting = AtomicBoolean(false)
+    private val dirty = AtomicBoolean(false)
 
-    /** Ensures a read starts after this call without queueing more than one; may return before it runs. */
+    /** Ensures a read starts after this call; coalesces bursts and survives waiter cancellation. */
     suspend fun request() {
-        if (!waiting.compareAndSet(false, true)) return
+        dirty.set(true)
+        lock.lock()
         try {
-            lock.lock()
-        } catch (cancel: CancellationException) {
-            waiting.set(false)
-            throw cancel
-        }
-        try {
-            waiting.set(false)
-            read()
+            while (dirty.getAndSet(false)) {
+                read()
+            }
         } finally {
             lock.unlock()
         }
@@ -264,6 +288,7 @@ private class SingleFlightRead(
     suspend fun await() {
         lock.lock()
         try {
+            dirty.set(false)
             read()
         } finally {
             lock.unlock()
@@ -287,11 +312,11 @@ internal class GroupInviteNotices(
     private val rosterIds: () -> Collection<String> = { emptyList() },
     val owns: () -> Boolean,
 ) {
-    /** This group's pending Welcomes keyed by recipient. */
+    /** This group's pending Welcomes keyed by canonical recipient hex. */
     var pending by mutableStateOf<Map<String, PendingWelcome>>(emptyMap())
         private set
 
-    /** This group's expired invitations keyed by invitee. */
+    /** This group's expired invitations keyed by canonical invitee hex. */
     var expired by mutableStateOf<Map<String, ExpiredInvite>>(emptyMap())
         private set
 
@@ -308,6 +333,9 @@ internal class GroupInviteNotices(
 
     /** Re-reads pending Welcomes and returns after that read; never waits on the expired read. */
     suspend fun refreshPending() = pendingReads.await()
+
+    /** Requests a coalesced pending-Welcome read; never waits on the expired read. */
+    suspend fun requestPending() = pendingReads.request()
 
     /** Re-reads expired invitations and returns after that read; never waits on the pending read. */
     suspend fun refreshExpired() = expiredReads.await()
@@ -352,23 +380,25 @@ internal class GroupInviteNotices(
     }
 
     /**
-     * Re-reads pending Welcomes after each event [isChange] accepts, until the stream ends or fails or [owns] stops
-     * holding. Each read is launched, so a read held behind MDK's sign-in check never stops events being taken.
+     * Takes events from [nextEvent] while [owns] holds and invokes [onPendingChange] whenever [isChange] accepts one.
+     * Returns immediately when the stream ends, fails or [owns] stops holding, without waiting on any in-flight
+     * pending read so the caller can close and reopen the native subscription even while a read is stalled.
      */
     @Suppress("TooGenericExceptionCaught") // A closed subscription is retried by the lifecycle owner.
     suspend fun <T : Any> observe(
         nextEvent: suspend () -> T?,
         isChange: (T) -> Boolean,
-    ) = coroutineScope {
+        onPendingChange: () -> Unit,
+    ) {
         try {
             while (owns()) {
                 val event = nextEvent() ?: break
-                if (isChange(event)) launch { pendingReads.request() }
+                if (isChange(event)) onPendingChange()
             }
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Throwable) {
-            return@coroutineScope
+            return
         }
     }
 
@@ -388,7 +418,7 @@ internal class GroupInviteNotices(
     ) {
         while (owns()) {
             read()
-            delay(intervalMs)
+            if (owns()) delay(intervalMs)
         }
     }
 

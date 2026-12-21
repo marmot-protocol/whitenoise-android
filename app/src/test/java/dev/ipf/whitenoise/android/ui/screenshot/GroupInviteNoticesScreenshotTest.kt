@@ -170,7 +170,6 @@ class GroupInviteNoticesScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("group-member-invite-notice.$LINUS", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithTag("group-member-dismiss-expired.$LINUS").assertExists()
         composeRule.onNodeWithTag("chat_info.expired_invite.$MARGARET").assertExists()
-        composeRule.onNodeWithTag("chat_info.expired_invite.$ALAN").assertExists()
         composeRule.onNodeWithTag("chat_info.expired_invite.$SELF").assertExists()
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$name.png")
     }
@@ -180,7 +179,7 @@ class GroupInviteNoticesScreenshotTest : ShotsComposeTest() {
     @Composable
     private fun InviteNoticesFixtureColumn(notices: GroupInviteNotices) {
         Column {
-            GroupExpiredInvitesNotice(count = 4, onOpen = {})
+            GroupExpiredInvitesNotice(count = 3, onOpen = {})
             ROSTER_ROWS.forEach { (title, memberIdHex, isAdmin) ->
                 val notice =
                     memberInviteNotice(
@@ -225,7 +224,6 @@ class GroupInviteNoticesScreenshotTest : ShotsComposeTest() {
             listOf(
                 ExpiredInviteRecord("c-linus", GROUP, LINUS, ownDevice = false, availableUntil = 200L),
                 ExpiredInviteRecord("c-margaret", GROUP, MARGARET, ownDevice = false, availableUntil = 200L),
-                ExpiredInviteRecord("c-alan", GROUP, ALAN, ownDevice = false, availableUntil = 200L),
                 ExpiredInviteRecord("c-self", GROUP, SELF, ownDevice = true, availableUntil = 200L),
             )
         return GroupInviteNotices(
@@ -251,7 +249,6 @@ class GroupInviteNoticesScreenshotTest : ShotsComposeTest() {
         const val GRACE = "bb02"
         const val LINUS = "cc03"
         const val MARGARET = "dd04"
-        const val ALAN = "ee05"
         const val SELF = "ff06"
 
         val ROSTER_ROWS =
@@ -264,7 +261,6 @@ class GroupInviteNoticesScreenshotTest : ShotsComposeTest() {
         val BELOW_ROSTER_ROWS =
             listOf(
                 ExpiredInviteRow(MARGARET, MARGARET, ExpiredInviteRowKind.OFF_ROSTER) to "Margaret Hamilton",
-                ExpiredInviteRow(ALAN, ALAN, ExpiredInviteRowKind.SUPERSEDED) to "Alan Turing",
                 ExpiredInviteRow(SELF, SELF, ExpiredInviteRowKind.OWN_DEVICE) to null,
             )
     }

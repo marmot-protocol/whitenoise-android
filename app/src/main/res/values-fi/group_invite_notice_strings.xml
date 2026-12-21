@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="group_member_invitation_delayed_too_large">Liian suuri saapuvien viestien releille. White Noise jatkaa yrittämistä.</string>
-    <string name="group_member_invitation_expired">Kutsu vanheni ennen kuin hän liittyi. Poista hänet ja kutsu uudelleen.</string>
-    <string name="group_member_invitation_expired_off_roster">Kutsu vanheni ennen kuin hän liittyi</string>
-    <string name="group_member_invitation_expired_earlier">Aiempi kutsu vanheni ennen kuin hän liittyi</string>
-    <string name="group_member_invitation_expired_own_device">Kutsu toiselle laitteellesi vanheni</string>
+    <string name="group_member_invitation_delayed_too_large">Liian suuri releille. Yritetään edelleen.</string>
+    <string name="group_member_invitation_expired">Kutsu vanhentunut. Poista ja kutsu uudelleen.</string>
+    <string name="group_member_invitation_expired_off_roster">Kutsu vanhentunut</string>
+    <string name="group_member_invitation_expired_own_device">Toisen laitteen kutsu vanhentunut</string>
     <string name="group_invite_dismiss_expired_description">Ohita vanhentunut kutsu: %1$s</string>
     <string name="group_invite_dismiss_expired_own_device_description">Ohita toisen laitteesi vanhentunut kutsu</string>
     <string name="group_invite_dismiss_failed">Ohittaminen epäonnistui. Yritä uudelleen.</string>

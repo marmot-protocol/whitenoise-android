@@ -1,15 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Members screen, under a member: an older invitation is still waiting to be sent because every inbox relay refused it as too large. White Noise keeps retrying. Never means they received it or joined. -->
-    <string name="group_member_invitation_delayed_too_large">Too large for their inbox relays. White Noise will keep trying.</string>
+    <string name="group_member_invitation_delayed_too_large">Too large for their relays. Still retrying.</string>
     <!-- Members screen, under a member: the invitation expired before they joined, so they can no longer join from it. The fix is to remove them and invite them again. -->
-    <string name="group_member_invitation_expired">Invitation expired before they joined. Remove them and invite them again.</string>
+    <string name="group_member_invitation_expired">Invite expired. Remove and invite again.</string>
     <!-- Members screen, below the members: someone no longer in the group whose invitation expired before they joined. Shown with a Dismiss button. -->
-    <string name="group_member_invitation_expired_off_roster">Invitation expired before they joined</string>
-    <!-- Members screen, below the members: an earlier invitation to someone who has since been invited again expired before they joined. Their member row shows the newer invitation. -->
-    <string name="group_member_invitation_expired_earlier">An earlier invitation expired before they joined</string>
+    <string name="group_member_invitation_expired_off_roster">Invite expired</string>
     <!-- Members screen, below the members, under “You”: an invitation to another device of this account expired before that device joined. -->
-    <string name="group_member_invitation_expired_own_device">Invitation to your other device expired</string>
+    <string name="group_member_invitation_expired_own_device">Other device invite expired</string>
     <!-- Screen reader label for the Dismiss button below a member whose invitation expired. %1$s is the member’s display name, for example “Ada Lovelace”. -->
     <string name="group_invite_dismiss_expired_description">Dismiss expired invitation for %1$s</string>
     <!-- Screen reader label for the Dismiss button below an expired invitation to another device of this account. -->
