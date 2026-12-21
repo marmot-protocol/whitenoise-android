@@ -29,6 +29,9 @@ internal class FakeEmojiSetsBackend : EmojiSetsBackend {
     /** The emoji list read; it can hold or fail one. */
     var onUserList: suspend () -> UserEmojiListFfi = { userEmojiList() }
 
+    /** Allows preview tests to fail relay fetches while offline. */
+    var onFetch: suspend (String) -> EmojiSetFfi = { set }
+
     /** Relay reads in call order, so tests can check discovery runs before the emoji list. */
     val relayReads = mutableListOf<String>()
 
@@ -52,7 +55,7 @@ internal class FakeEmojiSetsBackend : EmojiSetsBackend {
         return onUserList()
     }
 
-    override suspend fun fetch(input: String) = set
+    override suspend fun fetch(input: String) = onFetch(input)
 
     /** Allows the metadata read to remain suspended while the screen closes. */
     override suspend fun current(coordinate: String): EmojiSetFfi? {

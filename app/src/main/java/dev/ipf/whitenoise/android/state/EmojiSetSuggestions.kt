@@ -40,11 +40,14 @@ internal fun EmojiSetsState.suggestedSets(): List<EmojiSetFfi> {
     return suggestions.candidates.filter { it.coordinate !in installed }.map { it.copy(installed = null) }
 }
 
-/** Swaps the suggestion at [coordinate] for [current], or drops it when MDK no longer has that set. */
+/** Swaps the suggestion at [coordinate] for [current], or drops it when MDK no longer has a non-empty set. */
 internal fun EmojiSetSuggestions.replacing(
     coordinate: String,
     current: EmojiSetFfi?,
-): EmojiSetSuggestions = copy(candidates = candidates.mapNotNull { if (it.coordinate == coordinate) current else it })
+): EmojiSetSuggestions {
+    val replacement = current?.takeIf { it.emoji.isNotEmpty() }
+    return copy(candidates = candidates.mapNotNull { if (it.coordinate == coordinate) replacement else it })
+}
 
 /**
  * Shows the local projection at once, then syncs once per account and runtime like the sticker browser, keeping the

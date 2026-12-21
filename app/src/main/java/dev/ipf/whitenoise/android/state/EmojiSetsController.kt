@@ -196,6 +196,7 @@ internal class EmojiSetsController(
     private var reads = 0
     private var appliedRead = 0
     private var suggestionReads = 0
+    private var pendingSuggestionLoad = false
 
     /** The opening sync's notice, held while a preview or an operation covers the list. */
     private var heldSyncNotice: EmojiSetNotice? = null
@@ -228,23 +229,42 @@ internal class EmojiSetsController(
      * stored sets outside its window, while this read keeps the ones the list points to. Each read replaces the
      * last; a failure clears the rows behind a Retry notice, and a read retired by [close] never lands.
      */
-    @Suppress("TooGenericExceptionCaught") // Any failure leaves only the retryable notice.
     suspend fun loadSuggestions() {
-        if (!personalList || closed || state.searched) return
-        if (state.busy || state.discovering || state.suggestions.loading) return
+        val eligible = personalList && !closed && !state.searched
+        if (!eligible) {
+            pendingSuggestionLoad = false
+            return
+        }
+        if (state.busy) pendingSuggestionLoad = true
+        if (state.busy || !canLoadSuggestionsNow()) return
+        pendingSuggestionLoad = false
         val read = ++suggestionReads
         state = state.copy(suggestions = state.suggestions.copy(loading = true, notice = null))
-        val next =
-            try {
-                backend.userList().toSuggestions()
-            } catch (cancelled: CancellationException) {
-                if (read == suggestionReads) state = state.copy(suggestions = state.suggestions.copy(loading = false))
-                throw cancelled
-            } catch (_: Exception) {
-                EmojiSetSuggestions(notice = EmojiSetSuggestionNotice.Error)
+        val next = readSuggestions(read)
+        if (!closed && read == suggestionReads) {
+            state = state.copy(suggestions = next.copy(installing = state.suggestions.installing))
+        }
+    }
+
+    /** True when no discovery or suggestion read is already running. */
+    private fun canLoadSuggestionsNow(): Boolean = !state.discovering && !state.suggestions.loading
+
+    /** Runs the native emoji-list read and clears loading if cancelled before settling. */
+    @Suppress("TooGenericExceptionCaught") // Any failure leaves only the retryable notice.
+    private suspend fun readSuggestions(read: Int): EmojiSetSuggestions {
+        var settled = false
+        return try {
+            backend.userList().toSuggestions().also { settled = true }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            settled = true
+            EmojiSetSuggestions(notice = EmojiSetSuggestionNotice.Error)
+        } finally {
+            if (!settled && read == suggestionReads) {
+                state = state.copy(suggestions = state.suggestions.copy(loading = false))
             }
-        if (closed || read != suggestionReads) return
-        state = state.copy(suggestions = next.copy(installing = state.suggestions.installing))
+        }
     }
 
     /** Retires a list read before discovery or a row decision changes the metadata it could overwrite. */
@@ -300,14 +320,20 @@ internal class EmojiSetsController(
         }
 
     /**
-     * Opens the set at [coordinate] for its own page: the version in the local projection when it has one, else the
-     * one fetched as [open] does for a pasted address.
+     * Opens the set at [coordinate] for its own page: the version in the local projection or stored metadata when
+     * available, else the one fetched from relays as [open] does for a pasted address.
      */
-    suspend fun preview(coordinate: String) {
-        operate { refresh() }
-        val local = state.sets.firstOrNull { it.coordinate == coordinate }
-        if (local != null) show(local) else open(coordinate)
-    }
+    suspend fun preview(coordinate: String) =
+        operate {
+            refresh()
+            val local = state.sets.firstOrNull { it.coordinate == coordinate } ?: backend.current(coordinate)
+            if (local != null) {
+                show(local)
+            } else {
+                show(backend.fetch(coordinate))
+                refresh()
+            }
+        }
 
     /** Opens a version from the current projection. */
     fun show(set: EmojiSetFfi) {
@@ -390,6 +416,7 @@ internal class EmojiSetsController(
     /** Cancels an unfinished install when its UI or account owner disappears. */
     fun close() {
         closed = true
+        pendingSuggestionLoad = false
         suggestionReads++
         cancelInstall()
     }
@@ -483,6 +510,13 @@ internal class EmojiSetsController(
             state = state.copy(busy = false)
             releaseHeldSyncNotice()
         }
+        runDeferredSuggestionsIfReady()
+    }
+
+    /** Runs a deferred opening suggestion read once the blocking operation finishes. */
+    private suspend fun runDeferredSuggestionsIfReady() {
+        if (!pendingSuggestionLoad || closed || state.searched) return
+        if (canLoadSuggestionsNow()) loadSuggestions()
     }
 
     /** Shows the held sync notice once the list is visible, unless another notice already reports there. */

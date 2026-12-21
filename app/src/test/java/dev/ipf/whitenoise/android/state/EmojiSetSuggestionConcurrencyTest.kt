@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.EmojiSkipReasonFfi
 import dev.ipf.marmotkit.InstalledEmojiSetStateFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.UserEmojiListFfi
+import dev.ipf.whitenoise.android.ui.settings.emojiSetImageHosts
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -270,6 +271,81 @@ class EmojiSetSuggestionConcurrencyTest {
             controller.show(installed)
             assertNull(controller.state.installedWithSkips)
         }
+
+    /** Opening discovery finishing during a local install defers suggestions until the install finishes. */
+    @Test fun openingSuggestionsRunAfterConcurrentLocalInstallFinishes() =
+        runTest {
+            val localSet = emojiSetFixture(coordinate = "30030:${"3".repeat(64)}:local", eventIdHex = "e".repeat(64))
+            val localInstalled = localSet.copy(installed = installedInfoFixture(localSet.eventIdHex))
+            val discoveryGate = CompletableDeferred<Unit>()
+            val backend = FakeEmojiSetsBackend()
+            backend.listing = listOf(localSet)
+            backend.stored[localSet.coordinate] = localSet
+            backend.stored[set.coordinate] = set
+            backend.onDiscover = {
+                discoveryGate.await()
+                true
+            }
+            backend.onUserList = { userEmojiList(listOf(set)) }
+            val controller = controller(backend)
+            val library = EmojiSetLibrary()
+            val openJob = launch { controller.openBrowser(library, "account", 1) }
+            runCurrent()
+            assertTrue(controller.state.discovering)
+
+            controller.show(localSet)
+            val installJob = launch { controller.install() }
+            runCurrent()
+            assertTrue(controller.state.busy)
+
+            discoveryGate.complete(Unit)
+            openJob.join()
+            assertTrue(controller.state.suggestedSets().isEmpty())
+
+            backend.listing = listOf(localInstalled)
+            backend.install.result.complete(EmojiSetInstallResultFfi(localInstalled, 1u, emptyList()))
+            installJob.join()
+            assertEquals(listOf(set), controller.state.suggestedSets())
+            assertEquals(listOf("discover", "userList"), backend.relayReads)
+        }
+
+    /** Settings preview opens a stored suggested set outside the capped listing even while relays are offline. */
+    @Test fun previewUsesStoredMetadataWhenSetOutsideListingAndRelaysOffline() =
+        runTest {
+            val other = emojiSetFixture(coordinate = "30030:${"4".repeat(64)}:listed", eventIdHex = "f".repeat(64))
+            val backend = FakeEmojiSetsBackend()
+            backend.listing = listOf(other)
+            backend.stored[set.coordinate] = set
+            backend.onFetch = { error("offline") }
+            val controller = EmojiSetsController(backend, personalList = false) {}
+            controller.preview(set.coordinate)
+            assertEquals(set, controller.state.preview)
+            assertNull(controller.state.notice)
+        }
+
+    /** Host extraction rejects authority differentials, strips BiDi/control chars, and deduplicates trailing dots. */
+    @Test fun imageHostsRejectsDifferentialsAndNormalizesTrailingDots() {
+        val sampleEmoji = set.emoji.first()
+        val hostile =
+            set.copy(
+                imageUrl = "https://evil.example\\@trusted.example/cover.png",
+                emoji =
+                    listOf(
+                        sampleEmoji.copy(url = "https://CDN.Example./a.png"),
+                        sampleEmoji.copy(url = "https://cdn.example/b.png"),
+                        sampleEmoji.copy(url = "https://\u202Espoof.example/c.png"),
+                        sampleEmoji.copy(url = "https://good.example:8443/d.png"),
+                    ),
+            )
+        assertEquals(listOf("cdn.example", "good.example"), emojiSetImageHosts(hostile))
+    }
+
+    /** Replacing a suggestion with a zero-emoji version drops the suggestion row cleanly. */
+    @Test fun replacingSuggestionWithEmptySetDropsRow() {
+        val empty = set.copy(emoji = emptyList())
+        val updated = EmojiSetSuggestions(candidates = listOf(set)).replacing(set.coordinate, empty)
+        assertTrue(updated.candidates.isEmpty())
+    }
 
     /** Gives each race scenario its own personal-list owner and native operation state. */
     private fun controller(backend: FakeEmojiSetsBackend) = EmojiSetsController(backend, personalList = true) {}
