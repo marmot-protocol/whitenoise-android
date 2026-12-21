@@ -369,12 +369,7 @@ internal fun GroupDetailsScreen(
                 showFolderCreate -> "create-folder"
                 showAddMember && canAdministerMembers -> "add-members"
                 membersExpanded && !isDm -> "members"
-                subScreens.current == ChatDetailsDestination.Relays -> "relays"
-                showGroupInfo -> "group-info"
-                subScreens.current == ChatDetailsDestination.ChatSettings -> "chat-settings"
-                subScreens.current == ChatDetailsDestination.DmGroups && isDm -> "dm-groups"
-                subScreens.current == ChatDetailsDestination.GroupManagement && !isDm -> "group-management"
-                else -> "details"
+                else -> subScreens.current.detailsRouteKey(isDm) ?: "details"
             }
         val detailsOwner = controller to appState.runtimeGeneration
         val parentMorph = LocalSettingsCardMorph.current
