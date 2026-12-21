@@ -27,6 +27,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
@@ -137,9 +138,31 @@ internal class ConversationAgentActivity(
         get() = seenAgents(agents.value, rosterAgents.value + listOfNotNull(messageTarget.pubkeyHex))
 
     /**
-     * Chat details is a stable entry point even before the viewport finds agent items. Opens on the overview, or on
-     * [agentPubkeyHex]'s settings from that agent's More settings; the sheet then stays on that agent through loading
-     * and roster changes, showing it unavailable rather than another agent until the person switches or closes.
+     * Whether this chat has anything for Agent activity: agent rows seen during this visit, a current member this
+     * device knows as an agent, or a picked agent target. A chat with only people shows no agent entry in Chat
+     * details, the way Chat details lists shared content only once something was shared.
+     */
+    val isRelevant: Boolean
+        get() = showShortcut || knownAgents.isNotEmpty()
+
+    /**
+     * The Chat details entry, which runs [beforeOpen] and opens the sheet at the top level, or null when the chat is
+     * not [isRelevant]. It stays reachable before the viewport finds agent items as long as the chat has a known agent.
+     */
+    fun detailsEntry(beforeOpen: () -> Unit): (() -> Unit)? =
+        if (isRelevant) {
+            {
+                beforeOpen()
+                show()
+            }
+        } else {
+            null
+        }
+
+    /**
+     * Opens on the overview, or on [agentPubkeyHex]'s settings from that agent's More settings; the sheet then stays on
+     * that agent through loading and roster changes, showing it unavailable rather than another agent until the person
+     * switches or closes.
      */
     fun show(agentPubkeyHex: String? = null) {
         selectedAgent.value = agentPubkeyHex
@@ -350,7 +373,7 @@ internal fun AgentActivityButton(
     }
 }
 
-/** Provides an entry point from Chat details even when no agent rows are loaded, titled like the top bar's. */
+/** The Chat details entry, titled like the top bar's; added only for a chat with agents or agent activity. */
 internal fun SettingsGroupScope.agentActivityDetailsRow(
     title: String?,
     onOpen: () -> Unit,
@@ -360,6 +383,7 @@ internal fun SettingsGroupScope.agentActivityDetailsRow(
             context = context,
             title = title ?: stringResource(R.string.agent_activity),
             onClick = onOpen,
+            modifier = Modifier.testTag(AGENT_ACTIVITY_DETAILS_ROW_TAG),
             leading = { SettingsLeadingIcon(R.drawable.ic_ai_agents) },
         )
     }
@@ -435,6 +459,8 @@ internal fun AgentActivityList(
 }
 
 internal const val SHEET_LIST_HEIGHT_SHARE = 0.7f
+
+internal const val AGENT_ACTIVITY_DETAILS_ROW_TAG = "chat_info.agent_activity"
 
 /**
  * The shared state layout for a stretch of the chat that holds no agent activity. A centered, muted message

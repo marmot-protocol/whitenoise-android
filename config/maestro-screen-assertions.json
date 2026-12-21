@@ -1461,40 +1461,40 @@
       "symbol": "ActivitySheet",
       "bindings": [
         {
-          "case": "groups-details-return",
+          "case": "presentation-extra-native-agent-activity",
           "selector": {
             "text": "No agent activity in this part of the chat"
           },
-          "scope": "Opens Agent activity from Chat details in a generated native group and dismisses it back to that conversation.",
+          "scope": "Opens Agent activity from production Chat details for the generated native group, whose other member the fixture marks as a known agent, and closes it.",
           "entry_assertion": {
             "text": "No agent activity in this part of the chat"
           },
           "opened_by": {
-            "text": "Agent activity"
+            "id": "chat_info.agent_activity"
           }
         }
       ],
-      "remaining": "CON-060 still exercises opening from the conversation header with live agent activity."
+      "remaining": "The fixture group has no agent rows. CON-060 covers opening Agent activity from the chat header and Chat details with live agent activity."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivitySheet.kt",
       "symbol": "AgentActivitySheet",
       "bindings": [
         {
-          "case": "groups-details-return",
+          "case": "presentation-extra-native-agent-activity",
           "selector": {
-            "text": "No agent activity in this part of the chat"
+            "text": "Agent activity"
           },
-          "scope": "The production sheet renders the empty state from the generated group's native history window.",
+          "scope": "The production sheet shows the activity log, titled Agent activity, with the empty state read from the generated group's native agent history.",
           "entry_assertion": {
             "text": "No agent activity in this part of the chat"
           },
           "opened_by": {
-            "text": "Agent activity"
+            "id": "chat_info.agent_activity"
           }
         }
       ],
-      "remaining": "CON-060 still exercises tool and edit details and paging. CON-059 still exercises Stop and settlement."
+      "remaining": "The fixture group has no agent sessions or rows. CON-060 still exercises the overview, tool and edit details and paging. CON-059 still exercises Stop and settlement."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenu.kt",
