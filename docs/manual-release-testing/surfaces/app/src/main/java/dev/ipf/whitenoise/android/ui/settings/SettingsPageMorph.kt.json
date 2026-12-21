@@ -22,6 +22,14 @@
         "test_ids": [
           "SET-070"
         ]
+      },
+      {
+        "surface": "Cached fixed-header clip mask and opaque-backdrop fade",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsPageMorph.kt",
+        "anchor": "val header = headerMaskCache.forSize(size, bodyCoverage)",
+        "test_ids": [
+          "SET-070"
+        ]
       }
     ]
   },

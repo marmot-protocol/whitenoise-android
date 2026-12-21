@@ -76,6 +76,7 @@ import dev.ipf.whitenoise.android.media.editor.EditorSourceStore
 import dev.ipf.whitenoise.android.media.editor.MarmotMessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftMutationResult
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
+import dev.ipf.whitenoise.android.media.mergeThumbnailUpdate
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationRouting
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPreferences
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
@@ -551,21 +552,20 @@ class WhiteNoiseAppState private constructor(
     internal fun cachedMediaThumbnailEntry(
         cacheKey: String,
         requestedMaxEdgePx: Int,
-    ): dev.ipf.whitenoise.android.media.MediaThumbnail? {
+    ): MediaThumbnail? {
         assertMainThread { "cachedMediaThumbnailEntry" }
         return mediaThumbnailCache.get(cacheKey)?.takeIf { it.satisfies(requestedMaxEdgePx) }
     }
 
-    /** Keeps at most one resolution per attachment, without allowing a late smaller decode to replace a larger one. */
+    /** Keeps at most one resolution per attachment, preserving larger decodes and positive video durations. */
     internal fun cacheMediaThumbnail(
         cacheKey: String,
         thumbnail: android.graphics.Bitmap,
         maxEdgePx: Int = dev.ipf.whitenoise.android.media.MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
+        durationMs: Long = 0L,
     ) {
         assertMainThread { "cacheMediaThumbnail" }
-        val cached = mediaThumbnailCache.get(cacheKey)
-        if (cached != null && cached.maxEdgePx > maxEdgePx) return
-        val entry = MediaThumbnail(thumbnail, maxEdgePx)
+        val entry = mediaThumbnailCache.get(cacheKey).mergeThumbnailUpdate(thumbnail, maxEdgePx, durationMs) ?: return
         val previous = mediaThumbnailCache.put(cacheKey, entry)
         if (mediaThumbnailCache.get(cacheKey) === entry || previous != null) {
             mediaThumbnailRevisionState.update { it + 1L }
@@ -588,6 +588,7 @@ class WhiteNoiseAppState private constructor(
         if (thumbnailsRemoved > 0) mediaThumbnailRevisionState.update { it + 1L }
         publicJpegPreviewLoader.trimMemory(trim)
         stickers.trimMemory(trim)
+        emojiSetLibrary.clearCache()
         shortcutSwitchWarmCache.trimMemory(trim)
     }
 
@@ -3315,12 +3316,9 @@ class WhiteNoiseAppState private constructor(
         profileCacheLifetime.advance()
         inviteNameRefresh.clear()
         accountScopedCaches.clearAll(interactiveSwitch = interactiveSwitch)
+        emojiSetLibrary.clearCache()
         chatMuteOwner.clear()
-        if (interactiveSwitch) {
-            clearProcessImageCachesForInteractiveSwitch()
-        } else {
-            clearProcessImageCaches()
-        }
+        if (interactiveSwitch) clearProcessImageCachesForInteractiveSwitch() else clearProcessImageCaches()
         pruneIdleGroupCommitLocks()
         profiles.revisions.invalidateAll(resetRetainedAvatars = !interactiveSwitch)
     }
@@ -3610,6 +3608,7 @@ class WhiteNoiseAppState private constructor(
         notificationReplyDraftHandoff.removeAccount(account)
         draftWriter.removeAccount(account)
         stickers.forget(account)
+        emojiSetLibrary.forgetAccount(account)
         ImageSearchCache.shared.clear()
         return releaseCaptureOwners(account).also { stopRemovedAccountAudio(account) }
     }
@@ -3718,6 +3717,7 @@ class WhiteNoiseAppState private constructor(
             notificationReplyDraftHandoff.removeAccount(wipedRef)
             draftWriter.removeAccount(wipedRef)
             stickers.forget(wipedRef)
+            emojiSetLibrary.forgetAccount(wipedRef)
             clearRevokedConversationShortcutsForAccount(
                 accountRef = wipedRef,
                 includeUnscopedLegacy = retireSession && accounts.none { it.isSignedInSigningAccount() },
@@ -3732,9 +3732,7 @@ class WhiteNoiseAppState private constructor(
             memberMutePreferences.clearAccount(wipedRef)
             withContext(NonCancellable + Dispatchers.IO) {
                 val alertsCleared =
-                    runCatching {
-                        conversationAlertPreferences.clearAccount(wipedRef)
-                    }.getOrDefault(false)
+                    runCatching { conversationAlertPreferences.clearAccount(wipedRef) }.getOrDefault(false)
                 if (!alertsCleared) {
                     appStateDebug { "local alert preference cleanup will retry during account retention" }
                 }

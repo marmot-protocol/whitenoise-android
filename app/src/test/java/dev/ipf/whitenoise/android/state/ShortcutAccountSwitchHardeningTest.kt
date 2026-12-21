@@ -289,19 +289,28 @@ class ShortcutAccountSwitchHardeningTest {
             fixture.use {
                 fixture.bootstrap()
                 val app = fixture.appState
-                app.setAppInForeground(true)
-                assertTrue(app.warmShortcutAccountSnapshot(ACCOUNT_B))
-                assertEquals(1, app.shortcutSwitchWarmCache.sizeForTest())
+                // Foreground reconciliation can suspend on Main while holding the native push sync lock that the
+                // wipe takes, so pump the paused looper until the wipe returns, and fail instead of hanging.
+                fixture.runOnMainLooperPumping {
+                    withTimeout(FIXTURE_AWAIT_TIMEOUT_MS) {
+                        app.setAppInForeground(true)
+                        assertTrue(app.warmShortcutAccountSnapshot(ACCOUNT_B))
+                        assertEquals(1, app.shortcutSwitchWarmCache.sizeForTest())
 
-                app.updateActionColor(BubbleTheme.Light, 0xFF112233L)
-                app.actionColors.put(AccountActionColorSlot(ACCOUNT_B, BubbleTheme.Light), mutableStateOf(0xFF445566L))
-                assertEquals(2, app.actionColors.size)
+                        app.updateActionColor(BubbleTheme.Light, 0xFF112233L)
+                        app.actionColors.put(
+                            AccountActionColorSlot(ACCOUNT_B, BubbleTheme.Light),
+                            mutableStateOf(0xFF445566L),
+                        )
+                        assertEquals(2, app.actionColors.size)
 
-                assertTrue(app.removeUnlinkedAccount(ACCOUNT_B))
-                assertEquals(ACCOUNT_A, app.activeAccountRef)
-                assertEquals(0, app.shortcutSwitchWarmCache.sizeForTest())
-                assertNull(app.actionColors[AccountActionColorSlot(ACCOUNT_B, BubbleTheme.Light)])
-                assertNotNull(app.actionColors[AccountActionColorSlot(ACCOUNT_A, BubbleTheme.Light)])
+                        assertTrue(app.removeUnlinkedAccount(ACCOUNT_B))
+                        assertEquals(ACCOUNT_A, app.activeAccountRef)
+                        assertEquals(0, app.shortcutSwitchWarmCache.sizeForTest())
+                        assertNull(app.actionColors[AccountActionColorSlot(ACCOUNT_B, BubbleTheme.Light)])
+                        assertNotNull(app.actionColors[AccountActionColorSlot(ACCOUNT_A, BubbleTheme.Light)])
+                    }
+                }
             }
         }
 

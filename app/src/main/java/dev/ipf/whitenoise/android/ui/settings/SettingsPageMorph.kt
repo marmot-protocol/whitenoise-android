@@ -40,8 +40,9 @@ internal class SettingsPageMorph {
     private var externalSource: SettingsContour? = null
     private var externalPairs: List<SettingsContourPair>? = null
     private var bodyMask = Path()
-    private var bodyCoverage = Path()
+    internal var bodyCoverage = Path()
     private var unoutlinedBodyMask = Path()
+    private val headerMaskCache = SettingsPageHeaderMaskCache()
     private var bodyReports: NativeFrame? = null
     private var rebaseTime = 0f
     private var transitionHost = Rect.Zero
@@ -459,31 +460,30 @@ internal class SettingsPageMorph {
         updateNativeFrame(native, host, time)
         drawRect(backplate)
         val contours = renderedContours(time)
-        val interiors = if (contours.isEmpty()) leaving?.body ?: bodyMask else movingBodyMask(contours, host)
         val borderlessEntry = native.isEmpty() && leaving == null
         val showNativeBody = incomingPresence(time) > 0f || borderlessEntry
         val showUnoutlinedBody = unoutlinedBodyIsVisible(time, borderlessEntry)
-        contours.forEach { drawContourFill(it, host) }
-        // One live display-list invocation: the fixed header and, after handoff, clipped body.
-        val live =
-            Rect(Offset.Zero, size).nativeLiveBodyMask(
-                bodyCoverage,
-                bodyMask,
-                interiors,
-                unoutlinedBodyMask.takeIf { showUnoutlinedBody },
-                showNativeBody,
-            )
-        val enteringFromOrigin = entryOnly || entryStart > 0f
-        val bodyAlpha =
-            if (!showNativeBody || borderlessEntry || enteringFromOrigin) {
-                1f
-            } else {
-                settingsPageHandoffAlpha(opening, time, true)
+        val showOutgoing = leaving != null && outgoingPresence(time) > 0f
+        val interiors =
+            when {
+                !showNativeBody && !showOutgoing -> bodyMask
+                contours.isEmpty() -> leaving?.body ?: bodyMask
+                else -> movingBodyMask(contours, host)
             }
-        drawNativeLiveBody(live, mask, bodyAlpha) {
-            Rect(Offset.Zero, size).nativeLiveBodyMask(bodyCoverage, bodyMask, interiors, null, false)
+        contours.forEach { drawContourFill(it, host) }
+        val header = headerMaskCache.forSize(size, bodyCoverage)
+        val unoutlined = unoutlinedBodyMask.takeIf { showUnoutlinedBody }
+        val b = Rect(Offset.Zero, size)
+        val live = b.nativeLiveBodyMask(bodyCoverage, bodyMask, interiors, unoutlined, showNativeBody, header)
+        val directBody = !showNativeBody || borderlessEntry || entryOnly || entryStart > 0f
+        val bodyAlpha = if (directBody) 1f else settingsPageHandoffAlpha(opening, time, true)
+        val uniformBackplate = uniformOpaqueBackplate(backplate, contours)
+        drawNativeLiveBody(live, mask, bodyAlpha, uniformBackplate) { header }
+        if (showOutgoing) {
+            val outBg =
+                outgoingBackdrop(showNativeBody || showUnoutlinedBody, interiors, header, host, size, uniformBackplate)
+            clipPath(interiors) { this@draw.drawOutgoingInk(host, time, outBg) }
         }
-        clipPath(interiors) { this@draw.drawOutgoingInk(host, time) }
         contours.forEach { drawContinuousContour(it, host) }
     }
 
@@ -522,6 +522,7 @@ internal class SettingsPageMorph {
             bodyMask = nativeBodyMask(native, host)
             bodyCoverage = measuredBodyCoverage(native, host)
             unoutlinedBodyMask = Path().apply { op(bodyCoverage, bodyMask, PathOperation.Difference) }
+            headerMaskCache.invalidate()
             externalSource = source
             externalPairs =
                 matchSettingsContours(
@@ -545,7 +546,9 @@ internal class SettingsPageMorph {
             )
         contours.forEach { drawContourFill(it, host) }
         val interiors = movingBodyMask(contours, host)
-        drawExternalLiveBody(bodyCoverage, bodyMask, interiors, unoutlinedBodyMask, mask, presence)
+        val uniform = uniformOpaqueBackplate(backplate, contours)
+        val header = headerMaskCache.forSize(size, bodyCoverage)
+        drawExternalLiveBody(bodyCoverage, bodyMask, interiors, unoutlinedBodyMask, mask, presence, uniform, header)
         contours.forEach { drawContinuousContour(it, host) }
     }
 
@@ -553,12 +556,14 @@ internal class SettingsPageMorph {
     private fun ContentDrawScope.drawOutgoingInk(
         host: Rect,
         time: Float,
+        opaqueBackplate: Color,
     ) {
         val frame = leaving ?: return
         if (outgoingPresence(time) <= 0f) return
         val alpha = settingsPageHandoffAlpha(opening, time, false)
         val chrome = leavingMask ?: nativeChromeMask(frame.contours, host).also { leavingMask = it }
-        drawFrozenSettingsBody(frame, chrome, alpha, (maxOf(frame.bodyTop, bodyTop) - host.top).coerceAtLeast(0f))
+        val clipTop = (maxOf(frame.bodyTop, bodyTop) - host.top).coerceAtLeast(0f)
+        drawFrozenSettingsBody(frame, chrome, alpha, clipTop, opaqueBackplate)
     }
 
     /** Commit one measured native batch to this owner before painting its body and chrome. */
@@ -586,10 +591,8 @@ internal class SettingsPageMorph {
             mask = nativeChromeMask(chrome.orEmpty(), host)
             bodyMask = nativeBodyMask(native.orEmpty(), host)
             bodyCoverage = measuredBodyCoverage(native.orEmpty(), host)
-            unoutlinedBodyMask =
-                Path().apply {
-                    op(bodyCoverage, nativeBodyMask(native.orEmpty(), host), PathOperation.Difference)
-                }
+            unoutlinedBodyMask = Path().apply { op(bodyCoverage, bodyMask, PathOperation.Difference) }
+            headerMaskCache.invalidate()
             externalSource = null
         }
     }
