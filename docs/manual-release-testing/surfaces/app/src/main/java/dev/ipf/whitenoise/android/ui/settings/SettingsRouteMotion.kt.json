@@ -22,6 +22,15 @@
         ]
       },
       {
+        "surface": "SettingsNestedRouteLayer",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsRouteMotion.kt",
+        "anchor": "fun SettingsNestedRouteLayer(",
+        "test_ids": [
+          "SET-069",
+          "SET-070"
+        ]
+      },
+      {
         "surface": "ObserveSettingsChildBusy",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsRouteMotion.kt",
         "anchor": "fun ObserveSettingsChildBusy(",
