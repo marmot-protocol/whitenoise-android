@@ -840,13 +840,13 @@ internal fun ConversationScreen(
         )
     }
 
-    /** The reader moved the transcript: cancel navigation and take over reading intent and older paging. */
+    /** The reader moved the transcript, so cancel navigation and give paging a fresh attempt. */
     fun onReaderScrollStarted() {
         navigationState.cancelForReaderScroll()
         navigationState.targetHighlight.clear()
         readAloudFollow.suspendForDirectDrag()
         viewportRestorationOwner.onReaderGestureStarted(currentScrollAnchor())
-        controller.onOlderPagingGestureStarted()
+        controller.onPagingGestureStarted()
     }
 
     fun onReaderScrollSettled() {

@@ -123,17 +123,17 @@ internal class AutomaticPagingGuards {
         }
     }
 
-    /** A rebuilt window lets prefetch try again from a new place in history (#2727). */
+    /** A rebuilt window or a changed forward paging position lets prefetch try again (#2727). */
     fun onPageApplied(
         replaceWindow: Boolean,
-        mode: WindowApplyMode,
         revision: ConversationWindowRevisionFfi?,
+        renewNewerDemand: Boolean,
     ) {
         if (replaceWindow) {
             reset()
         } else {
             older.onWindowApplied(revision)
-            if (mode == WindowApplyMode.REPLACE) newer.reset()
+            if (renewNewerDemand) newer.reset()
         }
     }
 

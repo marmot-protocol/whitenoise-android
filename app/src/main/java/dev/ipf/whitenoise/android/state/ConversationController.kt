@@ -1517,9 +1517,6 @@ class ConversationController(
                     )
                 }
                 publishReadyTimelineSubscription(feed)
-                // Older recovery is revision-gated inside the commit: a queued command echo must
-                // not release its own failed attempt. Preserve forward prefetch's arrival budget.
-                automaticPaging.newer.reset()
                 publishRecoveryTimelineProjection(batch.mapNotNull { it.recoveryGeneration }.maxOrNull())
                 if (!batchCommitted) handoff.settled(batch.map { it.foregroundHandoff }, applied = false)
                 // Scroll-driven mark-read in the UI layer handles
@@ -2602,9 +2599,10 @@ class ConversationController(
     val olderPagingRecoveryGeneration: Long
         get() = automaticPaging.older.recoveryGeneration
 
-    /** Releases quiet older prefetch on a new drag; never changes the viewport or unread state. */
-    fun onOlderPagingGestureStarted() {
+    /** Lets the reader try automatic paging again on a fresh drag. */
+    fun onPagingGestureStarted() {
         automaticPaging.older.onUserGestureStarted()
+        automaticPaging.newer.onUserGestureStarted()
     }
 
     /**
@@ -2741,12 +2739,14 @@ class ConversationController(
         installAuthoritativeOrder(prepared, fastExtend = fastExtend)
         applyPreparedWindowRows(prepared, commitPlan, fastExtend, reconcileNewExtendedRecords)
         warmPreparedWindowIdentities(prepared)
-        if (updatePagination) {
-            window.pageMessageIds = applied.messages.map(TimelineMessageRecordFfi::messageIdHex)
-            hasMoreBefore = applied.hasMoreBefore
-            hasMoreAfter = applied.hasMoreAfter
-        }
-        automaticPaging.onPageApplied(replaceWindow, prepared.mode, installed?.frame?.revision)
+        val revision = installed?.frame?.revision
+        val newWindow = revision != null && revision.generation != previousFrame?.revision?.generation
+        val newerEdgeChanged = updatePagination && publishPagePosition(applied)
+        automaticPaging.onPageApplied(
+            replaceWindow = replaceWindow,
+            revision = revision,
+            renewNewerDemand = newWindow || newerEdgeChanged,
+        )
         refreshAuthoritativeOrderForPrepared(applied, prepared, commitPlan, fastExtend)
         if (needsReadAnchorWindowRetain(fastExtend, commitPlan.departedIds, hadOptimisticMessages)) {
             readAnchoredAtSeconds.retainTimelineWindow()
@@ -2786,6 +2786,17 @@ class ConversationController(
             ),
         )
         onCommitted?.invoke()
+    }
+
+    /** Publishes the raw page position and reports whether the newest boundary or its availability changed. */
+    private fun publishPagePosition(page: TimelinePageFfi): Boolean {
+        val messageIds = page.messages.map(TimelineMessageRecordFfi::messageIdHex)
+        val changed =
+            messageIds.lastOrNull() != window.pageMessageIds.lastOrNull() || (page.hasMoreAfter && !hasMoreAfter)
+        window.pageMessageIds = messageIds
+        hasMoreBefore = page.hasMoreBefore
+        hasMoreAfter = page.hasMoreAfter
+        return changed
     }
 
     /** Reads cards through the conversation-owned presentation pipeline before committing later pages. */

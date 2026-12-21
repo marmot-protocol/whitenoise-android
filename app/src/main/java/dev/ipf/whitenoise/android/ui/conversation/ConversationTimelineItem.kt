@@ -168,7 +168,7 @@ internal fun ConversationTimelineItem(
                 actions.clearSelectedText()
                 readAloudFollow.suspendForDirectDrag()
                 scrollCoordinator.onUserGestureStarted(barActions.scrollAnchor())
-                controller.onOlderPagingGestureStarted()
+                controller.onPagingGestureStarted()
                 messageDragSelection.startMessageDrag(
                     timelineId = presentationId,
                     pointerWindowY = pointerWindowY,

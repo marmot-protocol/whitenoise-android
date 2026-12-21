@@ -125,6 +125,77 @@ class ConversationLiveReactionReferenceTest {
             }
         }
 
+    /** Same-page reactions update the chip without granting another automatic forward attempt. */
+    @Test
+    fun reactionUpdatePreservesFailedForwardPagingBudget() =
+        runBlocking {
+            val handle =
+                InstalledWindowHandle(
+                    page.copy(hasMoreAfter = true),
+                    frame(sequence = 1uL, reactions = null),
+                    forwardOutcome = TimelinePageOutcome.Unchanged(ConversationWindowUnchangedReason.TIMED_OUT, null),
+                )
+            val controller = controller(handle)
+            try {
+                awaitConversationCondition { controller.hasMoreAfterTimeline && handle.nextWindowCalls >= 1 }
+                val guard = controller.automaticPaging.newer
+                assertEquals(ConversationPageLoad.TIMED_OUT, controller.loadNewerPageInternal(PagingOrigin.AUTOMATIC))
+                assertEquals(1, guard.consecutiveFailures)
+                val recoveryGeneration = guard.recoveryGeneration
+
+                handle.replace(frame(sequence = 2uL, reactions = thumbsUp()))
+                awaitLiveWindowApplied(handle, calls = 2) { controller.reactions[messageId] != null }
+
+                assertEquals(1, guard.consecutiveFailures)
+                assertEquals(recoveryGeneration, guard.recoveryGeneration)
+
+                controller.onPagingGestureStarted()
+                assertEquals(0, guard.consecutiveFailures)
+                assertEquals(recoveryGeneration + 1L, guard.recoveryGeneration)
+            } finally {
+                controller.onCleared()
+                awaitConversationCondition { handle.closed }
+            }
+        }
+
+    /** A page command adopts the newest installed window before the live stream can deliver its echo. */
+    @Test
+    fun olderPageCommitRenewsForwardDemandWhenItAdoptsAnAdvancedEdge() =
+        runBlocking {
+            val initial = page.copy(hasMoreBefore = true, hasMoreAfter = true)
+            val handle =
+                InstalledWindowHandle(
+                    initial,
+                    frame(sequence = 1uL, reactions = null),
+                    forwardOutcome = TimelinePageOutcome.Unchanged(ConversationWindowUnchangedReason.TIMED_OUT, null),
+                )
+            val controller = controller(handle)
+            try {
+                awaitConversationCondition { controller.hasMoreAfterTimeline && handle.nextWindowCalls >= 1 }
+                val guard = controller.automaticPaging.newer
+                assertEquals(ConversationPageLoad.TIMED_OUT, controller.loadNewerPageInternal(PagingOrigin.AUTOMATIC))
+                val recoveryGeneration = guard.recoveryGeneration
+                val older = timelineRecord(messageId = ConversationTimelineTestIds.MESSAGE_B, timelineAt = 0uL)
+                val newer = timelineRecord(messageId = "d3".repeat(32), timelineAt = 2uL)
+                val olderPage = initial.copy(messages = listOf(older) + initial.messages)
+
+                handle.install(olderPage, frame(sequence = 2uL, reactions = null))
+                assertEquals(ConversationPageLoad.ADVANCED, controller.loadOlderPageInternal())
+                assertEquals(1, guard.consecutiveFailures)
+                assertEquals(recoveryGeneration, guard.recoveryGeneration)
+
+                val advancedPage = olderPage.copy(messages = olderPage.messages + newer)
+                handle.install(advancedPage, frame(sequence = 3uL, reactions = null))
+                controller.loadOlderPageInternal()
+                assertEquals(newer.messageIdHex, controller.window.pageMessageIds.last())
+                assertEquals(0, guard.consecutiveFailures)
+                assertEquals(recoveryGeneration + 1L, guard.recoveryGeneration)
+            } finally {
+                controller.onCleared()
+                awaitConversationCondition { handle.closed }
+            }
+        }
+
     /** Activity rows accept the same live sidecar and rehydrate its counts on conversation reentry. */
     @Test
     fun activityReactionSurvivesLiveUpdateAndReentry() =
@@ -262,12 +333,13 @@ class ConversationLiveReactionReferenceTest {
         )
 
     /**
-     * A window seam whose rows never change: every replacement re-delivers the same page under a new
-     * sidecar, exactly what MDK streams when someone reacts to a message already on screen.
+     * A window seam that can deliver a new sidecar over the same rows or install a page before its
+     * stream echo arrives.
      */
     private class InstalledWindowHandle(
         private val page: TimelinePageFfi,
         frame: ConversationWindowFrame,
+        private val forwardOutcome: TimelinePageOutcome = Advanced(page),
     ) : ConversationTimelineSubscriptionHandle {
         private val replacements = Channel<TimelinePageFfi>(Channel.UNLIMITED)
 
@@ -280,8 +352,17 @@ class ConversationLiveReactionReferenceTest {
 
         /** Installs [frame] as the newest replacement and streams it to the controller's pump. */
         fun replace(frame: ConversationWindowFrame) {
+            val currentPage = installed.page
+            install(currentPage, frame)
+            check(replacements.trySend(currentPage).isSuccess) { "replacement stream is closed" }
+        }
+
+        /** Installs a new window without delivering its stream echo. */
+        fun install(
+            page: TimelinePageFfi,
+            frame: ConversationWindowFrame,
+        ) {
             installed = InstalledConversationWindow(page, frame)
-            check(replacements.trySend(page).isSuccess) { "replacement stream is closed" }
         }
 
         /** The installed page doubles as the opening snapshot. */
@@ -301,8 +382,8 @@ class ConversationLiveReactionReferenceTest {
         /** Paging leaves the installed window where it is. */
         override suspend fun paginateBackwards(count: UInt): TimelinePageOutcome = Advanced(page)
 
-        /** Paging leaves the installed window where it is. */
-        override suspend fun paginateForwards(count: UInt): TimelinePageOutcome = Advanced(page)
+        /** Returns the scripted paging result with the installed window in place. */
+        override suspend fun paginateForwards(count: UInt): TimelinePageOutcome = forwardOutcome
 
         /** The newest replacement installed by [replace]. */
         override fun latestInstalledWindow(): InstalledConversationWindow = installed
