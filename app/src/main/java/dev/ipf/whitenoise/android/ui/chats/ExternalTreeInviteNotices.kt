@@ -1,12 +1,14 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.PendingExternalTreeInviteFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
@@ -17,6 +19,7 @@ import dev.ipf.whitenoise.android.state.externalTreeInviteHostLabel
 import dev.ipf.whitenoise.android.state.isPendingExternalTreeInvitesChange
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.ui.devices.followEventsWhileStarted
+import kotlinx.coroutines.CancellationException
 
 private const val EXTERNAL_TREE_INVITE_SUBSCRIPTION_RETRY_MS = 2_000L
 internal const val EXTERNAL_TREE_INVITE_TAG = "chats.external_tree_invite"
@@ -33,14 +36,25 @@ internal fun rememberPendingExternalTreeInvites(appState: WhiteNoiseAppState): P
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val runtimeGeneration = appState.runtimeGeneration
     val invites =
-        remember(accountRef, runtimeGeneration) {
+        remember(appState, accountRef, runtimeGeneration) {
             accountRef?.let { account ->
+                val runtime = appState.marmotOrNull()
+                val ownsAccount = {
+                    appState.activeAccountRef == account && appState.runtimeGeneration == runtimeGeneration
+                }
                 PendingExternalTreeInvites(
                     accountRef = account,
-                    readInvites = { ref -> appState.marmotIo { pendingExternalTreeInvites(ref) } },
-                    acceptInvite = { ref, id -> appState.marmotIo { acceptExternalTreeInvite(ref, id) } },
-                    declineInvite = { ref, id -> appState.marmotIo { declineExternalTreeInvite(ref, id) } },
+                    readInvites = { ref ->
+                        appState.externalTreeInviteCall(runtime, ownsAccount) { pendingExternalTreeInvites(ref) }
+                    },
+                    acceptInvite = { ref, id ->
+                        appState.externalTreeInviteCall(runtime, ownsAccount) { acceptExternalTreeInvite(ref, id) }
+                    },
+                    declineInvite = { ref, id ->
+                        appState.externalTreeInviteCall(runtime, ownsAccount) { declineExternalTreeInvite(ref, id) }
+                    },
                     accountSelection = appState.accountSwitchHandoff::capture,
+                    ownsAccount = ownsAccount,
                     reportFailure = { action, failure ->
                         if (appState.activeAccountRef == account && appState.runtimeGeneration == runtimeGeneration) {
                             val (title, code) =
@@ -56,6 +70,7 @@ internal fun rememberPendingExternalTreeInvites(appState: WhiteNoiseAppState): P
                 )
             }
         }
+    DisposableEffect(invites) { onDispose { invites?.close() } }
     LaunchedEffect(invites, lifecycle) {
         val owner = invites ?: return@LaunchedEffect
         appState.followEventsWhileStarted(
@@ -67,6 +82,21 @@ internal fun rememberPendingExternalTreeInvites(appState: WhiteNoiseAppState): P
         }
     }
     return invites
+}
+
+/** Rechecks ownership after dispatch so queued work never uses a replacement runtime or account. */
+private suspend fun <T> WhiteNoiseAppState.externalTreeInviteCall(
+    runtime: MarmotInterface?,
+    ownsAccount: () -> Boolean,
+    call: suspend MarmotInterface.() -> T,
+): T {
+    val selection = accountSwitchHandoff.capture()
+    return marmotIo {
+        if (this !== runtime || !ownsAccount() || !accountSwitchHandoff.isCurrent(selection)) {
+            throw CancellationException("External invite owner changed")
+        }
+        call()
+    }
 }
 
 /** A reminder card for the oldest pending invite; answering it brings up the next. */

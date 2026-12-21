@@ -36,6 +36,7 @@ internal class ExternalTreeInviteBlossom : Closeable {
             }
         }
 
+    /** Handles one bounded loopback request and records whether it uploads or reads a blob. */
     private fun serve(socket: Socket) {
         socket.soTimeout = SOCKET_TIMEOUT_MS
         val input = socket.source().buffer()
@@ -67,6 +68,7 @@ internal class ExternalTreeInviteBlossom : Closeable {
         }
     }
 
+    /** Reads the request headers and returns the declared body size for the bounded upload. */
     private fun contentLength(input: BufferedSource): Long {
         var length = 0L
         while (true) {
@@ -78,6 +80,7 @@ internal class ExternalTreeInviteBlossom : Closeable {
         }
     }
 
+    /** Writes a close-delimited fixture response, omitting the body for HEAD. */
     private fun reply(
         socket: Socket,
         status: String,
@@ -94,6 +97,7 @@ internal class ExternalTreeInviteBlossom : Closeable {
         output.flush()
     }
 
+    /** Stops accepting connections and waits for the bounded current request to finish. */
     override fun close() {
         listener.close()
         worker.join(SOCKET_TIMEOUT_MS.toLong())

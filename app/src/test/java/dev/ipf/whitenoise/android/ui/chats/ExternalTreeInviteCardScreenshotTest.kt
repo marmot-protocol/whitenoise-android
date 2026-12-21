@@ -70,6 +70,7 @@ class ExternalTreeInviteCardScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag(EXTERNAL_TREE_INVITE_DECLINE_TAG).assertIsNotEnabled()
     }
 
+    /** Captures the themed card and verifies both actions remain reachable in its scroll area. */
     private fun capture(
         dark: Boolean,
         amoled: Boolean,

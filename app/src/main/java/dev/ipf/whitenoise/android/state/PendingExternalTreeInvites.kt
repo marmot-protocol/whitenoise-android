@@ -9,6 +9,8 @@ import dev.ipf.marmotkit.ExternalTreeInviteHostFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.PendingExternalTreeInviteFfi
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -28,6 +30,7 @@ internal class PendingExternalTreeInvites(
     private val acceptInvite: suspend (accountRef: String, deliveryIdHex: String) -> ExternalTreeInviteAcceptOutcomeFfi,
     private val declineInvite: suspend (accountRef: String, deliveryIdHex: String) -> Boolean,
     private val accountSelection: () -> Long,
+    private val ownsAccount: () -> Boolean = { true },
     private val reportFailure: (ExternalTreeInviteAction, Throwable) -> Unit = { _, _ -> },
 ) {
     var invites by mutableStateOf<List<PendingExternalTreeInviteFfi>>(emptyList())
@@ -43,12 +46,26 @@ internal class PendingExternalTreeInvites(
 
     // Serializes read-and-publish so an older read can never replace a newer one.
     private val reads = Mutex()
+    private val actions = Mutex()
+    private var active = true
+
+    /** Retires this screen owner so late reads and taps cannot outlive its account or runtime. */
+    fun close() {
+        active = false
+        invites = emptyList()
+    }
+
+    /** Rejects a result if its account selection changed, including switching away and back. */
+    private fun isCurrent(selection: Long): Boolean = active && ownsAccount() && accountSelection() == selection
 
     /** Re-reads the account's pending invites; a failed read keeps what is shown. */
     @Suppress("TooGenericExceptionCaught") // Every non-cancellation native failure leaves the prior list.
     suspend fun refresh() {
         reads.withLock {
-            invites =
+            currentCoroutineContext().ensureActive()
+            val selection = accountSelection()
+            if (!isCurrent(selection)) return
+            val current =
                 try {
                     readInvites(accountRef)
                 } catch (cancel: CancellationException) {
@@ -56,6 +73,8 @@ internal class PendingExternalTreeInvites(
                 } catch (_: Throwable) {
                     return
                 }
+            currentCoroutineContext().ensureActive()
+            if (isCurrent(selection)) invites = current
         }
     }
 
@@ -64,7 +83,8 @@ internal class PendingExternalTreeInvites(
     suspend fun observe(nextEvent: suspend () -> MarmotEventFfi?) {
         refresh()
         try {
-            while (true) {
+            while (active && ownsAccount()) {
+                currentCoroutineContext().ensureActive()
                 val event = nextEvent() ?: return
                 if (isPendingExternalTreeInvitesChange(event, accountRef)) refresh()
             }
@@ -92,10 +112,12 @@ internal class PendingExternalTreeInvites(
         deliveryIdHex: String,
         call: suspend (String) -> Any,
     ) {
-        if (busyDeliveryId != null || invites.none { it.deliveryIdHex == deliveryIdHex }) return
-        val selection = accountSelection()
-        busyDeliveryId = deliveryIdHex
+        currentCoroutineContext().ensureActive()
+        if (!actions.tryLock()) return
         try {
+            val selection = accountSelection()
+            if (!isCurrent(selection) || invites.none { it.deliveryIdHex == deliveryIdHex }) return
+            busyDeliveryId = deliveryIdHex
             val failure =
                 try {
                     call(deliveryIdHex)
@@ -105,10 +127,13 @@ internal class PendingExternalTreeInvites(
                 } catch (failure: Throwable) {
                     failure
                 }
+            currentCoroutineContext().ensureActive()
+            if (!isCurrent(selection)) return
             refresh()
-            if (failure != null && accountSelection() == selection) reportFailure(action, failure)
+            if (failure != null && isCurrent(selection)) reportFailure(action, failure)
         } finally {
             busyDeliveryId = null
+            actions.unlock()
         }
     }
 }

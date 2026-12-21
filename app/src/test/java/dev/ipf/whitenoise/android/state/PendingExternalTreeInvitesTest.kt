@@ -6,11 +6,15 @@ import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.PendingExternalTreeInviteFfi
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The chat list mirrors MDK's consent-pending invites and forwards only the user's own load or decline. */
@@ -202,6 +206,208 @@ class PendingExternalTreeInvitesTest {
         assertEquals("blossom.example, blössom.example (xn--blssom-wxa.example)", externalTreeInviteHostLabel(hosts))
     }
 
+    /** A slow read cannot publish after its account selection changes away and back. */
+    @Test
+    fun readFromPreviousSelectionIsDiscarded() =
+        runTest {
+            var selection = 0L
+            val reply = CompletableDeferred<List<PendingExternalTreeInviteFfi>>()
+            val owner = owner(read = { reply.await() }, accountSelection = { selection })
+            val read = launch { owner.refresh() }
+            runCurrent()
+            selection += 2
+            reply.complete(listOf(INVITE))
+            read.join()
+            assertTrue(owner.invites.isEmpty())
+        }
+
+    /** Disposal clears visible invites and ignores a late read even if the native call ignores cancellation. */
+    @Test
+    fun retiredOwnerCannotPublishOrAnswerInvites() =
+        runTest {
+            val reply = CompletableDeferred<List<PendingExternalTreeInviteFfi>>()
+            var reads = 0
+            var answers = 0
+            val owner =
+                owner(
+                    read = { if (++reads == 1) listOf(INVITE) else withContext(NonCancellable) { reply.await() } },
+                    accept = { _, _ ->
+                        answers++
+                        ExternalTreeInviteAcceptOutcomeFfi.AlreadyProcessed
+                    },
+                    decline = { _, _ ->
+                        answers++
+                        true
+                    },
+                )
+            owner.refresh()
+            val read = launch { owner.refresh() }
+            runCurrent()
+            owner.close()
+            reply.complete(listOf(INVITE))
+            read.join()
+            owner.load(INVITE.deliveryIdHex)
+            owner.decline(INVITE.deliveryIdHex)
+            owner.refresh()
+            assertTrue(owner.invites.isEmpty())
+            assertEquals(2, reads)
+            assertEquals(0, answers)
+        }
+
+    /** A changed account or runtime refuses new work even before Compose disposes the old holder. */
+    @Test
+    fun replacedOwnerCannotReadOrAnswerInvites() =
+        runTest {
+            var current = true
+            var reads = 0
+            var answers = 0
+            val owner =
+                owner(
+                    read = {
+                        reads++
+                        listOf(INVITE)
+                    },
+                    accept = { _, _ ->
+                        answers++
+                        ExternalTreeInviteAcceptOutcomeFfi.AlreadyProcessed
+                    },
+                    decline = { _, _ ->
+                        answers++
+                        true
+                    },
+                    ownsAccount = { current },
+                )
+            owner.refresh()
+            current = false
+            owner.load(INVITE.deliveryIdHex)
+            owner.decline(INVITE.deliveryIdHex)
+            owner.refresh()
+            assertEquals(1, reads)
+            assertEquals(0, answers)
+            assertNull(owner.busyDeliveryId)
+        }
+
+    /** A cancelled native read that still returns must not replace the visible list. */
+    @Test
+    fun cancelledReadDoesNotPublishLateReply() =
+        runTest {
+            val reply = CompletableDeferred<List<PendingExternalTreeInviteFfi>>()
+            val owner = owner(read = { withContext(NonCancellable) { reply.await() } })
+            val read = launch { owner.refresh() }
+            runCurrent()
+            read.cancel()
+            reply.complete(listOf(INVITE))
+            read.join()
+            assertTrue(owner.invites.isEmpty())
+        }
+
+    /** Cancellation releases the action slot without a toast or an implicit retry of the native action. */
+    @Test
+    fun cancelledLoadReleasesTheActionSlot() =
+        runTest {
+            val reply = CompletableDeferred<Unit>()
+            var declines = 0
+            var failures = 0
+            val owner =
+                owner(
+                    read = { listOf(INVITE) },
+                    accept = { _, _ ->
+                        reply.await()
+                        ExternalTreeInviteAcceptOutcomeFfi.AlreadyProcessed
+                    },
+                    decline = { _, _ ->
+                        declines++
+                        true
+                    },
+                    report = { _, _ -> failures++ },
+                )
+            owner.refresh()
+            val load = launch { owner.load(INVITE.deliveryIdHex) }
+            runCurrent()
+            load.cancelAndJoin()
+            assertNull(owner.busyDeliveryId)
+            assertEquals(0, failures)
+            owner.decline(INVITE.deliveryIdHex)
+            assertEquals(1, declines)
+        }
+
+    /** A failed load after the account or runtime changes starts no refresh and reports no stale failure. */
+    @Test
+    fun replacedOwnerDiscardsLoadFailure() =
+        runTest {
+            var current = true
+            val reply = CompletableDeferred<Unit>()
+            var reads = 0
+            var failures = 0
+            val owner =
+                owner(
+                    read = {
+                        reads++
+                        listOf(INVITE)
+                    },
+                    accept = { _, _ ->
+                        reply.await()
+                        throw MarmotKitException.TransportClosed()
+                    },
+                    report = { _, _ -> failures++ },
+                    ownsAccount = { current },
+                )
+            owner.refresh()
+            val load = launch { owner.load(INVITE.deliveryIdHex) }
+            runCurrent()
+            current = false
+            reply.complete(Unit)
+            load.join()
+            assertEquals(1, reads)
+            assertEquals(0, failures)
+            assertNull(owner.busyDeliveryId)
+        }
+
+    /** A failed decline retains MDK's pending invite and reports the decline failure, not a load failure. */
+    @Test
+    fun failedDeclineKeepsTheInviteAndReportsItsAction() =
+        runTest {
+            val failures = mutableListOf<ExternalTreeInviteAction>()
+            val owner =
+                owner(
+                    read = { listOf(INVITE) },
+                    decline = { _, _ -> throw MarmotKitException.TransportClosed() },
+                    report = { action, _ -> failures += action },
+                )
+            owner.refresh()
+            owner.decline(INVITE.deliveryIdHex)
+            assertEquals(listOf(INVITE), owner.invites)
+            assertEquals(listOf(ExternalTreeInviteAction.DECLINE), failures)
+            assertNull(owner.busyDeliveryId)
+        }
+
+    /** Serial reads preserve freshness when an event arrives during an earlier snapshot read. */
+    @Test
+    fun refreshesPublishInReadOrder() =
+        runTest {
+            val reply = CompletableDeferred<Unit>()
+            var reads = 0
+            val owner =
+                owner(read = {
+                    if (++reads == 1) {
+                        reply.await()
+                        listOf(INVITE)
+                    } else {
+                        listOf(SECOND)
+                    }
+                })
+            val first = launch { owner.refresh() }
+            runCurrent()
+            val second = launch { owner.refresh() }
+            runCurrent()
+            assertEquals(1, reads)
+            reply.complete(Unit)
+            first.join()
+            second.join()
+            assertEquals(listOf(SECOND), owner.invites)
+        }
+
+    /** Creates a native-free owner whose callbacks expose the tested account, action and lifetime boundaries. */
     private fun owner(
         read: suspend () -> List<PendingExternalTreeInviteFfi>,
         accept: suspend (String, String) -> ExternalTreeInviteAcceptOutcomeFfi = { _, _ ->
@@ -210,12 +416,14 @@ class PendingExternalTreeInvitesTest {
         decline: suspend (String, String) -> Boolean = { _, _ -> true },
         report: (ExternalTreeInviteAction, Throwable) -> Unit = { _, _ -> },
         accountSelection: () -> Long = { 0L },
+        ownsAccount: () -> Boolean = { true },
     ) = PendingExternalTreeInvites(
         accountRef = ACCOUNT,
         readInvites = { read() },
         acceptInvite = accept,
         declineInvite = decline,
         accountSelection = accountSelection,
+        ownsAccount = ownsAccount,
         reportFailure = report,
     )
 
