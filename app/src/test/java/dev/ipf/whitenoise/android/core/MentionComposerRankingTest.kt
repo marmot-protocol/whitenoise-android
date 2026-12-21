@@ -58,6 +58,16 @@ class MentionComposerRankingTest {
         assertEquals(listOf(dotted, labelled), MentionComposer.filter("...n", listOf(labelled, dotted)))
     }
 
+    /** Generated labels stay selectable below real names, even when their displayed text is identical. */
+    @Test
+    fun generatedLabelsDoNotReceiveNamePriority() {
+        val generated = person("ad", "Nora", body = "t").copy(displayNameIsRealName = false)
+        val authored = person("ae", "Annora", body = "v")
+        assertEquals(listOf(authored, generated), MentionComposer.filter("nora", listOf(generated, authored)))
+        val renamed = generated.copy(displayNameIsRealName = true)
+        assertEquals(listOf(renamed, authored), MentionComposer.filter("nora", listOf(renamed, authored)))
+    }
+
     /** Ranking keeps the existing lowercase comparison, so `ipek` finds Ipek but not a dotless `ıpek`. */
     @Test
     fun rankingDoesNotWidenCaseMatching() {

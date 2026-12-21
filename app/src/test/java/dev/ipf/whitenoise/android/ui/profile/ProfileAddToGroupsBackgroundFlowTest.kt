@@ -471,6 +471,7 @@ private class BackgroundInviteRuntimeFixture(
                 "recordHostTiming", "recordHostPerformance" -> ProductRecordResultFfi.IGNORED_DISABLED
                 "accountIdHex" -> readIdentity(name, args)
                 "npub" -> npubs.getValue(readIdentity(name, args))
+                "defaultProfilePseudonym" -> "Fallback ${readIdentity(name, args).take(8)}"
                 "displayName" -> names.getValue(readIdentity(name, args))
                 "isUserBlocked", "isFollowing" -> false
                 "moderationReportingAvailable" -> false

@@ -5,7 +5,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
-import dev.ipf.marmotkit.GroupInviteResultFfi
 import dev.ipf.marmotkit.GroupManagementStateFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
@@ -116,21 +115,6 @@ internal fun ConversationController.presentInviteFailure(
     return false
 }
 
-/** A newer details read requires a fresh native snapshot after this commit, not its older result. */
-internal suspend fun ConversationController.publishInitialAdminInviteResult(
-    account: String,
-    result: GroupInviteResultFfi,
-    authorityEpoch: Long,
-    runtimeGeneration: Int,
-) {
-    if (appState.runtimeGeneration != runtimeGeneration || controllerCleared || isAccountTeardownRequested()) return
-    if (mutationPresentation.groupAuthorityEpoch == authorityEpoch) {
-        applyManagementSnapshot(account, result.details, result.managementState)
-    } else {
-        refreshManagementState()
-    }
-}
-
 /**
  * Reports MDK's acceptance of the invite commit, never the recipients' delivery. A partial invite still reports the
  * skipped people first, keeping a queued or unconfirmed commit visible beside them.
@@ -183,18 +167,31 @@ internal fun ConversationController.canReconcileInviteReply(
         failure !is NoGroupMembersSelectedException &&
         inviteReplyNeedsReconciliation(failure)
 
-/** Read actual membership after an uncertain reply and return the requested people still absent. */
+/**
+ * Read actual membership after an uncertain reply and return the requested people still absent. Someone an active
+ * invite plan still holds as pending or in flight counts as accepted: MDK queued them and adds them in a later batch.
+ * Initial admin roles are checked only for people already on the roster.
+ */
 internal suspend fun ConversationController.reconcileInitialAdminInvite(
     refs: List<String>,
     admins: List<String>,
+    excludePlanIds: Set<String>? = emptySet(),
 ): List<String>? {
     val beforeRead = mutationPresentation.groupAuthorityEpoch
     if (!refreshManagementState() || mutationPresentation.groupAuthorityEpoch == beforeRead || !membersVerified) {
         return null
     }
-    val absent = refs.filterNot { ref -> members.any { it.memberIdHex.equals(ref, ignoreCase = true) } }
-    val presentAdmins = admins.filterNot { admin -> absent.any { it.equals(admin, ignoreCase = true) } }
-    val rolesMatch = presentAdmins.all { ref -> group.admins.any { it.equals(ref, ignoreCase = true) } }
+    var rostered = refs.filter { ref -> members.any { it.memberIdHex.equals(ref, ignoreCase = true) } }
+    val planMatch = queuedInPlans(refs - rostered.toSet(), admins, excludePlanIds)
+    if (planMatch.settledInPlan) {
+        val beforeRecheck = mutationPresentation.groupAuthorityEpoch
+        if (refreshManagementState() && mutationPresentation.groupAuthorityEpoch != beforeRecheck && membersVerified) {
+            rostered = refs.filter { ref -> members.any { it.memberIdHex.equals(ref, ignoreCase = true) } }
+        }
+    }
+    val absent = refs.filterNot { it in rostered || it in planMatch.queued }
+    val rosteredAdmins = admins.filter { admin -> rostered.any { it.equals(admin, ignoreCase = true) } }
+    val rolesMatch = rosteredAdmins.all { ref -> group.admins.any { it.equals(ref, ignoreCase = true) } }
     return absent.takeIf { it.size < refs.size && rolesMatch }
 }
 

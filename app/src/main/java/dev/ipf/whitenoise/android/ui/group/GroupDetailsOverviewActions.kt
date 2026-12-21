@@ -88,10 +88,20 @@ internal fun GroupDetailsContentRoute(
                     onOpenRelays = {
                         subScreens.openChild(ChatDetailsDestination.GroupManagement, ChatDetailsDestination.Relays)
                     },
+                    onOpenMediaServers = {
+                        subScreens.openChild(
+                            ChatDetailsDestination.GroupManagement,
+                            ChatDetailsDestination.MediaServers,
+                        )
+                    },
                     onBack = subScreens::close,
                     feedback = groupFeedback,
                 )
             }
+        }
+        current == ChatDetailsDestination.MediaServers && !isDm -> {
+            BackHandler { subScreens.close() }
+            inputs.sheets.detailsRoute { GroupMediaServersRoute(inputs, actions, groupFeedback) }
         }
         else -> inputs.sheets.detailsRoute { GroupDetailsOverview(inputs, actions) }
     }

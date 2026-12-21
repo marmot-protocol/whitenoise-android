@@ -17,7 +17,6 @@ import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListMessagePreviewFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.GroupCommitRefusedRelayFfi
-import dev.ipf.marmotkit.GroupInviteResultFfi
 import dev.ipf.marmotkit.GroupManagementStateFfi
 import dev.ipf.marmotkit.GroupPushDebugInfoFfi
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
@@ -292,24 +291,13 @@ class ConversationController(
     private val onWindowApplyMeasured: (WindowApplyPerformanceSample) -> Unit = {},
     internal val groupSnapshotReader: suspend (String, String) -> dev.ipf.marmotkit.GroupConversationSnapshotFfi =
         { account, groupId -> appState.marmotIo { groupConversationSnapshot(account, groupId) } },
-    internal val initialAdminInviteWriter:
-        suspend (String, String, List<String>, List<String>) -> GroupInviteResultFfi =
-        { account, groupId, members, admins ->
-            appState.runGroupChange(
-                account,
-                groupId,
-                invite = true,
-                actionLabel = R.string.group_action_add_members,
-                affectedMemberIds = members,
-                initialAdminIds = admins.toSet(),
-            ) {
-                appState.marmotIo(MarmotTraceSection.INVITE_MEMBERS) {
-                    inviteMembersDetailedWithInitialAdmins(account, groupId, members, admins)
-                }
-            }
-        },
+    internal val initialAdminInviteWriter: GroupPlanInviteWriter = appState::inviteGroupMembersWithPlan,
+    internal val invitePlansReader: GroupInvitePlansReader = appState::readGroupInvitePlans,
 ) {
     internal val liveSubscriptions = appState.conversationLiveSubscriptions()
+
+    /** MDK's durable invite plans for this group, shared by Overview, Members and Add members. */
+    internal val invitePlans: GroupInvitePlans? by lazy { createGroupInvitePlans() }
 
     internal var inviteConfirmationUnresolved by mutableStateOf(initialInviteConfirmationUnresolved)
     internal var inviteAuthorityReadInFlight = false

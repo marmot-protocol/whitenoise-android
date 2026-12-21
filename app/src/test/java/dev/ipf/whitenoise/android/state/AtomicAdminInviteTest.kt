@@ -5,11 +5,11 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.GroupConversationSnapshotFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
-import dev.ipf.marmotkit.GroupInviteResultFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupManagementStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.InviteMembersResultFfi
+import dev.ipf.marmotkit.InviteMembersWithPlanResultFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MemberResolutionOutcomeFfi
 import dev.ipf.marmotkit.MemberResolutionStatusFfi
@@ -544,13 +544,14 @@ class AtomicAdminInviteTest {
                     beforeReply()
                     result
                 },
+                invitePlansReader = { _, _ -> emptyList() },
             )
 
-        /** Builds the native report for the requested subset using the fixture's current roster. */
+        /** Builds the native fast-path invite report for the requested subset. */
         private fun nativeInviteResult(
             members: List<String>,
             selected: List<String>,
-        ): GroupInviteResultFfi {
+        ): InviteMembersWithPlanResultFfi {
             val summary =
                 SendSummaryFfi(
                     1u,
@@ -566,11 +567,7 @@ class AtomicAdminInviteTest {
                         MemberResolutionOutcomeFfi(member, MemberResolutionStatusFfi.MISSING_KEY_PACKAGE, 0u)
                     }
                 }
-            return GroupInviteResultFfi(
-                InviteMembersResultFfi(summary, outcomes),
-                current.details,
-                current.managementState,
-            )
+            return InviteMembersWithPlanResultFfi(InviteMembersResultFfi(summary, outcomes), plan = null)
         }
     }
 

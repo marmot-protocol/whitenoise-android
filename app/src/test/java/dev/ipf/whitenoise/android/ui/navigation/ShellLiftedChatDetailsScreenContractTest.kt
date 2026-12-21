@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.group.CHAT_SETTINGS_SCREEN_TAG
 import dev.ipf.whitenoise.android.ui.group.ChatDetailsDestination
 import dev.ipf.whitenoise.android.ui.group.GROUP_MANAGEMENT_SCREEN_TAG
+import dev.ipf.whitenoise.android.ui.group.GROUP_MEDIA_SERVERS_SCREEN_TAG
 import dev.ipf.whitenoise.android.ui.group.GROUP_RELAYS_SCREEN_TAG
 import dev.ipf.whitenoise.android.ui.group.MUTE_SWITCH_ROW_TAG
 import org.junit.Assert.assertEquals
@@ -235,6 +236,14 @@ class ShellLiftedChatDetailsScreenContractTest(
             entryText = null,
             screenTag = GROUP_MANAGEMENT_SCREEN_TAG,
             screenText = null,
+        ),
+        MediaServers(
+            destination = ChatDetailsDestination.MediaServers,
+            entryTag = "chat_info.media_servers",
+            entryText = null,
+            screenTag = GROUP_MEDIA_SERVERS_SCREEN_TAG,
+            screenText = null,
+            parentEntryTag = "chat_info.group_management",
         ),
         ;
 

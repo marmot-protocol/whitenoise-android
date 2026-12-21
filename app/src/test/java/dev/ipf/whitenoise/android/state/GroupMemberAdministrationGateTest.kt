@@ -273,7 +273,7 @@ class GroupMemberAdministrationGateTest {
                 val controller = readyController(state)
                 assertFalse(controller.inviteMembers(listOf(invitee)))
                 assertEquals(
-                    listOf("inviteMembersDetailedWithInitialAdmins"),
+                    listOf("inviteMembersWithPlan"),
                     calls.filter { it.startsWith("inviteMembers") },
                 )
                 // Unknown native replies get one read-only reconciliation, never another invitation.
@@ -625,6 +625,21 @@ private fun invitationFailureRuntime(
                 calls += "inviteMembersDetailedWithInitialAdmins"
                 throw failure
             }
+
+            override suspend fun inviteMembersWithPlan(
+                accountRef: String,
+                groupIdHex: String,
+                memberRefs: List<String>,
+                initialAdminRefs: List<String>,
+            ): dev.ipf.marmotkit.InviteMembersWithPlanResultFfi {
+                calls += "inviteMembersWithPlan"
+                throw failure
+            }
+
+            override suspend fun invitePlans(
+                accountRef: String,
+                groupIdHex: String?,
+            ): List<dev.ipf.marmotkit.AppInvitePlanFfi> = emptyList()
 
             override suspend fun groupConversationSnapshot(
                 accountRef: String,
