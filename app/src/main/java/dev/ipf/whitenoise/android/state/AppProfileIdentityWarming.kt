@@ -2,7 +2,6 @@
 
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -87,14 +86,24 @@ internal class AppProfileIdentityWarms(
             lock = lock,
         )
 
+    /** Name requests from readers that joined a running flight; guarded by [lock] with [inFlightNpubs]. */
     private val defaultPseudonymRequests =
-        ScopedCache<String, Boolean>(registry, "default-pseudonym-warm-requests", MAX_IN_FLIGHT_IDENTITY_WARMS)
+        ScopedCache<String, Boolean>(registry, "default-pseudonym-warm-requests", MAX_IN_FLIGHT_IDENTITY_WARMS, lock)
 
-    /** Lets a name reader upgrade a pending key flight before its native read completes. */
-    fun requestDefaultPseudonym(id: String) = defaultPseudonymRequests.put(id, true)
-
-    /** Consumes the name-read request; key-only flights otherwise skip default-name work. */
-    fun takeDefaultPseudonymRequest(id: String): Boolean = defaultPseudonymRequests.remove(id) == true
+    /**
+     * Consumes a name request from a reader that joined [completion]'s flight, or releases the flight in the
+     * same critical section when none is pending, so no joiner can register a request the flight never reads.
+     */
+    fun takeDefaultPseudonymRequestOrReleaseNpub(
+        accountIdHex: String,
+        completion: CompletableDeferred<String?>,
+    ): Boolean =
+        synchronized(lock) {
+            if (inFlightNpubs[accountIdHex] !== completion) return false
+            val requested = defaultPseudonymRequests.remove(accountIdHex) == true
+            if (!requested) inFlightNpubs.remove(accountIdHex)
+            requested
+        }
 
     /** Marks [accountIdHex] as needing one main-thread account revision bump. */
     fun markPendingNpubBump(accountIdHex: String) {
@@ -124,18 +133,26 @@ internal class AppProfileIdentityWarms(
     /** True when [token] is still the most recent profile presentation request. */
     fun isLatestProfilePresentationToken(token: Long): Boolean = profilePresentationSequence.get() == token
 
-    /** Joins or claims the single in-flight off-main hex -> npub warm while [isCurrent] holds. */
+    /**
+     * Joins or claims the single in-flight off-main hex -> npub warm while [isCurrent] holds. A reader that
+     * [wantsDefaultPseudonym] and joins a running flight records its request under the same lock; owners carry
+     * the request themselves, and stale or cached reservations record nothing.
+     */
     fun reserveNpub(
         accountIdHex: String,
         isCurrent: () -> Boolean,
         isCached: () -> Boolean,
-    ): IdentityWarmReservation = reserve(inFlightNpubs, accountIdHex, isCurrent, isCached)
+        wantsDefaultPseudonym: Boolean = false,
+    ): IdentityWarmReservation =
+        reserve(inFlightNpubs, accountIdHex, isCurrent, isCached) {
+            if (wantsDefaultPseudonym) defaultPseudonymRequests.put(accountIdHex, true)
+        }
 
-    /** Releases [accountIdHex]'s reservation only if [completion] still owns the active slot. */
+    /** Releases [accountIdHex]'s reservation and any unread name request only if [completion] still owns the slot. */
     fun releaseNpub(
         accountIdHex: String,
         completion: CompletableDeferred<String?>,
-    ) = release(inFlightNpubs, accountIdHex, completion)
+    ) = release(inFlightNpubs, accountIdHex, completion) { defaultPseudonymRequests.remove(accountIdHex) }
 
     /** Joins or claims the single in-flight off-main bech32 -> hex warm while [isCurrent] holds. */
     fun reserveEntity(
@@ -156,6 +173,7 @@ internal class AppProfileIdentityWarms(
         key: String,
         isCurrent: () -> Boolean,
         isCached: () -> Boolean,
+        onJoin: () -> Unit = {},
     ): IdentityWarmReservation =
         synchronized(lock) {
             when {
@@ -163,6 +181,7 @@ internal class AppProfileIdentityWarms(
                 isCached() -> IdentityWarmReservation.Cached
                 else ->
                     table[key]?.let { existing ->
+                        onJoin()
                         IdentityWarmReservation.Active(existing, ownsRead = false)
                     } ?: CompletableDeferred<String?>().let { created ->
                         table.put(key, created)
@@ -171,15 +190,17 @@ internal class AppProfileIdentityWarms(
             }
         }
 
-    /** Removes [key] from [table] only while [completion] still identifies the stored flight. */
+    /** Removes [key] from [table] and runs [onRelease] only while [completion] still identifies the stored flight. */
     private fun release(
         table: ScopedCache<String, CompletableDeferred<String?>>,
         key: String,
         completion: CompletableDeferred<String?>,
+        onRelease: () -> Unit = {},
     ) {
         synchronized(lock) {
             if (table[key] === completion) {
                 table.remove(key)
+                onRelease()
             }
         }
     }
@@ -218,16 +239,6 @@ internal fun AppProfilePresentations.publishNpubPresentation(
     if (inserted || pendingBump) revisions.bump(accountIdHex)
 }
 
-/** Reads a validated default name off-main. The flight owns publication, lifetime fencing and revision bumps. */
-internal suspend fun AppProfilePresentations.readDefaultPseudonymOffMain(accountIdHex: String): String? {
-    val canonical = canonicalAccountIdHexOrNull(accountIdHex) ?: return null
-    defaultPseudonyms.get(canonical)?.let { return it }
-    if (!hasMarmotRuntime()) return null
-    return runCatchingCancellable {
-        withContext(marmotIoDispatcher) { marmot().defaultProfilePseudonym(canonical) }
-    }.getOrNull()?.let(ProfileSanitizer::displayName)
-}
-
 /** Whether the requested identity presentation is complete; key-only paths never depend on default names. */
 private fun AppProfilePresentations.identityPresentationIsCached(
     id: String,
@@ -243,13 +254,13 @@ internal fun AppProfilePresentations.scheduleNpubWarm(
 ) {
     val id = if (includeDefaultPseudonym) canonicalAccountIdHexOrNull(accountIdHex) ?: return else accountIdHex
     if (id.isBlank() || identityPresentationIsCached(id, includeDefaultPseudonym)) return
-    if (includeDefaultPseudonym) identityWarms.requestDefaultPseudonym(id)
     val epoch = profileCacheLifetime.capture()
     val reservation =
         identityWarms.reserveNpub(
             accountIdHex = id,
             isCurrent = { profileCacheLifetime.isCurrent(epoch) },
             isCached = { identityPresentationIsCached(id, includeDefaultPseudonym) },
+            wantsDefaultPseudonym = includeDefaultPseudonym,
         )
     if (reservation is IdentityWarmReservation.Active && reservation.ownsRead) {
         launchSharedNpubWarm(id, epoch, reservation.completion, includeDefaultPseudonym)
@@ -282,10 +293,8 @@ internal suspend fun AppProfilePresentations.warmNpubsBlocking(accountIdHexes: I
     val ids =
         accountIdHexes
             .asSequence()
-            .map(String::trim)
-            .filter(String::isNotEmpty)
-            .distinct()
             .mapNotNull(::canonicalAccountIdHexOrNull)
+            .distinct()
             .filter { !identityPresentationIsCached(it, includeDefaultPseudonym = true) }
             .toList()
     if (ids.isEmpty()) return
@@ -312,12 +321,12 @@ internal suspend fun AppProfilePresentations.readCoalescedNpubPresentation(
             if (cached != null && identityPresentationIsCached(id, includeDefaultPseudonym)) {
                 npubPresentation(id, cached) { null }.takeIf(String::isNotEmpty)
             } else {
-                if (includeDefaultPseudonym) identityWarms.requestDefaultPseudonym(id)
                 val reservation =
                     identityWarms.reserveNpub(
                         accountIdHex = id,
                         isCurrent = { profileCacheLifetime.isCurrent(epoch) },
                         isCached = { identityPresentationIsCached(id, includeDefaultPseudonym) },
+                        wantsDefaultPseudonym = includeDefaultPseudonym,
                     )
                 when (reservation) {
                     IdentityWarmReservation.Stale -> null
@@ -337,7 +346,10 @@ internal suspend fun AppProfilePresentations.readCoalescedNpubPresentation(
     }
 }
 
-/** Runs the single owned off-main npub lookup on [profileScope] under [AppProfileIdentityWarms.gate]. */
+/**
+ * Runs the single owned off-main npub lookup on [profileScope] under [AppProfileIdentityWarms.gate]. Every
+ * generated name the owner or a joiner asked for is cached before the flight releases and completes.
+ */
 private fun AppProfilePresentations.launchSharedNpubWarm(
     accountIdHex: String,
     epoch: Long,
@@ -349,21 +361,14 @@ private fun AppProfilePresentations.launchSharedNpubWarm(
         var published = false
         var reverseSeeded = false
         try {
-            val pseudonym =
-                identityWarms.gate.withPermit {
-                    resolved = readNpubPresentationOffMain(accountIdHex)
-                    val wantsName = identityWarms.takeDefaultPseudonymRequest(accountIdHex) || includeDefaultPseudonym
-                    if (resolved != null && wantsName) readDefaultPseudonymOffMain(accountIdHex) else null
-                }
-            val namePublished =
-                pseudonym != null &&
-                    defaultPseudonyms.putIfCurrent(accountIdHex, pseudonym) {
-                        profileCacheLifetime.isCurrent(epoch)
-                    }
-            if (namePublished) identityWarms.markPendingNpubBump(accountIdHex)
-            val outcome = storeWarmedNpubIfCurrent(accountIdHex, resolved, epoch)
-            published = outcome.first || namePublished
-            reverseSeeded = outcome.second
+            identityWarms.gate.withPermit {
+                resolved = readNpubPresentationOffMain(accountIdHex)
+                val outcome = storeWarmedNpubIfCurrent(accountIdHex, resolved, epoch)
+                val namePublished =
+                    resolved != null && settleDefaultPseudonym(accountIdHex, epoch, completion, includeDefaultPseudonym)
+                published = outcome.first || namePublished
+                reverseSeeded = outcome.second
+            }
         } finally {
             identityWarms.releaseNpub(accountIdHex, completion)
             completion.complete(resolved)

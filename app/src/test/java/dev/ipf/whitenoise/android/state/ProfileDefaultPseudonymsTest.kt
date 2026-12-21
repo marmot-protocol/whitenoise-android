@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.ui.group.transferAdminAuthoredName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -231,6 +232,56 @@ class ProfileDefaultPseudonymsTest {
             }
         }
 
+    /** A name reader that joins a running key-only flight returns only after that flight cached the generated name. */
+    @Test
+    fun nameReaderJoiningKeyOnlyFlightWaitsForPseudonym() =
+        runMainThreadTest {
+            val npubStarted = CountDownLatch(1)
+            val releaseNpub = CountDownLatch(1)
+            val native =
+                recordingNative(onNpub = {
+                    npubStarted.countDown()
+                    assertTrue(releaseNpub.await(5, TimeUnit.SECONDS))
+                })
+            val app = appState(native)
+            val keyOnly = async { app.profiles.resolveNpubForDisplay(PEER_HEX) }
+            try {
+                runCurrent()
+                assertTrue(npubStarted.await(5, TimeUnit.SECONDS))
+                val named =
+                    async {
+                        app.profiles.warmNpubsBlocking(listOf(PEER_HEX))
+                        app.profiles.defaultPseudonyms.get(PEER_HEX)
+                    }
+                runCurrent()
+                releaseNpub.countDown()
+                assertEquals(PSEUDONYM, named.await())
+                assertEquals(PEER_NPUB, keyOnly.await())
+                assertEquals(1, native.npubCalls.get())
+                assertEquals(1, native.pseudonymCalls.get())
+            } finally {
+                releaseNpub.countDown()
+            }
+        }
+
+    /** Picker real-name flags read the same layers as the shown label, so hints and local labels rank as names. */
+    @Test
+    fun pickerRealNameFlagsFollowTheReaderThatProducedTheLabel() =
+        runMainThreadTest {
+            val app = appState(recordingNative(), accountLabel = "Local Name")
+            app.profiles.warmNpubsBlocking(listOf(PEER_HEX))
+            assertEquals(PSEUDONYM, app.displayName(PEER_HEX))
+            assertNull(app.authoredDisplayNameOrNull(PEER_HEX))
+            assertNull(app.transferAdminAuthoredName(PEER_HEX))
+            app.profiles.recordNotificationDisplayNameHint(PEER_HEX, "Notification Name")
+            assertEquals("Notification Name", app.displayName(PEER_HEX))
+            assertEquals("Notification Name", app.authoredDisplayNameOrNull(PEER_HEX))
+            assertEquals("Notification Name", app.transferAdminAuthoredName(PEER_HEX))
+            assertEquals("Local Name", app.displayName(VIEWER_HEX))
+            assertEquals("Local Name", app.authoredDisplayNameOrNull(VIEWER_HEX))
+            assertEquals("Local Name", app.transferAdminAuthoredName(VIEWER_HEX))
+        }
+
     /** Confirms the same real-name precedence on the public, contact, roster and mention readers. */
     private fun assertNamedReaders(
         app: WhiteNoiseAppState,
@@ -265,10 +316,14 @@ class ProfileDefaultPseudonymsTest {
         ).also { states += it }
 
     /** Registers a strict native fixture whose swallowed thread or unexpected-call errors still fail teardown. */
-    private fun recordingNative(onPseudonym: (String) -> String = { PSEUDONYM }): RecordingNative = RecordingNative(onPseudonym).also { natives += it }
+    private fun recordingNative(
+        onNpub: () -> Unit = {},
+        onPseudonym: (String) -> String = { PSEUDONYM },
+    ): RecordingNative = RecordingNative(onNpub, onPseudonym).also { natives += it }
 
-    /** Restricts native access to identity encoding and pseudonym generation on a worker thread. */
+    /** Restricts native access to identity encoding, pseudonym generation and name reads on a worker thread. */
     private class RecordingNative(
+        onNpub: () -> Unit,
         onPseudonym: (String) -> String,
     ) {
         val npubCalls = AtomicInteger()
@@ -284,14 +339,18 @@ class ProfileDefaultPseudonymsTest {
                     "toString" -> "default-pseudonym-test-runtime"
                     "hashCode" -> System.identityHashCode(proxy)
                     "equals" -> proxy === args?.firstOrNull()
-                    "npub", "defaultProfilePseudonym" -> {
+                    "npub", "defaultProfilePseudonym", "displayName" -> {
                         if (Thread.currentThread() === Looper.getMainLooper().thread) {
                             violations.incrementAndGet()
                             error("Native $name called on Main")
                         }
                         val id = args!![0] as String
-                        if (name == "npub") {
+                        if (name == "displayName") {
+                            // Nickname edits refresh notification sender lines off-main; no published name exists.
+                            null
+                        } else if (name == "npub") {
                             npubCalls.incrementAndGet()
+                            onNpub()
                             PEER_NPUB
                         } else {
                             pseudonymCalls.incrementAndGet()

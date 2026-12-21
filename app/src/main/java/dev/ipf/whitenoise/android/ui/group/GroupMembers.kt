@@ -39,8 +39,10 @@ import dev.ipf.whitenoise.android.core.PeoplePickerRanking
 import dev.ipf.whitenoise.android.core.matchesFullNpubShape
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.accountDisplayNameCachedOrNull
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.cachedNpub
+import dev.ipf.whitenoise.android.state.cachedUnnamedTitle
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.personKeyPlacement
@@ -148,6 +150,31 @@ internal fun TransferAdminSheet(
     }
 }
 
+/**
+ * A transfer-admin row's nickname, hinted, published or local account name, or null when only a generated name or
+ * the key labels [accountIdHex]. Row labels and ranking both read this, so the name tier follows what is shown.
+ */
+internal fun WhiteNoiseAppState.transferAdminAuthoredName(accountIdHex: String): String? =
+    contactNickname(accountIdHex) ?: profiles.accountDisplayNameCachedOrNull(accountIdHex)
+
+/** Ranks [eligible] members for [query], using the pasted [key] for its [resolved] member and [encoded] npubs. */
+private fun WhiteNoiseAppState.rankedTransferAdminCandidates(
+    query: String,
+    eligible: List<AppGroupMemberRecordFfi>,
+    resolved: String?,
+    key: String,
+    encoded: Map<String, String>,
+): List<AppGroupMemberRecordFfi> =
+    rankedTransferAdminCandidates(
+        query = query,
+        candidates = eligible,
+        displayName = { transferAdminAuthoredName(it.memberIdHex) ?: profiles.cachedUnnamedTitle(it.memberIdHex) },
+        hasRealName = { transferAdminAuthoredName(it) != null },
+        npub = { hex ->
+            if (hex.equals(resolved, ignoreCase = true)) key else encoded[hex] ?: profiles.cachedNpub(hex).orEmpty()
+        },
+    )
+
 /** Search only eligible members. A delayed profile or local nickname edit can change the order under a held query. */
 @Composable
 internal fun WhiteNoiseAppState.showTransferAdminPicker(
@@ -171,19 +198,7 @@ internal fun WhiteNoiseAppState.showTransferAdminPicker(
     val encoded = rememberPickerKeys(activeAccountRef, ids, needsKeys)
     val filtered =
         remember(query, eligible, profileRevisionForCompose, resolved, encoded, accounts) {
-            rankedTransferAdminCandidates(
-                query = query,
-                candidates = eligible,
-                displayName = { contactNickname(it.memberIdHex) ?: accountDisplayNameCached(it.memberIdHex) },
-                hasRealName = { contactDisplayNameCachedOrNull(it) != null },
-                npub = { hex ->
-                    if (hex.equals(resolved, ignoreCase = true)) {
-                        key
-                    } else {
-                        encoded[hex] ?: profiles.cachedNpub(hex).orEmpty()
-                    }
-                },
-            )
+            rankedTransferAdminCandidates(query, eligible, resolved, key, encoded)
         }
     WhiteNoiseEntityPickerSheet(
         search = search,

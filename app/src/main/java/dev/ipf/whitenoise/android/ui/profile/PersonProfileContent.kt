@@ -285,7 +285,7 @@ private fun PersonProfileIdentity(
                 onCopy = onCopy,
                 targetTestTag = "person_profile.copy_public_key",
                 textTestTag = "person_profile.full_public_key",
-                readyToChat = ready && person.publishedNameIsFallback,
+                readyToChat = ready && person.titleIsPublicKey,
             )
         }
     }
@@ -293,7 +293,8 @@ private fun PersonProfileIdentity(
 
 /**
  * The person's title and, when it differs, their published name. Generated headings stay separate from published
- * names; a key fallback uses the complete key block and keeps an accessible heading (#3565).
+ * names; a key fallback uses the complete key block and keeps an accessible heading (#3565). The ready-to-chat badge
+ * stays on any heading that is not the key, so nicknames and generated names keep it beside the name.
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -317,7 +318,7 @@ private fun PersonProfileNames(
         )
     } else {
         NameWithReadyToChat(
-            ready && !person.publishedNameIsFallback,
+            ready,
             MaterialTheme.typography.headlineSmall,
             Modifier.testTag("person_profile.name"),
             centered = true,

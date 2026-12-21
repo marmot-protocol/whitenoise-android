@@ -667,9 +667,9 @@ class WhiteNoiseAppState private constructor(
             AvatarImageLoader.clearStoredAvatars()
             network.invalidateRelayHealth()
         }
-        val coldAttach = marmotRuntime == null
-        publishExternalTreeInviteRuntime { marmotRuntime = runtime }
-        if (coldAttach) profiles.revisions.invalidateAll()
+        publishExternalTreeInviteRuntime {
+            profiles.attachRuntime(coldAttach = marmotRuntime == null) { marmotRuntime = runtime }
+        }
         StartupDiagnostics.bindNative(runtime.marmot)
         hostPerformance.publishEmitter(runtime, runtimeGeneration, runtimeHostPerformanceEmitter(runtime))
         attachmentPermissionRefresh.invalidateRuntime(runtime)

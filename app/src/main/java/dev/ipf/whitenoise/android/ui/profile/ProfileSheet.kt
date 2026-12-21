@@ -463,7 +463,7 @@ internal fun ProfileSheet(
             person =
                 PersonProfilePresentation(
                     displayTitle,
-                    title,
+                    personName.orEmpty(),
                     hex ?: npub,
                     pictureUrl,
                     bannerUrl,

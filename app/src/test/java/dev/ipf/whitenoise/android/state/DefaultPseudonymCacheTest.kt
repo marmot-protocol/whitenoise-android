@@ -67,6 +67,55 @@ class DefaultPseudonymCacheTest {
         assertNull(cache.get(SECOND))
     }
 
+    /**
+     * A name request that joins after the flight finished its reads keeps the flight open until it is consumed, and
+     * cached or stale reservations never leave a request behind for a later flight.
+     */
+    @Test
+    fun lateNameRequestsHoldTheFlightAndOnlyJoinersRecordThem() {
+        val warms = AppProfileIdentityWarms(ScopedCacheRegistry())
+        val owner = warms.reserveNpub(FIRST, { true }, { false }) as IdentityWarmReservation.Active
+        assertTrue(owner.ownsRead)
+        val joiner =
+            warms.reserveNpub(FIRST, { true }, { false }, wantsDefaultPseudonym = true)
+                as IdentityWarmReservation.Active
+        assertFalse(joiner.ownsRead)
+        assertTrue(warms.takeDefaultPseudonymRequestOrReleaseNpub(FIRST, owner.completion))
+        assertFalse(warms.takeDefaultPseudonymRequestOrReleaseNpub(FIRST, owner.completion))
+        val next = warms.reserveNpub(FIRST, { true }, { false }) as IdentityWarmReservation.Active
+        assertTrue("a released flight admits a new owner", next.ownsRead)
+        warms.releaseNpub(FIRST, next.completion)
+
+        assertEquals(
+            IdentityWarmReservation.Cached,
+            warms.reserveNpub(SECOND, { true }, { true }, wantsDefaultPseudonym = true),
+        )
+        assertEquals(
+            IdentityWarmReservation.Stale,
+            warms.reserveNpub(SECOND, { false }, { false }, wantsDefaultPseudonym = true),
+        )
+        val keyOnly = warms.reserveNpub(SECOND, { true }, { false }) as IdentityWarmReservation.Active
+        assertFalse(warms.takeDefaultPseudonymRequestOrReleaseNpub(SECOND, keyOnly.completion))
+    }
+
+    /** A superseded flight cannot consume or clear a replacement flight's pending pseudonym request. */
+    @Test
+    fun supersededFlightCannotConsumeSuccessorNameRequest() {
+        val registry = ScopedCacheRegistry()
+        val warms = AppProfileIdentityWarms(registry)
+        val stale = warms.reserveNpub(FIRST, { true }, { false }) as IdentityWarmReservation.Active
+        registry.clearAll()
+        val replacement = warms.reserveNpub(FIRST, { true }, { false }) as IdentityWarmReservation.Active
+        assertTrue(replacement.ownsRead)
+        val joiner =
+            warms.reserveNpub(FIRST, { true }, { false }, wantsDefaultPseudonym = true)
+                as IdentityWarmReservation.Active
+        assertFalse(joiner.ownsRead)
+        assertFalse(warms.takeDefaultPseudonymRequestOrReleaseNpub(FIRST, stale.completion))
+        assertTrue(warms.takeDefaultPseudonymRequestOrReleaseNpub(FIRST, replacement.completion))
+        assertFalse(warms.takeDefaultPseudonymRequestOrReleaseNpub(FIRST, replacement.completion))
+    }
+
     private companion object {
         val FIRST = "ab".repeat(32)
         val SECOND = "cd".repeat(32)

@@ -118,23 +118,20 @@ object MentionComposer {
         val name = candidate.displayName.lowercase(Locale.ROOT)
         val nameIsKey = PeoplePickerRanking.isKeyLabel(name, candidate.npub, candidate.accountIdHex)
         val nip05Local = candidate.nip05?.substringBefore('@')?.lowercase(Locale.ROOT)
-        PeoplePickerRanking
-            .nameTier(
-                needle = loweredQuery,
-                names = if (candidate.displayNameIsRealName && !nameIsKey) listOf(name) else emptyList(),
-                usernames = listOfNotNull(nip05Local),
-                matchUsernameSubstrings = false,
-            )?.let { return it }
-        if (!candidate.displayNameIsRealName && !nameIsKey && name.contains(loweredQuery)) {
-            return PeoplePickerRanking.Tier.OtherMatch
-        }
+        val generatedMatch = !candidate.displayNameIsRealName && !nameIsKey && name.contains(loweredQuery)
         val npub = candidate.npub.lowercase(Locale.ROOT)
         val keyMatches =
             (nameIsKey && name.contains(loweredQuery)) ||
                 npub.startsWith(loweredQuery) ||
                 // Also allow matching the npub body (what the user types after `npub1`).
                 (npub.startsWith("npub1") && npub.substring(5).startsWith(loweredQuery))
-        return PeoplePickerRanking.Tier.KeyOnly.takeIf { keyMatches }
+        return PeoplePickerRanking.nameTier(
+            needle = loweredQuery,
+            names = if (candidate.displayNameIsRealName && !nameIsKey) listOf(name) else emptyList(),
+            usernames = listOfNotNull(nip05Local),
+            matchUsernameSubstrings = false,
+        ) ?: PeoplePickerRanking.Tier.OtherMatch.takeIf { generatedMatch }
+            ?: PeoplePickerRanking.Tier.KeyOnly.takeIf { keyMatches }
     }
 
     /**

@@ -45,10 +45,14 @@ internal fun AppProfilePresentations.chatMemberTitleCached(accountIdHex: String)
  * this never performs a synchronous Marmot fallback when the npub cache is
  * cold; callers can request profile hydration from a side effect.
  */
-internal fun AppProfilePresentations.accountDisplayNameCached(accountIdHex: String): String {
+internal fun AppProfilePresentations.accountDisplayNameCached(accountIdHex: String): String =
+    accountDisplayNameCachedOrNull(accountIdHex) ?: cachedUnnamedTitle(accountIdHex)
+
+/** [accountDisplayNameCached] without its generated or key fallback: a hinted, published or local account name. */
+internal fun AppProfilePresentations.accountDisplayNameCachedOrNull(accountIdHex: String): String? {
     chatMemberNameCached(accountIdHex)?.let { return it }
     val accountLabel = accounts.firstOrNull { it.accountIdHex == accountIdHex }?.label
-    return networkDisplayNameFallback(accountLabel, accountIdHex, ::cachedUnnamedTitle)
+    return networkDisplayNameFallback(accountLabel, accountIdHex) { "" }.takeIf(String::isNotEmpty)
 }
 
 internal fun AppProfilePresentations.profileDisplayName(accountIdHex: String): String? =

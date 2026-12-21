@@ -105,15 +105,9 @@ class MainThreadNpubCacheCoverageTest {
                 assertEquals("zero sync accountIdHex FFI calls on cold cache", 0, entityCalls.get())
 
                 releaseWarms.countDown()
-                runCurrent()
-                assertTrue("off-main npub warm must execute", npubDone.await(5, TimeUnit.SECONDS))
-                assertTrue("off-main accountIdHex warm must execute", entityDone.await(5, TimeUnit.SECONDS))
-                // Both revisions are posted to Main after their cache writes.
-                awaitMainSettled {
-                    Snapshot.sendApplyNotifications()
+                awaitWarmsPublished(npubDone, entityDone) {
                     accountInvalidations.get() >= 1 && entityInvalidations.get() >= 1
                 }
-
                 assertEquals("20 concurrent misses must coalesce into 1 npub FFI call", 1, npubCalls.get())
                 assertEquals("20 concurrent misses must coalesce into 1 entity FFI call", 1, entityCalls.get())
                 assertTrue("account revision must invalidate on npub warm", accountInvalidations.get() >= 1)
@@ -401,11 +395,30 @@ class MainThreadNpubCacheCoverageTest {
                     file
                         .readLines()
                         .withIndex()
-                        .filter { (_, line) ->
-                            Regex("""\bappState\.npub\(""").containsMatchIn(line.substringBefore("//"))
-                        }.map { (idx, _) -> "${file.name}:${idx + 1}" }
+                        .filter { (_, line) -> SYNC_UI_IDENTITY_CALL.containsMatchIn(line.substringBefore("//")) }
+                        .map { (idx, _) -> "${file.name}:${idx + 1}" }
                 }
-        assertEquals("UI files must not call synchronous appState.npub()", emptyList<String>(), offenders)
+        assertEquals(
+            "UI files must not call synchronous appState.npub() or native defaultProfilePseudonym()",
+            emptyList<String>(),
+            offenders,
+        )
+    }
+
+    /** Runs both released off-main warms, then drains Main until their posted revisions have [invalidated] readers. */
+    private suspend fun TestScope.awaitWarmsPublished(
+        npubDone: CountDownLatch,
+        entityDone: CountDownLatch,
+        invalidated: () -> Boolean,
+    ) {
+        runCurrent()
+        assertTrue("off-main npub warm must execute", npubDone.await(5, TimeUnit.SECONDS))
+        assertTrue("off-main accountIdHex warm must execute", entityDone.await(5, TimeUnit.SECONDS))
+        // Both revisions are posted to Main after their cache writes.
+        awaitMainSettled {
+            Snapshot.sendApplyNotifications()
+            invalidated()
+        }
     }
 
     /** Asserts every account-keyed UI display reader returns its immediate fallback on a cold cache. */
@@ -558,6 +571,8 @@ class MainThreadNpubCacheCoverageTest {
         )
 
     private companion object {
+        /** UI calls that would encode a key or generate a default name synchronously on the caller's thread. */
+        val SYNC_UI_IDENTITY_CALL = Regex("""\bappState\.npub\(|\bdefaultProfilePseudonym\(""")
         const val ACCOUNT_REF = "primary"
         val VIEWER_HEX = "11".repeat(32)
         val PEER_HEX = "22".repeat(32)

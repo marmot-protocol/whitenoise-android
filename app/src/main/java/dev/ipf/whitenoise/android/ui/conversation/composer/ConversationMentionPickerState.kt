@@ -61,11 +61,12 @@ internal fun rememberConversationMentionPickerState(
                             val mentionNpub =
                                 appState.npubForDisplay(member.memberIdHex).takeIf { it.isNotBlank() }
                                     ?: return@mapNotNull null
+                            val authoredName = appState.contactDisplayNameCachedOrNull(member.memberIdHex)
                             MentionComposer.Candidate(
                                 accountIdHex = member.memberIdHex,
                                 npub = mentionNpub,
-                                displayName = appState.contactDisplayNameCached(member.memberIdHex),
-                                displayNameIsRealName = appState.contactDisplayNameCachedOrNull(member.memberIdHex) != null,
+                                displayName = authoredName ?: appState.contactDisplayNameCached(member.memberIdHex),
+                                displayNameIsRealName = authoredName != null,
                                 nip05 = appState.userProfile(member.memberIdHex)?.nip05,
                                 avatarUrl = appState.contactAvatarSource(member.memberIdHex),
                             )
