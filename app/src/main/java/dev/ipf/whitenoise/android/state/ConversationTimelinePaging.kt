@@ -354,9 +354,14 @@ private suspend fun ConversationController.pageOlderIfActive(
             // would put a stale window on screen until the new subscription's snapshot lands.
             if (!retainsSubscription(handle)) return@withLock null
             if (anchored != null) {
-                // The anchor and the page after it must share this lock, so its card read runs inside it: only
-                // when the re-centred window brings card rows not on screen, typically 23–36 ms, at most the budget.
-                val anchoredPage = warmLaterPageEventCards(anchored, anchorMessageId = anchorId)
+                // New or edited card rows still warm before this window publishes. Refreshing the unchanged
+                // row that triggered automatic paging can wait for the real older page outside this lock.
+                val anchoredPage =
+                    eventCardPresentation.warmLaterPageEventCards(
+                        anchored,
+                        anchorMessageId = anchorId,
+                        skipUnchangedAnchor = origin == PagingOrigin.AUTOMATIC,
+                    )
                 if (!retainsSubscription(handle)) return@withLock null
                 measureHostPerformanceCommit(
                     appState.beginHostPerformance(HostPerformanceOperationFfi.TIMELINE_APPLY),
