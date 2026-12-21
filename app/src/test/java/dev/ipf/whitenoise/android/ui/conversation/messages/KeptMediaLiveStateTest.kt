@@ -28,6 +28,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -208,6 +209,83 @@ class KeptMediaLiveStateTest {
             // Native observation probes Android's main-thread cache again after the disk miss.
             presentation?.attachments?.singleOrNull()?.statusLabel == "Download failed. Open the original to retry"
         }
+        assertNoAcquisition(native)
+    }
+
+    /** Unrelated cache updates must not restart a kept card's passive native feed or flicker its status. */
+    @Test
+    fun unrelatedCacheRevisionDoesNotRestartReadOnlyNativeObservation() {
+        val surface = surface("video/mp4")
+        val native = KeptMediaNativeFixture(surface.appState, AttachmentTransferStateFfi.FAILED)
+        val unrelatedKey = mediaCacheKey(SWIPE_TEST_ACCOUNT_REF, SWIPE_TEST_GROUP_ID, "ff".repeat(32), 0)
+        var presentation: KeptMessagePresentation? = null
+        val observedAfterSettled = mutableListOf<String>()
+        var settled = false
+        composeRule.setThemed {
+            KeptMediaTestHost(
+                surface.item,
+                conversation = surface.controller,
+                onPresentation = { updated ->
+                    presentation = updated
+                    if (settled) {
+                        val label = updated?.attachments?.singleOrNull()?.statusLabel
+                        if (label != null) observedAfterSettled.add(label)
+                    }
+                },
+            )
+        }
+        awaitPresentation {
+            presentation?.attachments?.singleOrNull()?.statusLabel == "Download failed. Open the original to retry"
+        }
+        val opensBefore = native.calls.count { it == "subscribeAttachmentTransfers" }
+        assertEquals(1, opensBefore)
+        settled = true
+        composeRule.runOnIdle { surface.appState.cacheMediaPlaintext(unrelatedKey, byteArrayOf(7, 8, 9)) }
+        composeRule.runOnIdle { surface.appState.removeMediaMemoryCacheEntry(unrelatedKey) }
+        composeRule.waitForIdle()
+        assertEquals(1, native.calls.count { it == "subscribeAttachmentTransfers" })
+        assertTrue(observedAfterSettled.all { it == "Download failed. Open the original to retry" })
+        assertNoAcquisition(native)
+    }
+
+    /** Stopping native observation when cached must discard prior samples so eviction starts clean. */
+    @Test
+    fun evictionAfterCollectingNativeProgressStartsWithoutStaleStatus() {
+        val surface = surface("video/mp4")
+        val native = KeptMediaNativeFixture(surface.appState, AttachmentTransferStateFfi.FAILED)
+        val cacheKey = mediaCacheKey(SWIPE_TEST_ACCOUNT_REF, SWIPE_TEST_GROUP_ID, SWIPE_TEST_MESSAGE_ID, 0)
+        var presentation: KeptMessagePresentation? = null
+        val labelsAfterEviction = mutableListOf<String>()
+        var recordingEviction = false
+        composeRule.setThemed {
+            KeptMediaTestHost(
+                surface.item,
+                conversation = surface.controller,
+                onPresentation = { updated ->
+                    presentation = updated
+                    if (recordingEviction) {
+                        val label = updated?.attachments?.singleOrNull()?.statusLabel
+                        if (label != null && label != "Available on this device") labelsAfterEviction.add(label)
+                    }
+                },
+            )
+        }
+        awaitPresentation {
+            presentation?.attachments?.singleOrNull()?.statusLabel == "Download failed. Open the original to retry"
+        }
+        composeRule.runOnIdle { surface.appState.cacheMediaPlaintext(cacheKey, byteArrayOf(1, 2, 3)) }
+        awaitPresentation { presentation?.attachments?.singleOrNull()?.statusLabel == "Available on this device" }
+
+        native.holdNextSubscription = true
+        recordingEviction = true
+        composeRule.runOnIdle { surface.appState.removeMediaMemoryCacheEntry(cacheKey) }
+        awaitPresentation { labelsAfterEviction.isNotEmpty() && !native.holdNextSubscription }
+        composeRule.waitForIdle()
+        assertEquals("Attachment unavailable", labelsAfterEviction.first())
+        assertFalse(labelsAfterEviction.contains("Download failed. Open the original to retry"))
+
+        native.publish(AttachmentTransferStateFfi.DOWNLOADING)
+        awaitPresentation { presentation?.attachments?.singleOrNull()?.statusLabel == "Downloading" }
         assertNoAcquisition(native)
     }
 

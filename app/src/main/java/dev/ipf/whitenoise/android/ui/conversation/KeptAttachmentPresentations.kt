@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.state.refreshAttachmentTransferState
 import dev.ipf.whitenoise.android.ui.conversation.media.LOCALLY_REMOVED_PHASES
 import dev.ipf.whitenoise.android.ui.conversation.media.TileTransfer
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberAttachmentFirstFrameCacheResolution
+import dev.ipf.whitenoise.android.ui.conversation.media.rememberAttachmentTransferStateFlow
 import dev.ipf.whitenoise.android.ui.medialibrary.mediaAttachments
 
 /** The small visual vocabulary used by a kept attachment, including an explicit unsupported fallback. */
@@ -128,15 +129,21 @@ private fun rememberKeptAttachmentTransfer(
     val id = message.record.messageIdHex
     val (index, reference) = attachment
     val initiallyAvailable = remember(controller, id, index) { controller.hasCachedAttachmentInMemory(id, index) }
-    val host by remember(controller, id, index) {
-        controller.attachmentTransferState(id, index, initiallyAvailable)
-    }.collectAsStateWithLifecycle()
-    DisposableEffect(controller, id, index) {
-        onDispose { controller.releaseAttachmentTransferState(id, index) }
-    }
-    val native by remember(controller, id, index, reference.ciphertextSha256, reference.sourceEpoch, cacheRevision) {
-        controller.attachmentNativeProgress(id, index)
-    }.collectAsStateWithLifecycle(initialValue = null)
+    val host by rememberAttachmentTransferStateFlow(
+        controller = controller,
+        messageIdHex = id,
+        attachmentIndex = index,
+        initiallyAvailable = initiallyAvailable,
+    ).collectAsStateWithLifecycle()
+    val observeNative = host != AttachmentTransferState.Available
+    val native =
+        if (observeNative) {
+            remember(controller, id, index, reference.ciphertextSha256, reference.sourceEpoch) {
+                controller.attachmentNativeProgress(id, index)
+            }.collectAsStateWithLifecycle(initialValue = null).value
+        } else {
+            null
+        }
     val cancellation by remember(controller, id, index) {
         controller.attachmentCancellationState(id, index)
     }.collectAsStateWithLifecycle()

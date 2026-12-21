@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -114,18 +113,12 @@ internal fun MediaFileBubble(
             controller.hasCachedAttachmentInMemory(messageIdHex, attachmentIndex)
         }
     val transferStateFlow =
-        remember(controller, pillKey, initiallyAvailable) {
-            controller.attachmentTransferState(
-                messageIdHex = messageIdHex,
-                attachmentIndex = attachmentIndex,
-                initiallyAvailable = initiallyAvailable,
-            )
-        }
-    DisposableEffect(controller, pillKey, initiallyAvailable) {
-        onDispose {
-            controller.releaseAttachmentTransferState(messageIdHex, attachmentIndex)
-        }
-    }
+        rememberAttachmentTransferStateFlow(
+            controller = controller,
+            messageIdHex = messageIdHex,
+            attachmentIndex = attachmentIndex,
+            initiallyAvailable = initiallyAvailable,
+        )
     val hostTransferState by transferStateFlow.collectAsStateWithLifecycle()
     val retryPending by remember(controller, pillKey) {
         controller.attachmentRetryPending(messageIdHex, attachmentIndex)

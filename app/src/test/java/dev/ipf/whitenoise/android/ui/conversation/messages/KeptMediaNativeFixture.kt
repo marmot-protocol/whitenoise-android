@@ -29,6 +29,9 @@ internal class KeptMediaNativeFixture(
     private lateinit var latest: AttachmentTransferSnapshotFfi
     val calls = CopyOnWriteArrayList<String>()
 
+    @Volatile
+    var holdNextSubscription: Boolean = false
+
     init {
         val disk =
             DiskByteCache(
@@ -77,7 +80,11 @@ internal class KeptMediaNativeFixture(
         val channel = Channel<AttachmentTransferSnapshotFfi>(Channel.UNLIMITED)
         synchronized(feeds) {
             feeds += channel
-            channel.trySend(latest)
+            if (holdNextSubscription) {
+                holdNextSubscription = false
+            } else {
+                channel.trySend(latest)
+            }
         }
         return (unsafeClass.getMethod("allocateInstance", Class::class.java).invoke(unsafe, Feed::class.java) as Feed)
             .also { it.snapshots = channel }
