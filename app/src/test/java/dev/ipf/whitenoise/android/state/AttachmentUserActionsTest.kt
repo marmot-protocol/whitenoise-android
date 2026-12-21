@@ -9,12 +9,49 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.concurrent.thread
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AttachmentUserActionsTest {
+    /** A library tap and chat tap waiting on the same admission see the same failure. */
+    @Test
+    fun anAwaitedRetrySharesAdmissionWithTheChatAndKeepsItsFailure() =
+        runTest {
+            val actions = AttachmentUserActions(backgroundScope)
+            val native = CompletableDeferred<Unit>()
+            val failure = IllegalStateException("download refused")
+            var reported: Throwable? = null
+            assertTrue(actions.retry("file", { native.await() }, {}, { reported = it }))
+
+            val waiting = async { runCatching { actions.retryAndAwait("file", { error("duplicate admission") }, {}) } }
+            runCurrent()
+            assertFalse(waiting.isCompleted)
+            native.completeExceptionally(failure)
+
+            assertSame(failure, waiting.await().exceptionOrNull())
+            assertSame(failure, reported)
+            assertTrue(actions.retryAndAwait("file", {}, {}))
+        }
+
+    /** A Cancel that supersedes a pending admission prevents any post-admission read. */
+    @Test
+    fun cancelDuringAnAwaitedRetryPreventsFurtherMaterialization() =
+        runTest {
+            val actions = AttachmentUserActions(backgroundScope)
+            val native = CompletableDeferred<Unit>()
+            val awaiting =
+                async { actions.retryAndAwait("file", { native.await() }, { error("accepted after Cancel") }) }
+            runCurrent()
+            val cancelled = actions.cancel("file", { true })
+            native.complete(Unit)
+
+            assertFalse(awaiting.await())
+            assertTrue(cancelled.await())
+        }
+
     /** Ten taps share one admission, while an unrelated file proceeds independently. */
     @Test
     fun repeatedTapsCoalesceWithoutBlockingAnotherFile() =

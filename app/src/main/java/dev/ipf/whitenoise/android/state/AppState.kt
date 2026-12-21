@@ -2376,17 +2376,13 @@ class WhiteNoiseAppState private constructor(
         request: AttachmentTransferRequest,
         onAccepted: () -> Unit,
         onFailure: (Throwable) -> Unit,
-    ): Boolean =
-        attachmentUserActions.retry(
-            key = request.cacheKey(),
-            admit = { requestAttachmentRetry(request) },
-            onAccepted = {
-                attachmentDownloadIntents.restoreAutomatic(request)
-                attachmentDownloadPolicyRevision += 1
-                onAccepted()
-            },
-            onFailure = onFailure,
-        )
+    ): Boolean = startAttachmentDownloadRetry(request, onAccepted, onFailure)
+
+    /** Publishes an accepted Retry so current rows can see that automatic demand is no longer suppressed. */
+    internal fun acknowledgeAttachmentRetry(request: AttachmentTransferRequest) {
+        attachmentDownloadIntents.restoreAutomatic(request)
+        attachmentDownloadPolicyRevision += 1
+    }
 
     /** True while the user's cancel of this exact attachment still blocks automatic work. */
     internal fun automaticAttachmentDownloadSuppressed(request: AttachmentTransferRequest): Boolean {

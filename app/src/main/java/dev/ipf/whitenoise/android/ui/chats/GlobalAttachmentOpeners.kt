@@ -199,17 +199,7 @@ internal class GlobalAttachmentOpener(
             if (missing != null) {
                 missing(item)
             } else {
-                downloadLibraryFile(appState) {
-                    materializeDocumentFile(
-                        context,
-                        controller,
-                        message,
-                        index,
-                        reference,
-                        retained = null,
-                        requireVerification = false,
-                    )
-                }
+                downloadLibraryFile(context, controller, message, index, reference)
             }
             return
         }
