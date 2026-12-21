@@ -2,15 +2,22 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -19,19 +26,25 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
@@ -50,9 +63,11 @@ import dev.ipf.whitenoise.android.ui.common.OfficialVerifiedBadge
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
+import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.isKnownAgentAccount
 import dev.ipf.whitenoise.android.ui.common.isOfficialOrBrandImpersonator
 import dev.ipf.whitenoise.android.ui.common.rememberLookalikeMatch
+import dev.ipf.whitenoise.android.ui.conversation.messages.LocalConversationTopBarHeightPx
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
@@ -129,6 +144,8 @@ internal fun ConversationInviteActions(
     onAccept: () -> Unit,
     onBack: () -> Unit,
 ) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(controller.group.groupIdHex, controller.group.viaWelcomeMessageIdHex) { keyboard?.hide() }
     val inviterAccount = controller.inviteAccount
     val inviterName = inviterAccount?.let(appState::chatMemberTitle)
     val inviterProfile = inviterAccount?.let(appState::userProfileCached)
@@ -188,65 +205,152 @@ internal fun InvitationActions(
     mutationInFlight: Boolean,
     onAccept: () -> Unit,
     onDecline: () -> Unit,
+    keyCheck: InviteKeyCheck,
+    retryKeys: () -> Unit,
     modifier: Modifier = Modifier,
     receivingAccount: InviteReceivingAccount? = null,
     inviterAccountId: String? = null,
     inviterPublishedName: String? = null,
     inviterNip05: String? = null,
     warningBanner: (@Composable () -> Unit)? = null,
-    keyCheck: InviteKeyCheck = InviteKeyCheck.CLEAR,
-    retryKeys: () -> Unit = {},
 ) {
-    Surface(modifier = modifier, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(WhiteNoiseSpacing.CompactScreenMargin),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().widthIn(max = InvitationActionsMaximumWidth),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
-            ) {
-                InvitationInviterHeader(
-                    inviterName = inviterName,
-                    inviterAccountId = inviterAccountId,
-                    inviterPublishedName = inviterPublishedName,
-                    inviterNip05 = inviterNip05,
-                )
-                warningBanner?.invoke()
-                if (receivingAccount != null) {
-                    InvitationReceivingAccountRow(receivingAccount)
-                }
-                InviteKeyExplanation(keyCheck, retryKeys)
-                InvitationActionButtons(
-                    canAccept = keyCheck == InviteKeyCheck.CLEAR,
-                    mutationInFlight = mutationInFlight,
-                    onAccept = onAccept,
-                    onDecline = onDecline,
-                )
-            }
+    val density = LocalDensity.current
+    val navBottomPx = WindowInsets.navigationBars.getBottom(density)
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val navHoriz = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)
+    Surface(
+        modifier = modifier.capHeightBelowTopBar(LocalConversationTopBarHeightPx.current),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(navHoriz), contentAlignment = Alignment.Center) {
+            val bottomInsetDp = clampedInviteBottomInsetDp(constraints, density, navBottomPx, imeBottomPx)
+            val scrollableHeader = constraints.hasBoundedHeight
+            PinnedBottomActionLayout(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = bottomInsetDp)
+                        .padding(WhiteNoiseSpacing.CompactScreenMargin)
+                        .widthIn(max = InvitationActionsMaximumWidth),
+                spacing = WhiteNoiseSpacing.Related,
+                header = {
+                    val headerMod =
+                        if (scrollableHeader) {
+                            Modifier.fillMaxWidth().fadingVerticalScroll()
+                        } else {
+                            Modifier.fillMaxWidth()
+                        }
+                    Column(
+                        modifier = headerMod,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+                    ) {
+                        InvitationInviterHeader(inviterName, inviterAccountId, inviterPublishedName, inviterNip05)
+                        warningBanner?.invoke()
+                        receivingAccount?.let { InvitationReceivingAccountRow(it) }
+                        InviteKeyExplanation(keyCheck, retryKeys)
+                    }
+                },
+                actions = { InvitationActionButtons(keyCheck, mutationInFlight, onAccept, onDecline) },
+            )
         }
     }
 }
+
+/**
+ * Measures bottom [actions] before [header] so Decline/Accept keep their full height under tight
+ * IME bounds, while preserving full natural header height inside unbounded-height parents.
+ */
+@Suppress("FunctionNaming")
+@Composable
+private fun PinnedBottomActionLayout(
+    spacing: Dp,
+    modifier: Modifier = Modifier,
+    header: @Composable () -> Unit,
+    actions: @Composable () -> Unit,
+) {
+    Layout(
+        modifier = modifier,
+        content = {
+            Box(contentAlignment = Alignment.Center) { header() }
+            Box(contentAlignment = Alignment.Center) { actions() }
+        },
+    ) { measurables, constraints ->
+        val gapPx = spacing.roundToPx()
+        val loose = constraints.copy(minHeight = 0)
+        val actionsPlaceable = measurables[1].measure(loose)
+        val headerConstraints =
+            if (constraints.hasBoundedHeight) {
+                val maxHeader = (constraints.maxHeight - actionsPlaceable.height - gapPx).coerceAtLeast(0)
+                loose.copy(maxHeight = maxHeader)
+            } else {
+                loose
+            }
+        val headerPlaceable = measurables[0].measure(headerConstraints)
+        val effectiveGap = if (headerPlaceable.height > 0) gapPx else 0
+        val width = maxOf(headerPlaceable.width, actionsPlaceable.width, constraints.minWidth)
+        val totalHeight = headerPlaceable.height + effectiveGap + actionsPlaceable.height
+        layout(width, totalHeight.coerceIn(constraints.minHeight, constraints.maxHeight)) {
+            if (headerPlaceable.height > 0) {
+                headerPlaceable.placeRelative((width - headerPlaceable.width) / 2, 0)
+            }
+            actionsPlaceable.placeRelative(
+                (width - actionsPlaceable.width) / 2,
+                headerPlaceable.height + effectiveGap,
+            )
+        }
+    }
+}
+
+/**
+ * Caps maximum height strictly to the space below [topBarHeightPx] when vertically bounded so the top bar
+ * (including any [PeerKeyWarning] Review action) is never overlapped.
+ */
+private fun Modifier.capHeightBelowTopBar(topBarHeightPx: Int): Modifier =
+    if (topBarHeightPx <= 0) {
+        this
+    } else {
+        layout { measurable, constraints ->
+            val capped =
+                if (constraints.hasBoundedHeight) {
+                    val maxH = (constraints.maxHeight - topBarHeightPx).coerceAtLeast(0)
+                    constraints.copy(minHeight = constraints.minHeight.coerceAtMost(maxH), maxHeight = maxH)
+                } else {
+                    constraints
+                }
+            val placeable = measurable.measure(capped)
+            layout(placeable.width, placeable.height) {
+                placeable.placeRelative(0, 0)
+            }
+        }
+    }
 
 /** Decline and Accept consent buttons for pending conversation invitations. */
 @Suppress("FunctionNaming")
 @Composable
 private fun InvitationActionButtons(
-    canAccept: Boolean,
+    keyCheck: InviteKeyCheck,
     mutationInFlight: Boolean,
     onAccept: () -> Unit,
     onDecline: () -> Unit,
 ) {
     val acceptLabel = stringResource(R.string.accept)
+    val acceptState = inviteAcceptStateDescription(keyCheck)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     ) {
+        val acceptModifier =
+            Modifier
+                .weight(1f)
+                .performanceTestTag(PerformanceTestTags.JOIN_INVITE)
+                .then(
+                    if (!mutationInFlight && acceptState != null) {
+                        Modifier.semantics { stateDescription = acceptState }
+                    } else {
+                        Modifier
+                    },
+                )
         WhiteNoiseOutlinedButton(
             onClick = onDecline,
             modifier = Modifier.weight(1f),
@@ -256,8 +360,8 @@ private fun InvitationActionButtons(
         }
         WhiteNoiseButton(
             onClick = onAccept,
-            enabled = canAccept,
-            modifier = Modifier.weight(1f).performanceTestTag(PerformanceTestTags.JOIN_INVITE),
+            enabled = keyCheck == InviteKeyCheck.CLEAR,
+            modifier = acceptModifier,
             loading = mutationInFlight,
             loadingLabel = acceptLabel,
         ) {

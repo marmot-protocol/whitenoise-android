@@ -67,6 +67,63 @@ class PeerKeyWarningScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText("A contact’s quantum-safe key changed").assertIsDisplayed()
     }
 
+    /** Exhausted key-check failures explain what happened alongside the retry control in light theme. */
+    @Test
+    fun readFailureCalloutLight() {
+        var retried = 0
+        renderReadFailure(checking = false, darkTheme = false, rtl = false, fontScale = 1f) { retried++ }
+        composeRule.onNodeWithText("Couldn’t check keys").assertIsDisplayed()
+        composeRule.onNodeWithText("Retry checking keys").assertIsDisplayed().performClick()
+        assertTrue(retried == 1)
+        composeRule.onNodeWithTag("peer.key.read.failed").captureRoboImage(
+            "src/test/snapshots/peer_key_read_failed_light.png",
+        )
+    }
+
+    /** Exhausted key-check failures stay readable and actionable in dark large-font RTL layout. */
+    @Test
+    fun readFailureCalloutDarkLargeRtl() {
+        renderReadFailure(checking = false, darkTheme = true, rtl = true, fontScale = 1.5f) {}
+        composeRule.onNodeWithText("Couldn’t check keys").assertIsDisplayed()
+        composeRule.onNodeWithText("Retry checking keys").assertIsDisplayed()
+        composeRule.onNodeWithTag("peer.key.read.failed").captureRoboImage(
+            "src/test/snapshots/peer_key_read_failed_dark_rtl.png",
+        )
+    }
+
+    /** Explicit manual retry replaces the button with concise progress until the read settles. */
+    @Test
+    fun readFailureRetryingLight() {
+        renderReadFailure(checking = true, darkTheme = false, rtl = false, fontScale = 1f) {}
+        composeRule.onNodeWithText("Checking keys…").assertIsDisplayed()
+        composeRule.onNodeWithText("Retry checking keys").assertDoesNotExist()
+        composeRule.onNodeWithTag("peer.key.read.failed").captureRoboImage(
+            "src/test/snapshots/peer_key_read_retrying_light.png",
+        )
+    }
+
+    /** Renders the exhausted key-check recovery callout with deterministic theme, direction, and text scale. */
+    private fun renderReadFailure(
+        checking: Boolean,
+        darkTheme: Boolean,
+        rtl: Boolean,
+        fontScale: Float,
+        onRetry: () -> Unit,
+    ) {
+        composeRule.setContent {
+            ShotsTheme(darkTheme = darkTheme) {
+                CompositionLocalProvider(
+                    LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                    LocalDensity provides Density(LocalDensity.current.density, fontScale),
+                ) {
+                    Surface {
+                        PeerKeyReadFailureCallout(checking = checking, onRetry = onRetry)
+                    }
+                }
+            }
+        }
+    }
+
     /** Use the production card with a deterministic disposable identity. */
     private fun render(
         notice: PeerKeyNotice,

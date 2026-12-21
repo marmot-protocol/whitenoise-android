@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="peer_key_invite_blocked">Katılmadan önce anahtar değişikliğini inceleyin.</string>
+    <string name="peer_key_checking">Anahtarlar denetleniyor…</string>
+    <string name="peer_key_check_failed">Anahtarlar denetlenemedi</string>
     <string name="peer_key_retry">Anahtarları yeniden denetle</string>
     <string name="peer_key_missing">Bir kişinin kuantum güvenli anahtarı eksik</string>
     <string name="peer_key_changed">Bir kişinin kuantum güvenli anahtarı değişti</string>

@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="peer_key_invite_blocked">Tarkista avaimen muutos ennen liittymistä.</string>
+    <string name="peer_key_checking">Tarkistetaan avaimia…</string>
+    <string name="peer_key_check_failed">Avaimia ei voitu tarkistaa</string>
     <string name="peer_key_retry">Tarkista avaimet uudelleen</string>
     <string name="peer_key_missing">Yhteystiedon kvanttiturvallinen avain puuttuu</string>
     <string name="peer_key_changed">Yhteystiedon kvanttiturvallinen avain muuttui</string>

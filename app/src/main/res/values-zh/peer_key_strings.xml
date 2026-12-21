@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="peer_key_invite_blocked">请先核实密钥变更，再加入。</string>
+    <string name="peer_key_checking">正在检查密钥…</string>
+    <string name="peer_key_check_failed">无法检查密钥</string>
     <string name="peer_key_retry">重新检查密钥</string>
     <string name="peer_key_missing">联系人缺少抗量子安全密钥</string>
     <string name="peer_key_changed">联系人的抗量子安全密钥已更改</string>

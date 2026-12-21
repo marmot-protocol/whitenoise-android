@@ -35,7 +35,8 @@
     "navigation": "Persistent shell chrome: dictation capsule and registered fixed action footers, including wrapped actions, constrained height and real IME insets.",
     "conversation/AttachmentCollectionProgress.kt": "Collection send progress: the expanded per-item state list under the composer accessory.",
     "conversation/stickers": "Sticker sheet installed-pack grid with loading, failed and empty tiles; pack browser with loading, none, no-match, unreachable, search and link lookup states.",
-    "conversation/InviteContextCard.kt": "Welcome request context card above the pending invite consent bar: inviter header, trust-signal rows, privacy disclosure, and large-font or compact-height overflow."
+    "conversation/InviteContextCard.kt": "Welcome request context card above the pending invite consent bar: inviter header, trust-signal rows, privacy disclosure, and large-font or compact-height overflow.",
+    "conversation/InvitePreview.kt": "Pending invite consent bar above the software keyboard: inviter header, lookalike warning, receiving account, and key-check status scroll while Accept and Decline stay pinned."
   },
   "exclusions": [
     {
@@ -2775,6 +2776,19 @@
         "SCR-002",
         "SCR-003",
         "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InvitePreview.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "conversation/InvitePreview.kt",
+      "policy": "Scroll the invite header, lookalike warning, and key-check notice above pinned Accept and Decline actions when height is tight above the keyboard.",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "CON-109"
       ]
     }
   ],

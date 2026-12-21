@@ -68,6 +68,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTopBar.kt",
         "anchor": "fun ConversationHeaderWarnings(",
         "test_ids": [
+          "CON-109",
           "SEC-025"
         ]
       }

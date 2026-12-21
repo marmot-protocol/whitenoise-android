@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="peer_key_invite_blocked">Revisa el cambio de clave antes de unirte.</string>
+    <string name="peer_key_checking">Comprobando claves…</string>
+    <string name="peer_key_check_failed">No se pudieron comprobar las claves</string>
     <string name="peer_key_retry">Volver a comprobar las claves</string>
     <string name="peer_key_missing">Falta la clave de seguridad cuántica de un contacto</string>
     <string name="peer_key_changed">La clave de seguridad cuántica de un contacto cambió</string>
