@@ -68,7 +68,7 @@ internal fun RowScope.ConversationMessageSenderAvatarSlot(
         showSenderAvatar = showSenderAvatar,
         title = appState.displayName(sender),
         seed = sender,
-        pictureUrl = appState.contactAvatarSource(sender, controller.boundAccountRef),
+        pictureUrl = conversationSenderAvatarUrl(sender, controller, appState),
         picture =
             if (showSenderAvatar) {
                 rememberConversationSenderAvatarPicture(sender, controller, appState, allowRemoteFetch, 30.dp)

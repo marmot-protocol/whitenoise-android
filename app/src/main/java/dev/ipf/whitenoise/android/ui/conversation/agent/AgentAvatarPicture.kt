@@ -11,15 +11,15 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.rememberConversationS
 
 /**
  * The picture MarmotKit stores for agent [pubkeyHex], read the way a message sender's is so an agent surface draws it
- * on its first frame instead of waiting on the profile URL. Null while the agent is not among the chat's identities;
- * the caller then keeps the URL path. A blocked agent never starts an acquisition.
+ * from the local cache when it opens. The [size] allows reuse of a chat-list copy while full pixels decode.
+ * A blocked agent never starts an acquisition.
  */
 @Composable
 internal fun rememberAgentAvatarPicture(
     pubkeyHex: String,
     controller: ConversationController,
     appState: WhiteNoiseAppState,
-    size: Dp? = null,
+    size: Dp,
 ): ImageBitmap? =
     key(pubkeyHex) {
         val allowRemoteFetch = !controller.automaticMediaBlockedFor(pubkeyHex)
@@ -33,7 +33,8 @@ internal fun rememberAgentAvatarPictures(
     unavailableHex: String?,
     controller: ConversationController,
     appState: WhiteNoiseAppState,
+    size: Dp,
 ): Map<String, ImageBitmap?> =
     (overviews.map { it.agentPubkeyHex } + listOfNotNull(unavailableHex))
         .distinct()
-        .associateWith { rememberAgentAvatarPicture(it, controller, appState) }
+        .associateWith { rememberAgentAvatarPicture(it, controller, appState, size) }

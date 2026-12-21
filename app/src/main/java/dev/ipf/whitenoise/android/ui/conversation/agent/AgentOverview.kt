@@ -36,6 +36,7 @@ import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.conversation.messages.conversationSenderAvatarUrl
 import dev.ipf.whitenoise.android.ui.conversation.messages.senderAvatarPictureUrl
 import dev.ipf.whitenoise.android.ui.group.canEditGroupSettings
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
@@ -109,9 +110,10 @@ internal fun AgentOverviews(
     }
     AgentOverviewLayout(onOpenActivity) {
         val nameOf: (String) -> String = { appState.displayNameForAccount(account, it) }
-        val pictureOf: (String) -> String? = { appState.contactAvatarSource(it, accountRef = account) }
+        val pictureOf: (String) -> String? = { conversationSenderAvatarUrl(it, controller, appState) }
         val allowFetchOf: (String) -> Boolean = { !controller.automaticMediaBlockedFor(it) }
-        val storedPictures = rememberAgentAvatarPictures(overviews, unavailableHex, controller, appState)
+        val storedPictures =
+            rememberAgentAvatarPictures(overviews, unavailableHex, controller, appState, AgentOverviewAvatarSize)
         if (overviews.size > 1 || (unavailableHex != null && overviews.isNotEmpty())) {
             val hex = selection?.agentPubkeyHex
             AgentOverviewSwitcher(overviews, hex, nameOf, pictureOf, onSelectAgent, unavailableHex, allowFetchOf) {

@@ -5,6 +5,7 @@ import android.os.Looper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -20,10 +21,12 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AvatarAcquisitionStateFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.marmotkit.AvatarAvailabilityFfi
+import dev.ipf.marmotkit.AvatarBytesFfi
 import dev.ipf.marmotkit.ConversationIdentityFfi
 import dev.ipf.marmotkit.PresentationSourceFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.ChatRowAvatarPixels
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
@@ -31,6 +34,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
+import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.state.ReactionParticipant
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
@@ -53,16 +57,21 @@ import dev.ipf.whitenoise.android.ui.conversation.agent.AgentOverview
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentOverviews
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentSelectorEntry
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentStatus
+import dev.ipf.whitenoise.android.ui.conversation.messages.rememberConversationSenderAvatarPicture
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionDetailsContent
 import dev.ipf.whitenoise.android.ui.group.GroupMemberRosterRow
 import dev.ipf.whitenoise.android.ui.group.SoleAdminDeletePicker
 import dev.ipf.whitenoise.android.ui.group.TransferAdminSheet
+import dev.ipf.whitenoise.android.ui.navigation.ReturnFixture
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -72,6 +81,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -190,13 +201,12 @@ class SecondaryAvatarBlockedZeroFetchGuardTest {
             error("the profile URL is unreachable")
         }
         fetchedAvatarUrls.clear()
-        val controller =
-            ConversationController(
-                appState = state,
-                initialGroup = group(pending = false, name = "Team"),
-                initialMemberSnapshot = membersSnapshot(SENDER_HEX, SECOND_MEMBER_HEX),
-            ).also { trackedControllers += it }
-        installStoredAgentPicture(state, controller)
+        val controller = agentController(state)
+        val asset = storedAgentAsset()
+        installStoredAgentPicture(controller, asset)
+        val cacheKey = pictureKey(asset, controller.boundAccountRef)
+        cacheRowPicture(cacheKey, solidPicture(STORED_PICTURE_COLOR))
+        assertNull(AvatarImageLoader.cachedImage(cacheKey))
         assertFalse(controller.automaticMediaBlockedFor(SENDER_HEX))
 
         composeRule.mainClock.autoAdvance = false
@@ -215,31 +225,145 @@ class SecondaryAvatarBlockedZeroFetchGuardTest {
         }
 
         composeRule.mainClock.autoAdvance = true
+        settleAvatarLoads()
+        assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
+    }
+
+    /** Hold the stored read to check the URL stays idle before and after the pixels arrive. */
+    @Test
+    fun agentSurfacesWaitForStoredBytesWithoutFetchingThePublicUrl() {
+        val bytes = pictureBytes()
+        val asset = storedAgentAsset(bytes.size.toULong())
+        val releaseRead = CompletableDeferred<Unit>()
+        val fixture =
+            ReturnFixture(readAvatars = { references ->
+                releaseRead.await()
+                references.map { reference -> storedAvatarBytes(reference, bytes) }
+            })
+        val state = fixture.appState
+        state.setAppInForeground(true)
+        state.profiles.seedPresentationForTest(SENDER_HEX, ProfilePresentation("Mallory", SENDER_PICTURE_URL))
+        assertEquals(SENDER_PICTURE_URL, state.contactAvatarSource(SENDER_HEX, state.activeAccountRef))
+        val controller = agentController(state)
+        installStoredAgentPicture(controller, asset)
+        val key = pictureKey(asset, controller.boundAccountRef)
+
+        try {
+            composeRule.setContent { WhiteNoiseTheme { AgentSurfaces(state, controller) } }
+            composeRule.waitUntil(10_000) { fixture.avatarReads.get() > 0 }
+            settleAvatarLoads()
+            assertNull(AvatarImageLoader.cachedImage(key))
+            assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
+        } finally {
+            releaseRead.complete(Unit)
+        }
+        composeRule.waitUntil(10_000) { AvatarImageLoader.cachedImage(key) != null }
+        settleAvatarLoads()
+        val overview = composeRule.onNode(hasTestTag(OVERVIEW_TAG)).captureToImage()
+        assertNotNull(overview.firstPixel(STORED_PICTURE_COLOR))
+        assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
+    }
+
+    /** An outgoing conversation keeps its own cached avatar even when the new account has another copy. */
+    @Test
+    fun aSenderPictureUsesTheExitingConversationsAccount() {
+        val fixture = ZeroFetchGuardFixtures.newFixture().also { activeFixture = it }
+        val state = fixture.state
+        val controller = agentController(state, accountRef = "exiting-account")
+        val asset = storedAgentAsset()
+        installStoredAgentPicture(controller, asset)
+        val outgoingPicture = solidPicture(STORED_PICTURE_COLOR)
+        cacheRowPicture(pictureKey(asset, controller.boundAccountRef), outgoingPicture)
+        cacheRowPicture(pictureKey(asset, state.activeAccountRef), ImageBitmap(PICTURE_EDGE, PICTURE_EDGE))
+        val frames = mutableListOf<ImageBitmap?>()
+        composeRule.setContent {
+            val picture = rememberConversationSenderAvatarPicture(SENDER_HEX, controller, state, false, 32.dp)
+            SideEffect { frames += picture }
+        }
+        composeRule.waitForIdle()
+        assertSame(outgoingPicture, frames.first())
+    }
+
+    private fun agentController(
+        state: WhiteNoiseAppState,
+        accountRef: String? = null,
+    ): ConversationController =
+        ConversationController(
+            appState = state,
+            initialGroup = group(pending = false, name = "Team"),
+            initialMemberSnapshot = membersSnapshot(SENDER_HEX, SECOND_MEMBER_HEX),
+            accountRefOverride = accountRef,
+        ).also { trackedControllers += it }
+
+    private fun settleAvatarLoads() {
         repeat(5) {
             composeRule.waitForIdle()
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(30L)
         }
         composeRule.waitForIdle()
-        assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
     }
 
-    /** Gives the agent a READY stored picture in the chat's identities, with its pixels already decoded. */
-    private fun installStoredAgentPicture(
-        state: WhiteNoiseAppState,
-        controller: ConversationController,
+    /** Encodes the known magenta pixels for the held native read. */
+    private fun pictureBytes(): ByteArray {
+        val bitmap = solidPicture(STORED_PICTURE_COLOR).asAndroidBitmap()
+        return try {
+            // Resolve the native buffer classes before the background decode uses them.
+            bitmap.copyPixelsToBuffer(ByteBuffer.allocate(bitmap.byteCount))
+            ByteArrayOutputStream().use { output ->
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+                output.toByteArray()
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun storedAvatarBytes(
+        reference: String,
+        bytes: ByteArray,
+    ): AvatarBytesFfi =
+        AvatarBytesFfi(
+            reference,
+            AvatarAvailabilityFfi.READY,
+            1uL,
+            bytes.size.toULong(),
+            false,
+            bytes,
+            "image/png",
+            PICTURE_EDGE.toUInt(),
+            PICTURE_EDGE.toUInt(),
+        )
+
+    private fun storedAgentAsset(byteCount: ULong = 64uL): AvatarAssetFfi =
+        AvatarAssetFfi(
+            target = "profile:$SENDER_HEX",
+            reference = "stored-agent-picture",
+            availability = AvatarAvailabilityFfi.READY,
+            acquisition = AvatarAcquisitionStateFfi.IDLE,
+            contentRevision = 1uL,
+            byteCount = byteCount,
+        )
+
+    private fun pictureKey(
+        asset: AvatarAssetFfi,
+        accountRef: String?,
+    ): String = checkNotNull(asset.cacheKey(checkNotNull(accountRef)))
+
+    /** Seeds only the row cache, leaving the full pixels cold. */
+    private fun cacheRowPicture(
+        key: String,
+        picture: ImageBitmap,
     ) {
-        val asset =
-            AvatarAssetFfi(
-                target = "profile:$SENDER_HEX",
-                reference = "stored-agent-picture",
-                availability = AvatarAvailabilityFfi.READY,
-                acquisition = AvatarAcquisitionStateFfi.IDLE,
-                contentRevision = 1uL,
-                byteCount = 64uL,
-            )
-        val stored = solidPicture(STORED_PICTURE_COLOR)
-        AvatarImageLoader.putCached(checkNotNull(asset.cacheKey(checkNotNull(state.activeAccountRef))), stored)
+        val entry = ChatRowAvatarPixels.Entry(picture, PICTURE_EDGE)
+        check(ChatRowAvatarPixels.put(key, entry, ChatRowAvatarPixels.epoch()))
+    }
+
+    /** Installs the avatar selection in the same window that supplies the agent rows. */
+    private fun installStoredAgentPicture(
+        controller: ConversationController,
+        asset: AvatarAssetFfi,
+    ) {
         val identity =
             ConversationIdentityFfi(
                 accountIdHex = SENDER_HEX,

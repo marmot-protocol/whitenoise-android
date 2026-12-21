@@ -74,6 +74,7 @@ class ChatRowAvatarFullPixelsTest {
         assertEquals("one stored read", 1, fixture.avatarReads.get())
     }
 
+    /** A small avatar outside the chat list draws resident row pixels while loading the full image. */
     @Test
     fun aRowSizedSurfaceOffTheChatListDrawsTheRowCopyWhileItsFullLoadRuns() {
         Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).apply {

@@ -66,6 +66,7 @@ import dev.ipf.whitenoise.android.ui.common.pressFeedbackInsideClip
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentAvatarPicture
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageDeleteDialog
+import dev.ipf.whitenoise.android.ui.conversation.messages.conversationSenderAvatarUrl
 import dev.ipf.whitenoise.android.ui.conversation.messages.senderAvatarPictureUrl
 import dev.ipf.whitenoise.android.ui.emojiPlainText
 import dev.ipf.whitenoise.android.ui.theme.Radii
@@ -129,7 +130,7 @@ internal fun AgentOperationTimelineRow(
                 AgentOperationSenderPresentation(
                     name = senderName,
                     seed = record.sender,
-                    avatarUrl = appState.contactAvatarSource(record.sender, accountRef = accountRef),
+                    avatarUrl = conversationSenderAvatarUrl(record.sender, controller, appState),
                     allowRemoteFetch = !controller.automaticMediaBlockedFor(record.sender),
                     showAvatar = !controller.hidesTranscriptSenderAvatars(appState),
                     picture = senderPicture,

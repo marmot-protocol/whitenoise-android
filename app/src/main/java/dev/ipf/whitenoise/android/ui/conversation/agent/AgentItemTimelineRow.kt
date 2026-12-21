@@ -17,10 +17,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
@@ -31,7 +31,7 @@ import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.isKnownAgentAccount
 import dev.ipf.whitenoise.android.ui.conversation.LocalTailAvatarMotion
-import dev.ipf.whitenoise.android.ui.conversation.messages.senderAvatarPictureUrl
+import dev.ipf.whitenoise.android.ui.conversation.messages.conversationSenderAvatarUrl
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 /**
@@ -86,7 +86,7 @@ internal fun AgentItemTimelineRow(
         }
         if (showAvatarGutter && context.showSenderAvatar) {
             Box(Modifier.align(Alignment.BottomStart).then(LocalTailAvatarMotion.current)) {
-                AgentRowAvatar(agentItem, agentName, appState, account, controller)
+                AgentRowAvatar(agentItem, agentName, appState, controller)
             }
         }
     }
@@ -156,12 +156,12 @@ private fun rememberTimelineActions(
     ).withDraftContext(controller, agentItem.agentPubkeyHex)
 }
 
+/** Draws an agent’s conversation-owned picture using the sender’s fetch policy. */
 @Composable
 private fun AgentRowAvatar(
     agentItem: AgentItem,
     agentName: String,
     appState: WhiteNoiseAppState,
-    account: String?,
     controller: ConversationController,
 ) {
     val hex = agentItem.agentPubkeyHex
@@ -171,9 +171,9 @@ private fun AgentRowAvatar(
         title = agentName,
         seed = hex,
         size = AgentRowAvatarSize,
-        pictureUrl = senderAvatarPictureUrl(appState.contactAvatarSource(hex, account), picture),
+        pictureUrl = conversationSenderAvatarUrl(hex, controller, appState),
         picture = picture,
-        pictureDomain = AvatarImageLoader.publicProfiles(),
+        pictureDomain = MediaTrustDomain.publicProfiles(controller.boundAccountRef),
         allowRemoteFetch = allowRemoteFetch,
     )
 }
