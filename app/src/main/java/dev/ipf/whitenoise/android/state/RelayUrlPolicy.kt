@@ -69,7 +69,11 @@ internal fun normalizeRelayUrls(
 
 /** Compares relay URLs independently of explicit default ports and equivalent root paths. */
 internal fun canonicalRelayForHealth(url: String): String? =
-    canonicalRelayUrl(url, allowImportedPorts = true, forHealth = true)
+    canonicalRelayUrl(
+        url,
+        allowImportedPorts = true,
+        forHealth = true,
+    )
 
 /** Returns whether a relay URL passes the synchronous structural and literal-host checks. */
 internal fun isAcceptableRelayUrl(url: String): Boolean = relayUrlValidationResult(url) == RelayUrlValidationResult.Acceptable

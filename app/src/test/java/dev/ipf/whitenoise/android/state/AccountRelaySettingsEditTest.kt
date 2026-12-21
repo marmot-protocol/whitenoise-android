@@ -139,13 +139,15 @@ class AccountRelaySettingsEditTest {
             val retired = "wss://relay.nostr.band"
             val pair = listOf(ADDED, "wss://8.8.8.8")
             val fixture = RelayFixture(inbox = listOf(retired), retired = setOf(retired), activeAccountRef = ACCOUNT)
-            val result = fixture.app.addAccountRelays(ACCOUNT, RelayListKind.Inbox, pair, keepExistingInboxRelays = true)
+            val result =
+                fixture.app.addAccountRelays(ACCOUNT, RelayListKind.Inbox, pair, keepExistingInboxRelays = true)
             assertNull(result)
             assertEquals(emptyList<Set<String>>(), fixture.inboxWrites)
             assertEquals(emptyList<Set<String>>(), fixture.nip65Writes)
             val context = fixture.app.appContext
             val instruction = context.getString(R.string.error_remove_invalid_relay_urls_first)
-            assertEquals("$instruction\n$retired", fixture.app.toast?.detail?.resolve(context))
+            val detail = fixture.app.toast?.detail
+            assertEquals("$instruction\n$retired", detail?.resolve(context))
         }
 
     /** Adding a relay keeps an imported custom port if MarmotKit allows it. */
@@ -290,7 +292,7 @@ class AccountRelaySettingsEditTest {
         posting: List<String> = listOf(POSTING, OTHER_POSTING),
         inbox: List<String> = listOf(INBOX, OTHER_INBOX),
         retired: Set<String> = emptySet(),
-            activeAccountRef: String? = null,
+        activeAccountRef: String? = null,
         classifyEndpoint: (String) -> String = { it },
         onPublishRelayLists: () -> Unit = {},
         onSetInbox: () -> Unit = {},

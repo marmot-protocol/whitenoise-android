@@ -32,7 +32,13 @@ internal class AccountRelayEditor(
         urls: List<String>,
         keepExistingInboxRelays: Boolean,
     ): AccountRelayListsFfi? =
-        appState.addAccountRelays(account, kind, urls, keepExistingInboxRelays, operations::recordListEdit)
+        appState.addAccountRelays(
+            account,
+            kind,
+            urls,
+            keepExistingInboxRelays,
+            operations::recordListEdit,
+        )
 
     /** Restoring defaults publishes and records the address changes for both lists. */
     suspend fun restoreDefaults() = appState.restoreDefaultAccountRelays(account, operations::recordListEdit)

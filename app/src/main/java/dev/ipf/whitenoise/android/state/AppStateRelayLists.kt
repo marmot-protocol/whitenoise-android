@@ -116,8 +116,6 @@ internal suspend fun publishMissingAccountRelayKinds(
     return updated
 }
 
-suspend fun WhiteNoiseAppState.accountRelayLists(): AccountRelayListsFfi? = activeAccountRef?.let { loadAccountRelayLists(it) }
-
 /** Adds a relay while preserving the other declared addresses for this list. */
 internal suspend fun WhiteNoiseAppState.addAccountRelay(
     account: String?,

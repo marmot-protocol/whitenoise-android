@@ -68,7 +68,8 @@ class RelaysScreenScreenshotTest : ShotsComposeTest() {
 
     /** Large RTL text on a compact display scrolls while the submit button stays visible. */
     @Config(qualifiers = "en-w360dp-h640dp-mdpi")
-    @Test fun addInboxRelayWarningRtlLarge() =
+    @Test
+    fun addInboxRelayWarningRtlLarge() =
         captureInboxSheet(
             "relay_add_inbox_warning_rtl_large.png",
             MarmotClient.bootstrapRelays,

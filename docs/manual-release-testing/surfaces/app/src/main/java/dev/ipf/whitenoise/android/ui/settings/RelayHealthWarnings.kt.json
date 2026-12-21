@@ -136,9 +136,9 @@
     ],
     "source_coverage": [
       {
-        "surface": "Inbox warning subtitle on the Account hub Relays row",
+        "surface": "Inbox warning triangle on the Account hub Relays row",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
-        "anchor": "subtitle = relaySubtitle",
+        "anchor": "settings.relays.warning",
         "test_ids": [
           "SET-093"
         ]

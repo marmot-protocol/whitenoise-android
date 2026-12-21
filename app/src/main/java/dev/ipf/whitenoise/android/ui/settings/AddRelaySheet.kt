@@ -63,12 +63,6 @@ internal fun AddRelaySheet(
     val acceptable = currentValue.isNotEmpty() && attention == RelayAddressAttention.None
     val duplicate = acceptable && roles.isNotEmpty() && missingRelayRoles(existing, currentValue, roles).isEmpty()
     val rejected = rejectedUrls.singleOrNull() == currentValue
-    val suggestionFailure =
-        if (suggestedInboxRelays.isNotEmpty() && suggestedInboxRelays == rejectedUrls) {
-            suggestionError ?: stringResource(R.string.toast_relay_update_failed)
-        } else {
-            null
-        }
     val canAdd = acceptable && !duplicate && roles.isNotEmpty() && !busy
     WhiteNoiseTerminalBottomSheet(onDismiss = onDismiss, ownerKey = ownerKey, lockWhileClosing = true) { terminal ->
         val close = { terminal.close(onDismiss) }
@@ -76,7 +70,8 @@ internal fun AddRelaySheet(
             WhiteNoiseSheetHeader(title = stringResource(R.string.add_relay), onClose = close) {
                 InboxSuggestionWarning(
                     relays = suggestedInboxRelays,
-                    failure = suggestionFailure,
+                    rejectedUrls = rejectedUrls,
+                    suggestionError = suggestionError,
                     busy = busy,
                     enabled = terminal.acceptsInput,
                     onAdd = { urls -> onAddSuggested(urls) { terminal.close(onDismiss) } },
@@ -151,7 +146,8 @@ private fun AddRelayUrlField(
 @Composable
 private fun InboxSuggestionWarning(
     relays: List<String>,
-    failure: String?,
+    rejectedUrls: List<String>,
+    suggestionError: String?,
     busy: Boolean,
     enabled: Boolean,
     onAdd: (List<String>) -> Unit,
@@ -163,6 +159,8 @@ private fun InboxSuggestionWarning(
         Icon(painterResource(R.drawable.ic_warning), title, tint = MaterialTheme.colorScheme.error)
     }
     if (!open) return
+    val failure =
+        if (relays == rejectedUrls) suggestionError ?: stringResource(R.string.toast_relay_update_failed) else null
     ConfirmDialog(
         title = title,
         message = stringResource(R.string.relay_inbox_suggestion_detail),

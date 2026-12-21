@@ -15,9 +15,9 @@
         ]
       },
       {
-        "surface": "SuggestedInboxRelayAction",
+        "surface": "InboxSuggestionWarning",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
-        "anchor": "fun SuggestedInboxRelayAction(",
+        "anchor": "fun InboxSuggestionWarning(",
         "test_ids": [
           "SET-093"
         ]
@@ -81,9 +81,17 @@
         ]
       },
       {
-        "surface": "string:relay_suggested_inbox",
+        "surface": "string:relay_inbox_suggestion_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
-        "anchor": "R.string.relay_suggested_inbox",
+        "anchor": "R.string.relay_inbox_suggestion_title",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "string:relay_inbox_suggestion_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
+        "anchor": "R.string.relay_inbox_suggestion_detail",
         "test_ids": [
           "SET-093"
         ]
