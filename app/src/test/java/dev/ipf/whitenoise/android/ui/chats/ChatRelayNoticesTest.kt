@@ -178,6 +178,19 @@ class ChatRelayNoticesTest {
         }
 
     @Test
+    fun treatsRootQuerySpellingsAsEquivalentAndDetectsQueryChanges() {
+        val withoutSlash = health(rows = listOf(healthRow("$PRIMARY:443?view=1")))
+        val withSlash = health(rows = listOf(healthRow("$PRIMARY/?view=1")))
+        val newQuery = health(rows = listOf(healthRow("$PRIMARY/?view=2")))
+
+        assertTrue(relayListChanges(withoutSlash, withSlash).isEmpty())
+        assertEquals(
+            listOf(RelayListChange(RelayListKind.Inbox, setOf("$PRIMARY?view=2"), setOf("$PRIMARY?view=1"))),
+            relayListChanges(withSlash, newQuery),
+        )
+    }
+
+    @Test
     fun comparesPublishedEmptyInboxAndAllProfileRolesWithoutTreatingDiscoveryAsAChange() {
         val reordered = health(rows = original.rows.reversed() + original.rows.first())
         assertTrue(relayListChanges(original, reordered).isEmpty())

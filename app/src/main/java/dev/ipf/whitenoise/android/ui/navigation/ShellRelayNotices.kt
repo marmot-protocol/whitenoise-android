@@ -10,7 +10,11 @@ internal fun MainShellStateHolder.retainAccountUi(appState: WhiteNoiseAppState) 
     val account = appState.activeAccountRef
     val runtime = appState.runtimeGeneration
     pendingCameraCaptureFiles.retainOwner("$runtime:$account")
-    relayNotices.retainAccounts(account, appState.accounts.map { it.label }, runtime)
+    val accounts = appState.accounts
+    val signedInAccounts = accounts.filterNot { it.signedOut }.map { it.label }
+    // The roster can confirm sign-out before the active selection clears.
+    val selectedRelayAccount = account?.takeUnless { selected -> accounts.any { it.label == selected && it.signedOut } }
+    relayNotices.retainAccounts(selectedRelayAccount, signedInAccounts, runtime)
 }
 
 /** The Chats notice can open Settings only while the same chat list still owns navigation. */

@@ -30,7 +30,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
         "anchor": "fun RelaysContent(",
         "test_ids": [
-          "CHL-051",
+          "CHL-053",
           "CHL-052",
           "SYS-001",
           "SYS-002",
@@ -43,7 +43,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
         "anchor": "fun RelaysScreen(",
         "test_ids": [
-          "CHL-051",
+          "CHL-053",
           "CHL-052",
           "SET-083",
           "SYS-001",

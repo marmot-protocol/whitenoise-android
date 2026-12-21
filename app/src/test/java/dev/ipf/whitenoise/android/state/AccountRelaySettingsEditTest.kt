@@ -66,19 +66,26 @@ class AccountRelaySettingsEditTest {
             )
         }
 
-    /** A pre-existing relay's default port is not a new local edit when native normalizes it. */
+    /** Native URL spelling changes must not claim earlier remote additions as local edits. */
     @Test
-    fun inboxEditDoesNotClaimExistingRelayWithExplicitDefaultPort() =
+    fun inboxEditDoesNotClaimExistingRelaysWithEquivalentUrls() =
         runTest {
+            val queriedRelay = "$OTHER_INBOX/?view=1"
             val fixture =
                 RelayFixture(
-                    inbox = listOf(INBOX, "$OTHER_INBOX:443"),
-                    classifyEndpoint = { it.removeSuffix(":443") },
+                    inbox = listOf("$INBOX:443", "$OTHER_INBOX:443?view=1"),
+                    classifyEndpoint = {
+                        when (it) {
+                            "$INBOX:443" -> INBOX
+                            "$OTHER_INBOX:443?view=1" -> queriedRelay
+                            else -> it
+                        }
+                    },
                 )
             val localEdits = mutableListOf<RelayListChange>()
             fixture.app.addAccountRelay(ACCOUNT, RelayListKind.Inbox, ADDED, localEdits::add)
 
-            assertEquals(listOf(setOf(INBOX, OTHER_INBOX, ADDED)), fixture.inboxWrites)
+            assertEquals(listOf(setOf(INBOX, queriedRelay, ADDED)), fixture.inboxWrites)
             assertEquals(listOf(RelayListChange(RelayListKind.Inbox, setOf(ADDED), emptySet())), localEdits)
         }
 

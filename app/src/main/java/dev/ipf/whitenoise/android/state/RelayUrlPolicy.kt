@@ -59,7 +59,7 @@ internal fun normalizeRelayUrls(relays: Iterable<String>): List<String> =
         .mapNotNull { canonicalRelayUrl(it) }
         .distinct()
 
-/** Matches native health rows, which omit the default port and a bare root slash. */
+/** Compares relay URLs independently of explicit default ports and equivalent root paths. */
 internal fun canonicalRelayForHealth(url: String): String? = canonicalRelayUrl(url, forHealth = true)
 
 /** Returns whether a relay URL passes the synchronous structural and literal-host checks. */
@@ -208,7 +208,7 @@ private fun canonicalRelayUrl(
 /** Keeps the validated port and path for publication and matches native spelling for health. */
 private fun URI.relayUrlSuffix(forHealth: Boolean): String {
     val portText = if (port == -1 || forHealth) "" else ":$port"
-    val path = if (forHealth && rawPath == "/" && rawQuery == null) "" else rawPath.orEmpty()
+    val path = if (forHealth && rawPath == "/") "" else rawPath.orEmpty()
     val query = rawQuery?.let { "?$it" }.orEmpty()
     return "$portText$path$query"
 }

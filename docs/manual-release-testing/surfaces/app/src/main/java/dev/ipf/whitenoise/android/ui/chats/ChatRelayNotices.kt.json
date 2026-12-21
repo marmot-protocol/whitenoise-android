@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRelayNotices.kt",
         "anchor": "fun ObserveChatRelayNotices(",
         "test_ids": [
-          "CHL-051",
+          "CHL-053",
           "CHL-052"
         ]
       },
@@ -17,7 +17,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRelayNotices.kt",
         "anchor": "fun ChatRelayWarningBanner(",
         "test_ids": [
-          "CHL-051",
+          "CHL-053",
           "CHL-052"
         ]
       }
@@ -28,7 +28,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRelayNotices.kt",
         "anchor": "R.string.chats_inbox_relay_warning",
         "test_ids": [
-          "CHL-051",
+          "CHL-053",
           "CHL-052"
         ]
       },
@@ -37,7 +37,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRelayNotices.kt",
         "anchor": "R.string.chats_inbox_relay_warning_detail",
         "test_ids": [
-          "CHL-051",
+          "CHL-053",
           "CHL-052"
         ]
       },
@@ -46,7 +46,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRelayNotices.kt",
         "anchor": "R.string.chats_relay_list_changed",
         "test_ids": [
-          "CHL-051",
+          "CHL-053",
           "CHL-052"
         ]
       },
@@ -55,7 +55,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRelayNotices.kt",
         "anchor": "R.string.chats_relay_list_changed_detail",
         "test_ids": [
-          "CHL-051",
+          "CHL-053",
           "CHL-052"
         ]
       },
@@ -64,7 +64,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRelayNotices.kt",
         "anchor": "R.string.chats_changed_inbox_relay_warning_detail",
         "test_ids": [
-          "CHL-051",
+          "CHL-053",
           "CHL-052"
         ]
       },
@@ -73,7 +73,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRelayNotices.kt",
         "anchor": "R.string.relay_review_action",
         "test_ids": [
-          "CHL-051",
+          "CHL-053",
           "CHL-052"
         ]
       }

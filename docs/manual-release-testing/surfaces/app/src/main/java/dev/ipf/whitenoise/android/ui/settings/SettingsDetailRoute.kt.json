@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsDetailRoute.kt",
         "anchor": "fun SettingsDetailRoute(",
         "test_ids": [
-          "CHL-051",
+          "CHL-053",
           "CHL-052",
           "SET-001",
           "SET-029",
