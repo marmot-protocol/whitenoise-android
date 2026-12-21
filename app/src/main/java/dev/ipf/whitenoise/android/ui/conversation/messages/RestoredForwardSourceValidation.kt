@@ -25,7 +25,6 @@ internal data class RestoredSourceVerdict(
     val runtimeGeneration: Int,
     val outcomesByMessageId: Map<String, ForwardOffWindowSourceOutcome>,
     val verifiedViaMdk: Set<String> = emptySet(),
-    val timelineVersion: Long? = null,
 ) {
     /** Aggregates off-window outcomes with live controller state (Invalid > Pending > Valid). */
     fun resolve(
@@ -33,7 +32,6 @@ internal data class RestoredSourceVerdict(
         pendingPayloads: List<ForwardMessagePayload.Media>,
         account: String?,
         generation: Int,
-        expectedTimelineVersion: Long,
     ): ForwardMediaSourceState =
         when {
             liveState != ForwardMediaSourceState.Pending -> liveState
@@ -41,11 +39,10 @@ internal data class RestoredSourceVerdict(
             pendingPayloads.any {
                 outcomesByMessageId[it.sourceMessageIdHex] == ForwardOffWindowSourceOutcome.Invalid
             } -> ForwardMediaSourceState.Invalid
-            matchesTimelineVersion(expectedTimelineVersion) &&
-                pendingPayloads.all {
-                    outcomesByMessageId[it.sourceMessageIdHex] == ForwardOffWindowSourceOutcome.Valid &&
-                        it.sourceMessageIdHex in verifiedViaMdk
-                } -> ForwardMediaSourceState.Valid
+            pendingPayloads.all {
+                outcomesByMessageId[it.sourceMessageIdHex] == ForwardOffWindowSourceOutcome.Valid &&
+                    it.sourceMessageIdHex in verifiedViaMdk
+            } -> ForwardMediaSourceState.Valid
             else -> ForwardMediaSourceState.Pending
         }
 
@@ -57,11 +54,8 @@ internal data class RestoredSourceVerdict(
                 (outcome == ForwardOffWindowSourceOutcome.Valid && payload.sourceMessageIdHex !in verifiedViaMdk)
         }
 
-    /** True when every pending payload passed MDK lookup on the exact current [expectedTimelineVersion]. */
-    fun matchesTimelineVersion(expectedTimelineVersion: Long): Boolean = timelineVersion == expectedTimelineVersion
-
-    /** True when all pending payloads passed MDK but a concurrent timeline update invalidated provenance. */
-    fun isTimelineShiftOnly(pendingPayloads: List<ForwardMessagePayload.Media>): Boolean =
+    /** True when all pending payloads resolved valid without transient errors, but at least one lacked MDK proof. */
+    fun isMissingMdkProofOnly(pendingPayloads: List<ForwardMessagePayload.Media>): Boolean =
         pendingPayloads.isNotEmpty() &&
             pendingPayloads.all {
                 outcomesByMessageId[it.sourceMessageIdHex] == ForwardOffWindowSourceOutcome.Valid
@@ -71,7 +65,7 @@ internal data class RestoredSourceVerdict(
     companion object {
         private const val RESTORED_OFF_WINDOW_EXTRA_PASSES = 4
 
-        /** Loops off-window restored validation until every pending source passes MDK on an unchanged timeline. */
+        /** Loops off-window restored validation until every currently pending source passes a fresh MDK check. */
         @Suppress("LongParameterList", "ReturnCount")
         suspend fun verifyAllOffWindow(
             appState: WhiteNoiseAppState,
@@ -97,8 +91,9 @@ internal data class RestoredSourceVerdict(
                         validatePendingRestoredSources(appState, controller, account, generation, pending)
                             ?: return false
                     if (!trackers.publishSourceVerdict(fresh, invalidationEpochBefore)) return false
-                    val resolved =
-                        fresh.resolve(liveState, pending, account, generation, controller.timelineVersioned.version)
+                    val liveStateAfter = restoredMediaSourceState(controller, mediaPayloads)
+                    val pendingAfter = pendingRestoredMediaPayloads(controller, mediaPayloads, liveStateAfter)
+                    val resolved = fresh.resolve(liveStateAfter, pendingAfter, account, generation)
                     if (resolved == ForwardMediaSourceState.Invalid) {
                         publishedUnsettled = false
                         return false
@@ -109,7 +104,7 @@ internal data class RestoredSourceVerdict(
                     }
                     publishedUnsettled = true
                     val anyTransient =
-                        pending.any {
+                        pendingAfter.any {
                             fresh.outcomesByMessageId[it.sourceMessageIdHex] ==
                                 ForwardOffWindowSourceOutcome.Indeterminate
                         }
@@ -176,7 +171,7 @@ internal suspend fun observeRestoredSourceValidation(
     }
 }
 
-/** Yields promptly on timeline-shift retries, or delays by [freshnessIntervalMs], returning null when disabled. */
+/** Yields promptly when a round lacked MDK proof, or delays by [freshnessIntervalMs], returning null when disabled. */
 private suspend fun nextRestoredSourceRetryCount(
     verdict: RestoredSourceVerdict,
     pendingPayloads: List<ForwardMessagePayload.Media>,
@@ -184,7 +179,7 @@ private suspend fun nextRestoredSourceRetryCount(
     freshnessIntervalMs: Long,
 ): Int? =
     when {
-        verdict.isTimelineShiftOnly(pendingPayloads) &&
+        verdict.isMissingMdkProofOnly(pendingPayloads) &&
             immediateTimelineRetries < FORWARD_INDETERMINATE_RETRY_LIMIT -> {
             yield()
             immediateTimelineRetries + 1
@@ -243,7 +238,6 @@ private suspend fun runSynchronizedValidationRound(
     semaphore: Semaphore,
     isOwned: () -> Boolean,
 ): RestoredSourceVerdict? {
-    val timelineVersionBefore = controller.timelineVersioned.version
     val results =
         coroutineScope {
             pendingPayloads
@@ -265,10 +259,7 @@ private suspend fun runSynchronizedValidationRound(
             verifiedViaMdk += messageIdHex
         }
     }
-    val timelineStable = controller.timelineVersioned.version == timelineVersionBefore
-    val stableVerified = if (timelineStable) verifiedViaMdk else emptySet()
-    val stampedVersion = if (timelineStable) timelineVersionBefore else null
-    return RestoredSourceVerdict(account, generation, outcomes, stableVerified, stampedVersion)
+    return RestoredSourceVerdict(account, generation, outcomes, verifiedViaMdk)
 }
 
 private const val OFF_WINDOW_VALIDATION_CONCURRENCY = 4

@@ -210,19 +210,25 @@ class ForwardLocalAttachmentRound12RegressionTest {
         }
     }
 
-    /** An unrelated timeline update during an initial restored off-window lookup retries promptly without 60s wait. */
+    /**
+     * Holding one restored off-window lookup while multiple unrelated rows arrive does not cancel or restart it;
+     * Confirm becomes available when that lookup completes, and tapping Confirm still runs a fresh MDK check.
+     */
     @Test
-    fun unrelatedTimelineUpdateDuringRestoredInitialLookupRetriesPromptly() {
+    fun unrelatedTimelineUpdatesWhileRestoredLookupIsHeldDoNotCancelAndEnableConfirmOnCompletion() {
         val msgId = "fd".repeat(32)
         val ref = ForwardTestPendingStore.locatorPhoto("https://blossom.example/fd")
         val record = ForwardTestPendingStore.mediaRecord(msgId, 2uL, ref, "ready")
+        val unrelatedA = ForwardTestPendingStore.mediaRecord("fa".repeat(32), 3uL, ref, "incoming-1")
+        val unrelatedB = ForwardTestPendingStore.mediaRecord("f9".repeat(32), 4uL, ref, "incoming-2")
+        val unrelatedC = ForwardTestPendingStore.mediaRecord("f8".repeat(32), 5uL, ref, "incoming-3")
         val lookups = AtomicInteger(0)
         val firstLookupStarted = AtomicBoolean(false)
         val releaseFirstLookup = CountDownLatch(1)
         val conversation =
             createForwardLocalProbeController(
                 controllers = controllers,
-                extraRecords = listOf(record),
+                extraRecords = listOf(record, unrelatedA, unrelatedB, unrelatedC),
                 onOpenMessageWindow = { id ->
                     if (id == msgId) {
                         if (lookups.incrementAndGet() == 1) {
@@ -235,15 +241,32 @@ class ForwardLocalAttachmentRound12RegressionTest {
                     }
                 },
             ) { emptyList() }
-        val unrelated = conversation.timeline.filterNot { it.record.messageIdHex == msgId }
-        installRestoredOffWindowRequest(conversation, "restored-shift", msgId, ref, "ready")
+        val unrelatedRows = conversation.timeline.filterNot { it.record.messageIdHex == msgId }
+        assertTrue("fixture must provide multiple unrelated rows", unrelatedRows.size >= 3)
+        val store = installRestoredOffWindowRequest(conversation, "restored-shift", msgId, ref, "ready")
         mountRestoredHost(conversation)
         try {
             composeRule.waitUntil(timeoutMillis = 5_000) { firstLookupStarted.get() }
-            composeRule.runOnIdle { conversation.timeline = unrelated }
+            for (count in 1..unrelatedRows.size) {
+                composeRule.runOnIdle {
+                    conversation.timeline = unrelatedRows.take(count)
+                    Snapshot.sendApplyNotifications()
+                }
+            }
+            composeRule.waitForIdle()
+            assertFalse("Confirm must remain disabled while held lookup is in flight", isConfirmEnabled())
+            assertEquals("unrelated timeline updates must not cancel or restart lookup", 1, lookups.get())
             releaseFirstLookup.countDown()
             awaitConfirmEnabled()
-            assertTrue("observer must retry immediately after timeline shift", lookups.get() >= 2)
+            assertEquals("single held lookup must enable Confirm without retrying", 1, lookups.get())
+
+            composeRule.onNodeWithTag("forward.confirm").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) { store.current == null }
+            assertTrue("Confirm must still run a fresh off-window check on submit", lookups.get() >= 2)
+            assertNotNull(
+                "Confirm must start forwarding after fresh submit check",
+                conversation.appState.forwarding.state.value,
+            )
         } finally {
             releaseFirstLookup.countDown()
         }
@@ -296,9 +319,9 @@ class ForwardLocalAttachmentRound12RegressionTest {
         }
     }
 
-    /** Restored submit validation rejects an off-window verdict stamped against an earlier timeline version. */
+    /** Restored submit validation rejects an off-window payload that lacks MDK verification proof. */
     @Test
-    fun canSubmitRestoredForwardRejectsPreviousTimelineWindowVerdict() {
+    fun canSubmitRestoredForwardRejectsUnverifiedOffWindowPayload() {
         val msgId = "e4".repeat(32)
         val record = ForwardTestPendingStore.mediaRecord(msgId, 3uL, FORWARD_TEST_LOCATORLESS_PHOTO, "window")
         val conversation =
@@ -309,111 +332,119 @@ class ForwardLocalAttachmentRound12RegressionTest {
         val generation = conversation.appState.runtimeGeneration
         val revision = conversation.appState.mediaCacheRevision.value
         val slot = ForwardLocalAttachmentSlot(msgId, 0)
-        val staleVersion = conversation.timelineVersioned.version
         conversation.timeline = emptyList()
-        val staleSourceVerdict =
+        val unverifiedSourceVerdict =
             RestoredSourceVerdict(
                 accountRef = account,
                 runtimeGeneration = generation,
                 outcomesByMessageId = mapOf(msgId to ForwardOffWindowSourceOutcome.Valid),
-                verifiedViaMdk = setOf(msgId),
-                timelineVersion = staleVersion,
+                verifiedViaMdk = emptySet(),
             )
         val validProbe = RestoredProbeVerdict(account, generation, revision, listOf(slot), setOf(slot), true)
         assertFalse(
-            "previous timeline window verdict cannot authorize canSubmitRestoredForward",
+            "an off-window verdict without MDK proof cannot authorize canSubmitRestoredForward",
             canSubmitRestoredForward(
                 conversation.appState,
                 conversation,
                 request,
                 listOf(payload),
-                staleSourceVerdict,
+                unverifiedSourceVerdict,
                 validProbe,
             ),
         )
     }
 
     /**
-     * An unrelated timeline update after initial restored off-window validation re-validates automatically against
-     * the new timeline version so Confirm succeeds cleanly instead of failing on stale timeline provenance.
+     * Unrelated timeline updates after initial restored validation keep Confirm enabled without redundant background
+     * lookups, while tapping Confirm still runs a fresh MDK check that catches an off-window caption edit.
      */
     @Test
-    fun unrelatedTimelineUpdateAfterRestoredInitialValidationRevalidatesAndAllowsConfirm() {
+    fun unrelatedTimelineUpdatesKeepConfirmEnabledAndFreshSubmitCheckCatchesOffWindowEdit() {
         val msgId = "e5".repeat(32)
         val ref = ForwardTestPendingStore.locatorPhoto("https://blossom.example/e5")
-        val record = ForwardTestPendingStore.mediaRecord(msgId, 2uL, ref, "post-settle")
+        val record = AtomicReference(ForwardTestPendingStore.mediaRecord(msgId, 2uL, ref, "post-settle"))
         val lookups = AtomicInteger(0)
         val conversation =
             createForwardLocalProbeController(
                 controllers = controllers,
-                extraRecords = listOf(record),
-                onOpenMessageWindow = { id -> if (id == msgId) record.also { lookups.incrementAndGet() } else null },
+                extraRecords = listOf(record.get()),
+                onOpenMessageWindow = { id ->
+                    if (id == msgId) record.get().also { lookups.incrementAndGet() } else null
+                },
             ) { emptyList() }
         val unrelated = conversation.timeline.filterNot { it.record.messageIdHex == msgId }
         val store = installRestoredOffWindowRequest(conversation, "restored-post-settle", msgId, ref, "post-settle")
         mountRestoredHost(conversation)
-        composeRule.waitUntil(timeoutMillis = 5_000) { lookups.get() >= 1 && isConfirmEnabled() }
+        composeRule.waitUntil(timeoutMillis = 5_000) { lookups.get() == 1 && isConfirmEnabled() }
 
         composeRule.runOnIdle {
             conversation.timeline = unrelated
             Snapshot.sendApplyNotifications()
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) { lookups.get() >= 2 && isConfirmEnabled() }
+        composeRule.waitForIdle()
+        assertTrue("Confirm must stay enabled across unrelated timeline updates", isConfirmEnabled())
+        assertEquals("unrelated timeline updates must not trigger redundant lookups", 1, lookups.get())
+
+        record.set(editedMediaRecord(msgId, 2uL, ref, "edited-before-submit", 80uL))
         composeRule.onNodeWithTag("forward.confirm").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) { store.current == null }
-        assertNotNull("Confirm must start forwarding after re-validation", conversation.appState.forwarding.state.value)
+        assertTrue("Confirm must run a fresh MDK check on submit", lookups.get() >= 2)
+        assertNull(
+            "fresh submit check must reject edited off-window source",
+            conversation.appState.forwarding.state.value,
+        )
     }
 
     /**
-     * Cancelling an intermediate restored Confirm retry (after Pass 1 published an unsettled verdict on a timeline
-     * shift) schedules observer recovery in `finally` without bumping `sourceRecoveryEpoch` before cancellation.
+     * Cancelling an intermediate restored Confirm retry (after Pass 1 completed while a selected sibling moved
+     * off-window) schedules observer recovery in `finally` without bumping `sourceRecoveryEpoch` before cancellation.
      */
     @Test
     fun cancellingIntermediateRestoredConfirmRetrySchedulesObserverRecovery() {
-        val msgId = "e6".repeat(32)
+        val (idA, idB) = "e6".repeat(32) to "e7".repeat(32)
         val ref = ForwardTestPendingStore.locatorPhoto("https://blossom.example/e6")
-        val record = ForwardTestPendingStore.mediaRecord(msgId, 2uL, ref, "cancel-recover")
-        val calls = AtomicInteger(0)
+        val recordA = ForwardTestPendingStore.mediaRecord(idA, 2uL, ref, "cancel-a")
+        val recordB = ForwardTestPendingStore.mediaRecord(idB, 3uL, ref, "cancel-b")
+        val callsA = AtomicInteger(0)
         val (pass1Paused, pass2Paused) = AtomicBoolean(false) to AtomicBoolean(false)
         val (releasePass1, releasePass2) = CountDownLatch(1) to CountDownLatch(1)
         val conversation =
             createForwardLocalProbeController(
                 controllers = controllers,
-                extraRecords = listOf(record),
+                extraRecords = listOf(recordA, recordB),
                 onOpenMessageWindow = { id ->
-                    if (id != msgId) return@createForwardLocalProbeController null
-                    when (calls.incrementAndGet()) {
-                        1 -> pass1Paused.set(true).also { assertTrue(releasePass1.await(5, TimeUnit.SECONDS)) }
-                        2 -> pass2Paused.set(true).also { assertTrue(releasePass2.await(5, TimeUnit.SECONDS)) }
+                    if (id == idA) {
+                        when (callsA.incrementAndGet()) {
+                            1 -> pass1Paused.set(true).also { assertTrue(releasePass1.await(5, TimeUnit.SECONDS)) }
+                            2 -> pass2Paused.set(true).also { assertTrue(releasePass2.await(5, TimeUnit.SECONDS)) }
+                        }
+                        recordA
+                    } else {
+                        recordB.takeIf { id == idB }
                     }
-                    record
                 },
             ) { emptyList() }
-        val unrelated = conversation.timeline.filterNot { it.record.messageIdHex == msgId }
-        conversation.timeline = emptyList()
+        conversation.timeline = conversation.timeline.filter { it.record.messageIdHex == idB }
         val gid = conversation.group.groupIdHex
-        val payload = ForwardMessagePayload.Media(gid, msgId, "cancel-recover", listOf(ForwardAttachmentSource(0, ref)))
-        val request = ForwardTestPendingStore.pendingRequest("restored-cancel", conversation, listOf(payload), "dest-a")
-        val trackers = RestoredForwardTrackers(conversation.appState, conversation, request)
-        val job =
-            composeScope().launch {
-                RestoredSourceVerdict.verifyAllOffWindow(
-                    conversation.appState,
-                    conversation,
-                    conversation.boundAccountRef,
-                    conversation.appState.runtimeGeneration,
-                    listOf(payload),
-                    trackers,
-                )
-            }
+        val payloads =
+            listOf(
+                ForwardMessagePayload.Media(gid, idA, "cancel-a", listOf(ForwardAttachmentSource(0, ref))),
+                ForwardMessagePayload.Media(gid, idB, "cancel-b", listOf(ForwardAttachmentSource(0, ref))),
+            )
+        val trackers =
+            RestoredForwardTrackers(
+                conversation.appState,
+                conversation,
+                ForwardTestPendingStore.pendingRequest("restored-cancel", conversation, payloads, "dest-a"),
+            )
+        val job = launchVerifyAllOffWindow(conversation, payloads, trackers)
         try {
             composeRule.waitUntil(timeoutMillis = 5_000) { pass1Paused.get() }
-            composeRule.runOnIdle { conversation.timeline = unrelated }
+            composeRule.runOnIdle { conversation.timeline = emptyList() }
             releasePass1.countDown()
             composeRule.waitUntil(timeoutMillis = 5_000) { pass2Paused.get() }
             assertEquals("no mid-loop recovery bump", 0, trackers.sourceRecoveryEpoch.intValue)
-            val pass1Verdict = trackers.offWindowVerdict.value
-            assertTrue(pass1Verdict != null && pass1Verdict.verifiedViaMdk.isEmpty())
+            assertTrue(trackers.offWindowVerdict.value?.let { idB !in it.verifiedViaMdk } == true)
             job.cancel()
             releasePass2.countDown()
             composeRule.waitUntil(timeoutMillis = 5_000) { job.isCompleted }
@@ -422,6 +453,22 @@ class ForwardLocalAttachmentRound12RegressionTest {
             releasePass1.countDown()
             releasePass2.countDown()
         }
+    }
+
+    /** Launches [RestoredSourceVerdict.verifyAllOffWindow] on the Compose test scope. */
+    private fun launchVerifyAllOffWindow(
+        conversation: ConversationController,
+        payloads: List<ForwardMessagePayload.Media>,
+        trackers: RestoredForwardTrackers,
+    ) = composeScope().launch {
+        RestoredSourceVerdict.verifyAllOffWindow(
+            conversation.appState,
+            conversation,
+            conversation.boundAccountRef,
+            conversation.appState.runtimeGeneration,
+            payloads,
+            trackers,
+        )
     }
 
     /** Captures a Compose [CoroutineScope] bound to [composeRule]'s test clock. */

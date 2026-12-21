@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.RestoredForwardReques
 import dev.ipf.whitenoise.android.ui.conversation.projectSelectableMessages
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationBatchSelectionUiState
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -35,8 +36,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -67,9 +66,8 @@ class ForwardLocalAttachmentRound13RegressionTest {
     }
 
     /**
-     * While off-window A stays pending revalidation across the freshness deadline after unrelated timeline updates,
-     * the scheduled metadata-only probe for native-only B still fires on time, detects eviction, and retires the
-     * restored request before A's revalidation finishes.
+     * Unrelated timeline updates arriving faster than the freshness interval neither restart off-window A's lookup nor
+     * postpone the scheduled metadata-only eviction probe for native-only B, which still retires the restored request.
      */
     @Test
     fun unrelatedTimelineUpdatesFasterThanFreshnessIntervalDoNotPostponeNativeEvictionDetection() {
@@ -78,8 +76,7 @@ class ForwardLocalAttachmentRound13RegressionTest {
         val recordA = ForwardTestPendingStore.mediaRecord(idA, 2uL, refA, "off-window-a")
         val recordB = ForwardTestPendingStore.mediaRecord(idB, 3uL, FORWARD_TEST_LOCATORLESS_PHOTO, "native-b")
         val allMethods = CopyOnWriteArrayList<String>()
-        val (evictB, pauseA, aPaused) = Triple(AtomicBoolean(false), AtomicBoolean(false), AtomicBoolean(false))
-        val releaseA = CountDownLatch(1)
+        val evictB = AtomicBoolean(false)
         val (probeCalls, aLookups) = AtomicInteger(0) to AtomicInteger(0)
         val conversation =
             createForwardLocalProbeController(
@@ -87,13 +84,7 @@ class ForwardLocalAttachmentRound13RegressionTest {
                 allMethods = allMethods,
                 extraRecords = listOf(recordA, recordB),
                 onOpenMessageWindow = { id ->
-                    if (id != idA) return@createForwardLocalProbeController null
-                    aLookups.incrementAndGet()
-                    if (pauseA.compareAndSet(true, false)) {
-                        aPaused.set(true)
-                        assertTrue(releaseA.await(5, TimeUnit.SECONDS))
-                    }
-                    recordA
+                    if (id == idA) recordA.also { aLookups.incrementAndGet() } else null
                 },
             ) { targets ->
                 probeCalls.incrementAndGet()
@@ -104,29 +95,30 @@ class ForwardLocalAttachmentRound13RegressionTest {
         conversation.timeline = baseWithoutA
         val store = installRestoredBatch(conversation, idA, refA, idB)
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            aLookups.get() >= 1 && probeCalls.get() >= 1 && isConfirmEnabled()
+            aLookups.get() == 1 && probeCalls.get() >= 1 && isConfirmEnabled()
         }
         composeRule.mainClock.autoAdvance = false
         try {
             evictB.set(true)
-            pauseA.set(true)
             composeRule.runOnIdle {
                 conversation.timeline = baseWithoutA.toList()
                 Snapshot.sendApplyNotifications()
             }
-            composeRule.mainClock.advanceTimeByFrame()
-            composeRule.waitUntil(timeoutMillis = 5_000) { aPaused.get() }
             composeRule.mainClock.advanceTimeBy(60L)
+            composeRule.runOnIdle {
+                conversation.timeline = baseWithoutA.toList()
+                Snapshot.sendApplyNotifications()
+            }
             composeRule.mainClock.advanceTimeBy(80L)
             composeRule.waitUntil(timeoutMillis = 5_000) {
                 composeRule.mainClock.advanceTimeByFrame()
                 probeCalls.get() >= 2 && store.current == null
             }
-            assertTrue("B's eviction probe must fire while A stays pending", probeCalls.get() >= 2)
-            assertNull("evicted restored request must retire before A settles", store.current)
+            assertEquals("unrelated timeline updates must not restart A's lookup", 1, aLookups.get())
+            assertTrue("B's eviction probe must fire on time", probeCalls.get() >= 2)
+            assertNull("evicted restored request must retire", store.current)
             assertFalse("probing must stay metadata-only", "readAttachmentAsset" in allMethods)
         } finally {
-            releaseA.countDown()
             composeRule.mainClock.autoAdvance = true
         }
     }

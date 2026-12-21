@@ -393,10 +393,9 @@ internal fun rememberRestoredForwardValidation(
     val generation = appState.runtimeGeneration
     val liveSourceState = restoredMediaSourceState(controller, mediaPayloads)
     val pendingPayloads = pendingRestoredMediaPayloads(controller, mediaPayloads, liveSourceState)
-    val timelineVersion = controller.timelineVersioned.observedVersion()
     val trackers =
         remember(request.requestId, appState, controller) { RestoredForwardTrackers(appState, controller, request) }
-    val sourceKey = listOf(request.requestId, account, generation, pendingPayloads, timelineVersion, freshnessMs)
+    val sourceKey = listOf(request.requestId, account, generation, pendingPayloads, freshnessMs)
     LaunchedEffect(sourceKey, trackers.sourceRecoveryEpoch.intValue) {
         if (pendingPayloads.isNotEmpty() && account != null) {
             trackers.observeSource(account, generation, pendingPayloads, freshnessMs)
@@ -405,13 +404,8 @@ internal fun rememberRestoredForwardValidation(
         }
     }
     val sourceState =
-        trackers.offWindowVerdict.value?.resolve(
-            liveSourceState,
-            pendingPayloads,
-            account,
-            generation,
-            timelineVersion,
-        ) ?: liveSourceState
+        trackers.offWindowVerdict.value?.resolve(liveSourceState, pendingPayloads, account, generation)
+            ?: liveSourceState
     val missingSlots = missingRestoredForwardSlots(controller, mediaPayloads)
     val settledForContext = trackers.probeVerdict.value?.matches(account, generation, revision, missingSlots) == true
     val probeActive =
@@ -504,9 +498,8 @@ internal fun canSubmitRestoredForward(
     val liveRevision = appState.mediaCacheRevision.value
     val liveSourceState = restoredMediaSourceState(controller, mediaPayloads)
     val pendingPayloads = pendingRestoredMediaPayloads(controller, mediaPayloads, liveSourceState)
-    val timelineVersion = controller.timelineVersioned.observedVersion()
     val effectiveSourceState =
-        offWindowVerdict?.resolve(liveSourceState, pendingPayloads, account, generation, timelineVersion)
+        offWindowVerdict?.resolve(liveSourceState, pendingPayloads, account, generation)
             ?: liveSourceState
     return ownerMatches &&
         effectiveSourceState == ForwardMediaSourceState.Valid &&

@@ -80,7 +80,7 @@ internal suspend fun verifyBatchForwardForSubmit(
         )
     if (!slotsOk) return false
     verifiedOffWindow.clear()
-    if (missing.isEmpty()) return sameContext() && verifyOffWindow()
+    if (missing.isEmpty()) return sameContext() && verifyOffWindow() && sameContext()
     return sameContext() &&
         verifyOffWindow() &&
         sameContext() &&
