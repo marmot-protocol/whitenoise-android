@@ -66,17 +66,35 @@ internal class ReceivedVoiceTranscripts(
         owners[key] = owner
     }
 
-    /** Atomically records provenance and binds an active recognition job under one lock. */
+    /** Atomically checks [isActive], records provenance, and binds an active recognition job under one lock. */
     fun registerAndBeginRecognition(
         attachmentKey: String,
         messageKey: String,
         owner: PlaybackAttachmentOwner,
         job: Job?,
-    ) = synchronized(recognitionLock) {
-        owners[attachmentKey] = owner
-        owners[messageKey] = owner
-        if (job != null) recognitions[job] = owner
-    }
+        isActive: () -> Boolean = { true },
+    ): Boolean =
+        synchronized(recognitionLock) {
+            if (!isActive()) return@synchronized false
+            owners[attachmentKey] = owner
+            owners[messageKey] = owner
+            if (job != null) recognitions[job] = owner
+            true
+        }
+
+    /** Atomically checks whether a scope's foreground, account, and group epochs are all still current. */
+    fun isScopeCurrent(
+        expectedGeneration: Int,
+        account: String,
+        expectedAccountEpoch: Int,
+        group: String,
+        expectedGroupEpoch: Int,
+    ): Boolean =
+        synchronized(recognitionLock) {
+            generation == expectedGeneration &&
+                (accountEpochs[account] ?: 0) == expectedAccountEpoch &&
+                (groupEpochs["$account|$group|"] ?: 0) == expectedGroupEpoch
+        }
 
     /** Reports whether [key] already has process-only provenance registered. */
     fun hasOwner(key: String): Boolean = synchronized(recognitionLock) { key in owners }
@@ -261,12 +279,9 @@ internal class VoiceTranscriptionScope(
     private val keyPrefix = "$account|$group|"
 
     val active: Boolean
-        get() {
-            if (transcripts.generation != generation) return false
-            return transcripts.accountEpoch(account) == accountEpoch &&
-                transcripts.groupEpoch(account, group) == groupEpoch &&
+        get() =
+            transcripts.isScopeCurrent(generation, account, accountEpoch, group, groupEpoch) &&
                 recognitionAllowed()
-        }
 
     /** Resolves the user's visibility choice or uses the automatic preference while the scope is active. */
     fun shown(messageIdHex: String): Boolean {
@@ -344,15 +359,20 @@ internal class VoiceTranscriptionScope(
         job: Job?,
         bodyToken: AttachmentBodyFence.Token,
     ): Boolean {
+        val parts = key.split('#')
+        val index = parts.getOrNull(1)?.toIntOrNull() ?: return false
+        val message = parts.first()
+        val identity = owner ?: PlaybackAttachmentOwner(account, group, message, message, index)
         var admitted = false
         AttachmentBodyFence.publishFor(bodyToken, account) {
-            if (!active) return@publishFor
-            val parts = key.split('#')
-            val index = parts.getOrNull(1)?.toIntOrNull() ?: return@publishFor
-            val message = parts.first()
-            val identity = owner ?: PlaybackAttachmentOwner(account, group, message, message, index)
-            transcripts.registerAndBeginRecognition(attachmentKey(key), messageKey(message), identity, job)
-            admitted = true
+            admitted =
+                transcripts.registerAndBeginRecognition(
+                    attachmentKey = attachmentKey(key),
+                    messageKey = messageKey(message),
+                    owner = identity,
+                    job = job,
+                    isActive = ::active,
+                )
         }
         return admitted
     }

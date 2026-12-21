@@ -306,4 +306,43 @@ internal class DiskByteCacheCheckedRemovalTest : DiskByteCacheTestBase() {
         assertTrue(cache.contains("live"))
         assertTrue(File(dir, hashed).exists())
     }
+
+    /** A writer paused before preparePutContext never creates a `.tmp` file once its body token retires. */
+    @Test
+    fun retiredBodyTokenBeforePreparePutContextNeverStagesTempFile() {
+        val account =
+            java.util.UUID
+                .randomUUID()
+                .toString()
+        val paused = java.util.concurrent.CountDownLatch(1)
+        val resume = java.util.concurrent.CountDownLatch(1)
+        var tempCreated = false
+        val cache =
+            DiskByteCache(
+                cacheDir = dir,
+                maxBytes = 4096,
+                keyProvider = keyProvider,
+                bodyFenceAccount = ::attachmentCacheAccount,
+                afterPutEpochCaptured = {
+                    paused.countDown()
+                    resume.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                },
+                afterTempFileCreated = { tempCreated = true },
+            )
+        val key = "$account|group|paused-before-tmp|0"
+        val retiredToken = checkNotNull(AttachmentBodyFence.capture(account))
+        val writer =
+            Thread {
+                cache.put(key, byteArrayOf(9, 8, 7), cache.capturePublicationToken(), bodyToken = retiredToken)
+            }
+        writer.start()
+        assertTrue(paused.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        AttachmentBodyFence.advance(account)
+        assertTrue(cache.checkedForEachStoredEntry { _, _ -> true })
+        resume.countDown()
+        writer.join(5_000)
+        assertFalse(tempCreated)
+        assertFalse(cache.contains(key))
+        assertTrue(dir.listFiles().orEmpty().none { it.name.endsWith(".tmp") })
+    }
 }

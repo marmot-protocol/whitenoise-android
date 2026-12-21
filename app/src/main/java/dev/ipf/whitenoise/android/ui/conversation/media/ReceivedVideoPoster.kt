@@ -139,15 +139,20 @@ private fun materializedVideoPosterEffect(
                     releaseCacheFileInUse(file)
                 }
             }
-        if (!AttachmentBodyFence.isCurrentFor(bodyToken, account)) {
+        var published = false
+        AttachmentBodyFence.publishFor(bodyToken, account) {
+            if (durationMs > 0L) {
+                state.durationMs = durationMs
+                if (bitmap == null) state.recordCachedDuration(binding, durationMs, bodyToken)
+            }
+            if (bitmap != null) {
+                state.applyDecodedPoster(binding, decodeRequest, bitmap, requestedMaxEdgePx, bodyToken)
+            }
+            published = true
+        }
+        if (!published) {
             bitmap?.recycle()
-            return@LaunchedEffect
         }
-        if (durationMs > 0L) {
-            state.durationMs = durationMs
-            if (bitmap == null) state.recordCachedDuration(binding, durationMs, bodyToken)
-        }
-        bitmap?.let { state.applyDecodedPoster(binding, decodeRequest, it, requestedMaxEdgePx, bodyToken) }
     }
 }
 
@@ -187,22 +192,17 @@ private fun VideoTileState.applyDecodedPoster(
 ) {
     if (!needsPosterFor(requestedMaxEdgePx)) {
         recordCachedDuration(binding, durationMs, bodyToken)
-        return
-    }
-    val cached =
-        binding.controller.cacheThumbnail(
-            binding.messageIdHex,
-            binding.attachmentIndex,
-            bitmap,
-            requestedMaxEdgePx,
-            bodyToken,
-            durationMs,
-        )
-    val account = binding.controller.conversationAccountRef.orEmpty()
-    if (!cached && !AttachmentBodyFence.isCurrentFor(bodyToken, account)) {
         bitmap.recycle()
         return
     }
+    binding.controller.cacheThumbnail(
+        binding.messageIdHex,
+        binding.attachmentIndex,
+        bitmap,
+        requestedMaxEdgePx,
+        bodyToken,
+        durationMs,
+    )
     posterBitmap = bitmap.asImageBitmap()
     posterMaxEdgePx = requestedMaxEdgePx
     decodeRequest.onDecodedSize(bitmap.width, bitmap.height)

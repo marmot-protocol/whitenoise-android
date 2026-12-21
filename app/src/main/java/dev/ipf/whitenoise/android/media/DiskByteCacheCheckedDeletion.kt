@@ -25,6 +25,32 @@ internal fun openDiskCachePutTempFile(
     return tmp to output
 }
 
+/** Holds immutable cache-level parameters for fenced `.tmp` creation and checked sweeping. */
+internal class DiskByteCacheTempPolicy(
+    val cacheDir: File,
+    val suffix: String,
+    val tmpSuffix: String,
+    val bodyFenceAccount: ((String) -> String)?,
+)
+
+/** Opens a sibling `.tmp` file under [policy]'s body fence so retired writers never stage bytes on disk. */
+internal fun openFencedDiskCachePutTempFile(
+    policy: DiskByteCacheTempPolicy,
+    hashed: String,
+    key: String,
+    bodyToken: AttachmentBodyFence.Token?,
+    onOpened: (File) -> Unit,
+): Pair<File, FileOutputStream>? {
+    val openAndTrack = {
+        openDiskCachePutTempFile(policy.cacheDir, hashed, policy.suffix, policy.tmpSuffix)
+            ?.also { (tmp, _) -> onOpened(tmp) }
+    }
+    val account = policy.bodyFenceAccount?.invoke(key) ?: return openAndTrack()
+    var opened: Pair<File, FileOutputStream>? = null
+    AttachmentBodyFence.publishFor(bodyToken, account) { opened = openAndTrack() }
+    return opened
+}
+
 /** Lists cache artifacts without converting an unreadable directory into an empty successful sweep. */
 internal fun checkedDiskCacheFiles(directory: File): List<File>? =
     runCatching { if (directory.exists()) directory.listFiles()?.toList() else emptyList() }.getOrNull()
@@ -103,37 +129,37 @@ internal fun checkedClearDiskCacheDirectory(
 
 /** Deletes orphaned or retired `.tmp` files under the publication lock, preserving active current writers. */
 internal fun checkedSweepDiskCacheTempFiles(
-    cacheDir: File,
-    tmpSuffix: String,
+    policy: DiskByteCacheTempPolicy,
     activeTemps: Map<String, AttachmentBodyFence.Token?>,
     deleteFile: (File) -> Boolean,
 ): Boolean {
-    val listed = checkedDiskCacheFiles(cacheDir) ?: return false
+    val listed = checkedDiskCacheFiles(policy.cacheDir) ?: return false
+    val bodyFenced = policy.bodyFenceAccount != null
     val removable =
         listed.filter { file ->
-            if (!file.name.endsWith(tmpSuffix)) return@filter false
+            if (!file.name.endsWith(policy.tmpSuffix)) return@filter false
             if (file.name !in activeTemps) return@filter true
-            activeTemps[file.name]?.let { !AttachmentBodyFence.isCurrent(it) } == true
+            val token = activeTemps[file.name]
+            if (token == null) bodyFenced else !AttachmentBodyFence.isCurrent(token)
         }
     return checkedDeleteDiskCacheFiles(removable, deleteFile)
 }
 
 /** Visits every persisted envelope and retries partial deletions of tracked entries missing their primary file. */
 internal class DiskByteCacheCheckedScan(
-    private val cacheDir: File,
-    private val suffix: String,
+    private val policy: DiskByteCacheTempPolicy,
     private val trackedSnapshot: () -> Set<String>,
     private val sweepTempFiles: () -> Boolean,
     private val readEntry: (String) -> ByteArray?,
     private val removeEntry: (String, Boolean) -> Boolean,
 ) {
-    /** Runs one fail-closed enumeration pass over [cacheDir]. */
+    /** Runs one fail-closed enumeration pass over [policy]'s directory. */
     fun forEach(visit: (String, ByteArray) -> Boolean): Boolean {
         // Snapshot tracked entries before listing disk so a concurrent put() after listFiles() is never misclassified.
         val tracked = trackedSnapshot()
-        val files = checkedDiskCacheFiles(cacheDir) ?: return false
+        val files = checkedDiskCacheFiles(policy.cacheDir) ?: return false
         var complete = sweepTempFiles()
-        val diskEntries = files.filter { it.name.endsWith(suffix) }.mapTo(LinkedHashSet()) { it.name }
+        val diskEntries = files.filter { it.name.endsWith(policy.suffix) }.mapTo(LinkedHashSet()) { it.name }
         diskEntries.forEach { hashed ->
             val bytes = readEntry(hashed)
             val visited = if (bytes == null) removeEntry(hashed, false) else visit(hashed, bytes)

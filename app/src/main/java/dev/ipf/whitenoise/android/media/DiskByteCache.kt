@@ -108,6 +108,7 @@ internal class DiskByteCache(
     // Hydration-time transient failures leave envelopes outside the index until restart.
     private val unresolvedEnvelopes = mutableSetOf<String>()
     private val activeTempFiles = HashMap<String, AttachmentBodyFence.Token?>()
+    private val tempPolicy = DiskByteCacheTempPolicy(cacheDir, SUFFIX, TMP_SUFFIX, bodyFenceAccount)
     private var hydrationEnumerationFailed = false
     private var residentBytes: Long = 0L
     private var hydrated = false
@@ -417,7 +418,7 @@ internal class DiskByteCache(
         ensureHydrated()
         val hashed = fileNameFor(key)
         val file = File(cacheDir, hashed)
-        val putContext = preparePutContext(hashed, token, bodyToken) ?: return
+        val putContext = preparePutContext(key, hashed, token, bodyToken) ?: return
         val evicted =
             try {
                 afterTempFileCreated()
@@ -439,6 +440,7 @@ internal class DiskByteCache(
 
     /** Under the publication lock, snapshots the replaced entry and opens the sibling `.tmp` file for the write. */
     private fun preparePutContext(
+        key: String,
         hashed: String,
         token: DiskByteCachePublicationToken,
         bodyToken: AttachmentBodyFence.Token?,
@@ -450,9 +452,9 @@ internal class DiskByteCache(
                     index[hashed] to unresolvedEnvelopes.contains(hashed)
                 }
             val (tmp, output) =
-                openDiskCachePutTempFile(cacheDir, hashed, SUFFIX, TMP_SUFFIX)
-                    ?: return@withFilePublication null
-            synchronized(this) { activeTempFiles[tmp.name] = bodyToken }
+                openFencedDiskCachePutTempFile(tempPolicy, hashed, key, bodyToken) {
+                    synchronized(this) { activeTempFiles[it.name] = bodyToken }
+                } ?: return@withFilePublication null
             PutContext(tmp, output, existingSnapshot, unresolvedAtStart)
         }
 
@@ -562,20 +564,17 @@ internal class DiskByteCache(
     fun checkedForEachStoredEntry(visit: (String, ByteArray) -> Boolean): Boolean {
         ensureHydrated()
         val generation = cacheLifetime.capture()
-        val scan =
-            DiskByteCacheCheckedScan(
-                cacheDir = cacheDir,
-                suffix = SUFFIX,
-                trackedSnapshot = { synchronized(this) { (index.keys + unresolvedEnvelopes).toSet() } },
-                sweepTempFiles = {
-                    val active = { synchronized(this) { activeTempFiles.toMap() } }
-                    withFilePublication { checkedSweepDiskCacheTempFiles(cacheDir, TMP_SUFFIX, active(), deleteFile) }
-                },
-                readEntry = { h ->
-                    synchronized(this) { index[h] }?.let { runCatching { readEncrypted(it, h) }.getOrNull() }
-                },
-                removeEntry = ::checkedRemoveStoredEntry,
-            )
+        val sweep = {
+            withFilePublication {
+                val active = synchronized(this) { activeTempFiles.toMap() }
+                checkedSweepDiskCacheTempFiles(tempPolicy, active, deleteFile)
+            }
+        }
+        val tracked = { synchronized(this) { (index.keys + unresolvedEnvelopes).toSet() } }
+        val read = { h: String ->
+            synchronized(this) { index[h] }?.let { runCatching { readEncrypted(it, h) }.getOrNull() }
+        }
+        val scan = DiskByteCacheCheckedScan(tempPolicy, tracked, sweep, read, ::checkedRemoveStoredEntry)
         return scan.forEach(visit) && cacheLifetime.isCurrent(generation)
     }
 

@@ -363,6 +363,37 @@ class AttachmentPlaybackAndTranscriptRemovalTest {
             }
         }
 
+    /** Revoking a scope via forgetGroup, forgetAccount, or clear rejects registration and leaks no owners. */
+    @Test
+    fun fencedTranscriptRecognitionRejectsRevokedScopesWithoutLeakingOwners() {
+        val account = "acct-revoked-tr-${UUID.randomUUID()}"
+        val transcripts = ReceivedVoiceTranscripts()
+        val groupScope = VoiceTranscriptionScope(transcripts, account, automatic = false, group = "grp-a")
+        val tokenA = checkNotNull(groupScope.captureBodyToken())
+        transcripts.forgetGroup(account, "grp-a")
+        val jobA = Job()
+        assertFalse(groupScope.beginFencedRecognition("dispA#0#1", null, jobA, tokenA))
+        assertFalse(transcripts.hasOwner("$account|grp-a|a|dispA#0#1"))
+        assertFalse(transcripts.hasOwner("$account|grp-a|m|dispA"))
+        jobA.cancel()
+
+        val accountScope = VoiceTranscriptionScope(transcripts, account, automatic = false, group = "grp-b")
+        val tokenB = checkNotNull(accountScope.captureBodyToken())
+        transcripts.forgetAccount(account)
+        val jobB = Job()
+        assertFalse(accountScope.beginFencedRecognition("dispB#0#1", null, jobB, tokenB))
+        assertFalse(transcripts.hasOwner("$account|grp-b|a|dispB#0#1"))
+        jobB.cancel()
+
+        val clearedScope = VoiceTranscriptionScope(transcripts, account, automatic = false, group = "grp-c")
+        val tokenC = checkNotNull(clearedScope.captureBodyToken())
+        transcripts.clear()
+        val jobC = Job()
+        assertFalse(clearedScope.beginFencedRecognition("dispC#0#1", null, jobC, tokenC))
+        assertFalse(transcripts.hasOwner("$account|grp-c|a|dispC#0#1"))
+        jobC.cancel()
+    }
+
     /** Allocates and commits one owned ephemeral voice playback copy. */
     private fun publishCopy(
         cacheRoot: File,
