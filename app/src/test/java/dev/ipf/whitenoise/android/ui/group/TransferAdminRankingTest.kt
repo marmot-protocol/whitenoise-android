@@ -9,6 +9,7 @@ import org.junit.Test
 class TransferAdminRankingTest {
     private val names = HashMap<String, String>()
     private val npubs = HashMap<String, String>()
+    private val generatedNames = HashSet<String>()
     private val nora = member("aa", "Nora", body = "q")
     private val anna = member("bb", "Anna", body = "p")
     private val bob = member("cc", "Bob", body = "z")
@@ -51,6 +52,16 @@ class TransferAdminRankingTest {
         assertEquals(listOf(annnie, labelled), rank("nnn", listOf(labelled, annnie)))
     }
 
+    /** A generated label remains searchable but cannot outrank an authored-name substring. */
+    @Test fun generatedLabelsDoNotReceiveNamePriority() {
+        val generated = member("ad", "Nora", body = "t")
+        generatedNames += generated.memberIdHex
+        val authored = member("ae", "Annora", body = "v")
+        assertEquals(listOf(authored, generated), rank("nora", listOf(generated, authored)))
+        generatedNames -= generated.memberIdHex
+        assertEquals(listOf(generated, authored), rank("nora", listOf(generated, authored)))
+    }
+
     /** Ranking only reorders eligible rows: blank keeps them all in order and misses are dropped. */
     @Test fun rankingNeverAddsRowsAndBlankKeepsOrder() {
         val eligible = listOf(bob, anna, nora)
@@ -69,6 +80,7 @@ class TransferAdminRankingTest {
             candidates = members,
             displayName = { names.getValue(it.memberIdHex) },
             npub = { npubs.getValue(it) },
+            hasRealName = { it !in generatedNames },
         )
 
     /** Builds an eligible member and records its name and npub, by default one repeated Bech32 character. */

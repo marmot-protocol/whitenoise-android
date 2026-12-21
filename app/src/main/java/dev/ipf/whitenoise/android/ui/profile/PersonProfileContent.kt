@@ -292,8 +292,9 @@ private fun PersonProfileIdentity(
 }
 
 /**
- * The person's title and, when it differs, their published name. A nameless person is named by the complete key
- * block instead of a second shortened copy, and keeps an accessible heading (#3565).
+ * The person's title and, when it differs, their published name. Generated headings stay separate from published
+ * names; a key fallback uses the complete key block and keeps an accessible heading (#3565). The ready-to-chat badge
+ * stays on any heading that is not the key, so nicknames and generated names keep it beside the name.
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -325,7 +326,7 @@ private fun PersonProfileNames(
             IdentityName(person.title, it, maxLines = Int.MAX_VALUE)
         }
     }
-    if (person.title != person.publishedName && !(person.publishedNameIsPublicKey && keyShown)) {
+    if (person.title != person.publishedName && !person.publishedNameIsFallback) {
         EmojiLabel(
             person.publishedName,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -334,7 +335,7 @@ private fun PersonProfileNames(
     }
     OfficialAccountTrustStatus(
         accountIdHexOrNpub = person.seed.takeIf { it.isNotBlank() } ?: person.publicKey,
-        displayName = person.publishedName.takeUnless { person.publishedNameIsPublicKey },
+        displayName = person.publishedName.takeUnless { person.publishedNameIsFallback },
         nip05 = person.nip05,
         allowImpersonationWarning = !person.self && person.hasTarget,
     )

@@ -187,14 +187,14 @@ internal class AppContactDetails(
 
     fun contactDisplayNameCached(accountIdHex: String): String {
         val cachedName = contactDisplayNameCachedOrNull(accountIdHex)
-        return cachedName ?: host.profiles.cachedShortNpubOrUnknown(accountIdHex)
+        return cachedName ?: host.profiles.cachedUnnamedTitle(accountIdHex)
     }
 
     @Suppress("MaxLineLength")
     internal fun contactDisplayNameCached(
         accountRef: String?,
         accountIdHex: String,
-    ): String = contactDisplayNameCachedOrNull(accountRef, accountIdHex) ?: host.profiles.cachedShortNpubOrUnknown(accountIdHex)
+    ): String = contactDisplayNameCachedOrNull(accountRef, accountIdHex) ?: host.profiles.cachedUnnamedTitle(accountIdHex)
 
     /**
      * Pure cache snapshot used at the final Android write, including a cleared private choice. Without private pixels

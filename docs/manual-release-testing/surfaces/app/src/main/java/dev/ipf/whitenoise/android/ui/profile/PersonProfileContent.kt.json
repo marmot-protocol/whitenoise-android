@@ -160,6 +160,14 @@
         "test_ids": [
           "PRO-018"
         ]
+      },
+      {
+        "surface": "Generated profile headings keep the key and do not prefill a nickname",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
+        "anchor": "private fun PersonProfileNames(",
+        "test_ids": [
+          "PRO-019"
+        ]
       }
     ]
   },

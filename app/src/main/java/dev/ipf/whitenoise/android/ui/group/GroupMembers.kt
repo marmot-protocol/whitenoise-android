@@ -39,8 +39,10 @@ import dev.ipf.whitenoise.android.core.PeoplePickerRanking
 import dev.ipf.whitenoise.android.core.matchesFullNpubShape
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.accountDisplayNameCachedOrNull
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.cachedNpub
+import dev.ipf.whitenoise.android.state.cachedUnnamedTitle
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.personKeyPlacement
@@ -82,7 +84,7 @@ internal fun GroupMemberIdentityRows(
  * A row matches when its display name, npub or hex key contains the query,
  * ignoring case. Matches rank by [PeoplePickerRanking]: exact name, name
  * prefix, name substring, then rows whose only hit is a key, including a key
- * shown as the fallback name. Ranking never adds a row, so eligibility stays
+ * shown as the fallback name. Generated labels match below authored names. Eligibility stays
  * with the caller. A blank query keeps every candidate in its input order.
  */
 internal fun rankedTransferAdminCandidates(
@@ -90,6 +92,7 @@ internal fun rankedTransferAdminCandidates(
     candidates: List<AppGroupMemberRecordFfi>,
     displayName: (AppGroupMemberRecordFfi) -> String,
     npub: (String) -> String,
+    hasRealName: (String) -> Boolean,
 ): List<AppGroupMemberRecordFfi> {
     val needle = query.trim()
     if (needle.isEmpty()) return candidates
@@ -97,7 +100,9 @@ internal fun rankedTransferAdminCandidates(
         val name = displayName(member)
         val memberNpub = npub(member.memberIdHex)
         val nameIsKey = PeoplePickerRanking.isKeyLabel(name, memberNpub, member.memberIdHex)
-        PeoplePickerRanking.nameTier(needle, if (nameIsKey) emptyList() else listOf(name), ignoreCase = true)
+        val authoredName = hasRealName(member.memberIdHex) && !nameIsKey
+        PeoplePickerRanking.nameTier(needle, if (authoredName) listOf(name) else emptyList(), ignoreCase = true)
+            ?: PeoplePickerRanking.Tier.OtherMatch.takeIf { !nameIsKey && name.contains(needle, ignoreCase = true) }
             ?: PeoplePickerRanking.Tier.KeyOnly.takeIf {
                 (nameIsKey && name.contains(needle, ignoreCase = true)) ||
                     memberNpub.contains(needle, ignoreCase = true) ||
@@ -145,6 +150,31 @@ internal fun TransferAdminSheet(
     }
 }
 
+/**
+ * A transfer-admin row's nickname, hinted, published or local account name, or null when only a generated name or
+ * the key labels [accountIdHex]. Row labels and ranking both read this, so the name tier follows what is shown.
+ */
+internal fun WhiteNoiseAppState.transferAdminAuthoredName(accountIdHex: String): String? =
+    contactNickname(accountIdHex) ?: profiles.accountDisplayNameCachedOrNull(accountIdHex)
+
+/** Ranks [eligible] members for [query], using the pasted [key] for its [resolved] member and [encoded] npubs. */
+private fun WhiteNoiseAppState.rankedTransferAdminCandidates(
+    query: String,
+    eligible: List<AppGroupMemberRecordFfi>,
+    resolved: String?,
+    key: String,
+    encoded: Map<String, String>,
+): List<AppGroupMemberRecordFfi> =
+    rankedTransferAdminCandidates(
+        query = query,
+        candidates = eligible,
+        displayName = { transferAdminAuthoredName(it.memberIdHex) ?: profiles.cachedUnnamedTitle(it.memberIdHex) },
+        hasRealName = { transferAdminAuthoredName(it) != null },
+        npub = { hex ->
+            if (hex.equals(resolved, ignoreCase = true)) key else encoded[hex] ?: profiles.cachedNpub(hex).orEmpty()
+        },
+    )
+
 /** Search only eligible members. A delayed profile or local nickname edit can change the order under a held query. */
 @Composable
 internal fun WhiteNoiseAppState.showTransferAdminPicker(
@@ -168,18 +198,7 @@ internal fun WhiteNoiseAppState.showTransferAdminPicker(
     val encoded = rememberPickerKeys(activeAccountRef, ids, needsKeys)
     val filtered =
         remember(query, eligible, profileRevisionForCompose, resolved, encoded, accounts) {
-            rankedTransferAdminCandidates(
-                query = query,
-                candidates = eligible,
-                displayName = { contactNickname(it.memberIdHex) ?: accountDisplayNameCached(it.memberIdHex) },
-                npub = { hex ->
-                    if (hex.equals(resolved, ignoreCase = true)) {
-                        key
-                    } else {
-                        encoded[hex] ?: profiles.cachedNpub(hex).orEmpty()
-                    }
-                },
-            )
+            rankedTransferAdminCandidates(query, eligible, resolved, key, encoded)
         }
     WhiteNoiseEntityPickerSheet(
         search = search,

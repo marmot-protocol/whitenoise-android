@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.core.ProfileFieldValidation
 import dev.ipf.whitenoise.android.core.RecipientReference
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.authoredDisplayNameOrNull
 import dev.ipf.whitenoise.android.state.resolveNostrEntityAccountIdHex
 import dev.ipf.whitenoise.android.ui.chats.CHAT_LIST_SEARCH_DEBOUNCE_MS
 import kotlinx.coroutines.currentCoroutineContext
@@ -138,7 +139,10 @@ internal fun deriveRecipientCandidates(
         activeAccountIdHex = activeAccountIdHex,
         displayName = appState::displayName,
         npub = appState::npubForDisplay,
-    )
+    ).map { candidate ->
+        // The flag reads displayName's own authored layer, so local account labels and notification hints agree.
+        candidate.copy(displayNameIsRealName = appState.authoredDisplayNameOrNull(candidate.accountIdHex) != null)
+    }
 
 internal fun canSubmitNewChatSheet(
     directMessage: Boolean,
