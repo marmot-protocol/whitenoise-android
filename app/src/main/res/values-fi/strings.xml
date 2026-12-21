@@ -1149,6 +1149,8 @@
     </plurals>
     <string name="toast_couldnt_publish_profile">Profiilia ei voitu julkaista</string>
     <string name="notification_action_unlock_required">Avaa White Noisen lukitus ja yritä uudelleen.</string>
+    <string name="notification_action_device_unlock_required">Avaa laitteen lukitus ja yritä uudelleen.</string>
+    <string name="notification_mark_read_app_unlock_required">Avaa White Noise ja poista sen lukitus, jotta voit merkitä tämän keskustelun luetuksi.</string>
     <string name="toast_send_failed">Lähetys epäonnistui</string>
     <string name="toast_message_too_long">Viesti on liian pitkä. Lyhennä viestiä ja lähetä se uudelleen.</string>
     <string name="toast_send_storage_full">Tallennustila ei riitä lähettämiseen. Vapauta tilaa ja yritä uudelleen.</string>
