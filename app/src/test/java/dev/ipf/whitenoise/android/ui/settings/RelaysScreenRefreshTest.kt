@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -33,8 +34,7 @@ import org.robolectric.shadows.ShadowLooper
 import java.lang.reflect.Proxy
 
 /**
- * Refresh published lists reads the account's relay lists from relays, not only from the local cache, so a list
- * published from another client hides Publish missing lists before the user can overwrite it (#3818).
+ * Refresh published lists reads the account’s relay lists from relays without writing new lists (#3818).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h1600dp-mdpi")
@@ -44,12 +44,16 @@ class RelaysScreenRefreshTest {
     private val app = ApplicationProvider.getApplicationContext<Context>()
     private val fetches = mutableListOf<Pair<String, List<String>>>()
 
-    /** An Inbox list the cache never saw is found by Refresh, which then hides Publish missing lists. */
-    @Test fun refreshFindsAnInboxListPublishedElsewhereAndHidesPublish() {
+    /** Refresh finds an Inbox list the device had never seen. */
+    @Test fun refreshFindsAnInboxListPublishedElsewhere() {
         show { relayLists(nip65 = listOf(POST), inbox = listOf(INBOX)) }
-        awaitTag(PUBLISH, present = true)
+        awaitTag(REFRESH)
+        compose.onNodeWithTag(PUBLISH).assertDoesNotExist()
         compose.onNodeWithTag(REFRESH).performClick()
-        awaitTag(PUBLISH, present = false)
+        awaitCondition {
+            compose.onAllNodesWithText(app.getString(R.string.relay_list_published)).fetchSemanticsNodes().size == 2
+        }
+        compose.onNodeWithTag(PUBLISH).assertDoesNotExist()
         compose.onAllNodesWithText(app.getString(R.string.relay_list_published)).assertCountEquals(2)
         assertEquals(listOf(ACCOUNT_ID to MarmotClient.discoveryRelays + POST), fetches)
     }
@@ -57,22 +61,39 @@ class RelaysScreenRefreshTest {
     /** A failed fetch keeps the cached status and says so, and Retry fetches from the relays again. */
     @Test fun failedRefreshKeepsTheLastKnownStatusAndRetryFetchesAgain() {
         show { error("relays did not answer") }
-        awaitTag(PUBLISH, present = true)
+        awaitTag(REFRESH)
+        compose.onNodeWithTag(PUBLISH).assertDoesNotExist()
         compose.onNodeWithTag(REFRESH).performClick()
-        awaitTag(RETRY, present = true)
+        awaitTag(RETRY)
         compose.onNodeWithText(app.getString(R.string.relay_list_refresh_failed)).assertExists()
         compose.onNodeWithText(app.getString(R.string.relay_list_missing)).assertExists()
         compose.onNodeWithTag(RETRY).performClick()
         awaitCondition { fetches.size == 2 }
     }
 
+    /** An empty lookup keeps Inbox unverified and offers no automatic publication. */
+    @Test fun refreshWithoutAnInboxRecordNeverOffersPublication() {
+        show { relayLists(nip65 = listOf(POST), inbox = emptyList(), missing = listOf(MissingRelayListKindFfi.INBOX)) }
+        awaitTag(REFRESH)
+        compose.onNodeWithTag(REFRESH).performClick()
+        awaitCondition { fetches.size == 1 }
+        awaitTag(REFRESH)
+        compose.onNodeWithTag(REFRESH).assertIsEnabled()
+        compose.onNodeWithText(app.getString(R.string.relay_list_missing)).assertExists()
+        compose.onNodeWithTag(PUBLISH).assertDoesNotExist()
+    }
+
     /** More relays than MarmotKit takes in one fetch are asked in batches, and the last batch's status is shown. */
     @Test fun refreshAsksMoreThanSixteenRelaysInBatches() {
         val cached = (1..10).map { "wss://write$it.example.com" }
         show(cachedNip65 = cached) { relayLists(nip65 = cached, inbox = listOf(INBOX)) }
-        awaitTag(PUBLISH, present = true)
+        awaitTag(REFRESH)
+        compose.onNodeWithTag(PUBLISH).assertDoesNotExist()
         compose.onNodeWithTag(REFRESH).performClick()
-        awaitTag(PUBLISH, present = false)
+        awaitCondition {
+            compose.onAllNodesWithText(app.getString(R.string.relay_list_published)).fetchSemanticsNodes().size == 2
+        }
+        compose.onNodeWithTag(PUBLISH).assertDoesNotExist()
         val asked = MarmotClient.discoveryRelays + cached
         assertEquals(listOf(asked.take(BATCH), asked.drop(BATCH)), fetches.map { it.second })
     }
@@ -151,11 +172,12 @@ class RelaysScreenRefreshTest {
             }
         } as MarmotInterface
 
-    /** Waits until a node tagged [tag] exists or not, idling the main looper the mutation scope runs on. */
-    private fun awaitTag(
-        tag: String,
-        present: Boolean,
-    ) = awaitCondition { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() == present }
+    /** Waits for the node tagged [tag] while the mutation scope processes main-looper work. */
+    private fun awaitTag(tag: String) {
+        awaitCondition {
+            compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
 
     /** Waits for [condition], idling the main looper so work posted back from the mutation scope can finish. */
     private fun awaitCondition(condition: () -> Boolean) =

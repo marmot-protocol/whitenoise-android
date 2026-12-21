@@ -2,16 +2,6 @@
   "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayPublicationRows.kt",
   "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
   "categories": {
-    "composable_surfaces": [
-      {
-        "surface": "Relays hold-to-explain: publish missing",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayPublicationRows.kt",
-        "anchor": "R.string.explanation_relays_publish_missing",
-        "test_ids": [
-          "SET-053"
-        ]
-      }
-    ],
     "settings_controls": [
       {
         "surface": "string:inbox",
@@ -37,26 +27,6 @@
         "surface": "string:relay_defaults_in_use",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayPublicationRows.kt",
         "anchor": "R.string.relay_defaults_in_use",
-        "test_ids": [
-          "SYS-001",
-          "SYS-002",
-          "SYS-003"
-        ]
-      },
-      {
-        "surface": "string:relay_list_publish",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayPublicationRows.kt",
-        "anchor": "R.string.relay_list_publish",
-        "test_ids": [
-          "SYS-001",
-          "SYS-002",
-          "SYS-003"
-        ]
-      },
-      {
-        "surface": "string:relay_list_publish_help",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayPublicationRows.kt",
-        "anchor": "R.string.relay_list_publish_help",
         "test_ids": [
           "SYS-001",
           "SYS-002",
@@ -101,6 +71,22 @@
           "SYS-001",
           "SYS-002",
           "SYS-003"
+        ]
+      },
+      {
+        "surface": "string:relay_list_refreshing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayPublicationRows.kt",
+        "anchor": "R.string.relay_list_refreshing",
+        "test_ids": [
+          "SYS-001"
+        ]
+      },
+      {
+        "surface": "string:relay_list_refresh_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayPublicationRows.kt",
+        "anchor": "R.string.relay_list_refresh_failed",
+        "test_ids": [
+          "SYS-001"
         ]
       }
     ],

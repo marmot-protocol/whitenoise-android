@@ -208,7 +208,6 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
                 onOpenRelay = {},
                 onAdd = {},
                 onRefresh = {},
-                onPublishMissing = {},
                 onRestore = {},
                 health = view,
                 review = review,

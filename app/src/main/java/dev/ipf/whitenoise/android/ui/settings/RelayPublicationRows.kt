@@ -45,12 +45,10 @@ internal fun LazyListScope.relayRestoreSection(
     }
 }
 
-/** Published / Missing / Status unavailable per list, then the one contextual action the state allows. */
+/** Shows the observed status of each list and a read-only refresh action. */
 internal fun SettingsGroupScope.relayPublicationRows(
     state: RelaysUiState,
     onRefresh: () -> Unit,
-    onPublishMissing: () -> Unit,
-    allowPublishMissing: Boolean,
 ) {
     val lists = state.lists
     row("posting") { context ->
@@ -73,26 +71,20 @@ internal fun SettingsGroupScope.relayPublicationRows(
             leading = { SettingsLeadingIcon(R.drawable.ic_inbox) },
         )
     }
-    relayPublicationAction(state, onRefresh, onPublishMissing, allowPublishMissing)
+    relayPublicationAction(state, onRefresh)
 }
 
-/** The single action the current publication state allows: progress, Retry, Refresh, or Publish missing. */
-@Suppress("LongMethod")
+/** Shows refresh progress, retries a failed read, or starts a new refresh. */
 private fun SettingsGroupScope.relayPublicationAction(
     state: RelaysUiState,
     onRefresh: () -> Unit,
-    onPublishMissing: () -> Unit,
-    allowPublishMissing: Boolean,
 ) {
-    val lists = state.lists
-    val running = state.publication.running
-    val failed = state.publication.failed
-    when {
-        running != null ->
+    when (state.refresh) {
+        RelayListRefresh.Running ->
             row("running") { context ->
                 SettingsAction(
                     context = context,
-                    title = stringResource(running.progressRes),
+                    title = stringResource(R.string.relay_list_refreshing),
                     onClick = {},
                     enabled = false,
                     leading = {
@@ -103,20 +95,20 @@ private fun SettingsGroupScope.relayPublicationAction(
                     },
                 )
             }
-        failed != null ->
+        RelayListRefresh.Failed ->
             row("retry") { context ->
                 SettingsAction(
                     context = context,
                     title = stringResource(R.string.retry),
-                    onClick = if (failed == RelayPublicationOperation.Refresh) onRefresh else onPublishMissing,
+                    onClick = onRefresh,
                     modifier = Modifier.testTag("relay.publication.retry"),
-                    subtitle = stringResource(failed.failureRes),
+                    subtitle = stringResource(R.string.relay_list_refresh_failed),
                     explanation = stringResource(R.string.explanation_relays_retry),
                     enabled = !state.busy,
                     leading = { SettingsLeadingIcon(R.drawable.ic_replay) },
                 )
             }
-        else -> {
+        RelayListRefresh.Idle ->
             actionRow(
                 "refresh",
                 R.string.relay_list_refresh,
@@ -126,18 +118,5 @@ private fun SettingsGroupScope.relayPublicationAction(
                 modifier = Modifier.testTag("relay.publication.refresh"),
                 enabled = !state.busy,
             )
-            if (allowPublishMissing && lists != null && lists.missing.isNotEmpty()) {
-                actionRow(
-                    "publish",
-                    R.string.relay_list_publish,
-                    onPublishMissing,
-                    iconRes = R.drawable.ic_publish,
-                    explanationRes = R.string.explanation_relays_publish_missing,
-                    subtitleRes = R.string.relay_list_publish_help,
-                    modifier = Modifier.testTag("relay.publication.publish"),
-                    enabled = !state.busy,
-                )
-            }
-        }
     }
 }
