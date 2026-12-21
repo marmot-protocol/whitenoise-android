@@ -16,8 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
@@ -30,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -636,43 +633,7 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                 wordAccent = MaterialTheme.colorScheme.tertiary,
                 amoled = isAmoledSurfaceTheme(),
             )
-        var plainLayoutResult by remember(bodyText) { mutableStateOf<TextLayoutResult?>(null) }
-        var plainLayoutCoordinates by remember(bodyText) { mutableStateOf<LayoutCoordinates?>(null) }
-        if (presentedTtsSentenceLayoutReporter != null) {
-            LaunchedEffect(presentedTtsSentenceLayoutReporter, bodyText) {
-                presentedTtsSentenceLayoutReporter("plain", bodyText, plainLayoutResult, plainLayoutCoordinates)
-            }
-            DisposableEffect(presentedTtsSentenceLayoutReporter, bodyText) {
-                onDispose { presentedTtsSentenceLayoutReporter("plain", bodyText, null, null) }
-            }
-        }
-        val plainHighlight = presentedTtsLeafHighlightResolver?.invoke("plain", bodyText)
-        val searchMarking = LocalConversationSearchMarking.current
-        val searchNeedle = searchMarking?.needle?.takeIf { searchMarking.marks(record.messageIdHex) }
-        val searchHighlight =
-            remember(searchNeedle, bubbleContentColor) {
-                searchNeedle?.takeIf { it.isNotBlank() }?.let { needle ->
-                    // Tinting the bubble's own content colour keeps the marker readable on a white
-                    // incoming bubble, a tinted outgoing one and any custom colour.
-                    MessageSearchHighlight(
-                        needle = needle,
-                        fill = bubbleContentColor.copy(alpha = MESSAGE_SEARCH_HIGHLIGHT_ALPHA),
-                    )
-                }
-            }
-        val plainSearchRanges =
-            remember(searchHighlight?.needle, bodyText) {
-                searchHighlight?.let { messageSearchMatchRanges(bodyText, it.needle) }.orEmpty()
-            }
-        // Only read plainLayoutResult in composition when a TTS or search highlight actually needs to draw.
-        val plainHighlightModifier =
-            if (plainHighlight != null || (searchHighlight != null && plainSearchRanges.isNotEmpty())) {
-                Modifier
-                    .ttsReadAloudHighlight(plainLayoutResult, plainHighlight, highlightStyle)
-                    .messageSearchHighlight(plainLayoutResult, plainSearchRanges, searchHighlight)
-            } else {
-                Modifier
-            }
+        val searchHighlight = rememberBubbleSearchHighlight(record.messageIdHex, bubbleContentColor)
         val messageTextBody: @Composable () -> Unit = {
             if (renderMarkdownBody) {
                 readAloudMessageSemantics(
@@ -718,6 +679,18 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                     modifier = bodyMeasurementModifier,
                     messageContent = {
                         traceConversationUiSection(ConversationUiTrace.TEXT) {
+                            val plainBinding =
+                                rememberBubblePlainTextLayoutBinding(
+                                    bodyText = bodyText,
+                                    plainHighlight = presentedTtsLeafHighlightResolver?.invoke("plain", bodyText),
+                                    highlightStyle = highlightStyle,
+                                    searchHighlight = searchHighlight,
+                                    sentenceLayoutReporter = presentedTtsSentenceLayoutReporter,
+                                    onTextLayoutCallback = {
+                                        lastLineLayout = it
+                                        onPlainTextLayout(it)
+                                    },
+                                )
                             val sentenceActions =
                                 ttsSentenceAccessibilityActions(
                                     "plain",
@@ -729,6 +702,12 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                                     },
                                 )
                             ForwardTextActionsToMessageRow(sentenceActions)
+                            val semanticsModifier =
+                                if (sentenceActions.isNotEmpty()) {
+                                    Modifier.semantics { customActions = sentenceActions }
+                                } else {
+                                    Modifier
+                                }
                             Text(
                                 remember(bodyText) { EmojiShortcodes.annotate(AnnotatedString(bodyText)) },
                                 inlineContent = EmojiShortcodes.content(),
@@ -738,29 +717,11 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                                 fontStyle = if (deleted) FontStyle.Italic else null,
                                 modifier =
                                     plainTextSelectionModifier
-                                        .semantics { customActions = sentenceActions }
-                                        .then(plainHighlightModifier)
-                                        .onGloballyPositioned { coordinates ->
-                                            plainLayoutCoordinates = coordinates
-                                            presentedTtsSentenceLayoutReporter?.invoke(
-                                                "plain",
-                                                bodyText,
-                                                plainLayoutResult,
-                                                coordinates,
-                                            )
-                                        },
+                                        .then(semanticsModifier)
+                                        .then(plainBinding.highlightModifier)
+                                        .then(plainBinding.positionedModifier),
                                 maxLines = if (collapsible) MESSAGE_COLLAPSE_LINE_LIMIT + 1 else Int.MAX_VALUE,
-                                onTextLayout = {
-                                    lastLineLayout = it
-                                    plainLayoutResult = it
-                                    presentedTtsSentenceLayoutReporter?.invoke(
-                                        "plain",
-                                        bodyText,
-                                        it,
-                                        plainLayoutCoordinates,
-                                    )
-                                    onPlainTextLayout(it)
-                                },
+                                onTextLayout = plainBinding.onTextLayout,
                             )
                         }
                     },
