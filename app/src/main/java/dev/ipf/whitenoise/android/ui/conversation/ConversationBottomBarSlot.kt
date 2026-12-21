@@ -295,7 +295,7 @@ internal fun ConversationBottomBarSlot(
                     controller,
                     attachments.origin,
                     composerGate = input.presentation.gate,
-                    presentationAvailable = !input.transcriptRoutedAway && !input.freezeRoutePresentation,
+                    presentation = GiphyPickerPresentation(input.transcriptRoutedAway, input.freezeRoutePresentation),
                     onAccepted = actions::revealSent,
                 ),
             onOpenEmojiSettings =
