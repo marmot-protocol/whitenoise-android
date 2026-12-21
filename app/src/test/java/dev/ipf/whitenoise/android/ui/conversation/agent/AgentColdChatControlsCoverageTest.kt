@@ -25,6 +25,10 @@ class AgentColdChatControlsCoverageTest {
         assertTrue("must guard invite acceptance resolution", "!inviteAcceptanceResolutionPending" in prop)
         assertTrue("must guard blocked leave", "!showsBlockedLeave" in prop)
         assertTrue("must guard blocked DM and pending invite", "!outboundBlockedByBlockOrInvite" in prop)
+        assertTrue(
+            "must guard unresolved DM peer before verification",
+            "!(isDm && !membersVerified && dmPeerAccount == null)" in prop,
+        )
         assertTrue("must guard read-only window", "window.allowsSend" in prop)
         assertTrue("must reuse canAcceptReaction seeded membership rule", "canAcceptReaction(" in prop)
         assertTrue("must keep allowsSecretAnswerTo check", "allowsSecretAnswerTo(target.agent)" in requests)

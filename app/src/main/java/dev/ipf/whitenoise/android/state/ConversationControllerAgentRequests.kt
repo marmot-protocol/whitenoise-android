@@ -23,14 +23,17 @@ import dev.ipf.whitenoise.android.ui.conversation.agent.secretAnswersAllowed
  * positively seeded member chat before async `refreshMembers()` settles (#5878).
  *
  * Preserves every fail-closed safety gate (`inviteAcceptanceResolutionPending`, `showsBlockedLeave`,
- * `outboundBlockedByBlockOrInvite`, terminal group states, and `window.allowsSend`); secret-question answers still
- * enforce a verified 2-member roster separately via [allowsSecretAnswerTo] and live `groupMembers`.
+ * `outboundBlockedByBlockOrInvite`, terminal group states, and `window.allowsSend`), and keeps a known DM disabled
+ * before roster verification while its peer is still unresolved (`isDm && !membersVerified && dmPeerAccount == null`)
+ * so the block list runs once the peer resolves. Secret-question answers still enforce a verified 2-member roster
+ * separately via [allowsSecretAnswerTo] and live `groupMembers`.
  */
 internal val ConversationController.canSendAgentControl: Boolean
     get() =
         !inviteAcceptanceResolutionPending &&
             !showsBlockedLeave &&
             !outboundBlockedByBlockOrInvite &&
+            !(isDm && !membersVerified && dmPeerAccount == null) &&
             window.allowsSend &&
             canAcceptReaction(
                 accountRef = conversationAccountRef,

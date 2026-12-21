@@ -75,7 +75,8 @@ class AgentColdChatControlsTest {
                 val admitted = controller.sendAgentRequest(shown, AgentRequest.Interrupt("Stop"), "cold-stop")
                 assertEquals(app.toast?.diagnosticReport, "accepted", admitted?.eventId)
                 assertEquals(1, published.size)
-                assertEquals(1, timelineReads.get())
+                val readsBeforeSecret = timelineReads.get()
+                assertEquals(2, readsBeforeSecret)
 
                 val questionItem = shown.copy(rowId = "cold-secret-question")
                 val secretRequest =
@@ -89,7 +90,7 @@ class AgentColdChatControlsTest {
                     controller.sendAgentRequest(questionItem, secretRequest, "cold-secret"),
                 )
                 assertEquals(1, published.size)
-                assertEquals("secret refusal must stop before marmotIo", 1, timelineReads.get())
+                assertEquals("secret refusal must stop before marmotIo", readsBeforeSecret, timelineReads.get())
                 assertEquals(
                     AppText.Resource(R.string.agent_question_secret_refused),
                     app.toast?.title,
@@ -147,8 +148,54 @@ class AgentColdChatControlsTest {
         }
 
     /**
-     * Unseeded chats, non-member states, pending invites, terminal groups, and blocked or unresolved DM block mirrors
-     * fail closed on `canSendAgentControl`.
+     * A cold DM with an empty roster cache stays disabled until roster verification resolves the peer and runs the
+     * block check; an unblocked peer then enables agent controls while a blocked peer stays disabled.
+     */
+    @Test
+    fun coldDmWithEmptyRosterCacheStaysDisabledUntilPeerResolves() =
+        runBlocking {
+            val fixture = ZeroFetchGuardFixtures.newFixture()
+            try {
+                val unblockedDm =
+                    ConversationController(
+                        appState = fixture.state,
+                        initialGroup = group(pending = false, name = ""),
+                        initialIsDm = true,
+                        initialMemberSnapshot = null,
+                        groupRosterReader = { _, groupIdHex -> dmRoster(groupIdHex) },
+                    )
+                try {
+                    assertFalse("unresolved DM peer starts disabled", unblockedDm.canSendAgentControl)
+                    unblockedDm.retryMembers()
+                    assertTrue("resolved unblocked DM peer enables agent controls", unblockedDm.canSendAgentControl)
+                } finally {
+                    unblockedDm.onCleared()
+                }
+
+                ZeroFetchGuardFixtures.installBlockedSender(fixture.state, SENDER_HEX)
+                val blockedDm =
+                    ConversationController(
+                        appState = fixture.state,
+                        initialGroup = group(pending = false, name = ""),
+                        initialIsDm = true,
+                        initialMemberSnapshot = null,
+                        groupRosterReader = { _, groupIdHex -> dmRoster(groupIdHex) },
+                    )
+                try {
+                    assertFalse("blocked cold DM starts disabled", blockedDm.canSendAgentControl)
+                    blockedDm.retryMembers()
+                    assertFalse("blocked DM stays disabled after peer resolves", blockedDm.canSendAgentControl)
+                } finally {
+                    blockedDm.onCleared()
+                }
+            } finally {
+                fixture.close()
+            }
+        }
+
+    /**
+     * Row-seeded groups with an empty roster cache remain eligible, while non-member states, pending invites,
+     * terminal groups, and blocked or unresolved DM block mirrors fail closed on `canSendAgentControl`.
      */
     @Test
     fun nonMembersPendingInvitesTerminalGroupsAndBlockedDmsFailClosed() {
@@ -162,6 +209,12 @@ class AgentColdChatControlsTest {
             )
             assertColdAgentControlAllowed(
                 fixture.state,
+                group(pending = false, name = "Row Seeded Group"),
+                snapshot = null,
+                initialIsDm = false,
+            )
+            assertColdAgentControlAllowed(
+                fixture.state,
                 group(pending = false, name = ""),
                 membersSnapshot(SENDER_HEX),
                 initialIsDm = true,
@@ -169,7 +222,6 @@ class AgentColdChatControlsTest {
 
             val cases =
                 listOf(
-                    group(pending = false, name = "Unseeded") to null,
                     group(pending = true, name = "Pending Invite") to membersSnapshot(SENDER_HEX),
                     group(pending = false, name = "Removed").copy(selfMembership = SelfMembershipFfi.REMOVED) to
                         membersSnapshot(SENDER_HEX),
@@ -216,7 +268,7 @@ class AgentColdChatControlsTest {
     private fun assertColdAgentControlAllowed(
         appState: dev.ipf.whitenoise.android.state.WhiteNoiseAppState,
         initialGroup: dev.ipf.marmotkit.AppGroupRecordFfi,
-        snapshot: dev.ipf.whitenoise.android.state.GroupMemberSnapshot,
+        snapshot: dev.ipf.whitenoise.android.state.GroupMemberSnapshot?,
         initialIsDm: Boolean,
     ) {
         val controller =
@@ -255,6 +307,38 @@ class AgentColdChatControlsTest {
             controller.onCleared()
         }
     }
+
+    /** Builds a 2-member DM roster containing the viewer and [SENDER_HEX]. */
+    private fun dmRoster(groupIdHex: String): GroupRosterFfi =
+        GroupRosterFfi(
+            groupIdHex = groupIdHex,
+            members =
+                listOf(
+                    GroupMemberDetailsFfi(
+                        memberIdHex = ACCOUNT_ID,
+                        account = ACCOUNT,
+                        local = true,
+                        isAdmin = true,
+                        isSelf = true,
+                        npub = "npub-$ACCOUNT_ID",
+                        displayName = null,
+                    ),
+                    GroupMemberDetailsFfi(
+                        memberIdHex = SENDER_HEX,
+                        account = null,
+                        local = false,
+                        isAdmin = false,
+                        isSelf = false,
+                        npub = "npub-$SENDER_HEX",
+                        displayName = null,
+                    ),
+                ),
+            epoch = 1uL,
+            rosterRevision = 1uL,
+            selfMembership = SelfMembershipFfi.MEMBER,
+            memberCount = 2u,
+            lifecycleState = GroupLifecycleStateFfi.STABLE,
+        )
 
     /** Builds a fixture whose block-list mirror is intentionally unresolved, as during cold startup. */
     private fun unresolvedBlockFixture(): MediaDownloadIntegrationFixture =
