@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.SendSummaryFfi
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /** Publishes a retained send under the group commit lock after checking its live composer model choice. */
 internal suspend fun ConversationController.publishQueuedMedia(
@@ -15,11 +17,14 @@ internal suspend fun ConversationController.publishQueuedMedia(
         val accepted =
             admitComposerMediaAgentPrompt(account, retained) {
                 requireOptimisticSendNotCancelled(key)
-                check(mediaUploadSessionStillCurrent(account))
+                currentCoroutineContext().ensureActive()
+                retained.admissionDispatched = true
                 mediaPublisher?.invoke(account, group.groupIdHex, references, retained.caption)
                     ?: admitRetainedMedia(account, references, retained, tempId)
             }
+        val stagedReply = retained.takeStagedReplyForAcceptance()
         recordOptimisticSendAcceptance(key, accepted)
+        if (stagedReply != null) consumeAcceptedReplyDraft(account, stagedReply)
         accepted
     }
 

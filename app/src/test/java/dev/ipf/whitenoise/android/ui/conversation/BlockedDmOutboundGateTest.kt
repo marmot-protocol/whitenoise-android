@@ -16,14 +16,17 @@ import dev.ipf.marmotkit.GroupRosterFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.core.agent.AgentItem
+import dev.ipf.whitenoise.android.core.agent.AgentItemBody
+import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
-import dev.ipf.whitenoise.android.state.AgentRequestTarget
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.isEligibleForwardTarget
 import dev.ipf.whitenoise.android.state.isForwardTargetDmPeerBlocked
+import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.state.sendAgentRequest
 import dev.ipf.whitenoise.android.state.textSendAccount
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.ACCOUNT_ID
@@ -61,6 +64,20 @@ class BlockedDmOutboundGateTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val approval =
+        AgentItem(
+            rowId = "row-1",
+            agentPubkeyHex = SENDER_HEX,
+            version = 1,
+            state = AgentItemState.Waiting,
+            title = "Approval",
+            text = "",
+            itemId = "approval",
+            session = "session",
+            turn = "turn",
+            body = AgentItemBody.Approval(emptyList(), answeredChoiceId = null),
+        )
+
     /** Blocked DMs refuse send, delete-for-everyone, reactions, and agent requests until the peer is unblocked. */
     @Test
     fun blockedDmRefusesOutboundControllerMutationsUntilUnblocked() =
@@ -89,7 +106,7 @@ class BlockedDmOutboundGateTest {
                     assertFalse(localReactionIntentCalled)
                     assertNull(
                         controller.sendAgentRequest(
-                            target = AgentRequestTarget(rowId = "row-1", agent = SENDER_HEX),
+                            item = approval,
                             request = AgentRequest.Choice(choiceId = "allow", words = "Allow"),
                             token = "token-1",
                         ),
@@ -133,7 +150,7 @@ class BlockedDmOutboundGateTest {
                     assertFalse(localReactionIntentCalled)
                     assertNull(
                         controller.sendAgentRequest(
-                            target = AgentRequestTarget(rowId = "row-1", agent = SENDER_HEX),
+                            item = approval,
                             request = AgentRequest.Choice(choiceId = "allow", words = "Allow"),
                             token = "token-1",
                         ),
@@ -298,9 +315,12 @@ class BlockedDmOutboundGateTest {
                         isActionMenuOpen = menuOpen.value,
                         onActionMenuOpenChange = { menuOpen.value = it },
                         readOnly = readOnly.value,
+                        restrictLocalActions = controller.restrictsLocalMessageActions,
                     ).Content()
                 }
                 composeRule.waitForIdle()
+                composeRule.onNodeWithText(context.getString(R.string.forward)).assertDoesNotExist()
+                composeRule.onNodeWithText(context.getString(R.string.select)).assertDoesNotExist()
                 clickMessageMenuDelete(context)
                 composeRule.onNodeWithText(context.getString(R.string.delete_for_me)).assertIsDisplayed()
                 composeRule.onNodeWithText(context.getString(R.string.delete_for_everyone)).assertDoesNotExist()

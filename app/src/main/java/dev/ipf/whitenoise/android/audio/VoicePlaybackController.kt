@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.os.SystemClock
 import android.util.Log
+import dev.ipf.whitenoise.android.media.sandbox.AutomaticAvDomain
 import dev.ipf.whitenoise.android.state.StalenessGuard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -35,13 +36,10 @@ object VoicePlaybackController {
     private const val TICK_INTERVAL_MS = 60L
     private const val DUCK_VOLUME = 0.2f
 
-    // Audio codecs can land a little before the requested position; a completion
-    // this close to the latest target means that target has been reached.
+    // Codecs can settle slightly early; completions within this window satisfy the seek target.
     private const val SEEK_SETTLE_TOLERANCE_MS = 500
 
-    // A pending target only bridges a quick burst of taps. Past this window the
-    // player's own position is authoritative again, so a completion that was
-    // missed or landed off target cannot steer later seeks for the rest of a clip.
+    // Pending seek targets expire after this window so missed completions cannot steer later seeks.
     private const val PENDING_SEEK_WINDOW_MS = 1_000L
 
     /**
@@ -109,17 +107,11 @@ object VoicePlaybackController {
     private val playbackRequests = StalenessGuard()
     private val ephemeralHold = VoicePlaybackEphemeralHold()
 
-    // play() suspends while isolated voice playback prepares on IO; serialize callers so
-    // only one prepared player can ever reach start()/assignment.
+    // play() suspends while isolated voice playback prepares on IO; serialize callers.
     private val playSerializer = VoicePlaybackRequestSerializer()
 
     private var resumeOnAudioFocusGain = false
-
-    /** Platform headphone-disconnect source; tests replace it before playback starts. */
     internal var noisyRoutes: NoisyAudioRouteRegistrar = NoisyAudioRouteRegistrar.None
-
-    // Armed from a play request until focus is abandoned, so a disconnect
-    // during prepare or a transient-loss pause cannot leave speech on the speaker.
     private val noisyListener = NoisyAudioRouteListener({ noisyRoutes }) { pause() }
     private var duckedForAudioFocusLoss = false
     private val speechAudioAttributes: AudioAttributes =
@@ -196,31 +188,38 @@ object VoicePlaybackController {
         }.onFailure { Log.w(TAG, "voice_playback_speed_update_failed") }
     }
 
-    /**
-     * Quick metadata probe so a bubble can show the clip's total duration
-     * before the user taps Play. Result cached per file path.
-     */
-    suspend fun probeDuration(file: File): Int {
-        val path = file.absolutePath
-        durationCache.get(path)?.let { return it }
-        val generation = durationCache.captureGeneration()
-        val probed =
-            withContext(Dispatchers.IO) {
-                dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
-                    .probe(file, 1, false)
-                    ?.durationMs
-                    ?.coerceAtMost(Int.MAX_VALUE.toLong())
-                    ?.toInt() ?: 0
-            }
-        durationCache.putIfCurrent(path, probed, generation)
-        return probed
-    }
+    /** Returns a synchronously cached clip duration for [cacheKey], or null if unprobed. */
+    fun cachedDuration(cacheKey: String): Int? = durationCache.get(cacheKey)
 
-    private fun recordPlayerDuration(
+    /** Drops any cached clip duration for [cacheKey] after corrupt-cache invalidation. */
+    fun removeCachedDuration(cacheKey: String) = durationCache.remove(cacheKey)
+
+    /** Probes clip duration in ms and caches positive results under [cacheKey]. */
+    internal suspend fun probeDuration(
         file: File,
+        cacheKey: String = file.absolutePath,
+        domain: AutomaticAvDomain? = null,
+    ): Int = durationCache.probeOrGet(file, cacheKey, domain)
+
+    /** Resolves and caches the initial playback duration under [cacheKey] without running an extra metadata probe. */
+    private fun recordPlayerDuration(
+        cacheKey: String,
         mp: VoicePlaybackPlayer,
         generation: Long,
-    ): Int = mp.duration.also { durationCache.putIfCurrent(file.absolutePath, it, generation) }
+    ): Int = durationCache.resolveInitialDuration(cacheKey, mp.duration, generation)
+
+    /** Applies a live stream duration update for the active player and records it in [durationCache]. */
+    private fun applyLiveDuration(
+        sourcePlayer: VoicePlaybackPlayer,
+        cacheKey: String,
+        durationMs: Int,
+        generation: Long,
+    ) {
+        if (player === sourcePlayer && durationMs > 0) {
+            durationCache.putIfCurrent(cacheKey, durationMs, generation)
+            if (_state.value.durationMs != durationMs) _state.value = _state.value.copy(durationMs = durationMs)
+        }
+    }
 
     /** Clears cached clip durations and invalidates any in-flight probes across account or wipe boundaries. */
     fun clearDurationCache() = durationCache.clear()
@@ -239,19 +238,32 @@ object VoicePlaybackController {
         durationMs: Int,
     ) = durationCache.seedForTest(file, durationMs)
 
-    /**
-     * Start playback for [key] backed by [file]. If [key] is already the
-     * paused track, resume from the existing position; otherwise tear down
-     * the current player and start fresh. Any other key playing is stopped.
-     */
+    /** Start or resume [key] from [file]; rejects stale [expectedGeneration] before preparing. */
+    @Suppress("LongParameterList")
     suspend fun play(
         key: String,
         file: File,
         ownerKey: String? = null,
         source: VoicePlaybackSource? = null,
+        expectedGeneration: Long? = null,
+        durationCacheKey: String = file.absolutePath,
     ): PlaybackStartResult =
-        playSerializer.withSerializedPlayback {
-            ephemeralHold.withPreparedFile(file, { player != null }) { playLocked(key, file, ownerKey, source) }
+        ephemeralHold.withQueuedFile(file) { onHandedOff ->
+            val fence = expectedGeneration ?: nextPlaybackGeneration()
+            playSerializer.withSerializedPlayback {
+                if (!playbackRequests.isCurrent(fence)) {
+                    PlaybackStartResult.Superseded
+                } else {
+                    onHandedOff()
+                    ephemeralHold.withPreparedFile(file, { player != null }) {
+                        if (!playbackRequests.isCurrent(fence)) {
+                            PlaybackStartResult.Superseded
+                        } else {
+                            playLocked(key, file, ownerKey, source, durationCacheKey)
+                        }
+                    }
+                }
+            }
         }
 
     /** Prepares one player and publishes it only while this request remains newest. */
@@ -260,34 +272,19 @@ object VoicePlaybackController {
         file: File,
         ownerKey: String?,
         source: VoicePlaybackSource?,
+        durationCacheKey: String,
     ): PlaybackStartResult {
         val playGeneration = nextPlaybackGeneration()
-        // A user tap after transient loss must not wait forever for an OEM to
-        // deliver AUDIOFOCUS_GAIN. Drop the retained request so requestFocus()
-        // below performs a fresh arbitration and can still deny us cleanly.
         if (resumeOnAudioFocusGain) abandonFocus()
         clearAudioFocusInterruption(restoreVolume = true)
-        val previousSource = _state.value.source
-        val sameSource =
-            previousSource?.let {
-                source != null &&
-                    it.accountRef == source.accountRef &&
-                    it.groupIdHex == source.groupIdHex &&
-                    it.messageIdHex == source.messageIdHex
-            } ?: (source == null)
+        val sameSource = _state.value.source.samePlaybackSource(source)
         if (currentKey == key && player != null && sameSource) {
-            // User-paused playback abandons focus, so reacquire it before
-            // resuming. A user retry after transient loss also arrives here
-            // after dropping its retained request above.
-            if (!requestFocus()) {
-                // Focus denied — stay paused rather than playing unfocused.
-                return PlaybackStartResult.FocusDenied
-            }
+            if (!requestFocus()) return PlaybackStartResult.FocusDenied
             val activePlayer = player ?: return PlaybackStartResult.StartFailed
             if (!startCurrentPlayer(activePlayer)) return PlaybackStartResult.StartFailed
             currentOwnerKey = ownerKey
-            _state.value =
-                _state.value.copy(key = key, isPlaying = true, durationMs = activePlayer.duration, source = source)
+            val durationMs = activePlayer.positiveDurationOr(_state.value.durationMs)
+            _state.value = _state.value.copy(key = key, isPlaying = true, durationMs = durationMs, source = source)
             startTicker()
             return PlaybackStartResult.Resumed
         }
@@ -297,9 +294,7 @@ object VoicePlaybackController {
         noisyListener.arm()
         val sessionId = ++nextSessionId
         _state.value = PlaybackState(key = key, speed = currentSpeed, source = source, sessionId = sessionId)
-        // Cancellation can land after preparation succeeds but before withContext delivers the
-        // player back here; the prompt-cancellation guarantee then discards it. Hold it outside
-        // so this request releases what it created and nothing else can (#370).
+        // Hold prepared outside withContext so prompt cancellation still releases it (#370).
         var prepared: VoicePlaybackPlayer? = null
         val mp =
             try {
@@ -328,14 +323,9 @@ object VoicePlaybackController {
             if (_state.value.sessionId == sessionId) _state.value = PlaybackState()
             return PlaybackStartResult.Superseded
         }
-        // Serialize adapter callbacks with Main-owned controller state; the exact
-        // player guard also rejects events queued before a source replacement.
+        // Serialize callbacks on Main and guard by exact player instance to ignore stale events (#470).
         mp.setOnCompletionListener { p ->
             scope.launch {
-                // Bind to this player instance. A queued completion for a clip
-                // whose player was already torn down by a newer play() can land
-                // mid-transition. Without this guard it would reset state or
-                // auto-advance the wrong clip (onCompletion of the old key). See #470.
                 if (player !== p) return@launch
                 val completed = currentKey
                 val completedOwner = currentOwnerKey
@@ -348,12 +338,12 @@ object VoicePlaybackController {
             }
         }
         mp.setOnSeekCompleteListener { p -> scope.launch { settlePendingSeek(p) } }
+        mp.setOnDurationChangedListener { p, ms ->
+            scope.launch { applyLiveDuration(p, durationCacheKey, ms, durationGeneration) }
+        }
         mp.setOnErrorListener { p, what, extra ->
             scope.launch {
                 Log.w(TAG, "Voice playback error what=$what extra=$extra")
-                // Same stale-callback guard as completion (#470): only the active
-                // player's error tears playback down; a superseded player has
-                // already been released by the play() that replaced it.
                 if (player === p) {
                     val failedKey = currentKey
                     releasePlayerInternal()
@@ -375,19 +365,9 @@ object VoicePlaybackController {
         player = mp
         currentKey = key
         currentOwnerKey = ownerKey
-        val reportedDurationMs = recordPlayerDuration(file, mp, durationGeneration)
+        val reportedDurationMs = recordPlayerDuration(durationCacheKey, mp, durationGeneration)
         applySpeedToActive()
-        _state.value =
-            PlaybackState(
-                key = key,
-                isPlaying = true,
-                positionMs = 0,
-                durationMs = reportedDurationMs,
-                speed = currentSpeed,
-                source = source,
-                sessionId = sessionId,
-                ready = true,
-            )
+        _state.value = PlaybackState(key, true, 0, reportedDurationMs, currentSpeed, source, sessionId, ready = true)
         startTicker()
         return PlaybackStartResult.Started
     }
@@ -497,7 +477,7 @@ object VoicePlaybackController {
         _state.value =
             _state.value.copy(
                 isPlaying = true,
-                durationMs = runCatching { mp.duration }.getOrDefault(_state.value.durationMs),
+                durationMs = mp.positiveDurationOr(_state.value.durationMs),
             )
         startTicker()
     }
@@ -558,11 +538,10 @@ object VoicePlaybackController {
         if (resumeOnAudioFocusGain) abandonFocus()
         clearAudioFocusInterruption(restoreVolume = true)
         if (!requestFocus() || !startCurrentPlayer(active)) return false
-        val reportedDuration = runCatching { active.duration }.getOrDefault(0)
         _state.value =
             _state.value.copy(
                 isPlaying = true,
-                durationMs = reportedDuration.takeIf { it > 0 } ?: _state.value.durationMs,
+                durationMs = active.positiveDurationOr(_state.value.durationMs),
             )
         startTicker()
         return true
@@ -680,7 +659,7 @@ object VoicePlaybackController {
                 _state.value =
                     pausedState.copy(
                         isPlaying = true,
-                        durationMs = runCatching { activePlayer.duration }.getOrDefault(pausedState.durationMs),
+                        durationMs = activePlayer.positiveDurationOr(pausedState.durationMs),
                     )
                 startTicker()
                 true
@@ -695,16 +674,9 @@ object VoicePlaybackController {
     ): Boolean {
         nextPlaybackGeneration()
         val mp = player?.takeIf { currentKey == key } ?: return false
-        // Read mp.duration once, inside a guard: if the player has been driven
-        // into the Error state but not yet nulled (OnError/OnCompletion post
-        // releasePlayerInternal() to Main, leaving a window where player != null
-        // and the player is in Error), getDuration() throws IllegalStateException.
-        // Fall back to the last known duration so a seek can never crash the UI,
-        // and likewise when a ready codec reports a non-positive duration. With
-        // no known length there is no bound to clamp to, so the seek is skipped
-        // rather than restarting the clip from zero.
-        val duration =
-            runCatching { mp.duration }.getOrNull()?.takeIf { it > 0 } ?: _state.value.durationMs
+        // Guard mp.duration against Error-state IllegalStateException or non-positive codec length; fall back
+        // to the cached duration and skip seeking if no valid duration is known.
+        val duration = mp.positiveDurationOr(_state.value.durationMs)
         // A player in an invalid state rejects the seek; only an accepted seek moves the published playhead.
         val clamped = positionMs.coerceIn(0, duration.coerceAtLeast(0))
         val seeked = duration > 0 && runCatching { mp.seekTo(clamped) }.isSuccess
@@ -722,7 +694,9 @@ object VoicePlaybackController {
         _state.value = PlaybackState()
     }
 
-    /** Invalidates older player preparation and returns the new request token. */
+    /** Current request generation so deferred autoplay can detect newer user playback controls. */
+    internal fun currentPlaybackGeneration(): Long = playbackRequests.capture()
+
     private fun nextPlaybackGeneration(): Long = playbackRequests.advance()
 
     private fun releasePlayerInternal() {

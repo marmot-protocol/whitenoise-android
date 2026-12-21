@@ -11,6 +11,14 @@
           "NTF-003",
           "NTF-020"
         ]
+      },
+      {
+        "surface": "Process-owned history import reads keep the receiving account awake during a brief screen lock",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateMaintenanceLifecycle.kt",
+        "anchor": "internal suspend fun WhiteNoiseAppState.readPostLinkHistory(",
+        "test_ids": [
+          "SET-061"
+        ]
       }
     ]
   },

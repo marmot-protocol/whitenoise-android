@@ -21,6 +21,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +39,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
+import dev.ipf.whitenoise.android.ui.common.ProvideLookalikeRows
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.rememberSurfaceContainerLowBackdrop
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
@@ -127,6 +129,7 @@ internal fun groupDetailsMemberSections(inputs: GroupDetailsMembersInputs): Grou
                 suppressChrome = roster.suppressChrome,
                 inviteDeliveries = inviteDeliveries,
                 accountDeviceBlock = accountDeviceBlockers[member.memberIdHex.lowercase()],
+                onCopy = { clipboard.copy(it) },
             )
         }
     val pendingInviteRow: @Composable (GroupPendingInvite) -> Unit = { invite ->
@@ -136,17 +139,7 @@ internal fun groupDetailsMemberSections(inputs: GroupDetailsMembersInputs): Grou
         membersAutoOpened = false
         membersExpanded = true
     }
-    val rosterLoadError: @Composable () -> Unit = {
-        val state = controller.memberRosterState
-        if (!isDm &&
-            (
-                state == dev.ipf.whitenoise.android.state.GroupRosterLoadState.FAILED ||
-                    state == dev.ipf.whitenoise.android.state.GroupRosterLoadState.INCONSISTENT
-            )
-        ) {
-            rosterLoadStatus()
-        }
-    }
+    val rosterLoadError = memberRosterLoadError(controller, isDm, rosterLoadStatus)
     return GroupDetailsMemberSections(
         roster = memberRoster,
         header = memberHeader,
@@ -157,6 +150,24 @@ internal fun groupDetailsMemberSections(inputs: GroupDetailsMembersInputs): Grou
         inviteDeliveries = inviteDeliveries,
     )
 }
+
+/** Shows the roster load failure callout for groups whose authoritative member list failed or diverged. */
+private fun memberRosterLoadError(
+    controller: dev.ipf.whitenoise.android.state.ConversationController,
+    isDm: Boolean,
+    rosterLoadStatus: @Composable () -> Unit,
+): @Composable () -> Unit =
+    {
+        val state = controller.memberRosterState
+        if (!isDm &&
+            (
+                state == dev.ipf.whitenoise.android.state.GroupRosterLoadState.FAILED ||
+                    state == dev.ipf.whitenoise.android.state.GroupRosterLoadState.INCONSISTENT
+            )
+        ) {
+            rosterLoadStatus()
+        }
+    }
 
 /** Single 1-line hub row for Group Details linking to the full searchable, filterable Members page. */
 internal fun SettingsGroupScope.groupMembersHubRow(
@@ -243,30 +254,55 @@ internal fun GroupDetailsMembersPage(
         val lists = if (rosterReady) memberRoster() else null
         val memberCount = lists?.visible?.size ?: 0
         val roster = rememberMembersPageRoster(detailsMorph, membersExpanded, membersListState, memberCount)
-        GroupMembersScreen(
-            onBack = closeMembers,
-            listState = membersListState,
-            feedback = groupFeedback,
-            roster = roster,
-        ) {
-            if (lists == null) {
-                item(key = "roster-status") { rosterLoadStatus() }
-            } else {
-                val visibleMembers = lists.visible
-                val keys = groupMemberRowKeys(visibleMembers)
-                item(key = "roster-header") { PinnedWhile(memberSearchOpen) { memberHeader(visibleMembers) } }
-                items(
-                    count = visibleMembers.size,
-                    key = { keys[it] },
-                    contentType = { GROUP_MEMBER_ROW_CONTENT_TYPE },
-                ) { index ->
-                    memberRow(index, visibleMembers[index], visibleMembers.size, roster)
+        val appState = inputs.sheets.appState
+        val visibleMembers = lists?.visible
+        val memberKeys = remember(visibleMembers) { visibleMembers?.let(::groupMemberRowKeys).orEmpty() }
+        val pendingInvites = rememberGroupPendingInvites(lists != null, controller, inviteDeliveries)
+        ProvideLookalikeRows(appState, controller.boundAccountRef ?: appState.activeAccountRef) {
+            GroupMembersScreen(
+                onBack = closeMembers,
+                listState = membersListState,
+                feedback = groupFeedback,
+                roster = roster,
+            ) {
+                if (visibleMembers == null) {
+                    item(key = "roster-status") { rosterLoadStatus() }
+                } else {
+                    item(key = "roster-header") { PinnedWhile(memberSearchOpen) { memberHeader(visibleMembers) } }
+                    items(
+                        count = visibleMembers.size,
+                        key = { memberKeys[it] },
+                        contentType = { GROUP_MEMBER_ROW_CONTENT_TYPE },
+                    ) { index ->
+                        memberRow(index, visibleMembers[index], visibleMembers.size, roster)
+                    }
+                    items(
+                        items = pendingInvites,
+                        key = { "${it.queued}:${it.memberRef}" },
+                    ) { pendingInviteRow(it) }
                 }
-                items(groupPendingInvites(controller, inviteDeliveries)) { pendingInviteRow(it) }
             }
         }
     }
 }
+
+/** Memoizes pending invite rows when the members roster is loaded. */
+@Composable
+private fun rememberGroupPendingInvites(
+    loaded: Boolean,
+    controller: dev.ipf.whitenoise.android.state.ConversationController,
+    inviteDeliveries: GroupInviteDeliveries?,
+): List<GroupPendingInvite> =
+    remember(
+        loaded,
+        controller.members,
+        controller.pendingInviteMemberRefs,
+        inviteDeliveries,
+        inviteDeliveries?.deliveries,
+        inviteDeliveries?.rosterAtRead,
+    ) {
+        if (loaded) groupPendingInvites(controller, inviteDeliveries) else emptyList()
+    }
 
 /**
  * Full roster destination: the Members title over a plain back arrow, with no top-bar actions and no

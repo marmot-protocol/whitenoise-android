@@ -28,12 +28,11 @@
         ]
       },
       {
-        "surface": "Jump to newest reaches the newest edge, waiting out a history page already loading",
+        "surface": "Jump to newest skips the page request when the newest row is already loaded and measured",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationLatestWindowReturn.kt",
-        "anchor": "internal suspend fun ConversationController.loadToNewestEdge(",
+        "anchor": "internal suspend fun ConversationController.placeNewestEdge(",
         "test_ids": [
-          "CON-098",
-          "CON-077"
+          "CON-098"
         ]
       }
     ]

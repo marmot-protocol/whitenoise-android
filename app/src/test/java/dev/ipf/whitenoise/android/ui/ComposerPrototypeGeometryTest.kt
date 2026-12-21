@@ -59,14 +59,15 @@ class ComposerPrototypeGeometryTest {
     private var accepted: (() -> Unit)? = null
     private var sentText: String? = null
 
+    /** The idle row fills the conversation width and keeps all three controls at least 48 dp tall. */
     @Test fun readingRowKeepsAddEmojiAndSendBelowTheGrip() {
         render(ComposerTextState(TextFieldValue()))
         val surface = composeRule.onNodeWithTag(COMPOSER_PILL_SURFACE_TAG).fetchSemanticsNode().boundsInRoot
         val add = actionBounds(R.string.attach_options)
         val emoji = actionBounds(R.string.open_emoji_picker)
         val send = actionBounds(R.string.send)
-        assertEquals(16f, surface.left, 1f)
-        assertEquals(328f, surface.width, 1f)
+        assertEquals(12f, surface.left, 1f)
+        assertEquals(336f, surface.width, 1f)
         // One 24 dp line with the 12 dp grip inset above and the same inset below, matching the 48 dp controls.
         assertEquals(48f, surface.height, 1f)
         assertTrue(add.center.x < emoji.center.x && emoji.center.x < send.center.x)
@@ -169,12 +170,14 @@ class ComposerPrototypeGeometryTest {
         assertEquals(108f, surface.height, 1f)
     }
 
+    /** A 240 dp RTL window with doubled text size keeps the 12 dp margins and preserves the draft selection. */
     @Test fun narrowLargeTextRtlPreservesDraftAndMirrorsControlOrder() {
         val draft = TextFieldValue("Draft", TextRange(2))
         val state = ComposerTextState(draft)
         render(state, width = 240, fontScale = 2f, direction = LayoutDirection.Rtl)
         val surface = composeRule.onNodeWithTag(COMPOSER_PILL_SURFACE_TAG).fetchSemanticsNode().boundsInRoot
         val editor = composeRule.onNode(hasSetTextAction()).fetchSemanticsNode()
+        assertEquals(216f, surface.width, 1f)
         assertTrue(surface.height > 80f)
         assertTrue(editor.boundsInRoot.width > 0f)
         assertTrue(editor.boundsInRoot.left >= surface.left && editor.boundsInRoot.right <= surface.right)

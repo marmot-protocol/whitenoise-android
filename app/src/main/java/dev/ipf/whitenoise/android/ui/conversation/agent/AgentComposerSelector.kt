@@ -16,7 +16,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,7 +39,9 @@ import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.agentShortcutPinned
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
+import dev.ipf.whitenoise.android.state.eligibleControllerTargetHex
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerActionRowHeight
@@ -82,11 +83,14 @@ private fun AgentComposerSelector(
     modifier: Modifier,
 ) {
     // Agents in a direct chat hear every message, so only a group chat offers a target.
-    val target = messageTarget?.takeIf { !controller.isDirectConversation }
-    val toggleScope = rememberCoroutineScope()
+    val target = messageTarget?.takeIf { !controller.isDirectConversation && controller.editingMessageId == null }
     val (entries, senders) = rememberAgentSelectorEntries(appState, controller, agents)
+    val account = controller.conversationAccountRef
+    val group = controller.group.groupIdHex
+    val pinned = appState.agentShortcutPinned(account, group)
+    val currentTarget = eligibleControllerTargetHex(controller, pinned, target?.pubkeyHex)
     AgentComposerSelector(
-        entries = entries.map { it.copy(targeted = target?.targets(it.pubkeyHex) == true) },
+        entries = entries.map { it.copy(targeted = currentTarget.equals(it.pubkeyHex, ignoreCase = true)) },
         onSet = { entry, setting, value ->
             senders[entry.pubkeyHex]?.send(AgentRequest.Set(setting.id, value, "${setting.label} · $value"))
         },
@@ -95,9 +99,11 @@ private fun AgentComposerSelector(
         onTarget =
             target?.let { picked ->
                 { entry ->
-                    picked.toggleAsync(entry.pubkeyHex, appState, toggleScope) {
-                        !controller.isDirectConversation &&
-                            appState.activeAccountRef == controller.conversationAccountRef
+                    if (appState.activeAccountRef == account &&
+                        appState.agentShortcutPinned(account, group) &&
+                        eligibleControllerTargetHex(controller, pinned = true, storedHex = entry.pubkeyHex) != null
+                    ) {
+                        picked.toggle(entry.pubkeyHex)
                     }
                 }
             },
@@ -183,9 +189,8 @@ internal fun rememberAgentSelectorEntries(
 }
 
 /**
- * The agent button and its menu. The button shows the agent that is working, then the targeted agent, then a lone
- * agent; several idle untargeted agents share the Agents mark. A single agent opens directly on its quick controls;
- * several agents open on a compact agent list that slides into any agent's controls.
+ * The composer shows the mention target before any working agent. The menu shows one agent's quick controls or
+ * a list with a mention toggle and settings entry for each agent.
  */
 @Composable
 @Suppress("LongParameterList") // The menu's content, its actions and the toolbar slot's inputs.
@@ -200,7 +205,7 @@ internal fun AgentComposerSelector(
     onAgentDetails: (String?) -> Unit = { onDetails() },
 ) {
     if (entries.isEmpty()) return
-    val face = rememberAgentButtonFace(entries)
+    val face = rememberAgentButtonFace(entries, LocalComposerAgentMention.current)
     val waitingEntry =
         entries.firstOrNull { it.status == AgentStatus.WaitingForYou }
             ?: entries.firstOrNull { it.status == AgentStatus.Waiting }
@@ -248,8 +253,8 @@ internal fun AgentComposerSelector(
 }
 
 /**
- * Each working agent's mark pulses independently. The description names the target without changing
- * the marks' geometry. Several idle, untargeted agents share the neutral Agents mark.
+ * The @ badge marks the agents the next message addresses. Several idle, unaddressed agents share the neutral
+ * Agents mark.
  */
 @Composable
 @Suppress("LongParameterList")
@@ -282,23 +287,23 @@ internal fun AgentSelectorButton(
                 val placeable = measurable.measure(Constraints.fixed(side, side))
                 layout(side, side) { placeable.placeRelative(0, 0) }
             },
+            contentAlignment = Alignment.Center,
         ) {
+            // Only the highlight is clipped round, so the @ badge in the face's corner stays whole.
             Box(
                 Modifier
                     .matchParentSize()
                     .shapedPressFeedback(press, CircleShape)
                     .background(if (expanded) openTint else Color.Transparent),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (face.shown == null) MultiAgentDisc(AgentAvatarSize) else AgentFaceMarks(face)
-            }
+            )
+            if (face.shown == null) MultiAgentDisc(AgentAvatarSize) else AgentFaceMarks(face)
         }
     }
 }
 
 /**
  * Builds the collapsed button's TalkBack label: the shown agent and its status, any other working agents by name, an
- * agent waiting on someone, and the agent the viewer's messages mention. Several idle untargeted agents are counted.
+ * agent waiting on someone, and the agents the next message addresses. Several idle unaddressed agents are counted.
  */
 @Composable
 private fun agentSelectorDescription(
@@ -321,11 +326,11 @@ private fun agentSelectorDescription(
             }
         description = stringResource(waiting, description, waitingEntry.name)
     }
-    val target = face.target
-    return if (target == null) {
+    return if (face.targets.isEmpty()) {
         description
     } else {
-        stringResource(R.string.agent_selector_description_with_target, description, target.name)
+        val addressed = listNames(face.targets.map { it.name })
+        stringResource(R.string.agent_selector_description_with_target, description, addressed)
     }
 }
 

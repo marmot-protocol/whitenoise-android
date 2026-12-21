@@ -15,9 +15,10 @@
       },
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationReadingStartNavigation.kt",
-        "surface": "Fresh geometry after mention preposition",
-        "anchor": "placedOffset = layout.readingStartOffset",
+        "surface": "Direct mention placement uses current geometry and the older neighbour when needed",
+        "anchor": "val useOlderNeighbour =",
         "test_ids": [
+          "CON-028",
           "CON-032"
         ]
       },

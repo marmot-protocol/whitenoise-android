@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.design.AnimatedDropdownMenu
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
 /**
@@ -66,20 +67,29 @@ fun WhiteNoiseDropdownMenu(
                 } else {
                     MaterialTheme.colorScheme.onSurface
                 }
-            val (originModifier, activate) =
-                rememberMeasuredControlClick { origin ->
-                    if (surface.acceptsInput) {
-                        item.onOrigin?.invoke(origin)
-                        if (item.closesMenu) {
-                            // The menu stays composed through its exit, so the action starts on the tap.
-                            surface.closeNow {
-                                onDismissRequest()
-                                item.onClick()
-                            }
-                        } else {
+            val runAction: () -> Unit = {
+                if (surface.acceptsInput) {
+                    if (item.closesMenu) {
+                        // The menu stays composed through its exit, so the action starts on the tap.
+                        surface.closeNow {
+                            onDismissRequest()
                             item.onClick()
                         }
+                    } else {
+                        item.onClick()
                     }
+                }
+            }
+            val (originModifier, activate) =
+                if (item.onOrigin != null) {
+                    rememberMeasuredControlClick { origin ->
+                        if (surface.acceptsInput) {
+                            item.onOrigin.invoke(origin)
+                            runAction()
+                        }
+                    }
+                } else {
+                    Modifier to runAction
                 }
             WhiteNoiseDropdownMenuRow(item, contentColor, activate, originModifier)
         }
@@ -100,7 +110,8 @@ private fun WhiteNoiseMenuSectionLabel(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier =
             Modifier
-                .padding(horizontal = MenuSectionLabelInset, vertical = MenuSectionGap)
+                .padding(MenuDefaults.DropdownMenuItemContentPadding)
+                .padding(vertical = MenuSectionGap)
                 .semantics { heading() },
     )
 }
@@ -180,5 +191,4 @@ data class WhiteNoiseMenuItem(
 )
 
 private val MenuIconSize = 24.dp
-private val MenuSectionGap = 4.dp
-private val MenuSectionLabelInset = 12.dp
+private val MenuSectionGap = Dimens.spaceXs

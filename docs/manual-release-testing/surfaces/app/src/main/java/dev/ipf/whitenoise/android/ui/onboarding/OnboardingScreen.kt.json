@@ -61,6 +61,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingScreen.kt",
         "anchor": "R.string.identity_entry_error_import_failed",
         "test_ids": [
+          "ACC-012",
           "ONB-001",
           "ONB-004",
           "ONB-005",
@@ -81,22 +82,6 @@
           "ONB-008",
           "ONB-009",
           "ONB-011",
-          "ONB-024"
-        ]
-      },
-      {
-        "surface": "setting:onboarding_recover_setup_failed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingScreen.kt",
-        "anchor": "R.string.onboarding_recover_setup_failed",
-        "test_ids": [
-          "ONB-024"
-        ]
-      },
-      {
-        "surface": "setting:onboarding_recover_setup_success",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingScreen.kt",
-        "anchor": "R.string.onboarding_recover_setup_success",
-        "test_ids": [
           "ONB-024"
         ]
       },
@@ -206,6 +191,14 @@
         "anchor": "fun startSignInAction(action: OnboardingAction)",
         "test_ids": [
           "ONB-022"
+        ]
+      },
+      {
+        "surface": "Sign-out handover to the next signed-in profile",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingScreen.kt",
+        "anchor": "appState.signOutHandoverPending()",
+        "test_ids": [
+          "ACC-013"
         ]
       }
     ]

@@ -14,10 +14,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.coroutines.ContinuationInterceptor
 
 /** The one MDK read global message results make: a typed timeline page for the bound account. */
 internal fun interface GlobalSearchTimelineReader {
@@ -37,7 +39,7 @@ internal class GlobalSearchResultsEnvironment(
  * Owns one account's global message-search session (#1944). There is exactly one request generation: a new query
  * cancels the batch in flight and restarts the reducer, and a late completion from the old generation, or from a
  * previous account or runtime ([GlobalSearchResultsEnvironment.isCurrent]), never reaches [state]. Each batch reads
- * at most four MDK pages / 200 rows and returns its last continuation. Nothing outlives the session.
+ * at most four page rounds / 200 MDK rows and returns its last continuation. Nothing outlives the session.
  */
 @Suppress("TooManyFunctions") // One main-thread state owner; reportChanged is its only cross-thread entry.
 internal class GlobalSearchResultsController(
@@ -182,9 +184,17 @@ internal class GlobalSearchResultsController(
      */
     fun revoke(removed: Set<String> = emptySet()) {
         if (query == null || closed) return
+        state = checkedVisibility(state, removed)
+    }
+
+    /** Applies expiry and removal checks before publishing search rows. */
+    private fun checkedVisibility(
+        from: GlobalSearchResultsState,
+        removed: Set<String> = emptySet(),
+    ): GlobalSearchResultsState {
         val nowSeconds = (environment.nowMillis() / MILLIS_PER_SECOND).coerceAtLeast(0L).toULong()
         val reducer = GlobalSearchResultsReducer
-        state = applyQueued(reducer.withdraw(reducer.dropExpired(state, nowSeconds), removed))
+        return applyQueued(reducer.withdraw(reducer.dropExpired(from, nowSeconds), removed))
     }
 
     /** Drains changes queued by [reportChanged] onto [from] in arrival order. */
@@ -261,10 +271,7 @@ internal class GlobalSearchResultsController(
             scope.launch {
                 try {
                     if (debounceMillis > 0L) delay(debounceMillis)
-                    val next =
-                        withContext(environment.ioDispatcher) {
-                            completeGlobalSearchRequest(reader, environment, current, request, refreshBudget)
-                        }
+                    val next = readRequest(current, request, refreshBudget)
                     if (accepts(current)) {
                         val applies = state.inFlight == request
                         // Removals reported while the read ran and rows past their deadline leave before the next
@@ -286,6 +293,32 @@ internal class GlobalSearchResultsController(
                 }
                 if (accepts(current)) continueAfter()
             }
+    }
+
+    /** Reads on the IO dispatcher and publishes an early batch on the controller's dispatcher. */
+    private suspend fun readRequest(
+        current: GlobalSearchResultsQuery,
+        request: GlobalSearchPageRequest,
+        refreshBudget: Int,
+    ): (GlobalSearchResultsState) -> GlobalSearchResultsState {
+        val controllerDispatcher = currentCoroutineContext()[ContinuationInterceptor] ?: Dispatchers.Default
+        return withContext(environment.ioDispatcher) {
+            reader.completeGlobalSearchRequest(environment, current, request, refreshBudget) { matches ->
+                withContext(controllerDispatcher) { showFirstBodyMatches(current, request, matches) }
+            }
+        }
+    }
+
+    /** Applies the same owner, removal and expiry checks as a completed batch, without committing paging. */
+    private fun showFirstBodyMatches(
+        current: GlobalSearchResultsQuery,
+        request: GlobalSearchPageRequest,
+        matches: List<GlobalSearchResult>,
+    ) {
+        if (!accepts(current) || state.inFlight != request) return
+        val rows = matches.filter { it.key !in state.withdrawn }
+        val next = checkedVisibility(state.copy(firstBodyMatches = rows))
+        state = if (next.firstBodyMatches.isEmpty()) next else next.copy(carried = emptyList())
     }
 
     /**

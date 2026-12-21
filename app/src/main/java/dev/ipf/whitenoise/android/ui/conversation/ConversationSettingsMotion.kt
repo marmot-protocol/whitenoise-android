@@ -55,6 +55,7 @@ import dev.ipf.whitenoise.android.ui.common.surfaceMorphShape
 import dev.ipf.whitenoise.android.ui.navigation.ConversationRouteTransition
 import dev.ipf.whitenoise.android.ui.navigation.rememberConversationRouteTransition
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
+import dev.ipf.whitenoise.android.ui.settings.LocalSettingsMeasureBubbleCards
 import dev.ipf.whitenoise.android.ui.settings.SettingsCardMorph
 import dev.ipf.whitenoise.android.ui.settings.SettingsContour
 import dev.ipf.whitenoise.android.ui.settings.settingsMorphAnchorOutline
@@ -169,6 +170,17 @@ internal class ConversationSettingsMotion(
         )
 }
 
+/** Selects the active settings route, giving Chat Details priority if both flags are set. */
+internal fun conversationSettingsRoute(
+    showDetails: Boolean,
+    showComposerSettings: Boolean,
+): ConversationSettingsRoute? =
+    when {
+        showDetails -> ConversationSettingsRoute.Details
+        showComposerSettings -> ConversationSettingsRoute.Composer
+        else -> null
+    }
+
 @Composable
 internal fun rememberConversationSettingsMotion(
     target: ConversationSettingsRoute?,
@@ -239,6 +251,7 @@ internal fun ConversationSettingsPage(
     ConversationSettingsLayer(presentation.then(modifier), active = !motion.transcriptActive) {
         CompositionLocalProvider(
             LocalSettingsCardMorph provides motion.morph,
+            LocalSettingsMeasureBubbleCards provides true,
             LocalConversationSettingsMotion provides motion,
             LocalNativePageBody provides body,
             LocalScaffoldBodyInputBlocked provides inputBlocked,

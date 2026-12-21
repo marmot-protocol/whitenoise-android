@@ -10,6 +10,8 @@
         "test_ids": [
           "CHL-044",
           "CHL-045",
+          "CHL-053",
+          "CHL-052",
           "NAV-001",
           "NTF-009",
           "SEC-012",
@@ -106,6 +108,14 @@
         "anchor": "LocalRetainedGroupAvatarPixels provides retainedAvatarPreparation,",
         "test_ids": [
           "CHL-017"
+        ]
+      },
+      {
+        "surface": "Profile-sheet conversation open action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt",
+        "anchor": "profileOpenGroupAction(",
+        "test_ids": [
+          "PRO-016"
         ]
       }
     ]

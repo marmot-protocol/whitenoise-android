@@ -3,10 +3,14 @@
     <string name="lookalike_warning_high_title">Possible impersonator</string>
     <!-- Caution-severity title on a warning banner when an unknown account has a name or address similar to a contact. -->
     <string name="lookalike_warning_caution_title">Similar name</string>
+    <string name="lookalike_warning_address_title">Similar address</string>
     <!-- Warning body when an unknown account uses homoglyph or hidden lookalike characters matching a trusted contact (%1$s = existing contact name). -->
     <string name="lookalike_warning_homoglyph_body">This name uses lookalike characters similar to %1$s, but belongs to a different public key.</string>
     <!-- Warning body when an unknown account shares or closely matches a trusted contact's name (%1$s = existing contact name). -->
     <string name="lookalike_warning_name_body">This name is similar to %1$s, but belongs to a different public key.</string>
     <!-- Warning body when an unknown account's NIP-05 domain mimics a trusted contact's domain (%1$s = existing contact name). -->
     <string name="lookalike_warning_nip05_body">This address looks like %1$s, but belongs to a different public key.</string>
+    <!-- %1$s is the name of the known contact with a similar public profile picture. -->
+    <string name="lookalike_warning_picture_title">Similar profile picture</string>
+    <string name="lookalike_warning_picture_body">This account uses a profile picture similar to the one used by %1$s. The public keys are different.</string>
 </resources>

@@ -6,6 +6,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.state.AGENT_ANSWERS_SETTING_ID
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.currentControllerTargetHex
 
 /**
  * The empty composer's hint in a group whose agents answer only messages that mention them or reply to them: names the
@@ -17,7 +18,9 @@ internal fun agentComposerHint(
     activity: ConversationAgentActivity?,
     agents: List<AgentSelectorSlot>,
 ): String? {
-    if (activity == null || controller.isDirectConversation || activity.messageTarget.agent != null) return null
+    val saved = activity?.messageTarget?.pubkeyHex
+    val showingTarget = saved != null && controller.appState.currentControllerTargetHex(controller) != null
+    if (activity == null || controller.isDirectConversation || showingTarget) return null
     val memberKeys = controller.members.map { it.memberIdHex }
     return agentComposerHint(
         agents = agents,

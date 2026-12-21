@@ -11,7 +11,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.unit.Density
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.ConversationUnreadJumpState
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.translation.TranslationPreferences
@@ -76,7 +75,6 @@ internal data class ConversationMessageListInputs(
     val nearBottomState: State<Boolean>,
     val viewportRestorationOwner: ConversationViewportRestorationOwner,
     val unreadIncomingCountState: State<Int>,
-    val unreadJump: MutableState<ConversationUnreadJumpState>,
     val currentTailIndexState: State<Int>,
     val scrollCoordinator: ConversationScrollCoordinator,
     // The route owns send motion and shows the transcript; the list adds its tail-anchoring conditions.

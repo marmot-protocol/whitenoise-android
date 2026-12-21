@@ -11,8 +11,16 @@ name: profile-restore-generated-name
 - assertVisible:
     id: profile.restore_name
     enabled: false
+- scrollUntilVisible:
+    element:
+      id: profile.suggest_name
+    direction: DOWN
 - tapOn:
     id: profile.suggest_name
+- scrollUntilVisible:
+    element:
+      id: profile.restore_name
+    direction: UP
 - assertVisible:
     id: profile.restore_name
     enabled: true
@@ -21,7 +29,7 @@ name: profile-restore-generated-name
 - scrollUntilVisible:
     element:
       id: profile.name_field
-    direction: UP
+    direction: DOWN
 - assertVisible:
     id: profile.name_field
 - assertVisible:

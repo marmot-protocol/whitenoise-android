@@ -7,10 +7,10 @@ import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.ConversationUnreadJumpState
 import dev.ipf.whitenoise.android.state.MessageAvailability
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.isDerivedStateKind
+import dev.ipf.whitenoise.android.state.loadConversationEntryUnreadMessageAvailable
 import dev.ipf.whitenoise.android.state.loadMessageAvailability
 
 /** Frames a hidden landing may spend retrying an unmeasurable row before the ordinary entry takes over. */
@@ -69,7 +69,6 @@ internal enum class NotificationLandingOutcome {
 /** What the screen does with a landing's result, kept out of the entry effect so it stays presentation-only. */
 internal data class ConversationNotificationLandingCallbacks(
     val beginNavigation: () -> MessageTargetNavigationOwner.Request = { MessageTargetNavigationOwner().begin() },
-    val onLanded: (backlogMessageId: String?) -> Unit = {},
     val onUnavailable: (MessageAvailability) -> Unit = {},
     /** A height the screen measured earlier for a message that is not laid out yet, which sizes the first write. */
     val cachedItemHeightPx: (messageId: String) -> Int? = { null },
@@ -152,17 +151,6 @@ internal fun notificationLandingFeedback(availability: MessageAvailability): Int
     }
 
 /**
- * Seeds the two-stage jump button after a landing, so it still leads back to the older unread backlog
- * that the landing deliberately left above the viewport. Without a loaded backlog it changes nothing.
- */
-internal fun ConversationUnreadJumpState.seedBacklogAfterLanding(backlogId: String?): ConversationUnreadJumpState =
-    if (backlogId == null) {
-        this
-    } else {
-        ConversationUnreadJumpState(pendingMessageId = backlogId, unreadStackActive = true, initialized = true)
-    }
-
-/**
  * One entry's initial positioning: the notified message's beginning when a verified card target is
  * present and reachable, otherwise the oldest-unread boundary or the tail. The unread snapshot is
  * frozen by the screen before this runs, and nothing here marks a message read.
@@ -202,7 +190,7 @@ internal class ConversationEntryPositioning(
         }
     }
 
-    /** Commits the reading start of [targetId], then seeds the unread-jump button with the older backlog. */
+    /** Commits the reading start of [targetId] and reveals the transcript at that position. */
     private suspend fun landOn(
         targetId: String,
         request: MessageTargetNavigationOwner.Request,
@@ -218,15 +206,19 @@ internal class ConversationEntryPositioning(
         val firstUnreadId = inputs.entryUnread.firstUnreadMessageId
         if (hasSentMessageAfterUnreadBoundary(rendered, firstUnreadId)) callbacks.retireUnreadDivider()
         return when (val committed = commitLanding(position, request)) {
-            NotificationLandingOutcome.LANDED -> finishLanding(position, structure, rendered)
+            NotificationLandingOutcome.LANDED ->
+                if (complete(position, structure, rendered)) {
+                    NotificationLandingOutcome.LANDED
+                } else {
+                    NotificationLandingOutcome.ABANDONED
+                }
             NotificationLandingOutcome.SUPERSEDED -> yieldLanding(structure, rendered)
             else -> committed
         }
     }
 
     /**
-     * Reveals the transcript where the superseding drag or navigation left it. Nothing is written and the unread
-     * backlog is not seeded, because the landing never happened, but the transcript must not stay hidden.
+     * Reveals the transcript where the superseding drag or navigation left it, without writing another position.
      */
     private fun yieldLanding(
         structure: ConversationTimelineStructure,
@@ -237,22 +229,6 @@ internal class ConversationEntryPositioning(
         }
         callbacks.onAnchored(rendered.lastOrNull()?.id)
         return NotificationLandingOutcome.SUPERSEDED
-    }
-
-    /** Settles a committed landing, then points the unread-jump button back at the older backlog it left above. */
-    private fun finishLanding(
-        position: ConversationViewportInitialPosition,
-        structure: ConversationTimelineStructure,
-        rendered: List<TimelineMessage>,
-    ): NotificationLandingOutcome {
-        if (!complete(position, structure, rendered)) return NotificationLandingOutcome.ABANDONED
-        val targetId = position.anchor.messageId
-        val backlogId =
-            inputs.entryUnread.firstUnreadMessageId?.takeIf { unreadId ->
-                unreadId != targetId && rendered.any { it.record.messageIdHex == unreadId }
-            }
-        callbacks.notification.onLanded(backlogId)
-        return NotificationLandingOutcome.LANDED
     }
 
     /**
@@ -313,7 +289,9 @@ internal class ConversationEntryPositioning(
             resolveConversationEntryUnreadMessageId(
                 snapshot = inputs.entryUnread,
                 timeline = { controller.timeline },
-                loadUntilMessageAvailable = controller::loadConversationEntryUnreadMessageAvailable,
+                loadUntilMessageAvailable = { id ->
+                    controller.loadConversationEntryUnreadMessageAvailable(id, inputs.entryUnread.readAnchorMessageId)
+                },
             )
         if (!owner.isActive) return
         var rendered = renderedTimeline()

@@ -3,8 +3,8 @@ package dev.ipf.whitenoise.android.state
 import android.content.SharedPreferences
 import android.util.Log
 import androidx.annotation.VisibleForTesting
+import dev.ipf.whitenoise.android.core.PRIVATE_CONTACT_KEY_PREFIX
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
-import dev.ipf.whitenoise.android.core.STORED_AVATAR_KEY_PREFIX
 import dev.ipf.whitenoise.android.core.nostr.toHex
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.PRIVATE_CONTACT_PICTURE_EDGE
@@ -27,7 +27,7 @@ internal data class ContactPictureReference(
         fun cacheKeyPrefix(
             owner: String,
             contact: String,
-        ): String = "${STORED_AVATAR_KEY_PREFIX}private:$owner:$contact:"
+        ): String = "${PRIVATE_CONTACT_KEY_PREFIX}$owner:$contact:"
     }
 }
 
@@ -394,6 +394,15 @@ internal fun WhiteNoiseAppState.createContactPictureStore(): ContactPictureStore
         ContactDetailsSecureStore.create(appContext, preferences),
         appContext.noBackupFilesDir.resolve("contact-pictures"),
     )
+
+/** Attaches process-wide avatar and startup policy hooks without performing disk I/O on Main. */
+internal fun WhiteNoiseAppState.attachProcessStoreHooks(store: ContactPictureStore) {
+    dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
+        .attach(store) { activeAccountRef }
+    dev.ipf.whitenoise.android.core.AvatarImageLoader
+        .attachActiveAccount { activeAccountRef }
+    EnforcedAttachmentPolicyAccounts.attachPreferences { preferences }
+}
 
 internal fun ContactPictureStore.clearAccount(account: String): Boolean {
     val revoked = synchronized(ContactPictureStore.lock) { revokeAccountLocked(account) }

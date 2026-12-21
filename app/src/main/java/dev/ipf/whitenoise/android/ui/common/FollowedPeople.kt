@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.HowToReg
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
@@ -120,7 +121,7 @@ internal fun isFollowedPerson(
 /**
  * Reads the active account's follow list from MDK's local cache whenever the account changes, the app returns to the
  * foreground, this app follows or unfollows someone, or profile data lands. A failed read keeps the same account's
- * last answer; another account starts from [FollowedPeople.None], so one account's follows never badge the next.
+ * last answer. An unavailable first list gets one retry, and another account starts from [FollowedPeople.None].
  */
 @Composable
 @OptIn(FlowPreview::class)
@@ -142,20 +143,34 @@ internal fun rememberFollowedPeople(appState: WhiteNoiseAppState): FollowedPeopl
                 .drop(1)
                 .debounce(FOLLOWED_PEOPLE_READ_DEBOUNCE_MILLIS),
         ).conflate().collect {
-            // Taken before the read, so a follow change landing during it leaves this list on the older revision.
-            val revision = appState.relationshipRevision
-            val follows =
-                try {
-                    appState.marmotIo { accountFollows(accountRef) }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    return@collect
-                }
-            followed = FollowedPeople.of(follows, ownAccountIdHex, accountRef, revision)
+            val read = readFollowedPeople(appState, accountRef, ownAccountIdHex)
+            if (read != null) {
+                followed = read
+            } else if (followed.idsForAccount(accountRef) == null) {
+                delay(FOLLOWED_PEOPLE_READ_DEBOUNCE_MILLIS)
+                readFollowedPeople(appState, accountRef, ownAccountIdHex)?.let { followed = it }
+            }
         }
     }
     return followed
+}
+
+/** Tag each cached read with the relationship revision from its start. */
+private suspend fun readFollowedPeople(
+    appState: WhiteNoiseAppState,
+    accountRef: String,
+    ownAccountIdHex: String?,
+): FollowedPeople? {
+    val revision = appState.relationshipRevision
+    val follows =
+        try {
+            appState.marmotIo { accountFollows(accountRef) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return null
+        }
+    return FollowedPeople.of(follows, ownAccountIdHex, accountRef, revision)
 }
 
 /**

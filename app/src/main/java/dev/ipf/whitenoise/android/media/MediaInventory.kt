@@ -1,14 +1,9 @@
 package dev.ipf.whitenoise.android.media
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
+import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
-import dev.ipf.whitenoise.android.core.webDestinationOrNull
-import dev.ipf.whitenoise.android.ui.markdownDepthExceeded
-import dev.ipf.whitenoise.android.ui.markdownInlineDepthExceeded
-import dev.ipf.whitenoise.android.ui.markdownVisibleSiblings
+import dev.ipf.whitenoise.android.core.inventoryWebLinks
 
 /**
  * Pure, framework-free helper that classifies a conversation's local timeline
@@ -52,6 +47,8 @@ object MediaInventory {
         val sender: String,
         val recordedAt: ULong,
         val url: String,
+        val verdict: MarkdownLinkVerdictFfi.External? = null,
+        val hasTranscriptDestination: Boolean = true,
     )
 
     private data class RecordCacheKey(
@@ -81,6 +78,31 @@ object MediaInventory {
     fun clear() {
         synchronized(recordCache) { recordCache.clear() }
         synchronized(recordUrlCache) { recordUrlCache.clear() }
+    }
+
+    /** Trims expendable inventory caches in response to platform memory pressure. */
+    internal fun trimMemory(trim: PresentationMemoryTrim) {
+        val target = if (trim == PresentationMemoryTrim.WARM) RECORD_CACHE_MAX_ENTRIES / 2 else 0
+        trimCache(recordCache, target)
+        trimCache(recordUrlCache, target)
+    }
+
+    /** Trims oldest entries from [cache] until at most [targetEntries] remain. */
+    private fun <V> trimCache(
+        cache: LinkedHashMap<RecordCacheKey, V>,
+        targetEntries: Int,
+    ) {
+        synchronized(cache) {
+            if (targetEntries <= 0) {
+                cache.clear()
+                return
+            }
+            val iterator = cache.entries.iterator()
+            while (cache.size > targetEntries && iterator.hasNext()) {
+                iterator.next()
+                iterator.remove()
+            }
+        }
     }
 
     /**
@@ -182,7 +204,7 @@ object MediaInventory {
     private fun buildRecordBodyInventory(record: AppMessageRecordFfi): RecordInventory {
         val media = ArrayList<MediaEntry>()
         val urls = ArrayList<UrlEntry>()
-        for (url in collectHttpUrls(record.contentTokens)) {
+        for (url in inventoryWebLinks(record.contentTokens)) {
             if (isLoadableImageUrl(url)) {
                 media.add(
                     MediaEntry(
@@ -207,84 +229,4 @@ object MediaInventory {
             MediaReferenceSupport.isAudioMedia(reference) -> Kind.VOICE
             else -> Kind.FILE
         }
-
-    // Walk the parsed markdown for absolute http(s) links (inline Link dests and
-    // Autolinks), recursing nested blocks/inlines. Order is preserved so the
-    // URLs tab reads chronologically. SSRF/private-host guards are applied later
-    // at metadata-fetch time, not here — listing a URL is harmless.
-    private fun collectHttpUrls(document: MarkdownDocumentFfi): List<String> {
-        val out = ArrayList<String>()
-        // Backstop below the depth caps: untrusted nesting must never crash the
-        // process, even if a walker arm is later missed.
-        try {
-            markdownVisibleSiblings(document.blocks).forEach { collectFromBlock(it, out, depth = 0) }
-        } catch (_: StackOverflowError) {
-            // Keep whatever resolved before the overflow.
-        }
-        return out
-    }
-
-    /** Collects URLs from [block] into [out], stopping past the markdown depth limit. */
-    private fun collectFromBlock(
-        block: MarkdownBlockFfi,
-        out: MutableList<String>,
-        depth: Int,
-    ) {
-        if (markdownDepthExceeded(depth)) return
-        when (block) {
-            is MarkdownBlockFfi.Paragraph -> collectInlines(block.inlines, out, 0)
-            is MarkdownBlockFfi.Heading -> collectInlines(block.inlines, out, 0)
-            is MarkdownBlockFfi.BlockQuote ->
-                markdownVisibleSiblings(block.blocks).forEach { collectFromBlock(it, out, depth + 1) }
-            is MarkdownBlockFfi.ListBlock ->
-                markdownVisibleSiblings(block.items).forEach { item ->
-                    markdownVisibleSiblings(item.blocks).forEach { collectFromBlock(it, out, depth + 1) }
-                }
-            is MarkdownBlockFfi.Table -> {
-                markdownVisibleSiblings(block.header).forEach { collectInlines(it.inlines, out, 0) }
-                markdownVisibleSiblings(block.rows).forEach { row ->
-                    markdownVisibleSiblings(row).forEach { collectInlines(it.inlines, out, 0) }
-                }
-            }
-            else -> Unit
-        }
-    }
-
-    /** Collects media from the visible siblings of [inlines]. */
-    private fun collectInlines(
-        inlines: List<MarkdownInlineFfi>,
-        out: MutableList<String>,
-        depth: Int,
-    ) = markdownVisibleSiblings(inlines).forEach { collectFromInline(it, out, depth) }
-
-    /** Collects URLs from [inline] into [out], stopping past the inline depth limit. */
-    private fun collectFromInline(
-        inline: MarkdownInlineFfi,
-        out: MutableList<String>,
-        depth: Int,
-    ) {
-        if (markdownInlineDepthExceeded(depth)) return
-        when (inline) {
-            // Only destinations MDK labels `Web` are listed as openable links.
-            is MarkdownInlineFfi.Link -> {
-                inline.webDestinationOrNull()?.let { addIfHttp(it, out) }
-                collectInlines(inline.children, out, depth + 1)
-            }
-            is MarkdownInlineFfi.Autolink -> inline.webDestinationOrNull()?.let { addIfHttp(it, out) }
-            is MarkdownInlineFfi.Emph -> collectInlines(inline.children, out, depth + 1)
-            is MarkdownInlineFfi.Strong -> collectInlines(inline.children, out, depth + 1)
-            is MarkdownInlineFfi.Strikethrough -> collectInlines(inline.children, out, depth + 1)
-            else -> Unit
-        }
-    }
-
-    private fun addIfHttp(
-        candidate: String,
-        out: MutableList<String>,
-    ) {
-        val trimmed = candidate.trim()
-        if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
-            out.add(trimmed)
-        }
-    }
 }

@@ -34,6 +34,8 @@ bundle = load('release_bundle', 'scripts/release_bundle.py')
 metadata = load('release_metadata', 'scripts/check-release-metadata.py')
 apk_signature = load('apk_signature', 'scripts/verify_apk_signature.py')
 publisher = load('zapstore_publish', 'scripts/zapstore_publish.py')
+with patch.dict(sys.modules, {"verify_apk_signature": apk_signature}):
+    comparison = load("compare_signed_apk", "scripts/compare_signed_apk.py")
 VERSION = '2026.9.9'
 SOURCE = 'a' * 40
 RUN_ID = '12345'
@@ -74,6 +76,64 @@ class BundleTests(unittest.TestCase):
 
     def test_complete_candidate_is_accepted(self):
         self.assertEqual(self.verify()['versionCode'], 13)
+
+    def direct_apk(self, tag, source=SOURCE, digest=None):
+        """Provide a local tag and no access to GitHub or signing material."""
+        body = f"Manifest SHA-256: {digest or self.digest}\n"
+        with patch.object(bundle, "command", side_effect=[source.encode(), body.encode()]):
+            return comparison.release_apk(tag, self.path, self.policy)
+
+    def test_direct_apk_is_bound_to_release_tag_and_exact_payload(self):
+        """Both generations of release tags must pin one manifest and one APK."""
+        for tag in (f"v{VERSION}", f"android-v{VERSION}"):
+            apk, metadata = self.direct_apk(tag)
+            self.assertEqual(metadata, self.manifest)
+            self.assertEqual(apk.name, f"whitenoise-android-{VERSION}-arm64-v8a.apk")
+        for tag, source, digest in ((f"rc/{VERSION}", SOURCE, None), ("v2026.9.8", SOURCE, None),
+                                    (f"v{VERSION}", "b" * 40, None), (f"v{VERSION}", SOURCE, "f" * 64)):
+            with self.assertRaises(ValueError):
+                self.direct_apk(tag, source, digest)
+        apk.write_bytes(b"altered")
+        with self.assertRaisesRegex(ValueError, "digest/size"):
+            self.direct_apk(f"v{VERSION}")
+
+    def test_final_bytes_must_still_match_the_tagged_apk(self):
+        """A valid signature from another build by the same publisher is insufficient."""
+        tag = f"v{VERSION}"
+        reference = self.direct_apk(tag)
+        with patch.object(comparison, "release_apk", return_value=reference), \
+                patch.object(comparison, "check_variant"), patch.object(comparison, "compare") as compare:
+            compare.return_value = "f" * 64
+            with self.assertRaisesRegex(ValueError, "Final APK digest"):
+                comparison.verify_release(tag, self.path, self.path / "unsigned.apk", self.path)
+            reference[0].write_bytes(b"swapped")
+            with self.assertRaisesRegex(ValueError, "changed before comparison"):
+                comparison.verify_release(tag, self.path, self.path / "unsigned.apk", self.path)
+            compare.assert_called_once()
+
+    def test_direct_apk_rejects_incomplete_production_or_wrong_identity(self):
+        """Even a matching tag digest cannot override production policy."""
+        for field, value in (("productionRuntimeConfigurationComplete", False),
+                             ("missingProductionRuntimeConfiguration", ["push"]),
+                             ("worktreeDirty", True), ("applicationId", "staging"),
+                             ("appSigningCertificateSha256", "a" * 64)):
+            with self.subTest(field=field), patch.dict(self.manifest, {field: value}):
+                self.write_manifest()
+                with self.assertRaises(ValueError):
+                    self.direct_apk(f"v{VERSION}")
+
+    def test_direct_apk_checks_package_version_and_abi_inside_artifact(self):
+        """A renamed Play split, other ABI or staging APK cannot qualify."""
+        identity = self.policy["APPLICATION_ID"]
+        valid = (f"package: name='{identity}' versionCode='13' versionName='{VERSION}'\n"
+                 "native-code: 'arm64-v8a'\n")
+        with patch.object(subprocess, "check_output", return_value=valid) as badging:
+            comparison.check_variant("aapt2", "app.apk", self.manifest)
+            for change in (valid.replace(identity, identity + ".staging"), valid.replace("13", "14"),
+                           valid.replace("arm64-v8a", "x86"), valid.replace("arm64-v8a", "arm64-v8a' 'x86")):
+                badging.return_value = change
+                with self.assertRaises(ValueError):
+                    comparison.check_variant("aapt2", "app.apk", self.manifest)
 
     def test_reviewed_manifest_digest_is_required(self):
         (self.path / 'release-manifest.json').write_text('{}')
@@ -1519,6 +1579,43 @@ class BundleSignatureTests(unittest.TestCase):
 
 
 class WorkflowBoundaryTests(unittest.TestCase):
+    def test_release_ci_checks_the_verified_tag_even_after_master_advances(self):
+        """A green tip cannot qualify a red tag, and a red tip cannot veto a green tag."""
+        workflow = (ROOT / '.github/workflows/android-github-release.yml').read_text()
+        verify = workflow.split('- name: Verify pushed tag commit', 1)[1].split('run: |\n', 1)[1].split('\n      - name:', 1)[0]
+        check = workflow.split('- name: Require green Android CI for the tagged release commit', 1)[1]
+        command = check.split('run: ', 1)[1].splitlines()[0]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            def git(*args):
+                """Run Git in the isolated fixture without relying on local signing settings."""
+                return subprocess.check_output([
+                    'git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                    '-c', 'commit.gpgSign=false', '-c', 'tag.gpgSign=false', *args,
+                ], cwd=root, text=True).strip()
+
+            git('init', '-q', '-b', 'master')
+            git('commit', '--allow-empty', '-m', 'release')
+            tag = 'v2026.9.9'
+            git('tag', '-a', tag, '-m', 'reviewed')
+            tagged = git('rev-parse', 'HEAD')
+            git('commit', '--allow-empty', '-m', 'later')
+            tip = git('rev-parse', 'HEAD')
+            git('update-ref', 'refs/remotes/origin/master', tip)
+            output = root / 'env'
+            output.touch()
+            env = dict(os.environ, TAG_NAME=tag, GITHUB_REF=f'refs/tags/{tag}',
+                       GITHUB_SHA=git('rev-parse', tag), GITHUB_ENV=str(output))
+            subprocess.run(['bash', '-c', verify], cwd=root, env=env, check=True)
+            env.update(line.split('=', 1) for line in output.read_text().splitlines())
+            # Stand in for GitHub CI. Only one of the two commits has a passing run.
+            stub = 'python3() { [[ "$*" == "scripts/require_green_android_ci.py master $GREEN" ]]; }\n'
+            for green, expected in ((tagged, 0), (tip, 1)):
+                with self.subTest(green=green):
+                    result = subprocess.run(['bash', '-c', stub + command], cwd=root, env=dict(env, GREEN=green))
+                    self.assertEqual(result.returncode, expected)
+
     def test_hosted_release_leaves_live_promotion_validation_to_release_script(self):
         """Reject duplicate MDK API reads while keeping the early Stable pin check."""
         workflow = (ROOT / '.github/workflows/android-production-release.yml').read_text()

@@ -6,7 +6,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import dev.ipf.whitenoise.android.state.StalenessGuard
-import dev.ipf.whitenoise.android.state.tracedPagingSection
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -42,7 +41,6 @@ private val PASSIVE_TAIL_CORRECTIONS =
 internal class ConversationScrollCoordinator(
     private val writer: ConversationScrollWriter,
     initialMode: ConversationScrollMode = ConversationScrollMode.FollowingTail,
-    private val onExplicitNavigation: () -> Unit = {},
 ) {
     private var settledMode = initialMode.requireSettled()
     private var readingAnchor: ConversationScrollAnchor? = null
@@ -485,7 +483,6 @@ internal class ConversationScrollCoordinator(
         resultingMode: ConversationScrollMode? = null,
         operation: suspend ConversationScrollCommandScope.() -> Unit,
     ): Boolean {
-        if (reason.supersedesUnreadJump) onExplicitNavigation()
         if (foregroundRestorePending && reason.defersDuringForegroundRestore) return false
         return runCommand(
             transientMode = ConversationScrollMode.ProgrammaticJump(targetMessageId, reason),
@@ -588,7 +585,6 @@ internal class ConversationScrollCoordinator(
         suspend fun animateScrollToItem(
             index: Int,
             scrollOffset: Int = 0,
-            traceMentionJump: Boolean = false,
             resolveDestination: (Int) -> Pair<Int, Int> = { it to scrollOffset },
             resolveIndex: () -> Int? = { index },
         ): Boolean {
@@ -598,7 +594,7 @@ internal class ConversationScrollCoordinator(
             while (
                 targetIndex != null &&
                 repositionAttempts < MAX_TARGET_REPOSITION_ATTEMPTS &&
-                prePositionIfFar(targetIndex, traceMentionJump)
+                prePositionIfFar(targetIndex)
             ) {
                 repositionAttempts++
                 ensureCurrent()
@@ -609,13 +605,9 @@ internal class ConversationScrollCoordinator(
             // Use the geometry now available, not an offset captured before that handoff.
             val (destinationIndex, destinationOffset) = resolveDestination(resolvedTargetIndex)
             if (isFar(resolvedTargetIndex)) {
-                traceMentionWrite(traceMentionJump, ConversationMentionJumpTrace.POSITION) {
-                    writer.scrollToItem(destinationIndex, destinationOffset)
-                }
+                writer.scrollToItem(destinationIndex, destinationOffset)
             } else {
-                traceMentionWrite(traceMentionJump, ConversationMentionJumpTrace.ANIMATION) {
-                    writer.animateScrollToItem(destinationIndex, destinationOffset)
-                }
+                writer.animateScrollToItem(destinationIndex, destinationOffset)
             }
             ensureCurrent()
             return true
@@ -651,10 +643,8 @@ internal class ConversationScrollCoordinator(
             return true
         }
 
-        private suspend fun prePositionIfFar(
-            targetIndex: Int,
-            traceMentionJump: Boolean,
-        ): Boolean {
+        /** Snaps within the animation range of a distant item before a caller animates the final approach. */
+        private suspend fun prePositionIfFar(targetIndex: Int): Boolean {
             val currentIndex = writer.firstVisibleItemIndex
             if (!isFar(targetIndex)) return false
             val approachIndex =
@@ -663,19 +653,8 @@ internal class ConversationScrollCoordinator(
                 } else {
                     targetIndex + MAX_ANIMATED_SCROLL_ITEMS
                 }
-            traceMentionWrite(traceMentionJump, ConversationMentionJumpTrace.POSITION) {
-                writer.scrollToItem(approachIndex, 0)
-            }
+            writer.scrollToItem(approachIndex, 0)
             return true
-        }
-
-        /** Only mention navigation opts in; other scroll paths retain their existing trace budget. */
-        private suspend inline fun traceMentionWrite(
-            enabled: Boolean,
-            name: String,
-            operation: () -> Unit,
-        ) {
-            if (enabled) tracedPagingSection(name, operation) else operation()
         }
 
         private fun isFar(targetIndex: Int): Boolean {
@@ -693,32 +672,6 @@ internal class ConversationScrollCoordinator(
         }
     }
 }
-
-private val ConversationScrollReason.supersedesUnreadJump: Boolean
-    get() =
-        when (this) {
-            ConversationScrollReason.Reply,
-            ConversationScrollReason.Mention,
-            ConversationScrollReason.Search,
-            ConversationScrollReason.FocusMessage,
-            ConversationScrollReason.MessageExpansion,
-            ConversationScrollReason.ReadAloudFollow,
-            ConversationScrollReason.JumpToNewest,
-            ConversationScrollReason.Send,
-            -> true
-            ConversationScrollReason.InitialAnchor,
-            ConversationScrollReason.NotificationTarget,
-            ConversationScrollReason.SavedRestore,
-            ConversationScrollReason.LifecycleResume,
-            ConversationScrollReason.ImeTransition,
-            ConversationScrollReason.ViewportChange,
-            ConversationScrollReason.NewMessage,
-            ConversationScrollReason.ReactionLayout,
-            ConversationScrollReason.BottomInput,
-            ConversationScrollReason.UnreadStart,
-            ConversationScrollReason.UnreadTail,
-            -> false
-        }
 
 /** Rejects transient command modes where a durable post-command intent is required. */
 private fun ConversationScrollMode.requireSettled(): ConversationScrollMode {

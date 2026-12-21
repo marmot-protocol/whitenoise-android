@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.state.BubbleTheme
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.ResolvedSetting
 import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
+import dev.ipf.whitenoise.android.state.SettingLevel
 import dev.ipf.whitenoise.android.state.SettingScope
 import dev.ipf.whitenoise.android.state.SettingSource
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -126,6 +127,18 @@ class ChatBubbleColorsScreenBehaviorTest {
         composeRule.runOnIdle { assertNull(saved) }
     }
 
+    /** Using the account default clears a Light-only override even when the active theme is AMOLED. */
+    @Test fun levelDefaultClearsAnOverrideInAnotherTheme() {
+        val own = BubbleColors.THEME.with(BubbleTheme.Light, BubbleColorPair(RED, GREEN))
+        var saved: BubbleColors? = own
+        showLevel(explicit = own, parent = BubbleColors.THEME, amoled = true) { saved = it }
+        composeRule.onNodeWithTag(DEFAULT).assertIsNotSelected()
+        composeRule.onNodeWithText("Applies to all themes", substring = true).assertExists()
+        composeRule.onNodeWithTag(DEFAULT).performClick().assertIsSelected()
+        composeRule.onNodeWithTag(SAVE).assertIsEnabled().performClick()
+        composeRule.runOnIdle { assertNull(saved) }
+    }
+
     /** AMOLED edits its own outline colours and leaves the light ones alone. */
     @Test fun amoledEditorSavesOutlineColors() {
         saveDevice(BubbleColors.THEME.with(BubbleTheme.Light, BubbleColorPair(PURPLE, null)))
@@ -211,6 +224,7 @@ class ChatBubbleColorsScreenBehaviorTest {
     private fun showLevel(
         explicit: BubbleColors?,
         parent: BubbleColors,
+        amoled: Boolean = false,
         onSelect: (BubbleColors?) -> Unit,
     ) {
         val request =
@@ -219,8 +233,11 @@ class ChatBubbleColorsScreenBehaviorTest {
                 parent = ResolvedSetting(parent, SettingSource.Account, parent),
                 onDismiss = { backCount++ },
                 onSelect = onSelect,
+                level = SettingLevel.Chat,
             )
-        composeRule.setUiOtherContent { BubbleColorsPage(request = request, destination = "bubble-colors") }
+        composeRule.setUiOtherContent(darkTheme = amoled, amoled = amoled) {
+            BubbleColorsPage(request = request, destination = "bubble-colors")
+        }
     }
 
     /** The preset swatch with that hex inside the named picker. */

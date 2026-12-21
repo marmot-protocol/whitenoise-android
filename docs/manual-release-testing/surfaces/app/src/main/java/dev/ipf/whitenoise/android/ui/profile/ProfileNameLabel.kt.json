@@ -1,0 +1,37 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileNameLabel.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ProfileNameLabel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileNameLabel.kt",
+        "anchor": "fun ProfileNameLabel(",
+        "test_ids": [
+          "PRO-001",
+          "PRO-002"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:name",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileNameLabel.kt",
+        "anchor": "R.string.name",
+        "test_ids": [
+          "PRO-001",
+          "PRO-002"
+        ]
+      },
+      {
+        "surface": "string:profile_restore_saved_name",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileNameLabel.kt",
+        "anchor": "R.string.profile_restore_saved_name",
+        "test_ids": [
+          "PRO-001",
+          "PRO-002"
+        ]
+      }
+    ]
+  }
+}

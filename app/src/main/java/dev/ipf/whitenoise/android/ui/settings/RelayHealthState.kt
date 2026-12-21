@@ -20,9 +20,10 @@ import dev.ipf.marmotkit.RelayHealthRowFfi
 import dev.ipf.marmotkit.RelayLivenessFfi
 import dev.ipf.marmotkit.RelayLivenessSubscription
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.normalizeRelayUrls
+import dev.ipf.whitenoise.android.state.canonicalRelayForHealth
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.devices.followEventsWhileStarted
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -52,6 +53,7 @@ internal class AccountRelayHealthState(
 
     // Advances on every read and every check answer, so a read that resumes after a newer answer drops its own.
     private var answer = 0L
+    private var activeRefresh: CompletableDeferred<Unit>? = null
 
     /** A check this screen asked for is waiting, or MDK reports one running on some relay. */
     val checking: Boolean get() = requested || backgroundChecking
@@ -59,15 +61,32 @@ internal class AccountRelayHealthState(
     /** MDK reports a check running that this screen did not ask for, such as the worker's automatic one. */
     val backgroundChecking: Boolean get() = !requested && health?.rows?.any { it.checking } == true
 
-    /** Re-reads MDK's answer; a failed read keeps the last one, and a newer read or check answer wins. */
-    suspend fun refresh() {
+    /**
+     * Re-reads MDK's answer; a failed read keeps the last one, and a newer read or check answer wins.
+     * When [forceNew] is false and another read is already in flight, this call joins it instead of issuing a
+     * duplicate simultaneous FFI read.
+     */
+    suspend fun refresh(forceNew: Boolean = true) {
+        if (!forceNew) {
+            activeRefresh?.let { inFlight ->
+                inFlight.await()
+                return
+            }
+        }
+        val gate = CompletableDeferred<Unit>()
+        activeRefresh = gate
         val started = ++answer
-        runCatchingCancellable { read() }.onSuccess { if (answer == started) health = it }
+        try {
+            runCatchingCancellable { read() }.onSuccess { if (answer == started) health = it }
+        } finally {
+            if (activeRefresh === gate) activeRefresh = null
+            gate.complete(Unit)
+        }
     }
 
     /** Re-reads when MDK says this account's relay health changed. */
     suspend fun onEvent(event: MarmotEventFfi) {
-        if (event is MarmotEventFfi.RelayHealthChanged && event.accountLabel == account) refresh()
+        if (event is MarmotEventFfi.RelayHealthChanged && event.accountLabel == account) refresh(forceNew = true)
     }
 
     /**
@@ -77,8 +96,8 @@ internal class AccountRelayHealthState(
      * only in that opening snapshot, which [next] may not deliver.
      */
     suspend fun followLiveness(next: suspend () -> List<RelayLivenessFfi>?) {
-        refresh()
-        while (next() != null) refresh()
+        refresh(forceNew = false)
+        while (next() != null) refresh(forceNew = true)
     }
 
     /**
@@ -88,7 +107,7 @@ internal class AccountRelayHealthState(
     suspend fun settleBackgroundCheck(pollMs: Long = BACKGROUND_CHECK_POLL_MS) {
         while (backgroundChecking) {
             delay(pollMs)
-            refresh()
+            refresh(forceNew = true)
         }
     }
 
@@ -106,10 +125,10 @@ internal class AccountRelayHealthState(
                 .onSuccess {
                     answer++
                     health = it
-                    refresh()
+                    refresh(forceNew = true)
                 }.onFailure { error ->
                     checkFailed = error !is MarmotKitException.RelayCheckRunning
-                    refresh()
+                    refresh(forceNew = true)
                 }
         } finally {
             requested = false
@@ -141,7 +160,7 @@ internal fun rememberAccountRelayHealth(
     LaunchedEffect(holder, lifecycle) {
         val state = holder ?: return@LaunchedEffect
         appState.followEventsWhileStarted(lifecycle) { nextEvent ->
-            state.refresh()
+            state.refresh(forceNew = false)
             while (nextEvent != null) state.onEvent(nextEvent() ?: break)
         }
     }
@@ -153,7 +172,14 @@ internal fun rememberAccountRelayHealth(
     LaunchedEffect(holder, lifecycle, backgroundChecking) {
         if (backgroundChecking) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { holder?.settleBackgroundCheck() }
     }
-    LaunchedEffect(holder, lists) { if (lists != null) holder?.refresh() }
+    val previousLists = remember(holder) { arrayOf(lists) }
+    LaunchedEffect(holder, lists) {
+        val prior = previousLists[0]
+        previousLists[0] = lists
+        if (lists != null && lists != prior) {
+            holder?.refresh(forceNew = prior != null)
+        }
+    }
     return holder
 }
 
@@ -161,7 +187,7 @@ internal fun rememberAccountRelayHealth(
  * Hands [follow] the next-snapshot read of [account]'s relay liveness stream while [lifecycle] is started, and opens
  * the stream again after it ends or fails to open. The subscription is always released off the main thread.
  */
-private suspend fun WhiteNoiseAppState.followRelayLivenessWhileStarted(
+internal suspend fun WhiteNoiseAppState.followRelayLivenessWhileStarted(
     account: String,
     lifecycle: Lifecycle,
     follow: suspend (next: suspend () -> List<RelayLivenessFfi>?) -> Unit,
@@ -195,9 +221,9 @@ internal data class RelayHealthView(
 
 /** MDK's row for [url], matched on the canonical address so a differently spelled list entry still finds it. */
 internal fun AccountRelayHealthFfi.rowFor(url: String): RelayHealthRowFfi? {
-    val canonical = canonicalRelay(url)
+    val canonical = canonicalRelayForHealth(url)
     return rows.firstOrNull { it.url == url }
-        ?: canonical?.let { rows.firstOrNull { row -> canonicalRelay(row.url) == it } }
+        ?: canonical?.let { rows.firstOrNull { row -> canonicalRelayForHealth(row.url) == it } }
 }
 
 /** The inbox list entries that name any of [urls], as the list spells them, for removing them from the list. */
@@ -205,16 +231,6 @@ internal fun inboxEntriesFor(
     lists: AccountRelayListsFfi,
     urls: List<String>,
 ): List<String> {
-    val wanted = urls.toSet() + urls.mapNotNull(::canonicalRelay)
-    return lists.inbox.relays.filter { it in wanted || canonicalRelay(it) in wanted }
+    val wanted = urls.toSet() + urls.mapNotNull(::canonicalRelayForHealth)
+    return lists.inbox.relays.filter { it in wanted || canonicalRelayForHealth(it) in wanted }
 }
-
-/**
- * The app's canonical address, without the slash of a root address, which names the same relay either way. A slash
- * after a path is kept, because `/inbox` and `/inbox/` are distinct endpoints.
- */
-private fun canonicalRelay(url: String): String? =
-    normalizeRelayUrls(listOf(url)).singleOrNull()?.let { relay ->
-        val root = relay.substringAfter("://").count { it == '/' } == 1
-        if (root && relay.endsWith('/')) relay.dropLast(1) else relay
-    }

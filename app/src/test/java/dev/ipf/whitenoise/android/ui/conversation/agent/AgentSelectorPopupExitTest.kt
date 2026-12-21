@@ -9,6 +9,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -104,26 +105,23 @@ class AgentSelectorPopupExitTest {
         rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
-    /** A second tap during page entry must not activate a still invisible setting. */
-    @Test fun incomingOptionIgnoresTapsUntilItsFadeRevealsIt() {
+    /** An incoming option accepts taps immediately once visible during page entry without double-firing. */
+    @Test fun incomingOptionDispatchesOnceDuringEntry() {
         val expanded = mutableStateOf(true)
-        var chosen: String? = null
-        renderPopup(expanded, mutableStateOf(true)) { chosen = it }
+        val chosen = mutableListOf<String>()
+        renderPopup(expanded, mutableStateOf(true)) { chosen += it }
         rule.mainClock.autoAdvance = false
         try {
             rule.onNodeWithText("Model").performClick()
             rule.mainClock.advanceTimeBy(48)
-            // Use the physical position of the composed but transparent row, bypassing accessibility lookup.
             val option = rule.onNodeWithText("deep", useUnmergedTree = true)
             option.performTouchInput { click() }
-            rule.onNodeWithText("deep").assertDoesNotExist()
-            rule.mainClock.advanceTimeBy(160)
-            assertEquals(null, chosen)
-            assertTrue(expanded.value)
-            rule.onNodeWithText("deep").assertIsDisplayed()
-            option.performTouchInput { click() }
+            rule.runOnIdle {
+                assertEquals(listOf("deep"), chosen)
+                assertEquals(false, expanded.value)
+            }
             rule.mainClock.advanceTimeBy(320)
-            assertEquals("deep", chosen)
+            assertEquals(listOf("deep"), chosen)
             assertEquals(false, expanded.value)
         } finally {
             rule.mainClock.autoAdvance = true
@@ -222,8 +220,8 @@ class AgentSelectorPopupExitTest {
         }
     }
 
-    /** Clearing the mention from an agent page updates immediately and keeps the outgoing row through exit only. */
-    @Test fun clearingMentionKeepsTheCheckedRowThroughExitOnly() {
+    /** Root mention toggles stay in place and the settings page offers just settings. */
+    @Test fun clearingMentionKeepsTheAgentListOpen() {
         val expanded = mutableStateOf(true)
         val targeted = mutableStateOf(true)
         renderMultiAgentPopup(
@@ -233,106 +231,15 @@ class AgentSelectorPopupExitTest {
             onChoose = {},
             targeted = targeted,
         )
-        val menu = rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG, useUnmergedTree = true)
-        val targetedRootHeight = menu.fetchSemanticsNode().size.height
         val nova = "b".repeat(64)
-        val row = rule.onNodeWithTag("$AGENT_SELECTOR_AGENT_ROW_TAG_PREFIX.$nova")
-        row.assertIsOn()
-        rule.onNodeWithTag("$AGENT_SELECTOR_AGENT_OPEN_TAG_PREFIX.$nova").performClick()
+        val mention = rule.onNodeWithTag("$AGENT_SELECTOR_AGENT_MENTION_TAG_PREFIX.$nova")
+        mention.assertContentDescriptionEquals("Mention Nova in my messages").assertIsOn().performTouchInput { click() }
+        mention.assertIsOff()
+        assertTrue(expanded.value)
+        rule.onNodeWithText("Nova").performTouchInput { click() }
         rule.waitForIdle()
-        val target = rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG, useUnmergedTree = true)
-        val pageHeight = menu.fetchSemanticsNode().size.height
-        rule.mainClock.autoAdvance = false
-        try {
-            rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertIsOn().performClick()
-            rule.mainClock.advanceTimeBy(80)
-            assertEquals(false, targeted.value)
-            assertEquals(false, expanded.value)
-            target.assertIsOn()
-            assertEquals(pageHeight, menu.fetchSemanticsNode().size.height)
-            rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertDoesNotExist()
-            rule.mainClock.advanceTimeBy(360)
-            target.assertDoesNotExist()
-        } finally {
-            rule.mainClock.autoAdvance = true
-        }
-        rule.runOnIdle { expanded.value = true }
-        rule.waitForIdle()
-        menu.assertIsDisplayed()
-        target.assertDoesNotExist()
-        row.assertIsOff()
-        assertTrue(menu.fetchSemanticsNode().size.height < targetedRootHeight)
-    }
-
-    /** Multi-agent drill-in guards the intermediate agent page's mention row and clears departing options on Back. */
-    @Test fun outgoingIntermediateAgentPageMentionRowAndOptionsBackAreGuarded() {
-        val expanded = mutableStateOf(true)
-        var targetedAgent: String? = null
-        var chosen: String? = null
-        var detailsClicks = 0
-        renderMultiAgentPopup(
-            expanded = expanded,
-            onTarget = { entry -> targetedAgent = entry.pubkeyHex },
-            onDetails = { detailsClicks++ },
-            onChoose = { value -> chosen = value },
-        )
-        rule.onNodeWithTag("$AGENT_SELECTOR_AGENT_OPEN_TAG_PREFIX.${"a".repeat(64)}").performClick()
-        assertEquals("the open arrow must not change the target", null, targetedAgent)
-        rule.waitForIdle()
-        rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG, useUnmergedTree = true).assertIsDisplayed()
-        val popup = rule.onAllNodes(isPopup()).onLast()
-        val agentPopupBounds = popup.fetchSemanticsNode().boundsInRoot
-        val mentionBounds =
-            rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val mentionLocalY = mentionBounds.center.y - agentPopupBounds.top
-
-        rule.mainClock.autoAdvance = false
-        try {
-            rule.onNodeWithText("Model").performClick()
-            rule.mainClock.advanceTimeBy(16)
-            rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertDoesNotExist()
-            rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
-            rule.onNodeWithText("More settings").assertDoesNotExist()
-            val midPopupBounds = popup.fetchSemanticsNode().boundsInRoot
-            val enteringOptionsBounds =
-                rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-            val mentionTapLocal =
-                departingRowLocalPoint(midPopupBounds, enteringOptionsBounds, mentionLocalY)
-            popup.performTouchInput { click(mentionTapLocal) }
-            assertEquals("departing mention row must not toggle target during transition", null, targetedAgent)
-            assertEquals("departing mention tap must not select an option", null, chosen)
-            assertEquals("departing mention tap must not open details", 0, detailsClicks)
-            assertEquals("departing mention tap must keep popup open", true, expanded.value)
-            rule.mainClock.advanceTimeBy(320)
-            rule.waitForIdle()
-            assertEquals("target must remain unset after settle", null, targetedAgent)
-            assertEquals("options page must remain open after settle", true, expanded.value)
-            rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).assertIsDisplayed()
-
-            rule.onNodeWithText("Atlas · Model").performClick()
-            rule.mainClock.advanceTimeBy(48)
-            rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG).assertDoesNotExist()
-            rule.onNodeWithText("deep").assertDoesNotExist()
-            rule.mainClock.advanceTimeBy(320)
-            rule.waitForIdle()
-            rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG, useUnmergedTree = true).assertIsDisplayed()
-        } finally {
-            rule.mainClock.autoAdvance = true
-        }
-    }
-
-    /** Picks a popup-local point on the departing row at [preferredLocalY] left of [enteringBounds], or uncovered. */
-    private fun departingRowLocalPoint(
-        popupBounds: Rect,
-        enteringBounds: Rect,
-        preferredLocalY: Float,
-    ): Offset {
-        val leftGap = enteringBounds.left - popupBounds.left
-        return if (leftGap > MIN_DEPARTING_BAND_PX && preferredLocalY in 4f..(popupBounds.height - 4f)) {
-            Offset(leftGap / 2f, preferredLocalY)
-        } else {
-            departingOnlyLocalPoint(popupBounds, enteringBounds)
-        }
+        rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertDoesNotExist()
+        assertEquals(false, targeted.value)
     }
 
     /** Picks a popup-local point inside the departing page's live band outside [enteringBounds]. */

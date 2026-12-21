@@ -168,7 +168,7 @@ class AgentSettingChoicesScreenshotTest : ShotsComposeV2Test() {
         name: String,
     ) {
         render {
-            AgentSelectorAgentPageContent(entry, onBack = {}, onSetting = {}, onDetails = {}, onTarget = {})
+            AgentSelectorAgentPageContent(entry, onBack = {}, onSetting = {}, onDetails = {})
         }
         capture(name)
     }

@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.core
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaAttachmentRejectionFfi
+import dev.ipf.marmotkit.MessageTagFfi
 
 /** An accepted attachment paired with its position among the message's `imeta` tags. */
 typealias IndexedAttachment = IndexedValue<MediaAttachmentReferenceFfi>
@@ -39,6 +40,16 @@ object MessageAttachments {
     fun acceptedReferences(outcomes: List<MediaAttachmentOutcomeFfi>): List<MediaAttachmentReferenceFfi> {
         val accepted = accepted(outcomes)
         return accepted.map { it.value }
+    }
+
+    /** Keeps attachments the sender shared, preserving the original indexes of the accepted slots. */
+    fun shared(
+        tags: List<MessageTagFfi>,
+        attachments: List<IndexedAttachment>,
+    ): List<IndexedAttachment> {
+        if (!Nip30Emoji.hasEmojiTags(tags)) return attachments
+        val claimed = Nip30Emoji.attachmentShortcodes(tags, attachments).keys
+        return if (claimed.isEmpty()) attachments else attachments.filter { it.index !in claimed }
     }
 
     /** Whether any accepted attachment is present. */

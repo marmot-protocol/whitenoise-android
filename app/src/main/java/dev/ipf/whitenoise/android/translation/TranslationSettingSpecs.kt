@@ -1,10 +1,7 @@
 package dev.ipf.whitenoise.android.translation
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ON_OFF_OPTIONS
 import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
@@ -12,8 +9,8 @@ import dev.ipf.whitenoise.android.state.ScopedSettingEditor
 import dev.ipf.whitenoise.android.state.ScopedSettingSpec
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseChoicePage
 import dev.ipf.whitenoise.android.ui.common.WhiteNoisePageChoice
-import dev.ipf.whitenoise.android.ui.settings.ScopedSourceIcon
-import dev.ipf.whitenoise.android.ui.settings.settingSourceDescription
+import dev.ipf.whitenoise.android.ui.settings.scopedDefaultSubtitle
+import dev.ipf.whitenoise.android.ui.settings.scopedDefaultTitle
 
 /**
  * Automatic incoming translation in the shared scoped-settings UI. Its picker carries the provider disclosure, since
@@ -42,10 +39,8 @@ internal val TRANSLATION_TARGET =
     )
 
 /**
- * The searchable language page for one account or chat: Default pinned above the search, naming the inherited
- * language beside its source icon and selected while the level has no language of its own, then each catalog target
- * with its flag. A saved code outside the catalog selects no row and reads as "Choose a language", so it is replaced
- * rather than kept silently.
+ * The searchable language page for an account or chat pins the inherited language above the catalog.
+ * A saved code outside the catalog selects no row and displays "Choose a language".
  */
 internal object TranslationTargetEditor : ScopedSettingEditor<String> {
     @Composable
@@ -83,26 +78,19 @@ internal object TranslationTargetEditor : ScopedSettingEditor<String> {
         )
     }
 
-    /** Names the inherited language and speaks its source once. */
+    /** Pins the default choice and its current language above the searchable catalog. */
     @Composable
     private fun defaultChoice(
         request: ScopedSettingEditRequest<String>,
         choices: TranslationLanguageChoices,
-    ): WhiteNoisePageChoice<String?> {
-        val parent = request.parent
-        val title = stringResource(R.string.setting_default_value, choices.targetLabel(parent.value))
-        val spoken = title + ", " + stringResource(settingSourceDescription(parent.source))
-        val muted = MaterialTheme.colorScheme.onSurfaceVariant
-        return WhiteNoisePageChoice(
+    ): WhiteNoisePageChoice<String?> =
+        WhiteNoisePageChoice(
             value = null,
-            title = title,
-            accessibilityLabel = spoken,
-            // An empty cue slot keeps the label in line with the language names; the source icon trails it, as
-            // in every other Default row.
+            title = scopedDefaultTitle(request.level),
+            subtitle = scopedDefaultSubtitle(request, choices.targetLabel(request.parent.value)),
+            // Use the same leading slot as a language row to align its text.
             leading = { TranslationCueSlot {} },
-            trailing = { ScopedSourceIcon(parent.source, muted, Modifier.clearAndSetSemantics {}) },
         )
-    }
 
     /**
      * The catalog name of target [code], or "Choose a language" for a code automatic translation cannot write into,

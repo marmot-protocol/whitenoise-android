@@ -9,12 +9,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 
-internal const val UNREAD_VIEWPORT_END = 500
-internal const val SHORT_UNREAD_HEIGHT = 80
-
-/** A short unread row's beginning meets the top of the clear viewport at its height less the viewport end. */
-internal const val SHORT_UNREAD_READING_START = SHORT_UNREAD_HEIGHT - UNREAD_VIEWPORT_END
-
 /** Shared writers and builders for the scroll coordinator test classes. */
 @OptIn(ExperimentalCoroutinesApi::class)
 abstract class ConversationScrollCoordinatorTestSupport {
@@ -90,11 +84,6 @@ abstract class ConversationScrollCoordinatorTestSupport {
         assertEquals("first", revealed.anchor.messageId)
         assertEquals(expectedWrites, list.writes)
         assertEquals(ConversationScrollMode.ReadingHistory("first", expectedWrites.last().second), coordinator.mode)
-    }
-
-    /** A measured unread row shorter than the 500 px clear viewport, so its reading start is a negative offset. */
-    internal val shortUnreadRowLayout: (Int) -> ConversationMentionJumpLayout = {
-        ConversationMentionJumpLayout(viewportEndOffsetPx = UNREAD_VIEWPORT_END, itemHeightPx = SHORT_UNREAD_HEIGHT)
     }
 
     /** Builds an incoming landing candidate with its presentation identity. */

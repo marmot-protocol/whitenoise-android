@@ -128,6 +128,16 @@
           "GRP-018"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "The full link history starts once Links is displayed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedContentChrome.kt",
+        "anchor": "if (active == SharedContentCategory.Links) tiles.linkStatus?.onOpen?.invoke()",
+        "test_ids": [
+          "GRP-018"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

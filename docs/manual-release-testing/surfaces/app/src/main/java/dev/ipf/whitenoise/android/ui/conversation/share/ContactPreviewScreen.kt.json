@@ -16,7 +16,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/ContactPreviewScreen.kt",
         "anchor": "fun ContactFieldRow(",
         "test_ids": [
-          "CON-001"
+          "CON-001",
+          "MED-014"
         ]
       },
       {
@@ -24,7 +25,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/ContactPreviewScreen.kt",
         "anchor": "fun ContactPreviewScreen(",
         "test_ids": [
-          "CON-001"
+          "CON-001",
+          "MED-014"
         ]
       },
       {
@@ -32,7 +34,16 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/ContactPreviewScreen.kt",
         "anchor": "R.string.close",
         "test_ids": [
-          "CON-001"
+          "CON-001",
+          "MED-014"
+        ]
+      },
+      {
+        "surface": "ContactPreviewSendButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/ContactPreviewScreen.kt",
+        "anchor": "fun ContactPreviewSendButton(",
+        "test_ids": [
+          "MED-014"
         ]
       },
       {
@@ -40,7 +51,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/ContactPreviewScreen.kt",
         "anchor": "R.string.send",
         "test_ids": [
-          "CON-001"
+          "CON-001",
+          "MED-014"
         ]
       }
     ]

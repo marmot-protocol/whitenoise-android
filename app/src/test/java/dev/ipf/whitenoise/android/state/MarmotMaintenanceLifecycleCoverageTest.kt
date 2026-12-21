@@ -2,14 +2,15 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Invariant gate for MDK maintenance pause/resume pairing (#3580):
+ * Invariant gate for MDK maintenance pause/resume pairing (#3580, #5641):
  * foreground/background/task-removal edges, runtime startup/replacement, account inventory changes,
  * and background push/notification wakes stay wired to [MarmotMaintenanceLifecycle], and all native
- * pause/resume calls stay off-main on `marmotIoDispatcher`.
+ * pause/resume calls stay off-main on `marmotTransferDispatcher` away from `marmotIoDispatcher`.
  */
 class MarmotMaintenanceLifecycleCoverageTest {
     private val appState = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt")
@@ -64,15 +65,42 @@ class MarmotMaintenanceLifecycleCoverageTest {
         assertTrue(pushWakeRecovery.contains("withMaintenanceWakeLease { appState.marmotTransfer("))
     }
 
-    /** Verifies native pause/resume calls stay off-main on `marmotIoDispatcher` and propagate cancellation. */
+    /** Verifies native pause/resume calls stay off-main on `marmotTransferDispatcher` and propagate cancellation. */
     @Test
     fun nativeMaintenanceCallsStayOffMainAndPropagateCancellation() {
-        assertTrue(appState.contains("newMaintenanceLifecycle(marmotIoDispatcher,"))
+        assertTrue(appState.contains("newMaintenanceLifecycle(marmotTransferDispatcher,"))
+        assertFalse(appState.contains("newMaintenanceLifecycle(marmotIoDispatcher,"))
         assertTrue(binding.contains("ioDispatcher = ioDispatcher"))
         val drainBody = lifecycle.functionBody("drainAccount")
         assertTrue(drainBody.contains("runCatchingCancellable"))
         assertTrue(drainBody.contains("withContext(ioDispatcher)"))
         assertTrue(drainBody.contains("step.runtime.pauseMaintenance(accountRef)"))
         assertTrue(drainBody.contains("step.runtime.resumeMaintenance(accountRef)"))
+    }
+
+    /** MDK events and reconnects refresh post-link work without a screen, and backup passes await resume. */
+    @Test
+    fun processOwnedHistoryWorkWakesMaintenance() {
+        val root = "src/main/java/dev/ipf/whitenoise/android/state"
+        val notices = appModuleSource("$root/NotificationEventNotices.kt").functionBody("presentEventNotices")
+        val link = appModuleSource("$root/DeviceLinkAttemptHistory.kt")
+        val receiptLoop =
+            appModuleSource("$root/AppStateNotificationContent.kt").functionBody("runMutedChatReceiptLoop")
+        val backup = appModuleSource("$root/AppStateHistoryBackups.kt")
+
+        assertTrue(notices.contains("is MarmotEventFfi.DeviceLinkChanged -> event.accountLabel"))
+        assertTrue(notices.contains("is MarmotEventFfi.ChatHistoryImportsChanged -> event.accountLabel"))
+        assertTrue(notices.contains("refreshMissedDeviceLinkAttempts(account)"))
+        assertTrue(receiptLoop.contains("refreshAllMissedDeviceLinkAttempts()"))
+        val reconnectRefresh = link.functionBody("refreshAllMissedDeviceLinkAttempts")
+        assertTrue(reconnectRefresh.contains("refreshMissedDeviceLinkAttempts(it.label)"))
+        val refresh = link.functionBody("refreshMissedDeviceLinkAttempts")
+        assertTrue(refresh.contains("readPostLinkHistory(accountRef)"))
+        assertTrue(
+            refresh.contains("reportWork?.invoke(snapshot?.chatProgress?.any { it.isJoiningChats() }, receiving)"),
+        )
+        assertTrue(binding.contains("it.state is ChatHistoryImportStateFfi.Receiving"))
+        assertTrue(backup.functionBody("runDueHistoryBackups").contains("runResumedHistoryBackupPass"))
+        assertTrue(backup.contains("maintenanceLifecycle.withResumedAccount(marmot, account)"))
     }
 }

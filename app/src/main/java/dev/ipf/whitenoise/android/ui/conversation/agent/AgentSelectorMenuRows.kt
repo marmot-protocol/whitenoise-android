@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,12 +12,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
@@ -24,12 +27,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
@@ -109,11 +113,7 @@ internal fun AgentPromptRestrictionNote(
     )
 }
 
-/**
- * One compact scannable row per agent in a multi-agent chat, showing avatar, name and status·model. With [onTarget],
- * tapping the row picks the agent the viewer's messages mention (or clears it when already picked) and the trailing
- * arrow is its own button that opens the agent's page; without it, the whole row opens the page.
- */
+/** An agent's settings entry and its own mention toggle on the first menu page. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AgentSelectorSummaryRow(
@@ -122,102 +122,89 @@ internal fun AgentSelectorSummaryRow(
     onClick: () -> Unit,
     onTarget: (() -> Unit)? = null,
 ) {
-    val avatar: @Composable () -> Unit = { AgentLabAvatar(entry, AgentHeaderAvatarSize) }
-    val rowTag = Modifier.testTag("$AGENT_SELECTOR_AGENT_ROW_TAG_PREFIX.${entry.pubkeyHex}")
-    if (onTarget == null) {
-        DropdownMenuItem(
-            text = { AgentSummaryLabel(entry) { AgentSummaryChevron(description = null) } },
-            onClick = onClick,
-            leadingIcon = avatar,
-            shape = MenuDefaults.itemShape(position.first, position.second).shape,
-            colors = MenuDefaults.selectableItemColors(),
-            modifier = rowTag,
-        )
-        return
-    }
-    val targetLabel = stringResource(R.string.agent_selector_target)
     DropdownMenuItem(
-        selected = entry.targeted,
-        onClick = onTarget,
         text = {
-            AgentSummaryLabel(entry) {
-                IconButton(
-                    onClick = onClick,
-                    modifier = Modifier.testTag("$AGENT_SELECTOR_AGENT_OPEN_TAG_PREFIX.${entry.pubkeyHex}"),
-                ) { AgentSummaryChevron(stringResource(R.string.agent_selector_description_unknown, entry.name)) }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                AgentSummaryLabel(entry, Modifier.weight(1f))
+                if (onTarget != null) AgentSummaryMentionButton(entry, onTarget)
+                Icon(
+                    painterResource(R.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         },
-        shapes = MenuDefaults.itemShape(position.first, position.second),
-        leadingIcon = avatar,
-        selectedLeadingIcon = avatar,
-        supportingText = if (entry.targeted) ({ AgentTargetedLine() }) else null,
+        onClick = onClick,
+        leadingIcon = { AgentLabAvatar(entry, AgentHeaderAvatarSize) },
+        shape = MenuDefaults.itemShape(position.first, position.second).shape,
         colors = MenuDefaults.selectableItemColors(),
-        modifier =
-            rowTag.semantics {
-                role = Role.Checkbox
-                toggleableState = ToggleableState(entry.targeted)
-                if (!entry.targeted) {
-                    onClick(label = targetLabel, action = null)
-                }
-            },
+        modifier = Modifier.testTag("$AGENT_SELECTOR_AGENT_OPEN_TAG_PREFIX.${entry.pubkeyHex}"),
     )
 }
 
-/**
- * The agent's name and status·model beside [arrow]. The arrow sits in the text slot so long names and large fonts
- * shorten the label instead of squeezing the arrow.
- */
+/** Shows the agent name and current status in its settings entry. */
 @Composable
 private fun AgentSummaryLabel(
     entry: AgentSelectorEntry,
-    arrow: @Composable () -> Unit,
+    modifier: Modifier,
 ) {
     val subtitle = agentSelectorSubtitle(entry, includeModel = true)
-    val subtitleColor =
-        if (entry.status == AgentStatus.WaitingForYou) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
+    Column(modifier) {
+        EmojiLabel(
+            entry.name,
+            style = MaterialTheme.typography.titleSmall,
+            color = if (entry.targeted) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+            maxLines = 1,
+        )
+        subtitle?.let { line ->
+            Text(
+                line,
+                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                color =
+                    if (entry.status == AgentStatus.WaitingForYou) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            EmojiLabel(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-            subtitle?.let { line ->
-                Text(
-                    line,
-                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
-                    color = subtitleColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        arrow()
     }
 }
 
-/** The chevron that marks a way into an agent's page. */
+/** Checked state names the saved default and stays on the root page when tapped. */
 @Composable
-private fun AgentSummaryChevron(description: String?) {
-    Icon(
-        painterResource(R.drawable.ic_chevron_right),
-        description,
-        Modifier.size(18.dp),
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-/** The "@ Mention in my messages" line under the agent the viewer's messages mention. */
-@Composable
-private fun AgentTargetedLine() {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Icon(painterResource(R.drawable.ic_alternate_email), null, Modifier.size(14.dp))
-        Text(
-            stringResource(R.string.agent_selector_target),
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+private fun AgentSummaryMentionButton(
+    entry: AgentSelectorEntry,
+    onTarget: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val label = stringResource(R.string.agent_selector_mention_agent, entry.name)
+    IconToggleButton(
+        checked = entry.targeted,
+        onCheckedChange = { onTarget() },
+        modifier =
+            Modifier
+                .size(48.dp)
+                .testTag("$AGENT_SELECTOR_AGENT_MENTION_TAG_PREFIX.${entry.pubkeyHex}")
+                .semantics { contentDescription = label },
+        colors =
+            IconButtonDefaults.iconToggleButtonColors(
+                contentColor = colors.onSurfaceVariant,
+                checkedContainerColor = Color.Transparent,
+                checkedContentColor = colors.primary,
+            ),
+    ) {
+        val ring = if (entry.targeted) Modifier.border(1.dp, colors.primary, CircleShape) else Modifier
+        Box(Modifier.size(32.dp).then(ring), contentAlignment = Alignment.Center) {
+            Icon(
+                painterResource(R.drawable.ic_alternate_email),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 
@@ -401,7 +388,7 @@ internal val AgentSessionSetting.choiceNotice: Int?
 internal val AgentSessionSetting.icon: Int
     get() = if (id == AGENT_MODEL_SETTING_ID) R.drawable.ic_memory else R.drawable.ic_tune
 
-internal const val AGENT_SELECTOR_AGENT_ROW_TAG_PREFIX = "composer.agent.menu.agent"
+internal const val AGENT_SELECTOR_AGENT_MENTION_TAG_PREFIX = "composer.agent.menu.mention"
 internal const val AGENT_SELECTOR_AGENT_OPEN_TAG_PREFIX = "composer.agent.menu.open"
 internal val AgentHeaderAvatarSize = 32.dp
 internal val AgentRowIconSize = 24.dp

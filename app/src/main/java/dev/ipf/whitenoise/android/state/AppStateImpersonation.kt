@@ -7,8 +7,13 @@ import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.ImpersonationDetector
 import dev.ipf.whitenoise.android.core.ImpersonationSkeleton
 import dev.ipf.whitenoise.android.core.LookalikeCandidate
-import dev.ipf.whitenoise.android.core.LookalikeMatch
+import dev.ipf.whitenoise.android.core.OfficialAccounts
+import dev.ipf.whitenoise.android.core.ProfilePictureFingerprint
 import dev.ipf.whitenoise.android.core.TrustedContactReference
+import dev.ipf.whitenoise.android.core.cachedProfilePictureFingerprint
+import dev.ipf.whitenoise.android.core.publicProfilePictureUrl
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.util.Locale
 
 private val lookalikeDismissalLock = Any()
@@ -24,17 +29,6 @@ internal val WhiteNoiseAppState.lookalikeDismissalPreferences: LookalikeDismissa
                 }
         }
 
-/** Inputs for evaluating whether an unknown sender mimics one of the viewer's trusted contacts. */
-internal data class ImpersonationDetectionInput(
-    val accountRef: String?,
-    val candidateHex: String?,
-    val labels: List<String>,
-    val nip05: String? = null,
-    val followedAccountIds: Set<String> = emptySet(),
-    val dismissedSnapshot: Set<String> = emptySet(),
-    val chatItemsSnapshot: List<ChatListItem>? = null,
-)
-
 /** Compose-level request for evaluating a candidate against the active account's trusted contacts. */
 internal data class LookalikeMatchRequest(
     val appState: WhiteNoiseAppState,
@@ -42,6 +36,7 @@ internal data class LookalikeMatchRequest(
     val candidateHex: String?,
     val candidateLabels: List<String>,
     val candidateNip05: String? = null,
+    val candidatePictureUrl: String? = null,
 )
 
 /** Local trusted references and canonical trusted account IDs used by [ImpersonationDetector]. */
@@ -56,44 +51,27 @@ internal data class CachedPeerProfile(
     val name: String? = null,
     val cachedTitle: String? = null,
     val nip05: String? = null,
+    val pictureFingerprint: ProfilePictureFingerprint? = null,
 )
 
-/**
- * Evaluates [input] locally against saved nicknames, active DM peers, and 1-hop follows without network calls.
- * Safe to invoke on a background dispatcher once [ImpersonationDetectionInput.chatItemsSnapshot] is captured.
- */
-internal fun WhiteNoiseAppState.detectLookalikeImpersonation(input: ImpersonationDetectionInput): LookalikeMatch? {
-    val accountRef = input.accountRef?.trim()?.takeIf(String::isNotEmpty)
-    val candidateHex =
-        input.candidateHex
-            ?.trim()
-            ?.lowercase(Locale.ROOT)
-            ?.takeIf(String::isNotEmpty)
-    return if (accountRef == null || candidateHex == null) {
-        null
-    } else {
-        val trusted = collectTrustedContactIndex(accountRef, input.followedAccountIds, input.chatItemsSnapshot)
-        val cachedCandidateProfile = profiles.cachedUserProfile(candidateHex)
-        val candidateRawDisplayName = cachedCandidateProfile?.displayName?.trim()?.takeIf(String::isNotEmpty)
-        val candidateRawName = cachedCandidateProfile?.name?.trim()?.takeIf(String::isNotEmpty)
-        val candidateLabels =
-            buildList {
-                addAll(input.labels)
-                candidateRawDisplayName?.let(::add)
-                candidateRawName?.let(::add)
-                if (candidateRawDisplayName == null && candidateRawName == null) {
-                    profiles.cachedDisplayName(candidateHex)?.let(::add)
-                }
-            }
-        val candidateNip05 = input.nip05 ?: cachedCandidateProfile?.nip05
-        val dismissedPairs = lookalikeDismissalPreferences.dismissedPairs(accountRef, input.dismissedSnapshot)
-        ImpersonationDetector.detect(
-            candidate = LookalikeCandidate(candidateHex, candidateLabels, candidateNip05),
-            trustedContacts = trusted.references,
-            trustedAccountIds = trusted.accountIds,
-            dismissedPairs = dismissedPairs,
-        )
-    }
+/** Combines transient discovery metadata with cached profile fields and already-decoded public pixels. */
+internal fun WhiteNoiseAppState.withCachedLookalikeProfile(
+    candidate: LookalikeCandidate,
+    pictureUrl: String?,
+): LookalikeCandidate {
+    val profile = profiles.cachedUserProfile(candidate.accountIdHex)
+    val rawNames = listOfNotNull(profile?.displayName, profile?.name).filter(String::isNotBlank)
+    val labels =
+        buildList {
+            addAll(candidate.labels)
+            addAll(rawNames)
+            if (rawNames.isEmpty()) profiles.cachedDisplayName(candidate.accountIdHex)?.let(::add)
+        }.map(String::trim).filter(String::isNotEmpty).distinct()
+    return candidate.copy(
+        labels = labels,
+        nip05 = candidate.nip05?.takeIf(String::isNotBlank) ?: profile?.nip05,
+        pictureFingerprint = cachedPublishedPicture(candidate.accountIdHex, profile, pictureUrl),
+    )
 }
 
 /** Persists a caution dismissal for `(candidateHex, matchedHex)` under [accountRef]. */
@@ -106,32 +84,30 @@ internal fun WhiteNoiseAppState.dismissLookalikeWarning(
 }
 
 /** Collects local trusted contacts across nicknames, active DMs, and 1-hop follows for [accountRef]. */
-internal fun WhiteNoiseAppState.collectTrustedContactIndex(
+internal suspend fun WhiteNoiseAppState.collectTrustedContactIndex(
     accountRef: String,
     followedAccountIds: Set<String>,
-    chatItemsSnapshot: List<ChatListItem>? = null,
+    activeDmPeers: Set<String>,
+    ownAccountIds: Set<String>,
 ): TrustedContactIndex {
-    val ownIds = accounts.mapTo(hashSetOf()) { it.accountIdHex.trim().lowercase(Locale.ROOT) }
-    val nicknames = contactPictureStore.records.allNicknames(accountRef)
-    val chats =
-        chatItemsSnapshot ?: chatsController
-            ?.takeIf { it.boundAccountRef == accountRef }
-            ?.let { it.items + it.archivedItems }
-            .orEmpty()
+    val context = currentCoroutineContext()
     return buildTrustedContactIndex(
-        ownAccountIds = ownIds,
-        nicknames = nicknames,
-        chatItems = chats,
+        ownAccountIds = ownAccountIds,
+        nicknames = contactPictureStore.records.allNicknames(accountRef),
+        activeDmPeers = activeDmPeers,
         followedAccountIds = followedAccountIds,
-        profileLookup = { peerHex -> cachedPeerProfile(profiles.cachedUserProfile(peerHex), peerHex) },
+        profileLookup = { peerHex ->
+            context.ensureActive()
+            cachedPeerProfile(profiles.cachedUserProfile(peerHex), peerHex)
+        },
     )
 }
 
-/** Pure builder combining own accounts, saved nicknames, accepted DM peers, and 1-hop follows. */
+/** Pure builder combining official identities, own accounts, saved nicknames, accepted DM peers, and 1-hop follows. */
 internal fun buildTrustedContactIndex(
     ownAccountIds: Set<String>,
     nicknames: Map<String, String>,
-    chatItems: List<ChatListItem>,
+    activeDmPeers: Set<String>,
     followedAccountIds: Set<String>,
     profileLookup: (String) -> CachedPeerProfile?,
 ): TrustedContactIndex {
@@ -144,7 +120,6 @@ internal fun buildTrustedContactIndex(
                 if (hex.isNotEmpty() && hex !in normalizedOwnIds && trimmed.isNotEmpty()) put(hex, trimmed)
             }
         }
-    val activeDmPeers = activeDirectMessagePeers(chatItems, normalizedOwnIds)
     val normalizedFollows =
         followedAccountIds.mapNotNullTo(hashSetOf()) { raw ->
             raw.trim().lowercase(Locale.ROOT).takeIf { it.isNotEmpty() && it !in normalizedOwnIds }
@@ -152,11 +127,13 @@ internal fun buildTrustedContactIndex(
 
     val trustedIds = hashSetOf<String>()
     trustedIds.addAll(normalizedOwnIds)
+    trustedIds.addAll(OfficialAccounts.referenceNamesByHex.keys)
     trustedIds.addAll(normalizedNicknames.keys)
     trustedIds.addAll(activeDmPeers)
     trustedIds.addAll(normalizedFollows)
 
     val knownPeers = LinkedHashSet<String>()
+    knownPeers.addAll(OfficialAccounts.referenceNamesByHex.keys - normalizedOwnIds)
     knownPeers.addAll(normalizedNicknames.keys)
     knownPeers.addAll(activeDmPeers)
     knownPeers.addAll(normalizedFollows)
@@ -200,12 +177,22 @@ private fun buildTrustedReference(
     isActiveDm: Boolean,
     profile: CachedPeerProfile?,
 ): TrustedContactReference? {
+    val officialName = OfficialAccounts.referenceNamesByHex[peerHex]
     val labels = linkedSetOf<String>()
+    officialName?.let(labels::add)
     nickname?.trim()?.takeIf(String::isNotEmpty)?.let(labels::add)
     val rawDisplayName = profile?.displayName?.trim()?.takeIf(String::isNotEmpty)
     val rawName = profile?.name?.trim()?.takeIf(String::isNotEmpty)
     rawDisplayName?.let(labels::add)
     rawName?.let(labels::add)
+    val comparisonName = rawDisplayName ?: nickname
+    val distinctUsername =
+        if (rawName != null && comparisonName != null) {
+            val displaySkeleton = ImpersonationSkeleton.normalizeLabel(comparisonName).skeleton
+            rawName.takeUnless { ImpersonationSkeleton.normalizeLabel(it).skeleton == displaySkeleton }
+        } else {
+            null
+        }
     if (rawDisplayName == null && rawName == null) {
         profile
             ?.cachedTitle
@@ -217,11 +204,13 @@ private fun buildTrustedReference(
     val nip05Domain = ImpersonationSkeleton.extractNip05Domain(nip05)
     val priority =
         when {
+            officialName != null -> ImpersonationDetector.PRIORITY_OFFICIAL
             nickname != null -> ImpersonationDetector.PRIORITY_NICKNAME
             isActiveDm -> ImpersonationDetector.PRIORITY_ACTIVE_DM
             else -> ImpersonationDetector.PRIORITY_FOLLOW
         }
-    return if (labels.isEmpty() && nip05Domain == null) {
+    val picture = profile?.pictureFingerprint
+    return if (labels.isEmpty() && nip05Domain == null && picture == null) {
         null
     } else {
         TrustedContactReference(
@@ -230,6 +219,8 @@ private fun buildTrustedReference(
             nip05Domain = nip05Domain,
             priority = priority,
             nip05 = nip05,
+            distinctUsername = distinctUsername,
+            pictureFingerprint = picture,
         )
     }
 }
@@ -244,7 +235,21 @@ private fun WhiteNoiseAppState.cachedPeerProfile(
         name = profile?.name,
         cachedTitle = profiles.cachedDisplayName(peerHex),
         nip05 = profile?.nip05,
+        pictureFingerprint = cachedPublishedPicture(peerHex, profile),
     )
+
+/** Reads published profile pictures only. Android-only contact photos never enter this comparison. */
+private fun WhiteNoiseAppState.cachedPublishedPicture(
+    hex: String,
+    profile: UserProfileMetadataFfi?,
+    fallbackPicture: String? = null,
+): ProfilePictureFingerprint? {
+    val url =
+        publicProfilePictureUrl(profiles.cachedAvatarUrl(hex))
+            ?: publicProfilePictureUrl(profile?.picture)
+            ?: publicProfilePictureUrl(fallbackPicture)
+    return cachedProfilePictureFingerprint(url)
+}
 
 private val terminalLifecycleStates =
     setOf(GroupLifecycleStateFfi.DISBANDED, GroupLifecycleStateFfi.REINITIALIZED, GroupLifecycleStateFfi.UNRECOVERABLE)

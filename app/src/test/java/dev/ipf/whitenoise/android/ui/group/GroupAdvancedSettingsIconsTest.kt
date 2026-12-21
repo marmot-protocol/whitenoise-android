@@ -5,15 +5,22 @@ import android.speech.tts.TextToSpeech
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -22,17 +29,24 @@ import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.tts.EngineTrust
 import dev.ipf.whitenoise.android.audio.tts.TtsEngineInfo
 import dev.ipf.whitenoise.android.audio.tts.TtsResolutionResult
 import dev.ipf.whitenoise.android.state.AppReadAloud
+import dev.ipf.whitenoise.android.state.COMPOSER_TOOLBAR
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
-import dev.ipf.whitenoise.android.state.SettingSource
+import dev.ipf.whitenoise.android.state.WIDE_GROUP_MESSAGES
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.awaitSavedSettingUi
+import dev.ipf.whitenoise.android.translation.TRANSLATION_ENABLED
+import dev.ipf.whitenoise.android.translation.TRANSLATION_TARGET
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
-import dev.ipf.whitenoise.android.ui.settings.settingSourceDescription
+import dev.ipf.whitenoise.android.ui.settings.ChatDefaultsScreen
+import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIconKey
+import dev.ipf.whitenoise.android.ui.settings.chatDefaultsRowTag
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -42,7 +56,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The Advanced group of a chat's details carries one semantic glyph per row (#2619). */
+/** Chat settings preference sections, their compact labels, and their accessible navigation roles. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
@@ -51,74 +65,139 @@ class GroupAdvancedSettingsIconsTest {
     val composeRule = createComposeRule()
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    /** All six rows show their glyph in the light theme, aligned across switch and chevron rows. */
+    /** Chat preferences show their leading icons in the light theme. */
     @Test fun advancedGroupLight() {
         render()
         capture("group_advanced_icons_light")
     }
 
-    /** AMOLED seams keep the leading column readable at the shared one-pixel row edge. */
+    /** Preference sections and their values remain distinct against AMOLED surfaces. */
     @Test fun advancedGroupAmoledDark() {
         render(darkTheme = true, amoled = true)
         capture("group_advanced_icons_amoled_dark")
     }
 
-    /**
-     * Right-to-left at double type: the wrap-text and speech glyphs mirror while the bell and palette
-     * keep their orientation, and every leading slot stays aligned as titles wrap.
-     */
+    /** Longer right-to-left labels can wrap, with the last preference reachable by scrolling. */
     @Test
     @Config(qualifiers = "en-w320dp-h780dp-mdpi")
     fun advancedGroupRtlLargeFont() {
         render(layoutDirection = LayoutDirection.Rtl, fontScale = 2f)
         capture("group_advanced_icons_rtl_large_font_light")
+        composeRule.onNodeWithTag(chatSettingRowTag(COMPOSER_TOOLBAR)).performScrollTo().assertIsDisplayed()
     }
 
-    /** Each row keeps its own control role, so the glyph changes none of the reported actions. */
-    @Test fun rowsKeepTheirControlRoles() {
+    /** Preference rows are links, including the single entry for both translation settings. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h1200dp-mdpi")
+    fun rowsKeepTheirControlRoles() {
         render()
         assertRoleCount(Role.Switch, 0)
         assertRoleCount(Role.Button, OTHER_BUTTON_ROWS + chatScopedSettings(isDm = false).size)
-    }
-
-    /** The glyphs are decorative, and each scoped row announces its inherited device source once. */
-    @Test fun decorativeIconsAddNoDescription() {
-        render()
-        val described = SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription)
-        val source = context.getString(settingSourceDescription(SettingSource.Factory))
-        val scopedRows = chatScopedSettings(isDm = false).map { hasTestTag(chatSettingRowTag(it)) }
-        scopedRows.forEach { row ->
-            assertEquals(listOf(source), descriptions(inAdvancedGroup(described and (row or hasAnyAncestor(row)))))
-        }
-        assertEquals(scopedRows.size, descriptions(inAdvancedGroup(described)).size)
-    }
-
-    /** Every content description that the merged nodes matching [matcher] expose. */
-    private fun descriptions(matcher: SemanticsMatcher): List<String> =
         composeRule
-            .onAllNodes(matcher)
-            .fetchSemanticsNodes()
-            .flatMap { it.config[SemanticsProperties.ContentDescription] }
+            .onNodeWithTag(chatSettingRowTag(TRANSLATION_ENABLED))
+            .assert(hasText(context.getString(R.string.chat_translation_settings)))
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    context.getString(R.string.setting_inherited_defaults),
+                ),
+            )
+        composeRule.onNodeWithTag(chatSettingRowTag(TRANSLATION_TARGET)).assertDoesNotExist()
+    }
 
-    /** Counts the merged rows of the Advanced group that report [role]. */
+    /** Contextual icons identify settings independently of where their values came from. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h1200dp-mdpi")
+    fun inheritedChatRowsKeepTheirLeadingIconsAndStateDescriptions() {
+        render()
+        val notifications =
+            hasAnyDescendant(hasText(context.getString(R.string.notifications))) and
+                SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+        assertLeadingIcon(inPreferences(notifications), R.drawable.ic_settings_notifications)
+        assertLeadingIcon(hasTestTag("chat_info.folders"), R.drawable.ic_folder)
+
+        val fromDevice = context.getString(R.string.setting_from_device)
+        val inheritedDefaults = context.getString(R.string.setting_inherited_defaults)
+        chatScopedSettings(isDm = false).forEach { setting ->
+            val row = hasTestTag(chatSettingRowTag(setting))
+            val description = if (setting == TRANSLATION_ENABLED) inheritedDefaults else fromDevice
+            composeRule
+                .onNode(row)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, description))
+            assertLeadingIcon(row, setting.icon)
+        }
+
+        composeRule.onNodeWithTag(chatSettingRowTag(TRANSLATION_ENABLED)).performClick()
+        assertLeadingIcon(hasTestTag(chatSettingRowTag(TRANSLATION_TARGET)), TRANSLATION_TARGET.icon)
+    }
+
+    /** The same row icons identify account defaults and a setting saved at the account level. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h1200dp-mdpi")
+    fun accountRowsKeepTheirLeadingIconsWhenCustomized() {
+        val appState = appState()
+        composeRule.setContent { WhiteNoiseTheme { ChatDefaultsScreen(appState, onBack = {}) } }
+        chatScopedSettings(isDm = false).forEach { setting ->
+            assertLeadingIcon(hasTestTag(chatDefaultsRowTag(setting)), setting.icon)
+        }
+
+        val row = hasTestTag(chatDefaultsRowTag(WIDE_GROUP_MESSAGES))
+        composeRule.onNode(row).performClick()
+        composeRule.onNodeWithTag("scoped_setting.${WIDE_GROUP_MESSAGES.key.id}.option.true").performClick()
+        val thisAccount = hasText(context.getString(R.string.setting_this_account), substring = true)
+        composeRule.awaitSavedSettingUi(row and thisAccount)
+        assertLeadingIcon(row, WIDE_GROUP_MESSAGES.icon)
+    }
+
+    /** Count the actual leading slots and check that their decorative glyph has no spoken label. */
+    private fun assertLeadingIcon(
+        row: SemanticsMatcher,
+        icon: Int,
+    ) {
+        val descendants = hasAnyAncestor(row)
+        val leading = SemanticsMatcher.keyIsDefined(SettingsLeadingIconKey)
+        composeRule.onAllNodes(descendants and leading, useUnmergedTree = true).assertCountEquals(1)
+        composeRule
+            .onNode(descendants and leading, useUnmergedTree = true)
+            .assert(SemanticsMatcher.expectValue(SettingsLeadingIconKey, icon))
+            .assert(!SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription))
+    }
+
+    /** At 360 dp an inherited setting uses one line each for its name and effective value. */
+    @Test fun inheritedValueFitsBeneathItsTitle() {
+        render()
+        val row = hasTestTag(chatSettingRowTag(WIDE_GROUP_MESSAGES))
+        composeRule.onNode(row).performScrollTo().assertIsDisplayed()
+        val textNodes = SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)
+        composeRule.onAllNodes(hasAnyAncestor(row) and textNodes, useUnmergedTree = true).assertCountEquals(2)
+        listOf(WIDE_GROUP_MESSAGES.title, R.string.setting_off).forEach { label ->
+            val layouts = mutableListOf<TextLayoutResult>()
+            composeRule
+                .onNode(hasAnyAncestor(row) and hasText(context.getString(label)), useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertEquals(1, layouts.single().lineCount)
+        }
+    }
+
+    /** Counts the merged preference rows that report [role]. */
     private fun assertRoleCount(
         role: Role,
         expected: Int,
     ) {
         composeRule
-            .onAllNodes(inAdvancedGroup(SemanticsMatcher.expectValue(SemanticsProperties.Role, role)))
+            .onAllNodes(inPreferences(SemanticsMatcher.expectValue(SemanticsProperties.Role, role)))
             .assertCountEquals(expected)
     }
 
-    /** Restricts [matcher] to the rows of the chat-details Advanced group. */
-    private fun inAdvancedGroup(matcher: SemanticsMatcher): SemanticsMatcher {
-        val group = hasTestTag(ADVANCED_GROUP_TAG)
-        return matcher and hasAnyAncestor(group)
+    /** Restricts [matcher] to the chat's preference sections. */
+    private fun inPreferences(matcher: SemanticsMatcher): SemanticsMatcher {
+        val preferences = hasAnyAncestor(hasTestTag(PREFERENCES_TAG))
+        return matcher and preferences
     }
 
-    /** Scrolls the Advanced group into view and records it alone, not the whole viewport. */
+    /** Scrolls the preferences into view and captures their visible bounds. */
     private fun capture(name: String) {
-        composeRule.onNodeWithTag(ADVANCED_GROUP_TAG).performScrollTo().captureRoboImage("src/test/snapshots/$name.png")
+        composeRule.onNodeWithTag(PREFERENCES_TAG).performScrollTo().captureRoboImage("src/test/snapshots/$name.png")
     }
 
     /** Composes the real details screen for a group whose device has a usable speech engine. */
@@ -180,7 +259,7 @@ class GroupAdvancedSettingsIconsTest {
             )
     }
 
-    /** A named group so the section reads Advanced rather than the direct-message actions. */
+    /** A named group with group settings. */
     private fun group(): AppGroupRecordFfi =
         UiOtherFixtures.groupRecord(GROUP_HEX, "nostr-$GROUP_HEX").copy(
             name = "Weekend hikers",
@@ -202,7 +281,7 @@ class GroupAdvancedSettingsIconsTest {
         )
     }
 
-    /** One roster entry; the Advanced group does not depend on member identity. */
+    /** One roster entry. */
     private fun member(
         memberId: String,
         local: Boolean = false,
@@ -217,7 +296,7 @@ class GroupAdvancedSettingsIconsTest {
         const val ACCOUNT_REF = "account-a"
         const val SELF_HEX = "self-a"
         const val GROUP_HEX = "group-a"
-        const val ADVANCED_GROUP_TAG = "chat_info.actions"
+        const val PREFERENCES_TAG = "chat_info.actions"
 
         /** The Sounds & notifications and Folders links. */
         const val OTHER_BUTTON_ROWS = 2

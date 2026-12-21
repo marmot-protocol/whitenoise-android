@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.core.AvatarLoadRecovery
 import dev.ipf.whitenoise.android.core.ChatRowAvatarPixels
 import dev.ipf.whitenoise.android.core.rowSizedAvatar
 import dev.ipf.whitenoise.android.media.DisplayAvatarKey
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -306,8 +307,9 @@ private suspend fun WhiteNoiseAppState.readDisplayRowPixels(
         runCatchingCancellable {
             displayAvatars.read(displayKey, generation)?.let { pixels ->
                 val sized = rowSizedAvatar(pixels.bitmap, edgePx)
+                val display = DisplayBitmaps.toHardwareForDisplay(sized)
                 if (sized !== pixels.bitmap) pixels.bitmap.recycle()
-                RowPixels(sized.asImageBitmap(), rowCopy = true, animated = pixels.animated)
+                RowPixels(display.asImageBitmap(), rowCopy = true, animated = pixels.animated)
             }
         }.getOrNull()
     }

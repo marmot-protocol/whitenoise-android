@@ -69,12 +69,6 @@ internal fun rememberProfileQrScreenActive(
     return active
 }
 
-internal fun Context.hasFlipToShowQrSensor(): Boolean {
-    val sensors = getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return false
-    return sensors.getDefaultSensor(Sensor.TYPE_GRAVITY) != null ||
-        sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
-}
-
 private fun WhiteNoiseAppState.canFlipToShowQr(): Boolean =
     phase == AppPhase.Ready &&
         activeAccountRef != null &&
@@ -177,7 +171,7 @@ internal fun FlipToShowQrListener(
     val currentOtherAppWindow by rememberUpdatedState(hasOtherFocusedAppWindow)
     // Discard a partial flip on root focus changes, even when no samples arrive during the change.
     DisposableEffect(listening, registeredOwner, context, lifecycle, view, window, rootFocused) {
-        val sensors = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        val sensors = context.applicationSensorManager()
         if (!listening || sensors == null) return@DisposableEffect onDispose {}
         val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
         val limits = FlipToShowQrThresholds()
@@ -235,7 +229,8 @@ private fun View.hasFocusedAppWindow(): Boolean {
 }
 
 private fun SensorManager.registerFlipListener(listener: SensorEventListener) {
-    val gravity = getDefaultSensor(Sensor.TYPE_GRAVITY)
+    val resolved = flipToShowQrSensors()
+    val gravity = resolved.gravity
     if (gravity != null && registerListener(listener, gravity, FLIP_SAMPLING_PERIOD_MICROS)) return
-    getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { registerListener(listener, it, FLIP_SAMPLING_PERIOD_MICROS) }
+    resolved.accelerometer?.let { registerListener(listener, it, FLIP_SAMPLING_PERIOD_MICROS) }
 }

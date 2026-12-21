@@ -3,27 +3,31 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
-import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.setFeatureShotSurface
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -36,6 +40,29 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
     /** The same menu in the AMOLED theme. */
     @Test fun menuDark() = recordMenu(dark = true, LayoutDirection.Ltr, fontScale = 1f, "dark")
 
+    /** Dark theme uses its own neutral colors. */
+    @Test fun menuOrdinaryDark() {
+        composeRule.setFeatureShotSurface(darkTheme = true) { TargetMenuExample() }
+        captureMenu("ordinary_dark")
+    }
+
+    /** The selected ring uses the account accent on a light surface. */
+    @Test fun menuAccent() = recordAccent(dark = false, "accent")
+
+    /** A dark surface uses the readable variant of the same account accent. */
+    @Test fun menuDarkAccent() = recordAccent(dark = true, "accent_dark")
+
+    /** Renders the selected ring using the theme's resolved account accent. */
+    private fun recordAccent(
+        dark: Boolean,
+        suffix: String,
+    ) {
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = dark, accentColorArgb = 0xFF1D4ED8L) { Surface { TargetMenuExample() } }
+        }
+        captureMenu(suffix)
+    }
+
     /** The row mirrors in right-to-left and keeps its label on one line in a large font. */
     @Test fun menuRtlLarge() = recordMenu(dark = false, LayoutDirection.Rtl, fontScale = 1.3f, "rtl_large")
 
@@ -46,12 +73,11 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
     @Test fun buttonsDark() = recordButtons(dark = true, "dark")
 
     /**
-     * Tapping an agent's row sends it through the selector, highlights that row and keeps the menu open; the button
-     * then shows that agent ahead of a more urgent one, and the row's arrow opens its page without changing the target.
+     * The @ control changes the highlighted target in place. The row opens settings and keeps that target.
      */
     @Test fun choosingAnAgentMovesTheButtonToIt() {
         val chosen = mutableListOf<String>()
-        var targeted by mutableStateOf<String?>(null)
+        var targeted by mutableStateOf<String?>(gemini.pubkeyHex)
         setThemed(dark = false) {
             Box(Modifier.padding(top = 600.dp, start = 16.dp)) {
                 AgentComposerSelector(
@@ -67,24 +93,36 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
         }
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
         composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertDoesNotExist()
-        composeRule.onNodeWithTag(agentRow(claude)).assertIsOff().performClick()
+        composeRule.onNodeWithTag(agentMention(gemini)).assertIsOn()
+        composeRule
+            .onNodeWithTag(agentMention(claude))
+            .assertIsOff()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performTouchInput { click(Offset(2f, centerY)) }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertExists()
         assertEquals(listOf("Claude Code"), chosen)
-        composeRule.onNodeWithTag(agentRow(claude)).assertIsSelected().assertIsOn()
-        composeRule.onNodeWithTag(agentRow(gemini)).assertIsOff()
+        composeRule
+            .onNodeWithTag(agentMention(claude))
+            .assertIsOn()
+            .assertContentDescriptionEquals("Mention Claude Code in my messages")
+        composeRule.onNodeWithTag(agentMention(gemini)).assertIsOff()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_MENTION_BADGE_TAG, useUnmergedTree = true).assertExists()
         composeRule
             .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
             .assertContentDescriptionEquals(
-                "Claude Code, ready. Agent options. Gemini CLI waiting for you. Your messages mention Claude Code",
+                "Claude Code, ready. Agent options. Gemini CLI waiting for you. Addressed to Claude Code",
             )
-        composeRule.onNodeWithTag("$AGENT_SELECTOR_AGENT_OPEN_TAG_PREFIX.${claude.pubkeyHex}").performClick()
-        composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertIsSelected().assertIsOn()
+        composeRule
+            .onNodeWithTag("$AGENT_SELECTOR_AGENT_OPEN_TAG_PREFIX.${claude.pubkeyHex}")
+            .performTouchInput { click() }
+        composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertDoesNotExist()
         assertEquals(listOf("Claude Code"), chosen)
     }
 
-    /** With a target set, the menu opens with that agent's row highlighted, and tapping it again clears the target. */
-    @Test fun tappingTheTargetedRowClearsTheTarget() {
+    /** Tapping the highlighted @ control clears the target. */
+    @Test fun tappingTheSelectedMentionClearsTheTarget() {
         val chosen = mutableListOf<String>()
         var targeted by mutableStateOf<String?>(claude.pubkeyHex)
         setThemed(dark = false) {
@@ -103,17 +141,16 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
         composeRule
             .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
             .assertContentDescriptionEquals(
-                "Claude Code, ready. Agent options. Gemini CLI waiting for you. Your messages mention Claude Code",
+                "Claude Code, ready. Agent options. Gemini CLI waiting for you. Addressed to Claude Code",
             )
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
         composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertDoesNotExist()
-        val row = composeRule.onNodeWithTag(agentRow(claude)).assertIsOn()
-        assertNull(row.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        val row = composeRule.onNodeWithTag(agentMention(claude)).assertIsOn()
         row.performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertExists()
         row.assertIsOff()
-        assertEquals("Mention in my messages", row.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        composeRule.onNodeWithTag(AGENT_SELECTOR_MENTION_BADGE_TAG, useUnmergedTree = true).assertDoesNotExist()
         assertEquals(listOf("Claude Code"), chosen)
         assertEquals(null, targeted)
         composeRule
@@ -134,17 +171,26 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
         fontScale: Float,
         suffix: String,
     ) {
-        setThemed(dark, direction, fontScale) {
-            Box(Modifier.padding(16.dp).testTag(TAG)) {
-                AgentSelectorMenuContent(
-                    listOf(claude.copy(targeted = true), gemini),
-                    onSetting = { _, _ -> },
-                    onDetails = {},
-                    onTarget = {},
-                    onPickTarget = {},
-                )
-            }
+        setThemed(dark, direction, fontScale) { TargetMenuExample() }
+        captureMenu(suffix)
+    }
+
+    /** Renders the production menu with one selected agent and one unselected agent. */
+    @Composable
+    private fun TargetMenuExample() {
+        Box(Modifier.padding(16.dp).testTag(TAG)) {
+            AgentSelectorMenuContent(
+                listOf(claude.copy(targeted = true), gemini),
+                onSetting = { _, _ -> },
+                onDetails = {},
+                onTarget = {},
+                onPickTarget = {},
+            )
         }
+    }
+
+    /** Records the menu inside its themed surface. */
+    private fun captureMenu(suffix: String) {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_target_menu_$suffix.png")
     }
 
@@ -178,7 +224,8 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
         content = content,
     )
 
-    private fun agentRow(entry: AgentSelectorEntry) = "$AGENT_SELECTOR_AGENT_ROW_TAG_PREFIX.${entry.pubkeyHex}"
+    /** Returns the tag for the agent’s root-page mention toggle. */
+    private fun agentMention(entry: AgentSelectorEntry) = "$AGENT_SELECTOR_AGENT_MENTION_TAG_PREFIX.${entry.pubkeyHex}"
 
     private companion object {
         const val TAG = "agent-target"

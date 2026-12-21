@@ -31,8 +31,8 @@ import dev.ipf.whitenoise.android.ui.group.ChatEncryptionStatusSection
 import dev.ipf.whitenoise.android.ui.group.GroupMlsDiagnosticsPanel
 import dev.ipf.whitenoise.android.ui.group.MLS_REQUIRED_COMPONENTS_TAG
 import dev.ipf.whitenoise.android.ui.settings.KeyPackagesContent
-import dev.ipf.whitenoise.android.ui.settings.SETTINGS_QUANTUM_READY_BADGE_TAG
-import dev.ipf.whitenoise.android.ui.settings.SettingsProfileTrailing
+import dev.ipf.whitenoise.android.ui.settings.QuantumSafeReadyFooter
+import dev.ipf.whitenoise.android.ui.settings.SETTINGS_QUANTUM_READY_FOOTER_TAG
 import dev.ipf.whitenoise.android.ui.settings.keyPackagesState
 import org.junit.Assert.assertFalse
 import org.junit.Rule
@@ -49,30 +49,29 @@ class QuantumSafeUiCoverageTest {
     val composeRule = createComposeRule()
     private val app = ApplicationProvider.getApplicationContext<Context>()
 
-    /** Badge shows only when ready, dismisses when readiness drops, and never reopens spontaneously on recovery. */
-    @Test fun settingsQuantumBadgeShowsOnlyWhenReadyAndDismissesIfReadinessDrops() {
+    /** Losing readiness removes the footer and dismisses its explanation until opened again. */
+    @Test fun settingsQuantumFooterShowsOnlyWhenReadyAndDismissesIfReadinessDrops() {
         var ready by mutableStateOf(false)
         composeRule.setUiOtherContent {
             Surface {
-                SettingsProfileTrailing(quantumSafeReady = ready)
+                QuantumSafeReadyFooter(ready)
             }
         }
-        composeRule.onNodeWithTag(SETTINGS_QUANTUM_READY_BADGE_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(SETTINGS_QUANTUM_READY_FOOTER_TAG).assertDoesNotExist()
 
         ready = true
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(SETTINGS_QUANTUM_READY_BADGE_TAG).assertIsDisplayed().performClick()
-        composeRule.onNodeWithText(app.getString(R.string.quantum_safe_ready)).assertIsDisplayed()
+        composeRule.onNodeWithTag(SETTINGS_QUANTUM_READY_FOOTER_TAG).assertIsDisplayed().performClick()
         composeRule.onNodeWithText(app.getString(R.string.quantum_safe_ready_details)).assertIsDisplayed()
 
         ready = false
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(SETTINGS_QUANTUM_READY_BADGE_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(SETTINGS_QUANTUM_READY_FOOTER_TAG).assertDoesNotExist()
         composeRule.onNodeWithText(app.getString(R.string.quantum_safe_ready_details)).assertDoesNotExist()
 
         ready = true
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(SETTINGS_QUANTUM_READY_BADGE_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(SETTINGS_QUANTUM_READY_FOOTER_TAG).assertIsDisplayed()
         composeRule.onNodeWithText(app.getString(R.string.quantum_safe_ready_details)).assertDoesNotExist()
     }
 
@@ -198,6 +197,7 @@ class QuantumSafeUiCoverageTest {
             ),
     )
 
+    /** The confirmed footer shows one label, and upgrade notices retain their explanations. */
     @Test fun chatEncryptionStatusSectionShowsProvenStatesAndHidesNull() {
         var status by mutableStateOf<ChatEncryptionStatus?>(null)
         composeRule.setUiOtherContent {
@@ -212,13 +212,10 @@ class QuantumSafeUiCoverageTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag(CHAT_ENCRYPTION_STATUS_TAG).assertIsDisplayed()
             composeRule.onNodeWithText(app.getString(state.titleRes)).assertIsDisplayed()
-            composeRule.onNodeWithText(app.getString(state.subtitleRes)).assertIsDisplayed()
+            state.subtitleRes?.let { composeRule.onNodeWithText(app.getString(it)).assertIsDisplayed() }
             if (state != ChatEncryptionStatus.QUANTUM_SAFE) {
                 composeRule
                     .onNodeWithText(app.getString(R.string.chat_encryption_quantum_safe_title))
-                    .assertDoesNotExist()
-                composeRule
-                    .onNodeWithText(app.getString(R.string.chat_encryption_quantum_safe_subtitle))
                     .assertDoesNotExist()
             }
         }

@@ -19,12 +19,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -88,8 +93,12 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
         type("/")
         composeRule.onNodeWithText("Claude").assertIsDisplayed()
         capture("list_grouped_rtl")
-        composeRule.onNodeWithText("Codex").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("composer.agent_command.review").performScrollTo()
+        // The list is lazy, so scroll it to rows that are not composed yet.
+        val inSuggestions = hasAnyAncestor(hasTestTag(AGENT_COMMAND_SUGGESTIONS_TEST_TAG))
+        val list = composeRule.onNode(hasScrollToNodeAction() and inSuggestions)
+        list.performScrollToNode(hasText("Codex"))
+        composeRule.onNodeWithText("Codex").assertIsDisplayed()
+        list.performScrollToNode(hasTestTag("composer.agent_command.review"))
         pick("review", "@npub1codex /review ")
     }
 

@@ -59,6 +59,16 @@ object OfficialAccounts {
             MARMOT_PROTOCOL_NPUB to MARMOT_PROTOCOL_HEX,
         )
 
+    /** Display names for offline comparisons, including on a fresh install with no cached profiles. */
+    internal val referenceNamesByHex =
+        OFFICIAL_ROLES_BY_HEX.mapValues { (_, role) ->
+            when (role) {
+                OfficialAccountRole.WhiteNoise -> "White Noise"
+                OfficialAccountRole.WhiteNoiseSupport -> "White Noise Support"
+                OfficialAccountRole.MarmotProtocol -> "Marmot Protocol"
+            }
+        }
+
     private val EXACT_BRAND_COMPACT_NAMES =
         setOf("whitenoise", "whitenoiseapp", "whitenoisechat", "marmotprotocol", "marmotapp", "marmotchat")
     private val BRAND_COMPACT_ROOTS = listOf("marmotprotocol", "whitenoise", "marmot")

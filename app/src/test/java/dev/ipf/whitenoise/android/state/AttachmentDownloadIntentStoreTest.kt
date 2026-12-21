@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.GatedPreferenceCommits
+import dev.ipf.whitenoise.android.readWithoutWaiting
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -13,7 +15,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import javax.crypto.KeyGenerator
+import kotlin.concurrent.thread
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -378,6 +382,53 @@ class AttachmentDownloadIntentStoreTest {
                 .flatten()
                 .joinToString()
         assertFalse(departed in stored)
+    }
+
+    /** File card checks on Main never enter the store lock, which route cleanup holds across its disk commit. */
+    @Test
+    fun mainThreadIntentChecksDoNotWaitForAHeldRouteCleanupCommit() {
+        intentStore().apply {
+            markOpenIntent(OPEN_REQUEST_A)
+            markOpenIntent(OPEN_REQUEST_B)
+            markDownloadIntent(OPEN_REQUEST_A)
+        }
+        val gate = GatedPreferenceCommits(preferences)
+        val gated = AttachmentDownloadIntentStore(gate.preferences, installerHandoffRecords)
+        val writer = thread { gated.retainOpenIntentsForDestination(OPEN_REQUEST_A.destination) }
+        try {
+            assertTrue(gate.entered.await(5, TimeUnit.SECONDS))
+            assertTrue(readWithoutWaiting { gated.hasDispatchableOpenIntent(OPEN_REQUEST_A) })
+            assertFalse(readWithoutWaiting { gated.hasDispatchableOpenIntent(OPEN_REQUEST_B) })
+            assertTrue(readWithoutWaiting { gated.hasDownloadIntent(OPEN_REQUEST_A) })
+        } finally {
+            gate.finish(succeeds = true)
+            writer.join(5_000)
+        }
+        assertTrue(gated.claimOpenIntent(OPEN_REQUEST_A) == AttachmentOpenIntentClaim.Fresh)
+        assertNull(gated.claimOpenIntent(OPEN_REQUEST_A))
+    }
+
+    /** While a permission handoff is reaching disk, a lock-free check never offers it to a sibling as recoverable. */
+    @Test
+    fun aPermissionHandoffInFlightIsNeverDispatchableToASibling() {
+        val store = intentStore()
+        store.markOpenIntent(OPEN_REQUEST_A)
+        assertTrue(store.claimOpenIntent(OPEN_REQUEST_A) == AttachmentOpenIntentClaim.Fresh)
+        val gate = GatedPreferenceCommits(preferences)
+        val gated = AttachmentDownloadIntentStore(gate.preferences, installerHandoffRecords)
+        var began = false
+        val writer = thread { began = gated.beginInstallPermissionRequest(OPEN_REQUEST_A) }
+        try {
+            assertTrue(gate.entered.await(5, TimeUnit.SECONDS))
+            assertFalse(readWithoutWaiting { gated.hasDispatchableOpenIntent(OPEN_REQUEST_A) })
+        } finally {
+            gate.finish(succeeds = true)
+            writer.join(5_000)
+        }
+        assertTrue(began)
+        assertFalse(store.hasDispatchableOpenIntent(OPEN_REQUEST_A))
+        store.abandonInstallPermissionRequest(OPEN_REQUEST_A)
+        assertTrue(store.hasDispatchableOpenIntent(OPEN_REQUEST_A))
     }
 
     /** Creates a store whose installer record survives simulated process-owner recreation. */

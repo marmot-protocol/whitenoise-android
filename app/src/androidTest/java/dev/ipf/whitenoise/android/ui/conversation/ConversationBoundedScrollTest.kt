@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,10 +14,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
@@ -27,58 +36,123 @@ import org.junit.Test
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 
+@PullRequestDeviceSmoke
 class ConversationBoundedScrollTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /** The end-only mention path crosses 50-plus mixed rows without composing the intervening history. */
+    /** A tap with an unread count reaches the bottom of an oversized latest row on the next frame. */
     @Test
-    fun unreadEndMentionFromFarHistoryKeepsCompositionBounded() {
-        val composed = Collections.synchronizedSet(mutableSetOf<Int>())
-        val finished = AtomicBoolean(false)
-        val reached = AtomicBoolean(false)
-        lateinit var coordinator: ConversationScrollCoordinator
+    fun newestTapReachesPhysicalEdgeOnTheNextFrame() {
         lateinit var listState: LazyListState
-        lateinit var scope: CoroutineScope
-        val target = 8
         composeRule.setContent {
-            listState = rememberLazyListState(initialFirstVisibleItemIndex = 90)
-            coordinator =
-                remember(listState) { ConversationScrollCoordinator(LazyListConversationScrollWriter(listState)) }
-            scope = rememberCoroutineScope()
-            LazyColumn(state = listState, reverseLayout = true, modifier = Modifier.height(240.dp)) {
-                items((0 until ITEM_COUNT).toList(), key = { it }) { index ->
-                    SideEffect { composed += index }
-                    val height = if (index % 9 == 0) 320 else 40
-                    Text("Message $index", Modifier.fillMaxWidth().height(height.dp).testTag("mention-row-$index"))
+            WhiteNoiseTheme {
+                listState = rememberLazyListState(initialFirstVisibleItemIndex = 5)
+                val coordinator =
+                    remember(listState) { ConversationScrollCoordinator(LazyListConversationScrollWriter(listState)) }
+                val scope = rememberCoroutineScope()
+                Column {
+                    ConversationJumpToNewestButton(
+                        unreadIncomingCount = 127,
+                        onClick = {
+                            scope.launch {
+                                coordinator.jumpToNewestEdge(
+                                    placeTail = { place ->
+                                        place()
+                                        true
+                                    },
+                                    resolveTailIndex = { 0 },
+                                )
+                            }
+                        },
+                    )
+                    LazyColumn(state = listState, reverseLayout = true, modifier = Modifier.height(240.dp)) {
+                        items(ITEM_COUNT, key = { it }) { index ->
+                            val height = if (index % 9 == 0) 320 else 40
+                            Text(
+                                "Message $index",
+                                Modifier.fillMaxWidth().height(height.dp).testTag("newest-row-$index"),
+                            )
+                        }
+                    }
                 }
             }
         }
         composeRule.waitForIdle()
-        val initial = synchronized(composed) { composed.toSet() }
+        composeRule.mainClock.autoAdvance = false
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val label = context.getString(R.string.jump_to_newest)
+        composeRule.onNode(hasContentDescription(label, substring = true)).performClick()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onNodeWithTag("newest-row-0").assertIsDisplayed()
         composeRule.runOnIdle {
-            scope.launch {
-                reached.set(
-                    coordinator.jumpToMentionReadingStart(
-                        targetMessageId = "message-$target",
-                        resolveTargetIndex = { target },
-                        readLayout = { index ->
-                            val layout = listState.layoutInfo
-                            ConversationMentionJumpLayout(
-                                layout.viewportEndOffset,
-                                layout.visibleItemsInfo.firstOrNull { it.index == index }?.size,
+            assertEquals(0, listState.firstVisibleItemIndex)
+            assertEquals(0, listState.firstVisibleItemScrollOffset)
+            assertFalse(listState.canScrollBackward)
+        }
+    }
+
+    /** A distant mention is shown on the next frame without composing the intervening mixed-height rows. */
+    @Test
+    @Suppress("LongMethod") // The real tap and the bounded composition checks use the same mounted list.
+    fun unreadEndMentionReachesTheTargetOnTheNextFrameWithoutComposingHistory() {
+        val composed = Collections.synchronizedSet(mutableSetOf<Int>())
+        val reached = AtomicBoolean(false)
+        val target = 8
+        val clearancePx = 36
+        lateinit var listState: LazyListState
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                listState = rememberLazyListState(initialFirstVisibleItemIndex = 90)
+                val viewport = remember(listState) { ConversationTimelineViewport(listState) }
+                val coordinator =
+                    remember(listState) { ConversationScrollCoordinator(LazyListConversationScrollWriter(listState)) }
+                val scope = rememberCoroutineScope()
+                Column {
+                    ConversationJumpToMentionButton(count = 1, onClick = {
+                        scope.launch {
+                            reached.set(
+                                coordinator.jumpToMentionReadingStart(
+                                    targetMessageId = "message-$target",
+                                    resolveTargetIndex = { target },
+                                    readLayout = { index ->
+                                        viewport.readingStartLayout(index).copy(topClearancePx = clearancePx)
+                                    },
+                                ),
                             )
-                        },
-                    ),
-                )
-                finished.set(true)
+                        }
+                    })
+                    LazyColumn(state = listState, reverseLayout = true, modifier = Modifier.height(240.dp)) {
+                        items(ITEM_COUNT, key = { it }) { index ->
+                            SideEffect { composed += index }
+                            val height = if (index % 9 == 0) 320 else 40
+                            Text(
+                                "Message $index",
+                                Modifier.fillMaxWidth().height(height.dp).testTag("mention-row-$index"),
+                            )
+                        }
+                    }
+                }
             }
         }
-        composeRule.waitUntil(5_000) { finished.get() }
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        val initial = synchronized(composed) { composed.toSet() }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val label = context.getString(R.string.conversation_jump_to_mention)
+        composeRule.onNode(hasContentDescription(label, substring = true)).performTouchInput { click() }
+        composeRule.mainClock.advanceTimeByFrame()
         composeRule.onNodeWithTag("mention-row-$target").assertIsDisplayed()
         composeRule.runOnIdle {
+            val layout = listState.layoutInfo
+            val row = layout.visibleItemsInfo.first { it.index == target }
+            val clearance = layout.viewportEndOffset - row.offset - row.size
+            assertTrue("first-frame reading clearance was $clearance", clearance in clearancePx - 1..clearancePx + 1)
+        }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitUntil(5_000) { reached.get() }
+        composeRule.runOnIdle {
             val newRows = synchronized(composed) { composed.toSet() - initial }
-            assertTrue(reached.get())
             assertTrue("only the bounded target region is composed: $newRows", newRows.all { it in 0..30 })
             assertTrue(newRows.size < 40)
         }

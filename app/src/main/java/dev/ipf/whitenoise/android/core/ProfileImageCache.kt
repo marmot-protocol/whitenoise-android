@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.core
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 
 internal const val MAX_AVATAR_BYTES = 2 * 1024 * 1024
@@ -84,7 +85,7 @@ internal fun profileImageVariantOf(cacheKey: String): ProfileImageVariant =
  * so a few of them walking through the cache would push the avatar working set out by ordinary
  * recency, and #2762 requires the avatar ceiling to stay exactly where it was. Two budgets make
  * that structural rather than hopeful — a banner entry can only ever evict banner entries. Callers
- * still see one cache and keep passing the key they already built.
+ * still see one cache and keep passing the key they already built. The loader serializes access.
  */
 internal class PartitionedProfileImageCache(
     avatarBytes: Int,
@@ -92,11 +93,19 @@ internal class PartitionedProfileImageCache(
     private val onPublished: (String) -> Unit = {},
 ) {
     private var trimmingMemory = false
+    private val publicAvatars = mutableMapOf<String, ImageBitmap>()
     private val avatars =
-        byteBudgetedCache(avatarBytes, AvatarCacheKind.PROFILE) {
-            if (!trimmingMemory) AvatarCacheChanges.published()
+        byteBudgetedCache(avatarBytes, AvatarCacheKind.PROFILE) { key, replacement ->
+            if (replacement == null) publicAvatars.remove(key)
+            if (!trimmingMemory) {
+                AvatarCacheChanges.published()
+                AvatarCacheChanges.publicPictureChanged(key)
+            }
         }
-    private val banners = byteBudgetedCache(bannerBytes, null) {}
+    private val banners = byteBudgetedCache(bannerBytes, null) { _, _ -> }
+
+    /** Reads resident public pixels without altering display recency or measuring a display hit. */
+    fun peekPublicAvatar(url: String): ImageBitmap? = publicAvatars[url]
 
     /** The image held for [cacheKey], looked up only in the partition its variant owns. */
     fun get(cacheKey: String): ImageBitmap? =
@@ -111,8 +120,15 @@ internal class PartitionedProfileImageCache(
         cacheKey: String,
         image: ImageBitmap,
     ) {
-        partitionFor(cacheKey).put(cacheKey, CachedProfileFrame(image))
-        if (profileImageVariantOf(cacheKey) == ProfileImageVariant.AVATAR) AvatarCacheChanges.published()
+        val variant = profileImageVariantOf(cacheKey)
+        if (variant == ProfileImageVariant.AVATAR && publicProfilePictureUrl(cacheKey) != null) {
+            publicAvatars[cacheKey] = image
+        }
+        partition(variant).put(cacheKey, CachedProfileFrame(image))
+        if (variant == ProfileImageVariant.AVATAR) {
+            AvatarCacheChanges.published()
+            AvatarCacheChanges.publicPictureChanged(cacheKey)
+        }
         onPublished(cacheKey)
     }
 
@@ -181,16 +197,12 @@ internal class PartitionedProfileImageCache(
         fun byteBudgetedCache(
             maxBytes: Int,
             kind: AvatarCacheKind?,
-            publishChange: () -> Unit,
+            publishChange: (String, CachedProfileFrame?) -> Unit,
         ) = object : LruCache<String, CachedProfileFrame>(maxBytes) {
             override fun sizeOf(
                 key: String,
                 value: CachedProfileFrame,
-            ): Int =
-                value.image
-                    .asAndroidBitmap()
-                    .byteCount
-                    .coerceAtLeast(1)
+            ): Int = DisplayBitmaps.byteCount(value.image.asAndroidBitmap())
 
             /**
              * Records bounded cache eviction diagnostics and notifies avatar observers when their
@@ -203,11 +215,20 @@ internal class PartitionedProfileImageCache(
                 newValue: CachedProfileFrame?,
             ) {
                 if (evicted && kind != null) AvatarCacheDiagnostics.evicted(kind)
-                publishChange()
+                publishChange(key, newValue)
             }
         }
     }
 }
+
+/** Decodes a profile avatar or banner in the current trust scope and promotes it for display. */
+internal fun decodeProfileDisplayBitmap(
+    bytes: ByteArray,
+    targetEdgePx: Int,
+): android.graphics.Bitmap? =
+    dev.ipf.whitenoise.android.media.MediaPipeline
+        .decodeSampledBitmap(bytes, targetEdgePx)
+        ?.let(DisplayBitmaps::toHardwareForDisplay)
 
 /** The avatar-variant request for [url], whose cache key stays the bare URL. */
 internal fun avatarRequest(

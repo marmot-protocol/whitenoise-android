@@ -51,6 +51,9 @@ dev.ipf.whitenoise.android.media.OutgoingMediaNamesDeviceTest#opaqueDocumentHold
 dev.ipf.whitenoise.android.media.AttachmentProgressDeviceTest#phaseAndCancellationSemanticsRemainAccessibleAtLargeFontRtl
 dev.ipf.whitenoise.android.media.AttachmentOpenDispatchDeviceTest#cancelledOpenCannotLaunchBeforeDiskCleanup
 
+# Cancelling the file prompt discards the checkbox choice, even with large text (#5477).
+dev.ipf.whitenoise.android.ui.conversation.media.ExternalAttachmentOpenDialogDeviceTest#onlyConfirmedChoicesLeaveTheFileDialog
+
 # #5082: the transcript resumes a journaled PDF collection through the real consent dialog.
 dev.ipf.whitenoise.android.ui.conversation.media.AttachmentCollectionPdfConsentAndroidTest#cancelFromTranscriptLeavesRestoredPdfCollectionPaused
 
@@ -76,6 +79,10 @@ dev.ipf.whitenoise.android.notifications.NotificationTapAccountBindingDeviceTest
 # Added masks must leave real keyboard forms unlayered and preserve their viewport/actions.
 dev.ipf.whitenoise.android.ui.common.ScrollEdgeFadeImeAndroidTest#activityFormRemovesMaskForRealKeyboardAndRestoresItAfterHide
 dev.ipf.whitenoise.android.ui.common.ScrollEdgeFadeImeAndroidTest#sheetFormUsesItsOwnKeyboardWindowWithoutMovingTheFooterIntoIme
+
+# A warning leaves the recipient selectable and clears when the row shows a trusted account (#5117).
+dev.ipf.whitenoise.android.ui.common.LookalikeRecipientDeviceTest#tappingLookalikeSelectsTheCandidateAndReusingTheRowClearsTheWarning
+dev.ipf.whitenoise.android.ui.common.LookalikeRecipientDeviceTest#warnsForACachedPublicPictureAndUpdatesWhenItChanges
 
 # Shared popups must paint real items and dispatch actions after opening on a native device.
 dev.ipf.whitenoise.android.ui.common.DropdownMenuAndroidTest#fittingAppMenuShowsItsItemsAndDismissesAfterSelection

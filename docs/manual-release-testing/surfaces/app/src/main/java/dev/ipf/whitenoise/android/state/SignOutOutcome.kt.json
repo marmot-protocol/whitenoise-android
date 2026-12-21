@@ -18,6 +18,14 @@
         "test_ids": [
           "ACC-014"
         ]
+      },
+      {
+        "surface": "Wipe successor setup eligibility",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/SignOutOutcome.kt",
+        "anchor": "suspend fun WhiteNoiseAppState.nextActiveAfterWipe(",
+        "test_ids": [
+          "ONB-024"
+        ]
       }
     ]
   },

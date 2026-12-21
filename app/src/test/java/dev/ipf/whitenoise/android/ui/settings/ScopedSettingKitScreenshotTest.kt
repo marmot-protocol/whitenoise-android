@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.ResolvedSetting
 import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
+import dev.ipf.whitenoise.android.state.SettingLevel
 import dev.ipf.whitenoise.android.state.SettingSource
 import dev.ipf.whitenoise.android.state.WIDE_GROUP_MESSAGES
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -35,7 +36,7 @@ import org.robolectric.annotation.GraphicsMode
 class ScopedSettingKitScreenshotTest {
     @get:Rule val composeRule = createComposeRule()
 
-    /** Inherited rows are muted beside their source icon; rows set here keep normal emphasis. */
+    /** Inherited rows show the value alone and rows set here name the override. */
     @Test
     fun rowsLight() {
         captureRows("scoped_setting_kit_rows_light", dark = false)
@@ -47,14 +48,14 @@ class ScopedSettingKitScreenshotTest {
         captureRows("scoped_setting_kit_rows_dark", dark = true)
     }
 
-    /** Row states in a right-to-left locale at double font size, where values wrap beside their icons. */
+    /** Row states in a right-to-left locale at double font size, where labels and qualifiers can reflow. */
     @Test
     @Config(qualifiers = "en-w320dp-h780dp-mdpi")
     fun rowsRtlLargeFont() {
         captureRows("scoped_setting_kit_rows_rtl_large_font_light", dark = false, rtlLargeFont = true)
     }
 
-    /** The picker names its Default value with the source icon, then lists each option. */
+    /** The picker gives the inherited option an explicit title and current value. */
     @Test
     fun dialogLight() {
         captureDialog("scoped_setting_kit_dialog_light", dark = false)
@@ -114,6 +115,7 @@ class ScopedSettingKitScreenshotTest {
                         parent = ResolvedSetting(false, SettingSource.Account, false),
                         onDismiss = {},
                         onSelect = {},
+                        level = SettingLevel.Chat,
                     ),
                 )
             }
@@ -125,13 +127,31 @@ class ScopedSettingKitScreenshotTest {
     private companion object {
         const val ROWS_TAG = "scoped_setting_kit.rows"
 
-        /** Inherited from the device, set at the account with customized chats, inherited in a chat, set in a chat. */
+        /** Account and chat rows showing inherited and explicitly set values. */
         val ROW_STATES =
             listOf(
-                ScopedSettingRowState(WIDE_GROUP_MESSAGES, "On", SettingSource.Device, setHere = false),
-                ScopedSettingRowState(WIDE_GROUP_MESSAGES, "Off", SettingSource.Account, true, customizedChats = 2),
-                ScopedSettingRowState(WIDE_GROUP_MESSAGES, "Off", SettingSource.Account, setHere = false),
-                ScopedSettingRowState(WIDE_GROUP_MESSAGES, "On", SettingSource.Chat, setHere = true),
+                ScopedSettingRowState(
+                    WIDE_GROUP_MESSAGES,
+                    "On",
+                    SettingSource.Device,
+                    SettingLevel.Account,
+                    setHere = false,
+                ),
+                ScopedSettingRowState(
+                    WIDE_GROUP_MESSAGES,
+                    "Off",
+                    SettingSource.Account,
+                    SettingLevel.Account,
+                    setHere = true,
+                ),
+                ScopedSettingRowState(
+                    WIDE_GROUP_MESSAGES,
+                    "Off",
+                    SettingSource.Account,
+                    SettingLevel.Chat,
+                    setHere = false,
+                ),
+                ScopedSettingRowState(WIDE_GROUP_MESSAGES, "On", SettingSource.Chat, SettingLevel.Chat, setHere = true),
             )
     }
 }

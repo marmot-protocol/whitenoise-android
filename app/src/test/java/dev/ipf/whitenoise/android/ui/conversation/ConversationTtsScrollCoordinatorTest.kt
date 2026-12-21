@@ -71,7 +71,6 @@ class ConversationTtsScrollCoordinatorTest {
                     ConversationScrollReason.Search,
                     ConversationScrollReason.Reply,
                     ConversationScrollReason.Mention,
-                    ConversationScrollReason.UnreadStart,
                     ConversationScrollReason.JumpToNewest,
                 )
             reasons.forEachIndexed { index, reason ->

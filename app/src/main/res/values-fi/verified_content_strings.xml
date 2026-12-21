@@ -13,4 +13,7 @@
     <string name="media_external_open_confirm_type">Tiedostotyyppi: %1$s</string>
     <string name="media_external_open_confirm_type_with_mime">Tiedostotyyppi: %1$s (%2$s)</string>
     <string name="media_external_open_confirm_action">Avaa</string>
+    <string name="media_external_open_dont_ask_again">Älä kysy uudelleen</string>
+    <string name="ask_before_opening_files">Kysy ennen tiedostojen avaamista muissa sovelluksissa</string>
+    <string name="explanation_privacy_external_files">Tämä koskee kaikkia tämän laitteen tilejä. Saat edelleen varoituksen ennen sovelluksen asentamista.</string>
 </resources>

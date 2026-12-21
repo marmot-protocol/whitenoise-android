@@ -94,11 +94,12 @@ Campaign logs under `fuzz/build/fuzz-campaign-logs/` show the Jazzer wrapper lau
 
 | Workflow | Trigger | Limit |
 |----------|---------|-------|
-| `.github/workflows/fuzz-pr.yml` | PR touching harness or parser targets | 10 minutes including setup, compilation, `:fuzz` and eight named app-suite corpus replays, and teardown |
+| `.github/workflows/fuzz-pr.yml` | PR or merge group touching harness or parser targets | 25 minutes including setup, compilation, `:fuzz` and app-suite corpus replays, and teardown |
 | `.github/workflows/fuzz-scheduled.yml` | Nightly `master` + `workflow_dispatch` | 15 minutes total (nightly) or 60 minutes (weekly manual) |
 
-The PR gate enables Gradle task-output caching. Same-repository PRs save outputs
-in their own PR cache scope for subsequent iterations; fork jobs remain read-only.
+The PR gate restores the shared Gradle cache read-only. App corpus replay
+compiles the full unit-test source set, so Kotlin runs in the same 7 GiB
+Gradle JVM as the build, matching Android CI's compile job.
 CI does not cache test-task results, so assertions execute in each fresh job.
 Task-level timing reports are retained in `fuzz-pr-gradle-profiles` for seven days. The larger job limit is a timeout
 allowance, not a performance target; use those reports to investigate slow runs.

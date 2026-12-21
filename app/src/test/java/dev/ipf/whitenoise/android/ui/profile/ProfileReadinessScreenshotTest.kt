@@ -6,13 +6,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -26,12 +23,12 @@ import org.junit.Test
 import org.junit.rules.ErrorCollector
 import org.robolectric.annotation.Config
 
-/** Captures production Settings rows and editor checklist across content, theme, direction and font states. */
+/** Captures the Account screen’s profile row across loading and saved-profile states. */
 @Config(qualifiers = "en-rUS-w360dp-h1200dp-mdpi")
 class ProfileReadinessScreenshotTest : ShotsComposeTest() {
     @get:Rule val screenshotErrors = ErrorCollector()
 
-    /** Every profile state keeps the editor action; optional fields never receive warning styling. */
+    /** Every profile state keeps the editor action reachable across themes, direction and font scale. */
     @Test fun readinessMatrix() {
         val empty = profileEditMetadata("", "", "", "", "", "")
         val full = profileEditMetadata("Alice", "Bio", "picture", "banner", "address", "lightning")
@@ -56,7 +53,6 @@ class ProfileReadinessScreenshotTest : ShotsComposeTest() {
                 Surface {
                     Column(Modifier.width(if (theme.value == "narrow") 280.dp else 360.dp).padding(16.dp)) {
                         AccountHubGroup(frame.value) { opened = it }
-                        ProfileReadinessChecklist(frame.value)
                     }
                 }
             }
@@ -68,32 +64,11 @@ class ProfileReadinessScreenshotTest : ShotsComposeTest() {
                     frame.value = readiness
                 }
                 composeRule.onNodeWithText("Profile").assertHasClickAction()
-                captureDisclosure(name, readiness, style)
+                capture("${name}_$style")
             }
         }
         composeRule.onNodeWithText("Profile").performClick()
         composeRule.runOnIdle { assertEquals(SettingsDetail.Profile, opened) }
-    }
-
-    private fun captureDisclosure(
-        name: String,
-        readiness: ProfileReadiness,
-        style: String,
-    ) {
-        if (name == "partial") {
-            capture("collapsed_$style")
-            composeRule.onNodeWithText("Bio · Optional").assertDoesNotExist()
-        }
-        if (readiness.fields.isNotEmpty()) {
-            toggleChecklist()
-            val lightningStatus = if (name == "full") "Added" else "Optional"
-            composeRule.onNodeWithText("Lightning address · $lightningStatus").assertExists()
-            composeRule.onNodeWithText("NIP-05 address · $lightningStatus").assertExists()
-        }
-        capture("${name}_$style")
-        if (readiness.fields.isNotEmpty()) {
-            toggleChecklist()
-        }
     }
 
     /** Compare every state and appearance before reporting screenshot mismatches. */
@@ -101,11 +76,5 @@ class ProfileReadinessScreenshotTest : ShotsComposeTest() {
         screenshotErrors.checkSucceeds {
             composeRule.onRoot().captureRoboImage("src/test/snapshots/profile_readiness_$name.png")
         }
-    }
-
-    /** Exercise the accessibility click action without capturing a transient pointer ripple. */
-    private fun toggleChecklist() {
-        composeRule.onNodeWithTag("profile.readiness.toggle").performSemanticsAction(SemanticsActions.OnClick) { it() }
-        composeRule.waitForIdle()
     }
 }

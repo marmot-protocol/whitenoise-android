@@ -16,12 +16,18 @@ import dev.ipf.marmotkit.AccountDevicesBlockFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.LookalikeCandidate
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
+import dev.ipf.whitenoise.android.state.inboxRelayInstructionsRes
+import dev.ipf.whitenoise.android.state.inviteDeliveryNote
+import dev.ipf.whitenoise.android.state.presentProfileInGroup
+import dev.ipf.whitenoise.android.state.profileGroupContextFor
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
+import dev.ipf.whitenoise.android.ui.common.lookalikeSecondaryContent
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsNativeViewport
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeSurface
@@ -208,21 +214,12 @@ internal fun GroupMemberRosterRow(
     suppressChrome: () -> Boolean,
     inviteDeliveries: GroupInviteDeliveries? = null,
     accountDeviceBlock: AccountDevicesBlockFfi? = null,
+    onCopy: (String) -> Unit = {},
 ) {
-    // Only another member with a presentable identity has a profile to
-    // open, so self and unresolved rows stay inert and chevron-free.
-    val profileNpub = if (isSelfRow) "" else appState.npubForDisplay(member.memberIdHex)
-    val opensProfile = profileNpub.isNotBlank()
-    val memberTitle = if (isSelfRow) stringResource(R.string.you) else controller.memberDisplayName(member)
-    // The title actually shown decides: a member titled by their own key copies it (#3565).
-    val titleIsKey = opensProfile && abbreviatesPublicKey(memberTitle, profileNpub)
-    val invitationLine = memberInvitationLine(inviteDeliveries, member.memberIdHex, mutationPending)
+    val invitationNote =
+        inviteDeliveries?.let { inviteDeliveryNote(it.deliveries, member.memberIdHex, mutationPending) }
     val deviceBlock = accountDeviceBlock.takeIf { controller.isSelfAdmin && !isSelfRow }
-    val secondary = memberSecondaryContent(invitationLine, deviceBlock)
-    val profileLaunch =
-        rememberMeasuredControlClick { origin ->
-            appState.presentProfile(profileNpub, origin = origin)
-        }
+    val secondary = memberSecondaryContent(invitationNote?.let(::invitationStatusLine), deviceBlock)
     ChatInfoMemberCard(
         index = index,
         count = count,
@@ -231,30 +228,71 @@ internal fun GroupMemberRosterRow(
         nativeKey = member.memberIdHex,
         modifier = Modifier.testTag("chat_info.member.${member.memberIdHex}"),
     ) {
-        PersonRow(
-            segmented = false,
-            title = memberTitle,
-            subtitle = memberRoleLabel(controller.isAdmin(member), mutationPending),
-            secondaryContent = secondary,
-            publicKey = profileNpub.takeIf { titleIsKey },
-            publicKeyInTitle = true,
-            avatarSeed = member.memberIdHex,
-            avatarUrl = controller.memberAvatarUrl(member),
-            followedAccount = member.memberIdHex,
-            officialAccount = member.memberIdHex,
-            agentAccount = member.memberIdHex.takeUnless { isSelfRow },
-            modifier =
-                if (index == 0) {
-                    profileLaunch.first.performanceTestTag(PerformanceTestTags.MEMBER_LIST)
-                } else {
-                    profileLaunch.first
-                },
-            onClick = if (opensProfile) profileLaunch.second else null,
-            trailing = if (opensProfile) ({ ChatInfoRowChevron() }) else null,
-            avatarDomain = AvatarImageLoader.publicProfiles(),
-            allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(member.memberIdHex),
-        )
+        Column {
+            GroupMemberPersonRow(appState, controller, member, index, isSelfRow, mutationPending, secondary)
+            invitationNote?.inboxRelayInstructionsRes()?.let { instructionsRes ->
+                MemberInboxInstructionsAction(member.memberIdHex, instructionsRes, onCopy)
+            }
+        }
     }
+}
+
+/** Renders the clickable profile row inside a member card without nesting sibling card actions. */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun GroupMemberPersonRow(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    member: AppGroupMemberRecordFfi,
+    index: Int,
+    isSelfRow: Boolean,
+    mutationPending: Boolean,
+    secondary: (@Composable () -> Unit)?,
+) {
+    // Only another member with a presentable identity has a profile to
+    // open, so self and unresolved rows stay inert and chevron-free.
+    val profileNpub = if (isSelfRow) "" else appState.npubForDisplay(member.memberIdHex)
+    val opensProfile = profileNpub.isNotBlank()
+    val memberTitle = if (isSelfRow) stringResource(R.string.you) else controller.memberDisplayName(member)
+    // The title actually shown decides: a member titled by their own key copies it (#3565).
+    val titleIsKey = opensProfile && abbreviatesPublicKey(memberTitle, profileNpub)
+    val profileLaunch =
+        rememberMeasuredControlClick { origin ->
+            // The member list is already the group context (#4892); the sheet keeps it for this
+            // presentation only, so opening anyone else afterwards is an ordinary profile.
+            appState.presentProfileInGroup(
+                profileNpub,
+                groupContext = controller.profileGroupContextFor(member.memberIdHex),
+                origin = origin,
+            )
+        }
+    PersonRow(
+        segmented = false,
+        title = memberTitle,
+        subtitle = memberRoleLabel(controller.isAdmin(member), mutationPending),
+        secondaryContent =
+            lookalikeSecondaryContent(
+                if (isSelfRow) null else LookalikeCandidate(member.memberIdHex, emptyList()),
+                secondary,
+            ),
+        publicKey = profileNpub.takeIf { titleIsKey },
+        publicKeyInTitle = true,
+        avatarSeed = member.memberIdHex,
+        avatarUrl = controller.memberAvatarUrl(member),
+        followedAccount = member.memberIdHex,
+        officialAccount = member.memberIdHex,
+        agentAccount = member.memberIdHex.takeUnless { isSelfRow },
+        modifier =
+            if (index == 0) {
+                profileLaunch.first.performanceTestTag(PerformanceTestTags.MEMBER_LIST)
+            } else {
+                profileLaunch.first
+            },
+        onClick = if (opensProfile) profileLaunch.second else null,
+        trailing = if (opensProfile) ({ ChatInfoRowChevron() }) else null,
+        avatarDomain = AvatarImageLoader.publicProfiles(),
+        allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(member.memberIdHex),
+    )
 }
 
 private fun memberSecondaryContent(

@@ -169,30 +169,6 @@ class ConversationReadingStartNavigationTest {
             assertEquals(listOf(Write(false, 5, 400)), writer.writes)
         }
 
-    /** The landing is initial placement, so it must not retire the unread jump the way an explicit jump does. */
-    @Test
-    fun notificationLandingDoesNotSupersedeTheUnreadJumpButMentionDoes() =
-        runTest {
-            var explicitNavigations = 0
-            val coordinator =
-                ConversationScrollCoordinator(RecordingWriter(), onExplicitNavigation = { explicitNavigations++ })
-            val layoutProbe = probe(index = { 5 }, layout = { ConversationMentionJumpLayout(500, 80) })
-            coordinator.settleReadingStart(
-                TARGET,
-                ConversationScrollReason.NotificationTarget,
-                layoutProbe,
-                ConversationReadingStartApproach.Instant,
-            )
-            assertEquals(0, explicitNavigations)
-            coordinator.settleReadingStart(
-                TARGET,
-                ConversationScrollReason.Mention,
-                layoutProbe,
-                ConversationReadingStartApproach.Instant,
-            )
-            assertEquals(1, explicitNavigations)
-        }
-
     /** A recorded intent reruns the settle against fresh geometry and keeps its own revision current. */
     @Test
     fun intentResettleRecordsTheCorrectedPlacementAsTheDurableAnchor() =

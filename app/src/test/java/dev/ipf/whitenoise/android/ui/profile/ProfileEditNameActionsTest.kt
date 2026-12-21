@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.profile
 
 import android.content.Context
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -14,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.awaitCancellation
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,14 +53,18 @@ class ProfileEditNameActionsTest {
         composeRule.onNodeWithTag("profile.restore_name").assertIsNotEnabled()
     }
 
-    /** Both actions stay available to a reader who is not editing nothing: they are distinct targets. */
-    @Test fun theTwoActionsAreSeparateTargets() {
+    /** Restore sits beside the field label and uses a separate target above the dice. */
+    @Test fun restoreSharesTheLabelRowAboveSuggest() {
         renderEditing(saved = SAVED_NAME)
-        val restore = composeRule.onNodeWithTag("profile.restore_name").fetchSemanticsNode().boundsInRoot
-        val suggest = composeRule.onNodeWithTag("profile.suggest_name").fetchSemanticsNode().boundsInRoot
-        val apart = restore.right <= suggest.left + 1f || suggest.right <= restore.left + 1f
-        assert(apart) { "the two name actions overlap: restore=$restore suggest=$suggest" }
+        val label = composeRule.onNodeWithText("Name", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val restore = boundsOf("profile.restore_name")
+        val suggest = boundsOf("profile.suggest_name")
+        assertTrue("Restore should align with the name label", label.center.y in restore.top..restore.bottom)
+        assertTrue("Restore should be above Suggest name", restore.bottom <= suggest.top)
     }
+
+    /** Reads the touch target of a tagged name action after the editor settles. */
+    private fun boundsOf(tag: String): Rect = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
     private fun renderEditing(saved: String) {
         val context = ApplicationProvider.getApplicationContext<Context>()

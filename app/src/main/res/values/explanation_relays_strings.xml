@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Hold-to-explain bodies for relays controls; titles reuse each control's own label. -->
-    <string name="explanation_relays_posting">Shows whether your Where I post list is published. This list tells other people which relays carry your profile and public events. Relays are servers that store and pass along events, and they cannot read your encrypted messages. If it is missing, others may not find your profile. Use Publish missing lists to fix that.</string>
+    <string name="explanation_relays_posting">Shows whether your Where I post list is published. This list tells other people which relays carry your profile and public events. Relays are servers that store and pass along events, and they cannot read your encrypted messages. If it is missing, others may not find your profile.</string>
     <string name="explanation_relays_receiving">Shows whether your Where I receive list is published. People send invitations to new chats and groups to these relays, and the invitations are encrypted so a relay cannot read them. If the list is missing, others may not know where to send you an invitation, and invitations may not reach you.</string>
-    <string name="explanation_relays_retry">Tries the failed relay list action again, either checking the status or publishing the missing lists. Nothing changes on your relays until it succeeds.</string>
+    <string name="explanation_relays_retry">Checks the relays again for your published lists.</string>
     <string name="explanation_relays_refresh">Checks your relays again to see whether your Where I post and Where I receive lists are published. It only reads; it does not publish or change anything.</string>
     <string name="explanation_relays_relay_row">Opens this relay’s details, where you can see its address, choose whether it is used for posting, receiving or both, or remove it. A relay is a server that stores and passes along encrypted messages and public events. Existing chats keep their own relays.</string>
     <string name="explanation_relays_add">Adds a relay to this profile. A relay is a server that stores and passes along encrypted messages and public events. You choose whether it is used for posting, receiving or both, and your relay lists are updated so other people can see the change.</string>

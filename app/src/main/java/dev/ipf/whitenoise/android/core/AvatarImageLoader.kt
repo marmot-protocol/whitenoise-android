@@ -7,17 +7,13 @@ import androidx.compose.ui.graphics.asImageBitmap
 import dev.ipf.whitenoise.android.media.ByteSizeLruCache
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.StalenessGuard
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicInteger
 
 @Suppress("TooManyFunctions") // Cohesive process-wide avatar cache, fetch, and lifecycle boundary.
 object AvatarImageLoader {
-    private const val MAX_AVATAR_DIMENSION = PROFILE_AVATAR_MAX_DIMENSION
-
     // Partitioned byte-budgeted caches (#2762): 16MB avatars and 8MB banners.
     private const val AVATAR_CACHE_SIZE_BYTES = 16 * 1024 * 1024
     private const val BANNER_CACHE_SIZE_BYTES = 8 * 1024 * 1024
@@ -54,10 +50,8 @@ object AvatarImageLoader {
     /** The account whose public-profile domain decodes kind-0 pictures, attached by the app state. */
     @Volatile private var activeAccount: () -> String? = { null }
 
-    // Bumped by clear(); older in-flight fetches discard results so logout/account switches stay isolated.
     private val cacheLifetime = StalenessGuard()
-
-    // Observable presentation token; the guard remains authoritative for async publication.
+    private var publicProfileLifetime = cacheLifetime.capture()
     private val observedCacheLifetime = mutableLongStateOf(cacheLifetime.capture())
     private val requestLifetime = StalenessGuard()
 
@@ -103,11 +97,7 @@ object AvatarImageLoader {
             .declared() ?: MediaTrustDomain.Unique
 
     /** Test-only lifecycle boundary for the process-global MDK fetch adapter. */
-    internal fun resetProfileImageFetcherForTests() {
-        synchronized(lock) {
-            profileImageFetcher = null
-        }
-    }
+    internal fun resetProfileImageFetcherForTests() = synchronized(lock) { profileImageFetcher = null }
 
     /** Test-only stand-in for the 60-second failure cooldown elapsing, without a recovery event. */
     internal fun expireFailureCooldownForTests() {
@@ -473,6 +463,9 @@ object AvatarImageLoader {
     /** Android-bitmap view of [peek], for non-Compose consumers (notification icons). */
     fun peekBitmap(url: String?): android.graphics.Bitmap? = peek(url)?.asAndroidBitmap()
 
+    /** Reads a decoded public avatar for comparison without promoting it in the display cache. */
+    internal fun peekPublicProfileAvatar(url: String): ImageBitmap? = synchronized(lock) { cache.peekPublicAvatar(url) }
+
     /** Android-bitmap view of [load], using capacity reserved for notification icons, decoded in [domain]. */
     suspend fun loadBitmap(
         url: String,
@@ -502,6 +495,7 @@ object AvatarImageLoader {
             .resetForAccount()
         synchronized(lock) {
             observedCacheLifetime.longValue = cacheLifetime.advance()
+            publicProfileLifetime = cacheLifetime.capture()
             cache.evictAll()
             animatedSources.clear()
             retireRequestsLocked()
@@ -509,21 +503,18 @@ object AvatarImageLoader {
         }
     }
 
-    /**
-     * Retires account-private stored pixels, animation bytes and reads while preserving already decoded
-     * public URL images and their animated sources.
-     */
+    /** A runtime change retires profile handoffs and stored pixels but keeps decoded public URLs. */
     internal fun clearStoredAvatars() = clearStoredAvatarsWithPrefix(STORED_AVATAR_KEY_PREFIX)
 
-    /**
-     * [clearStoredAvatars] narrowed to the stored keys that begin with [keyPrefix], such as one contact's private
-     * pictures after a Save or Clear, so every other stored avatar, such as the chat row picture a cleared choice
-     * falls back to (#3635), stays decoded. Reads and the cache lifetime are still retired.
-     */
-    internal fun clearStoredAvatarsWithPrefix(keyPrefix: String) {
+    /** A narrower private edit retires reads but preserves unrelated public and stored pictures (#3635). */
+    internal fun clearStoredAvatarsWithPrefix(
+        keyPrefix: String,
+        retirePublicProfileLifetime: Boolean = !keyPrefix.startsWith(PRIVATE_CONTACT_KEY_PREFIX),
+    ) {
         val retired = { key: String -> isStoredAvatarKey(key) && key.startsWith(keyPrefix) }
         synchronized(lock) {
             observedCacheLifetime.longValue = cacheLifetime.advance()
+            if (retirePublicProfileLifetime) publicProfileLifetime = cacheLifetime.capture()
             cache.evictStoredAvatars(retired)
             animatedSources.keysSnapshot().filter(retired).forEach(animatedSources::remove)
             retireRequestsLocked()
@@ -604,6 +595,12 @@ object AvatarImageLoader {
     /** The image already held for [key], whether it came from a URL fetch or MarmotKit's durable store. */
     internal fun cachedImage(key: String): ImageBitmap? = cached(key.trim())
 
+    /** Only for reusing public pixels. Async reads must still use [currentCacheLifetime]. */
+    internal fun currentPublicProfileLifetime(): Long {
+        observedCacheLifetime.longValue
+        return synchronized(lock) { publicProfileLifetime }
+    }
+
     /** The cache lifetime a durable read must capture before it suspends; [clear] makes it stale. */
     internal fun currentCacheLifetime(): Long {
         // Subscribe Compose to invalidation, but discarded snapshots cannot rewind the async guard.
@@ -646,7 +643,7 @@ object AvatarImageLoader {
                 AvatarFetchStep.StoredReadAndDecode(
                     { AvatarCacheDiagnostics.fetch(AvatarCacheKind.PROFILE).let { readBytes() } },
                 ) { bytes ->
-                    decode(bytes, ProfileImageVariant.AVATAR, MAX_AVATAR_DIMENSION, domain)
+                    decode(bytes, ProfileImageVariant.AVATAR, PROFILE_AVATAR_MAX_DIMENSION, domain)
                         ?.asImageBitmap()
                         ?.let { AvatarImageFetchResult.Success(it, profileAvatarAnimationSource(bytes)) }
                         ?: AvatarImageFetchResult.Unavailable
@@ -667,7 +664,8 @@ object AvatarImageLoader {
         domain: MediaTrustDomain = MediaTrustDomain.Unique,
     ): ImageBitmap? {
         val image =
-            decode(bytes, ProfileImageVariant.AVATAR, MAX_AVATAR_DIMENSION, domain)?.asImageBitmap() ?: return null
+            decode(bytes, ProfileImageVariant.AVATAR, PROFILE_AVATAR_MAX_DIMENSION, domain)?.asImageBitmap()
+                ?: return null
         val published =
             synchronized(lock) {
                 cacheLifetime.isCurrent(lifetime).also { current ->
@@ -690,8 +688,7 @@ object AvatarImageLoader {
         if (variant == ProfileImageVariant.AVATAR) AvatarCacheDiagnostics.decode(AvatarCacheKind.PROFILE)
         return dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope.within(domain) {
             val target = profileImageDecodeTarget(bytes, maxDimension) ?: return@within null
-            dev.ipf.whitenoise.android.media.MediaPipeline
-                .decodeSampledBitmap(bytes, target)
+            decodeProfileDisplayBitmap(bytes, target)
         }
     }
 }
@@ -705,56 +702,4 @@ private sealed interface AvatarImageFetchResult {
     data object Failed : AvatarImageFetchResult
 
     data object Unavailable : AvatarImageFetchResult
-}
-
-private sealed interface AvatarRequest {
-    suspend fun await(waitForDetachedFetch: Boolean): ImageBitmap?
-}
-
-private class CompletedAvatarRequest(
-    private val image: ImageBitmap?,
-) : AvatarRequest {
-    override suspend fun await(waitForDetachedFetch: Boolean): ImageBitmap? = image
-}
-
-/**
- * One shared fetch or decode for [key]. It stays [abandonable] only while every caller that joined it allowed a skip,
- * and [waiters] counts the callers still waiting for its result.
- */
-private class AvatarInFlightRequest(
-    /** The [AvatarImageLoader] cache key this request is registered under while in flight. */
-    val key: ProfileFetchKey,
-    /** Whether every caller so far may leave it unfinished; any other caller clears this under the loader lock. */
-    @Volatile var abandonable: Boolean,
-) {
-    val result = CompletableDeferred<ImageBitmap?>()
-    val fetchCompleted = CompletableDeferred<Unit>()
-
-    /** Callers still awaiting [result]; counted under the loader lock, released when each one returns or leaves. */
-    val waiters = AtomicInteger()
-}
-
-/**
- * Created under the loader lock, so a stored decode's skip check always sees this caller counted, and a caller that
- * is not [abandonable] pins the decode before that check can run.
- */
-private class PendingAvatarRequest(
-    private val request: AvatarInFlightRequest,
-    abandonable: Boolean,
-) : AvatarRequest {
-    init {
-        request.waiters.incrementAndGet()
-        if (!abandonable) request.abandonable = false
-    }
-
-    /** Waits for the shared result, counting this caller as waiting until it returns or is cancelled. */
-    override suspend fun await(waitForDetachedFetch: Boolean): ImageBitmap? {
-        try {
-            val image = request.result.await()
-            if (waitForDetachedFetch) request.fetchCompleted.await()
-            return image
-        } finally {
-            request.waiters.decrementAndGet()
-        }
-    }
 }

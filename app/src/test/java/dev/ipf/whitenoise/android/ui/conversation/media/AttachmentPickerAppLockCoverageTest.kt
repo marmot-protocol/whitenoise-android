@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -36,23 +37,69 @@ import org.robolectric.annotation.Config
 class AttachmentPickerAppLockCoverageTest {
     @get:Rule val composeRule = createComposeRule()
 
+    /** Ensures every conversation picker uses [rememberOriginGuardedResultLauncher] with a live recovery handler. */
     @Test
     fun conversationPickersShareTheOriginGuardedLauncher() {
         val source = mainMotionSource("ui/conversation/ConversationScreen.kt")
-        listOf(
-            "val imagePickerLauncher =",
-            "val cameraPermissionLauncher =",
-            "val contactPickerLauncher =",
-            "val documentPickerLauncher =",
-        ).forEach { declaration ->
-            val body = source.substringAfter(declaration).take(GUARDED_DECLARATION_WINDOW)
+        val launchers =
+            listOf(
+                "imagePickerLauncher",
+                "cameraPermissionLauncher",
+                "contactPickerLauncher",
+                "locationPermissionLauncher",
+                "documentPickerLauncher",
+            )
+        assertTrue(
+            "ConversationScreen must bind exactly ${launchers.size} guarded launchers with direct recovery notices",
+            allGuardedLaunchersHaveRecovery(source, launchers),
+        )
+        val expectedRouteBindings =
+            mapOf(
+                "imagePicker" to "imagePickerLauncher",
+                "cameraPermission" to "cameraPermissionLauncher",
+                "documentPicker" to "documentPickerLauncher",
+                "contactPicker" to "contactPickerLauncher",
+                "locationPermission" to "locationPermissionLauncher",
+            )
+        assertTrue(
+            "ConversationComposerRoutes must wire every picker field directly with no copy/chain override",
+            composerRoutesWireLaunchersDirectly(source, expectedRouteBindings),
+        )
+        DIRECT_ROUTE_POSITIVE_FIXTURES.forEach { validRouteSource ->
             assertTrue(
-                "$declaration must keep its origin across lock disposal",
-                "rememberOriginGuardedResultLauncher(" in body,
+                "positive route fixture must accept direct positional or named handoff: $validRouteSource",
+                composerRoutesWireLaunchersDirectly(
+                    validRouteSource,
+                    mapOf("documentPicker" to "documentPickerLauncher"),
+                ),
+            )
+        }
+        ROUTE_BYPASS_FIXTURES.forEach { badRouteSource ->
+            assertFalse(
+                "negative route fixture must reject chained or copied route override: $badRouteSource",
+                composerRoutesWireLaunchersDirectly(
+                    badRouteSource,
+                    mapOf("documentPicker" to "documentPickerLauncher"),
+                ),
+            )
+        }
+        SILENT_HANDLER_FIXTURES.forEach { badSource ->
+            assertFalse(
+                "negative fixture must reject silent, duplicate, or fallback handler: $badSource",
+                allGuardedLaunchersHaveRecovery(badSource, listOf("contactPickerLauncher")),
             )
         }
         assertTrue("a full shelf must explain a refused capture", "onRejected =" in source)
     }
+
+    /** Missing contact picker notifies recovery, clears the failed origin, and lets a later launch succeed. */
+    @Test fun missingContactPickerRecoversAndAcceptsLaterLaunch() = contacts().exerciseMissingHandlerThenSuccess()
+
+    /** Missing photo picker notifies recovery, clears the failed origin, and lets a later launch succeed. */
+    @Test fun missingPhotoPickerRecoversAndAcceptsLaterLaunch() = photos().exerciseMissingHandlerThenSuccess()
+
+    /** Missing document picker notifies recovery, clears the failed origin, and lets a later launch succeed. */
+    @Test fun missingDocumentPickerRecoversAndAcceptsLaterLaunch() = documents().exerciseMissingHandlerThenSuccess()
 
     /** A photo selection accepted before lock disposal reaches its chat once after unlock. */
     @Test fun photoResultBeforeLockAttachesOnce() = photos().exercise(PickerOrdering.BeforeLock)
@@ -87,32 +134,36 @@ class AttachmentPickerAppLockCoverageTest {
     /** A contact selection after the screen moved to another chat is not attached there. */
     @Test fun contactResultAfterChatChangeIsDropped() = contacts().exercise(PickerOrdering.ChatChanged)
 
+    /** Fixture exercising the multi-photo picker contract. */
     private fun photos() =
         PickerFixture(
             composeRule,
             ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10),
             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
             listOf(Uri.parse("content://fixture/photo/1")),
+            listOf(Uri.parse("content://fixture/photo/2")),
         )
 
+    /** Fixture exercising the multi-document picker contract. */
     private fun documents() =
         PickerFixture(
             composeRule,
             ActivityResultContracts.OpenMultipleDocuments(),
             arrayOf("*/*"),
             listOf(Uri.parse("content://fixture/document/1")),
+            listOf(Uri.parse("content://fixture/document/2")),
         )
 
+    /** Fixture exercising the contact phone-row picker contract. */
     private fun contacts() =
         PickerFixture(
             composeRule,
             PickContactPhoneRow(),
             Unit,
             Uri.parse("content://fixture/contact/1"),
+            Uri.parse("content://fixture/contact/2"),
         )
 }
-
-private const val GUARDED_DECLARATION_WINDOW = 160
 
 /** One lock/result ordering for a guarded picker request. */
 internal enum class PickerOrdering {
@@ -129,6 +180,7 @@ private class PickerFixture<I, O>(
     private val contract: ActivityResultContract<I, O>,
     private val input: I,
     private val selection: O,
+    private val retrySelection: O,
 ) {
     private val registry = PickerRegistry()
     private val restoration = StateRestorationTester(composeRule)
@@ -137,7 +189,59 @@ private class PickerFixture<I, O>(
     private val chat = mutableStateOf("picker-chat")
     private var launcher: OriginGuardedResultLauncher<I>? = null
     private var accepted = emptyList<String>()
+    private var unavailableCount = 0
+    private var onUnavailableProbe: (() -> Unit)? = null
     private var composed = false
+
+    /**
+     * Proves a failed launch clears its pending origin *before* [onLaunchUnavailable] runs (by forcing
+     * a real ActivityResultRegistry callback delivery inside recovery and right afterward), keeps a
+     * re-entrant/later launch in another chat isolated, and accepts a distinct retry selection once.
+     */
+    fun exerciseMissingHandlerThenSuccess() {
+        mount()
+        // Seed two unanswered launches so ActivityResultRegistry.launchedKeys retains two entries even
+        // after the failing launch removes its own key, ensuring dispatchResult truly invokes onResult.
+        composeRule.runOnIdle {
+            checkNotNull(launcher).launch(input)
+            checkNotNull(launcher).launch(input)
+        }
+        var dispatchedInsideUnavailable = false
+        onUnavailableProbe = {
+            dispatchedInsideUnavailable = registry.dispatchResult(registry.requestCode, selection)
+        }
+        registry.failNextLaunches = 1
+        composeRule.runOnIdle { checkNotNull(launcher).launch(input) }
+        composeRule.runOnIdle {
+            assertEquals("missing picker must invoke recovery notice once", 1, unavailableCount)
+            assertTrue("registry must actually invoke onResult inside recovery probe", dispatchedInsideUnavailable)
+            assertEquals(
+                "origin must clear before onLaunchUnavailable so stray results drop",
+                emptyList<String>(),
+                accepted,
+            )
+        }
+        onUnavailableProbe = null
+        // A second stray platform delivery right after recovery must also invoke onResult and be dropped.
+        var dispatchedAfterRecovery = false
+        composeRule.runOnIdle {
+            dispatchedAfterRecovery = registry.dispatchResult(registry.requestCode, selection)
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            assertTrue("registry must actually invoke onResult after recovery", dispatchedAfterRecovery)
+            assertEquals(emptyList<String>(), accepted)
+        }
+        // Switch chats, recompose, and verify a subsequent launch succeeds with a fresh origin and distinct pick.
+        composeRule.runOnIdle { chat.value = "other-chat" }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { checkNotNull(launcher).launch(input) }
+        deliver(retrySelection)
+        composeRule.runOnIdle {
+            assertEquals(1, unavailableCount)
+            assertEquals(listOf(retrySelection.toString()), accepted)
+        }
+    }
 
     /** Launches, applies [ordering], unlocks and checks the selection landed only at its origin, once. */
     fun exercise(ordering: PickerOrdering) {
@@ -181,6 +285,10 @@ private class PickerFixture<I, O>(
                                 contract,
                                 "4:${account.value}:${chat.value}",
                                 isCurrent = { account.value == "picker-account" },
+                                onLaunchUnavailable = {
+                                    unavailableCount += 1
+                                    onUnavailableProbe?.invoke()
+                                },
                             ) { result -> selections = selections + result.toString() }
                         accepted = selections
                     }
@@ -195,8 +303,9 @@ private class PickerFixture<I, O>(
         composeRule.waitForIdle()
     }
 
-    private fun deliver() {
-        composeRule.runOnIdle { registry.dispatchResult(registry.requestCode, selection) }
+    /** Dispatches [value] through the recording registry and waits for Compose idle. */
+    private fun deliver(value: O = selection) {
+        composeRule.runOnIdle { registry.dispatchResult(registry.requestCode, value) }
         composeRule.waitForIdle()
     }
 }
@@ -207,7 +316,9 @@ private class PickerRegistry :
     ActivityResultRegistryOwner {
     override val activityResultRegistry: ActivityResultRegistry get() = this
     var requestCode = 0
+    var failNextLaunches = 0
 
+    /** Records [requestCode] and optionally simulates a missing platform picker handler. */
     override fun <I, O> onLaunch(
         requestCode: Int,
         contract: ActivityResultContract<I, O>,
@@ -215,5 +326,9 @@ private class PickerRegistry :
         options: ActivityOptionsCompat?,
     ) {
         this.requestCode = requestCode
+        if (failNextLaunches > 0) {
+            failNextLaunches -= 1
+            throw ActivityNotFoundException("No Activity found to handle $contract")
+        }
     }
 }

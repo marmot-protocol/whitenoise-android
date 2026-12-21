@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.settings
 
-import android.graphics.Picture
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.neverEqualPolicy
@@ -35,13 +34,15 @@ internal class SettingsPageMorph {
     private var correspondenceKey: Int? = null
     private var targetAnchorKey: Int? = null
     internal var sourceContours: List<SettingsContour> = emptyList()
-    private var targetContours: List<SettingsContour>? = null
+    internal var targetContours: List<SettingsContour>? = null
+        private set
     private var correspondence: List<SettingsContourPair>? = null
     private var externalSource: SettingsContour? = null
     private var externalPairs: List<SettingsContourPair>? = null
     private var bodyMask = Path()
-    private var bodyCoverage = Path()
+    internal var bodyCoverage = Path()
     private var unoutlinedBodyMask = Path()
+    private val headerMaskCache = SettingsPageHeaderMaskCache()
     private var bodyReports: NativeFrame? = null
     private var rebaseTime = 0f
     private var transitionHost = Rect.Zero
@@ -75,8 +76,8 @@ internal class SettingsPageMorph {
                 ?: (viewports.values.minOfOrNull { it.top } ?: destinations.values.minOfOrNull { it.bounds.top } ?: 0f)
 
     private var nativeFrame: NativeFrame? = null
-    private var settled: PresentedFrame? = null
-    private var leaving: PresentedFrame? = null
+    internal val settledCapture = SettingsPageSettledCapture()
+    internal var leaving: PresentedFrame? = null
     private var maskFrame: List<SettingsContour>? = null
     private var maskHost: Rect = Rect.Zero
     private var mask: Path = Path()
@@ -85,7 +86,12 @@ internal class SettingsPageMorph {
         private set
     val active: Boolean get() = origin != null
     val keptPictures: Int get() = if (leaving != null) 1 else 0
-    internal val hasSettledPicture: Boolean get() = settled != null
+    internal val hasSettledPicture: Boolean get() = settledCapture.settled != null
+
+    private fun invalidateNativeFrame() {
+        nativeFrame = null
+        settledCapture.bumpNativeFrameVersion()
+    }
 
     fun reportDestination(
         token: Any,
@@ -94,14 +100,14 @@ internal class SettingsPageMorph {
         if (destinations[token] == endpoint) return
         destinations[token] = endpoint
         bubbleCache.invalidate()
-        nativeFrame = null
+        invalidateNativeFrame()
     }
 
     fun removeDestination(token: Any) {
         val destination = destinations.remove(token)
         if (destination != null) bubbleCache.invalidate()
         val groupRows = rows.remove(token)
-        if (destination != null || groupRows != null) nativeFrame = null
+        if (destination != null || groupRows != null) invalidateNativeFrame()
     }
 
     fun reportRow(
@@ -112,14 +118,14 @@ internal class SettingsPageMorph {
         val groupRows = rows.getOrPut(group) { mutableMapOf() }
         if (groupRows[token] == endpoint) return
         groupRows[token] = endpoint
-        nativeFrame = null
+        invalidateNativeFrame()
     }
 
     fun removeRow(
         group: Any,
         token: Any,
     ) {
-        if (rows[group]?.remove(token) != null) nativeFrame = null
+        if (rows[group]?.remove(token) != null) invalidateNativeFrame()
     }
 
     fun reportViewport(
@@ -128,11 +134,11 @@ internal class SettingsPageMorph {
     ) {
         if (viewports[token] == bounds) return
         viewports[token] = bounds
-        nativeFrame = null
+        invalidateNativeFrame()
     }
 
     fun removeViewport(token: Any) {
-        if (viewports.remove(token) != null) nativeFrame = null
+        if (viewports.remove(token) != null) invalidateNativeFrame()
     }
 
     // Null native layouts cancel; absent and empty destination frames have separate admission gates.
@@ -176,6 +182,15 @@ internal class SettingsPageMorph {
         if (!active || entryOnly || entryStart > 0f) return 1f
         return if (geometryFraction(time) >= CONTENT_HANDOFF_FRACTION) 1f else 0f
     }
+
+    /** Returns whether the incoming page body is currently drawn with non-zero alpha. */
+    internal fun incomingBodyVisible(time: Float): Boolean =
+        !active ||
+            time >= 1f ||
+            entryOnly ||
+            entryStart > 0f ||
+            (leaving == null && targetContours?.isEmpty() == true) ||
+            (incomingPresence(time) > 0f && settingsPageHandoffAlpha(opening, time, true) > 0f)
 
     private fun geometryFraction(time: Float): Float {
         val easing = if (opening) AppMotionOpenEasing else AppMotionCloseEasing
@@ -233,12 +248,12 @@ internal class SettingsPageMorph {
     ): Boolean {
         val changedHost = transitionHost != Rect.Zero && transitionHost != host
         if (changedHost || !animate) returnTargets.clear()
-        if (changedHost || (settled ?: leaving)?.inputs != peekCaptureInputs()) clearPictures()
+        if (changedHost || isStalePicture(peekCaptureInputs(), host)) clearPictures()
         val oldExit = outgoingPresence(currentTime)
         val oldEntry = incomingPresence(currentTime)
         val interrupted = active && currentTime < 1f && host == transitionHost
         // A cached picture and its geometry always come from the same presented draw, or neither is replayed.
-        val frame = settled?.takeIf { it.host == host }
+        val frame = settledCapture.settled?.takeIf { it.host == host }
         val current = if (interrupted) renderedContours(currentTime) else frame?.contours ?: nativeContours(host)
         val returnsToVisibleParent = interrupted && oldExit > 0f && next == outgoingTarget
         val retainsOutgoing = interrupted && oldExit > 0f && !returnsToVisibleParent
@@ -323,7 +338,7 @@ internal class SettingsPageMorph {
         targetContours = null
         correspondence = null
         rebaseTime = 0f
-        settled = null
+        settledCapture.reset()
         exitStart =
             if (retainsOutgoing) {
                 oldExit
@@ -396,7 +411,7 @@ internal class SettingsPageMorph {
     }
 
     fun clearPictures() {
-        settled = null
+        settledCapture.reset()
         leaving = null
         leavingMask = null
     }
@@ -405,10 +420,11 @@ internal class SettingsPageMorph {
         host: Rect,
         time: Float,
     ): Rect? {
-        if (!time.isFinite() || host != transitionHost) {
+        if (!time.isFinite() || (transitionHost != Rect.Zero && host != transitionHost)) {
             finish()
             clearPictures()
             returnTargets.clear()
+            transitionHost = Rect.Zero
         }
         return host.takeIf { active }
     }
@@ -422,77 +438,60 @@ internal class SettingsPageMorph {
         backplate: Color,
         captureContent: Boolean = true,
     ) {
-        val inputs = if (recording && captureContent) peekCaptureInputs() else null
         if (!recording) clearPictures()
-        if (!captureContent || settled?.inputs != inputs) settled = null
-        val native = nativeContours(host)
-        if (native == null) {
-            finish()
-            clearPictures()
-        }
-        if (bounds(host, time) == null || time >= 1f) {
-            leaving = null
-            drawSettledFrame(native, host, recording && captureContent && capturesAtRest(inputs), inputs)
+        if (!captureContent) settledCapture.reset()
+        val isSettled = bounds(host, time) == null || time >= 1f
+        val inputs = if (recording && captureContent) peekCaptureInputs() else null
+        if (settledCapture.settled != null && settledCapture.settled?.inputs != inputs) settledCapture.reset()
+        if (isSettled) {
+            val canCapture = recording && captureContent && capturesAtRest(inputs)
+            val native = if (canCapture) nativeContours(host) else null
+            when {
+                canCapture && native != null -> {
+                    leaving = null
+                    drawSettledPageFrame(this@SettingsPageMorph, native, host, canCapture, inputs)
+                }
+                canCapture -> drawCancelledUnrecordedPage(this@SettingsPageMorph)
+                else -> drawUnrecordedSettledPage(this@SettingsPageMorph)
+            }
             return
         }
+        val native = nativeContours(host) ?: return drawCancelledUnrecordedPage(this@SettingsPageMorph)
         updateNativeFrame(native, host, time)
         drawRect(backplate)
         val contours = renderedContours(time)
-        val interiors = if (contours.isEmpty()) leaving?.body ?: bodyMask else movingBodyMask(contours, host)
-        val borderlessEntry = native?.isEmpty() == true && leaving == null
+        val borderlessEntry = native.isEmpty() && leaving == null
         val showNativeBody = incomingPresence(time) > 0f || borderlessEntry
         val showUnoutlinedBody = unoutlinedBodyIsVisible(time, borderlessEntry)
-        contours.forEach { drawContourFill(it, host) }
-        // One live display-list invocation: the fixed header and, after handoff, clipped body.
-        val live =
-            Rect(Offset.Zero, size).nativeLiveBodyMask(
-                bodyCoverage,
-                bodyMask,
-                interiors,
-                unoutlinedBodyMask.takeIf { showUnoutlinedBody },
-                showNativeBody,
-            )
-        val enteringFromOrigin = entryOnly || entryStart > 0f
-        val bodyAlpha =
-            if (!showNativeBody || borderlessEntry || enteringFromOrigin) {
-                1f
-            } else {
-                settingsPageHandoffAlpha(opening, time, true)
+        val showOutgoing = leaving != null && outgoingPresence(time) > 0f
+        val interiors =
+            when {
+                !showNativeBody && !showOutgoing -> bodyMask
+                contours.isEmpty() -> leaving?.body ?: bodyMask
+                else -> movingBodyMask(contours, host)
             }
-        drawNativeLiveBody(live, mask, bodyAlpha) {
-            Rect(Offset.Zero, size).nativeLiveBodyMask(bodyCoverage, bodyMask, interiors, null, false)
+        contours.forEach { drawContourFill(it, host) }
+        val header = headerMaskCache.forSize(size, bodyCoverage)
+        val unoutlined = unoutlinedBodyMask.takeIf { showUnoutlinedBody }
+        val b = Rect(Offset.Zero, size)
+        val live = b.nativeLiveBodyMask(bodyCoverage, bodyMask, interiors, unoutlined, showNativeBody, header)
+        val directBody = !showNativeBody || borderlessEntry || entryOnly || entryStart > 0f
+        val bodyAlpha = if (directBody) 1f else settingsPageHandoffAlpha(opening, time, true)
+        val uniformBackplate = uniformOpaqueBackplate(backplate, contours)
+        drawNativeLiveBody(live, mask, bodyAlpha, uniformBackplate) { header }
+        if (showOutgoing) {
+            val outBg =
+                outgoingBackdrop(showNativeBody || showUnoutlinedBody, interiors, header, host, size, uniformBackplate)
+            clipPath(interiors) { this@draw.drawOutgoingInk(host, time, outBg) }
         }
-        clipPath(interiors) { this@draw.drawOutgoingInk(host, time) }
         contours.forEach { drawContinuousContour(it, host) }
     }
 
-    private fun unoutlinedBodyIsVisible(
+    /** Returns whether unoutlined body content is painted at [time] for the current entry path. */
+    internal fun unoutlinedBodyIsVisible(
         time: Float,
         borderlessEntry: Boolean,
     ): Boolean = entryStart > 0f || geometryFraction(time) >= CONTENT_HANDOFF_FRACTION || borderlessEntry
-
-    private fun ContentDrawScope.drawSettledFrame(
-        native: List<SettingsContour>?,
-        host: Rect,
-        capture: Boolean,
-        inputs: Any?,
-    ) {
-        if (capture) {
-            val picture = settled?.picture ?: Picture()
-            drawAndRecord(picture)
-            settled =
-                PresentedFrame(
-                    picture,
-                    native.orEmpty(),
-                    activeNativeBody(native.orEmpty(), host),
-                    bodyTop,
-                    host,
-                    inputs,
-                )
-        } else {
-            drawContent()
-        }
-    }
 
     /** Cross-window presentation uses the same native contour batch and exclusive stroke mask. */
     fun ContentDrawScope.drawExternal(
@@ -523,6 +522,7 @@ internal class SettingsPageMorph {
             bodyMask = nativeBodyMask(native, host)
             bodyCoverage = measuredBodyCoverage(native, host)
             unoutlinedBodyMask = Path().apply { op(bodyCoverage, bodyMask, PathOperation.Difference) }
+            headerMaskCache.invalidate()
             externalSource = source
             externalPairs =
                 matchSettingsContours(
@@ -546,7 +546,9 @@ internal class SettingsPageMorph {
             )
         contours.forEach { drawContourFill(it, host) }
         val interiors = movingBodyMask(contours, host)
-        drawExternalLiveBody(bodyCoverage, bodyMask, interiors, unoutlinedBodyMask, mask, presence)
+        val uniform = uniformOpaqueBackplate(backplate, contours)
+        val header = headerMaskCache.forSize(size, bodyCoverage)
+        drawExternalLiveBody(bodyCoverage, bodyMask, interiors, unoutlinedBodyMask, mask, presence, uniform, header)
         contours.forEach { drawContinuousContour(it, host) }
     }
 
@@ -554,12 +556,14 @@ internal class SettingsPageMorph {
     private fun ContentDrawScope.drawOutgoingInk(
         host: Rect,
         time: Float,
+        opaqueBackplate: Color,
     ) {
         val frame = leaving ?: return
         if (outgoingPresence(time) <= 0f) return
         val alpha = settingsPageHandoffAlpha(opening, time, false)
         val chrome = leavingMask ?: nativeChromeMask(frame.contours, host).also { leavingMask = it }
-        drawFrozenSettingsBody(frame, chrome, alpha, (maxOf(frame.bodyTop, bodyTop) - host.top).coerceAtLeast(0f))
+        val clipTop = (maxOf(frame.bodyTop, bodyTop) - host.top).coerceAtLeast(0f)
+        drawFrozenSettingsBody(frame, chrome, alpha, clipTop, opaqueBackplate)
     }
 
     /** Commit one measured native batch to this owner before painting its body and chrome. */
@@ -587,10 +591,8 @@ internal class SettingsPageMorph {
             mask = nativeChromeMask(chrome.orEmpty(), host)
             bodyMask = nativeBodyMask(native.orEmpty(), host)
             bodyCoverage = measuredBodyCoverage(native.orEmpty(), host)
-            unoutlinedBodyMask =
-                Path().apply {
-                    op(bodyCoverage, nativeBodyMask(native.orEmpty(), host), PathOperation.Difference)
-                }
+            unoutlinedBodyMask = Path().apply { op(bodyCoverage, bodyMask, PathOperation.Difference) }
+            headerMaskCache.invalidate()
             externalSource = null
         }
     }

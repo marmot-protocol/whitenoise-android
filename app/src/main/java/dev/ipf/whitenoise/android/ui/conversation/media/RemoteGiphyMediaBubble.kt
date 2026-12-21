@@ -184,7 +184,7 @@ internal fun RemoteGiphyMediaBubble(
     var failed by remember(identity) { mutableStateOf(false) }
     var manualRequest by remember(identity) { mutableStateOf(false) }
     var retryToken by remember(identity) { mutableIntStateOf(0) }
-    var viewerOpen by remember(identity) { mutableStateOf(false) }
+    val (viewerOpen, setViewerOpen) = rememberGiphyViewer(identity)
     val imageRequest = remember(identity) { media.imageRequest() }
     val cachedBytes = remember(imageRequest?.url, retryToken) { imageRequest?.url?.let(giphyByteCache::get) }
     val automaticAllowed = rememberRemoteGiphyAutoLoadAllowed(appState, controller, media.url)
@@ -247,14 +247,14 @@ internal fun RemoteGiphyMediaBubble(
             retryToken++
         },
         onLongPress = onLongPress,
-        onOpenViewer = { viewerOpen = true },
+        onOpenViewer = { setViewerOpen(true) },
     )
     if (viewerOpen && imageRequest != null) {
         RemoteGiphyViewerDialog(
             title = media.attributionLabel(),
             sourceKey = identity,
             load = remember(identity) { giphyViewerLoader(controller, imageRequest) },
-            onDismiss = { viewerOpen = false },
+            onDismiss = { setViewerOpen(false) },
         )
     }
 }

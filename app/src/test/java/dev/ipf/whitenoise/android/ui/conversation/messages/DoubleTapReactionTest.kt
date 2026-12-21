@@ -14,6 +14,11 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.TARGET_REF
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.QUICK_REACTION_SETTING
+import dev.ipf.whitenoise.android.state.SettingScope
+import dev.ipf.whitenoise.android.state.saveSetting
+import dev.ipf.whitenoise.android.state.settingForChat
+import dev.ipf.whitenoise.android.state.settingOwner
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -127,9 +132,9 @@ class DoubleTapReactionTest : MessageBubbleTextGestureFixture() {
         }
     }
 
-    /** Each gesture sends a single command for the chosen emoji to the current account, group and row. */
+    /** The device shortcut toggles one reaction on the live message even when the chat list omits that emoji. */
     @Test
-    fun doubleTapAddsThenRemovesTheSameReaction() {
+    fun doubleTapAddsThenRemovesTheDeviceReactionWithAChatOverride() {
         val calls = CopyOnWriteArrayList<List<Any?>>()
         val native =
             ConversationActionFixtures.native { name, args ->
@@ -146,7 +151,13 @@ class DoubleTapReactionTest : MessageBubbleTextGestureFixture() {
         val original = timelineMessage("Received text")
         val group = ConversationActionFixtures.GROUP_ID
         val item = original.copy(record = original.record.copy(groupIdHex = group))
+        val chatReactions = listOf("❤️", "👍", "👎", "🎉", "😮", "😢")
         try {
+            runBlocking {
+                val chatScope = SettingScope.Chat(requireNotNull(state.settingOwner(TARGET_REF)), group)
+                state.saveSetting(QUICK_REACTION_SETTING, chatScope, chatReactions).getOrThrow()
+            }
+            assertEquals(chatReactions, state.settingForChat(QUICK_REACTION_SETTING, group, TARGET_REF).value)
             state.swipePreferences.setDoubleTapReaction("😂")
             controller.timelineItemsById[item.id] = item
             controller.timeline = listOf(item)

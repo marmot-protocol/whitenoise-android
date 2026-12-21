@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -31,6 +32,9 @@ import dev.ipf.whitenoise.android.ui.theme.ConnectedRowShape
 import dev.ipf.whitenoise.android.ui.theme.amoledRowSeamColor
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import kotlin.math.ceil
+
+/** Whether native surfaces in borderless themes should still measure card bounds for a landing bubble. */
+internal val LocalSettingsMeasureBubbleCards = staticCompositionLocalOf { true }
 
 /** Retains the rectangle reported by a launcher without an outlined row. */
 @Composable
@@ -129,6 +133,7 @@ internal fun rememberSettingsNativeSurface(
 ): Pair<Modifier, () -> Boolean> {
     val morph = LocalSettingsCardMorph.current
     val page = morph?.page
+    if (shouldSkipNativeSurfaceRegistration(page, strokeColor, onMeasured, viewport)) return Modifier to { false }
     val view = LocalView.current
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
@@ -142,7 +147,6 @@ internal fun rememberSettingsNativeSurface(
             onMeasured?.invoke(null)
         }
     }
-    if (page == null && onMeasured == null) return Modifier to { false }
     val modifier =
         Modifier.onGloballyPositioned { coordinates ->
             // boundsInWindow clips tall content; layout size and local origin retain the true perimeter.
@@ -198,6 +202,22 @@ private fun Rect.nativeOutline(
     return span?.let { (from, to) -> Rect(left + inset, top + from, right - inset, top + to) }
 }
 
+/** Skips borderless surface registration when neither AMOLED outlines nor bubble landing cards need it. */
+@Composable
+private fun shouldSkipNativeSurfaceRegistration(
+    page: SettingsPageMorph?,
+    strokeColor: Color,
+    onMeasured: ((SurfaceMorphCard?) -> Unit)?,
+    viewport: Any?,
+): Boolean {
+    if (page == null && onMeasured == null) return true
+    return !isAmoledSurfaceTheme() &&
+        !strokeColor.isSpecified &&
+        onMeasured == null &&
+        !LocalSettingsMeasureBubbleCards.current &&
+        viewport != null
+}
+
 /** Row reports belong to the existing group instance and carry only native stroke geometry. */
 @Composable
 internal fun rememberSettingsNativeRow(
@@ -205,6 +225,7 @@ internal fun rememberSettingsNativeRow(
     key: String,
     context: SettingsRowContext,
 ): Modifier {
+    if (!isAmoledSurfaceTheme() && !context.borderColor.isSpecified) return Modifier
     val page = LocalSettingsCardMorph.current?.page ?: return Modifier
     val view = LocalView.current
     val density = LocalDensity.current

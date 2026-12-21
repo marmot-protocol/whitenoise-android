@@ -101,6 +101,35 @@ internal class AutomaticPagingGuard(
 internal class AutomaticPagingGuards {
     val newer = AutomaticPagingGuard(CONVERSATION_AUTOMATIC_NEWER_PAGE_ATTEMPTS)
     val older = AutomaticPagingGuard(CONVERSATION_AUTOMATIC_OLDER_PAGE_ATTEMPTS)
+    private var activeExplicitNavigations by mutableIntStateOf(0)
+
+    /** True while an explicit target lookup owns window navigation and automatic prefetch should stand down. */
+    val pausedForExplicitNavigation: Boolean
+        get() = activeExplicitNavigations > 0
+
+    /** Pauses automatic prefetch and window parking while [block] performs an explicit target lookup (#5784). */
+    suspend fun <T> whileExplicitNavigationRuns(block: suspend () -> T): T {
+        activeExplicitNavigations += 1
+        return try {
+            block()
+        } finally {
+            activeExplicitNavigations = (activeExplicitNavigations - 1).coerceAtLeast(0)
+        }
+    }
+
+    /** A rebuilt window lets prefetch try again from a new place in history (#2727). */
+    fun onPageApplied(
+        replaceWindow: Boolean,
+        mode: WindowApplyMode,
+        revision: ConversationWindowRevisionFfi?,
+    ) {
+        if (replaceWindow) {
+            reset()
+        } else {
+            older.onWindowApplied(revision)
+            if (mode == WindowApplyMode.REPLACE) newer.reset()
+        }
+    }
 
     /** Releases both directions; a live replacement is the recovery either prefetch was waiting for. */
     fun reset() {

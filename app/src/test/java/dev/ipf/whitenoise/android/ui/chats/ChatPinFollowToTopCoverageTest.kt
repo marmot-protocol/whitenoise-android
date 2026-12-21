@@ -7,19 +7,24 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.ChatListRowFfi
+import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.ChatPinStateFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.ChatFolderPreferences
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
@@ -50,6 +55,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.lang.reflect.Proxy
 import java.util.concurrent.ConcurrentHashMap
@@ -207,6 +213,86 @@ class ChatPinFollowToTopCoverageTest {
             rule.onNodeWithTag("chat.row.${shifted.initialRowId(0)}").assertIsDisplayed()
             rule.onNodeWithTag("chat.row.$target").assertIsDisplayed()
             assertTrue(controller.items.first { it.id == target }.pinned())
+        } finally {
+            rule.runOnIdle {
+                mounted.value = false
+                holder.release()
+            }
+            rule.waitForIdle()
+        }
+    }
+
+    /** Keeps the same rows visible while Jump to top requests the head of Chats. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun jumpToTopWaitsAtTheCurrentPositionForTheTrueChatsHead() =
+        assertJumpToTopWaitsForHead(ChatListViewFfi.CHATS) {
+            rule.onNodeWithTag("chats.list").captureRoboImage("src/test/snapshots/chats_waiting_for_true_head.png")
+        }
+
+    /** The same loading behavior applies to Archived. */
+    @Test
+    fun jumpToTopWaitsAtTheCurrentPositionForTheTrueArchivedHead() {
+        assertJumpToTopWaitsForHead(ChatListViewFfi.ARCHIVED)
+    }
+
+    /** A winning shifted replacement supplies the cursor for the same tap's retry. */
+    @Test fun jumpToTopRetriesOnShiftedReplacementAlreadyInstalledBeforeStaleReply() =
+        assertJumpToTopWaitsForHead(
+            ChatListViewFfi.CHATS,
+            staleFirstReturn = true,
+        )
+
+    /** Holds the native return while the real route keeps displaying the reader's viewport. */
+    private fun assertJumpToTopWaitsForHead(
+        view: ChatListViewFfi,
+        staleFirstReturn: Boolean = false,
+        capturePending: () -> Unit = {},
+    ) {
+        val shifted = ChatPinFollowShiftedWindowFixture(view, staleFirstReturn)
+        val mounted = mutableStateOf(true)
+        val holder = MainShellStateHolder(shifted.appState, SavedStateHandle())
+        val controller =
+            holder.chatsController(ConversationTimelineTestIds.ACCOUNT_REF, shifted.appState.runtimeGeneration)
+        val archived = view == ChatListViewFfi.ARCHIVED
+
+        /** Samples the current projection every time while the controller replaces its rows. */
+        fun rows() = if (archived) controller.archivedItems else controller.items
+        shifted.appState.setAppInForeground(true)
+        rule.setContent {
+            if (mounted.value) WhiteNoiseTheme { MainShell(appState = shifted.appState, stateHolder = holder) }
+        }
+        try {
+            val retained = ChatPinFollowShiftedWindowFixture.ROW_COUNT - ChatPinFollowShiftedWindowFixture.SHIFT
+            awaitProgress { rows().size == retained && !controller.isLoading }
+            if (archived) {
+                val archiveChip = chatListFilterChipTag(ChatFolderPreferences.SYSTEM_FOLDER_ARCHIVED_ID)
+                rule.onNodeWithTag("chats.folders").performScrollToNode(hasTestTag(archiveChip))
+                rule.onNodeWithTag(archiveChip).performClick()
+            }
+            rule.onNodeWithTag("chats.list").performScrollToIndex(DEEP_INDEX)
+            settle()
+            assertTrue("the window must start shifted", controller.hasEarlierChats(view))
+            val deep = scrollPosition()
+            assertTrue("the reader must start at a positive offset", deep > 0f)
+            val jump = rule.onNodeWithContentDescription(rule.activity.getString(R.string.scroll_to_top))
+            jump.assertIsDisplayed().performClick()
+            awaitProgress { shifted.window.returnToTopEntered.isCompleted }
+            settle()
+            assertEquals("the retained window must stay at the reader's position", deep, scrollPosition())
+            assertEquals(retained, rows().size)
+            capturePending()
+
+            if (staleFirstReturn) {
+                shifted.window.republishShifted()
+                awaitProgress { controller.chatListWindows?.installed(view)?.sequence == 1uL }
+            }
+            shifted.window.releaseReturnToTop.complete(Unit)
+            awaitProgress {
+                rows().size == ChatPinFollowShiftedWindowFixture.ROW_COUNT && scrollPosition() == 0f
+            }
+            assertFalse(controller.hasEarlierChats(view))
+            rule.onNodeWithTag("chat.row.${shifted.initialRowId(0)}").assertIsDisplayed()
         } finally {
             rule.runOnIdle {
                 mounted.value = false

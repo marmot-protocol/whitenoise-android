@@ -3,6 +3,8 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.NonRestartableComposable
@@ -13,13 +15,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.setArchived
+import dev.ipf.whitenoise.android.state.settingForChat
 import dev.ipf.whitenoise.android.state.updateMessageRetention
-import dev.ipf.whitenoise.android.translation.TranslationChatSettingsFooter
+import dev.ipf.whitenoise.android.translation.ScopedTranslationSettingsLink
+import dev.ipf.whitenoise.android.translation.TRANSLATION_ENABLED
+import dev.ipf.whitenoise.android.translation.TRANSLATION_TARGET
 import dev.ipf.whitenoise.android.ui.chats.ChatFolderPickerSheet
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
@@ -30,9 +36,13 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsList
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
+import dev.ipf.whitenoise.android.ui.settings.SettingsSection
+import dev.ipf.whitenoise.android.ui.settings.chatControlSpecs
+import dev.ipf.whitenoise.android.ui.settings.chatReadingSpecs
 import dev.ipf.whitenoise.android.ui.settings.rememberMeasuredContourClick
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import java.util.Locale
 
 internal const val CHAT_SETTINGS_SCREEN_TAG = "chat_settings.screen"
@@ -88,8 +98,7 @@ internal fun GroupDetailsContentRoute(
 }
 
 /**
- * Layer 2 Chat settings screen (mirrors Settings → Chats): unheaded preferences card, the translation recovery and
- * Offline Translator action, and unheaded chat-actions card, with folder picker support.
+ * Layer 2 Chat settings with chat links, reading preferences, chat controls and the existing chat actions.
  */
 @Suppress("LongMethod") // The screen's cards and the pickers they open read best as one list.
 @Composable
@@ -108,11 +117,15 @@ internal fun ChatSettingsScreen(
     val folderNames = rememberChatDetailsFolders(inputs, chatIdLower)
     var showFolderCreate by inputs.sheets.showFolderCreateState
     var showFolderPicker by inputs.pickers.showFolderPickerState
-    var openScopedSetting by rememberSaveable(controller.group.groupIdHex) { mutableStateOf<String?>(null) }
+    var openScopedSetting by rememberSaveable(controller.group.groupIdHex, controller.boundAccountRef) {
+        mutableStateOf<String?>(null)
+    }
     val folderSummary =
-        folderNames
-            .takeIf { it.isNotEmpty() }
-            ?.joinToString(", ") { (folder, _) -> folder.name }
+        if (folderNames.isEmpty()) {
+            null
+        } else {
+            pluralStringResource(R.plurals.chat_settings_folder_count, folderNames.size, folderNames.size)
+        }
     SettingsScaffold(
         title = stringResource(R.string.chat_settings_section),
         onBack = onBack,
@@ -129,7 +142,6 @@ internal fun ChatSettingsScreen(
                     onOpenFolders = { showFolderPicker = true },
                 )
             }
-            item(key = "translation") { TranslationChatSettingsFooter(appState, controller) }
             item(key = "chat_actions") { ChatSettingsActionsGroup(inputs = inputs, actions = actions) }
         }
     }
@@ -153,7 +165,7 @@ internal fun ChatSettingsScreen(
     }
 }
 
-/** Preferences card on Layer 2 Chat settings: notifications, scoped settings, folders. */
+/** Groups chat links, reading preferences and shortcuts with a shared leading edge for their labels. */
 @Composable
 private fun ChatSettingsPreferencesGroup(
     inputs: GroupDetailsOverviewInputs,
@@ -164,23 +176,41 @@ private fun ChatSettingsPreferencesGroup(
 ) {
     val appState = inputs.sheets.appState
     val controller = inputs.sheets.controller
-    val scopedRows = chatScopedRowStates(appState, controller, inputs.sheets.isDm)
-    SettingsGroup(
+    val rows = chatScopedRowStates(appState, controller, inputs.sheets.isDm).associateBy { it.spec }
+    Column(
         modifier = Modifier.testTag("chat_info.actions"),
-        destination = "chat-settings",
-        surface = "chat-preferences",
+        verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     ) {
-        notificationsRow(inputs) { onOpenChild(ChatDetailsDestination.NotificationSettings) }
-        chatScopedSettingRows(scopedRows, onOpenScopedSetting)
-        row("folders") { rowContext ->
-            SettingsLink(
-                context = rowContext,
-                title = stringResource(R.string.chat_folders_title),
-                value = folderSummary,
-                onClick = onOpenFolders,
-                modifier = Modifier.testTag("chat_info.folders"),
-                leading = { SettingsLeadingIcon(R.drawable.ic_folder) },
-            )
+        SettingsGroup(destination = "chat-settings", surface = "chat-preferences") {
+            notificationsRow(inputs) { onOpenChild(ChatDetailsDestination.NotificationSettings) }
+            row("folders") { rowContext ->
+                SettingsLink(
+                    context = rowContext,
+                    title = stringResource(R.string.chat_folders_title),
+                    value = folderSummary,
+                    onClick = onOpenFolders,
+                    modifier = Modifier.testTag("chat_info.folders"),
+                    leading = { SettingsLeadingIcon(R.drawable.ic_folder) },
+                )
+            }
+        }
+        SettingsSection(stringResource(R.string.chat_settings_reading_appearance))
+        SettingsGroup(destination = "chat-settings", surface = "chat-reading") {
+            row(TRANSLATION_ENABLED.key.id) { rowContext ->
+                val group = controller.group.groupIdHex
+                val account = controller.boundAccountRef
+                ScopedTranslationSettingsLink(
+                    rowContext,
+                    appState.settingForChat(TRANSLATION_ENABLED.key, group, account),
+                    appState.settingForChat(TRANSLATION_TARGET.key, group, account),
+                    chatSettingRowTag(TRANSLATION_ENABLED),
+                ) { onOpenScopedSetting(TRANSLATION_ENABLED.key.id) }
+            }
+            chatScopedSettingRows(chatReadingSpecs.mapNotNull(rows::get), onOpenScopedSetting)
+        }
+        SettingsSection(stringResource(R.string.chat_settings_controls))
+        SettingsGroup(destination = "chat-settings", surface = "chat-controls") {
+            chatScopedSettingRows(chatControlSpecs.mapNotNull(rows::get), onOpenScopedSetting)
         }
     }
 }
@@ -206,7 +236,6 @@ private fun ChatSettingsActionsGroup(
                 SettingsAction(
                     context = rowContext,
                     title = stringResource(R.string.copy_chat_link),
-                    subtitle = stringResource(R.string.copy_chat_link_subtitle),
                     explanation = stringResource(R.string.explanation_chat_info_copy_chat_link),
                     onClick = { inputs.clipboard.copy(ChatLink.uri(controller.group.groupIdHex)) },
                     leading = { SettingsLeadingIcon(R.drawable.ic_link) },

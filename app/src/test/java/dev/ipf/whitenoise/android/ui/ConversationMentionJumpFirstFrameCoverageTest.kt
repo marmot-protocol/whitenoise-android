@@ -426,7 +426,11 @@ class ConversationMentionJumpFirstFrameCoverageTest {
         )
         assertTrue(
             "a tap before entry positioning waits for it instead of being dropped",
-            "awaitAnchored = { snapshotFlow { inputs.initialTimelineAnchored() }.first { it } }" in jump,
+            jump.functionBody("nextUnreadMentionTarget").let { target ->
+                "awaitAnchored = {" in target &&
+                    "if (!inputs.initialTimelineAnchored())" in target &&
+                    "snapshotFlow { inputs.initialTimelineAnchored() }.first { it }" in target
+            },
         )
         assertTrue(
             "unread mention classification consumes MDK's authoritative prepared-window flag",

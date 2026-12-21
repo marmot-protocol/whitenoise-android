@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatPinStateFfi
+import dev.ipf.marmotkit.PresentedChatRowFfi
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
@@ -42,9 +43,8 @@ internal class ChatListBatchActions(
                 val result =
                     runCatchingCancellable {
                         withTimeoutOrNull(CHAT_LIST_BATCH_STEP_TIMEOUT_MS) {
-                            val row = controller.liveSubscriptions.presentedRowByGroup?.invoke(owner.accountRef, id)
-                            if (!controller.chatListActionIsCurrent(owner)) return@withTimeoutOrNull null
-                            if (row == null) return@withTimeoutOrNull ChatListBatchOutcome.SKIPPED
+                            val loaded = loadBatchTargetRow(id, command, owner) ?: return@withTimeoutOrNull null
+                            val row = loaded.value ?: return@withTimeoutOrNull ChatListBatchOutcome.SKIPPED
                             check(row.row.groupIdHex.equals(id, ignoreCase = true))
                             if (command == ChatListBatchCommand.EXCLUDE_FOLDER) {
                                 return@withTimeoutOrNull excludeChatListBatchTarget(id, folderId, owner)
@@ -337,5 +337,23 @@ internal class ChatListBatchActions(
         } else {
             ChatListBatchOutcome.FAILED
         }
+    }
+
+    /** Drains in-flight visible reads before batch Mark unread inspects the authoritative row. */
+    private suspend fun loadBatchTargetRow(
+        id: String,
+        command: ChatListBatchCommand,
+        owner: ChatListActionOwner,
+    ): AdmittedChatListAction<PresentedChatRowFfi?>? {
+        if (command == ChatListBatchCommand.UNREAD) {
+            controller.appState.attachedChatList.awaitInFlightVisibleReads(owner.accountRef)
+        }
+        val row =
+            if (controller.chatListActionIsCurrent(owner)) {
+                controller.liveSubscriptions.presentedRowByGroup?.invoke(owner.accountRef, id)
+            } else {
+                return null
+            }
+        return if (controller.chatListActionIsCurrent(owner)) AdmittedChatListAction(row) else null
     }
 }

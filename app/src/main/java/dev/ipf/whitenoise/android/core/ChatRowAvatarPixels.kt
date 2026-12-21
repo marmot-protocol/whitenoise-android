@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import dev.ipf.whitenoise.android.media.PresentationMemoryTrim
 import kotlinx.coroutines.CompletableDeferred
 import java.util.Collections
@@ -34,12 +35,7 @@ internal object ChatRowAvatarPixels {
         val edgePx: Int,
         val animated: Boolean? = null,
     ) {
-        val bytes: Long =
-            image
-                .asAndroidBitmap()
-                .byteCount
-                .toLong()
-                .coerceAtLeast(1)
+        val bytes: Long = DisplayBitmaps.byteCount(image.asAndroidBitmap()).toLong()
     }
 
     /** The row-sized pixels held for [key], when they were prepared for rows at least [edgePx] wide. */
@@ -205,20 +201,50 @@ internal fun rowSizedAvatar(
     edgePx: Int,
 ): Bitmap {
     val side = min(source.width, source.height)
-    if (source.width == source.height && side <= edgePx && source.config == Bitmap.Config.ARGB_8888) return source
-    var current = if (source.config == Bitmap.Config.ARGB_8888) source else source.copy(Bitmap.Config.ARGB_8888, false)
-    if (current.width != current.height) {
-        val centre = Bitmap.createBitmap(current, (current.width - side) / 2, (current.height - side) / 2, side, side)
-        current = current.replacedBy(centre, source)
+    val displayReady = source.config == Bitmap.Config.ARGB_8888 || source.config == Bitmap.Config.HARDWARE
+    val alreadySized = source.width == source.height && side <= edgePx && displayReady
+    if (source.isRecycled || alreadySized) return source
+    val software =
+        if (source.config == Bitmap.Config.ARGB_8888) {
+            source
+        } else {
+            runCatching { source.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
+        }
+    return if (software == null) {
+        source
+    } else {
+        scaleSquareRowAvatar(software, source, side, edgePx)
     }
-    while (current.width / 2 >= edgePx) {
-        val half = current.width / 2
-        current = current.replacedBy(Bitmap.createScaledBitmap(current, half, half, true), source)
+}
+
+/** Crops and halves [software] to a square of at most [edgePx], cleaning intermediates if scaling throws. */
+private fun scaleSquareRowAvatar(
+    software: Bitmap,
+    source: Bitmap,
+    side: Int,
+    edgePx: Int,
+): Bitmap {
+    var current = software
+    var completed = false
+    return try {
+        if (current.width != current.height) {
+            val left = (current.width - side) / 2
+            val top = (current.height - side) / 2
+            current = current.replacedBy(Bitmap.createBitmap(current, left, top, side, side), source)
+        }
+        while (current.width / 2 >= edgePx) {
+            val half = current.width / 2
+            current = current.replacedBy(Bitmap.createScaledBitmap(current, half, half, true), source)
+        }
+        if (current.width > edgePx) {
+            current = current.replacedBy(Bitmap.createScaledBitmap(current, edgePx, edgePx, true), source)
+        }
+        val result = if (current === source) current else DisplayBitmaps.toHardwareForDisplay(current)
+        completed = true
+        result
+    } finally {
+        if (!completed && current !== source) current.recycle()
     }
-    if (current.width > edgePx) {
-        current = current.replacedBy(Bitmap.createScaledBitmap(current, edgePx, edgePx, true), source)
-    }
-    return current
 }
 
 /** [next], recycling this intermediate copy unless it is [source] or [next] itself. */

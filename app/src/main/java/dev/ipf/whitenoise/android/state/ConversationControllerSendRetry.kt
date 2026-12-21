@@ -154,6 +154,9 @@ internal fun ConversationController.settleRetryFromCommittedProjection(
         )
     optimisticMessages.remove(key)
     messageById.remove(tempId)
+    if (tempId != committedProjection.messageIdHex) {
+        readAnchoredAtSeconds.remove(tempId)
+    }
     val projectedRecord = upsertProjectedRecord(committedProjection)
     handoffPendingMessageEdit(tempId, committedProjection.messageIdHex, ready = true)
     invalidatedProjectionIdsMatchingMessage(timelineRecords, projectedRecord)

@@ -173,9 +173,11 @@ class GlobalSearchLookupTest {
     private val gates = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
     private val reader =
         GlobalSearchTimelineReader { query ->
-            val needle = query.search.orEmpty()
-            asked += needle
-            gates.computeIfAbsent(needle) { CompletableDeferred() }.await()
+            if (query.search != null) {
+                val needle = requireNotNull(query.search)
+                asked += needle
+                gates.computeIfAbsent(needle) { CompletableDeferred() }.await()
+            }
             store.page(query)
         }
     private val frames = mutableListOf<GlobalSearchResultsState?>()
@@ -198,7 +200,7 @@ class GlobalSearchLookupTest {
         frames.forEachIndexed { index, state ->
             val where = "frame $index of ${frames.size}: $state"
             assertTrue(where, state != null && state.results.isNotEmpty())
-            assertTrue(where, state!!.showsCarried || state.batches > 0)
+            assertTrue(where, state!!.showsCarried || state.firstBodyMatches.isNotEmpty() || state.batches > 0)
         }
         assertEquals(listOf("g1:m1"), frames.last()?.results?.map { it.key })
         type("")

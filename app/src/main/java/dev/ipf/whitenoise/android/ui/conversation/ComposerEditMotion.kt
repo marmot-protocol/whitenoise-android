@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextLayoutResult
@@ -192,7 +193,13 @@ internal class ComposerEditMotion {
         val live = surface
         val state = activeImeState
         val metrics = activeMetricsReader?.invoke()
-        val source = original.frameBoundsOnScreen
+        val effective =
+            if (metrics != null && state != null) {
+                state.editWakeSource(original, live, handoffProgress, metrics)
+            } else {
+                original
+            }
+        val source = effective.frameBoundsOnScreen
         val lift = if (metrics != null && state != null) state.effectiveLiftPx(metrics, live.top) else 0f
         val target = live.translate(0f, -lift)
         val vertical = state?.verticalProgress(source, target, live, verticalProgress, metrics) ?: verticalProgress
@@ -321,12 +328,13 @@ internal class ComposerEditMotion {
     ): Pair<() -> EditImeMetrics, EditFlightImeState> {
         val readMetrics = rememberEditImeMetrics(presentedImeBottom) { imeMetricsProvider?.invoke() }
         val hardwareKeyboard = LocalConfiguration.current.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
+        val wakeTravelPx = with(LocalDensity.current) { EditWakeTravel.toPx() }
         val imeState =
             remember(active) {
                 val metrics = readMetrics()
                 val floatingKeyboard = metrics.imeVisible && !metrics.expectsDockedIme && !metrics.imeStartedRising
                 val shouldCouple = waitForImeRise && !hardwareKeyboard && !floatingKeyboard && !metrics.alreadyDocked
-                EditFlightImeState(imeCoupled = shouldCouple)
+                EditFlightImeState(imeCoupled = shouldCouple, wakeTravelPx = wakeTravelPx)
             }
         return readMetrics to imeState
     }
@@ -412,8 +420,8 @@ private fun DrawScope.drawEditFlightFrame(
     geometryObserver: ((ComposerEditFlightGeometry) -> Unit)?,
 ) {
     val canvasOrigin = imeState.canvasCoordinates?.canvasScreenOrigin() ?: return
-    val source = active.source
-    val resolved = targetCache.resolve(surfaceAnchor, sendMotion, editorViewport, source)
+    val resolved = targetCache.resolve(surfaceAnchor, sendMotion, editorViewport, active.source)
+    val source = imeState.editWakeSource(active.source, resolved.surface, handoff, metrics, recordDraw = true)
     val liftPx = imeState.effectiveLiftPx(metrics, resolved.surface.top, recordDraw = true)
     val targetSurface = if (liftPx != 0f) resolved.surface.translate(0f, -liftPx) else resolved.surface
     val targetEditor = if (liftPx != 0f) resolved.editor.translate(0f, -liftPx) else resolved.editor
@@ -504,10 +512,6 @@ internal fun ComposerMotionHost(
     }
 }
 
-/** Paragraph direction of the first line, defaulting to LTR for empty layouts. */
-internal fun resolveEditParagraphDirection(layout: TextLayoutResult): ResolvedTextDirection =
-    if (layout.lineCount == 0) ResolvedTextDirection.Ltr else layout.getParagraphDirection(0)
-
 /** Strokes the morphing bubble border, blending width and color toward the composer by [progress]. */
 @Suppress("LongParameterList")
 private fun DrawScope.drawEditBorder(
@@ -541,12 +545,6 @@ private fun DrawScope.drawEditBorder(
         style = Stroke(strokeWidth),
     )
 }
-
-/** Fit the visible layout uniformly about its leading edge until it has room at full size. */
-internal fun editLineScale(
-    space: Float,
-    extent: Float,
-): Float = if (extent > 0f) (space / extent).coerceIn(0f, 1f) else 1f
 
 /** Draw one readable layout per frame, even when the editor wraps the draft at different words. */
 @Suppress("LongParameterList")

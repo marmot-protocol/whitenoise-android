@@ -19,9 +19,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +45,9 @@ import dev.ipf.whitenoise.android.ui.common.PageExitFade
 import dev.ipf.whitenoise.android.ui.common.SurfaceMotion
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlin.math.roundToInt
 
 /** The custom duration being edited: a value in one of [disappearingCustomUnits], read back as [secs]. */
@@ -193,4 +198,16 @@ private fun AnimatedContentTransitionScope<*>.disappearingReadoutTransition(up: 
         slideOutVertically(SurfaceMotion.Close.spec()) { h -> if (up) -h / 2 else h / 2 } +
             fadeOut(PageExitFade)
     return (enter togetherWith exit).using(SizeTransform(clip = true) { _, _ -> SurfaceMotion.Open.spec() })
+}
+
+/** Hides the modal sheet while preserving cancellation when composition leaves. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Suppress("SuspendFunSwallowedCancellation") // Rethrows real cancellation; absorbs gesture interrupts only.
+internal suspend fun hideSheetSafely(sheetState: SheetState) {
+    try {
+        sheetState.hide()
+    } catch (interrupted: CancellationException) {
+        // A gesture can interrupt hide(); leaving composition cancels this job and must not apply.
+        if (!currentCoroutineContext().isActive) throw interrupted
+    }
 }

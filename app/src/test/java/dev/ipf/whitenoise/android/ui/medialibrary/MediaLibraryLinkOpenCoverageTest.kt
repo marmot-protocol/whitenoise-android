@@ -2,23 +2,49 @@ package dev.ipf.whitenoise.android.ui.medialibrary
 
 import android.app.Application
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
+import dev.ipf.marmotkit.MarkdownLinkConfirmationReasonFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
+import dev.ipf.marmotkit.MarkdownLinkDisplayHostFfi
+import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
+import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.mainKotlinFiles
 import dev.ipf.whitenoise.android.mainSource
+import dev.ipf.whitenoise.android.media.MediaInventory
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.projectedTimelineMessage
 import dev.ipf.whitenoise.android.state.timelineAppMessage
+import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.record
 import dev.ipf.whitenoise.android.ui.linkFixture
 import dev.ipf.whitenoise.android.ui.markdownSafeDisplayText
+import dev.ipf.whitenoise.android.ui.mdAutolink
+import dev.ipf.whitenoise.android.ui.mdParagraphDoc
 import dev.ipf.whitenoise.android.ui.parsedOpenableMarkdownLink
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.After
@@ -34,6 +60,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 /**
  * The production Links tab lists only links the chat's link check accepts, and opens them only after the chat's
@@ -113,12 +140,189 @@ class MediaLibraryLinkOpenCoverageTest {
         assertEquals("https://xn--bcher-kva.example/path", launchedUrl())
     }
 
+    @Test fun retainedLinkShowsNativeWarningAndTheWholeDestination() {
+        val host = MarkdownLinkDisplayHostFfi("xn--bcher-kva.example", "bücher.example")
+        val destination = "https://${host.ascii}/" + "long-path/".repeat(60) + "last-segment"
+        val verdict =
+            MarkdownLinkVerdictFfi.External(
+                destination,
+                host,
+                listOf(MarkdownLinkConfirmationReasonFfi.INTERNATIONALIZED_HOST),
+            )
+        val entry =
+            MediaInventory.UrlEntry(
+                "task-reply",
+                "agent",
+                10uL,
+                destination,
+                verdict,
+                hasTranscriptDestination = false,
+            )
+        val tiles =
+            emptySharedMediaTiles().copy(
+                urls = listOf(entry),
+                urlSections = listOf(MediaMonthSection(0, listOf(IndexedValue(0, entry)))),
+            )
+        composeRule.setUiOtherContent {
+            UrlLibraryTab(tiles, rememberLazyListState(), fixture.state, onJumpToMessage = {})
+        }
+        composeRule.onNodeWithText("Go to message").assertDoesNotExist()
+        composeRule.onNodeWithText(host.ascii).performClick()
+        composeRule.onNodeWithText(host.unicode).assertIsDisplayed()
+        composeRule.onNodeWithText("A domain uses international characters.").assertIsDisplayed()
+        composeRule.onNodeWithText(destination).assertExists()
+        assertNull(launchedUrl())
+    }
+
     @Test fun cancellingTheConfirmationLaunchesNothing() {
         showTab("https://example.com/page")
         composeRule.onNodeWithText("example.com").performClick()
         composeRule.onNodeWithText("Cancel").performClick()
         composeRule.onNodeWithText("Open external link?").assertDoesNotExist()
         assertNull(launchedUrl())
+    }
+
+    /** An insertion keeps the dialog open, while removal of the tapped message withdraws it. */
+    @Test fun confirmationSurvivesReorderingAndClosesWhenTheTappedRowIsWithdrawn() {
+        val removed = linkMessage("removed", "https://example.com/removed", 1uL)
+        val kept = linkMessage("kept", "https://example.net/kept", 2uL)
+        val newer = linkMessage("newer", "https://example.com/removed", 3uL)
+        val initial = buildVisibleSharedMediaTiles(listOf(removed, kept), null, emptySet(), emptySet(), 100uL)
+        var tiles by mutableStateOf(initial)
+        composeRule.setUiOtherContent {
+            UrlLibraryTab(tiles, rememberLazyListState(), fixture.state, onJumpToMessage = {})
+        }
+        composeRule.onNodeWithText("example.com").performClick()
+        composeRule.onNodeWithText("Open external link?").assertIsDisplayed()
+        composeRule.runOnIdle {
+            tiles = buildVisibleSharedMediaTiles(listOf(removed, kept, newer), null, emptySet(), emptySet(), 100uL)
+        }
+        composeRule.onNodeWithText("Open external link?").assertIsDisplayed()
+        composeRule.runOnIdle {
+            tiles = buildVisibleSharedMediaTiles(listOf(kept, newer), null, emptySet(), emptySet(), 100uL)
+        }
+        composeRule.onNodeWithText("Open external link?").assertDoesNotExist()
+        composeRule.onNodeWithText("example.com").assertIsDisplayed()
+        composeRule.onNodeWithText("example.net").assertIsDisplayed()
+        assertNull(launchedUrl())
+    }
+
+    /** An unavailable history exposes retry and never announces that the chat has no links. */
+    @Test fun failedSharedHistoryExposesRetry() {
+        var retries = 0
+        val tiles = emptySharedMediaTiles().copy(linkStatus = SharedLinkStatus(loading = false, retry = { retries++ }))
+        composeRule.setUiOtherContent {
+            UrlLibraryTab(tiles, rememberLazyListState(), fixture.state, onJumpToMessage = {})
+        }
+        composeRule.onNodeWithText("No links yet").assertDoesNotExist()
+        composeRule.onNodeWithText("Retry").assertIsDisplayed().performClick()
+        assertEquals(1, retries)
+    }
+
+    /** The Details probe's link is usable as soon as its library opens, while older history is still loading. */
+    @Test fun linksRemainUsableWhileTheFullHistoryReadAwaitsOlderPages() {
+        val group = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP)
+        val controller = ConversationController(fixture.state, group, startOnConstruction = false)
+        val newest = recentLinkPage(group.groupIdHex)
+        val older =
+            record(group.groupIdHex, "01", 10uL)
+                .copy(contentTokens = mdParagraphDoc(mdAutolink("https://old.example/page")))
+        val pages = SharedLinksHistoryFixture(newest, TimelinePageFfi(listOf(older), false, false))
+        val jumped = mutableListOf<String>()
+        fixture.onTimelineMessages = pages::page
+        try {
+            composeRule.setUiOtherContent {
+                SharedLinksTestRoute(controller, fixture.state) { jumped += it }
+            }
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("Shared in chat").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Shared in chat").performClick()
+            composeRule.waitUntil(5_000) { pages.fullReadStarted.count == 0L }
+            composeRule.onNodeWithText("new.example").assertIsDisplayed()
+            val loading = "Loading shared content…"
+            composeRule.onNodeWithText("recent-1.example").assertIsNotDisplayed()
+            composeRule
+                .onNodeWithText(loading)
+                .assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            pages.releaseFullRead.countDown()
+            composeRule.waitUntil(5_000) { pages.olderPageStarted.count == 0L }
+            composeRule.onNodeWithText("new.example").assertIsDisplayed()
+            composeRule.onAllNodesWithText("Go to message").onFirst().performClick()
+            assertEquals(listOf("03"), jumped)
+            pages.releaseOlderPage.countDown()
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText(loading).fetchSemanticsNodes().isEmpty()
+            }
+            composeRule.onNodeWithText("new.example").assertIsDisplayed()
+            composeRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("old.example"))
+            composeRule.onNodeWithText("old.example").assertIsDisplayed()
+        } finally {
+            pages.close()
+            controller.onCleared()
+        }
+    }
+
+    /** A fallback to Links starts its history without changing the last chosen attachment tab. */
+    @Test fun attachmentTabsDeferTheFullHistoryUntilLinksOpens() {
+        val group = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP)
+        val controller = ConversationController(fixture.state, group, startOnConstruction = false)
+        val older =
+            record(group.groupIdHex, "01", 10uL)
+                .copy(contentTokens = mdParagraphDoc(mdAutolink("https://old.example/page")))
+        val pages =
+            SharedLinksHistoryFixture(recentLinkPage(group.groupIdHex), TimelinePageFfi(listOf(older), false, false))
+        fixture.onTimelineMessages = pages::page
+        val initialCategories = setOf(AttachmentCategoryFfi.IMAGE, AttachmentCategoryFfi.AUDIO)
+        var attachmentCategories by mutableStateOf(initialCategories)
+        val media = composeRule.onNodeWithTag("shared.category.Media")
+        val voice = composeRule.onNodeWithTag("shared.category.Voice")
+        val links = composeRule.onNodeWithTag("shared.category.Links")
+        try {
+            composeRule.setUiOtherContent {
+                SharedLinksTestRoute(controller, fixture.state, attachmentCategories) {}
+            }
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("Shared in chat").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Shared in chat").performClick()
+            media.assertIsSelected()
+            voice.performClick().assertIsSelected()
+            val startedOnAttachmentTab = pages.fullReadStarted.await(500, TimeUnit.MILLISECONDS)
+            assertFalse("Attachment tabs started the full scan", startedOnAttachmentTab)
+
+            composeRule.runOnIdle { attachmentCategories = emptySet() }
+            composeRule.waitUntil(5_000) { pages.fullReadStarted.count == 0L }
+            composeRule.onNodeWithText("new.example").assertIsDisplayed()
+            pages.releaseFullRead.countDown()
+            composeRule.waitUntil(5_000) { pages.olderPageStarted.count == 0L }
+            composeRule.runOnIdle { attachmentCategories = initialCategories }
+            voice.assertIsSelected()
+            links.performClick().assertIsSelected()
+            pages.releaseOlderPage.countDown()
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("Loading shared content…").fetchSemanticsNodes().isEmpty()
+            }
+            composeRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("old.example"))
+            composeRule.onNodeWithText("old.example").assertIsDisplayed()
+            assertEquals(2, pages.headReadCount)
+        } finally {
+            pages.close()
+            controller.onCleared()
+        }
+    }
+
+    /** Fills more than one viewport while keeping the newest message easy to identify. */
+    private fun recentLinkPage(groupId: String): TimelinePageFfi {
+        val precedingLinks =
+            (1..16).map { index ->
+                record(groupId, (index + 3).toString(16).padStart(2, '0'), (index + 12).toULong())
+                    .copy(contentTokens = mdParagraphDoc(mdAutolink("https://recent-$index.example/page")))
+            }
+        val newest =
+            record(groupId, "03", 30uL).copy(contentTokens = mdParagraphDoc(mdAutolink("https://new.example/page")))
+        return TimelinePageFfi(precedingLinks + newest, hasMoreBefore = true, hasMoreAfter = false)
     }
 
     /** No library file may launch a message URL itself; the Links tab must use the shared opener. */
@@ -132,7 +336,7 @@ class MediaLibraryLinkOpenCoverageTest {
         }
         val tab = mainSource("ui/medialibrary/MediaLibraryUrlTab.kt")
         assertTrue("openMarkdownLink(context, url)" in tab)
-        assertTrue("rememberLibraryLinkOpener {" in tab)
+        assertTrue("rememberLibraryLinkOpener(tiles.urls)" in tab)
     }
 
     private fun linkMessage(

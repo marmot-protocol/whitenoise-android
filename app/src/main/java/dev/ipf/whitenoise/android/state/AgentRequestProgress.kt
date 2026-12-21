@@ -77,12 +77,18 @@ internal class AgentRequestProgress(
         recentModelTokens.clear()
     }
 
-    /** Only widen for requests that could have fallen out of the opening snapshot before we subscribed. */
-    fun recoverMissingRequests(ids: Set<String>) {
-        val missing = modelChanges.values.filter { it.eventId in ids && it.status == AgentModelChangeStatus.Pending }
-        // After EOF the first recovery may have finished before a reply arrived during backoff.
-        if (missing.any { !isRecentModel(it) }) recoveryRevision += 1L
-        missing.forEach { recentModelTokens.remove(it.target.agent.lowercase()) }
+    /** A full snapshot can omit an older settlement even while it still contains the request. */
+    fun recoverUnsettledSnapshotRequests(
+        opening: Set<String>,
+        visible: Set<String>,
+    ) {
+        val models = modelChanges.values.filter { it.eventId in opening && it.status == AgentModelChangeStatus.Pending }
+        val modelIds = models.mapNotNullTo(mutableSetOf()) { it.eventId }
+        val missingModels = models.filter { it.eventId !in visible }
+        val unsettledOtherRequest = pending.values.any { it.trackedId in opening && it.trackedId !in modelIds }
+        // Keep the existing recent-model guard. Generic receipts can predate visible requests.
+        if (unsettledOtherRequest || missingModels.any { !isRecentModel(it) }) recoveryRevision += 1L
+        missingModels.forEach { recentModelTokens.remove(it.target.agent.lowercase()) }
     }
 
     /** Freeze the scope before leaving the UI dispatcher for a native read. */

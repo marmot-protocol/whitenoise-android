@@ -68,7 +68,6 @@ import dev.ipf.whitenoise.android.media.OutgoingSend
 import dev.ipf.whitenoise.android.media.REMOVE_GROUP_IMAGE_MUTATION_KEY
 import dev.ipf.whitenoise.android.media.mutationKey
 import dev.ipf.whitenoise.android.ui.conversation.media.nativeFileBackedSendLimits
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -119,17 +118,6 @@ internal fun duplicateSignatureKeyDisplayName(
     refs: List<String>,
     displayName: (String) -> String,
 ): String = refs.firstOrNull()?.let(displayName).orEmpty()
-
-// Cap on how many subscription windows one coalesced batch can absorb. A
-// runaway producer shouldn't be able to wedge the UI behind an unbounded
-// drain loop; this keeps latency-to-first-paint bounded.
-private const val TIMELINE_BATCH_CAP = 32
-
-// Window to wait for additional subscription windows to coalesce into the
-// current batch. 6ms is roughly the slack on a 120Hz frame budget (8.33ms)
-// minus the apply+publish work, so we soak up updates that arrive within
-// one frame without delaying the next paint.
-private const val TIMELINE_BATCH_DRAIN_MS = 6L
 
 internal fun groupWithPublicAvatar(
     group: AppGroupRecordFfi,
@@ -670,9 +658,7 @@ class ConversationController(
         }
     }
 
-    internal fun Throwable.rethrowIfCancellation() {
-        if (this is CancellationException) throw this
-    }
+    internal fun Throwable.rethrowIfCancellation() = rethrowIfCancellation(this)
 
     /** Admits one UI mutation while keeping its execution in the caller/app-owned scope. */
     internal suspend fun <T> withMutationLockResult(
@@ -682,6 +668,7 @@ class ConversationController(
 
     internal val conversationAccountRef = accountRefOverride ?: appState.activeAccountRef
     internal val conversationRuntimeGeneration = appState.runtimeGeneration
+    internal val conversationMarmot = appState.marmotOrNull()
     internal val boundAccountRef: String?
         get() = conversationAccountRef
 
@@ -748,7 +735,7 @@ class ConversationController(
         appState.presentConversationTransient(accountRef, group.groupIdHex, title)
     }
 
-    internal val mediaUploadSessionEpoch = appState.mediaUploadSessionEpoch()
+    internal val mediaUploadSession = ConversationMediaSessionEpoch(appState.mediaUploadSessionEpoch())
     internal val messageById = linkedMapOf<String, AppMessageRecordFfi>()
     internal val timelineRecordIndex = TimelineRecordIndex()
     internal val timelineRecords: Map<String, TimelineMessageRecordFfi> get() = timelineRecordIndex.records
@@ -756,12 +743,13 @@ class ConversationController(
     /** Whether [messageIdHex] is an authoritative row of the current window rather than a local optimistic id. */
     internal fun retainsTimelineRecord(messageIdHex: String): Boolean = messageIdHex in timelineRecords
 
-    internal val timelineItemsById = linkedMapOf<String, TimelineMessage>()
+    internal val timelineIndexRevision = TimelineIndexRevision()
+    internal val timelineItemsById = TimelineItemIndex(timelineIndexRevision) { it in timelineRecords }
     internal val timelineOrder = linkedSetOf<String>()
 
     // Last loaded rows and their display order; same immutable rows always sort the same.
     internal var displayOrderMemo: Pair<List<TimelineMessage>, List<TimelineMessage>>? = null
-    internal val authoritativeTimelineOrderByMessageId = linkedMapOf<String, ULong>()
+    internal val authoritativeTimelineOrderByMessageId = RevisionedLinkedHashMap<String, ULong>(timelineIndexRevision)
     internal val optimisticMessages = appState.optimisticMessages(conversationAccountRef, initialGroup.groupIdHex)
     internal val optimisticSendPhases =
         appState.optimisticSendPhases(conversationAccountRef, initialGroup.groupIdHex)
@@ -779,6 +767,20 @@ class ConversationController(
 
     var timeline by mutableStateOf(initialTimeline)
         internal set
+
+    /** Shared presentation of the agent rows in this account and chat's loaded window. */
+    internal val agentTimeline = AgentTimelinePresentation { timeline }
+
+    /** Publication-coupled scan guards, detached anchor keys, and last publish mode updated with [timeline]. */
+    internal var publishedTimelineMayContainHiddenRows: Boolean = hadInitialTimelineSeed
+    internal var publishedTimelineMayHaveRetentionExpiries: Boolean = hadInitialTimelineSeed
+    internal var publishedTimelineAnchorKeys: PersistentTimelineList<Pair<String, String>> =
+        PersistentTimelineList.from(initialTimeline.map { it.presentationId to it.record.messageIdHex })
+
+    /** Index revision represented by a complete authoritative publication without optimistic overlays. */
+    internal var publishedTimelineIndexRevision: Long? = null
+    internal var lastTimelinePublishMode: TimelinePublishMode = TimelinePublishMode.FULL
+    internal var cachedWindowIndexSnapshot: ImmutableWindowIndexSnapshot? = null
 
     /** UI identity aliases only, bounded to this controller's retained timeline window. */
     internal val timelinePresentationIds = mutableMapOf<String, String>()
@@ -881,7 +883,7 @@ class ConversationController(
             conversationAccountRef = conversationAccountRef,
             currentScope = { conversationScope },
             latestInstalledPage = { timelineSubscription?.latestInstalledWindow()?.page },
-            shownRecords = { timelineRecords },
+            shownRecords = { currentImmutableShownRecords() },
             initialPresentationReady = { hasPreparedInitialPresentation },
         )
     internal val eventCardSnapshots get() = eventCardPresentation.eventCardSnapshots
@@ -985,9 +987,8 @@ class ConversationController(
             runtimeEventStreamOpener = runtimeEventStreamOpener,
         )
 
-    internal val inboundVisibleHostAttempt = HostPerformanceAttemptSlot()
-    internal var inboundVisibleHostGeneration by mutableLongStateOf(0L)
-        private set
+    /** Times inbound rows only while the conversation transcript is presented. */
+    internal val inboundMessageVisibility = InboundMessageVisibilityTiming(SystemClock::elapsedRealtime)
     internal val outboundVisibleHostAttempts = HostPerformanceAttemptRegistry()
     internal val conversationHostStarted = kotlinx.coroutines.flow.MutableStateFlow(ConversationHostStartState())
     internal val foregroundSweepScheduleSignals = Channel<Unit>(Channel.CONFLATED)
@@ -1345,7 +1346,7 @@ class ConversationController(
             timelineWindowGeneration.advance()
         }
         windowPresentationTiming.cancel()
-        inboundVisibleHostAttempt.cancel()
+        inboundMessageVisibility.cancel()
         outboundVisibleHostAttempts.cancelAll()
         inviteStreamScope.cancel()
         attachmentPresentation.dispose()
@@ -1440,19 +1441,18 @@ class ConversationController(
                 // loop reconnect, where a crash would take the whole app down (#2616 device reports).
                 try {
                     while (isActive) {
-                        val received =
+                        val (page, receivedAtElapsedMs, acknowledgement) =
                             runCatchingCancellable {
-                                withContext(Dispatchers.IO) {
-                                    feed.nextWindow()?.let { page -> page to handoff.received() }
-                                }
+                                withContext(Dispatchers.IO) { handoff.receiveWindow(feed) }
                             }.getOrNull() ?: break
                         timelineWindows.send(
                             RecoveryStampedTimelineWindow(
-                                page = received.first,
+                                page = page,
                                 recoveryGeneration = appState.recoveryDiagnostics.recordTimelineSubscriptionReceived(),
-                                receivedAtElapsedMs = SystemClock.elapsedRealtime(),
+                                receivedAtElapsedMs = receivedAtElapsedMs,
+                                resumedAtElapsedMs = SystemClock.elapsedRealtime(),
                                 productObservationTicket = appState.productObservationTicket(),
-                                foregroundHandoff = received.second,
+                                foregroundHandoff = acknowledgement,
                             ),
                         )
                     }
@@ -1492,29 +1492,12 @@ class ConversationController(
                     batch += more
                 }
                 val newest = batch.last()
-                if (
-                    newest.page.messages.any { message ->
-                        message.direction != "sent" &&
-                            message.messageIdHex !in timelineRecords &&
-                            !MessageProjector.isControlMutationKind(message.kind)
-                    }
-                ) {
-                    inboundVisibleHostAttempt.replace(
-                        appState.beginHostPerformance(
-                            HostPerformanceOperationFfi.INBOUND_MESSAGE_VISIBLE,
-                            newest.receivedAtElapsedMs,
-                        ),
-                    )
-                    // This observable ticket restarts the frame owner even when an older inbound
-                    // row leaves the chronological tail id unchanged.
-                    inboundVisibleHostGeneration += 1
-                }
                 appState.recordHostPerformanceSince(
                     HostPerformanceOperationFfi.TIMELINE_HANDOFF,
-                    newest.receivedAtElapsedMs,
+                    newest.resumedAtElapsedMs,
                 )
                 windowPresentationTiming.begin(
-                    receivedAtElapsedMs = batch.first().receivedAtElapsedMs,
+                    receivedAtElapsedMs = batch.first().resumedAtElapsedMs,
                     ticket = batch.first().productObservationTicket,
                 )
                 var batchCommitted = false
@@ -1526,6 +1509,7 @@ class ConversationController(
                         replaceWindow = false,
                         updatePagination = true,
                         reconcileNewExtendedRecords = true,
+                        inboundVisibilityReceipts = batch.first().receivedAtElapsedMs..newest.receivedAtElapsedMs,
                         onCommitted = {
                             batchCommitted = true
                             handoff.settled(batch.map { it.foregroundHandoff }, applied = true)
@@ -1712,19 +1696,10 @@ class ConversationController(
         beforeQueue: () -> Boolean = { true },
         stageReplyInDraft: Boolean = true,
         presentationId: String? = null,
+        draftCaption: String? = caption,
     ): QueuedAttachmentSend? {
         if (!canQueue()) return null
-        val account =
-            conversationAccountRef
-                ?.takeIf {
-                    shouldAcceptMediaUploadForAccount(
-                        it,
-                        mediaUploadSessionEpoch,
-                        appState.activeAccountRef,
-                        appState.mediaUploadSessionEpoch(),
-                    )
-                }
-                ?: return null
+        val account = conversationAccountRef?.takeIf(::mediaUploadSessionStillCurrent) ?: return null
         val target = replyTargetForSend(replyTarget).getOrElse { return null }
         if (!canQueueAttachmentBytes(attachments, target)) return null
         val tempId = UUID.randomUUID().toString()
@@ -1737,6 +1712,7 @@ class ConversationController(
         val now = nowSeconds()
         val retentionSnapshot = group.disappearingMessageSecs
         val trimmedCaption = caption?.trim()?.takeIf { it.isNotBlank() }
+        val trimmedDraftCaption = draftCaption?.trim()?.takeIf { it.isNotBlank() }
         val optimistic =
             try {
                 appState.measureHostPerformance(HostPerformanceOperationFfi.MEDIA_PREPARE) {
@@ -1758,14 +1734,19 @@ class ConversationController(
             return null
         }
         val source =
-            admitMediaSource(account, target, trimmedCaption, attachments, canQueue, beforeQueue, stageReplyInDraft)
-                ?: return null.also { outboundVisibleAttempt.cancel() }
+            admitMediaSource(
+                account,
+                target,
+                trimmedCaption,
+                attachments,
+                canQueue,
+                beforeQueue,
+                stageReplyInDraft,
+                trimmedDraftCaption,
+            ) ?: return null.also { outboundVisibleAttempt.cancel() }
         val retentionAtSendSeconds = rememberRetentionAtSend(tempId, retentionSnapshot)
         val optimisticOrder = nextOptimisticTimelineOrder()
-        retainedMediaUploads.put(
-            key,
-            RetainedMediaUpload(attachments, trimmedCaption, target, source.reply?.revision, replyVersion),
-        )
+        retainedMediaUploads.put(key, source.retainedUpload(attachments, trimmedCaption, target, replyVersion))
         // Mark this slot as "still needed by a pending send" so the screen
         // dispose hook's `clearRetainedUploads` won't wipe bytes for slots
         // queued behind the one currently uploading.
@@ -2111,11 +2092,7 @@ class ConversationController(
     internal fun retainThumbnail(
         messageIdHex: String,
         attachmentIndex: Int,
-    ): AutoCloseable? =
-        attachmentPresentation.retainThumbnail(
-            messageIdHex = messageIdHex,
-            attachmentIndex = attachmentIndex,
-        )
+    ): AutoCloseable? = attachmentPresentation.retainThumbnail(messageIdHex, attachmentIndex)
 
     /** Returns cached pixels together with the largest request they can satisfy. */
     internal fun thumbnailEntryFor(
@@ -2135,7 +2112,8 @@ class ConversationController(
         attachmentIndex: Int,
         bitmap: android.graphics.Bitmap,
         maxEdgePx: Int = dev.ipf.whitenoise.android.media.MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
-    ): Unit = attachmentPresentation.cacheThumbnail(messageIdHex, attachmentIndex, bitmap, maxEdgePx)
+        durationMs: Long = 0L,
+    ): Unit = attachmentPresentation.cacheThumbnail(messageIdHex, attachmentIndex, bitmap, maxEdgePx, durationMs)
 
     /** Resolves interactive attachment bytes through the bounded presentation owner. */
     suspend fun downloadAttachment(
@@ -2571,19 +2549,6 @@ class ConversationController(
     suspend fun loadNewerTimelinePage(origin: PagingOrigin = PagingOrigin.EXPLICIT): Boolean = loadNewerPage(origin)
 
     /**
-     * Page the exact chat-list first-unread boundary into the initial window.
-     * Unlike interactive reply navigation, entry positioning must not silently
-     * substitute a newer row after an arbitrary page cap. The subscription
-     * loader's no-progress and exhaustion guards still bound this traversal.
-     */
-    suspend fun loadConversationEntryUnreadMessageAvailable(messageIdHex: String): Boolean {
-        while (!timelineRecords.containsKey(messageIdHex) && hasMoreBefore) {
-            if (!loadOlderPage()) break
-        }
-        return timelineRecords.containsKey(messageIdHex)
-    }
-
-    /**
      * Move the bounded window toward a message at a known timeline position, paging in whichever direction it lies —
      * [loadUntilMessageAvailable] only walks older, so it can never reach a target newer than the loaded window and
      * drags the window further away with each retry.
@@ -2730,6 +2695,7 @@ class ConversationController(
         replaceWindow: Boolean,
         updatePagination: Boolean,
         reconcileNewExtendedRecords: Boolean = false,
+        inboundVisibilityReceipts: LongRange? = null,
         onCommitted: (() -> Unit)? = null,
     ) {
         val preparationGeneration = timelineWindowGeneration.advance()
@@ -2737,7 +2703,8 @@ class ConversationController(
         // A newer installed window keeps the Markdown parsed for [page]'s cards before this call (#2238).
         val applied = installed?.page?.withParsedRecords(page.messages) ?: page
         val priorOldestId = timeline.firstOrNull()?.id
-        val snapshot = currentWindowApplySnapshot()
+        val previousFrame = window.frame
+        val (snapshot, snapshotDurationNanos) = captureTimedWindowSnapshot(windowApplyNanoTime)
         val preparation =
             prepareWindowApplyOn(
                 dispatcher = windowPreparationDispatcher,
@@ -2746,89 +2713,58 @@ class ConversationController(
                 snapshot = snapshot,
                 replaceWindow = replaceWindow,
                 reconcileNewExtendedRecords = reconcileNewExtendedRecords,
+                previousFrame = previousFrame,
+                nextFrame = installed?.frame,
             )
         val prepared = preparation.value
         if (!timelineWindowGeneration.isCurrent(preparationGeneration)) return
         assertMainThread { "applyTimelinePage commit" }
         val commitStartedAt = windowApplyNanoTime()
+        recordInboundVisibleAttemptIfNeeded(inboundVisibilityReceipts, prepared)
+        val fastExtend = canUseFastExtendCommit(snapshot, prepared)
         val commitPlan =
             prepared.planCommit(
-                snapshot,
-                timelineRecords,
-                timelineItemsById.keys,
-                pendingProjectionsAwaitingBridge.keys,
+                snapshot = snapshot,
+                liveRecords = timelineRecords,
+                projectedItemIds = timelineItemsById.keys,
+                pendingProjectionIds = pendingProjectionsAwaitingBridge.keys,
+                liveIndexMutationRevision = if (fastExtend) timelineIndexRevision.value else null,
             )
+        val hadOptimisticMessages = optimisticMessages.isNotEmpty()
+        val tailAppendBaseCount = captureTailAppendEligibility(prepared, commitPlan, fastExtend)
+        val rowReplacementBase = captureRowReplacementBase(prepared, commitPlan, fastExtend)
         commitPlan.departedIds.forEach(::removeProjectedRecord)
         if (prepared.mode == WindowApplyMode.REPLACE) trimStateForWindowReplacement()
-        installAuthoritativeOrder(prepared)
-        val appliedRecords = ArrayList<TimelineMessageRecordFfi>(prepared.rows.size)
-        prepared.rows.forEach { row ->
-            val record = row.record
-            retirePendingTimelineRemoval(record.messageIdHex)
-            appliedRecords.add(record)
-            val reconcilesOptimistic =
-                row.reconcilesOptimistic || (reconcileNewExtendedRecords && record.messageIdHex !in timelineRecords)
-            if (record.messageIdHex in commitPlan.projectIds) {
-                upsertProjectedRecord(
-                    record,
-                    reconcileOptimistic = reconcilesOptimistic,
-                    allowDelayedProjection = reconcilesOptimistic,
-                    preparedAction = row.actionRecord,
-                )
-            }
-            if (record.deleted) {
-                deletedMessageIds = deletedMessageIds - record.messageIdHex
-            }
-        }
+        installAuthoritativeOrder(prepared, fastExtend = fastExtend)
+        val appliedRecords = prepared.records
+        applyPreparedWindowRows(prepared, commitPlan, fastExtend, reconcileNewExtendedRecords)
         warmPreparedWindowIdentities(prepared)
         if (updatePagination) {
             hasMoreBefore = applied.hasMoreBefore
             hasMoreAfter = applied.hasMoreAfter
         }
-        // A rebuilt window is a new place in history, so a prefetch that stood down at the old
-        // edge gets to ask again from here (#2727).
-        if (replaceWindow) {
-            automaticPaging.reset()
-        } else {
-            automaticPaging.older.onWindowApplied(installed?.frame?.revision)
-            if (prepared.mode == WindowApplyMode.REPLACE) automaticPaging.newer.reset()
+        automaticPaging.onPageApplied(replaceWindow, prepared.mode, installed?.frame?.revision)
+        refreshAuthoritativeOrderForPrepared(applied, prepared, commitPlan, fastExtend)
+        if (needsReadAnchorWindowRetain(fastExtend, commitPlan.departedIds, hadOptimisticMessages)) {
+            readAnchoredAtSeconds.retainTimelineWindow()
+            retentionAtSendByMessageId.retainTimelineWindow()
         }
-        // Rows this page kept skip re-projection, so their projected items still carry the ordinal
-        // from where the window used to sit. Display sorts on that ordinal, so re-stamp it before
-        // publishing or a slid window would reorder history the reader is looking at.
-        if (prepared.mode == WindowApplyMode.EXTEND) refreshAuthoritativeOrder(applied)
-        readAnchoredAtSeconds.retainTimelineWindow()
-        pruneConfirmedOptimisticMessages()
-        retentionAtSendByMessageId.retainTimelineWindow()
         pruneMessageOverlaysToWindow()
-        pruneRetainedTimelineRows(prepared)
-        val reactionReferenceChanges = installWindowFrame(installed?.frame)
-        reactionState.pruneConfirmedOptimisticReactions()
-        // A replacement invalidates every tally. An extension updates changed rows and reaction references (#2990).
-        if (prepared.mode == WindowApplyMode.REPLACE) {
-            reactionState.recomputeReactions()
-        } else {
-            reactionState.recomputeReactions(commitPlan.touchedIds + reactionReferenceChanges)
-        }
-        // A non-replaceWindow page (older-history load once hasLoadedOlderPages
-        // is set) skips the replaceWindow trim above, so prune messageById to the
-        // current window + optimistic records here too (#373).
-        messageById.retainTimelineWindow()
-        // Edits whose target left the window: the status-based prune in
-        // publishTimelineFromIndexesInternal can't fire once aggregated[target]
-        // goes null, so a never-echoed Pending edit would otherwise leak (#691).
-        optimisticEdits.retainTimelineWindow()
-        // The pass above already projected every record into the by-id and
-        // order indexes (and reconciled optimistics), exactly like the live
-        // update paths do — so publish directly. A second full rebuild here
-        // re-projected every held record on each page load. See #74.
+        finalizePreparedWindowCommit(snapshot, prepared, commitPlan, fastExtend, previousFrame, installed?.frame)
         val preparingInitialPresentation = !hasPreparedInitialPresentation
         markPagePublishedUnlessHeldForEventCards(preparingInitialPresentation, appliedRecords)
-        // While the first page is prepared, its card warm owns the cache read and reuses this hydration's parse.
         val hydratedRecords =
             publishTimelinePageBeforeMarkdownHydration(
-                appliedRecords,
+                records = appliedRecords,
                 warmEventCards = !preparingInitialPresentation,
+                precomputedPending = prepared.recordsNeedingMarkdownHydration,
+                publish = {
+                    if (!tryPublishTailAppend(commitPlan.projectIds, tailAppendBaseCount) &&
+                        !tryPublishWindowRowReplacements(commitPlan.projectIds, rowReplacementBase)
+                    ) {
+                        publishTimelineFromIndexes()
+                    }
+                },
             )
         clearRecoveredOlderPageFailure(priorOldestId)
         scheduleProfilePresentationWarm(
@@ -2838,7 +2774,13 @@ class ConversationController(
         )
         recordPagePublicationUnlessHeld()
         onWindowApplyMeasured(
-            preparation.performanceSample(prepared, commitPlan.projectIds.size, commitStartedAt, windowApplyNanoTime()),
+            preparation.performanceSample(
+                prepared,
+                commitPlan.projectIds.size,
+                commitStartedAt,
+                windowApplyNanoTime(),
+                snapshotDurationNanos = snapshotDurationNanos,
+            ),
         )
         onCommitted?.invoke()
     }
@@ -2925,6 +2867,7 @@ class ConversationController(
         readAnchoredAtSeconds.remove(messageIdHex)
         deletedMessageIds = deletedMessageIds - messageIdHex
         reactionState.removeProjectedRecord(messageIdHex)
+        window.removeRetainedMention(messageIdHex)
         timelineItemsById.remove(itemId)
         timelineOrder.remove(itemId)
     }

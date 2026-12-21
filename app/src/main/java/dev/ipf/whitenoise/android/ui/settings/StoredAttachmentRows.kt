@@ -54,10 +54,11 @@ import dev.ipf.whitenoise.android.state.findNativeAttachment
 import dev.ipf.whitenoise.android.state.hasNativeAttachment
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.chats.GlobalAttachmentViewerHost
+import dev.ipf.whitenoise.android.ui.chats.LibraryViewerContent
 import dev.ipf.whitenoise.android.ui.chats.rememberGlobalAttachmentOpener
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionCheckbox
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
-import dev.ipf.whitenoise.android.ui.common.selectionRowIcon
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import kotlinx.coroutines.Job
@@ -232,11 +233,7 @@ private fun StoredAttachmentCheck(
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            selectionRowIcon(selected),
-            contentDescription = null,
-            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-        )
+        WhiteNoiseSelectionCheckbox(checked = selected, enabled = enabled)
     }
 }
 
@@ -328,7 +325,10 @@ internal fun rememberStoredAttachmentPreview(appState: WhiteNoiseAppState): (Sto
     val opener = rememberGlobalAttachmentOpener(appState, account, chats, shown, unavailable)
     // A copy removed between the check below and the open is reported, never downloaded again.
     opener?.onMissingFile = unavailable
-    opener?.let { GlobalAttachmentViewerHost(it, appState, shown, loading = false, onGoToMessage = null) }
+    opener?.let {
+        val viewerContent = LibraryViewerContent(shown, loading = false)
+        GlobalAttachmentViewerHost(it, appState, viewerContent, navigation = null)
+    }
     val scope = rememberCoroutineScope()
     val pending = remember(account) { arrayOfNulls<Job>(1) }
     return remember(opener, account) {

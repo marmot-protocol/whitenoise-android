@@ -184,7 +184,8 @@ internal class NotificationOpenRouter(
             target = target,
             knownAccountRefs =
                 appState.accounts
-                    .filter { (target.replyDraft == null && target.shortcutCapability == null) || !it.signedOut }
+                    .filter(appState.accountSetup::eligible)
+                    .filter { !it.signedOut }
                     .mapTo(mutableSetOf()) { it.label },
             activeAccountRef = appState.activeAccountRef,
             chatListReady = chatListReady,
@@ -211,9 +212,19 @@ internal class NotificationOpenRouter(
         attempt: NotificationOpenAttempt,
         accountRef: String,
     ) {
+        if (state.runtimeSlots.accountSwitchInFlightRequestId == attempt.requestId) {
+            state.routing = true
+            shell.closeConversationForAccountSwitch()
+            return
+        }
+        if (state.runtimeSlots.accountSwitchRequestId == attempt.requestId) {
+            // The switch for this request already completed earlier and the user has since moved to another account.
+            // Abandon the stale tap instead of switching back or leaving a blank routing surface.
+            completion.abandon(attempt)
+            return
+        }
         state.routing = true
         shell.closeConversationForAccountSwitch()
-        if (state.runtimeSlots.accountSwitchRequestId == attempt.requestId) return
         state.runtimeSlots.accountSwitchRequestId = attempt.requestId
         NotificationAccountSwitchRoute(owners, completion, attempt, accountRef).launch()
     }
@@ -292,13 +303,23 @@ internal class NotificationOpenCompletion(
     ) {
         val target = attempt.target
         val requestId = attempt.requestId
+        val resolvedGroupIdHex = chatItem.group.groupIdHex
+        val resolvedTarget =
+            if (resolvedGroupIdHex.equals(target.groupIdHex, ignoreCase = true)) {
+                target
+            } else {
+                target.copy(groupIdHex = resolvedGroupIdHex)
+            }
         if (rejectUnavailablePin(attempt)) return
         if (target.replyDraft != null) state.routing = true
-        appState.notificationReplyDraftHandoff.stage(target)
+        appState.notificationReplyDraftHandoff.stage(resolvedTarget)
         // Capture the dismissal boundary synchronously before opening, then retire cards off-main so
         // route publication never stalls behind NotificationManager Binder IPC or retry sleeps.
         NotificationRouteTrace.tracePhase(requestId, NotificationRouteTraceSection.COMMIT_DISMISS) {
             appState.dismissNotificationRouteCardsAsync(target.accountRef, target.groupIdHex)
+            if (!resolvedGroupIdHex.equals(target.groupIdHex, ignoreCase = true)) {
+                appState.dismissNotificationRouteCardsAsync(target.accountRef, resolvedGroupIdHex)
+            }
         }
         if (rejectUnavailablePin(attempt)) return
         // Keep ownership pinned for every open produced by this account-switch
@@ -318,7 +339,7 @@ internal class NotificationOpenCompletion(
                     notificationRouteTraceRequestId = requestId,
                     pinnedAccountRef = pinnedAccountRef,
                     notificationReadThroughMessageId = target.messageIdHex,
-                    notificationTarget = target.toLandingTarget(),
+                    notificationTarget = resolvedTarget.toLandingTarget(),
                 ),
         )
         state.routing = false

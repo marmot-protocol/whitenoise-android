@@ -17,7 +17,7 @@ internal fun retainFailedOptimisticTextSend(
     optimistic: AppMessageRecordFfi,
     timelineOrder: ULong,
 ) {
-    val retentionAtSendSeconds = optimisticMessages[key]?.retentionAtSendSeconds
+    val pending = optimisticMessages[key]
     messageById[optimistic.messageIdHex] = optimistic
     optimisticMessages[key] =
         TimelineMessage(
@@ -25,7 +25,8 @@ internal fun retainFailedOptimisticTextSend(
             optimistic,
             MessageStatus.Failed,
             timelineOrder = timelineOrder,
-            retentionAtSendSeconds = retentionAtSendSeconds,
+            retentionAtSendSeconds = pending?.retentionAtSendSeconds,
+            mayHaveEmojiArtwork = pending?.mayHaveEmojiArtwork == true,
         )
 }
 
@@ -49,9 +50,22 @@ internal fun retainWindowMessageKeys(
     optimisticMessages: Collection<TimelineMessage>,
 ) {
     if (map.isEmpty()) return
+    if (optimisticMessages.isEmpty() && windowIds is Set<*>) {
+        map.keys.retainAll(windowIds)
+        return
+    }
     val retain = HashSet(windowIds)
     optimisticMessages.forEach { retain.add(it.record.messageIdHex) }
     map.keys.retainAll(retain)
+}
+
+/** Drops optimistic send entries whose confirmed id is already projected in `timelineRecords`. */
+internal fun ConversationController.pruneConfirmedOptimisticMessages() {
+    if (optimisticMessages.isEmpty()) return
+    confirmedOptimisticMessageKeys(
+        optimisticKeys = optimisticMessages.keys,
+        projectedMessageIds = timelineRecords.keys,
+    ).forEach(optimisticMessages::remove)
 }
 
 internal fun retainedMessageOverlayTargets(

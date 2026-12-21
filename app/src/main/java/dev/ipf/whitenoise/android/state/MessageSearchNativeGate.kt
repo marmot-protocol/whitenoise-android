@@ -11,9 +11,9 @@ import kotlinx.coroutines.sync.withLock
  * one abandoned scan per keystroke queued on that connection, so a chat opened from the results could spend its
  * whole initial-read budget behind them and fail with "Couldn't load conversation".
  *
- * [read] runs [block] under the gate. A blocking native call inside `withContext` keeps its caller suspended
- * until the call returns, even after cancellation, so the gate stays held for exactly as long as the scan
- * occupies the connection. A search cancelled while still waiting for the gate never starts its scan. The
+ * Search readers enter [read] on the native call's dispatcher, so the gate is free while the dispatch is pending
+ * and a blocking scan releases it when native returns, even after cancellation. A search cancelled while still
+ * waiting for the gate never starts its scan. The
  * conversation open runs its bounded initial read under the same gate: it queues behind the running scan (the
  * mutex is fair), and no search page can start a scan until the open's read has returned or timed out.
  */
@@ -21,6 +21,16 @@ internal class MessageSearchNativeGate {
     private val mutex = Mutex()
 
     suspend fun <T> read(block: suspend () -> T): T = mutex.withLock { block() }
+
+    /** Lets optional startup reads fall back immediately if a search owns the database connection. */
+    suspend fun <T> tryRead(block: suspend () -> T): T? {
+        if (!mutex.tryLock()) return null
+        return try {
+            block()
+        } finally {
+            mutex.unlock()
+        }
+    }
 }
 
 /** The process-wide gate: every account's searches and opens share the single native runtime. */

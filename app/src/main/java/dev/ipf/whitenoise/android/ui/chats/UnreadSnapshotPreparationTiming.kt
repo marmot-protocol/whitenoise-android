@@ -96,14 +96,15 @@ internal data class UnreadSnapshotTrigger(
     val membershipRevision: Long,
     val folders: Map<String, ChatFolderAccountState>,
     val openRowRevision: Long?,
+    val selectedFolderId: String? = null,
 ) {
     /** Whether the only change since [previous] is the filter closing, which needs no fresh read. */
     fun closesFilterAfter(previous: UnreadSnapshotTrigger?): Boolean =
         previous != null && openRowRevision == null && this == previous.copy(openRowRevision = null)
 
     /**
-     * Whether only window membership changed since [previous] while the filter stayed closed over the same
-     * folders, which needs a fresh read only once the prepared result stops serving the window.
+     * Whether only window membership or folder selection changed while the filter stayed closed over the same
+     * folder store, so a current account-wide snapshot can be reused without re-reading the full list.
      */
     fun changesClosedMembershipAfter(previous: UnreadSnapshotTrigger?): Boolean =
         previous != null && previous.openRowRevision == null && openRowRevision == null && folders == previous.folders

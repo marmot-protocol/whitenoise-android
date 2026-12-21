@@ -3,26 +3,18 @@ package dev.ipf.whitenoise.android.ui.conversation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationUnreadBadge
-import dev.ipf.whitenoise.android.state.ConversationUnreadJumpState
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.advanceConversationReadAnchor
 import dev.ipf.whitenoise.android.state.logUnreadBadgeTransition
-import dev.ipf.whitenoise.android.state.reconcileConversationUnreadJump
 
 /**
- * Keeps the read anchor, the jump-to-newest badge and the two-stage unread jump target current from a recompose
- * scope of its own. The conversation screen owns all three states and writes them from callbacks, but never reads
- * them while composing: a send moves the anchor, then the badge, then the jump target, and each of those reads in
- * the screen body recomposed the whole conversation once more.
- *
- * [projectionUnread] is the live chat-list row's unread count when one was available, and [nearBottomState] whether the
- * reader is at the newest edge, which retires the current unread stack.
+ * Reconciles the read anchor and Jump to newest badge in their own composition scope.
+ * [projectionUnread] comes from the live chat-list row when available.
  */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList") // The screen's unread owners and the rows they are measured over.
@@ -32,11 +24,9 @@ internal fun ConversationUnreadTracking(
     timelineViewport: ConversationTimelineViewport,
     trailingRowCount: Int,
     initialTimelineAnchored: Boolean,
-    nearBottomState: State<Boolean>,
     projectionUnread: Int?,
     readAnchor: MutableState<String?>,
     badge: MutableState<ConversationUnreadBadge>,
-    unreadJump: MutableState<ConversationUnreadJumpState>,
 ) {
     ConversationReadAnchorEffect(
         controller = controller,
@@ -58,30 +48,6 @@ internal fun ConversationUnreadTracking(
             logUnreadBadgeTransition("DMConversation", before, after, controller.timeline.size)
         },
     )
-    // The first composition after anchoring has not reconciled yet; exposing 0 there would retire the
-    // two-stage jump target, so the jump target waits for the first reconciliation.
-    val badgeUi = badge.value.uiState(initialTimelineAnchored)
-    val currentJump = unreadJump.value
-    val nearBottom by nearBottomState
-    LaunchedEffect(
-        controller,
-        initialTimelineAnchored,
-        renderedTimeline,
-        readAnchorMessageId,
-        badgeUi,
-        nearBottom,
-        currentJump,
-    ) {
-        if (!badgeUi.reconciled) return@LaunchedEffect
-        unreadJump.value =
-            reconcileConversationUnreadJump(
-                current = unreadJump.value,
-                timeline = renderedTimeline,
-                readAnchorMessageId = readAnchorMessageId,
-                unreadCount = badgeUi.count,
-                nearBottom = nearBottom,
-            )
-    }
 }
 
 /**

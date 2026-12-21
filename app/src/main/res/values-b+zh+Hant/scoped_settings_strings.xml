@@ -11,4 +11,18 @@
     <string name="setting_from_device">來自裝置</string>
     <string name="setting_from_account">來自帳號</string>
     <string name="setting_this_chat">此聊天</string>
+    <string name="setting_this_account">此帳號</string>
+    <string name="setting_use_account_default">沿用帳號預設設定</string>
+    <string name="setting_use_device_default">沿用裝置預設設定</string>
+    <string name="setting_use_theme_colors">使用主題色彩</string>
+    <string name="chat_settings_reading_appearance">閱讀與外觀</string>
+    <string name="chat_settings_controls">聊天控制項</string>
+    <string name="chat_translation_settings">翻譯</string>
+    <string name="setting_custom">自訂</string>
+    <string name="setting_inherited_defaults">沿用預設設定</string>
+    <string name="setting_all_themes">適用於所有主題</string>
+    <plurals name="chat_settings_folder_count">
+        <item quantity="other">%1$d 個資料夾</item>
+    </plurals>
+    <string name="quick_reactions">快速表情回應</string>
 </resources>

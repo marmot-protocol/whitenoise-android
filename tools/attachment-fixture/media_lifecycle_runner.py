@@ -5,7 +5,6 @@ import json
 from pathlib import Path
 import re
 import subprocess
-import threading
 import time
 import uuid
 
@@ -13,6 +12,7 @@ from budget_checker import PROFILES
 from device_runner import APP, adb_command
 from fixture_relay import FixtureRelay
 from fixture_server import FixtureServer
+from fixture_services import FixtureServices
 from media_checker import EXPECTED, check_media
 
 PROBE = "dev.ipf.whitenoise.android.media.MediaAttachmentLatencyProbe#measureControlledMediaLifecycle"
@@ -95,18 +95,12 @@ def run(adb, serial, root, output, budget_profile="reference-api30-arm64"):
     report = {"schema": 1, "scope": "android-media-lifecycle-process-restart", "qualified": False,
               "prepare_metrics": [], "read_metrics": [], "tiles_metrics": []}
     start = len(server.ledger.snapshot())
-    forwards, threads, started, failure = [], [], [], None
+    services = FixtureServices(server, relay, adb_command, adb, serial)
+    failure = None
     boundary = None
     try:
-        for service in (server, relay):
-            thread = threading.Thread(target=service.serve_forever, daemon=True)
-            thread.start()
-            threads.append(thread)
-            started.append(service)
-        ports = (server.server_port, relay.port)
-        for port in ports:
-            adb_command(adb, serial, "reverse", "--no-rebind", f"tcp:{port}", f"tcp:{port}")
-            forwards.append(port)
+        ports = services.start()
+        services.bind(ports)
         first = instrument(adb, serial, ports, "prepare", session)
         report["prepare_metrics"] = metrics_of(first)
         events, report["prepare_ledger_finalized"] = wait_for_completion(server.ledger, start)
@@ -158,18 +152,7 @@ def run(adb, serial, root, output, budget_profile="reference-api30-arm64"):
         )
         report["deferred"] = ["conversation-ui-tiles", "above-64mib-media", "physical-device",
                               "automatic-downloads-off-policy", "representative-performance"]
-        report["reverse_cleanup_failed"] = False
-        for port in forwards:
-            try:
-                adb_command(adb, serial, "reverse", "--remove", f"tcp:{port}")
-            except (subprocess.SubprocessError, OSError):
-                report["reverse_cleanup_failed"] = True
-        for service in (server, relay):
-            if service in started:
-                service.shutdown()
-            service.server_close()
-        for thread in threads:
-            thread.join(5)
+        report["reverse_cleanup_failed"] = services.close()
         report["qualified"] = report["qualified"] and not report["reverse_cleanup_failed"]
         output.write_text(json.dumps(report, indent=2) + "\n")
     if failure is not None or not report["qualified"]:

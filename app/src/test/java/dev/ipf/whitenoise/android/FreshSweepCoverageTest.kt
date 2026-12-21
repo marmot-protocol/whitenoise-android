@@ -146,10 +146,8 @@ class FreshSweepCoverageTest {
             "readAnchorMessageId = readAnchorMessageId" in tracking,
         )
         assertTrue(
-            "the badge count shown must wait for the first reconciliation and then be the owner's count",
-            source.contains("unreadBadge.value.uiState(initialTimelineAnchored).count") &&
-                tracking.contains("val badgeUi = badge.value.uiState(initialTimelineAnchored)") &&
-                tracking.contains("if (!badgeUi.reconciled) return@LaunchedEffect"),
+            "the jump control must read the reconciled count from the visible badge owner",
+            source.contains("unreadBadge.value.uiState(initialTimelineAnchored).count"),
         )
     }
 
@@ -300,7 +298,7 @@ class FreshSweepCoverageTest {
         val mainConfinedMutations =
             Regex(
                 """withContext\(Dispatchers\.Main\.immediate\) \{\s*""" +
-                    """application\.appState\.ensureNotificationRuntimeStarted\(\)\s*""" +
+                    """application\.appState\.ensureNotificationActionRuntimeReady\(\)\s*""" +
                     """if \(!application\.appState\.appLock\.notificationActionsAllowed\) \{\s*""" +
                     """return@withContext NotificationMarkReadOutcome\.RetryableOrLocked\.Locked\s*\}\s*""" +
                     """application\.appState\.markNotificationMessageReadIfAllowed\(""",

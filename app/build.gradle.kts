@@ -386,8 +386,8 @@ android {
         applicationId = "dev.ipf.whitenoise.android"
         minSdk = 30
         targetSdk = 36
-        versionCode = 31
-        versionName = "2026.12.18"
+        versionCode = 32
+        versionName = "2026.12.21"
         manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher"
         manifestPlaceholders["appRoundIcon"] = "@mipmap/ic_launcher_round"
 
@@ -1485,6 +1485,28 @@ tasks.named<Test>("replayAppFuzzSyntheticCorpus").configure {
 tasks.configureEach {
     if (name == "koverVerifyDevZapstoreDebug") {
         dependsOn("koverVerifyStatePackageFloor")
+    }
+    // Android's aidl tool embeds its full command line (including a random -d/tmp/aidl<id>.d
+    // depfile path and runner/transform paths) in a ` * Using: ...` header comment inside every
+    // generated Java file. Two jobs that restore different cached AidlCompile entries then
+    // fingerprint different javaSources and miss compile*Kotlin / compile*JavaWithJavac.
+    // Normalize that volatile comment before Gradle packs AidlCompile outputs into the cache.
+    if (name.startsWith("compile") && name.endsWith("Aidl")) {
+        // Explicit cache-key input invalidates pre-fix AidlCompile cache entries once.
+        inputs.property("aidlHeaderNormalized", "v1")
+        doLast {
+            val usingHeader = Regex("(?m)^ \\* Using: .*$")
+            outputs.files.files.forEach { root ->
+                if (!root.exists()) return@forEach
+                root.walkTopDown().filter { it.isFile && it.extension == "java" }.forEach { javaFile ->
+                    val original = javaFile.readText()
+                    val normalized = original.replace(usingHeader, " * Using: aidl")
+                    if (normalized != original) {
+                        javaFile.writeText(normalized)
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -12,4 +12,19 @@
     <string name="setting_from_device">Laitteelta</string>
     <string name="setting_from_account">Tililtä</string>
     <string name="setting_this_chat">Tämä keskustelu</string>
+    <string name="setting_this_account">Tämä tili</string>
+    <string name="setting_use_account_default">Käytä tilin oletusta</string>
+    <string name="setting_use_device_default">Käytä laitteen oletusta</string>
+    <string name="setting_use_theme_colors">Käytä teeman värejä</string>
+    <string name="chat_settings_reading_appearance">Lukeminen ja ulkoasu</string>
+    <string name="chat_settings_controls">Keskustelun toiminnot</string>
+    <string name="chat_translation_settings">Kääntäminen</string>
+    <string name="setting_custom">Mukautettu</string>
+    <string name="setting_inherited_defaults">Perityt oletukset</string>
+    <string name="setting_all_themes">Koskee kaikkia teemoja</string>
+    <plurals name="chat_settings_folder_count">
+        <item quantity="one">%1$d kansio</item>
+        <item quantity="other">%1$d kansiota</item>
+    </plurals>
+    <string name="quick_reactions">Pikareaktiot</string>
 </resources>

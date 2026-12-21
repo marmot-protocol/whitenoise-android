@@ -1,9 +1,15 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.ChatListMessageSearch
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.core.SnippetHighlight
+import dev.ipf.whitenoise.android.core.discoverableWebLinks
+import dev.ipf.whitenoise.android.media.attachmentLabel
+
+/** MDK's timeline query code for any attachment, regardless of type. */
+internal const val MDK_ANY_ATTACHMENT = 5u
 
 /**
  * Whether a stored row has outlived its disappearing-message deadline and must stay out of search.
@@ -38,20 +44,32 @@ private fun searchExpiryRow(record: TimelineMessageRecordFfi) =
         retentionAtSendSeconds = record.retentionSeconds?.takeIf { it > 0uL },
     )
 
-/** Adapts an engine timeline row to the client-side search predicate, media types and labels included. */
-internal fun searchableTimelineRecord(record: TimelineMessageRecordFfi): ChatListMessageSearch.SearchableRecord =
+/** Adapts a native projected row to the search predicate using its visible text and accepted attachments. */
+internal fun searchableTimelineRecord(
+    record: TimelineMessageRecordFfi,
+    media: List<MediaAttachmentReferenceFfi> = searchableAttachments(record),
+): ChatListMessageSearch.SearchableRecord =
     object : ChatListMessageSearch.SearchableRecord {
         override val kind = record.kind
-        override val deleted = record.deleted
+        override val deleted = record.deleted || record.invalidationStatus != null
         override val plaintext = record.plaintext
         override val messageIdHex = record.messageIdHex
         override val timelineAt = record.timelineAt
         override val sender = record.sender
-        private val accepted = MessageAttachments.acceptedReferences(record.media)
-        override val mediaTypes = accepted.map { it.mediaType }
-        override val mediaLabels = accepted.map { it.fileName.ifBlank { it.mediaType } }
+        override val mediaTypes = media.map { it.mediaType }
+        override val attachmentNames = media.map { it.attachmentLabel }
+        override val mediaLabels = attachmentNames.zip(media) { name, ref -> name.ifBlank { ref.mediaType } }
+        override val webLinks: List<String>?
+            get() =
+                record.contentTokens
+                    .takeIf { it.blocks.isNotEmpty() }
+                    ?.let(::discoverableWebLinks)
         override val inThread = record.thread != null
     }
+
+/** Use the same accepted attachment roles as Shared in this chat. */
+internal fun searchableAttachments(record: TimelineMessageRecordFfi): List<MediaAttachmentReferenceFfi> =
+    MessageAttachments.shared(record.tags, MessageAttachments.accepted(record.media)).map { it.value }
 
 /** Needle searches highlight the hit; filter-only searches show the leading body or attachment label. */
 internal fun messageSearchSnippet(
@@ -62,4 +80,6 @@ internal fun messageSearchSnippet(
         ChatListMessageSearch.buildFilteredSnippet(match.plaintext, match.mediaLabels)
     } else {
         ChatListMessageSearch.buildSnippet(match.plaintext, needle)
+            ?: match.attachmentNames.firstNotNullOfOrNull { ChatListMessageSearch.buildSnippet(it, needle) }
+            ?: match.webLinks.orEmpty().firstNotNullOfOrNull { ChatListMessageSearch.buildSnippet(it, needle) }
     }

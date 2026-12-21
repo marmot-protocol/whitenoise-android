@@ -157,8 +157,8 @@ internal data class ConversationReadingStartProbe(
 
 /** How a reading-start settle reaches the row before it validates fresh geometry. */
 internal sealed interface ConversationReadingStartApproach {
-    /** Snaps near a far row, then animates the last few rows, as the visible mention button does. */
-    data object Animated : ConversationReadingStartApproach
+    /** Places a mention directly, using its older neighbour when the target height is unknown. */
+    data object Mention : ConversationReadingStartApproach
 
     /** One non-animated write for a transcript that is still hidden, so the first reveal is on target. */
     data object Instant : ConversationReadingStartApproach
@@ -244,44 +244,23 @@ private suspend fun ConversationScrollCoordinator.ConversationScrollCommandScope
     ) {
         return ConversationReadingStartPlacement(index, -requireNotNull(initialLayout.itemOffsetPx))
     }
+    // A neighbouring row's newest edge gives the target's reading start without an estimated height.
+    val useOlderNeighbour =
+        approach is ConversationReadingStartApproach.Mention &&
+            (firstVisibleItemIndex > index || !initialLayout.isMeasured) &&
+            initialLayout.hasOlderNeighbour &&
+            initialLayout.viewportEndOffsetPx > 0
     val offset = initialLayout.readingStartOffset
-    var placedIndex = index
-    var placedOffset = offset
-    var viaOlderNeighbour = false
-    val reached =
-        if (approach is ConversationReadingStartApproach.Animated) {
-            probe.traced(ConversationMentionJumpTrace.APPROACH) {
-                animateScrollToItem(
-                    index,
-                    offset,
-                    traceMentionJump = probe.traceSections,
-                    resolveIndex = probe.resolveTargetIndex,
-                    resolveDestination = { resolved ->
-                        placedIndex = resolved
-                        val layout = probe.readLayout(resolved)
-                        placedOffset = layout.readingStartOffset
-                        // From older history, every laid-out row is older than the target; from the newest
-                        // side with an unmeasured fade-cleared target, stopping on the older neighbour's newest
-                        // edge likewise lands the target's reading start without relying on an estimated height.
-                        viaOlderNeighbour =
-                            (firstVisibleItemIndex > resolved || (!layout.isMeasured && layout.topClearancePx > 0)) &&
-                            layout.hasOlderNeighbour &&
-                            layout.viewportEndOffsetPx > 0
-                        if (viaOlderNeighbour) {
-                            resolved + 1 to layout.olderNeighbourReadingStartOffset
-                        } else {
-                            resolved to placedOffset
-                        }
-                    },
-                )
-            }
-        } else {
-            scrollToItem(index, offset)
-            true
+    probe.traced(ConversationMentionJumpTrace.APPROACH) {
+        probe.traced(ConversationMentionJumpTrace.POSITION) {
+            scrollToItem(
+                if (useOlderNeighbour) index + 1 else index,
+                if (useOlderNeighbour) initialLayout.olderNeighbourReadingStartOffset else offset,
+            )
         }
-    // The target is laid out now, so record its measured reading start as the write it received.
-    if (reached && viaOlderNeighbour) placedOffset = probe.readLayout(placedIndex).readingStartOffset
-    return ConversationReadingStartPlacement(placedIndex, placedOffset).takeIf { reached }
+    }
+    val placedOffset = if (useOlderNeighbour) probe.readLayout(index).readingStartOffset else offset
+    return ConversationReadingStartPlacement(index, placedOffset)
 }
 
 /** Pairs the current logical index with measured geometry, rejecting targets absent from the viewport. */

@@ -1,7 +1,10 @@
 <resources>
     <string name="lookalike_warning_high_title">Möglicher Nachahmer</string>
     <string name="lookalike_warning_caution_title">Ähnlicher Name</string>
+    <string name="lookalike_warning_address_title">Ähnliche Adresse</string>
     <string name="lookalike_warning_homoglyph_body">Dieser Name verwendet ähnlich aussehende Zeichen wie %1$s, gehört aber zu einem anderen öffentlichen Schlüssel.</string>
     <string name="lookalike_warning_name_body">Dieser Name ähnelt %1$s, gehört aber zu einem anderen öffentlichen Schlüssel.</string>
     <string name="lookalike_warning_nip05_body">Diese Adresse sieht ähnlich aus wie %1$s, gehört aber zu einem anderen öffentlichen Schlüssel.</string>
+    <string name="lookalike_warning_picture_title">Ähnliches Profilbild</string>
+    <string name="lookalike_warning_picture_body">Das Profilbild dieses Kontos ähnelt dem von %1$s. Die öffentlichen Schlüssel sind unterschiedlich.</string>
 </resources>

@@ -34,21 +34,21 @@ internal class IsolatedMediaTransport(
      * counts against its source: a worker then had at least its own watchdog's time to answer.
      */
     private val claimAllowanceMs: Long = MediaDecodePolicy.DEADLINE_MS - MediaDecodePolicy.WATCHDOG_MS,
-) : MediaDecodeTransport,
+) : InspectingMediaDecodeTransport,
     MediaWorkerReadiness,
     java.io.Closeable {
     /** Admission for single-use requests, which share one serialized lane. */
     private val gate = Semaphore(1)
 
     /** Admission per reusable domain, held only while a request of that domain is queued or running. */
-    private val lanes = HashMap<MediaTrustDomain, Lane>()
+    private val lanes = HashMap<MediaTrustDomain, MediaTransportLane>()
 
     /** Requests whose output buffer exists; a request waiting for a worker has none yet. */
     private val descriptorHolders = AtomicInteger()
     private val bindingLock = Any()
     private var epoch = 0L
 
-    @Volatile private var session: Session? = Session(epoch, MediaSourceAccess(context))
+    @Volatile private var session: MediaTransportSession? = MediaTransportSession(epoch, MediaSourceAccess(context))
 
     @Volatile private var closed = false
 
@@ -64,9 +64,12 @@ internal class IsolatedMediaTransport(
     @Volatile internal var admissionObserver: MediaAdmissionObserver? = null
 
     /** Account invalidation never discards a process-death witness. */
-    internal fun activateSession() = replaceSession(true)
+    internal fun activateSession() = replaceSession(active = true, preserveCleanSpares = false)
 
-    internal fun invalidateSession() = replaceSession(false)
+    /** Rotates session state across an account switch while preserving clean unused spares and retiring off Main. */
+    internal fun resetForAccount() = replaceSession(active = true, preserveCleanSpares = true)
+
+    internal fun invalidateSession() = replaceSession(active = false, preserveCleanSpares = false)
 
     /**
      * Retires [domain]'s worker generation, such as a draft that was sent or emptied: at once when idle, after
@@ -95,19 +98,28 @@ internal class IsolatedMediaTransport(
         return pool.servableNow(reusable).filterIsInstance<MediaTrustDomain>().toSet()
     }
 
-    private fun replaceSession(active: Boolean) {
+    /** Rotates [session], revokes pending replies, and retires detached workers off Main when switching accounts. */
+    private fun replaceSession(
+        active: Boolean,
+        preserveCleanSpares: Boolean = false,
+    ) {
         val (previous, retiring) =
             synchronized(bindingLock) {
                 check(!closed || !active) { "A closed decoder cannot be reactivated" }
                 val previous = session
-                session = if (active) Session(++epoch, MediaSourceAccess(context)) else null
+                // Detach and mark prior dirty workers retiring BEFORE publishing the new session, under
+                // bindingLock, so no new-session admission or claim can ever observe a prior-session worker as usable.
+                val retiring = pool.detachAll(preserveCleanSpares = preserveCleanSpares)
                 pending.toList().forEach(::revoke)
-                // Captured with the session swap, so a generation started for the new session is never retired here.
-                // Spares carry no input, but every captured generation predates the new session.
-                previous to pool.detachAll()
+                session = if (active) MediaTransportSession(++epoch, MediaSourceAccess(context)) else null
+                previous to retiring
             }
         previous?.sources?.close()
-        retiring.forEach { pool.retire(it) }
+        if (preserveCleanSpares) {
+            pool.retireAsync(retiring)
+        } else {
+            retiring.forEach { pool.retire(it) }
+        }
     }
 
     /** Revokes [worker]'s in-flight reply capability. Called under bindingLock. */
@@ -117,7 +129,7 @@ internal class IsolatedMediaTransport(
         pending.remove(worker)
     }
 
-    private fun current(ticket: Operation): Boolean = !closed && session?.epoch == ticket.session.epoch
+    private fun current(ticket: MediaTransportOperation): Boolean = !closed && session?.epoch == ticket.session.epoch
 
     /** A reply capability that accepts exactly one well-formed reply for [exchange] on [worker]. */
     private fun responseCapability(
@@ -151,12 +163,24 @@ internal class IsolatedMediaTransport(
         edge: Int,
         oriented: Boolean,
         operation: Int,
-    ): Bitmap? =
+    ): Bitmap? = decodeStill(bytes, MediaDecodeRequest(edge, oriented, operation))?.bitmap
+
+    override fun decodeWithInspection(
+        bytes: ByteArray,
+        edge: Int,
+        oriented: Boolean,
+    ): DecodedImage? = decodeStill(bytes, MediaDecodeRequest(edge, oriented, MediaDecodePolicy.DECODE))
+
+    private fun decodeStill(
+        bytes: ByteArray,
+        spec: MediaDecodeRequest,
+    ): DecodedImage? =
         serialized(MediaTrustScope.current()) { ticket ->
-            val capacity = MediaDecodePolicy.outputCapacity(edge) ?: return@serialized null
-            val spec = MediaDecodeRequest(edge, oriented, operation)
+            val capacity = MediaDecodePolicy.outputCapacity(spec.edge) ?: return@serialized null
             request(ticket, MediaBytesSource(bytes), spec, "media-pixels", capacity) { result, output ->
-                copyPixels(ticket, result, output, edge)
+                copyPixels(ticket, result, output, spec.edge)?.let {
+                    DecodedImage(it, validatedDecodedSourceInspection(result))
+                }
             }
         }
 
@@ -183,28 +207,9 @@ internal class IsolatedMediaTransport(
                             pdfPage = page,
                         )
                     val reply = exchange(ticket, input, output, spec) ?: return@withOutput null
-                    val count = reply.getInt("pdfPages")
-                    if (reply.getInt("pdfStatus") != 0 ||
-                        count !in 1..PdfPagePolicy.MAX_PAGES ||
-                        page >= count ||
-                        PdfPagePolicy.size(
-                            reply.getInt("pdfWidth").toDouble(),
-                            reply.getInt("pdfHeight").toDouble(),
-                            edge,
-                        ) == null
-                    ) {
-                        return@withOutput null
-                    }
-                    if (render &&
-                        PdfPagePolicy.bytes(
-                            reply.getInt("width"),
-                            reply.getInt("height"),
-                        ) == null
-                    ) {
-                        return@withOutput null
-                    }
+                    if (!validPdfReply(reply, page, edge, render)) return@withOutput null
                     val bitmap = if (render) copyPixels(ticket, reply, output, edge) ?: return@withOutput null else null
-                    PdfResult(count, reply.getInt("pdfWidth"), reply.getInt("pdfHeight"), bitmap)
+                    PdfResult(reply.getInt("pdfPages"), reply.getInt("pdfWidth"), reply.getInt("pdfHeight"), bitmap)
                 }
             }
         }
@@ -286,15 +291,7 @@ internal class IsolatedMediaTransport(
             }
             val spec = MediaDecodeRequest(1, false, operation)
             request(ticket, MediaBytesSource(bytes), spec, "media-inspection", Int.SIZE_BYTES) { result, _ ->
-                val width = result.getInt("width")
-                val height = result.getInt("height")
-                validatedImageInspection(
-                    width,
-                    height,
-                    result.getString("mime").orEmpty(),
-                    result.getInt("orientation"),
-                    svg = operation == MediaDecodePolicy.VIEWER_SVG_INSPECT,
-                )
+                validatedInspectionReply(result, svg = operation == MediaDecodePolicy.VIEWER_SVG_INSPECT)
             }
         }
 
@@ -355,8 +352,8 @@ internal class IsolatedMediaTransport(
     @Suppress("ReturnCount") // Closed, unadmitted, stale and completed requests leave separately.
     private fun <T> serialized(
         domain: MediaTrustDomain,
-        selected: Session? = session,
-        block: (Operation) -> T?,
+        selected: MediaTransportSession? = session,
+        block: (MediaTransportOperation) -> T?,
     ): T? {
         if (selected == null || closed) return null
         val lane = if (domain == MediaTrustDomain.Unique) null else synchronized(lanes) { enterLane(domain) }
@@ -384,18 +381,18 @@ internal class IsolatedMediaTransport(
      * worker the request claimed but never sent input to goes back unused.
      */
     private fun <T> admittedRequest(
-        selected: Session,
+        selected: MediaTransportSession,
         domain: MediaTrustDomain,
-        block: (Operation) -> T?,
+        block: (MediaTransportOperation) -> T?,
     ): T? {
-        val ticket = Operation(selected, domain, android.os.SystemClock.elapsedRealtime() + deadlineMs)
+        val ticket = MediaTransportOperation(selected, domain, android.os.SystemClock.elapsedRealtime() + deadlineMs)
         if (!current(ticket)) return null
         try {
             val result = block(ticket)
             return if (current(ticket)) {
                 result
             } else {
-                (result as? Bitmap)?.recycle()
+                recycleDecodedResult(result)
                 null
             }
         } finally {
@@ -407,7 +404,7 @@ internal class IsolatedMediaTransport(
      * Claims the request's worker before it creates any descriptor, so a request waiting for a worker holds none
      * however many domains wait. A reusable domain gets its own generation, Unique a single-use one.
      */
-    private fun claimWorker(ticket: Operation): Boolean {
+    private fun claimWorker(ticket: MediaTransportOperation): Boolean {
         val reusable = ticket.domain != MediaTrustDomain.Unique
         val key: Any = if (reusable) ticket.domain else SingleUseInput()
         val worker = pool.claim(key, reusable, remaining(ticket)) { current(ticket) } ?: return false
@@ -430,12 +427,15 @@ internal class IsolatedMediaTransport(
     }
 
     /** Joins [domain]'s admission lane, creating it on first use. Called under the lanes lock. */
-    private fun enterLane(domain: MediaTrustDomain): Lane = lanes.getOrPut(domain, ::Lane).also { it.users++ }
+    private fun enterLane(domain: MediaTrustDomain): MediaTransportLane =
+        lanes
+            .getOrPut(domain, ::MediaTransportLane)
+            .also { it.users++ }
 
     /** Leaves [lane], dropping it once no request of [domain] is queued or running. Called under the lanes lock. */
     private fun leaveLane(
         domain: MediaTrustDomain,
-        lane: Lane,
+        lane: MediaTransportLane,
     ) {
         if (--lane.users == 0) lanes.remove(domain)
     }
@@ -445,20 +445,20 @@ internal class IsolatedMediaTransport(
      * always, unless its reply wait ran out after waiting for a worker had used more than [claimAllowanceMs] of its
      * deadline.
      */
-    private fun failureIsEvidence(ticket: Operation): Boolean {
+    private fun failureIsEvidence(ticket: MediaTransportOperation): Boolean {
         if (!ticket.dispatched || !current(ticket)) return false
         val waitedMs = deadlineMs - ticket.dispatchBudgetMs
         return !ticket.replyTimedOut || waitedMs <= claimAllowanceMs
     }
 
-    private fun remaining(ticket: Operation): Long {
+    private fun remaining(ticket: MediaTransportOperation): Long {
         val timeLeft = ticket.deadline - android.os.SystemClock.elapsedRealtime()
         return timeLeft.coerceAtLeast(0L)
     }
 
     private fun await(
         latch: CountDownLatch,
-        ticket: Operation,
+        ticket: MediaTransportOperation,
     ): Boolean = latch.await(remaining(ticket), TimeUnit.MILLISECONDS)
 
     /**
@@ -468,7 +468,7 @@ internal class IsolatedMediaTransport(
      */
     @Suppress("ReturnCount", "LongParameterList") // Reject resource and cooldown failures before binding.
     private fun <T> request(
-        ticket: Operation,
+        ticket: MediaTransportOperation,
         source: MediaRequestSource,
         spec: MediaDecodeRequest,
         outputName: String,
@@ -505,7 +505,7 @@ internal class IsolatedMediaTransport(
      */
     @Suppress("ReturnCount") // Admission, deadline, death and exact reply shape are separate fail-closed boundaries.
     private fun exchange(
-        ticket: Operation,
+        ticket: MediaTransportOperation,
         input: ParcelFileDescriptor,
         output: SharedMemory,
         request: MediaDecodeRequest,
@@ -559,7 +559,7 @@ internal class IsolatedMediaTransport(
     private fun admittedTarget(
         selected: MediaWorker,
         exchange: MediaExchange,
-        ticket: Operation,
+        ticket: MediaTransportOperation,
     ): Messenger? =
         synchronized(bindingLock) {
             val usable = selected.linked && !selected.retiring && selected.dead.count != 0L
@@ -598,14 +598,14 @@ internal class IsolatedMediaTransport(
 
     /** Quarantines [key] in [selected] for the refusal period from [now]; the ledger holds its own lock. */
     private fun recordRefusal(
-        selected: Session,
+        selected: MediaTransportSession,
         key: String,
         now: Long,
     ) = selected.refusals.refuse(key, now + MediaDecodePolicy.REFUSAL_TTL_MS)
 
     /** Copies the decoded pixels while [ticket] is still current. */
     private fun copyPixels(
-        ticket: Operation,
+        ticket: MediaTransportOperation,
         result: Bundle,
         output: SharedMemory,
         edge: Int,
@@ -616,39 +616,6 @@ internal class IsolatedMediaTransport(
         invalidateSession()
         pool.close()
     }
-
-    private class Session(
-        val epoch: Long,
-        val sources: MediaSourceAccess,
-    ) {
-        // Shared by every domain lane of the session, so it is a locked ledger rather than a bare map.
-        val refusals = MediaRefusalLedger()
-    }
-
-    private data class Operation(
-        val session: Session,
-        val domain: MediaTrustDomain,
-        val deadline: Long,
-        var dispatched: Boolean = false,
-    ) {
-        /** The generation this request claimed before creating any descriptor. */
-        var worker: MediaWorker? = null
-
-        /** What was left of [deadline] when the request was dispatched. */
-        var dispatchBudgetMs: Long = 0L
-
-        /** Whether the worker's reply did not arrive before [deadline]. */
-        var replyTimedOut: Boolean = false
-    }
-
-    /** One reusable domain's admission, kept while any of its requests is queued or running. */
-    private class Lane {
-        val gate = Semaphore(1)
-        var users = 0
-    }
-
-    /** A pool key no other request shares, so a single-use generation is never claimed again. */
-    private class SingleUseInput
 
     private companion object {
         val requestSequence = AtomicInteger()

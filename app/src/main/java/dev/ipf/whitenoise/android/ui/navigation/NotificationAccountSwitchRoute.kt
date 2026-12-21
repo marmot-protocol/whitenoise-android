@@ -58,6 +58,7 @@ internal class NotificationAccountSwitchRoute(
 
     /** Publishes the exact preload's Loading state, takes first-frame priority and starts the process-scoped switch. */
     fun launch() {
+        runtimeSlots.accountSwitchInFlightRequestId = requestId
         if (canPreload) {
             preloadSlot.preload =
                 NotificationMessagePreload(requireNotNull(preloadSlot.key), NotificationMessagePreloadState.Loading)
@@ -67,6 +68,9 @@ internal class NotificationAccountSwitchRoute(
             try {
                 runSwitch()
             } finally {
+                if (runtimeSlots.accountSwitchInFlightRequestId == requestId) {
+                    runtimeSlots.accountSwitchInFlightRequestId = null
+                }
                 releaseStuckPreload()
             }
         }
@@ -133,6 +137,7 @@ internal class NotificationAccountSwitchRoute(
                                 AccountSwitchPreloadPolicy.FULL_LOCAL_SNAPSHOT
                             },
                         awaitPostActivationWork = { ownedGate?.awaitRelease() },
+                        openPendingSetup = false,
                         onActivated = {
                             NotificationRouteTrace.endPhase(requestId, NotificationRouteTraceSection.ACCOUNT_ACTIVATION)
                             onLocalReady()

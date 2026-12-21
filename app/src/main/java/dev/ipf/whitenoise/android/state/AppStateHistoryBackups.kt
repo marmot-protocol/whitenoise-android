@@ -189,6 +189,7 @@ internal suspend fun WhiteNoiseAppState.runDueHistoryBackups(budgetMillis: Long)
             setupEligibility = accountSetup.backupScheduleEligibility,
             budgetMillis = budgetMillis,
             reportConditions = HistoryBackupConditions::reportNow,
+            runPass = { account -> runResumedHistoryBackupPass(marmot, account) },
         )
     }
 }
@@ -197,6 +198,7 @@ internal suspend fun WhiteNoiseAppState.runDueHistoryBackups(budgetMillis: Long)
  * Evaluates enabled accounts on [marmot] after capturing the current schedule revision, reports conditions, and runs
  * due backup passes within [budgetMillis].
  */
+@Suppress("LongParameterList") // The worker's native, scheduling and timeout boundaries are injectable for testing.
 internal suspend fun runDueHistoryBackupsForRuntime(
     marmot: MarmotInterface,
     accounts: List<AccountSummaryFfi>,
@@ -205,6 +207,10 @@ internal suspend fun runDueHistoryBackupsForRuntime(
     reportConditions: suspend (MarmotInterface) -> Boolean,
     readRevision: () -> Long = HistoryBackupScheduleSignals.revisions::value,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    runPass: suspend (String) -> Boolean = { account ->
+        withContext(ioDispatcher) { marmot.runDueBackupPass(account) }
+        true
+    },
 ): HistoryBackupVisitOutcome {
     val observedRevision = readRevision()
     val (enabled, uncertain) = collectEnabledBackupAccounts(marmot, accounts, setupEligibility, ioDispatcher)
@@ -214,13 +220,23 @@ internal suspend fun runDueHistoryBackupsForRuntime(
         // MDK admits no pass until it holds the facts; never run on the closed default.
         !reportConditions(marmot) -> HistoryBackupVisitOutcome.Retry
         else -> {
-            val settled =
-                runDueHistoryBackupPasses(enabled, budgetMillis) { account ->
-                    withContext(ioDispatcher) { marmot.runDueBackupPass(account) }
-                }
+            val settled = runDueHistoryBackupPasses(enabled, budgetMillis, runPass)
             if (settled && !uncertain) HistoryBackupVisitOutcome.Settled else HistoryBackupVisitOutcome.Retry
         }
     }
+}
+
+/** Keeps the due pass awake from successful native resume until its waiter settles or is cancelled. */
+internal suspend fun WhiteNoiseAppState.runResumedHistoryBackupPass(
+    marmot: MarmotInterface,
+    account: String,
+): Boolean {
+    // The setup read in this visit can recover eligibility without changing the account inventory.
+    syncMaintenanceAccounts()
+    return maintenanceLifecycle.withResumedAccount(marmot, account) {
+        marmot.runDueBackupPass(account)
+        true
+    } ?: false
 }
 
 /** Collects eligible signed-in accounts with backups enabled and records whether any eligibility read failed. */
@@ -253,13 +269,13 @@ private suspend fun collectEnabledBackupAccounts(
 internal suspend fun runDueHistoryBackupPasses(
     accounts: List<String>,
     budgetMillis: Long,
-    pass: suspend (String) -> Unit,
+    pass: suspend (String) -> Boolean,
 ): Boolean {
     var settled = true
     val finished =
         withTimeoutOrNull(budgetMillis) {
             for (account in accounts) {
-                if (runCatchingCancellable { pass(account) }.isFailure) settled = false
+                if (!runCatchingCancellable { pass(account) }.getOrDefault(false)) settled = false
             }
         }
     return finished != null && settled

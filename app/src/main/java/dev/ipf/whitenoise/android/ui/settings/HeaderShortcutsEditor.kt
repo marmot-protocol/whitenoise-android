@@ -2,11 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.settings
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,8 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.HEADER_SHORTCUTS
 import dev.ipf.whitenoise.android.state.HeaderShortcut
@@ -28,17 +22,12 @@ import dev.ipf.whitenoise.android.state.HeaderShortcutListCodec
 import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
 import dev.ipf.whitenoise.android.state.ScopedSettingEditor
 import dev.ipf.whitenoise.android.state.toggled
-import dev.ipf.whitenoise.android.ui.common.DialogToggleControl
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDialogChoiceRow
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDialogToggleRow
-import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
+import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 
 /**
- * The account and chat editor of the header shortcut list: Default follows the parent list, and checking or
- * unchecking a shortcut starts this level's own list from the one shown. The choice is saved once, when it closes.
- * Without a usable speech engine Read aloud is offered only while the shown list has it, as on the device page, and
- * a hidden Read aloud stays in the list.
+ * The account and chat editor of the header shortcut list. Default follows the parent list, and toggling a
+ * shortcut starts this level's own list from the one shown. Save applies the draft and Back discards it.
  */
 internal object HeaderShortcutsEditor : ScopedSettingEditor<List<HeaderShortcut>> {
     /** Names a shortcut list by its size, including a separate label for an empty list. */
@@ -53,7 +42,42 @@ internal object HeaderShortcutsEditor : ScopedSettingEditor<List<HeaderShortcut>
     /** Opens the editor of the selected account or chat. */
     @Composable
     override fun Editor(request: ScopedSettingEditRequest<List<HeaderShortcut>>) {
-        HeaderShortcutsDialog(request)
+        var draft by rememberSaveable(stateSaver = HeaderShortcutDraftSaver) {
+            mutableStateOf<List<HeaderShortcut>?>(null)
+        }
+        var edited by rememberSaveable { mutableStateOf(false) }
+        val selected = if (edited) draft else request.explicit
+        MeasuredPlaybackDialog(
+            origin = null,
+            onDismissRequest = request.onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            HeaderShortcutsPage(
+                request = request,
+                selected = selected,
+                enabled = acceptsInput,
+                onBack = dismiss,
+                onSave = {
+                    val saved = draft
+                    if (acceptsInput && edited && saved != request.explicit) {
+                        close {
+                            request.onDismiss()
+                            request.onSelect(saved)
+                        }
+                    }
+                },
+                onDefault = {
+                    draft = null
+                    edited = true
+                },
+                onToggle = { shortcut ->
+                    // Re-read the draft so two quick toggles both contribute to the saved order.
+                    val current = if (edited) draft else request.explicit
+                    draft = (current ?: request.parent.value).toggled(shortcut)
+                    edited = true
+                },
+            )
+        }
     }
 }
 
@@ -64,62 +88,88 @@ private val HeaderShortcutDraftSaver =
         restore = HeaderShortcutListCodec::decode,
     )
 
-/** Tracks the user's edits, kept across Activity recreation, and saves a changed choice when the dialog closes. */
+/** Shows the inherited choice and the shortcuts in the draft or inherited list being previewed. */
+@Suppress("LongParameterList")
 @Composable
-private fun HeaderShortcutsDialog(request: ScopedSettingEditRequest<List<HeaderShortcut>>) {
-    var draft by rememberSaveable(stateSaver = HeaderShortcutDraftSaver) { mutableStateOf<List<HeaderShortcut>?>(null) }
-    var edited by rememberSaveable { mutableStateOf(false) }
-    val parent = request.parent
-    val selected = if (edited) draft else request.explicit
-    val shown = selected ?: parent.value
-    val defaultLabel = stringResource(R.string.setting_default_value, HEADER_SHORTCUTS.valueLabel(parent.value))
-    val defaultSpoken = defaultLabel + ", " + stringResource(settingSourceDescription(parent.source))
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    WhiteNoiseAlertDialog(
-        onDismissRequest = {
-            request.onDismiss()
-            if (edited && draft != request.explicit) request.onSelect(draft)
+private fun HeaderShortcutsPage(
+    request: ScopedSettingEditRequest<List<HeaderShortcut>>,
+    selected: List<HeaderShortcut>?,
+    enabled: Boolean,
+    onBack: () -> Unit,
+    onSave: () -> Unit,
+    onDefault: () -> Unit,
+    onToggle: (HeaderShortcut) -> Unit,
+) {
+    SettingsScaffold(
+        title = stringResource(HEADER_SHORTCUTS.title),
+        onBack = onBack,
+        modifier = Modifier.exposePerformanceTestTags().testTag("scoped_setting.${HEADER_SHORTCUTS.key.id}"),
+        topBarActions = {
+            TextButton(
+                onClick = onSave,
+                enabled = enabled && selected != request.explicit,
+                modifier = Modifier.testTag("chatHeader.save"),
+            ) { Text(stringResource(R.string.save)) }
         },
-        modifier = Modifier.testTag("scoped_setting.${HEADER_SHORTCUTS.key.id}"),
-        title = { Text(stringResource(HEADER_SHORTCUTS.title)) },
-        text = {
-            Column(Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState())) {
-                WhiteNoiseDialogChoiceRow(
-                    title = defaultLabel,
-                    selected = selected == null,
-                    onClick = {
-                        draft = null
-                        edited = true
-                    },
-                    enabled = acceptsInput,
-                    accessibilityLabel = defaultSpoken,
-                    trailing = { ScopedSourceIcon(parent.source, muted, Modifier.clearAndSetSemantics {}) },
-                )
-                offeredHeaderShortcuts(shown, request.appState?.ttsCanOfferPlayback ?: true).forEach { shortcut ->
-                    val row = headerShortcutRow(shortcut)
-                    WhiteNoiseDialogToggleRow(
-                        title = stringResource(row.titleRes),
-                        checked = shortcut in shown,
-                        onCheckedChange = {
-                            val current = if (edited) draft else request.explicit
-                            draft = (current ?: parent.value).toggled(shortcut)
-                            edited = true
-                        },
-                        modifier = Modifier.testTag("chatHeader.${row.key}"),
-                        control = DialogToggleControl.Checkbox,
-                        enabled = acceptsInput,
-                    )
+    ) {
+        SettingsList {
+            item(key = "default") {
+                SettingsGroup {
+                    row("default") { context ->
+                        SettingsChoice(
+                            context = context,
+                            title = scopedDefaultTitle(request.level),
+                            selected = selected == null,
+                            onClick = onDefault,
+                            modifier = Modifier.testTag("scoped_setting.default"),
+                            subtitle = HEADER_SHORTCUTS.valueLabel(request.parent.value),
+                            enabled = enabled,
+                        )
+                    }
                 }
-                Text(
-                    text = stringResource(R.string.header_shortcuts_hint),
-                    modifier = Modifier.padding(top = 16.dp),
-                    color = muted,
-                    style = MaterialTheme.typography.bodyMedium,
+            }
+            if (request.customizedChats > 0) {
+                item(key = "customizedChats") {
+                    val count = request.customizedChats
+                    SettingsExplainer(pluralStringResource(R.plurals.setting_customized_in_chats, count, count))
+                }
+            }
+            item(key = "shortcuts") {
+                HeaderShortcutChoices(
+                    shown = selected ?: request.parent.value,
+                    readAloudAvailable = request.appState?.ttsCanOfferPlayback ?: true,
+                    enabled = enabled,
+                    onToggle = onToggle,
                 )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = dismiss, enabled = acceptsInput) { Text(stringResource(R.string.done)) }
-        },
-    )
+            item(key = "orderingHint") { SettingsExplainer(stringResource(R.string.header_shortcuts_hint)) }
+        }
+    }
+}
+
+/** Keeps Read aloud offered while checked so it can still be removed without a usable speech engine. */
+@Composable
+private fun HeaderShortcutChoices(
+    shown: List<HeaderShortcut>,
+    readAloudAvailable: Boolean,
+    enabled: Boolean,
+    onToggle: (HeaderShortcut) -> Unit,
+) {
+    SettingsGroup {
+        for (shortcut in offeredHeaderShortcuts(shown, readAloudAvailable)) {
+            val shortcutRow = headerShortcutRow(shortcut)
+            row(shortcutRow.key) { context ->
+                SettingsCheckbox(
+                    context = context,
+                    title = stringResource(shortcutRow.titleRes),
+                    checked = shortcut in shown,
+                    onCheckedChange = { onToggle(shortcut) },
+                    modifier = Modifier.testTag("chatHeader.${shortcutRow.key}"),
+                    explanation = stringResource(shortcutRow.explanationRes),
+                    enabled = enabled,
+                    leading = { SettingsLeadingIcon(shortcutRow.iconRes) },
+                )
+            }
+        }
+    }
 }

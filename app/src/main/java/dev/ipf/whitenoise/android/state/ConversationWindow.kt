@@ -26,7 +26,6 @@ import dev.ipf.whitenoise.android.state.TimelinePageOutcome.Advanced
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome.Unchanged
 import dev.ipf.whitenoise.android.ui.conversation.returnToLatestUnderGuard
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.sync.withLock
 
 /** Rows requested per conversation page and at opening; MDK accepts 1–200 and retains at most 200. */
 internal const val CONVERSATION_WINDOW_MAX_ROWS: UInt = 200u
@@ -116,6 +115,31 @@ internal class ConversationWindowState {
     fun mentionsViewer(messageIdHex: String): Boolean? =
         frame?.references?.get(messageIdHex)?.mentionsViewer
             ?: retainedMentionsViewer[messageIdHex]
+
+    /** Removes one evicted or departed message id from retained mention classifications in O(1). */
+    fun removeRetainedMention(messageIdHex: String) {
+        retainedMentionsViewer.remove(messageIdHex)
+    }
+
+    /** Installs a newer frame incrementally using a precomputed delta, avoiding O(N) scans on Main. */
+    fun installDelta(
+        frame: ConversationWindowFrame,
+        changedMentionsViewer: Map<String, Boolean>,
+        retainedMessageIds: Set<String>?,
+        evictedMessageIds: Collection<String> = emptyList(),
+    ) {
+        if (changedMentionsViewer.isNotEmpty()) {
+            retainedMentionsViewer.putAll(changedMentionsViewer)
+        }
+        if (retainedMessageIds != null) {
+            retainedMentionsViewer.keys.retainAll { it in retainedMessageIds || it in frame.references }
+        } else if (evictedMessageIds.isNotEmpty()) {
+            evictedMessageIds.forEach { id ->
+                if (id !in frame.references) retainedMentionsViewer.remove(id)
+            }
+        }
+        this.frame = frame
+    }
 
     /** Installs a newer frame and retains mention classifications for rows still held in the timeline. */
     fun install(
@@ -360,9 +384,9 @@ internal class FfiConversationWindowHandle(
             ConversationJumpOutcome.Missing
         }
 
-    /** Resumes following the tail; null when nothing newer was installed. */
-    override suspend fun returnToLatest(): TimelinePageFfi? =
-        installer.command { revision ->
+    /** Resumes following the tail while preserving retryable window errors for callers with a retry budget. */
+    override suspend fun returnToLatest(): TimelinePageOutcome =
+        installer.commandOutcome { revision ->
             window.returnToLatest(revision, CONVERSATION_WINDOW_DEFAULT_DEADLINE)
         }
 
@@ -492,20 +516,47 @@ internal fun reactionTalliesForWindow(
  * Returns the messages whose reaction references changed against the frame installed before, so the
  * caller can recompute exactly those tallies; empty when there is no frame to install.
  */
-internal fun ConversationController.installWindowFrame(frame: ConversationWindowFrame?): Set<String> {
-    if (frame == null) return emptySet()
-    val reactionChanges = window.reactionReferenceChanges(frame)
-    window.install(frame, retainedMessageIds = timelineRecords.keys)
-    val reactors = frame.references.values.flatMap { it.reactions.items.flatMap { item -> item.reactors } }
-    if (reactors.isNotEmpty()) appState.requestProfiles(reactors.distinct())
-    return reactionChanges
-}
+internal fun ConversationController.installWindowFrame(
+    frame: ConversationWindowFrame?,
+    previousFrame: ConversationWindowFrame? = null,
+    preparedDelta: PreparedWindowFrameDelta? = null,
+    pruneRetained: Boolean = true,
+    evictedMessageIds: Collection<String> = emptyList(),
+): Set<String> =
+    when {
+        frame == null -> emptySet()
+        preparedDelta != null && window.frame === previousFrame -> {
+            window.installDelta(
+                frame = frame,
+                changedMentionsViewer = preparedDelta.changedMentionsViewer,
+                retainedMessageIds = if (pruneRetained) timelineRecords.keys else null,
+                evictedMessageIds = evictedMessageIds,
+            )
+            if (preparedDelta.newReactors.isNotEmpty()) {
+                appState.requestProfiles(preparedDelta.newReactors)
+            }
+            preparedDelta.reactionReferenceChanges
+        }
+        else -> {
+            val reactionChanges = window.reactionReferenceChanges(frame)
+            window.install(frame, retainedMessageIds = timelineRecords.keys)
+            val reactors = frame.references.values.flatMap { it.reactions.items.flatMap { item -> item.reactors } }
+            if (reactors.isNotEmpty()) appState.requestProfiles(reactors.distinct())
+            reactionChanges
+        }
+    }
 
 /** Wakes retained screen observers after the first authoritative page of this subscription is installed. */
-internal fun ConversationController.publishReadyTimelineSubscription(handle: ConversationTimelineSubscriptionHandle) {
-    synchronized(liveSubscriptionLock) {
-        if (!accountTeardownRequested && timelineSubscription === handle) window.readySubscription = handle
-    }
+internal fun ConversationController.publishReadyTimelineSubscription(
+    handle: ConversationTimelineSubscriptionHandle,
+    reconcileReadState: Boolean = true,
+) {
+    val newlyReady =
+        synchronized(liveSubscriptionLock) {
+            if (accountTeardownRequested || timelineSubscription !== handle) return
+            (window.readySubscription !== handle).also { window.readySubscription = handle }
+        }
+    if (reconcileReadState) reconcileReadySubscriptionReadState(handle, newlyReady)
 }
 
 /**
@@ -520,28 +571,18 @@ internal suspend fun ConversationController.reportVisibleMessage(
     messageIdHex: String,
     expectedSubscription: ConversationTimelineSubscriptionHandle? = window.readySubscription,
     newestWhenSeen: Boolean = false,
-): Boolean =
-    timelineSubscriptionActiveCallMutex.withLock {
-        val handle = expectedSubscription ?: return@withLock false
-        if (!ownsTimelineHandle(handle) || !retainsTimelineRecord(messageIdHex)) return@withLock false
-        if (handle.latestInstalledWindow()?.keepsNewestInView(messageIdHex, newestWhenSeen) == true) {
-            return@withLock true
-        }
-        anchorWindowAt(handle, messageIdHex)
-    }
+): Boolean = reportVisibleAnchor(messageIdHex, expectedSubscription, newestWhenSeen)
 
 /**
- * Replaces a bounded history window with its newest page, reporting whether the newest edge is ready. Runs under the
- * active-call guard like every other window move, so a park admitted against the window it saw can never anchor the
- * window this return installs, and a handle torn down while this waited is never called (#4805). [stillWanted] is
- * checked once the guard is held, so a caller whose reader took over while this waited leaves the window alone.
+ * Replaces a bounded history window with its newest page under the active-call guard (#4805).
+ * Rechecks [stillWanted] once the guard is held so a reader who took over leaves the window alone.
  */
-suspend fun ConversationController.returnToLatestWindow(stillWanted: () -> Boolean = { true }): Boolean {
+suspend fun ConversationController.returnToLatestWindow(
+    stillWanted: () -> Boolean = { true },
+    warmEventCards: Boolean = true,
+): Boolean {
     val subscription = timelineSubscription ?: return false
-    return returnToLatestUnderGuard(
-        guard = timelineSubscriptionActiveCallMutex,
-        stillWanted = stillWanted,
-        hasMoreAfter = { hasMoreAfterTimeline },
-        returnOn = { returnToLatestOn(subscription) },
-    )
+    return returnToLatestUnderGuard(timelineSubscriptionActiveCallMutex, stillWanted, { hasMoreAfterTimeline }) {
+        returnToLatestOn(subscription, stillWanted = stillWanted, warmEventCards = warmEventCards)
+    }
 }

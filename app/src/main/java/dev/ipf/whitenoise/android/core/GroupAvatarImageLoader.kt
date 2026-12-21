@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.whitenoise.android.media.ByteSizeLruCache
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.REMOTE_PROFILE_IMAGE_MAX_BYTES
 import dev.ipf.whitenoise.android.state.StalenessGuard
@@ -84,10 +85,7 @@ internal object GroupAvatarImageLoader {
         ByteSizeLruCache<String, CachedGroupAvatar>(
             maxBytes = CACHE_SIZE_BYTES.toLong(),
             sizeOf = { entry ->
-                entry.image
-                    .asAndroidBitmap()
-                    .byteCount
-                    .coerceAtLeast(1) + (entry.animation?.size ?: 0)
+                DisplayBitmaps.byteCount(entry.image.asAndroidBitmap()) + (entry.animation?.size ?: 0)
             },
             onEvicted = {
                 AvatarCacheDiagnostics.evicted(AvatarCacheKind.GROUP)
@@ -266,6 +264,7 @@ private suspend fun fetchAndDecodeGroupAvatar(
             AvatarCacheDiagnostics.decode(AvatarCacheKind.GROUP)
             MediaPipeline
                 .decodeSampledBitmap(usable, GROUP_AVATAR_MAX_EDGE_PX, domain = domain)
+                ?.let(DisplayBitmaps::toHardwareForDisplay)
                 ?.asImageBitmap()
                 ?.let { CachedGroupAvatar(it, animation) }
         }

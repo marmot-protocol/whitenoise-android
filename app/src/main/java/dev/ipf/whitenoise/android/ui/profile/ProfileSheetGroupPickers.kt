@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,7 +24,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -45,6 +43,7 @@ import dev.ipf.whitenoise.android.state.ProfileGroupPickerLoadState
 import dev.ipf.whitenoise.android.state.ProfileGroupPickerState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.profileAddableGroupsState
+import dev.ipf.whitenoise.android.state.profilePromotableGroupsState
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.chats.ChatPickerRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.FlowSearchField
@@ -53,6 +52,7 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
 import dev.ipf.whitenoise.android.ui.chats.newchat.groupReviewAddMembersLabel
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.VISIBLE_GROUP_AVATAR_LIMIT
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectedFilter
@@ -81,6 +81,27 @@ internal fun rememberProfileAddableGroupsState(
         hex.takeIf { opened },
         accountWide,
         WhiteNoiseAppState::profileAddableGroupsState,
+    )
+}
+
+/**
+ * Defers promotable-group projection until [ProfileSheetPage.GROUPS_HUB] or [ProfileSheetPage.MAKE_ADMIN]
+ * opens, then keeps it populated while the page animates out.
+ */
+@Composable
+internal fun rememberProfilePromotableGroupsState(
+    appState: WhiteNoiseAppState,
+    hex: String?,
+    page: ProfileSheetPage,
+    accountWide: ProfileAccountWideGroups,
+): ProfileGroupPickerState {
+    var opened by remember(hex) { mutableStateOf(false) }
+    if (page == ProfileSheetPage.GROUPS_HUB || page == ProfileSheetPage.MAKE_ADMIN) opened = true
+    return rememberProfileGroupPickerState(
+        appState,
+        hex.takeIf { opened },
+        accountWide,
+        WhiteNoiseAppState::profilePromotableGroupsState,
     )
 }
 
@@ -121,10 +142,9 @@ internal fun ProfileAddToGroupsContent(
     val targetName = target.displayName
     val groups = state.groups
     val groupTitleCopy = rememberGroupTitleCopy()
-    val selected =
-        remember(appState.activeAccountRef, appState.runtimeGeneration, target.accountIdHex) {
-            mutableStateListOf<String>()
-        }
+    val selection = rememberProfileAddToGroupsSelection(appState, target.accountIdHex, groups)
+    val selectedIds = selection.selectedIds
+    val selectedGroups = selection.selectedGroups
     var confirmSelection by remember(appState.activeAccountRef, appState.runtimeGeneration, target.accountIdHex) {
         mutableStateOf<List<ChatListItem>?>(null)
     }
@@ -135,7 +155,6 @@ internal fun ProfileAddToGroupsContent(
         remember(groups, groupTitleCopy) {
             groups.map { it to chatListItemDisplayTitle(it, appState, groupTitleCopy) }
         }
-    val selectedGroups = groups.filter { selected.contains(it.group.groupIdHex) }
     var showSelectedFilter by rememberSelectedFilterState(
         appState.activeAccountRef,
         appState.runtimeGeneration,
@@ -145,12 +164,8 @@ internal fun ProfileAddToGroupsContent(
     )
     // Selected (N) narrows the list to the picked groups; an emptied selection returns to the whole list.
     val showingSelected = showSelectedFilter && selectedGroups.isNotEmpty()
-    val onlyIds = selected.toSet().takeIf { showingSelected }
+    val onlyIds = selectedIds.takeIf { showingSelected }
     val filteredGroups = remember(titledGroups, query, onlyIds) { profileGroupRows(titledGroups, query, onlyIds) }
-    LaunchedEffect(groups) {
-        val availableGroupIds = groups.mapTo(mutableSetOf()) { it.group.groupIdHex }
-        selected.removeAll { it !in availableGroupIds }
-    }
     PreparedGroupAvatarContent(
         appState,
         filteredGroups.take(VISIBLE_GROUP_AVATAR_LIMIT).mapNotNull { it.first.selectedAvatarAsset },
@@ -211,14 +226,13 @@ internal fun ProfileAddToGroupsContent(
                 }
                 items(filteredGroups, key = { (item, _) -> item.group.groupIdHex }) { (item, title) ->
                     val groupId = item.group.groupIdHex
-                    val isSelected = selected.contains(groupId)
                     ChatPickerRow(
                         appState = appState,
                         item = item,
                         title = title,
-                        selected = isSelected,
+                        selected = groupId in selectedIds,
                         enabled = !busy,
-                        onToggle = { if (isSelected) selected.remove(groupId) else selected.add(groupId) },
+                        onToggle = { selection.toggle(groupId) },
                     )
                 }
             }
@@ -259,6 +273,45 @@ internal fun ProfileAddToGroupsContent(
     }
 }
 
+/** Holds O(1) selected-group lookup state and filtered selected rows for [ProfileAddToGroupsContent]. */
+internal class ProfileAddToGroupsSelection(
+    val selectedIds: Set<String>,
+    val selectedGroups: List<ChatListItem>,
+    val toggle: (String) -> Unit,
+)
+
+/** Remembers set-backed group selection and prunes IDs when available [groups] change. */
+@Composable
+internal fun rememberProfileAddToGroupsSelection(
+    appState: WhiteNoiseAppState,
+    targetAccountIdHex: String,
+    groups: List<ChatListItem>,
+): ProfileAddToGroupsSelection {
+    val selectedIdsState =
+        remember(appState.activeAccountRef, appState.runtimeGeneration, targetAccountIdHex) {
+            mutableStateOf(emptySet<String>())
+        }
+    val selectedIds = selectedIdsState.value
+    val selectedGroups =
+        remember(groups, selectedIds) {
+            groups.filter { it.group.groupIdHex in selectedIds }
+        }
+    LaunchedEffect(groups, selectedIdsState) {
+        val available = groups.mapTo(HashSet(groups.size)) { it.group.groupIdHex }
+        val current = selectedIdsState.value
+        val pruned = current.filterTo(LinkedHashSet()) { it in available }
+        if (pruned.size != current.size) selectedIdsState.value = pruned
+    }
+    return ProfileAddToGroupsSelection(
+        selectedIds = selectedIds,
+        selectedGroups = selectedGroups,
+        toggle = { id ->
+            val current = selectedIdsState.value
+            selectedIdsState.value = if (id in current) current - id else current + id
+        },
+    )
+}
+
 /** [titledGroups] whose title contains [query], limited to [onlyIds] while the Selected filter narrows the list. */
 private fun profileGroupRows(
     titledGroups: List<Pair<ChatListItem, String>>,
@@ -288,7 +341,7 @@ private fun ProfileAddToGroupsAction(
             Text(stringResource(R.string.close))
         }
     } else if (!noGroups) {
-        Button(
+        WhiteNoiseCompactButton(
             onClick = onConfirm,
             enabled = selectedCount > 0 && !busy,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).testTag("profile.add_groups.action"),
@@ -425,7 +478,7 @@ internal fun ProfileMakeAdminContent(
                         )
                     }
                 }
-                Button(
+                WhiteNoiseCompactButton(
                     onClick = { confirmGroupId = selectedGroup?.group?.groupIdHex },
                     enabled = selectedGroup != null && target.accountIdHex.isNotBlank() && !busy,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.spaceLg),

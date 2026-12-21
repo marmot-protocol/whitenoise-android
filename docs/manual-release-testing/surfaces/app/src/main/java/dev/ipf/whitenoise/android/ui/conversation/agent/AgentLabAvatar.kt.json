@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentLabAvatar.kt",
         "anchor": "fun AgentLabAvatar(",
         "test_ids": [
-          "CON-072"
+          "CON-072",
+          "CON-108"
         ]
       }
     ]

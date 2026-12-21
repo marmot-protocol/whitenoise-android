@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.runtime.mutableStateOf
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.ConversationSearchMatch
@@ -7,11 +8,14 @@ import dev.ipf.whitenoise.android.core.MessageSearchConstraints
 import dev.ipf.whitenoise.android.search.GlobalSearchContentKind
 import dev.ipf.whitenoise.android.search.GlobalSearchEpochBounds
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.MessageHidePreferences
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.StoreReader
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.record
+import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.searchAttachment
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -46,7 +50,7 @@ class ConversationHistorySearchAccountTest {
                 }
 
             assertEquals(ConversationTimelineTestIds.ACCOUNT_REF, appState.activeAccountRef)
-            assertEquals(listOf(PINNED_ACCOUNT), readAccounts)
+            assertEquals(listOf(PINNED_ACCOUNT, PINNED_ACCOUNT), readAccounts)
             assertEquals(emptyList<Any>(), result)
         }
 
@@ -135,6 +139,64 @@ class ConversationHistorySearchAccountTest {
                     query = "needle",
                 ) { _, _ -> TimelinePageFfi(listOf(row), false, false) }
             assertEquals(listOf(ConversationSearchMatch("long", 30uL)), result)
+        }
+
+    /** A successor group ID does not change the scoped cursor, even for messages in the same second. */
+    @Test
+    fun singleChatSearchAdvancesPastTheBoundaryFromASuccessorGroup() =
+        runTest {
+            val requested = "f".repeat(64)
+            val successor = "0".repeat(64)
+            val cursors = mutableListOf<String?>()
+            val result =
+                searchConversationHistoryMatches(testAppState(), PINNED_ACCOUNT, requested, "needle") { _, query ->
+                    assertEquals(requested, query.groupIdHex)
+                    if (query.search == null) {
+                        TimelinePageFfi(emptyList(), false, false)
+                    } else {
+                        cursors += query.beforeMessageId
+                        val ids = if (query.beforeMessageId == null) listOf("b", "c") else listOf("a")
+                        val rows = ids.map { record(successor, it, at = 30uL, text = "needle") }
+                        TimelinePageFfi(rows, query.beforeMessageId == null, false)
+                    }
+                }
+            assertEquals(listOf(null, "b"), cursors)
+            assertEquals(listOf("a", "b", "c"), result?.map { it.messageIdHex })
+        }
+
+    /** A later native page finds filename-only messages and respects local hides and the bound account. */
+    @Test
+    fun olderFilenamesUseTheBoundChatAndRespectLocalHides() =
+        runTest {
+            val appState = testAppState()
+            val groupId = group.groupIdHex
+            val hidden = "ab".repeat(32)
+            val hideKey = requireNotNull(MessageHidePreferences.preferenceKey(PINNED_ACCOUNT, groupId))
+            appState.hiddenMessageIdsByAccountGroup.getOrPut(hideKey) { mutableStateOf(setOf(hidden)) }
+            val noise =
+                List(130) { index ->
+                    record(groupId, "noise-$index", at = 100uL + index.toULong(), text = "")
+                        .copy(media = listOf(searchAttachment("unrelated.pdf", "application/pdf")))
+                }
+            val files =
+                listOf(
+                    record(groupId, "caption", at = 9uL, text = "read the report"),
+                    record(groupId, "name", at = 8uL, text = ""),
+                    record(groupId, hidden, at = 7uL, text = ""),
+                    record(groupId, "deleted", at = 6uL, text = "", deleted = true),
+                    record(groupId, "expired", at = 5uL, text = "", expiresAt = 6uL),
+                    record(groupId, "invalidated", at = 4uL, text = "", invalidation = "LosingBranch"),
+                    record("other", "other", at = 3uL, text = ""),
+                ).map { it.copy(media = listOf(searchAttachment("Report.pdf", "application/pdf"))) }
+            val store = StoreReader(noise + files)
+            val matches =
+                searchConversationHistoryMatches(appState, PINNED_ACCOUNT, groupId, "rEpoRt") { account, query ->
+                    assertEquals(PINNED_ACCOUNT, account)
+                    assertEquals(groupId, query.groupIdHex)
+                    store.page(query)
+                }
+            assertTrue(store.filenameCandidateQueries.any { it.before != null })
+            assertEquals(listOf("name", "caption"), matches?.map { it.messageIdHex })
         }
 
     /** Builds an app state whose active account differs from the pinned conversation account. */

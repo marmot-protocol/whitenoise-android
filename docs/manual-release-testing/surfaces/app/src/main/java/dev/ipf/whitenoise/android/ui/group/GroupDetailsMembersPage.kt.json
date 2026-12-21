@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
         "anchor": "fun GroupDetailsMembersPage(",
         "test_ids": [
-          "GRP-001"
+          "GRP-001",
+          "SEC-028"
         ]
       },
       {

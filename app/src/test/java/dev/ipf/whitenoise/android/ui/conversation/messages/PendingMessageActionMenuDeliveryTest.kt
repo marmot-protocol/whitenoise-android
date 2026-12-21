@@ -300,7 +300,6 @@ private fun PendingMenuTimelineRowHost(
                 onEmojiUsed = {},
                 isActionMenuOpen = actionMenuOpen,
                 onActionMenuOpenChange = onActionMenuOpenChange,
-                onQuickReactionsSave = {},
                 onReplyPreviewClick = {},
                 composerGate = ComposerGate.COMPOSER,
                 collapseLongMessages = false,

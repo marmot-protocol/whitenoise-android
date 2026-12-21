@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 
 /**
  * The Files & media library as chat-list search shows it (#2000): the browser, its per-chat openers and
- * the full-screen viewer, with every exit to a message going through [onOpenMessage].
+ * the full-screen viewer, with every exit to a message going through [LibraryViewerNavigation.open].
  */
 @Composable
 internal fun GlobalAttachmentLibraryHost(
@@ -25,11 +25,12 @@ internal fun GlobalAttachmentLibraryHost(
     chats: List<ChatListItem>,
     library: GlobalAttachmentLibraryContent,
     viewport: GlobalSearchViewport?,
-    onOpenMessage: (groupIdHex: String, messageIdHex: String) -> Unit,
+    navigation: LibraryViewerNavigation,
+    onPreviewAttachment: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val youLabel = stringResource(R.string.you)
-    val viewInChat: (GlobalAttachmentItem) -> Unit = { onOpenMessage(it.groupIdHex, it.messageIdHex) }
+    val viewInChat: (GlobalAttachmentItem) -> Unit = { navigation.open(it.sourceResult()) }
     val opener = rememberGlobalAttachmentOpener(appState, account, chats, library.items, viewInChat)
     val pager = library.pager
     val loadMore: () -> Unit = { pager?.let { scope.launch { it.loadMore() } } }
@@ -43,7 +44,16 @@ internal fun GlobalAttachmentLibraryHost(
             GlobalAttachmentCardActions(
                 senderLabel = { librarySenderLabel(appState, it.sender, youLabel) },
                 thumbnail = { libraryThumbnail(appState, account, it) },
-                onOpen = { item -> opener?.open(item) ?: viewInChat(item) },
+                onOpen = { item ->
+                    when (opener?.open(item)) {
+                        true -> {
+                            onPreviewAttachment()
+                            viewport?.selection?.selected = item.sourceResult()
+                        }
+                        null -> viewInChat(item)
+                        false -> Unit // The opener already called viewInChat.
+                    }
+                },
                 onViewInChat = viewInChat,
                 isLoading = { item -> opener?.isLoading(item) == true },
             ),
@@ -61,6 +71,10 @@ internal fun GlobalAttachmentLibraryHost(
         gridState = viewport?.attachmentGrid ?: rememberLazyGridState(),
     )
     opener?.let {
-        GlobalAttachmentViewerHost(it, appState, library.items, library.loading, onGoToMessage = onOpenMessage)
+        val viewerContent = LibraryViewerContent(library.items, library.loading, pager, loadMore)
+        GlobalAttachmentViewerHost(it, appState, viewerContent, navigation)
     }
 }
+
+/** Keeps separate attachment slots from one message distinct on Back. */
+internal fun GlobalAttachmentItem.sourceResult() = GlobalSearchSelectedResult(groupIdHex, messageIdHex, attachmentIndex)

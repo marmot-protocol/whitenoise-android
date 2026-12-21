@@ -8,15 +8,26 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HeaderShortcutsEditor.kt",
         "anchor": "override fun Editor(",
         "test_ids": [
-          "SET-110"
+          "SET-110",
+          "SET-124"
         ]
       },
       {
-        "surface": "HeaderShortcutsDialog",
+        "surface": "HeaderShortcutChoices",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HeaderShortcutsEditor.kt",
-        "anchor": "fun HeaderShortcutsDialog(",
+        "anchor": "fun HeaderShortcutChoices(",
         "test_ids": [
-          "SET-110"
+          "SET-110",
+          "SET-124"
+        ]
+      },
+      {
+        "surface": "HeaderShortcutsPage",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HeaderShortcutsEditor.kt",
+        "anchor": "fun HeaderShortcutsPage(",
+        "test_ids": [
+          "SET-110",
+          "SET-124"
         ]
       }
     ],
@@ -38,27 +49,20 @@
         ]
       },
       {
-        "surface": "R.string.setting_default_value",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HeaderShortcutsEditor.kt",
-        "anchor": "R.string.setting_default_value",
-        "test_ids": [
-          "SET-110"
-        ]
-      },
-      {
-        "surface": "R.string.done",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HeaderShortcutsEditor.kt",
-        "anchor": "R.string.done",
-        "test_ids": [
-          "SET-110"
-        ]
-      },
-      {
         "surface": "R.string.header_shortcuts_hint",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HeaderShortcutsEditor.kt",
         "anchor": "R.string.header_shortcuts_hint",
         "test_ids": [
           "SET-110"
+        ]
+      },
+      {
+        "surface": "R.string.save",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HeaderShortcutsEditor.kt",
+        "anchor": "R.string.save",
+        "test_ids": [
+          "SET-110",
+          "SET-124"
         ]
       }
     ]

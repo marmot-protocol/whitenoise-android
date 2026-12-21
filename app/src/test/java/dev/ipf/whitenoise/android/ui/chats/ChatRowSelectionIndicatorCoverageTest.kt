@@ -10,29 +10,35 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.InvitationBadge
 import dev.ipf.whitenoise.android.ui.common.UnreadCountBadge
-import dev.ipf.whitenoise.android.ui.icons.Icons
-import dev.ipf.whitenoise.android.ui.icons.filled.CheckCircle
-import dev.ipf.whitenoise.android.ui.icons.filled.RadioButtonUnchecked
-import org.junit.Assert.assertSame
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionCheckbox
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36])
 class ChatRowSelectionIndicatorCoverageTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -43,10 +49,46 @@ class ChatRowSelectionIndicatorCoverageTest {
     private val selectDescription by lazy { context.getString(R.string.select) }
     private val selectedDescription by lazy { context.getString(R.string.selected) }
 
-    @Test fun selectionIndicatorUsesOutlinedAndFilledIcons() {
-        assertSame(Icons.Default.RadioButtonUnchecked, chatRowSelectionIcon(selected = false))
-        assertSame(Icons.Default.CheckCircle, chatRowSelectionIcon(selected = true))
+    /** Chat-row selection indicator renders the exact shared circular mark and changes appearance when selected. */
+    @Test fun selectionIndicatorRendersSharedCircularMarkDistinctAcrossStates() {
+        val selected = mutableStateOf(false)
+        val showReference = mutableStateOf(false)
+        composeRule.setContent {
+            MaterialTheme {
+                Box {
+                    if (showReference.value) {
+                        WhiteNoiseSelectionCheckbox(checked = selected.value, tag = REFERENCE_MARK_TAG)
+                    } else {
+                        ChatRowSelectionIndicator(selected = selected.value)
+                    }
+                }
+            }
+        }
+        val rowUnchecked = capturePixels(CHAT_ROW_SELECTION_INDICATOR_TAG)
+        showReference.value = true
+        composeRule.waitForIdle()
+        val refUnchecked = capturePixels(REFERENCE_MARK_TAG)
+        assertArrayEquals(refUnchecked, rowUnchecked)
+
+        selected.value = true
+        showReference.value = false
+        composeRule.waitForIdle()
+        val rowChecked = capturePixels(CHAT_ROW_SELECTION_INDICATOR_TAG)
+        showReference.value = true
+        composeRule.waitForIdle()
+        val refChecked = capturePixels(REFERENCE_MARK_TAG)
+        assertArrayEquals(refChecked, rowChecked)
+        assertFalse(rowUnchecked.contentEquals(rowChecked))
     }
+
+    /** Captures the rendered ARGB pixels of the tagged decorative selection mark. */
+    private fun capturePixels(tag: String): IntArray =
+        composeRule
+            .onNodeWithTag(tag, useUnmergedTree = true)
+            .captureToImage()
+            .toPixelMap()
+            .buffer
+            .copyOf()
 
     /** Selection belongs to the row; its decorative indicator must not duplicate timestamp or badge announcements. */
     @Test fun selectedAndUnselectedRowsKeepMetadataVisibleWithoutDuplicateAnnouncements() {
@@ -159,5 +201,9 @@ class ChatRowSelectionIndicatorCoverageTest {
                 }
             }
         }
+    }
+
+    private companion object {
+        const val REFERENCE_MARK_TAG = "reference-selection-mark"
     }
 }

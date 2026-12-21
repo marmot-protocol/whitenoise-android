@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.core.GroupProjector
 
 /** Resolves recipients from live native chat data and the reply captured by a queued prompt. */
@@ -21,7 +22,7 @@ internal suspend fun WhiteNoiseAppState.nativeAgentModelChoicesForPrompt(
                     if (isDirect || replyTarget == null) {
                         null
                     } else {
-                        checkNotNull(messages(account, group, null, null).validRawMessage(replyTarget)).sender
+                        agentPromptReplySender(account, group, replyTarget)
                     }
                 NativeAgentPromptRecipients(
                     direct = isDirect,
@@ -41,6 +42,13 @@ internal suspend fun WhiteNoiseAppState.nativeAgentModelChoicesForPrompt(
         )
     }.getOrElse { refuseAgentModelPrompt() }
 }
+
+/** Reads the sender of the exact reply event. A missing event cannot establish who the reply addresses. */
+internal fun MarmotInterface.agentPromptReplySender(
+    account: String,
+    group: String,
+    replyTarget: String,
+): String = checkNotNull(messages(account, group, null, null).validRawMessage(replyTarget)).sender
 
 /** Rejects an automatic release if any of its current recipients or model identities changed. */
 internal fun WhiteNoiseAppState.requireMatchingAgentModelChoices(

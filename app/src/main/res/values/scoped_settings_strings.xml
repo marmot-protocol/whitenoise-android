@@ -12,4 +12,21 @@
     <string name="setting_from_device">From device</string>
     <string name="setting_from_account">From account</string>
     <string name="setting_this_chat">This chat</string>
+    <string name="setting_this_account">This account</string>
+    <string name="setting_value_with_detail" translatable="false">%1$s · %2$s</string>
+    <string name="setting_use_account_default">Use account default</string>
+    <string name="setting_use_device_default">Use device default</string>
+    <string name="setting_use_theme_colors">Use theme colors</string>
+    <string name="chat_settings_reading_appearance">Reading and appearance</string>
+    <string name="chat_settings_controls">Chat controls</string>
+    <string name="chat_translation_settings">Translation</string>
+    <string name="setting_custom">Custom</string>
+    <!-- TalkBack state for the Translation row when both mode and language follow their defaults. -->
+    <string name="setting_inherited_defaults">Inherited defaults</string>
+    <string name="setting_all_themes">Applies to all themes</string>
+    <plurals name="chat_settings_folder_count">
+        <item quantity="one">%1$d folder</item>
+        <item quantity="other">%1$d folders</item>
+    </plurals>
+    <string name="quick_reactions">Quick reactions</string>
 </resources>

@@ -10,12 +10,14 @@ import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
 import dev.ipf.marmotkit.DeviceLinkSnapshotFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.audio.VoiceDraftCipher
 import dev.ipf.whitenoise.android.audio.VoiceRecorder
 import dev.ipf.whitenoise.android.audio.sweepOrphanedVoiceDraftPlaybacks
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
+import dev.ipf.whitenoise.android.ui.onboarding.setup.setupSnapshot
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -166,6 +168,19 @@ class AccountResidueWipeGapsTest {
             }
             assertFalse("retry must remove retained pending account from durable disk", LEAVING in durableHistory)
             assertTrue("retry must preserve surviving account on durable disk", STAYING in durableHistory)
+        }
+
+    /** Completing a wipe leaves a pending survivor available in onboarding without activating it. */
+    @Test
+    fun wipeKeepsAnUnfinishedSurvivorInTheProfileChooser() =
+        runBlocking {
+            val state = appStateWithWipeRuntime(context, survivorSetup = setupSnapshot())
+            assertTrue(checkNotNull(state.signOutAndWipeActiveAccount()).native.localCleanup.completed)
+
+            assertNull(state.activeAccountRef)
+            assertEquals(AppPhase.Onboarding, state.phase)
+            assertEquals(listOf(STAYING), state.accounts.map { it.label })
+            assertFalse(state.accountSetup.eligible(state.accounts.single()))
         }
 
     @Test
@@ -418,8 +433,12 @@ class AccountResidueWipeGapsTest {
             activeAccountRef = LEAVING,
         )
 
+    /** Models a successful native wipe with a healthy or unfinished survivor. */
     @Suppress("UNCHECKED_CAST")
-    private fun appStateWithWipeRuntime(appContext: Context): WhiteNoiseAppState {
+    private fun appStateWithWipeRuntime(
+        appContext: Context,
+        survivorSetup: OnboardingSnapshotFfi? = null,
+    ): WhiteNoiseAppState {
         var wiped = false
         val marmot =
             Proxy.newProxyInstance(
@@ -442,6 +461,8 @@ class AccountResidueWipeGapsTest {
                     "listAccounts" ->
                         if (wiped) listOf(account(STAYING)) else listOf(account(LEAVING), account(STAYING))
                     "signInAccount" -> Unit
+                    "onboardingRecoveryRequired" -> false
+                    "onboardingSnapshot" -> survivorSetup
                     "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
                     "accountUnreadSummary", "chatList" -> emptyList<Any>()
                     "toString" -> "AccountResidueWipeGapsMarmotFake"

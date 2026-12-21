@@ -146,6 +146,22 @@ class SettingsSearchCatalogTest {
         assertTrue(catalog.any { it.titleRes == R.string.folder_new_title })
     }
 
+    /** Searching for files targets the switch in Device protection, including before sign-in. */
+    @Test fun externalFileConfirmationHasADevicePrivacyTarget() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val documents =
+            prepareSettingsSearch(catalog, SettingsSearchEligibility(false, false, false, true)) {
+                context.getString(it)
+            }
+        val entry =
+            searchSettings(documents, "opening files")
+                .single { it.entry.id == "DevicePrivacy.ask_before_opening_files" }
+                .entry
+        assertEquals(SettingsDetail.DevicePrivacy, entry.destination)
+        assertEquals("search.DevicePrivacy.2", entry.itemKey)
+        assertEquals("ask_before_opening_files", entry.rowKey)
+    }
+
     /** The Devices row is still found by the words of its earlier name, which the rest of the app keeps using. */
     @Test fun devicesRowIsFoundByItsEarlierName() {
         val context = ApplicationProvider.getApplicationContext<Context>()

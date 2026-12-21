@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,10 +17,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +32,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,6 +44,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.WebLinkConfirmation
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.conversation.media.presentMediaLaunchFailure
 import dev.ipf.whitenoise.android.ui.markdownSafeDisplayText
@@ -58,55 +66,106 @@ internal fun UrlLibraryTab(
     appState: WhiteNoiseAppState,
     onJumpToMessage: (String) -> Unit,
 ) {
+    if (tiles.urlSections.isEmpty()) {
+        SharedLinksEmptyState(tiles.linkStatus?.retry)
+        return
+    }
     val context = LocalContext.current
     val clipboard = rememberClipboardCopier()
     val openLink =
-        rememberLibraryLinkOpener { url ->
+        rememberLibraryLinkOpener(tiles.urls) { url ->
             runCatchingCancellable { openMarkdownLink(context, url) }.onFailure { error ->
                 appState.presentMediaLaunchFailure(R.string.media_couldnt_open, "MEDIA_LIBRARY_URL_OPEN", error)
             }
         }
-    MonthSectionedColumn(
-        sections = tiles.urlSections,
-        listState = listState,
-        emptyLabel = stringResource(R.string.shared_media_empty_urls),
-        keyOf = { "${it.index}#${it.value.messageIdHex}#${it.value.url}" },
-        messageIdOf = { it.value.messageIdHex },
-        onJumpToMessage = onJumpToMessage,
-    ) { indexed ->
-        val entry = indexed.value
-        UrlLibraryRow(
-            entry = entry,
-            appState = appState,
-            onOpen = { openLink(entry.url) },
-            onCopy = {
-                clipboard.copy(entry.url)
-            },
-        )
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) {
+            MonthSectionedColumn(
+                sections = tiles.urlSections,
+                listState = listState,
+                emptyLabel = stringResource(R.string.shared_media_empty_urls),
+                keyOf = { "${it.index}#${it.value.messageIdHex}#${it.value.url}" },
+                messageIdOf = { row -> row.value.messageIdHex.takeIf { row.value.hasTranscriptDestination } },
+                onJumpToMessage = onJumpToMessage,
+            ) { indexed ->
+                val entry = indexed.value
+                UrlLibraryRow(
+                    entry = entry,
+                    appState = appState,
+                    onOpen = { openLink(entry) },
+                    onCopy = {
+                        clipboard.copy(entry.url)
+                    },
+                )
+            }
+        }
+        if (tiles.linkStatus?.loading == true) SharedLinksLoadingStatus()
+    }
+}
+
+/** Keeps the loading status visible when links fill the scrolling viewport. */
+@Composable
+private fun SharedLinksLoadingStatus() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(stringResource(R.string.shared_content_loading))
+    }
+}
+
+/** Reports a failed history read without calling the chat empty. */
+@Composable
+private fun SharedLinksEmptyState(retry: (() -> Unit)?) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val titleRes = if (retry == null) R.string.shared_media_empty_urls else R.string.shared_content_page_failed
+            WhiteNoiseEmptyState(title = stringResource(titleRes))
+            if (retry != null) TextButton(onClick = retry) { Text(stringResource(R.string.retry)) }
+        }
     }
 }
 
 /**
- * Opens a library link only when the chat would open it, and only after the chat's
- * confirmation. Refused links do nothing; [launch] receives the original URL.
+ * Owns confirmation above the scrolling list and closes it when the tapped message loses that exact link.
  */
 @Composable
-internal fun rememberLibraryLinkOpener(launch: (String) -> Unit): (String) -> Unit {
-    var pendingUrl by remember { mutableStateOf<String?>(null) }
-    pendingUrl?.let { url ->
-        WebLinkConfirmation(
-            url = url,
-            onDismiss = { pendingUrl = null },
-            onConfirm = {
-                pendingUrl = null
-                launch(url)
-            },
-        )
+private fun rememberLibraryLinkOpener(
+    entries: List<MediaInventory.UrlEntry>,
+    launch: (String) -> Unit,
+): (MediaInventory.UrlEntry) -> Unit {
+    var pending by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val currentEntries by rememberUpdatedState(entries)
+    pending?.let { link ->
+        val entry = remember(entries, link) { entries.findLibraryLink(link) }
+        if (entry != null) {
+            WebLinkConfirmation(
+                url = link.second,
+                onDismiss = { if (pending == link) pending = null },
+                onConfirm = {
+                    if (pending == link) {
+                        pending = null
+                        if (currentEntries.findLibraryLink(link) == entry) launch(link.second)
+                    }
+                },
+                showWholeDestination = true,
+                verdict = entry.verdict,
+            )
+        } else {
+            LaunchedEffect(link) { if (pending == link) pending = null }
+        }
     }
     return remember {
-        { url -> if (parsedOpenableMarkdownLink(url) != null) pendingUrl = url }
+        { entry -> if (parsedOpenableMarkdownLink(entry.url) != null) pending = entry.messageIdHex to entry.url }
     }
 }
+
+/** A matching URL on another message does not keep a withdrawn row's confirmation open. */
+private fun List<MediaInventory.UrlEntry>.findLibraryLink(link: Pair<String, String>): MediaInventory.UrlEntry? =
+    firstOrNull { it.messageIdHex == link.first && it.url == link.second }
 
 /** One link row. */
 @OptIn(ExperimentalFoundationApi::class)

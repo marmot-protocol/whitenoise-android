@@ -6,7 +6,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.DiagnosticFormatter
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.notifications.PushTokenStorageException
-import dev.ipf.whitenoise.android.ui.onboarding.setup.AccountSetupCoordinator
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.withTimeoutOrNull
@@ -115,19 +114,6 @@ internal fun groupMemberSnapshotKey(
     val account = accountRef?.takeIf { it.isNotBlank() } ?: return null
     return "$account:$groupIdHex"
 }
-
-/** Recovers one acknowledged checkpoint and refreshes the published account state after success. */
-internal suspend fun AccountSetupCoordinator.recoverAndRefresh(
-    account: String,
-    refreshAccounts: suspend () -> Unit,
-): Boolean =
-    runCatchingCancellable {
-        if (!recover(account)) return@runCatchingCancellable false
-        refreshAccounts()
-        true
-    }.onFailure { failure ->
-        appStateDebug(failure) { "onboarding checkpoint recovery failed" }
-    }.getOrDefault(false)
 
 /** Defers passive push work when encrypted state is unavailable without inventing an empty queue. */
 internal inline fun <T> observePushState(read: () -> T): T? =

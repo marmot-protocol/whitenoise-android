@@ -242,9 +242,21 @@ internal class WhiteNoiseJourneys {
         waitForVisibleTag(PerformanceTags.CONVERSATION_TRANSCRIPT_VISIBLE, STARTUP_TIMEOUT_MS)
     }
 
+    /** Opens the named group's Chat Info overview and navigates into its Members roster. */
     fun openMembers(groupName: String) {
         openGroup(groupName)
-        waitForTag(PerformanceTags.OPEN_GROUP_DETAILS).click()
+        clickVisibleTagUntilPresent(
+            triggerTag = PerformanceTags.OPEN_GROUP_DETAILS,
+            destinationTag = CHAT_INFO_LIST_TAG,
+            timeoutMs = NETWORK_STATE_TIMEOUT_MS,
+        )
+        clickVisibleTagUntilPresent(
+            triggerTag = CHAT_INFO_ALL_MEMBERS_TAG,
+            destinationTag = CHAT_INFO_MEMBERS_SCREEN_TAG,
+            timeoutMs = NETWORK_STATE_TIMEOUT_MS,
+            scrollToTrigger = true,
+            requireEnabled = true,
+        )
         waitForTag(PerformanceTags.MEMBER_LIST, NETWORK_STATE_TIMEOUT_MS)
     }
 
@@ -777,18 +789,21 @@ internal class WhiteNoiseJourneys {
     private fun scrollToVisibleTag(
         tag: String,
         timeoutMs: Long,
-    ): UiObject2 {
+        abortIfTagPresent: String? = null,
+    ): UiObject2? {
         val deadline = SystemClock.uptimeMillis() + timeoutMs
         val x = device.displayWidth / 2
         val startY = device.displayHeight * 3 / 4
         val endY = device.displayHeight / 4
         while (SystemClock.uptimeMillis() < deadline) {
+            if (abortIfTagPresent != null && findTag(abortIfTagPresent) != null) return null
             findVisibleTag(tag)?.let { return it }
             check(device.swipe(x, startY, x, endY, SETTINGS_SCROLL_STEPS)) {
                 "Failed to scroll toward visible test tag '$tag'."
             }
             device.waitForIdle()
         }
+        if (abortIfTagPresent != null && findTag(abortIfTagPresent) != null) return null
         error(
             "Timed out scrolling to visible test tag '$tag'. " +
                 "Available performance tags: ${availablePerformanceTags()}.",
@@ -801,6 +816,7 @@ internal class WhiteNoiseJourneys {
         destinationTag: String,
         timeoutMs: Long,
         scrollToTrigger: Boolean = false,
+        requireEnabled: Boolean = false,
     ) {
         val deadline = SystemClock.uptimeMillis() + timeoutMs
         var lastStaleNode: StaleObjectException? = null
@@ -811,10 +827,14 @@ internal class WhiteNoiseJourneys {
             try {
                 val trigger =
                     if (scrollToTrigger) {
-                        scrollToVisibleTag(triggerTag, remainingMs)
+                        scrollToVisibleTag(triggerTag, remainingMs, abortIfTagPresent = destinationTag) ?: return
                     } else {
                         waitForVisibleTag(triggerTag, remainingMs.coerceAtMost(DEFAULT_TIMEOUT_MS))
                     }
+                if (requireEnabled && (!trigger.isEnabled || !trigger.isClickable)) {
+                    SystemClock.sleep(SELECTOR_POLL_INTERVAL_MS)
+                    continue
+                }
                 trigger.click()
             } catch (error: StaleObjectException) {
                 lastStaleNode = error
@@ -1177,6 +1197,9 @@ internal class WhiteNoiseJourneys {
         const val CHAT_LIST_SCROLL_STEPS = 20
         const val ANDROID_SETTINGS_PACKAGE = "com.android.settings"
         const val CHATS_SWITCH_PROFILE_TAG = "chats.switchProfile"
+        const val CHAT_INFO_LIST_TAG = "chat_info.list"
+        const val CHAT_INFO_ALL_MEMBERS_TAG = "chat_info.all_members"
+        const val CHAT_INFO_MEMBERS_SCREEN_TAG = "chat_info.members_screen"
         const val SETTINGS_LIST_TAG = "settings.list"
         const val NOTIFICATIONS_ROW_TEXT = "Notifications"
         const val SETTINGS_SHEET_ROW_TEXT = "Settings"

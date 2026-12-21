@@ -19,7 +19,9 @@
         "anchor": "fun NewGroupRecipientPickerScreen(",
         "test_ids": [
           "NCH-002",
-          "ACC-017"
+          "ACC-017",
+          "SEC-028",
+          "NCH-014"
         ]
       },
       {

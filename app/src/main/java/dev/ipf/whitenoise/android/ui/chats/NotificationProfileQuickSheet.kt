@@ -26,8 +26,8 @@ import dev.ipf.whitenoise.android.notifications.notificationProfileManualUntilMs
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.notificationProfiles
 import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseChoiceRow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilledTonalButton
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetChoiceRow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTerminalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
@@ -173,14 +173,9 @@ private fun ProfileChoices(
     zone: ZoneId,
     onSelect: (String) -> Unit,
 ) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = WhiteNoiseSpacing.Related)
-            .selectableGroup(),
-    ) {
+    Column(Modifier.fillMaxWidth().selectableGroup()) {
         profiles.forEach { profile ->
-            WhiteNoiseChoiceRow(
+            WhiteNoiseSheetChoiceRow(
                 title = profile.label,
                 subtitle = notificationProfileStatus(profile, active = null, zone = zone),
                 selected = profile.id == selectedId,

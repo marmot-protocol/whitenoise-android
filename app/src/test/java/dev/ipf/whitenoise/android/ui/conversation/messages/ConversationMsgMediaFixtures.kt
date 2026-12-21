@@ -37,6 +37,7 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
 import dev.ipf.whitenoise.android.ui.SpeakableTextProjection
 import dev.ipf.whitenoise.android.ui.conversation.TimelineRowMessageBubble
+import dev.ipf.whitenoise.android.ui.conversation.composer.MessageActionPolicy
 import dev.ipf.whitenoise.android.ui.conversation.media.decodeMessageAttachmentImage
 import dev.ipf.whitenoise.android.ui.mdDoc
 import dev.ipf.whitenoise.android.ui.mdEmph
@@ -354,6 +355,7 @@ internal object ConversationMsgMediaFixtures {
         val showSenderAvatar: Boolean = false,
         val collapseLongMessages: Boolean = true,
         val readOnly: Boolean = false,
+        val restrictLocalActions: Boolean = readOnly,
         val ttsHighlightPassage: TtsPassage? = null,
         val ttsReadAloudProgress: TtsReadAloudProgress? = null,
         val quickReactionEmojis: List<String> = emptyList(),
@@ -382,11 +384,10 @@ internal object ConversationMsgMediaFixtures {
                 onEmojiUsed = {},
                 isActionMenuOpen = isActionMenuOpen,
                 onActionMenuOpenChange = onActionMenuOpenChange,
-                onQuickReactionsSave = {},
                 onReplyPreviewClick = {},
                 showSenderAvatar = showSenderAvatar,
                 collapseLongMessages = collapseLongMessages,
-                readOnly = readOnly,
+                actionPolicy = MessageActionPolicy(readOnly, restrictLocalActions),
                 ttsHighlightPassage = ttsHighlightPassage,
                 ttsReadAloudProgress = ttsReadAloudProgress,
             )
@@ -411,6 +412,7 @@ internal object ConversationMsgMediaFixtures {
         val onForwardMenuHandoff: () -> Unit = {},
         val collapseLongMessages: Boolean = false,
         val readOnly: Boolean = false,
+        val restrictLocalActions: Boolean = readOnly,
         val parseMarkdown: suspend (String) -> MarkdownDocumentFfi = { appState.parseMarkdownOrEmpty(it) },
     ) {
         @Composable
@@ -439,12 +441,11 @@ internal object ConversationMsgMediaFixtures {
                 isActionMenuOpen = isActionMenuOpen,
                 onActionMenuOpenChange = onActionMenuOpenChange,
                 onForwardMenuHandoff = onForwardMenuHandoff,
-                onQuickReactionsSave = {},
                 onReplyPreviewClick = {},
                 showSenderName = false,
                 showSenderAvatar = false,
                 collapseLongMessages = collapseLongMessages,
-                readOnly = readOnly,
+                actionPolicy = MessageActionPolicy(readOnly, restrictLocalActions),
                 parseMarkdown = parseMarkdown,
             )
     }

@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
@@ -61,6 +63,8 @@ internal data class AttachmentCollectionTimeline(
     val controlsByRow: Map<String, AttachmentCollectionOperation>,
 )
 
+private const val COLLECTION_DETAILS_TAG = "conversation.attachment.collection.details"
+private val COMPACT_ACTION_PADDING = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
 private val EMPTY_COLLECTION_TIMELINE = AttachmentCollectionTimeline(emptyList(), emptyMap())
 
 /** Project local rows independently of the authoritative timeline and its read/selection state. */
@@ -90,7 +94,7 @@ internal fun collectionTimeline(
 }
 
 /** The live operations of one conversation for [account], oldest first, without admitting or finished ones. */
-private fun Map<String, AttachmentCollectionOperation>.forConversation(
+internal fun Map<String, AttachmentCollectionOperation>.forConversation(
     account: String?,
     groupIdHex: String,
 ): List<AttachmentCollectionOperation> =
@@ -120,7 +124,7 @@ internal fun ConversationController.liveCollectionTimeline(): AttachmentCollecti
 }
 
 /** The bound account when it is the active one and the group is still usable, else null. */
-private fun ConversationController.collectionAccount(): String? =
+internal fun ConversationController.collectionAccount(): String? =
     boundAccountRef?.takeIf { it == appState.activeAccountRef && !group.isRetired && !group.unrecoverable }
 
 /** Collects the registry and projects this conversation's pending rows against the rendered timeline. */
@@ -144,61 +148,101 @@ internal fun rememberAttachmentCollectionTimeline(
     }
 }
 
-/** A local placeholder for a chunk MDK has not yet shown, with its status, Retry and Details. */
+/** A local placeholder for a chunk MDK has not yet shown: its tiles over one status line with Retry and Details. */
 @Composable
 internal fun PendingCollectionTimelineRow(
     row: PendingCollectionRow,
     onDetails: () -> Unit,
     onRetry: () -> Unit,
 ) {
-    val paused = row.operation.paused
-    val failed = row.chunk.state == CollectionChunkState.FAILED
     val status =
         when {
-            paused -> R.string.attachment_collection_state_paused
-            failed -> R.string.attachment_collection_state_failed
-            row.chunk.state == CollectionChunkState.PREPARING -> R.string.attachment_collection_state_preparing
-            row.chunk.state == CollectionChunkState.UPLOADING -> R.string.attachment_collection_state_uploading
-            else -> R.string.attachment_collection_state_queued
+            row.operation.paused -> PendingCollectionStatus.PAUSED
+            row.chunk.state == CollectionChunkState.FAILED -> PendingCollectionStatus.FAILED
+            row.chunk.state == CollectionChunkState.PREPARING -> PendingCollectionStatus.PREPARING
+            row.chunk.state == CollectionChunkState.UPLOADING -> PendingCollectionStatus.UPLOADING
+            else -> PendingCollectionStatus.QUEUED
         }
     Box(Modifier.fillMaxWidth().padding(vertical = 2.dp), contentAlignment = Alignment.CenterEnd) {
         Surface(
             modifier = Modifier.testTag("conversation.attachment.collection.pending"),
-            shape = MaterialTheme.shapes.medium,
+            shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(start = 8.dp, top = 8.dp, end = 4.dp, bottom = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 PendingCollectionTiles(row)
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                FlowRow(
+                    modifier = Modifier.heightIn(min = 32.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (!paused && !failed) CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp)
-                    Text(
-                        stringResource(status),
-                        style = MaterialTheme.typography.labelMedium,
-                        color =
-                            if (failed && !paused) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    )
-                }
-                if (row.isHead) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (failed && !paused) {
-                            TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+                    PendingCollectionStatusLine(status, Modifier.padding(end = 4.dp))
+                    if (row.isHead) {
+                        // Compact padding keeps the actions on the status line; Material keeps the 48dp target.
+                        val compact = Modifier.heightIn(min = 32.dp)
+                        if (status == PendingCollectionStatus.FAILED) {
+                            TextButton(onClick = onRetry, modifier = compact, contentPadding = COMPACT_ACTION_PADDING) {
+                                Text(stringResource(R.string.retry))
+                            }
                         }
-                        CollectionTimelineDetailsButton(onDetails)
+                        TextButton(
+                            onClick = onDetails,
+                            modifier = compact.testTag(COLLECTION_DETAILS_TAG),
+                            contentPadding = COMPACT_ACTION_PADDING,
+                        ) {
+                            Text(stringResource(R.string.details))
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+/** What one pending row shows; only preparing and uploading are actually moving. */
+private enum class PendingCollectionStatus(
+    val label: Int,
+) {
+    QUEUED(R.string.attachment_collection_state_queued),
+    PREPARING(R.string.attachment_collection_state_preparing),
+    UPLOADING(R.string.attachment_collection_state_uploading),
+    FAILED(R.string.attachment_collection_state_failed),
+    PAUSED(R.string.attachment_collection_state_paused),
+}
+
+/** A 14dp glyph and the status label: a spinner only while work runs, a clock while waiting, a warning on failure. */
+@Composable
+private fun PendingCollectionStatusLine(
+    status: PendingCollectionStatus,
+    modifier: Modifier = Modifier,
+) {
+    val color =
+        if (status == PendingCollectionStatus.FAILED) {
+            MaterialTheme.colorScheme.error
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    Row(
+        modifier = modifier.padding(start = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val glyph = Modifier.size(14.dp)
+        when (status) {
+            PendingCollectionStatus.PREPARING, PendingCollectionStatus.UPLOADING ->
+                CircularProgressIndicator(glyph.padding(1.dp), color = color, strokeWidth = 1.5.dp)
+            PendingCollectionStatus.QUEUED -> Icon(painterResource(R.drawable.ic_pending), null, glyph, tint = color)
+            PendingCollectionStatus.PAUSED -> Icon(painterResource(R.drawable.ic_pause), null, glyph, tint = color)
+            PendingCollectionStatus.FAILED -> Icon(painterResource(R.drawable.ic_warning), null, glyph, tint = color)
+        }
+        Text(
+            stringResource(status.label),
+            style = MaterialTheme.typography.labelMedium,
+            color = color,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
     }
 }
 
@@ -229,7 +273,7 @@ private fun PendingCollectionTiles(row: PendingCollectionRow) {
 /** The Details control that opens the collection panel. */
 @Composable
 internal fun CollectionTimelineDetailsButton(onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.testTag("conversation.attachment.collection.details")) {
+    TextButton(onClick = onClick, modifier = Modifier.testTag(COLLECTION_DETAILS_TAG)) {
         Text(stringResource(R.string.details))
     }
 }

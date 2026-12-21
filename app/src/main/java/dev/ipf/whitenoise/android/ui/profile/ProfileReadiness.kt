@@ -14,7 +14,6 @@ import kotlinx.coroutines.CancellationException
 /** Screen-local presentation of native metadata; optional public fields never determine readiness. */
 internal data class ProfileReadiness(
     @param:StringRes val summary: Int,
-    val fields: List<Boolean> = emptyList(),
 ) {
     companion object {
         val Loading = ProfileReadiness(R.string.profile_readiness_loading)
@@ -30,22 +29,19 @@ internal fun profileReadiness(profile: UserProfileMetadataFfi): ProfileReadiness
             .orEmpty()
             .ifBlank { profile.name.orEmpty() }
             .isBlank()
-    val fields =
-        listOf(
-            named,
-            !profile.picture.isNullOrBlank(),
-            !profile.about.isNullOrBlank(),
-            !profile.banner.isNullOrBlank(),
-            !profile.nip05.isNullOrBlank(),
-            !profile.lud16.isNullOrBlank(),
-        )
+    val hasAllOptionalDetails =
+        !profile.picture.isNullOrBlank() &&
+            !profile.about.isNullOrBlank() &&
+            !profile.banner.isNullOrBlank() &&
+            !profile.nip05.isNullOrBlank() &&
+            !profile.lud16.isNullOrBlank()
     val summary =
         when {
             !named -> R.string.profile_readiness_setup
-            fields.all { it } -> R.string.profile_readiness_ready
+            hasAllOptionalDetails -> R.string.profile_readiness_ready
             else -> R.string.profile_readiness_optional
         }
-    return ProfileReadiness(summary, fields)
+    return ProfileReadiness(summary)
 }
 
 /** Retains only a screen projection, never another profile store; failed refreshes retain known authoritative state. */

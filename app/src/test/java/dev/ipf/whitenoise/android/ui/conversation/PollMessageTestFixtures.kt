@@ -308,7 +308,6 @@ open class PollMessageTestFixtures(
             onEmojiUsed = {},
             isActionMenuOpen = menuOpen,
             onActionMenuOpenChange = onMenuChange,
-            onQuickReactionsSave = {},
             onReplyPreviewClick = {},
             composerGate = if (readOnly) ComposerGate.NOTICE else ComposerGate.COMPOSER,
             collapseLongMessages = true,

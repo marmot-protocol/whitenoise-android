@@ -90,6 +90,13 @@ internal class AppProfilePresentations(
 
     internal fun notificationDisplayNameHint(accountIdHex: String): String? = notificationDisplayNameHints[accountIdHex]
 
+    /** Lock-free, non-mutating warm display name lookup without acquiring profile or revision locks (#5662). */
+    internal fun peekChatMemberNameOrNull(accountIdHex: String): String? =
+        resolvedProfileDisplayName(
+            profileDisplayName = profilePresentations.peek(accountIdHex)?.displayName,
+            notificationDisplayNameHint = notificationDisplayNameHints.peek(accountIdHex),
+        )
+
     /** Cached name for composition: the presentation name, else the notification hint, read under one lock. */
     internal fun cachedChatMemberName(accountIdHex: String): String? =
         synchronized(lock) {
@@ -117,13 +124,34 @@ internal class AppProfilePresentations(
         registry: ScopedCacheRegistry,
         name: String,
         maxEntries: Int,
-    ): ScopedCache<String, V> = ScopedCache(registry, name, maxEntries, lock)
+        lockFreePeek: Boolean = false,
+    ): ScopedCache<String, V> = ScopedCache(registry, name, maxEntries, lock, lockFreePeek = lockFreePeek)
+
+    // Store no pixels or trust decisions. Cleared alongside the other account-scoped presentations.
+    internal val openedPeerAvatars =
+        ScopedCache<String, OpenedPeerAvatar>(
+            registry,
+            "opened-peer-avatars",
+            MAX_OPENED_AVATARS,
+            lock,
+            observable = true,
+        )
 
     private val profilePresentations =
-        profileCache<ProfilePresentation>(registry, "profile-presentations", MAX_PROFILE_PRESENTATION_CACHE_ENTRIES)
+        profileCache<ProfilePresentation>(
+            registry,
+            "profile-presentations",
+            MAX_PROFILE_PRESENTATION_CACHE_ENTRIES,
+            lockFreePeek = true,
+        )
 
     private val notificationDisplayNameHints =
-        profileCache<String>(registry, "notification-display-name-hints", MAX_PROFILE_PRESENTATION_CACHE_ENTRIES)
+        profileCache<String>(
+            registry,
+            "notification-display-name-hints",
+            MAX_PROFILE_PRESENTATION_CACHE_ENTRIES,
+            lockFreePeek = true,
+        )
 
     // Materialized profile metadata, populated off-main by [refreshProfile].
     // Read accessors serve from here so composition never crosses the FFI.
@@ -369,8 +397,9 @@ internal class AppProfilePresentations(
     @Suppress("MaxLineLength")
     internal fun cachedUserProfile(accountIdHex: String): UserProfileMetadataFfi? = synchronized(lock) { userProfiles[accountIdHex] }
 
+    /** Reads the cached profile presentation for [accountIdHex], subscribing only to that account's revision. */
     internal fun profilePresentation(accountIdHex: String): ProfilePresentation {
-        profileRevision
+        profileAccountRevisionForCompose(accountIdHex)
         cached(accountIdHex)?.let { return it }
         // Cache miss: never cross the FFI on the caller's thread — these
         // accessors run during composition. Materialize from local storage
@@ -536,6 +565,7 @@ internal class AppProfilePresentations(
     internal fun notifyProfilesChanged() {
         assertMainThread { "notifyProfilesChanged" }
         synchronized(lock) {
+            openedPeerAvatars.clear()
             profilePresentations.clear()
             userProfiles.clear()
             pendingAvatarPreWarms.clear()
@@ -545,8 +575,16 @@ internal class AppProfilePresentations(
     }
 }
 
+/** Identifies one profile picture loaded by the profile sheet during this viewer's current cache lifetime. */
+internal data class OpenedPeerAvatar(
+    val viewer: String,
+    val url: String,
+    val lifetime: Long,
+)
+
 private const val PROFILE_REFRESH_FANOUT = 6
 internal const val PROFILE_MATERIALIZATION_FANOUT = 4
+private const val MAX_OPENED_AVATARS = 64
 private const val MAX_PROFILE_PRESENTATION_CACHE_ENTRIES = 4096
 private const val MAX_USER_PROFILE_CACHE_ENTRIES = 4096
 private const val MAX_PENDING_AVATAR_PREWARMS = 64

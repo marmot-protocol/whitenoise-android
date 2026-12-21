@@ -12,4 +12,19 @@
     <string name="setting_from_device">De l\'appareil</string>
     <string name="setting_from_account">Du compte</string>
     <string name="setting_this_chat">Cette discussion</string>
+    <string name="setting_this_account">Ce compte</string>
+    <string name="setting_use_account_default">Utiliser la valeur par défaut du compte</string>
+    <string name="setting_use_device_default">Utiliser la valeur par défaut de l\'appareil</string>
+    <string name="setting_use_theme_colors">Utiliser les couleurs du thème</string>
+    <string name="chat_settings_reading_appearance">Lecture et apparence</string>
+    <string name="chat_settings_controls">Commandes de la discussion</string>
+    <string name="chat_translation_settings">Traduction</string>
+    <string name="setting_custom">Personnalisé</string>
+    <string name="setting_inherited_defaults">Valeurs par défaut héritées</string>
+    <string name="setting_all_themes">S\'applique à tous les thèmes</string>
+    <plurals name="chat_settings_folder_count">
+        <item quantity="one">%1$d dossier</item>
+        <item quantity="other">%1$d dossiers</item>
+    </plurals>
+    <string name="quick_reactions">Réactions rapides</string>
 </resources>

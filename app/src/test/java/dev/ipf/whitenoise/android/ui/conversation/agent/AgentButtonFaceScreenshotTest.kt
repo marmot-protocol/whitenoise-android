@@ -23,10 +23,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 
-/**
- * The collapsed agent button's faces on a narrow phone, and its 1.5 s hold driven on the test clock. Each timing test
- * checks every step, so a change to the hold order or deadline fails here.
- */
+/** The collapsed selector's marks, live worker order and mention priority on a narrow phone. */
 @Config(qualifiers = "w320dp-h640dp-xhdpi")
 class AgentButtonFaceScreenshotTest : ShotsComposeV2Test() {
     /** Single, idle-multiple, working-multiple, targeted, target-behind and same-lab faces in the light theme. */
@@ -41,23 +38,20 @@ class AgentButtonFaceScreenshotTest : ShotsComposeV2Test() {
     /** The same same-lab pair in AMOLED, right-to-left and a large font. */
     @Test fun sameLabPairAmoledRtlLarge() = recordPair(dark = true, rtl = true, fontScale = 1.3f, "amoled_rtl_large")
 
-    /** The front agent stays for 1.5 s after it stops, then the button falls back to the shared mark. */
-    @Test fun frontHoldEndsAtItsDeadline() {
+    /** Without a mention, the shared mark returns as soon as the last agent stops. */
+    @Test fun lastWorkerStopsShowingWhenIdle() {
         var entries by mutableStateOf(listOf(codexWorking, claude))
         setSelector { entries }
         assertButton("Codex, working. Agent options")
 
         composeRule.mainClock.autoAdvance = false
         Snapshot.withMutableSnapshot { entries = listOf(codex, claude) }
-        composeRule.mainClock.advanceTimeBy(BEFORE_HOLD_ENDS_MILLIS)
-        assertButton("Codex, ready. Agent options")
-
-        composeRule.mainClock.advanceTimeBy(HOLD_END_MARGIN_MILLIS)
+        composeRule.mainClock.advanceTimeByFrame()
         assertButton("2 agents in this chat. Agent options")
     }
 
-    /** An agent that resumes within its hold keeps the front, even though another worker is listed first. */
-    @Test fun resumingCancelsThePendingRelease() {
+    /** Keeps the current front worker through a list reorder and hands off when that agent stops. */
+    @Test fun keepsTheFrontWhileThatAgentWorks() {
         var entries by mutableStateOf(listOf(codexWorking, claude))
         setSelector { entries }
         Snapshot.withMutableSnapshot { entries = listOf(claudeWorking, codexWorking) }
@@ -66,41 +60,33 @@ class AgentButtonFaceScreenshotTest : ShotsComposeV2Test() {
 
         composeRule.mainClock.autoAdvance = false
         Snapshot.withMutableSnapshot { entries = listOf(claudeWorking, codex) }
-        composeRule.mainClock.advanceTimeBy(STEP_MILLIS)
-        assertButton("Codex, ready. Agent options. Also working: Claude Code")
+        composeRule.mainClock.advanceTimeByFrame()
+        assertButton("Claude Code, working. Agent options")
 
         Snapshot.withMutableSnapshot { entries = listOf(claudeWorking, codexWorking) }
-        composeRule.mainClock.advanceTimeBy(STEP_MILLIS)
-        assertButton("Codex, working. Agent options. Also working: Claude Code")
+        composeRule.mainClock.advanceTimeByFrame()
+        assertButton("Claude Code, working. Agent options. Also working: Codex")
     }
 
-    /** When the front's hold ends while the rear agent pauses, the rear agent moves to the front until its own ends. */
-    @Test fun staggeredPausesKeepAnAgentShown() {
+    /** The saved mention stays on the button as the other agent starts and stops. */
+    @Test fun workingAgentLeavesTheStackWhenItStops() {
         var entries by mutableStateOf(listOf(codexWorking, claudeWorking))
         setSelector { entries }
-        assertButton("Codex, working. Agent options. Also working: Claude Code")
-
         composeRule.mainClock.autoAdvance = false
-        Snapshot.withMutableSnapshot { entries = listOf(codex, claudeWorking) }
-        composeRule.mainClock.advanceTimeBy(STEP_MILLIS)
-        assertButton("Codex, ready. Agent options. Also working: Claude Code")
-        assertRearMark(shown = true)
-
-        Snapshot.withMutableSnapshot { entries = listOf(codex, claude) }
+        val target = codex.copy(targeted = true)
+        Snapshot.withMutableSnapshot { entries = listOf(target, claudeWorking) }
         composeRule.mainClock.advanceTimeByFrame()
-        assertButton("Codex, ready. Agent options")
+        assertButton("Codex, ready. Agent options. Also working: Claude Code. Addressed to Codex")
         assertRearMark(shown = true)
 
-        composeRule.mainClock.advanceTimeBy(STEP_MILLIS)
-        assertButton("Claude Code, ready. Agent options")
+        Snapshot.withMutableSnapshot { entries = listOf(target, claude) }
+        composeRule.mainClock.advanceTimeByFrame()
+        assertButton("Codex, ready. Agent options. Addressed to Codex")
         assertRearMark(shown = false)
-
-        composeRule.mainClock.advanceTimeBy(PAST_HOLD_END_MILLIS)
-        assertButton("2 agents in this chat. Agent options")
     }
 
-    /** With the front agent held steady, a new mention target changes TalkBack without moving either logo. */
-    @Test fun targetingRearAgentChangesDescriptionOnly() {
+    /** The mention brings its agent to the front and adds the badge, even when both agents are working. */
+    @Test fun targetingRearAgentBringsItToTheFront() {
         var targeted by mutableStateOf(false)
         composeRule.setFeatureShotSurface(darkTheme = false) {
             CompositionLocalProvider(LocalSystemAnimationsEnabled provides false) {
@@ -112,17 +98,16 @@ class AgentButtonFaceScreenshotTest : ShotsComposeV2Test() {
                 AgentSelectorButton(face, expanded = false, onClick = {}, agentCount = 2)
             }
         }
-        val button = composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
-        val workers = "Codex, working. Agent options. Also working: Claude Code"
-        assertButton(workers)
-        val before = button.captureToImage().asAndroidBitmap()
+        val badge = composeRule.onNodeWithTag(AGENT_SELECTOR_MENTION_BADGE_TAG, useUnmergedTree = true)
+        assertButton("Codex, working. Agent options. Also working: Claude Code")
+        badge.assertDoesNotExist()
         composeRule.runOnIdle { targeted = true }
-        assertButton("$workers. Your messages mention Claude Code")
-        assertTrue("Targeting changed the stacked marks", before.sameAs(button.captureToImage().asAndroidBitmap()))
+        assertButton("Claude Code, working. Agent options. Also working: Codex. Addressed to Claude Code")
+        badge.assertExists()
     }
 
-    /** The working agent behind a held front mark still breathes while targeted. */
-    @Test fun targetedRearMarkBreathes() {
+    /** The working agent behind the mention target still breathes. */
+    @Test fun workerBehindTheMentionTargetBreathes() {
         val face =
             agentButtonFace(
                 entries = listOf(codexWorking, claudeWorking.copy(targeted = true)),
@@ -245,18 +230,6 @@ class AgentButtonFaceScreenshotTest : ShotsComposeV2Test() {
 
     private companion object {
         const val TAG = "agent-button-face"
-
-        /** One step of a staggered pause: two of them pass the 1.5 s hold. */
-        const val STEP_MILLIS = 1_000L
-
-        /** Just short of the 1.5 s hold. */
-        const val BEFORE_HOLD_ENDS_MILLIS = 1_400L
-
-        /** From just short of the hold's end to just past it. */
-        const val HOLD_END_MARGIN_MILLIS = 200L
-
-        /** Enough to pass the end of any hold still running. */
-        const val PAST_HOLD_END_MILLIS = 2_000L
 
         /** Half of one full reverse-repeating breath cycle (high alpha at 0 ms -> low alpha at 2000 ms). */
         const val BREATH_HALF_PERIOD_MILLIS = 2_000L

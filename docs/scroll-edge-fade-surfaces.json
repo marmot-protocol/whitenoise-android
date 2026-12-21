@@ -733,7 +733,7 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/AgentCommandSuggestions.kt",
       "calls": {
-        "fadingVerticalScroll": 1
+        "WhiteNoiseLazyColumn": 1
       },
       "family": "conversation/composer",
       "policy": "ordinary",
@@ -1263,10 +1263,11 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",
       "calls": {
-        "WhiteNoiseLazyColumn": 1
+        "WhiteNoiseLazyColumn": 1,
+        "fadingVerticalScroll": 1
       },
       "family": "onboarding",
-      "policy": "ordinary",
+      "policy": "Scroll the saved-profile disclosure while keeping the dialog actions reachable at large text.",
       "test_ids": [
         "SCR-001",
         "SCR-002",
@@ -1933,7 +1934,7 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HeaderShortcutsEditor.kt",
       "calls": {
-        "fadingVerticalScroll": 1
+        "SettingsList": 1
       },
       "family": "settings",
       "policy": "ordinary",

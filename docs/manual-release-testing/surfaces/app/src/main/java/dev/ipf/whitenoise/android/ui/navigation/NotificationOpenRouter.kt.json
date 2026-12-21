@@ -20,6 +20,14 @@
           "NTF-015",
           "NTF-009"
         ]
+      },
+      {
+        "surface": "Notification tap skips a profile awaiting setup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/NotificationOpenRouter.kt",
+        "anchor": "private fun resolveStep(",
+        "test_ids": [
+          "ONB-024"
+        ]
       }
     ]
   },

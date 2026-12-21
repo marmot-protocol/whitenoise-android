@@ -3,7 +3,7 @@ name: presentation-selection-autoread-default
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertVisible: Read messages aloud
-- assertVisible: "Default · On.*"
-- tapOn: "Default · On.*"
+- assertVisible: "Use account default.*"
+- tapOn: "Use account default.*"
 - assertVisible:
     id: presentation.complete

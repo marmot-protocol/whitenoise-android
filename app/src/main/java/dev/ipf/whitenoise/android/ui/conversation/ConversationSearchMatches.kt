@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.core.MessageSearchConstraints
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroup
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchLookupResult
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
 import dev.ipf.whitenoise.android.ui.chats.messageSearchConstraintsFor
@@ -26,6 +27,14 @@ internal class ConversationSearchMatches(
     val scanStatus: ConversationSearchScanStatus,
 )
 
+private val EMPTY_CONVERSATION_SEARCH_MATCHES =
+    ConversationSearchMatches(
+        matches = emptyList(),
+        matchIds = emptyList(),
+        activeIndex = -1,
+        scanStatus = ConversationSearchScanStatus.IDLE,
+    )
+
 /**
  * Matches the open conversation's search query and filters against the loaded timeline for instant feedback, scans
  * the full local history behind it, and keeps the navigation state's pinned match on a real match.
@@ -40,6 +49,8 @@ internal fun rememberConversationSearchMatches(
     searchControls: ConversationSearchControls,
     renderedTimeline: List<TimelineMessage>,
 ): ConversationSearchMatches {
+    val hasSearchRequest = navigationState.searchQuery.isNotBlank() || conversationSearchState.messageFiltersActive
+    if (!navigationState.searchOpen && !hasSearchRequest) return EMPTY_CONVERSATION_SEARCH_MATCHES
     val searchConstraints =
         remember(
             conversationSearchState.senderFilters,
@@ -48,7 +59,6 @@ internal fun rememberConversationSearchMatches(
         ) {
             messageSearchConstraintsFor(conversationSearchState)
         }
-    val hasSearchRequest = navigationState.searchQuery.isNotBlank() || conversationSearchState.messageFiltersActive
     val historySearchResult =
         rememberConversationHistoryScan(
             appState = appState,
@@ -92,11 +102,7 @@ internal fun rememberConversationSearchMatches(
     )
 }
 
-// Full local-store matches: the loaded-window derivation is instant
-// feedback while typing; the exhaustive history scan is the authority once
-// it lands, so a result cannot depend on incidental scroll history. The
-// effect restarting on each keystroke cancels a superseded scan, and the
-// debounce keeps typing from firing one scan per character.
+/** The debounced local-store scan supersedes the loaded-window results when it completes. */
 @Composable
 @Suppress("LongParameterList") // One parameter per search input owner, so a stale capture cannot hide.
 private fun rememberConversationHistoryScan(
@@ -109,6 +115,7 @@ private fun rememberConversationHistoryScan(
     hasSearchRequest: Boolean,
 ): GlobalSearchLookupResult<List<ConversationSearchMatch>?>? {
     val conversationAccountRef = controller.boundAccountRef
+    val hiddenIds = appState.hiddenMessageIdsInGroup(conversationAccountRef, controller.group.groupIdHex)
     val historySearchRequest =
         remember(
             controller,
@@ -117,6 +124,7 @@ private fun rememberConversationHistoryScan(
             searchControls.includesConversation,
             appState.runtimeGeneration,
             navigationState.historySearchRetryGeneration,
+            hiddenIds,
         ) { Any() }
     return rememberGlobalSearchLookup(
         historySearchRequest,
@@ -138,11 +146,7 @@ private fun rememberConversationHistoryScan(
     }
 }
 
-// Restrict to rows that carry a user-typed body, then run the
-// shared substring matcher over those bodies and map the hit
-// indices back to message ids (timeline order preserved).
-// Snapshot the body once per row so the displayed (post-edit)
-// text used for matching is the same text used to map hits.
+/** Apply the same body, filename and content filters to the loaded rows, using their displayed edits. */
 private fun loadedWindowSearchMatches(
     controller: ConversationController,
     renderedTimeline: List<TimelineMessage>,
@@ -155,7 +159,7 @@ private fun loadedWindowSearchMatches(
                 record,
                 MessageSearch.normalize(query),
                 searchConstraints,
-                bodyScanLimit = Int.MAX_VALUE,
+                normalizeBodyWhitespace = true,
             )
         ) {
             ConversationSearchMatch(

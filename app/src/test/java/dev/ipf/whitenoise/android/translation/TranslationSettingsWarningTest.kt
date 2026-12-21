@@ -32,11 +32,11 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.appModuleSource
-import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.ScopedPreferenceKey
 import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
 import dev.ipf.whitenoise.android.state.ScopedSettingSpec
+import dev.ipf.whitenoise.android.state.SettingLevel
 import dev.ipf.whitenoise.android.state.SettingOwner
 import dev.ipf.whitenoise.android.state.SettingScope
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -136,8 +136,37 @@ class TranslationSettingsWarningTest {
         state.save(chat, enabled = false)
         composeRule.setContent { WhiteNoiseTheme { ChatPicker(state, TRANSLATION_ENABLED) } }
         val onLabel = context.getString(R.string.setting_on)
-        composeRule.onNodeWithText(context.getString(R.string.setting_default_value, onLabel)).performClick()
+        val defaultLabel = context.getString(R.string.setting_use_account_default)
+        composeRule.onNode(hasText(defaultLabel) and hasText(onLabel)).performClick()
         awaitSaved { state.translationSettings(chat).enabled.explicitValue == null }
+        assertTrue(state.translationChoiceForChat(ACCOUNT, GROUP).enabled)
+    }
+
+    /** The combined page saves mode and language separately, returning from language search after a choice. */
+    @Test
+    fun scopedTranslationKeepsItsPageOpenAfterChangingModeAndLanguage() {
+        val state = appState()
+        state.save(SettingScope.Account(chat.owner), enabled = false, target = "de")
+        state.save(chat, target = "fr")
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                ScopedTranslationSettingsPage(
+                    mode = chatRequest(state, TRANSLATION_ENABLED, onDismiss = {}),
+                    language = chatRequest(state, TRANSLATION_TARGET, onDismiss = {}),
+                    languageTag = "scoped.translation.target",
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText(context.getString(R.string.translation_privacy_warning)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.setting_on)).performClick()
+        awaitSaved { state.translationSettings(chat).enabled.explicitValue == true }
+        composeRule.onNodeWithTag("scoped.translation.target").performScrollTo().performClick()
+        searchLanguages("Slovak")
+        composeRule.onNode(languageRow("Slovak")).performClick()
+        awaitSaved { state.translationSettings(chat).target.explicitValue == "sk" }
+        composeRule.onNodeWithTag("translation.language.search").assertDoesNotExist()
+        composeRule.onNodeWithTag("scoped.translation.target").assert(hasText("Slovak"))
         assertTrue(state.translationChoiceForChat(ACCOUNT, GROUP).enabled)
     }
 
@@ -152,7 +181,7 @@ class TranslationSettingsWarningTest {
         composeRule
             .onNodeWithTag("translation.language.default")
             .assertIsDisplayed()
-            .assert(hasText(context.getString(R.string.setting_default_value, "German")))
+            .assert(hasText(context.getString(R.string.setting_use_account_default)) and hasText("German"))
             .assertIsNotSelected()
             .performClick()
         composeRule.waitForIdle()
@@ -181,7 +210,7 @@ class TranslationSettingsWarningTest {
         val choose = context.getString(R.string.translation_choose_language)
         composeRule
             .onNodeWithTag("translation.language.default")
-            .assert(hasText(context.getString(R.string.setting_default_value, choose)))
+            .assert(hasText(context.getString(R.string.setting_use_account_default)) and hasText(choose))
         composeRule.onNode(hasText("Norwegian Nynorsk", substring = true)).assertDoesNotExist()
     }
 
@@ -190,8 +219,11 @@ class TranslationSettingsWarningTest {
     fun chatSettingsFooterShowsRecoveryAndTheEngineAction() {
         storeRaw(chat, "zh-Hant")
         val state = appState()
-        val controller = ConversationController(state, initialGroup = UiOtherFixtures.groupRecord(GROUP, "n-$GROUP"))
-        composeRule.setContent { WhiteNoiseTheme { TranslationChatSettingsFooter(state, controller) } }
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                ScopedTranslationSettingsFooter(state.settingForChat(TRANSLATION_TARGET.key, GROUP, ACCOUNT).value)
+            }
+        }
         composeRule.onNodeWithTag("translation.target_recovery").assertIsDisplayed()
         composeRule.onNodeWithTag("translation.engine").assertIsDisplayed()
         state.save(chat, target = "fr")
@@ -309,10 +341,9 @@ class TranslationSettingsWarningTest {
         assertFalse(preferences.providerNoticeAccepted())
         composeRule.onNodeWithText(context.getString(R.string.translation_privacy_warning)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.accept)).performClick()
-        composeRule.mainClock.advanceTimeBy(80)
         composeRule.runOnIdle {
-            assertFalse(preferences.providerNoticeAccepted())
-            assertEquals(0, translated)
+            assertTrue(preferences.providerNoticeAccepted())
+            assertEquals(1, translated)
         }
         composeRule.mainClock.advanceTimeBy(400)
         composeRule.runOnIdle {
@@ -366,16 +397,20 @@ class TranslationSettingsWarningTest {
     ) {
         var open by remember { mutableStateOf(true) }
         if (!open) return
-        ScopedSettingPicker(
-            spec,
-            ScopedSettingEditRequest(
-                explicit = state.settingForChat(spec.key, GROUP, ACCOUNT).explicitValue,
-                parent = state.settingChatParent(spec.key, ACCOUNT),
-                onDismiss = { open = false },
-                onSelect = { state.updateSettingInChat(spec.key, GROUP, it, ACCOUNT) },
-            ),
-        )
+        ScopedSettingPicker(spec, chatRequest(state, spec) { open = false })
     }
+
+    private fun <T : Any> chatRequest(
+        state: WhiteNoiseAppState,
+        spec: ScopedSettingSpec<T>,
+        onDismiss: () -> Unit,
+    ) = ScopedSettingEditRequest(
+        explicit = state.settingForChat(spec.key, GROUP, ACCOUNT).explicitValue,
+        parent = state.settingChatParent(spec.key, ACCOUNT),
+        onDismiss = onDismiss,
+        onSelect = { state.updateSettingInChat(spec.key, GROUP, it, ACCOUNT) },
+        level = SettingLevel.Chat,
+    )
 
     /** Creates the picker state with one loaded account. */
     private fun appState() =

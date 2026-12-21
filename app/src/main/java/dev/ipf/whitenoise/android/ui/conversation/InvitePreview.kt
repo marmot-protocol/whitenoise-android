@@ -40,7 +40,6 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupRosterLoadState
 import dev.ipf.whitenoise.android.state.LookalikeMatchRequest
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.dismissLookalikeWarning
 import dev.ipf.whitenoise.android.state.signedInSigningAccountIds
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
@@ -140,7 +139,7 @@ internal fun ConversationInviteActions(
     val accountRef = controller.boundAccountRef ?: appState.activeAccountRef
     val brandTrustHandled =
         isOfficialOrBrandImpersonator(inviterAccount, inviterPublishedName ?: inviterName, inviterNip05)
-    val lookalikeMatch =
+    val lookalikeNotice =
         if (brandTrustHandled) {
             null
         } else {
@@ -151,6 +150,7 @@ internal fun ConversationInviteActions(
                     candidateHex = inviterAccount,
                     candidateLabels = listOfNotNull(inviterPublishedName, inviterName),
                     candidateNip05 = inviterNip05,
+                    candidatePictureUrl = inviterProfile?.picture,
                 ),
             )
         }
@@ -165,13 +165,12 @@ internal fun ConversationInviteActions(
             inviterPublishedName = inviterPublishedName,
             inviterNip05 = inviterNip05,
             warningBanner =
-                lookalikeMatch?.let { match ->
+                lookalikeNotice?.let { notice ->
                     {
                         LookalikeWarningBanner(
-                            match = match,
-                            onDismiss = {
-                                appState.dismissLookalikeWarning(accountRef, inviterAccount, match.matchedAccountIdHex)
-                            },
+                            match = notice.match,
+                            dismissEnabled = notice.dismissEnabled,
+                            onDismiss = notice::dismiss,
                         )
                     }
                 },

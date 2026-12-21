@@ -4,6 +4,8 @@ package dev.ipf.whitenoise.android.ui.group
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -15,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -47,12 +50,12 @@ internal const val CHAT_ENCRYPTION_STATUS_TAG = "chat_info.encryption_status"
 /** Proven encryption/upgrade status shown in Chat and Group Info when MDK state confirms it. */
 internal enum class ChatEncryptionStatus(
     @StringRes val titleRes: Int,
-    @StringRes val subtitleRes: Int,
+    @StringRes val subtitleRes: Int?,
     @DrawableRes val iconRes: Int,
 ) {
     QUANTUM_SAFE(
         titleRes = R.string.chat_encryption_quantum_safe_title,
-        subtitleRes = R.string.chat_encryption_quantum_safe_subtitle,
+        subtitleRes = null,
         iconRes = R.drawable.ic_quantum_safe_lock,
     ),
     UPGRADING(
@@ -143,14 +146,7 @@ internal fun rememberChatEncryptionStatus(
     return resolveChatEncryptionStatus(group, controller.isSelfMember, mlsState)
 }
 
-/** Displays the Chat/Group Info encryption status section when proven, or renders nothing when hidden. */
-@Composable
-internal fun GroupDetailsEncryptionStatusSection(inputs: GroupDetailsOverviewInputs) {
-    val status = rememberChatEncryptionStatus(inputs.sheets.appState, inputs.sheets.controller)
-    ChatEncryptionStatusSection(status)
-}
-
-/** Stateless encryption status card shared by live Chat/Group Info and screenshot/unit tests. */
+/** Renders quiet confirmation for protected chats and detailed notices for interrupted upgrades. */
 @Composable
 internal fun ChatEncryptionStatusSection(
     status: ChatEncryptionStatus?,
@@ -159,7 +155,10 @@ internal fun ChatEncryptionStatusSection(
     if (status == null) return
     val iconTint =
         when (status) {
-            ChatEncryptionStatus.QUANTUM_SAFE -> MaterialTheme.statusColors.success
+            ChatEncryptionStatus.QUANTUM_SAFE -> {
+                QuantumSafeChatFooter(status, modifier)
+                return
+            }
             ChatEncryptionStatus.UPGRADING -> MaterialTheme.colorScheme.primary
             ChatEncryptionStatus.UPGRADED_NOT_RECEIVED -> MaterialTheme.statusColors.warning
             ChatEncryptionStatus.UPGRADED_DISMISSED -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -171,7 +170,7 @@ internal fun ChatEncryptionStatusSection(
             SettingsGroupPanel(context) {
                 SettingsRichRow(
                     headlineContent = { Text(stringResource(status.titleRes)) },
-                    supportingContent = { Text(stringResource(status.subtitleRes)) },
+                    supportingContent = { status.subtitleRes?.let { Text(stringResource(it)) } },
                     leadingContent = {
                         Icon(
                             painter = painterResource(status.iconRes),
@@ -183,5 +182,36 @@ internal fun ChatEncryptionStatusSection(
                 )
             }
         }
+    }
+}
+
+/** Leaves the status visible below chat controls in the same style as supporting settings copy. */
+@Composable
+private fun QuantumSafeChatFooter(
+    status: ChatEncryptionStatus,
+    modifier: Modifier,
+) {
+    Row(
+        modifier =
+            modifier
+                .padding(
+                    start = WhiteNoiseSpacing.SettingsSectionInset,
+                    top = WhiteNoiseSpacing.FormField,
+                    end = WhiteNoiseSpacing.SettingsSectionInset,
+                ).testTag(CHAT_ENCRYPTION_STATUS_TAG),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+    ) {
+        Icon(
+            painter = painterResource(status.iconRes),
+            contentDescription = null,
+            tint = MaterialTheme.statusColors.success,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = stringResource(status.titleRes),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }

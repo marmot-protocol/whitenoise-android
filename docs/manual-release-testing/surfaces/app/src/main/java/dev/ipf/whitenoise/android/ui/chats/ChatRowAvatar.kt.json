@@ -9,6 +9,7 @@
         "anchor": "fun ChatRowAvatar(",
         "test_ids": [
           "CHL-006",
+          "CHL-017",
           "PRO-012"
         ]
       },
@@ -27,6 +28,7 @@
         "anchor": "fun ChatListItemAvatar(",
         "test_ids": [
           "CHL-001",
+          "CHL-017",
           "FIND-021",
           "PRO-012",
           "SEC-014"

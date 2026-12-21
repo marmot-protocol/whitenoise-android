@@ -17,7 +17,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
 import org.robolectric.annotation.Config
 
-/** Relays with a missing inbox list: statuses, Refresh and Publish actions, three relays and Restore defaults. */
+/** Relays with a missing inbox list: statuses, the Refresh action, posting relays and Restore defaults. */
 @Config(qualifiers = "en-w360dp-h1100dp-mdpi")
 class RelaysScreenScreenshotTest : ShotsComposeTest() {
     @Test fun lightTheme() = capture(name = "relay_settings_light.png")
@@ -57,7 +57,6 @@ class RelaysScreenScreenshotTest : ShotsComposeTest() {
                     onOpenRelay = {},
                     onAdd = {},
                     onRefresh = {},
-                    onPublishMissing = {},
                     onRestore = {},
                 )
             }
@@ -69,7 +68,7 @@ class RelaysScreenScreenshotTest : ShotsComposeTest() {
         val DEFAULT_LISTS =
             relayLists(
                 nip65 = listOf("wss://relay.example.com", "wss://relay.us.whitenoise.chat"),
-                inbox = listOf("wss://relay.example.com", "wss://inbox.example.com"),
+                inbox = emptyList(),
                 missing = listOf(MissingRelayListKindFfi.INBOX),
                 defaults = listOf("wss://relay.us.whitenoise.chat"),
             )

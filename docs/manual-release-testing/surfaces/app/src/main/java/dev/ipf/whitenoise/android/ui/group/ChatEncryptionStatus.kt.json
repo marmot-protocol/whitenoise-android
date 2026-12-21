@@ -12,9 +12,9 @@
         ]
       },
       {
-        "surface": "GroupDetailsEncryptionStatusSection",
+        "surface": "QuantumSafeChatFooter",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
-        "anchor": "fun GroupDetailsEncryptionStatusSection(",
+        "anchor": "fun QuantumSafeChatFooter(",
         "test_ids": [
           "GRP-057"
         ]
@@ -33,14 +33,6 @@
         "surface": "R.string.chat_encryption_quantum_safe_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
         "anchor": "R.string.chat_encryption_quantum_safe_title",
-        "test_ids": [
-          "GRP-057"
-        ]
-      },
-      {
-        "surface": "R.string.chat_encryption_quantum_safe_subtitle",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
-        "anchor": "R.string.chat_encryption_quantum_safe_subtitle",
         "test_ids": [
           "GRP-057"
         ]

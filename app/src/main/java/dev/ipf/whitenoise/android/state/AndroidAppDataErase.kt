@@ -3,33 +3,39 @@ package dev.ipf.whitenoise.android.state
 import android.app.ActivityManager
 import android.app.NotificationManager
 import android.content.Context
+import android.view.inspector.WindowInspector
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import dev.ipf.whitenoise.android.notifications.ConversationShortcutWrites
 import dev.ipf.whitenoise.android.notifications.genericNotificationShortcut
-import dev.ipf.whitenoise.android.ui.common.clearOwnedSensitiveClipboard
+import dev.ipf.whitenoise.android.ui.common.clearOwnedSensitiveClipboardBeforeStorageClear
 import dev.ipf.whitenoise.android.widget.ConversationWidgets
 
 /**
- * Clears what Android keeps for White Noise and returns whether Android accepted the clear (#3661). Surfaces that
+ * Clears what Android keeps for White Noise once the app can finish its platform cleanup (#3661). Surfaces that
  * live outside the app's storage go first: owned sensitive clipboard contents, posted notifications, notification
  * channels, launcher shortcuts and the content shown in home-screen widgets. Then Android clears the app's storage as
  * Settings → Clear storage does: preferences, caches, files, databases, keystore entries and the cached push token.
  * Android stops the process once it has accepted, so this does not return in that case on a device.
  */
-internal fun clearAndroidAppData(
+internal suspend fun clearAndroidAppData(
     context: Context,
+    hasWindowFocus: () -> Boolean = ::hasFocusedEraseWindow,
     clearStorage: () -> Boolean = {
         context.getSystemService(ActivityManager::class.java)?.clearApplicationUserData() == true
     },
-): Boolean {
+): DeviceEraseResult {
     clearPlatformSurfaces(context)
-    return clearStorage()
+    val clipboardReady = clearOwnedSensitiveClipboardBeforeStorageClear(context, hasWindowFocus)
+    if (!clipboardReady) return DeviceEraseResult.AwaitingWindow
+    return if (clearStorage()) DeviceEraseResult.Requested else DeviceEraseResult.Refused
 }
 
-/** Removes owned sensitive clipboard copies, notifications, channels, shortcuts and widget content, each isolated. */
-internal fun clearPlatformSurfaces(context: Context) {
-    runCatching { clearOwnedSensitiveClipboard(context) }
+/** Counts the focused activity or any of its modal windows in the app process. */
+internal fun hasFocusedEraseWindow(): Boolean = WindowInspector.getGlobalWindowViews().any { it.hasWindowFocus() }
+
+/** Redacts Android-owned surfaces even if storage cleanup must wait for focus. */
+private fun clearPlatformSurfaces(context: Context) {
     runCatching { NotificationManagerCompat.from(context).cancelAll() }
     runCatching { ConversationWidgets.redact(context) }
     runCatching { removeEveryShortcut(context) }

@@ -26,6 +26,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -184,7 +185,7 @@ private fun AgentWorkingPopup(
     }
 }
 
-/** Every working agent's name above its turn line, which carries the Stop for that agent's turn. */
+/** A scrollable list of working agents and their individual Stops. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AgentWorkingList(
@@ -201,25 +202,41 @@ internal fun AgentWorkingList(
                 .testTag(AGENT_WORKING_LIST_TAG)
                 .exposePerformanceTestTags(),
     ) {
-        Column(Modifier.fadingVerticalScroll(rememberScrollState()).padding(bottom = Dimens.spaceXs)) {
+        Column(Modifier.fadingVerticalScroll(rememberScrollState())) {
             working.forEach { row ->
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .testTag(AGENT_WORKING_TAG)
-                        .padding(start = 12.dp, end = Dimens.spaceXs, top = Dimens.spaceXs),
-                ) {
-                    Text(
-                        text = row.name,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    AgentTurnLine(row.turn, row.actions, showMeta = false)
-                }
+                key(row.turn.rowId) { AgentWorkingRow(row) }
             }
         }
+    }
+}
+
+/** Names the worker beside the Stop for its current turn. */
+@Composable
+internal fun AgentWorkingRow(
+    worker: AgentWorkingTurn,
+    title: String = worker.name,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = SummaryMinHeight)
+                .testTag(AGENT_WORKING_TAG)
+                .padding(start = 12.dp, end = Dimens.spaceXs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (worker.actions.canRetry) AgentRequestStatusLabel(worker.actions)
+        }
+        if (worker.actions.enabled) AgentStopButton(worker.actions)
     }
 }
 

@@ -4,6 +4,15 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "Model notices follow the parsed recipients of the outgoing prompt",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentModelComposerNotice.kt",
+        "anchor": "fun rememberComposerModelMentions(",
+        "test_ids": [
+          "CON-072",
+          "CON-100"
+        ]
+      },
+      {
         "surface": "ComposerAgentModelStatus",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentModelComposerNotice.kt",
         "anchor": "fun ComposerAgentModelStatus(",

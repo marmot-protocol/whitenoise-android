@@ -1,9 +1,12 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.Measurable
@@ -16,11 +19,63 @@ import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Constraints
 import dev.ipf.whitenoise.android.ui.conversation.ComposerEditMotion
 import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditMotion
+
+/** Non-reactive one-shot marker ensuring edit-start focus runs at most once per edit session. */
+private class EditFocusAttempt {
+    var done = false
+}
+
+/**
+ * Applies edit prefill and requests focus as soon as the prefilled text commits to the editor,
+ * avoiding a full-frame wait before waking a cold keyboard while keeping the first input
+ * connection bound to the edited message.
+ */
+@Composable
+@Suppress("FunctionNaming", "LongParameterList")
+internal fun ComposerEditFocusEffect(
+    textState: ComposerTextState,
+    editingMessageId: String?,
+    editingInitialText: String?,
+    composerFocus: FocusRequester,
+    softwareKeyboardController: SoftwareKeyboardController?,
+    onBottomInputChanged: () -> Unit,
+) {
+    val composerTextEditOwnerId = textState.editOwnerId
+    // Also observe a tap cancelled before the first composition of the edit.
+    val cancelledBeforeDraw = editingMessageId == null && composerTextEditOwnerId != null
+    val focusAttempt = remember(textState, editingMessageId) { EditFocusAttempt() }
+    val prefilledReady = editingMessageId != null && composerTextEditOwnerId == editingMessageId
+    SideEffect {
+        if (prefilledReady && !textState.focusRequestedForEdit && !focusAttempt.done) {
+            focusAttempt.done = true
+            if (runCatching { composerFocus.requestFocus() }.getOrDefault(false)) {
+                softwareKeyboardController?.show()
+                textState.focusRequestedForEdit = true
+            }
+        }
+    }
+    LaunchedEffect(textState, editingMessageId, cancelledBeforeDraw) {
+        if (editingMessageId != null) {
+            textState.beginEdit(editingMessageId, editingInitialText.orEmpty())
+            onBottomInputChanged()
+            if (!textState.focusRequestedForEdit && !focusAttempt.done) {
+                focusAttempt.done = true
+                if (runCatching { composerFocus.requestFocus() }.getOrDefault(false)) {
+                    textState.focusRequestedForEdit = true
+                }
+                softwareKeyboardController?.show()
+            }
+        } else {
+            textState.finishEdit()
+        }
+    }
+}
 
 /**
  * Wraps the composer's `BasicTextField` change callback so the first genuine user edit immediately

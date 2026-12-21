@@ -519,8 +519,14 @@ jobs:
           printf '%s' "$ANDROID_FIXTURE_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
           chmod 600 app/google-services.json
           unset ANDROID_FIXTURE_GOOGLE_SERVICES_JSON_BASE64
-          # Keep each APK assembly in its own Gradle process, as in Android CI.
-          fixture_flags=(-Pandroid.injected.build.abi=arm64-v8a --build-cache --no-daemon --stacktrace)
+          # Keep each APK assembly and its Kotlin compile in its own single-use 6 GiB Gradle JVM.
+          fixture_flags=(
+            -Pandroid.injected.build.abi=arm64-v8a
+            -Pkotlin.compiler.execution.strategy=in-process
+            --build-cache
+            --no-daemon
+            --stacktrace
+          )
           ./gradlew :app:assembleDevZapstoreDebug "${fixture_flags[@]}"
           ./gradlew :app:assembleDevZapstoreBenchmarkRelease "${fixture_flags[@]}"
           ./gradlew :benchmark:assembleDevZapstoreBenchmarkRelease "${fixture_flags[@]}"
@@ -666,8 +672,16 @@ jobs:
           for role in before after; do
             (
               cd "$role"
-              # Each invocation gets a fresh compiler process instead of retaining both app variants.
-              fixture_flags=(-Pandroid.injected.build.abi=arm64-v8a --build-cache --no-daemon --stacktrace --max-workers=2)
+              # Each invocation runs Kotlin in-process inside a fresh single-use 6 GiB Gradle JVM
+              # instead of reusing a standalone Kotlin compile daemon across app variants.
+              fixture_flags=(
+                -Pandroid.injected.build.abi=arm64-v8a
+                -Pkotlin.compiler.execution.strategy=in-process
+                --build-cache
+                --no-daemon
+                --stacktrace
+                --max-workers=2
+              )
               ./gradlew :app:assembleDevZapstoreDebug :app:assembleDevZapstoreDebugAndroidTest "${fixture_flags[@]}"
               ./gradlew :app:assembleDevZapstoreBenchmarkRelease :benchmark:assembleDevZapstoreBenchmarkRelease "${fixture_flags[@]}"
             )

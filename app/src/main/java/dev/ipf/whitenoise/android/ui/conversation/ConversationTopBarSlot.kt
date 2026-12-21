@@ -43,20 +43,12 @@ internal fun ConversationTopBarSlot(
                     searchOpen = search.navigationState.searchOpen,
                     searchQuery = search.navigationState.searchQuery,
                     onSearchQueryChange = {
-                        search.navigationState.searchJob?.cancel()
-                        search.navigationState.searchJob = null
-                        search.navigationState.navigateReplyJob?.cancel()
-                        search.navigationState.targetNavigation.cancel()
-                        search.navigationState.targetHighlight.clear()
+                        search.navigationState.cancelForSearchQueryChange()
                         actions.updateSearch { state -> GlobalSearchTransitions.setQuery(state, it) }
                         search.navigationState.searchPinnedMatchId = null
                     },
                     onClearSearch = {
-                        search.navigationState.searchJob?.cancel()
-                        search.navigationState.searchJob = null
-                        search.navigationState.navigateReplyJob?.cancel()
-                        search.navigationState.targetNavigation.cancel()
-                        search.navigationState.targetHighlight.clear()
+                        search.navigationState.cancelForSearchQueryChange()
                         actions.updateSearch { state -> GlobalSearchTransitions.setQuery(state, "") }
                         search.navigationState.searchPinnedMatchId = null
                     },

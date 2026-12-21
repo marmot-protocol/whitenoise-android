@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import dev.ipf.whitenoise.android.state.ResolvedSetting
 import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
+import dev.ipf.whitenoise.android.state.SettingLevel
 import dev.ipf.whitenoise.android.state.SettingSource
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerToolbarEditState
 import dev.ipf.whitenoise.android.ui.conversation.composer.add
@@ -36,7 +37,14 @@ class ComposerToolbarLevelPageTest {
         var explicit by mutableStateOf<ComposerToolbarSettings?>(ComposerToolbarSettings(listOf(ComposerShortcut.More)))
         val saves = mutableListOf<ComposerToolbarSettings?>()
         rule.setUiOtherContent {
-            val request = ScopedSettingEditRequest(explicit, factory, onDismiss = {}, onSelect = { saves += it })
+            val request =
+                ScopedSettingEditRequest(
+                    explicit,
+                    factory,
+                    onDismiss = {},
+                    onSelect = { saves += it },
+                    level = SettingLevel.Chat,
+                )
             ComposerToolbarLevelPage(request)
         }
 
@@ -53,7 +61,15 @@ class ComposerToolbarLevelPageTest {
         var parent by mutableStateOf(factory)
         val saves = mutableListOf<ComposerToolbarSettings?>()
         rule.setUiOtherContent {
-            ComposerToolbarLevelPage(ScopedSettingEditRequest(null, parent, onDismiss = {}, onSelect = { saves += it }))
+            ComposerToolbarLevelPage(
+                ScopedSettingEditRequest(
+                    null,
+                    parent,
+                    onDismiss = {},
+                    onSelect = { saves += it },
+                    level = SettingLevel.Chat,
+                ),
+            )
         }
 
         rule.runOnIdle { parent = ResolvedSetting(camera, SettingSource.Account, camera) }

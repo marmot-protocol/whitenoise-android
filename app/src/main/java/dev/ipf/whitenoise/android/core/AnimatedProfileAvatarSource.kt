@@ -29,6 +29,9 @@ internal fun isAnimatableProfileAvatar(bytes: ByteArray): Boolean {
 /** Prefix of every account-private, MarmotKit-stored avatar cache key. */
 internal const val STORED_AVATAR_KEY_PREFIX = "marmot-avatar:"
 
+/** Private contact edits leave public profile handoffs intact. */
+internal const val PRIVATE_CONTACT_KEY_PREFIX = "${STORED_AVATAR_KEY_PREFIX}private:"
+
 /** True for a key naming account-private stored bytes rather than a public profile URL. */
 internal fun isStoredAvatarKey(key: String): Boolean = key.startsWith(STORED_AVATAR_KEY_PREFIX)
 

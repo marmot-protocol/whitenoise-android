@@ -39,23 +39,6 @@
         ]
       },
       {
-        "surface": "AgentSummaryChevron",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenuRows.kt",
-        "anchor": "fun AgentSummaryChevron(",
-        "test_ids": [
-          "CON-072",
-          "CON-100"
-        ]
-      },
-      {
-        "surface": "AgentTargetedLine",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenuRows.kt",
-        "anchor": "fun AgentTargetedLine(",
-        "test_ids": [
-          "CON-100"
-        ]
-      },
-      {
         "surface": "AgentSelectorRow",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenuRows.kt",
         "anchor": "fun AgentSelectorRow(",
@@ -137,15 +120,6 @@
         ]
       },
       {
-        "surface": "R.string.agent_selector_description_unknown",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenuRows.kt",
-        "anchor": "R.string.agent_selector_description_unknown",
-        "test_ids": [
-          "CON-072",
-          "CON-100"
-        ]
-      },
-      {
         "surface": "R.string.agent_setting_suggestions",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenuRows.kt",
         "anchor": "R.string.agent_setting_suggestions",
@@ -171,6 +145,22 @@
         "anchor": "R.string.agent_selector_more_settings",
         "test_ids": [
           "CON-072"
+        ]
+      },
+      {
+        "surface": "AgentSummaryMentionButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenuRows.kt",
+        "anchor": "fun AgentSummaryMentionButton(",
+        "test_ids": [
+          "CON-100"
+        ]
+      },
+      {
+        "surface": "R.string.agent_selector_mention_agent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenuRows.kt",
+        "anchor": "R.string.agent_selector_mention_agent",
+        "test_ids": [
+          "CON-100"
         ]
       }
     ]

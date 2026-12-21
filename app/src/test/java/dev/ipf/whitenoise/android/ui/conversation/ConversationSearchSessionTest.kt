@@ -7,9 +7,12 @@ import androidx.compose.runtime.snapshots.Snapshot
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -64,6 +67,34 @@ class ConversationSearchSessionTest {
 
             assertEquals(listOf(secondSession), harness.returnedTo)
             assertEquals(listOf(ScrollWrite(30, 0)), harness.writer.writes)
+        }
+
+    /** The next jump stays behind the cancelled return until its cleanup finishes. */
+    @Test
+    fun searchJumpWaitsForTheCancelledReturnToFinish() =
+        runTest {
+            val harness = Harness(this)
+            val finishReturn = CompletableDeferred<Unit>()
+            val reads = mutableListOf<String>()
+            harness.openAt(anchor("reader", listIndex = 12))
+            harness.navigation.closeSearchSession(scope = this, clearSearch = {}) { _, _ ->
+                reads += "return"
+                try {
+                    awaitCancellation()
+                } finally {
+                    withContext(NonCancellable) { finishReturn.await() }
+                }
+            }
+            runCurrent()
+
+            harness.navigation.launchSearchTarget(this) { reads += "target" }
+            runCurrent()
+            val readsBeforeReturnFinished = reads.toList()
+            finishReturn.complete(Unit)
+            runCurrent()
+
+            assertEquals(listOf("return"), readsBeforeReturnFinished)
+            assertEquals(listOf("return", "target"), reads)
         }
 
     /** A reader scroll during the return's page wait ends the return, so no further page is requested. */
@@ -151,6 +182,91 @@ class ConversationSearchSessionTest {
             assertEquals(listOf(ScrollWrite(7, 3)), harness.writer.writes)
         }
 
+    /** A loaded bookmark returns immediately, even when the automatic page will later evict it. */
+    @Test
+    fun loadedBookmarkReturnsBeforePrefetchAndRecoversIfItIsEvicted() =
+        runTest {
+            var loading by mutableStateOf(true)
+            var retainedIndex: Int? = 12
+            val writes = mutableListOf<Int>()
+            val result =
+                async {
+                    returnToSearchBookmark(
+                        isAnchorLoaded = { retainedIndex != null },
+                        isLoadingPage = { loading },
+                        stillWanted = { true },
+                        loadMatch = {
+                            assertFalse(loading)
+                            retainedIndex = 51
+                            true
+                        },
+                        restore = { writes.add(checkNotNull(retainedIndex)) },
+                    )
+                }
+            runCurrent()
+
+            assertEquals(listOf(12), writes)
+            assertTrue(loading)
+
+            retainedIndex = null
+            loading = false
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+
+            assertEquals(listOf(12, 51), writes)
+            assertTrue(result.isCompleted)
+        }
+
+    /** A page can evict the row while the first return waits for its list measurement. */
+    @Test
+    fun recoversBookmarkEvictedBeforeTheFirstPlacement() =
+        runTest {
+            var anchorLoaded = true
+            var placements = 0
+            returnToSearchBookmark(
+                isAnchorLoaded = { anchorLoaded },
+                isLoadingPage = { false },
+                stillWanted = { true },
+                loadMatch = { true.also { anchorLoaded = true } },
+                restore = {
+                    placements += 1
+                    (placements > 1).also { anchorLoaded = it }
+                },
+            )
+
+            assertEquals(2, placements)
+            assertTrue(anchorLoaded)
+        }
+
+    /** A prefetch that installs the saved row needs no second request. */
+    @Test
+    fun prefetchCanRestoreTheMissingBookmark() =
+        runTest {
+            var loading by mutableStateOf(true)
+            var anchorLoaded = false
+            var restored = false
+            val result =
+                async {
+                    returnToSearchBookmark(
+                        isAnchorLoaded = { anchorLoaded },
+                        isLoadingPage = { loading },
+                        stillWanted = { true },
+                        loadMatch = { error("The prefetch already brought back the bookmark") },
+                        restore = { true.also { restored = it } },
+                    )
+                }
+            runCurrent()
+            assertFalse(result.isCompleted)
+
+            anchorLoaded = true
+            loading = false
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+
+            assertTrue(result.isCompleted)
+            assertTrue(restored)
+        }
+
     /** A page already in flight at close holds the return, which pages back once that page ends. */
     @Test
     fun returnWaitsForAPageAlreadyInFlight() =
@@ -229,7 +345,6 @@ class ConversationSearchSessionTest {
         val navigation =
             ConversationNavigationState(
                 initialFollowedLatestId = null,
-                initialSeedTailAwaitingAuthoritative = false,
                 surfaceState = ConversationSurfaceState(),
             )
         val paging = CompletableDeferred<Unit>()

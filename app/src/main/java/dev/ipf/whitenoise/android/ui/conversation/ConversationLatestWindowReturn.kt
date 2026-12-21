@@ -3,9 +3,12 @@ package dev.ipf.whitenoise.android.ui.conversation
 import dev.ipf.marmotkit.ConversationAnchorKindFfi
 import dev.ipf.marmotkit.ConversationWindowRevisionFfi
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ConversationPageLoad
 import dev.ipf.whitenoise.android.state.PagingOrigin
 import dev.ipf.whitenoise.android.state.awaitPageInFlight
+import dev.ipf.whitenoise.android.state.ensureWindowFollowsLatest
 import dev.ipf.whitenoise.android.state.isLoadingPage
+import dev.ipf.whitenoise.android.state.loadNewerPageInternal
 import dev.ipf.whitenoise.android.state.returnToLatestWindow
 
 /**
@@ -64,6 +67,21 @@ internal sealed interface NewestEdgeRequest {
     ) : NewestEdgeRequest
 }
 
+/** Explicit scroll reasons whose active jump pauses automatic prefetch and window parking (#5784). */
+private val AUTOMATIC_PAGING_PAUSE_REASONS =
+    setOf(
+        ConversationScrollReason.JumpToNewest,
+        ConversationScrollReason.Send,
+        ConversationScrollReason.Mention,
+        ConversationScrollReason.Reply,
+        ConversationScrollReason.Search,
+        ConversationScrollReason.FocusMessage,
+    )
+
+/** True while an explicit jump owns the transcript and automatic prefetch or parking should stand down. */
+internal val ConversationScrollCoordinator.pausesAutomaticPaging: Boolean
+    get() = (mode as? ConversationScrollMode.ProgrammaticJump)?.reason in AUTOMATIC_PAGING_PAUSE_REASONS
+
 /**
  * Reads the newest edge's geometry, the window's state and the reader's scroll intent together and says what they ask
  * of the window. Paging newer comes first. Returning and parking wait until the list has measured the current rows: a
@@ -74,8 +92,12 @@ internal fun newestEdgeRequest(
     controller: ConversationController,
     anchored: Boolean,
     scrollCoordinator: ConversationScrollCoordinator,
+    pagingRows: ConversationPagingRows,
 ): NewestEdgeRequest {
-    val (newestVisibleIndex, newestEdgeIndex) = newestEdgeGeometry(timelineViewport, controller)
+    if (scrollCoordinator.pausesAutomaticPaging || controller.automaticPaging.pausedForExplicitNavigation) {
+        return NewestEdgeRequest.None
+    }
+    val (newestVisibleIndex, newestEdgeIndex) = newestEdgeGeometry(timelineViewport, controller, pagingRows)
     val newestMessageVisible = newestVisibleIndex <= newestEdgeIndex
     val pageInFlight = controller.isLoadingPage
     val frame = controller.window.frame
@@ -154,12 +176,13 @@ internal fun parkTarget(
  * The lowest list index on screen and the newest message's list index, read together. An edit-only page has no
  * message-backed tail yet, so its newest edge is the rows below it, which keeps forward paging available.
  */
-internal fun newestEdgeGeometry(
+private fun newestEdgeGeometry(
     timelineViewport: ConversationTimelineViewport,
     controller: ConversationController,
+    pagingRows: ConversationPagingRows,
 ): Pair<Int, Int> {
-    val renderedSize = controller.timeline.count(::conversationTimelineRowVisible)
-    val trailingRowCount = controller.conversationTrailingRowCount(renderedSize)
+    val (renderedSize, pendingAttachmentCount) = pagingRows.read(controller)
+    val trailingRowCount = controller.conversationTrailingRowCount(renderedSize, pendingAttachmentCount)
     val newestEdgeIndex = conversationTimelineTailListIndex(renderedSize, trailingRowCount) ?: trailingRowCount
     val newestVisibleIndex =
         timelineViewport
@@ -174,7 +197,8 @@ internal fun newestEdgeGeometry(
 internal fun newestMessageOnScreen(
     timelineViewport: ConversationTimelineViewport,
     controller: ConversationController,
-): Boolean = newestEdgeGeometry(timelineViewport, controller).let { (visible, edge) -> visible <= edge }
+    pagingRows: ConversationPagingRows,
+): Boolean = newestEdgeGeometry(timelineViewport, controller, pagingRows).let { (visible, edge) -> visible <= edge }
 
 /**
  * Brings the transcript to its physical newest edge for Jump to newest, a landing's return to the newest and a send's
@@ -186,15 +210,58 @@ internal fun newestMessageOnScreen(
 internal suspend fun ConversationController.loadToNewestEdge(
     origin: PagingOrigin = PagingOrigin.EXPLICIT,
     stillWanted: () -> Boolean = { true },
-): Boolean = walkToNewestEdge(newestEdgePaging(origin), stillWanted)
+    warmEventCards: Boolean = true,
+): Boolean = walkToNewestEdge(newestEdgePaging(origin, warmEventCards), stillWanted)
 
-private fun ConversationController.newestEdgePaging(origin: PagingOrigin): NewestEdgePaging =
+/**
+ * Places the loaded edge before waiting for a page or park. When newer messages sit outside the loaded window,
+ * requests the latest window right away without waiting for an in-flight automatic page's post-command work or
+ * blocking on event-card warming, then still reconciles any page or park that finishes behind it (#5763).
+ */
+@Suppress("ReturnCount") // The ready edge, failed load, and measured edge have distinct outcomes.
+internal suspend fun ConversationController.placeNewestEdge(
+    viewport: ConversationTimelineViewport,
+    place: suspend () -> Unit,
+): Boolean {
+    if (hasMoreAfterTimeline && !loadToNewestEdge(warmEventCards = false)) return false
+    val placed =
+        !hasMoreAfterTimeline &&
+            viewport.awaitTimelineLayout { timeline } &&
+            !hasMoreAfterTimeline
+    if (placed) place()
+    awaitPageInFlight()
+    // The guarded return also waits for a native park, which does not set the paging flag.
+    // A window with newer pages uses the existing bounded walk, which takes the same guard first.
+    if (!hasMoreAfterTimeline) ensureWindowFollowsLatest(warmEventCards = false)
+    // A replacement or a page finishing behind us may move the edge while earlier work was in flight.
+    repeat(2) {
+        if (hasMoreAfterTimeline && !loadToNewestEdge(warmEventCards = false)) return false
+        if (!viewport.awaitTimelineLayout { timeline }) return false
+        if (!hasMoreAfterTimeline) {
+            if (!placed || !viewport.isAtNaturalTail) place()
+            return true
+        }
+    }
+    return false
+}
+
+private fun ConversationController.newestEdgePaging(
+    origin: PagingOrigin,
+    warmEventCards: Boolean,
+): NewestEdgePaging =
     object : NewestEdgePaging {
         override val hasMoreAfter: Boolean get() = hasMoreAfterTimeline
 
-        override suspend fun loadNewerPage(): Boolean = loadNewerTimelinePage(origin)
+        override suspend fun loadNewerPage(): Boolean {
+            val outcome = loadNewerPageInternal(origin, warmEventCards = warmEventCards)
+            return outcome == ConversationPageLoad.ADVANCED
+        }
 
-        override suspend fun returnToLatest(stillWanted: () -> Boolean): Boolean = returnToLatestWindow(stillWanted)
+        override suspend fun returnToLatest(stillWanted: () -> Boolean): Boolean =
+            returnToLatestWindow(
+                stillWanted = stillWanted,
+                warmEventCards = warmEventCards,
+            )
 
         override suspend fun awaitPageInFlight(): Boolean = this@newestEdgePaging.awaitPageInFlight()
     }

@@ -10,6 +10,22 @@
         "test_ids": [
           "FIND-018"
         ]
+      },
+      {
+        "surface": "Complete caption, attachment name and web link discovery across bounded native pages.",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchResultsRead.kt",
+        "anchor": "fun searchTimelinePages(",
+        "test_ids": [
+          "FIND-026"
+        ]
+      },
+      {
+        "surface": "Global search displays verified body matches while the first filename read is pending.",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchResultsRead.kt",
+        "anchor": "fun publishFirstBodyPage(",
+        "test_ids": [
+          "FIND-026"
+        ]
       }
     ]
   },

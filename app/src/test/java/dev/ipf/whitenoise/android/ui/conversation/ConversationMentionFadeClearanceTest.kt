@@ -17,7 +17,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36], manifest = Config.NONE)
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConversationMentionFadeClearanceTest {
-    /** Fade clearance shifts both the animated approach and the measured reading-start acceptance together. */
+    /** Fade clearance shifts both the direct placement and the measured reading-start acceptance together. */
     @Test
     fun topFadeClearanceAppliesToApproachAndMeasuredCheck() =
         runTest {
@@ -42,7 +42,7 @@ class ConversationMentionFadeClearanceTest {
                     },
                 )
             assertTrue(reached)
-            assertEquals(listOf(Write(true, 5, -384), Write(false, 5, -384)), writer.writes)
+            assertEquals(listOf(Write(false, 5, -384), Write(false, 5, -384)), writer.writes)
         }
 
     /** Approaching from older history targets the older neighbour past the fade-cleared reading top. */
@@ -69,7 +69,7 @@ class ConversationMentionFadeClearanceTest {
                     awaitLayout = { landed = true },
                 ),
             )
-            assertEquals(listOf(Write(true, 6, -466)), writer.writes)
+            assertEquals(listOf(Write(false, 6, -466)), writer.writes)
         }
 
     /** An unmeasured fade-cleared target approached from the newest side also uses its older neighbour. */
@@ -80,7 +80,7 @@ class ConversationMentionFadeClearanceTest {
             val writer =
                 RecordingWriter().apply {
                     firstVisibleItemIndex = 0
-                    onAnimatedScroll = { landed = true }
+                    onSnap = { landed = true }
                 }
             assertTrue(
                 ConversationScrollCoordinator(writer).jumpToMentionReadingStart(
@@ -101,7 +101,7 @@ class ConversationMentionFadeClearanceTest {
                     awaitLayout = {},
                 ),
             )
-            assertEquals(listOf(Write(true, 9, -466)), writer.writes)
+            assertEquals(listOf(Write(false, 9, -466)), writer.writes)
         }
 
     /** In a cramped viewport where clearance exceeds viewportEndOffsetPx, readingStartOffset stays signed and exact. */
@@ -227,7 +227,7 @@ class ConversationMentionFadeClearanceTest {
                 )
             assertTrue(reached)
             assertTrue(settledAtTail)
-            assertEquals(listOf(Write(true, 2, -152), Write(false, 0, 0)), writer.writes)
+            assertEquals(listOf(Write(false, 2, -152), Write(false, 0, 0)), writer.writes)
         }
 
     /** When moving to the natural tail would put the bubble under the fade, it stays at the cleared top. */
@@ -350,23 +350,25 @@ class ConversationMentionFadeClearanceTest {
     private class RecordingWriter : ConversationScrollWriter {
         override var firstVisibleItemIndex = 0
         val writes = mutableListOf<Write>()
-        var onAnimatedScroll: (() -> Unit)? = null
+        var onSnap: (() -> Unit)? = null
 
+        /** Records the immediate placement and exposes its measured geometry. */
         override suspend fun scrollToItem(
             index: Int,
             scrollOffset: Int,
         ) {
             firstVisibleItemIndex = index
             writes += Write(false, index, scrollOffset)
+            onSnap?.invoke()
         }
 
+        /** Records an animation so tests can reject accidental travel. */
         override suspend fun animateScrollToItem(
             index: Int,
             scrollOffset: Int,
         ) {
             firstVisibleItemIndex = index
             writes += Write(true, index, scrollOffset)
-            onAnimatedScroll?.invoke()
         }
     }
 }

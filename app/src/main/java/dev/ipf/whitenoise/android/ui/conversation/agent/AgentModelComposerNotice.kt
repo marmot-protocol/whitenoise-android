@@ -23,18 +23,21 @@ import androidx.compose.ui.semantics.semantics
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
-import dev.ipf.whitenoise.android.core.agent.addressedToAgent
 import dev.ipf.whitenoise.android.state.AgentModelChange
 import dev.ipf.whitenoise.android.state.AgentModelChangeStatus
 import dev.ipf.whitenoise.android.state.AgentModelSession
 import dev.ipf.whitenoise.android.state.AgentRequestProgress
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.addressGroupTextForAgent
 import dev.ipf.whitenoise.android.state.agentModelMatches
 import dev.ipf.whitenoise.android.state.answersUnaddressed
+import dev.ipf.whitenoise.android.state.captureAgentPromptRoute
+import dev.ipf.whitenoise.android.state.currentControllerTargetHex
 import dev.ipf.whitenoise.android.state.mayMentionAgent
 import dev.ipf.whitenoise.android.state.modelChangesForPrompt
 import dev.ipf.whitenoise.android.state.readAgentPromptMentions
 import dev.ipf.whitenoise.android.state.reportedModel
+import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -44,18 +47,68 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun rememberComposerModelMentions(
     controller: ConversationController,
-    target: TargetAgent?,
+    target: String?,
     text: String,
-): Set<String>? {
-    val outgoing = addressedToAgent(text, target?.npub).trim()
-    if (controller.isDirectConversation || controller.editingMessageId != null || !outgoing.mayMentionAgent()) {
-        return emptySet()
-    }
+): Set<String>? = rememberComposerAgentMentions(controller, target, text).mentions
+
+internal data class ComposerAgentMentions(
+    val mentions: Set<String>?,
+    val isCurrent: () -> Boolean,
+)
+
+/** Pins the preview route to the same inputs that produced the parsed mentions. */
+@Composable
+internal fun rememberComposerAgentMentions(
+    controller: ConversationController,
+    target: String?,
+    text: String,
+    previewAttempt: Int? = null,
+): ComposerAgentMentions {
     val appState = controller.appState
-    val generation = appState.runtimeGeneration
-    var mentions by remember(controller, outgoing, generation) { mutableStateOf<Set<String>?>(null) }
-    LaunchedEffect(controller, outgoing, generation) { mentions = appState.readAgentPromptMentions(outgoing) }
-    return mentions
+    val targetHex = appState.currentControllerTargetHex(controller)
+    val needsParse =
+        !controller.isDirectConversation &&
+            controller.editingMessageId == null &&
+            (text.mayMentionAgent() || (targetHex != null && text.isNotBlank()))
+    if (!needsParse && previewAttempt == null) return ComposerAgentMentions(emptySet()) { true }
+    val blocks = appState.runtimeMirrors.blocks
+    return key(
+        controller,
+        text,
+        previewAttempt,
+        needsParse,
+        controller.boundAccountRef,
+        controller.group.groupIdHex,
+        appState.runtimeGeneration,
+        target,
+        targetHex,
+        controller.members,
+        controller.membersLoaded,
+        controller.membersVerified,
+        controller.replySelectionVersion,
+        controller.editingMessageId,
+        appState.activeAccountRef,
+        blocks.revision,
+        blocks.accountRef,
+        LocalKnownAgentAccounts.current,
+    ) {
+        val isCurrent =
+            remember {
+                if (previewAttempt == null) {
+                    { true }
+                } else {
+                    appState.captureAgentPromptRoute(controller, hasRecipientPreview = true)
+                }
+            }
+        var mentions by remember { mutableStateOf<Set<String>?>(if (needsParse) null else emptySet()) }
+        if (needsParse) {
+            LaunchedEffect(Unit) {
+                val addressed = appState.addressGroupTextForAgent(controller, text)
+                mentions = addressed?.let { appState.readAgentPromptMentions(it.trim()) }
+            }
+        }
+        ComposerAgentMentions(mentions, isCurrent)
+    }
 }
 
 /**
@@ -128,7 +181,7 @@ private fun trackedDraftText(
 @Suppress("ReturnCount") // Editing and the absence of a local choice both omit the notice.
 internal fun ComposerAgentModelStatus(
     controller: ConversationController,
-    target: TargetAgent?,
+    target: String?,
     textState: ComposerTextState,
     sessions: Map<String, AgentSelectorRead>,
     canFollowUp: Boolean,

@@ -17,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -51,7 +50,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
@@ -67,6 +65,7 @@ import dev.ipf.whitenoise.android.state.ComposerToolbarLayout
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import dev.ipf.whitenoise.android.state.ComposerVoicePlacement
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilterChip
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionCheckbox
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.design.platformBackCallbacksEnabled
 import dev.ipf.whitenoise.android.ui.settings.SettingsNativeViewport
@@ -261,11 +260,9 @@ private fun ComposerShortcutPaletteRow(
             if (selected && !stackSideChoices) {
                 ComposerShortcutSideChoices(shortcut, state, saving)
             }
-            Checkbox(
+            WhiteNoiseSelectionCheckbox(
                 checked = selected,
-                onCheckedChange = null,
                 enabled = !saving && shortcut != ComposerShortcut.More,
-                modifier = Modifier.clearAndSetSemantics {},
             )
         }
         if (selected && stackSideChoices) {
@@ -322,12 +319,7 @@ private fun ComposerVoicePlacementRow(
                 }
             }
         }
-        Checkbox(
-            checked = enabled,
-            onCheckedChange = null,
-            enabled = !saving,
-            modifier = Modifier.clearAndSetSemantics {},
-        )
+        WhiteNoiseSelectionCheckbox(checked = enabled, enabled = !saving)
     }
 }
 

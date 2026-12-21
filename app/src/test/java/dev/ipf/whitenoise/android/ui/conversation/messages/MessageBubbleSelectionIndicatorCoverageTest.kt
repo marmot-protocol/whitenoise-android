@@ -16,17 +16,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertLeftPositionInRootIsEqualTo
 import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -39,20 +45,20 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.chats.chatRowSelectionIcon
-import dev.ipf.whitenoise.android.ui.icons.Icons
-import dev.ipf.whitenoise.android.ui.icons.filled.CheckCircle
-import dev.ipf.whitenoise.android.ui.icons.filled.RadioButtonUnchecked
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionCheckbox
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertSame
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36])
 class MessageBubbleSelectionIndicatorCoverageTest {
     @get:Rule
@@ -69,26 +75,74 @@ class MessageBubbleSelectionIndicatorCoverageTest {
         )
     }
 
+    /** Message-bubble selection gutter renders the exact shared circular mark and distinguishes checked states. */
     @Test
-    fun selectionIndicatorUsesOutlinedAndFilledIcons() {
-        assertSame(Icons.Default.RadioButtonUnchecked, messageBubbleSelectionIcon(selected = false))
-        assertSame(Icons.Default.CheckCircle, messageBubbleSelectionIcon(selected = true))
-        assertSame(chatRowSelectionIcon(selected = false), messageBubbleSelectionIcon(selected = false))
-        assertSame(chatRowSelectionIcon(selected = true), messageBubbleSelectionIcon(selected = true))
+    fun selectionGutterRendersSharedDecorativeMarkAcrossStates() {
+        val selected = mutableStateOf(false)
+        val showReference = mutableStateOf(false)
+        composeRule.setContent {
+            MaterialTheme {
+                Box {
+                    if (showReference.value) {
+                        Box(Modifier.width(messageBubbleSelectionGutterWidth), contentAlignment = Alignment.Center) {
+                            WhiteNoiseSelectionCheckbox(checked = selected.value, tag = REFERENCE_MARK_TAG)
+                        }
+                    } else {
+                        MessageBubbleSelectionGutter(
+                            batchSelectable = true,
+                            selected = selected.value,
+                            modifier = Modifier.testTag(SELECTION_GUTTER_TAG),
+                        )
+                    }
+                }
+            }
+        }
+        assertNoSelectionIconAnnouncements()
+        val gutterUnchecked = capturePixels(MESSAGE_BUBBLE_SELECTION_INDICATOR_TAG)
+        showReference.value = true
+        composeRule.waitForIdle()
+        val refUnchecked = capturePixels(REFERENCE_MARK_TAG)
+        assertArrayEquals(refUnchecked, gutterUnchecked)
+
+        selected.value = true
+        showReference.value = false
+        composeRule.waitForIdle()
+        assertNoSelectionIconAnnouncements()
+        val gutterChecked = capturePixels(MESSAGE_BUBBLE_SELECTION_INDICATOR_TAG)
+        showReference.value = true
+        composeRule.waitForIdle()
+        val refChecked = capturePixels(REFERENCE_MARK_TAG)
+        assertArrayEquals(refChecked, gutterChecked)
+        assertFalse(gutterUnchecked.contentEquals(gutterChecked))
     }
+
+    /** Captures the rendered ARGB pixels of the tagged decorative selection mark. */
+    private fun capturePixels(tag: String): IntArray =
+        composeRule
+            .onNodeWithTag(tag, useUnmergedTree = true)
+            .captureToImage()
+            .toPixelMap()
+            .buffer
+            .copyOf()
 
     @Test
     fun selectedAndUnselectedRowsKeepSemanticsWithoutDuplicateAnnouncements() {
         val selected = mutableStateOf(false)
         renderSelectionRow(batchSelectable = true, selected = selected)
 
-        composeRule.onNode(hasClickAction()).assertIsNotSelected()
+        composeRule
+            .onNode(hasClickAction())
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+            .assertIsNotSelected()
         assertNoSelectionIconAnnouncements()
 
         selected.value = true
         composeRule.waitForIdle()
 
-        composeRule.onNode(hasClickAction()).assertIsSelected()
+        composeRule
+            .onNode(hasClickAction())
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+            .assertIsSelected()
         assertNoSelectionIconAnnouncements()
     }
 
@@ -205,6 +259,7 @@ class MessageBubbleSelectionIndicatorCoverageTest {
         renderGutter(batchSelectable = false, selected = mutableStateOf(false))
 
         composeRule.onNodeWithTag(SELECTION_GUTTER_TAG).assertWidthIsEqualTo(messageBubbleSelectionGutterWidth)
+        composeRule.onNodeWithTag(MESSAGE_BUBBLE_SELECTION_INDICATOR_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
@@ -378,6 +433,7 @@ class MessageBubbleSelectionIndicatorCoverageTest {
     }
 
     private companion object {
+        const val REFERENCE_MARK_TAG = "reference-selection-mark"
         const val SELECTION_GUTTER_TAG = "message-selection-gutter"
         const val SELECTION_ROW_TAG = "message-selection-row"
         const val BUBBLE_BODY_TAG = "message-bubble-body"

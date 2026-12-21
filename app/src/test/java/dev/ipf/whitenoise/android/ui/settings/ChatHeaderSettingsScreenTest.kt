@@ -13,12 +13,14 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -29,6 +31,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.HeaderShortcut
 import dev.ipf.whitenoise.android.state.ResolvedSetting
 import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
+import dev.ipf.whitenoise.android.state.SettingLevel
 import dev.ipf.whitenoise.android.state.SettingSource
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -61,6 +64,14 @@ class ChatHeaderSettingsScreenTest {
 
     /** Records every shortcut checked, mirrored at twice the default text scale. */
     @Test fun allCheckedLargeRtl() = screen("all_checked_large_rtl", shortcuts = ALL, scale = 2f, rtl = true)
+
+    @Test fun scopedLight() = scopedScreen("light", SettingLevel.Chat)
+
+    @Test fun scopedAccountAmoled() = scopedScreen("account_amoled", SettingLevel.Account, amoled = true)
+
+    @Test
+    @Config(qualifiers = "en-w320dp-h780dp-mdpi")
+    fun scopedLargeRtl() = scopedScreen("large_rtl", SettingLevel.Chat, largeRtl = true)
 
     /** Each row is a whole-row check box that reports its state and toggles its own shortcut. */
     @Test fun rowsAreCheckBoxesThatToggleTheirShortcut() {
@@ -125,17 +136,19 @@ class ChatHeaderSettingsScreenTest {
         )
     }
 
-    /** Closing a reopened dialog cannot undo the previous save when its value arrives during the visit. */
+    /** A reopened editor reflects a previous save that arrives during the visit. */
     @Test fun dismissingAnUntouchedEditorKeepsTheNewlyCommittedShortcuts() {
         var saved by mutableStateOf(listOf(HeaderShortcut.Search))
         val edits = mutableListOf<List<HeaderShortcut>?>()
         val context = ApplicationProvider.getApplicationContext<Context>()
+        var dismissed = false
         rule.setUiOtherContent {
             HeaderShortcutsEditor.Editor(
                 ScopedSettingEditRequest(
                     explicit = saved,
                     parent = ResolvedSetting(emptyList<HeaderShortcut>(), SettingSource.Factory, null),
-                    onDismiss = {},
+                    level = SettingLevel.Chat,
+                    onDismiss = { dismissed = true },
                     onSelect = { edits += it },
                 ),
             )
@@ -143,19 +156,23 @@ class ChatHeaderSettingsScreenTest {
 
         rule.runOnIdle { saved = listOf(HeaderShortcut.Search, HeaderShortcut.MuteUnmute) }
         rule.onNodeWithTag("chatHeader.mute").assertIsOn()
-        rule.onNodeWithText(context.getString(R.string.done)).performClick()
-        rule.runOnIdle { assertEquals(emptyList<List<HeaderShortcut>?>(), edits) }
+        rule.onNodeWithTag(SAVE).assertIsNotEnabled()
+        rule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
+        rule.runOnIdle {
+            assertEquals(true, dismissed)
+            assertEquals(emptyList<List<HeaderShortcut>?>(), edits)
+        }
     }
 
     /** Two toggles delivered in one frame both contribute to the saved shortcut order. */
     @Test fun rapidEditorTogglesKeepBothChoices() {
         val edits = mutableListOf<List<HeaderShortcut>?>()
-        val context = ApplicationProvider.getApplicationContext<Context>()
         rule.setUiOtherContent {
             HeaderShortcutsEditor.Editor(
                 ScopedSettingEditRequest(
                     explicit = null,
                     parent = ResolvedSetting(emptyList<HeaderShortcut>(), SettingSource.Factory, null),
+                    level = SettingLevel.Chat,
                     onDismiss = {},
                     onSelect = { edits += it },
                 ),
@@ -164,25 +181,79 @@ class ChatHeaderSettingsScreenTest {
         val search = rule.onNodeWithTag("chatHeader.search").fetchSemanticsNode().config[SemanticsActions.OnClick]
         val mute = rule.onNodeWithTag("chatHeader.mute").fetchSemanticsNode().config[SemanticsActions.OnClick]
         rule.runOnIdle {
-            checkNotNull(search.action).invoke()
             checkNotNull(mute.action).invoke()
+            checkNotNull(search.action).invoke()
         }
-        rule.onNodeWithText(context.getString(R.string.done)).performClick()
+        rule.runOnIdle { assertEquals(emptyList<List<HeaderShortcut>?>(), edits) }
+        rule.onNodeWithTag(SAVE).performClick()
 
-        rule.runOnIdle { assertEquals(listOf(listOf(HeaderShortcut.Search, HeaderShortcut.MuteUnmute)), edits) }
+        rule.runOnIdle { assertEquals(listOf(listOf(HeaderShortcut.MuteUnmute, HeaderShortcut.Search)), edits) }
     }
 
-    /** Toggles made before the Activity is recreated are still saved when the restored dialog closes. */
-    @Test fun editsSurviveActivityRecreation() {
+    /** Back drops a changed list even with Save available. */
+    @Test fun backDiscardsDraft() {
         val edits = mutableListOf<List<HeaderShortcut>?>()
         val context = ApplicationProvider.getApplicationContext<Context>()
+        var dismissed = false
+        rule.setUiOtherContent {
+            HeaderShortcutsEditor.Editor(
+                ScopedSettingEditRequest(
+                    explicit = null,
+                    parent = ResolvedSetting(listOf(HeaderShortcut.Search), SettingSource.Account, null),
+                    level = SettingLevel.Chat,
+                    onDismiss = { dismissed = true },
+                    onSelect = { edits += it },
+                ),
+            )
+        }
+        rule
+            .onNodeWithTag("chatHeader.search")
+            .assertIsOn()
+            .performClick()
+            .assertIsOff()
+        rule.onNodeWithTag(SAVE).assertIsEnabled()
+        rule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
+
+        rule.runOnIdle {
+            assertEquals(true, dismissed)
+            assertEquals(emptyList<List<HeaderShortcut>?>(), edits)
+        }
+    }
+
+    /** Saving Default clears an override even when the checked shortcuts already match the inherited list. */
+    @Test fun savingDefaultClearsAnEqualValuedOverride() {
+        val edits = mutableListOf<List<HeaderShortcut>?>()
+        val shortcuts = listOf(HeaderShortcut.Search)
+        rule.setUiOtherContent {
+            HeaderShortcutsEditor.Editor(
+                ScopedSettingEditRequest(
+                    explicit = shortcuts,
+                    parent = ResolvedSetting(shortcuts, SettingSource.Account, shortcuts),
+                    level = SettingLevel.Chat,
+                    onDismiss = {},
+                    onSelect = { edits += it },
+                ),
+            )
+        }
+        rule.onNodeWithTag("scoped_setting.default").performClick().assertIsSelected()
+        rule.onNodeWithTag("chatHeader.search").assertIsOn()
+        rule.runOnIdle { assertEquals(emptyList<List<HeaderShortcut>?>(), edits) }
+        rule.onNodeWithTag(SAVE).performClick()
+
+        rule.runOnIdle { assertEquals(listOf(null), edits) }
+    }
+
+    /** A restored draft can still be saved as an explicit empty list when the account has shortcuts. */
+    @Test fun editsSurviveActivityRecreation() {
+        val edits = mutableListOf<List<HeaderShortcut>?>()
         val restoration = StateRestorationTester(rule)
         restoration.setContent {
             WhiteNoiseTheme {
                 HeaderShortcutsEditor.Editor(
                     ScopedSettingEditRequest(
                         explicit = listOf(HeaderShortcut.Search),
-                        parent = ResolvedSetting(emptyList<HeaderShortcut>(), SettingSource.Factory, null),
+                        parent = ResolvedSetting(listOf(HeaderShortcut.MuteUnmute), SettingSource.Account, null),
+                        level = SettingLevel.Chat,
                         onDismiss = {},
                         onSelect = { edits += it },
                     ),
@@ -193,7 +264,8 @@ class ChatHeaderSettingsScreenTest {
 
         restoration.emulateSavedInstanceStateRestore()
         rule.onNodeWithTag("chatHeader.search").assertIsOff()
-        rule.onNodeWithText(context.getString(R.string.done)).performClick()
+        rule.onNodeWithTag("chatHeader.mute").assertIsOff()
+        rule.onNodeWithTag(SAVE).performClick()
 
         rule.runOnIdle { assertEquals(listOf(emptyList<HeaderShortcut>()), edits) }
     }
@@ -219,7 +291,38 @@ class ChatHeaderSettingsScreenTest {
         rule.onRoot().captureRoboImage("src/test/snapshots/chat_header_settings_$name.png")
     }
 
+    private fun scopedScreen(
+        name: String,
+        level: SettingLevel,
+        amoled: Boolean = false,
+        largeRtl: Boolean = false,
+    ) {
+        val account = level == SettingLevel.Account
+        rule.setContent {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ) {
+                WhiteNoiseTheme(darkTheme = amoled, amoled = amoled, fontScale = if (largeRtl) 2f else 1f) {
+                    HeaderShortcutsEditor.Editor(
+                        ScopedSettingEditRequest(
+                            explicit = if (account) listOf(HeaderShortcut.Search, HeaderShortcut.ReadAloud) else null,
+                            parent = ResolvedSetting(listOf(HeaderShortcut.Search), SettingSource.Device, null),
+                            level = level,
+                            customizedChats = if (account) 2 else 0,
+                            onDismiss = {},
+                            onSelect = {},
+                        ),
+                    )
+                }
+            }
+        }
+        rule.onNodeWithTag("scoped_setting.header.shortcuts").captureRoboImage(
+            "src/test/snapshots/chat_header_settings_scoped_$name.png",
+        )
+    }
+
     private companion object {
+        const val SAVE = "chatHeader.save"
         val ALL = HeaderShortcut.entries.toList()
     }
 }

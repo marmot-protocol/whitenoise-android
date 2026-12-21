@@ -124,6 +124,15 @@
         "test_ids": [
           "MED-089"
         ]
+      },
+      {
+        "surface": "Remember external file confirmation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ExternalAttachmentOpenConfirmation.kt",
+        "anchor": "R.string.media_external_open_dont_ask_again",
+        "test_ids": [
+          "MED-094",
+          "SEC-027"
+        ]
       }
     ]
   },

@@ -47,10 +47,15 @@ internal fun conversationAppendedRows(
     previousLatestId: String,
     isMine: (TimelineMessage) -> Boolean,
 ): List<ConversationAppendedRow> {
-    val previousIndex = renderedTimeline.indexOfFirst { it.presentationId == previousLatestId }
-    return renderedTimeline.drop(previousIndex + 1).map { row ->
-        ConversationAppendedRow(row.record.messageIdHex, row.presentationId, isMine(row))
+    val previousIndex = indexOfPresentationIdFromTail(renderedTimeline, previousLatestId)
+    val startIndex = previousIndex + 1
+    if (startIndex >= renderedTimeline.size) return emptyList()
+    val appended = ArrayList<ConversationAppendedRow>(renderedTimeline.size - startIndex)
+    for (index in startIndex until renderedTimeline.size) {
+        val row = renderedTimeline[index]
+        appended.add(ConversationAppendedRow(row.record.messageIdHex, row.presentationId, isMine(row)))
     }
+    return appended
 }
 
 /**

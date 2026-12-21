@@ -11,6 +11,15 @@ internal data class SignOutOutcome(
     val phase: AppPhase,
 )
 
+/**
+ * True while a confirmed sign-out hands over to a remaining signed-in profile. Sign-out reaches
+ * onboarding before that profile activates, so the root shows loading in place of the signed-out welcome.
+ */
+internal fun WhiteNoiseAppState.signOutHandoverPending(): Boolean {
+    val anotherProfileSignedIn = accounts.any { it.isSignedInSigningAccount() }
+    return signOutInProgress && anotherProfileSignedIn
+}
+
 /** Rethrows cancellation after Android cleanup, preserving the native cancellation as the primary cause. */
 internal suspend fun rethrowSignOutCancellation(
     native: CancellationException?,
@@ -31,8 +40,9 @@ internal suspend fun rethrowSignOutCancellation(
 internal fun signOutOutcome(
     accounts: List<AccountSummaryFfi>,
     activeRef: String?,
+    isEligible: (AccountSummaryFfi) -> Boolean = { true },
 ): SignOutOutcome {
-    val next = accounts.firstOrNull { it.label != activeRef && it.isSignedInSigningAccount() }?.label
+    val next = accounts.firstOrNull { it.label != activeRef && it.isSignedInSigningAccount() && isEligible(it) }?.label
     return SignOutOutcome(next, if (next == null) AppPhase.Onboarding else AppPhase.Ready)
 }
 
@@ -42,11 +52,12 @@ internal suspend fun WhiteNoiseAppState.nextActiveAfterWipe(
     wipedRef: String,
     inView: String?,
 ): String? {
+    val eligibleAccounts = accounts.filter(accountSetup::eligible)
     val selected =
-        selectSuccessorAfterWipe(accounts, wipedRef, inView) { candidate ->
+        selectSuccessorAfterWipe(eligibleAccounts, wipedRef, inView) { candidate ->
             clearWipedDrafts(candidate, reportFailure = false)
         }
-    if (selected == null && accounts.any { it.label != wipedRef && it.isSignedInSigningAccount() }) {
+    if (selected == null && eligibleAccounts.any { it.label != wipedRef && it.isSignedInSigningAccount() }) {
         presentAccountWipeCleanupFailure()
     }
     return selected

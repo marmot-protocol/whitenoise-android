@@ -36,6 +36,14 @@
         ]
       },
       {
+        "surface": "PendingCollectionStatusLine",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionTimeline.kt",
+        "anchor": "fun PendingCollectionStatusLine(",
+        "test_ids": [
+          "MED-045"
+        ]
+      },
+      {
         "surface": "Collection PDF consent in the transcript",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionTimeline.kt",
         "anchor": "fun rememberCollectionDetails(",

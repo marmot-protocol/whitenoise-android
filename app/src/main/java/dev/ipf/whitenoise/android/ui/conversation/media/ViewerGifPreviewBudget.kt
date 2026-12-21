@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.AnimationSourceAdmission
 import dev.ipf.whitenoise.android.media.AttachmentAnimationAdmission
 import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import dev.ipf.whitenoise.android.media.MAX_ANIMATION_SOURCE_WORK_PIXELS
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
@@ -97,6 +98,7 @@ internal sealed interface ViewerPageLoadOutcome {
     data class ReuseOriginal(
         val inspection: ImageInspection?,
         val original: ViewerOriginalImage?,
+        val deferredRasterSource: ViewerDeferredRasterSource? = null,
     ) : ViewerPageLoadOutcome
 
     data class Ready(
@@ -104,6 +106,7 @@ internal sealed interface ViewerPageLoadOutcome {
         val inspection: ImageInspection?,
         val original: ViewerOriginalImage?,
         val singlePassGif: Boolean = false,
+        val deferredRasterSource: ViewerDeferredRasterSource? = null,
     ) : ViewerPageLoadOutcome
 
     data class TooLarge(
@@ -188,6 +191,11 @@ private suspend fun decodeExplicitViewerGif(
     }
 }
 
+/**
+ * Loads a standard fullscreen viewer page. Non-SVG raster images skip eager [inspectViewerSource]
+ * and receive their original source dimensions alongside the decoded bitmap from the single
+ * isolated decode IPC, falling back to deferred inspection on zoom only when metadata is absent.
+ */
 @Suppress("LongParameterList", "ReturnCount")
 private suspend fun loadStandardViewerPageOutcome(
     data: ByteArray,
@@ -199,17 +207,34 @@ private suspend fun loadStandardViewerPageOutcome(
     animateCurrent: Boolean,
     precomputedAdmission: AnimationSourceAdmission,
 ): ViewerPageLoadOutcome {
-    val inspectedSource = inspectViewerSource(data, precomputedAdmission = precomputedAdmission)
-    val inspected = inspectedSource?.image
-    val isVector = inspected?.mime == "image/svg+xml"
-    val staticSource = inspectedSource?.staticSource == true
-    val source = inspected?.takeIf { staticSource }?.let { ViewerOriginalImage(data, it, domain) }
+    val needsEagerInspect = !isVerifiedRasterMagicBytes(data)
+    val inspectedSource =
+        if (needsEagerInspect) {
+            inspectViewerSource(data, precomputedAdmission = precomputedAdmission)
+        } else {
+            null
+        }
+    val eagerInspected = inspectedSource?.image
+    val isVector = eagerInspected?.mime == "image/svg+xml"
+    val staticSource =
+        if (needsEagerInspect) {
+            inspectedSource?.staticSource == true
+        } else {
+            precomputedAdmission is AnimationSourceAdmission.NotAnimation
+        }
+    val eagerSource = eagerInspected?.takeIf { staticSource }?.let { ViewerOriginalImage(data, it, domain) }
+    val deferredRaster =
+        if (!needsEagerInspect && staticSource && eagerInspected == null) {
+            ViewerDeferredRasterSource(data, domain)
+        } else {
+            null
+        }
     if (hasExistingPresentation && !promoteAnimation && !replaceTerminatedAnimation) {
-        return ViewerPageLoadOutcome.ReuseOriginal(inspected, source)
+        return ViewerPageLoadOutcome.ReuseOriginal(eagerInspected, eagerSource, deferredRaster)
     }
     val decoded =
-        if (isVector && source != null) {
-            decodeViewerVectorPresentation(data, source)
+        if (isVector && eagerSource != null) {
+            decodeViewerVectorPresentation(data, eagerSource)
         } else {
             decodeMessageAttachmentImage(
                 bytes = data,
@@ -222,14 +247,43 @@ private suspend fun loadStandardViewerPageOutcome(
             )
         }
     return if (decoded != null) {
-        if (decoded is DecodedAttachmentPresentation.Static) {
-            // Queue the asynchronous texture upload before the next draw needs these pixels.
-            decoded.bitmap.prepareToDraw()
-        }
-        ViewerPageLoadOutcome.Ready(decoded, inspected, source)
+        buildReadyViewerOutcome(
+            decoded = decoded,
+            data = data,
+            domain = domain,
+            staticSource = staticSource,
+            needsEagerInspect = needsEagerInspect,
+            eagerInspected = eagerInspected,
+            eagerSource = eagerSource,
+            deferredRaster = deferredRaster,
+        )
     } else {
         ViewerPageLoadOutcome.Failed
     }
+}
+
+/** Assembles a [ViewerPageLoadOutcome.Ready], adopting original metadata from the decode IPC when present. */
+@Suppress("LongParameterList")
+private fun buildReadyViewerOutcome(
+    decoded: DecodedAttachmentPresentation,
+    data: ByteArray,
+    domain: MediaTrustDomain,
+    staticSource: Boolean,
+    needsEagerInspect: Boolean,
+    eagerInspected: ImageInspection?,
+    eagerSource: ViewerOriginalImage?,
+    deferredRaster: ViewerDeferredRasterSource?,
+): ViewerPageLoadOutcome.Ready {
+    if (decoded is DecodedAttachmentPresentation.Static) {
+        // Queue the asynchronous texture upload before the next draw needs these pixels.
+        decoded.bitmap.prepareToDraw()
+    }
+    val finalInspection =
+        eagerInspected ?: (decoded as? DecodedAttachmentPresentation.Static)?.inspection
+    val finalSource =
+        eagerSource ?: finalInspection?.takeIf { staticSource }?.let { ViewerOriginalImage(data, it, domain) }
+    val finalDeferred = if (finalSource == null && !needsEagerInspect && staticSource) deferredRaster else null
+    return ViewerPageLoadOutcome.Ready(decoded, finalInspection, finalSource, deferredRasterSource = finalDeferred)
 }
 
 private suspend fun decodeViewerVectorPresentation(
@@ -248,7 +302,8 @@ private suspend fun decodeViewerVectorPresentation(
                         source.inspection.height.toDouble(),
                     ),
                     VIEWER_DETAIL_EDGE,
-                )?.let { DecodedAttachmentPresentation.Static(it) }
+                )?.let(DisplayBitmaps::toHardwareForDisplay)
+                ?.let { DecodedAttachmentPresentation.Static(it) }
         },
         discard = { it.releaseOwnedPresentation() },
     )

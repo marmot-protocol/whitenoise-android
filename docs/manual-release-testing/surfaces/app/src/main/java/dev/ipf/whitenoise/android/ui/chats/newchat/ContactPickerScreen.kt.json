@@ -29,7 +29,8 @@
           "NCH-003",
           "NCH-001",
           "GRP-005",
-          "NCH-012"
+          "NCH-012",
+          "NCH-014"
         ]
       },
       {
@@ -39,6 +40,14 @@
         "test_ids": [
           "GRP-005",
           "MED-013"
+        ]
+      },
+      {
+        "surface": "ContactPickerList",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
+        "anchor": "fun ContactPickerList(",
+        "test_ids": [
+          "SEC-028"
         ]
       }
     ],

@@ -9,7 +9,8 @@
         "anchor": "fun rememberConversationSearchMatches(",
         "test_ids": [
           "FIND-011",
-          "FIND-020"
+          "FIND-020",
+          "FIND-026"
         ]
       }
     ]

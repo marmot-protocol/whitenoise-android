@@ -89,15 +89,16 @@ are dropdown items and the current value carries a trailing check.
 | Audition a staged choice (vibration pattern) | `AlertDialog` | `ConversationNotifyDialogs` | Save applies, Cancel discards. |
 | A small inline choice beside the setting it qualifies (smart-folder rule values, notification previews) | `DropdownMenu` or inline radios | `FolderChoice` on `WhiteNoiseDropdownMenu` | A tap applies. The current value is checked. |
 
-Multi-select search filters keep their own apply behaviour. The Speech provider
-sheet's rows belong to #4064.
+Multi-select search filters keep their own apply behaviour. Use
+`WhiteNoiseSheetChoiceRow` for single-choice rows in a sheet.
 
 Recorded exceptions:
 
 - The Speech (dictation) provider stays a sheet (`DictationProviderSheet`). The
   same chooser opens over the conversation when dictation starts with no
   provider chosen, which is the current-chat case. It also lists the installed
-  apps again on return from their setup. Settings › Dictation reuses it.
+  apps again on return from their setup. Settings › Voice & language › Dictation
+  reuses it.
 - The notification profile sheet (`NotificationProfileQuickSheet`) is a quick
   action, not a single choice. Its radio rows only pick which profile to turn
   on, and a duration row applies it. Turning the active profile off is the same

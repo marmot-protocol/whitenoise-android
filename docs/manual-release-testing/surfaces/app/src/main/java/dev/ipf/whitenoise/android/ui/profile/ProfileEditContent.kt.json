@@ -108,15 +108,6 @@
         ]
       },
       {
-        "surface": "string:name",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileEditContent.kt",
-        "anchor": "R.string.name",
-        "test_ids": [
-          "PRO-001",
-          "PRO-002"
-        ]
-      },
-      {
         "surface": "string:nip_05",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileEditContent.kt",
         "anchor": "R.string.nip_05",
@@ -310,15 +301,6 @@
         "surface": "string:profile_remove_banner",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileEditContent.kt",
         "anchor": "R.string.profile_remove_banner",
-        "test_ids": [
-          "PRO-001",
-          "PRO-002"
-        ]
-      },
-      {
-        "surface": "string:profile_restore_saved_name",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileEditContent.kt",
-        "anchor": "R.string.profile_restore_saved_name",
         "test_ids": [
           "PRO-001",
           "PRO-002"

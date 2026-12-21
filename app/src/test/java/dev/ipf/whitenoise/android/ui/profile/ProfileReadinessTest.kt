@@ -6,7 +6,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /** Readiness depends on native names, never optional public disclosures or unsaved drafts. */
@@ -19,10 +18,8 @@ class ProfileReadinessTest {
         assertEquals(R.string.profile_readiness_setup, profileReadiness(empty.copy(about = "Bio")).summary)
         val fallback = empty.copy(name = "Alice", displayName = "  ")
         assertEquals(R.string.profile_readiness_optional, profileReadiness(fallback).summary)
-        assertEquals(true, profileReadiness(fallback).fields.first())
         val full = profileEditMetadata("Alice", "Bio", "picture", "banner", "address", "lightning")
         assertEquals(R.string.profile_readiness_ready, profileReadiness(full).summary)
-        assertEquals(6, profileReadiness(full).fields.size)
         assertEquals(R.string.profile_readiness_optional, profileReadiness(full.copy(about = " ")).summary)
     }
 
@@ -72,10 +69,5 @@ class ProfileReadinessTest {
             old.complete(profileEditMetadata("", "", "", "", "", ""))
             job.join()
             assertEquals(R.string.profile_readiness_optional, state.value.summary)
-            assertFalse(
-                state.value.fields
-                    .drop(1)
-                    .any { it },
-            )
         }
 }

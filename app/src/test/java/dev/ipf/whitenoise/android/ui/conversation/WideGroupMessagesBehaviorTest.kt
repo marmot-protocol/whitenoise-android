@@ -11,9 +11,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -24,7 +27,6 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isOff
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -133,9 +135,9 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         assertTrue(searchSettings(documents, "wide group").any { it.entry.id == "ChatDefaults.wide_group_messages" })
     }
 
-    /** The chat picker writes an Off over a device On, shows where each value comes from, and Default clears it. */
+    /** The chat picker stores Off over a device On and clears the override through the account default. */
     @Test
-    fun perGroupPickerOverridesGlobalAndIsHiddenForDms() {
+    fun perGroupPickerOverridesAndRestoresGlobal() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context
             .getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
@@ -152,20 +154,7 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
                 profileReader = { null },
             )
         appState.saveWideDevice(true)
-        val groupController =
-            ConversationController(
-                appState = appState,
-                initialGroup =
-                    UiOtherFixtures.groupRecord("group-wide", "nostr-group-wide").copy(name = "Design team"),
-                initialMemberSnapshot =
-                    GroupMemberSnapshot(
-                        listOf(
-                            AppGroupMemberRecordFfi("self-a", account = "account-a", local = true),
-                            AppGroupMemberRecordFfi("member-b", account = null, local = false),
-                            AppGroupMemberRecordFfi("member-c", account = null, local = false),
-                        ),
-                    ),
-            )
+        val groupController = wideSettingsGroup(appState)
         composeRule.setContent {
             WhiteNoiseTheme {
                 GroupDetailsScreen(appState = appState, controller = groupController, onBack = {}, onLeft = {})
@@ -173,25 +162,49 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         }
         composeRule.onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
         val row = chatSettingRowTag(WIDE_GROUP_MESSAGES)
-        composeRule.onNodeWithTag(row).assert(hasText("On")).assert(hasContentDescription("From device"))
-        composeRule.onNodeWithTag(row).performClick()
+        val deviceSource = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "From device")
+        val default = hasText("Use account default") and hasAnyAncestor(isDialog())
         composeRule
-            .onNode(hasText("Default · On") and hasAnyAncestor(isDialog()))
-            .assert(hasContentDescription("Default · On, From device"))
+            .onNodeWithTag(row)
+            .performScrollTo()
+            .assert(hasText("On"))
+            .assert(deviceSource)
+            .performClick()
+        composeRule
+            .onNode(default)
+            .assert(hasText("On"))
+            .assertIsSelected()
         composeRule.onNode(hasText("Off") and hasAnyAncestor(isDialog())).performClick()
         awaitWrite {
             appState.wideGroupMessagesForChat("group-wide").explicitValue == false
         }
         assertFalse(appState.wideGroupMessagesInGroup("group-wide"))
-        composeRule.awaitSavedSettingUi(hasTestTag(row) and hasText("Off") and hasContentDescription("This chat"))
+        composeRule.awaitSavedSettingUi(hasTestTag(row) and hasText("Off · This chat"))
         composeRule.onNodeWithTag(row).performClick()
-        composeRule.onNode(hasText("Default · On") and hasAnyAncestor(isDialog())).performClick()
+        composeRule.onNode(default).performClick()
         awaitWrite {
             appState.wideGroupMessagesForChat("group-wide").explicitValue == null
         }
         assertTrue(appState.wideGroupMessagesInGroup("group-wide"))
+        composeRule.awaitSavedSettingUi(hasTestTag(row) and hasText("On") and deviceSource)
         groupController.onCleared()
     }
+
+    /** Creates the group used to test a chat-local Wide group messages override. */
+    private fun wideSettingsGroup(appState: WhiteNoiseAppState): ConversationController =
+        ConversationController(
+            appState = appState,
+            initialGroup =
+                UiOtherFixtures.groupRecord("group-wide", "nostr-group-wide").copy(name = "Design team"),
+            initialMemberSnapshot =
+                GroupMemberSnapshot(
+                    listOf(
+                        AppGroupMemberRecordFfi("self-a", account = "account-a", local = true),
+                        AppGroupMemberRecordFfi("member-b", account = null, local = false),
+                        AppGroupMemberRecordFfi("member-c", account = null, local = false),
+                    ),
+                ),
+        )
 
     /** Direct messages have no Wide group messages row in Chat settings. */
     @Test
@@ -544,13 +557,19 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         composeRule.setContent {
             WhiteNoiseTheme { ChatDefaultsScreen(appState, onBack = {}) }
         }
-        composeRule.onNodeWithContentDescription("Customized in 1 chat").assertExists()
-        composeRule.onNodeWithTag(chatDefaultsRowTag(WIDE_GROUP_MESSAGES)).performClick()
-        composeRule.onNode(hasText("Default · Off") and hasAnyAncestor(isDialog())).assertExists()
+        val row = chatDefaultsRowTag(WIDE_GROUP_MESSAGES)
+        val customized = hasText("Customized in 1 chat", substring = true)
+        composeRule.onNode(customized).assertDoesNotExist()
+        composeRule.onNodeWithTag(row).performScrollTo().performClick()
+        composeRule
+            .onNode(hasText("Use device default") and hasAnyAncestor(isDialog()))
+            .assert(hasText("Off", substring = true) and customized)
+            .assertIsSelected()
         composeRule.onNode(hasText("On") and hasAnyAncestor(isDialog())).performClick()
         awaitWrite {
             appState.wideGroupMessagesForAccount("account-a")?.explicitValue == true
         }
+        composeRule.awaitSavedSettingUi(hasTestTag(row) and hasText("On · This account"))
 
         val inherited = appState.wideGroupMessagesForChat("group-new")
         assertEquals(true, inherited.value)

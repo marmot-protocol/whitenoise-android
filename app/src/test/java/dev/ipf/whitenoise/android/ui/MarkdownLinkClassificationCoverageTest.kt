@@ -86,12 +86,13 @@ class MarkdownLinkClassificationCoverageTest {
                 "ui/conversation/messages/PublicJpegMessagePreviews.kt",
                 "ui/conversation/nostr/NostrEventBodyImages.kt",
                 "core/NostrEventReferenceOccurrence.kt",
-                "media/MediaInventory.kt",
+                "core/DiscoverableWebLinks.kt",
             )
 
         val NOT_ACTIONABLE =
             mapOf(
                 "ui/MarkdownMentions.kt" to "collects references from link labels",
+                "ui/MarkdownChatLinkHelpers.kt" to "collects in-app chat-link group ids for display naming",
                 "ui/MarkdownTimestamps.kt" to "collects timestamps from link labels",
                 "ui/MarkdownPreviewInlines.kt" to "plain-text chat-list and reply previews",
                 "ui/MarkdownSpeakableText.kt" to "text-to-speech wording",

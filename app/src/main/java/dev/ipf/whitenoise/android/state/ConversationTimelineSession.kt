@@ -20,6 +20,14 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
 
+private const val AGENT_STARTUP_CONTEXT_BUDGET_MILLIS = 1_000L
+
+/** An opening snapshot and the handle whose native revision owns it. */
+internal data class InitialTimelineSnapshot(
+    val handle: ConversationTimelineSubscriptionHandle,
+    val page: TimelinePageFfi?,
+)
+
 /**
  * One controller's timeline lifetime, independent of mutation and attachment presentation.
  *
@@ -40,11 +48,12 @@ internal class ConversationTimelineSession(
     val activeCallMutex = Mutex()
     private val initialSubscriptionRead =
         SingleFlightBoundedInitialResourceRead<ConversationTimelineSubscriptionHandle>(
-            closeUnclaimed = { lateStream -> runCatching { lateStream.close() } },
+            closeUnclaimed = ::releaseTimelineHandle,
         )
     private val initialSnapshotRead = SingleFlightBoundedInitialSnapshotRead<TimelinePageFfi?>()
     private val retrySignal = Channel<Unit>(Channel.CONFLATED)
     private var startJob: Job? = null
+    private var readStateInitializationJob: Job? = null
 
     // staleness-exempt: captured subscription-start token, not a counter owner.
     private var lastStartedGeneration: Long? = null
@@ -100,13 +109,69 @@ internal class ConversationTimelineSession(
     /** Keeps launched read children inside the caller's load-error boundary and clears the retired scope. */
     suspend fun runReadScope(block: suspend CoroutineScope.() -> Unit) =
         coroutineScope {
-            currentScope = this
+            synchronized(lock) { currentScope = this }
             try {
                 block()
             } finally {
-                currentScope = null
+                // Keep readStateInitializationJob tracked until its native call actually completes so visible reads
+                // still wait for a canceled initialization during reconnect shutdown (#5641).
+                synchronized(lock) { currentScope = null }
             }
         }
+
+    /** Launches background read-state initialization inside the active read scope without overlapping runs. */
+    fun launchReadStateInitialization(block: suspend () -> Unit) {
+        val readScope =
+            synchronized(lock) {
+                if (canAdmitReadStateInitialization()) currentScope else null
+            } ?: return
+        val candidate =
+            readScope.launch(start = CoroutineStart.LAZY) {
+                block()
+            }
+        val admitted =
+            synchronized(lock) {
+                if (!canAdmitReadStateInitialization() || candidate.isCompleted) {
+                    false
+                } else {
+                    readStateInitializationJob = candidate
+                    true
+                }
+            }
+        if (admitted) {
+            candidate.invokeOnCompletion {
+                synchronized(lock) {
+                    if (readStateInitializationJob === candidate) readStateInitializationJob = null
+                }
+            }
+            candidate.start()
+        } else {
+            candidate.cancel()
+        }
+    }
+
+    /** Whether a new read-state initialization job may be admitted under [lock]. */
+    private fun canAdmitReadStateInitialization(): Boolean =
+        !accountTeardownRequested &&
+            !cleared &&
+            readStateInitializationJob?.isCompleted != false
+
+    /**
+     * Suspends cancellably until any in-flight initial read-state initialization finishes so visible reads never
+     * overtake `initializeChatReadState`, including while a canceled initialization is still returning from MDK
+     * during reconnect shutdown (#5641).
+     */
+    suspend fun awaitReadStateInitialization() {
+        while (true) {
+            val pending = synchronized(lock) { readStateInitializationJob?.takeIf { !it.isCompleted } } ?: return
+            pending.join()
+        }
+    }
+
+    /** Cancels any in-flight background read-state initialization while keeping it tracked until completion. */
+    fun cancelReadStateInitialization() {
+        synchronized(lock) { readStateInitializationJob }?.cancel()
+    }
 
     /** Reconnects local projections with the existing backoff and explicit retry signal. */
     suspend fun runReconnectLoop(attempt: suspend () -> Pair<Boolean, Boolean>) {
@@ -151,7 +216,7 @@ internal class ConversationTimelineSession(
                 }
             }
         if (admitted) return stream
-        withContext(NonCancellable + Dispatchers.IO) { runCatching { stream.close() } }
+        releaseTimelineHandle(stream)
         return null
     }
 
@@ -179,6 +244,81 @@ internal class ConversationTimelineSession(
         initialSnapshotRead.await(
             read = { stream.snapshot() },
         )
+
+    /** Tries one wider snapshot while the original window still owns startup. */
+    suspend fun widenInitialTimeline(
+        original: InitialTimelineSnapshot,
+        openWider: suspend () -> ConversationTimelineSubscriptionHandle,
+    ): InitialTimelineSnapshot {
+        val openingWindow = original.handle.latestInstalledWindow()
+        if (openingWindow == null ||
+            openingWindow.page !== original.page ||
+            !openingWindow.needsAgentStartupContext()
+        ) {
+            return original
+        }
+        val candidate =
+            runCatchingException {
+                messageSearchGate.tryRead {
+                    awaitBoundedInitialResourceRead(
+                        budgetMillis = AGENT_STARTUP_CONTEXT_BUDGET_MILLIS,
+                        read = { readWiderInitialTimeline(openingWindow, openWider) },
+                        closeLate = { opening ->
+                            if (opening != null) releaseTimelineHandle(opening.handle)
+                        },
+                        onTimeout = { throw ConversationInitialLoadTimeoutException() },
+                    )
+                }
+            }.getOrElse { failure ->
+                if (failure.isUseAfterEviction()) throw failure
+                null
+            }
+        return if (candidate == null) original else adoptWiderInitialTimeline(original, candidate)
+    }
+
+    /** Keeps unclaimed native handles on the worker, including when a snapshot throws. */
+    private suspend fun readWiderInitialTimeline(
+        original: InstalledConversationWindow,
+        openWider: suspend () -> ConversationTimelineSubscriptionHandle,
+    ): InitialTimelineSnapshot? {
+        val handle = openWider()
+        var retain = false
+        try {
+            val page = handle.snapshot() ?: return null
+            val window = handle.latestInstalledWindow()
+            retain = window != null && window.page === page && window.addsAgentStartupContextTo(original)
+            return if (retain) InitialTimelineSnapshot(handle, page) else null
+        } finally {
+            if (!retain) {
+                withContext(NonCancellable) { releaseTimelineHandle(handle) }
+            }
+        }
+    }
+
+    /** Transfers ownership once and releases whichever window no longer belongs to startup. */
+    private suspend fun adoptWiderInitialTimeline(
+        original: InitialTimelineSnapshot,
+        candidate: InitialTimelineSnapshot,
+    ): InitialTimelineSnapshot =
+        withContext(NonCancellable) {
+            activeCallMutex.withLock {
+                val admitted =
+                    synchronized(lock) {
+                        val ownsOriginal = timelineSubscription === original.handle
+                        val originalStillCurrent = original.handle.latestInstalledPage === original.page
+                        val retired = accountTeardownRequested || cleared
+                        if (retired || !ownsOriginal || !originalStillCurrent) {
+                            false
+                        } else {
+                            timelineSubscription = candidate.handle
+                            true
+                        }
+                    }
+                val discarded = if (admitted) original.handle else candidate.handle
+                releaseTimelineHandle(discarded)
+                if (admitted) candidate else original
+            }
+        }
 
     /** Stops future opens after a native-open timeout without cancelling accepted mutations. */
     fun cancelInitialOpen() = initialSubscriptionRead.cancel()
@@ -232,13 +372,16 @@ internal class ConversationTimelineSession(
                             false
                         }
                     }
-                if (close) {
-                    withContext(Dispatchers.IO) {
-                        runCatching { stream.cancel() }
-                        runCatching { stream.close() }
-                    }
-                }
+                if (close) releaseTimelineHandle(stream)
             }
+        }
+    }
+
+    /** Releases the runtime window before dropping its FFI handle, even when either step fails. */
+    private suspend fun releaseTimelineHandle(handle: ConversationTimelineSubscriptionHandle) {
+        withContext(NonCancellable + Dispatchers.IO) {
+            runCatching { handle.cancel() }
+            runCatching { handle.close() }
         }
     }
 

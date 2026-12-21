@@ -40,11 +40,12 @@ import dev.ipf.whitenoise.android.state.isLoadingOlder
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.launch
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTimelineContentType as TimelineContentType
 
 /** The scaffold background on each side of the transcript, which its edge bands also cover. */
-private val TRANSCRIPT_SIDE_GUTTER = 12.dp
+private val TRANSCRIPT_SIDE_GUTTER = WhiteNoiseSpacing.ConversationContentInset
 
 /**
  * The transcript's message list with its scroll indicator, loading and recovery overlays, day ribbon and
@@ -387,14 +388,11 @@ private fun BoxScope.ConversationJumpControls(
     val nearBottom by list.nearBottomState
     val viewportRestorationOwner = list.viewportRestorationOwner
     val unreadIncomingCount by list.unreadIncomingCountState
-    var unreadJumpState by list.unreadJump
     val currentTailIndex by list.currentTailIndexState
     val rows = list.rows
     val selectionMode = rows.selectionMode
     val readAloudFollow = rows.readAloudFollow
     val scrollCoordinator = rows.focus.scrollCoordinator
-    val actions = rows.actions
-    val barActions = rows.barActions
     ConversationNavigationStack(composerOverlap = overlayPadding) {
         // Selection hides these controls; paging progress never covers message rows.
         ConversationNavigationControl(
@@ -441,31 +439,11 @@ private fun BoxScope.ConversationJumpControls(
                 onClick = {
                     navigationState.cancelJobs()
                     navigationState.focusTargetRetry.clear()
-                    scope.launch {
-                        val pendingMessageId = unreadJumpState.pendingMessageId
-                        val outcome =
-                            scrollCoordinator.jumpToUnreadOrNewest(
-                                pendingUnreadMessageId = pendingMessageId,
-                                resolveUnreadIndex = {
-                                    pendingMessageId?.let(actions::timelineListIndex)
-                                },
-                                isUnreadTopAligned = actions::rowTopAligned,
-                                readUnreadLayout = { index ->
-                                    actions.mentionLayout(pendingMessageId.orEmpty(), index)
-                                },
-                                prepareTail = { controller.loadToNewestEdge() },
-                                resolveTailIndex = { currentTailIndex },
-                            )
-                        when (outcome) {
-                            ConversationJumpToNewestOutcome.UnreadStart -> {
-                                scrollCoordinator.settleReadingAt(barActions.scrollAnchor())
-                                unreadJumpState = unreadJumpState.suppressCurrentStack()
-                            }
-                            ConversationJumpToNewestOutcome.Tail -> {
-                                unreadJumpState = unreadJumpState.suppressCurrentStack()
-                            }
-                            ConversationJumpToNewestOutcome.Cancelled -> Unit
-                        }
+                    navigationState.launchTranscriptNavigation(scope) {
+                        scrollCoordinator.jumpToNewestEdge(
+                            placeTail = { place -> controller.placeNewestEdge(rows.timelineViewport, place) },
+                            resolveTailIndex = { currentTailIndex },
+                        )
                     }
                 },
             )

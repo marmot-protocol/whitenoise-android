@@ -30,7 +30,7 @@ name: groups-notifications-back
 - assertVisible: "Chat settings"
 - tapOn: "Wide group messages"
 - assertVisible: "Hide sender photos beside group messages for extra width."
-- assertVisible: "Default · Off.*"
+- assertVisible: "Use account default.*"
 - assertVisible: "On"
 - assertVisible: "Off"
 - back
@@ -41,7 +41,7 @@ name: groups-notifications-back
     direction: DOWN
 - tapOn: "Collapse long messages"
 - assertVisible: "Show a preview of long messages."
-- assertVisible: "Default · On.*"
+- assertVisible: "Use account default.*"
 - assertVisible: "On"
 - assertVisible: "Off"
 - back
@@ -51,13 +51,13 @@ name: groups-notifications-back
       text: "Chat header shortcuts"
     direction: DOWN
 - tapOn: "Chat header shortcuts"
-- assertVisible: "The header shows as many as fit beside the chat name, in the order you check them."
+- assertVisible: "Save"
 - assertVisible:
     id: "chatHeader.search"
 - back
 - assertVisible: "Chat settings"
 - tapOn: "Composer"
-- assertVisible: "Default · .*"
+- assertVisible: "Use account default.*"
 - assertVisible:
     id: "composer.customize"
 - back

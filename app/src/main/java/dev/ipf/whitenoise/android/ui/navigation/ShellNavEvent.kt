@@ -188,6 +188,10 @@ internal class ShellNavigator {
     var revision: Int = 0
         private set
 
+    /** Advances on navigation events while a refreshed row keeps the existing destination owner. */
+    var destinationRevision: Int = 0
+        private set
+
     /** The name of the most recently applied event, for the route audit. */
     var lastEventName: String = "none"
         private set
@@ -196,6 +200,7 @@ internal class ShellNavigator {
     fun dispatch(event: ShellNavEvent) {
         stackState.value = reduceShellRoute(stackState.value, event)
         revision += 1
+        if (event !is ShellNavEvent.ConversationRowReconciled) destinationRevision += 1
         lastEventName = event.eventName
         stackListener?.invoke(stackState.value)
     }

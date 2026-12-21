@@ -25,7 +25,6 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.ownsRecipientPicker
 import dev.ipf.whitenoise.android.ui.chats.newchat.presentCandidateProfile
 import dev.ipf.whitenoise.android.ui.chats.newchat.usesRecipientDirectorySearch
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentMessageTarget
-import dev.ipf.whitenoise.android.ui.conversation.agent.TargetAgent
 import dev.ipf.whitenoise.android.ui.conversation.share.formatUserShareText
 import dev.ipf.whitenoise.android.ui.conversation.share.sendSharedUsers
 import kotlinx.coroutines.CompletableDeferred
@@ -189,41 +188,19 @@ class MainThreadNpubUiRegressionTest {
             }
         }
 
-    /** Verifies cold agent selection preserves an existing target until resolved and respects latest tap (M9). */
+    /** Choosing a recipient from a cold composer is immediate and needs no npub lookup. */
     @Test
-    fun coldAgentTogglePreservesExistingTargetUntilResolvedAndRespectsLatestTap() =
+    fun coldAgentTogglesUpdateTheCurrentRecipientInTheSameTap() =
         runMainThreadTest {
-            val bStarted = CountDownLatch(1)
-            val releaseB = CountDownLatch(1)
-            val runtime =
-                threadAssertingRuntime { hex ->
-                    if (hex == PEER_HEX) {
-                        bStarted.countDown()
-                        assertTrue(releaseB.await(5, TimeUnit.SECONDS))
-                        PEER_NPUB
-                    } else {
-                        SECOND_NPUB
-                    }
-                }
-            val appState = createAppState(runtime)
-            try {
-                val target = AgentMessageTarget(initial = TargetAgent(VIEWER_HEX, VIEWER_NPUB))
-                target.toggle(PEER_HEX, "")
-                assertEquals(VIEWER_HEX, target.agent?.pubkeyHex)
-
-                target.toggleAsync(PEER_HEX, appState, this)
-                runCurrent()
-                assertTrue(bStarted.await(5, TimeUnit.SECONDS))
-                assertEquals(VIEWER_HEX, target.agent?.pubkeyHex)
-
-                target.toggle(SECOND_HEX, SECOND_NPUB)
-                assertEquals(SECOND_HEX, target.agent?.pubkeyHex)
-                releaseB.countDown()
-                awaitMainSettled { appState.profiles.cachedNpub(PEER_HEX) == PEER_NPUB }
-                assertEquals(SECOND_HEX, target.agent?.pubkeyHex)
-            } finally {
-                releaseB.countDown()
-            }
+            val writes = mutableListOf<String?>()
+            val target = AgentMessageTarget(initial = VIEWER_HEX, onChange = writes::add)
+            target.toggle(PEER_HEX)
+            assertEquals(PEER_HEX, target.pubkeyHex)
+            target.toggle(SECOND_HEX)
+            assertEquals(SECOND_HEX, target.pubkeyHex)
+            target.toggle(SECOND_HEX)
+            assertNull(target.pubkeyHex)
+            assertEquals(listOf(PEER_HEX, SECOND_HEX, null), writes)
         }
 
     /** Verifies cold nprofile inputs classify as identifier queries instead of plain-name directory searches (M10). */

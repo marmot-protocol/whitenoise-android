@@ -56,6 +56,7 @@ internal class FixtureSession(
     /** Builds a fixture-only state for [account]; its drafts and caches never touch the installed app. */
     suspend fun state(account: String): WhiteNoiseAppState =
         states.getOrPut(account) {
+            val runtime = AppMarmotRuntime(root.absolutePath, marmot)
             withContext(Dispatchers.Main.immediate) {
                 WhiteNoiseAppState(
                     context = context,
@@ -63,7 +64,8 @@ internal class FixtureSession(
                     accountIdHexResolver = { null },
                     accounts = emptyList(),
                     activeAccountRef = account,
-                    initialMarmotRuntime = AppMarmotRuntime(root.absolutePath, marmot),
+                    initialMarmotRuntime = runtime,
+                    marmotRuntimeFactory = { runtime },
                 )
             }
         }

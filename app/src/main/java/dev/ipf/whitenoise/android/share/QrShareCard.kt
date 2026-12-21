@@ -18,6 +18,7 @@ import androidx.core.graphics.PathParser
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.QrCodeEncoder
 import dev.ipf.whitenoise.android.media.APP_INVITE_CARD_PREFIX
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
@@ -197,17 +198,26 @@ internal object QrShareCardRenderer {
         val radius = AVATAR_SIZE_PX / 2f
         val avatar = spec.avatar
         if (avatar != null && !avatar.isRecycled) {
-            val shader = BitmapShader(avatar, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            val scale = AVATAR_SIZE_PX / minOf(avatar.width, avatar.height).toFloat()
-            val matrix = Matrix()
-            matrix.setScale(scale, scale)
-            matrix.postTranslate(
-                left - (avatar.width * scale - AVATAR_SIZE_PX) / 2f,
-                top - (avatar.height * scale - AVATAR_SIZE_PX) / 2f,
-            )
-            shader.setLocalMatrix(matrix)
-            canvas.drawCircle(centerX, centerY, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.shader = shader })
-            return
+            val drew =
+                DisplayBitmaps.withSoftwareCopy(avatar) { software ->
+                    val shader = BitmapShader(software, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                    val scale = AVATAR_SIZE_PX / minOf(software.width, software.height).toFloat()
+                    val matrix = Matrix()
+                    matrix.setScale(scale, scale)
+                    matrix.postTranslate(
+                        left - (software.width * scale - AVATAR_SIZE_PX) / 2f,
+                        top - (software.height * scale - AVATAR_SIZE_PX) / 2f,
+                    )
+                    shader.setLocalMatrix(matrix)
+                    canvas.drawCircle(
+                        centerX,
+                        centerY,
+                        radius,
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply { this.shader = shader },
+                    )
+                    true
+                }
+            if (drew == true) return
         }
 
         val palette = intArrayOf(0xFF006A6A.toInt(), 0xFF8C4A00.toInt(), 0xFF5B5FC7.toInt(), 0xFF006D3B.toInt(), 0xFF9A4055.toInt())
@@ -225,7 +235,7 @@ internal object QrShareCardRenderer {
         canvas.drawText(initials, centerX, baseline, paint)
     }
 
-    /** Draws the canonical payload with a four-module quiet zone on a high-contrast white surface. */
+    /** Draws the canonical payload with a four-module quiet zone directly from [QrCodeEncoder.moduleMatrix]. */
     private fun drawQr(
         canvas: Canvas,
         payload: String,
@@ -234,18 +244,39 @@ internal object QrShareCardRenderer {
         val left = (WIDTH_PX - QR_SURFACE_SIZE_PX) / 2f
         val surface = RectF(left, top, left + QR_SURFACE_SIZE_PX, top + QR_SURFACE_SIZE_PX)
         canvas.drawRoundRect(surface, 72f, 72f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
-        val qrPixels =
-            QrCodeEncoder.pixels(
-                content = payload,
-                size = QR_SIZE_PX,
-                onColor = Color.BLACK,
-                offColor = Color.WHITE,
-                marginModules = 4,
-            )
-        val qr = Bitmap.createBitmap(QR_SIZE_PX, QR_SIZE_PX, Bitmap.Config.ARGB_8888)
-        qr.setPixels(qrPixels, 0, QR_SIZE_PX, 0, 0, QR_SIZE_PX, QR_SIZE_PX)
-        canvas.drawBitmap(qr, left + 36f, top + 36f, Paint().apply { isFilterBitmap = false })
-        qr.recycle()
+        val matrix = QrCodeEncoder.moduleMatrix(content = payload, marginModules = 4)
+        val cell = QR_SIZE_PX.toFloat() / matrix.width
+        val originLeft = left + 36f
+        val originTop = top + 36f
+        val qrPath = android.graphics.Path()
+        for (row in 0 until matrix.height) {
+            val rowTop = originTop + row * cell
+            val rowBottom = rowTop + cell
+            var column = 0
+            while (column < matrix.width) {
+                if (!matrix[column, row]) {
+                    column++
+                    continue
+                }
+                val start = column
+                while (column < matrix.width && matrix[column, row]) column++
+                qrPath.addRect(
+                    originLeft + start * cell,
+                    rowTop,
+                    originLeft + column * cell,
+                    rowBottom,
+                    android.graphics.Path.Direction.CW,
+                )
+            }
+        }
+        canvas.drawPath(
+            qrPath,
+            Paint().apply {
+                color = Color.BLACK
+                style = Paint.Style.FILL
+                isAntiAlias = false
+            },
+        )
     }
 
     /** Draws the public White Noise app mark and website footer. */

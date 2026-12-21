@@ -3,7 +3,9 @@ name: presentation-selection-autoread-off
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertVisible: Read messages aloud
-- assertVisible: 'Off'
-- tapOn: 'Off'
+- assertVisible:
+    id: scoped_setting.tts_auto_read.option.false
+- tapOn:
+    id: scoped_setting.tts_auto_read.option.false
 - assertVisible:
     id: presentation.complete

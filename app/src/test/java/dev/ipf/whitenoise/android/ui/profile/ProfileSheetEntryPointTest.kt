@@ -15,7 +15,10 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.ProfileGroupContext
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.pendingProfileGroupContext
+import dev.ipf.whitenoise.android.state.presentProfileInGroup
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.navigation.ProfileGroupForegroundCoordinator
 import dev.ipf.whitenoise.android.ui.navigation.ProfileGroupForegroundState
@@ -23,6 +26,7 @@ import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.share.chatRow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -75,6 +79,26 @@ class ProfileSheetEntryPointTest {
                 state.attachChatsController(null)
                 chats.onCleared()
             }
+        }
+    }
+
+    /** A member-list profile keeps its group for this one sheet; the next profile drops it (#4892). */
+    @Test fun memberListProfileOwnsItsGroupContextForOnePresentation() {
+        val groupContext = ProfileGroupContext(ACTIVE_ACCOUNT_REF, SHARED_GROUP_ID, TARGET_HEX)
+        val state = renderProfile { it.presentProfileInGroup(TARGET_NPROFILE, groupContext) }
+        composeRule.runOnIdle {
+            assertEquals(groupContext, state.pendingProfileGroupContext)
+            state.presentProfile(TARGET_NPROFILE)
+            assertNull(state.pendingProfileGroupContext)
+        }
+    }
+
+    /** A direct message or other ordinary entry point still opens a profile with no group context. */
+    @Test fun groupEntryWithoutContextOpensAnOrdinaryProfile() {
+        val state = renderProfile { it.presentProfileInGroup(TARGET_NPROFILE, null) }
+        composeRule.runOnIdle {
+            assertEquals(TARGET_NPROFILE, state.pendingProfileNpub)
+            assertNull(state.pendingProfileGroupContext)
         }
     }
 
@@ -169,7 +193,7 @@ class ProfileSheetEntryPointTest {
                 profileGroupForegroundState = ProfileGroupForegroundState(),
                 secureWindowEnabled = null,
                 profileSecurePolicy = SecureFlagPolicy.Inherit,
-                onOpenConversation = { _, _ -> },
+                onOpenConversation = { _, _, _ -> },
                 onDismissProfile = appState::clearPresentedProfile,
                 onClosePicker = {},
             ) { Text(OWNER_SURFACE) }

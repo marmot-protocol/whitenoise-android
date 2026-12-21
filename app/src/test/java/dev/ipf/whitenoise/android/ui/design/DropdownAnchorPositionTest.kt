@@ -8,7 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class DropdownAnchorPositionTest {
-    private val provider = DropdownAnchorPositionProvider(10, 5, 48)
+    private val provider = DropdownAnchorPositionProvider(10, 5, 48, 8)
 
     @Test fun normalAnchorUsesLogicalStartAndBelow() {
         assertEquals(IntOffset(110, 155), position(IntRect(100, 100, 200, 150)))
@@ -24,10 +24,10 @@ class DropdownAnchorPositionTest {
     }
 
     @Test fun overflowingCenteredMenuUsesTheNearestWindowEdgeInBothDirections() {
-        val centered = DropdownAnchorPositionProvider(0, 0, 48)
+        val centered = DropdownAnchorPositionProvider(0, 0, 48, 8)
         for (direction in LayoutDirection.entries) {
             assertEquals(
-                IntOffset(80, 150),
+                IntOffset(72, 150),
                 centered.calculatePosition(
                     IntRect(148, 100, 212, 150),
                     IntSize(360, 700),
@@ -36,7 +36,7 @@ class DropdownAnchorPositionTest {
                 ),
             )
             assertEquals(
-                IntOffset(0, 150),
+                IntOffset(8, 150),
                 centered.calculatePosition(
                     IntRect(138, 100, 202, 150),
                     IntSize(360, 700),
@@ -48,10 +48,10 @@ class DropdownAnchorPositionTest {
     }
 
     @Test fun mirroredHalfAnchorsUsePhysicalEdgesWithLogicalOffsets() {
-        val offset = DropdownAnchorPositionProvider(10, 5, 48)
+        val offset = DropdownAnchorPositionProvider(10, 5, 48, 8)
         for (direction in LayoutDirection.entries) {
-            val expectedLeft = if (direction == LayoutDirection.Ltr) 10 else 0
-            val expectedRight = if (direction == LayoutDirection.Ltr) 80 else 70
+            val expectedLeft = if (direction == LayoutDirection.Ltr) 10 else 8
+            val expectedRight = if (direction == LayoutDirection.Ltr) 72 else 70
             assertEquals(
                 IntOffset(expectedLeft, 155),
                 offset.calculatePosition(IntRect(138, 100, 202, 150), IntSize(360, 700), direction, IntSize(280, 200)),
@@ -63,8 +63,34 @@ class DropdownAnchorPositionTest {
         }
     }
 
+    @Test fun nearEdgeAnchorsMoveOnlyEnoughToClearTheGutter() {
+        val zero = DropdownAnchorPositionProvider(0, 0, 48, 8)
+        assertEquals(
+            IntOffset(8, 150),
+            zero.calculatePosition(IntRect(0, 100, 48, 150), IntSize(360, 700), LayoutDirection.Ltr, IntSize(120, 200)),
+        )
+        assertEquals(
+            IntOffset(232, 150),
+            zero.calculatePosition(
+                IntRect(312, 100, 360, 150),
+                IntSize(360, 700),
+                LayoutDirection.Rtl,
+                IntSize(120, 200),
+            ),
+        )
+        assertEquals(
+            IntOffset(10, 150),
+            zero.calculatePosition(
+                IntRect(312, 100, 360, 150),
+                IntSize(360, 700),
+                LayoutDirection.Rtl,
+                IntSize(350, 200),
+            ),
+        )
+    }
+
     @Test fun oversizedMenuCentersInWindowWithoutMarginHeightCap() {
-        val zero = DropdownAnchorPositionProvider(0, 0, 48)
+        val zero = DropdownAnchorPositionProvider(0, 0, 48, 8)
         for (direction in LayoutDirection.entries) {
             assertEquals(
                 IntOffset(-20, 0),

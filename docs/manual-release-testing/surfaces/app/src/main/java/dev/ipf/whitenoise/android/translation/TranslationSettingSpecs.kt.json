@@ -47,14 +47,6 @@
         ]
       },
       {
-        "surface": "R.string.setting_default_value",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettingSpecs.kt",
-        "anchor": "R.string.setting_default_value",
-        "test_ids": [
-          "SET-103"
-        ]
-      },
-      {
         "surface": "R.string.settings_search_alias_translation_target",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettingSpecs.kt",
         "anchor": "R.string.settings_search_alias_translation_target",

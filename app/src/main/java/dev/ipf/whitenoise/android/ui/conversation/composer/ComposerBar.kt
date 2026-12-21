@@ -85,7 +85,6 @@ import dev.ipf.whitenoise.android.state.HeldAgentModelPrompt
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.composerToolbarShown
 import dev.ipf.whitenoise.android.translation.ComposerTranslationNotice
-import dev.ipf.whitenoise.android.translation.ComposerTranslationPreview
 import dev.ipf.whitenoise.android.translation.ComposerTranslationState
 import dev.ipf.whitenoise.android.translation.rememberComposerTranslation
 import dev.ipf.whitenoise.android.ui.ComposerEmojiLibrary
@@ -96,6 +95,7 @@ import dev.ipf.whitenoise.android.ui.common.WindowLayout
 import dev.ipf.whitenoise.android.ui.common.accountActionColors
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMorphAnchor
+import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerAgentRecipientPreview
 import dev.ipf.whitenoise.android.ui.conversation.composerMultilineControlsSuppressed
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnabled
 import dev.ipf.whitenoise.android.ui.conversation.replies.ReplyPreviewCard
@@ -163,6 +163,7 @@ internal fun ComposerBar(
     onSend: (text: String, onAccepted: () -> Unit) -> Unit,
     onSendWithPresentation: ((ComposerAgentPrompt, (String?) -> Unit) -> Unit)? = null,
     agentModelGate: ComposerModelGate? = null,
+    agentRecipientPreview: (@Composable (String) -> ComposerAgentRecipientPreview?)? = null,
     modifier: Modifier = Modifier,
     initialDraft: TextFieldValue = TextFieldValue(""),
     onDraftChange: (TextFieldValue, Boolean) -> Unit = { _, _ -> },
@@ -431,25 +432,6 @@ internal fun ComposerBar(
             dictationController?.isOwnedBy(dictationAccountRef, dictationGroupIdHex) == true
     val dictationPendingElsewhere = dictationController?.blocksNewRequest == true && !dictationOwnedByComposer
     val composerTextEditOwnerId = textState.editOwnerId
-    // Also observe a tap cancelled before the first composition of the edit.
-    val cancelledBeforeDraw = editingMessageId == null && composerTextEditOwnerId != null
-    LaunchedEffect(textState, editingMessageId, cancelledBeforeDraw) {
-        if (editingMessageId != null) {
-            textState.beginEdit(editingMessageId, editingInitialText.orEmpty())
-            onBottomInputChanged()
-            if (!textState.focusRequestedForEdit) {
-                runCatching { composerFocus.requestFocus() }
-                softwareKeyboardController?.show()
-            }
-        } else {
-            textState.finishEdit()
-        }
-    }
-    // #321: a just-created conversation opens directly with the composer ready.
-    // Request focus and raise the soft keyboard exactly once per draft key,
-    // gated by a non-saveable flag so a direct in-place conversation switch
-    // can focus the new draft without recomposition re-firing it. Skipped while
-    // editing — the edit effect above already owns focus then.
     val keyboardController = softwareKeyboardController
     val focusManager = LocalFocusManager.current
     val controllerForDictation = dictationController
@@ -690,7 +672,11 @@ internal fun ComposerBar(
         val acceptanceToken = textState.acceptanceToken()
         // Translate mode sends only a current translation of this exact text, never the source text instead.
         val outgoing = translation.outgoingForSubmission(acceptanceToken.text, released?.outgoing) ?: return@submit
-        val prompt = modelCheck.submissionFor(outgoing, released) ?: return@submit
+        val recipientPreview = modelCheck.recipientPreview
+        if (!recipientPreview.allowsSubmission(outgoing)) return@submit
+        val prompt =
+            modelCheck.submissionFor(outgoing, released, acceptanceToken.text, recipientPreview)
+                ?: return@submit
         if (hasPendingAttachments && editingMessageId == null) {
             if (!attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null) {
                 attachmentSendInFlight = true
@@ -739,7 +725,7 @@ internal fun ComposerBar(
             }
         }
     }
-    ComposerModelSendObserver(agentModelGate, textState, translation, modelCheck, submit)
+    ComposerModelSendObserver(agentModelGate, agentRecipientPreview, textState, translation, modelCheck, submit)
     val submitMessage = { submit(null) }
     val agentCommandState = remember(draftKey, draftAccountRef, draftGroupIdHex) { ComposerAgentCommandState() }
 
@@ -1090,23 +1076,13 @@ internal fun ComposerBar(
                     ComposerDraftTranslationSync(it, textState, dictationInComposer)
                     ComposerTranslationNotice(it)
                 }
-                // The translation line sits above the typed line, after any reply or attachment preview.
-                val accessoryContent: (@Composable () -> Unit)? =
-                    if (activeTranslation != null) {
-                        {
-                            Column {
-                                baseAccessoryContent?.invoke()
-                                ComposerTranslationPreview(
-                                    activeTranslation,
-                                    textState.valueState.value.text,
-                                    Modifier.padding(start = 12.dp, end = 8.dp, bottom = 4.dp),
-                                    dictating = dictationInComposer,
-                                )
-                            }
-                        }
-                    } else {
-                        baseAccessoryContent
-                    }
+                val accessoryContent =
+                    sendAccessoryContent(
+                        baseAccessoryContent,
+                        activeTranslation,
+                        textState,
+                        dictationInComposer,
+                    )
                 val commandsSuppressed = {
                     composerCommandsSuppressed(
                         editing = editingMessageId != null,
@@ -1319,7 +1295,7 @@ internal fun ComposerBar(
                         onVoiceBounds = { if (!isRecordingVoice) voiceSlotBounds = it },
                         voiceLauncherVisible = showConfiguredMic && configuredVoiceUsesSlot,
                         translate = translation?.let { ComposerTranslateToggle(it.active, it::toggle) },
-                        agent = agentSelector,
+                        agent = rememberComposerAgentMentionSlot(agentSelector, modelCheck),
                         commandsActive = commandsActive,
                     )
                 // Keeps Send's space reserved while the microphone occupies a configured slot.
@@ -1783,4 +1759,12 @@ internal fun ComposerBar(
             }
         }
     }
+    ComposerEditFocusEffect(
+        textState = textState,
+        editingMessageId = editingMessageId,
+        editingInitialText = editingInitialText,
+        composerFocus = composerFocus,
+        softwareKeyboardController = softwareKeyboardController,
+        onBottomInputChanged = onBottomInputChanged,
+    )
 }

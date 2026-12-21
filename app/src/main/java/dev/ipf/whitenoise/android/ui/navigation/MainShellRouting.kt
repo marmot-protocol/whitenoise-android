@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
+import dev.ipf.whitenoise.android.ui.chats.SearchNavigationOwner
 import dev.ipf.whitenoise.android.ui.conversation.ConversationSurfaceState
 import dev.ipf.whitenoise.android.ui.conversation.NotificationLandingTarget
 import dev.ipf.whitenoise.android.ui.settings.SettingsContour
@@ -19,8 +20,8 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsContour
 internal data class ConversationOpenContext(
     val activationBounds: androidx.compose.ui.geometry.Rect? = null,
     val focusMessageId: String? = null,
-    // Set only when focusMessageId is a search result opened from the chat list (#1945). Voice, playback and
-    // attachment-speech destinations also name a message to focus, but land with their own rules and wording.
+    // Search results (#1945) and profile last-message jumps (#4892) share availability checks and Retry.
+    // Voice, playback and attachment-speech destinations land with their own rules and wording.
     val focusFromSearch: Boolean = false,
     val focusMessageRequestId: Long = 0L,
     val ttsFocusSessionId: Long? = null,
@@ -57,6 +58,32 @@ internal fun mainShellAccountContentOwned(
     previousAccountRef: String?,
     activeAccountRef: String?,
 ): Boolean = previousAccountRef == activeAccountRef
+
+/** Supplies the route generation while the captured account and runtime still own the Chats section. */
+internal fun MainShellStateHolder.chatListOwner(
+    appState: WhiteNoiseAppState,
+    navigation: ShellNavigationState,
+    accountRef: String?,
+    runtime: Int,
+): Long? =
+    navigation.navigationGeneration.takeIf {
+        accountRef != null &&
+            accountRef == appState.activeAccountRef &&
+            runtime == appState.runtimeGeneration &&
+            sectionState.sectionName == MainSection.Chats.name
+    }
+
+/** Captures the live destination and the search presentation that still owns it. */
+internal fun ShellNavigator.searchOwner(
+    shellGeneration: Long?,
+    globalSearch: MainShellGlobalSearchStateHolder,
+    surface: ConversationSurfaceState,
+): SearchNavigationOwner? {
+    val searchRevision = globalSearch.navigationRevision() ?: return null
+    return shellGeneration?.let {
+        SearchNavigationOwner(it, destinationRevision, searchRevision, surface.navigationRevision)
+    }
+}
 
 internal data class ConversationTransitionContent(
     val chat: ChatListItem,

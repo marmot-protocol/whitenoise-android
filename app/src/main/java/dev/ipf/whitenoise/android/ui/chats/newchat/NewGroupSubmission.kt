@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import dev.ipf.marmotkit.CreateGroupOptionsFfi
 import dev.ipf.whitenoise.android.media.ImageUploadDraft
+import dev.ipf.whitenoise.android.state.SubmittedMemberLabel
 
 private typealias CreateGroupWithOptions = suspend (String, List<String>, CreateGroupOptionsFfi) -> String
 
@@ -12,6 +13,7 @@ internal data class NewGroupSubmission(
     val members: List<String>,
     val image: ImageUploadDraft?,
     val disappearingMessageSecs: Long = 0L,
+    val memberLabels: Map<String, SubmittedMemberLabel> = emptyMap(),
 ) {
     /** Maps one immutable submission into MDK's atomic founding-options boundary. */
     suspend fun createWith(create: CreateGroupWithOptions): String =

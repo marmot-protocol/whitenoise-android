@@ -3,9 +3,12 @@ name: presentation-modal-translation-chat-on
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertVisible: "Offline Translator may write messages and translations to Android system logs."
-- assertVisible: "Default · (On|Off)"
+- assertVisible: "Use account default.*"
 - assertVisible: "On"
 - assertVisible: "Off"
-- tapOn: "On"
+- tapOn:
+    id: translation.mode.option.true
+- assertVisible: "Automatically translate messages"
+- tapOn: "Back"
 - assertVisible:
     id: presentation.complete

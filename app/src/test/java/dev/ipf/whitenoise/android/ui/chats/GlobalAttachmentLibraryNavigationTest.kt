@@ -193,8 +193,14 @@ class GlobalAttachmentLibraryNavigationTest {
             actions =
                 GlobalAttachmentCardActions(
                     senderLabel = { "Bea" },
-                    onOpen = { opened += it },
-                    onViewInChat = { viewed += it },
+                    onOpen = {
+                        owner?.selected = it.sourceResult()
+                        opened += it
+                    },
+                    onViewInChat = {
+                        owner?.selected = it.sourceResult()
+                        viewed += it
+                    },
                     timeLabel = { "12:00" },
                 ),
             zoneId = ZoneOffset.UTC,

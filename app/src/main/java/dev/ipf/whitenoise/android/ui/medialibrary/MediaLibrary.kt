@@ -53,7 +53,6 @@ import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.IndexedAttachment
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.core.MessageProjector
-import dev.ipf.whitenoise.android.core.Nip30Emoji
 import dev.ipf.whitenoise.android.media.MediaInventory
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.media.attachmentLabel
@@ -100,14 +99,6 @@ import java.util.Locale
 // Projected rows provide typed media carrying the real source epoch; only
 // optimistic/compatibility records fall back to MarmotKit tag parsing. Keyed
 // on timeline identity so it rebuilds on projection changes, not per frame.
-
-/** Remembers the shared media tiles derived from the loaded timeline. */
-@Composable
-internal fun rememberSharedMediaTiles(
-    controller: ConversationController,
-    appState: WhiteNoiseAppState,
-    myAccountId: String? = appState.activeAccount?.accountIdHex,
-): SharedMediaTiles = rememberSharedMediaTilesState(controller, appState, myAccountId).value
 
 /**
  * Remembers the shared media tiles as state, so a caller that only needs them in a nested scope can read them there
@@ -273,8 +264,7 @@ internal fun TimelineMessage.mediaAttachments(): List<IndexedAttachment> {
                     sourceEpoch = record.sourceEpoch ?: 0uL,
                 ),
             )
-    val claimed = Nip30Emoji.attachmentShortcodes(record.tags, attachments).keys
-    return if (claimed.isEmpty()) attachments else attachments.filter { it.index !in claimed }
+    return MessageAttachments.shared(record.tags, attachments)
 }
 
 private fun TimelineMessage.toSharedMediaTile(
@@ -373,8 +363,14 @@ internal fun MediaLibraryRoute(
         val scope = rememberCoroutineScope()
         val isLinks = category == SharedContentCategory.Links
         val loading = nativeTiles.isLoading || (state.loading && !state.initialized)
+        val displayedTiles =
+            if (isLinks) {
+                tiles.copy(isLoading = tiles.urlSections.isEmpty() && (tiles.linkStatus?.loading ?: tiles.isLoading))
+            } else {
+                nativeTiles.copy(isLoading = loading)
+            }
         MediaLibraryContent(
-            if (isLinks) tiles else nativeTiles.copy(isLoading = loading),
+            displayedTiles,
             controller,
             appState,
             category,
@@ -538,7 +534,7 @@ internal fun <T> MonthSectionedColumn(
     listState: androidx.compose.foundation.lazy.LazyListState,
     emptyLabel: String,
     keyOf: (T) -> Any,
-    messageIdOf: (T) -> String,
+    messageIdOf: (T) -> String?,
     onJumpToMessage: (String) -> Unit,
     row: @Composable (T) -> Unit,
 ) {
@@ -564,11 +560,11 @@ internal fun <T> MonthSectionedColumn(
                 items(section.items, key = { keyOf(it) }) { item ->
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                         row(item)
-                        TextButton(
-                            onClick = { onJumpToMessage(messageIdOf(item)) },
-                            modifier = Modifier.testTag("shared.message.${keyOf(item)}"),
-                        ) {
-                            Text(stringResource(R.string.shared_content_go_to_message))
+                        messageIdOf(item)?.let { messageId ->
+                            TextButton(
+                                onClick = { onJumpToMessage(messageId) },
+                                modifier = Modifier.testTag("shared.message.${keyOf(item)}"),
+                            ) { Text(stringResource(R.string.shared_content_go_to_message)) }
                         }
                     }
                 }

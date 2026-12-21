@@ -5,6 +5,11 @@ Normal builds never regenerate bindings from a local MDK checkout. Maintainers
 update the reviewed pin in `app/src/main/marmotkit/MARMOT_VERSION` only after
 MDK has published the corresponding release.
 
+For current procedures, see [manual RC sync](#manual-rc-sync-for-develop),
+[Stable promotion](#verify-a-stable-promotion-for-production), and
+[consumer validation](#3-validate-the-consumer). The adoption records below
+preserve the evidence for individual pins.
+
 ### Staging candidate 0.24.0-rc.5
 
 [MDK publishing run 50079908477](https://github.com/marmot-protocol/mdk/actions/runs/50079908477)

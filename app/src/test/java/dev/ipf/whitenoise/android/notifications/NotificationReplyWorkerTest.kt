@@ -10,17 +10,18 @@ import androidx.work.NetworkType
 import androidx.work.WorkManager
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.audio.awaitSignal
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
-import dev.ipf.whitenoise.android.state.NotificationReplySendClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -29,7 +30,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Executes [NotificationReplyWorker.doWork] through the WorkManager test
@@ -61,9 +61,6 @@ class NotificationReplyWorkerTest {
         // The dismiss and restore waits only pace real shade timing; these tests have no shade to wait for.
         NotificationReplyDismissTiming.retryDelayMillis = 1L
         NotificationReplyDismissTiming.settleMillis = 1L
-        // Each read is a second later, so a send never waits for the next real wall-clock second.
-        val sendClock = AtomicLong(System.currentTimeMillis())
-        NotificationReplySendClock.nowMillis = { sendClock.addAndGet(1_000L) }
         realContext = ApplicationProvider.getApplicationContext()
         WorkManagerTestInitHelper.initializeTestWorkManager(realContext)
         cipher = seedNotificationReplyCipherForTests()
@@ -79,6 +76,10 @@ class NotificationReplyWorkerTest {
                     sendFailure?.let { throw it }
                     sendSummary
                 },
+                onSendTextWithClientToken = { _, _, _, token ->
+                    sendFailure?.let { throw it }
+                    LocalSendAcceptanceFfi(token, sendSummary.messageIds.firstOrNull().orEmpty())
+                },
             )
         workerContext = NotificationWorkerTestApplication(realContext, fixture.appState)
     }
@@ -87,7 +88,6 @@ class NotificationReplyWorkerTest {
     fun tearDown() {
         NotificationReplyDismissTiming.retryDelayMillis = REPLY_DISMISS_RETRY_DELAY_MS
         NotificationReplyDismissTiming.settleMillis = REPLY_DISMISS_SETTLE_MS
-        NotificationReplySendClock.nowMillis = System::currentTimeMillis
         // The fixture unpaces the process-wide notification pacer until it is closed.
         if (::fixture.isInitialized) fixture.close()
     }
@@ -397,6 +397,12 @@ class NotificationReplyWorkerTest {
             assertEquals(Result.success(), first)
             assertEquals(Result.success(), second)
             assertEquals("identical text from a separate action is a distinct reply", 2, fixture.sendTextCalls.get())
+            assertEquals(2, fixture.sentClientTokens.size)
+            assertNotEquals(
+                "distinct reply requests must mint distinct MDK client tokens",
+                fixture.sentClientTokens[0],
+                fixture.sentClientTokens[1],
+            )
         }
 
     @Test

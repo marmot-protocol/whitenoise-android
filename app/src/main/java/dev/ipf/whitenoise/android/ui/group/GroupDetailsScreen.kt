@@ -314,18 +314,17 @@ internal fun GroupDetailsScreen(
             }
         }
         val groupTitleCopy = rememberGroupTitleCopy()
-        appState.profileRevisionForCompose
-        val conversationTitle = controller.title(groupTitleCopy)
         val actingMemberHex = controller.boundAccountIdHex?.takeIf(String::isNotBlank)
         val reviewIdentity: @Composable (String) -> Unit = { memberHex ->
             val avatar = rememberConversationGroupAvatar(appState, controller)
+            val reviewTitle = rememberLiveConversationTitle(appState, controller, groupTitleCopy)
             GroupActingAccountIdentity(appState, controller.boundAccountRef)
             GroupMemberReviewPair(
                 appState = appState,
                 group =
                     MemberReviewGroup(
                         controller.group.groupIdHex,
-                        conversationTitle,
+                        reviewTitle,
                         avatar.pictureUrl,
                         avatar.image,
                         groupAnimation = avatar.groupAnimation,
@@ -353,7 +352,7 @@ internal fun GroupDetailsScreen(
         val dmAddableGroupsState =
             rememberProfileGroupPickerState(
                 appState,
-                dmPeerAccountIdHex,
+                dmPeerAccountIdHex.takeIf { showDmAddToGroups },
                 dmAccountWide,
                 WhiteNoiseAppState::profileAddableGroupsState,
             )
@@ -437,10 +436,11 @@ internal fun GroupDetailsScreen(
         if (showDmAddToGroups && dmPeerAccountIdHex != null) {
             BackHandler { if (!addingDmPeerToGroups) showDmAddToGroups = false }
             detailsRoute {
+                val targetTitle =
+                    rememberLiveConversationTitle(appState, controller, groupTitleCopy, dmPeerAccountIdHex)
                 ProfileAddToGroupsScreen(
                     appState = appState,
-                    target =
-                        RecipientSearch.Candidate(dmPeerAccountIdHex, conversationTitle, dmPeerNpub.orEmpty()),
+                    target = RecipientSearch.Candidate(dmPeerAccountIdHex, targetTitle, dmPeerNpub.orEmpty()),
                     state = dmAddableGroupsState,
                     busy = addingDmPeerToGroups,
                     onClose = { if (!addingDmPeerToGroups) showDmAddToGroups = false },
@@ -559,7 +559,7 @@ internal fun GroupDetailsScreen(
                 GroupAbandonmentTarget(
                     accountRef = account,
                     groupIdHex = controller.group.groupIdHex,
-                    conversationTitle = conversationTitle,
+                    conversationTitle = controller.title(groupTitleCopy),
                     isDm = isDm,
                 ),
             )
@@ -578,7 +578,7 @@ internal fun GroupDetailsScreen(
             }
         }
 
-        val sharedMediaTiles = rememberSharedMediaTiles(controller, appState)
+        val sharedMediaTiles = rememberSharedMediaTiles(controller, appState, mediaLibraryCategory != null)
         val sharedAttachmentHistory = rememberSharedAttachmentCategories(controller, appState)
         val showDisappearingPickerState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
         val showFolderPickerState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
@@ -606,7 +606,7 @@ internal fun GroupDetailsScreen(
                 controller = controller,
                 subScreens = subScreens,
                 muteControl = muteControl,
-                conversationTitle = conversationTitle,
+                groupTitleCopy = groupTitleCopy,
                 isDm = isDm,
                 conversationVibrationPattern = conversationVibrationPattern,
                 showNotificationSettings = showNotificationSettings,

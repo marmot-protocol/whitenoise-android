@@ -1,0 +1,35 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BubblePlainTextLayout.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "rememberBubbleSearchHighlight",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BubblePlainTextLayout.kt",
+        "anchor": "fun rememberBubbleSearchHighlight(",
+        "test_ids": [
+          "CON-001",
+          "RDR-001"
+        ]
+      },
+      {
+        "surface": "rememberBubblePlainTextLayoutBinding",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BubblePlainTextLayout.kt",
+        "anchor": "fun rememberBubblePlainTextLayoutBinding(",
+        "test_ids": [
+          "CON-001",
+          "TTS-004"
+        ]
+      },
+      {
+        "surface": "rememberPlainTextTtsPositioning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BubblePlainTextLayout.kt",
+        "anchor": "fun rememberPlainTextTtsPositioning(",
+        "test_ids": [
+          "TTS-004"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

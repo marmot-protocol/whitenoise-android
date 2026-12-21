@@ -1165,6 +1165,30 @@
         "test_ids": [
           "SET-107"
         ]
+      },
+      {
+        "surface": "setting:ask_before_opening_files",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
+        "anchor": "R.string.ask_before_opening_files",
+        "test_ids": [
+          "SEC-027"
+        ]
+      },
+      {
+        "surface": "R.string.configure_reactions_guidance",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
+        "anchor": "R.string.configure_reactions_guidance",
+        "test_ids": [
+          "SET-042"
+        ]
+      },
+      {
+        "surface": "R.string.quick_reactions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
+        "anchor": "R.string.quick_reactions",
+        "test_ids": [
+          "SET-042"
+        ]
       }
     ],
     "composable_surfaces": [

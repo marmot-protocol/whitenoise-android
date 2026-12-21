@@ -129,32 +129,8 @@
           "excluded": "Per-relay fields or state-dependent publication action; private relay data/live status excluded, relay management stays indexed."
         },
         {
-          "declaration": "\"posting\"",
-          "represented_by": "Relays.posting"
-        },
-        {
-          "declaration": "\"publish\"",
-          "excluded": "Per-relay fields or state-dependent publication action; private relay data/live status excluded, relay management stays indexed."
-        },
-        {
-          "declaration": "\"receiving\"",
-          "represented_by": "Relays.receiving"
-        },
-        {
-          "declaration": "\"refresh\"",
-          "excluded": "Per-relay fields or state-dependent publication action; private relay data/live status excluded, relay management stays indexed."
-        },
-        {
           "declaration": "\"remove\"",
           "excluded": "Per-relay fields or state-dependent publication action; private relay data/live status excluded, relay management stays indexed."
-        },
-        {
-          "declaration": "\"retry\"",
-          "excluded": "Retry, permission-grant failure, storage recovery and update-install progress actions exist only during a transient state and retain their visible parent management entry."
-        },
-        {
-          "declaration": "\"running\"",
-          "excluded": "Retry, permission-grant failure, storage recovery and update-install progress actions exist only during a transient state and retain their visible parent management entry."
         },
         {
           "declaration": "\"url\"",
@@ -167,6 +143,30 @@
         {
           "declaration": "role.name",
           "excluded": "Relay URLs/names, live publication status and per-relay edit/remove rows are user data. Add/restore management remains indexed."
+        }
+      ]
+    },
+    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayPublicationRows.kt": {
+      "controls": [
+        {
+          "declaration": "\"posting\"",
+          "represented_by": "Relays.posting"
+        },
+        {
+          "declaration": "\"receiving\"",
+          "represented_by": "Relays.receiving"
+        },
+        {
+          "declaration": "\"refresh\"",
+          "excluded": "Per-relay fields or state-dependent publication action; private relay data/live status excluded, relay management stays indexed."
+        },
+        {
+          "declaration": "\"retry\"",
+          "excluded": "Retry, permission-grant failure, storage recovery and update-install progress actions exist only during a transient state and retain their visible parent management entry."
+        },
+        {
+          "declaration": "\"running\"",
+          "excluded": "Retry, permission-grant failure, storage recovery and update-install progress actions exist only during a transient state and retain their visible parent management entry."
         }
       ]
     },
@@ -283,6 +283,10 @@
         {
           "declaration": "\"incognito_keyboard\"",
           "represented_by": "DevicePrivacy.incognito_keyboard"
+        },
+        {
+          "declaration": "\"ask_before_opening_files\"",
+          "represented_by": "DevicePrivacy.ask_before_opening_files"
         },
         {
           "declaration": "\"wipe_when_unlinked\"",
@@ -585,10 +589,6 @@
         {
           "declaration": "\"choose_photo\"",
           "represented_by": "CustomEmoji.choose_photo"
-        },
-        {
-          "declaration": "entry.shortcode",
-          "excluded": "Shortcodes, imported images and per-image removal identify user content. Import management remains indexed."
         }
       ]
     },
@@ -848,6 +848,10 @@
         {
           "declaration": "spec.key.id",
           "represented_by": "ChatDefaults.bubble_colors"
+        },
+        {
+          "declaration": "spec.key.id",
+          "represented_by": "ChatDefaults.reaction.shortcuts"
         }
       ]
     },
@@ -896,6 +900,10 @@
         {
           "declaration": "\"enter_behavior\"",
           "represented_by": "Chats.enter_behavior"
+        },
+        {
+          "declaration": "\"quick_reactions\"",
+          "represented_by": "Chats.quick_reactions"
         },
         {
           "declaration": "\"custom_emoji\"",

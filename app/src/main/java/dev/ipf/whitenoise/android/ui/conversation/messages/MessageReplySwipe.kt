@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.SwipeAction
+import dev.ipf.whitenoise.android.state.SwipeBinding
+import dev.ipf.whitenoise.android.state.SwipePreferenceState
 import dev.ipf.whitenoise.android.ui.settings.actionTitle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -336,4 +338,20 @@ internal fun BoxScope.MessageReplySwipeGlyph(
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+/** Resolves both physical directions without letting a disabled command claim a swipe or display a cue. */
+internal fun availableMessageSwipes(
+    settings: SwipePreferenceState,
+    rtl: Boolean,
+    swipeUnavailable: Boolean,
+    actionsReadOnly: Boolean,
+    localActionsRestricted: Boolean,
+): Pair<SwipeAction, SwipeAction> {
+    fun available(binding: SwipeBinding): SwipeAction {
+        val action = settings.resolved(binding, rtl)
+        val restricted = if (action == SwipeAction.Forward) localActionsRestricted else actionsReadOnly
+        return if (swipeUnavailable || restricted) SwipeAction.Off else action
+    }
+    return available(SwipeBinding.MessageLeft) to available(SwipeBinding.MessageRight)
 }

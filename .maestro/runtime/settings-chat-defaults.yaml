@@ -14,20 +14,24 @@ name: settings-chat-defaults
     id: "settings.chat_defaults.group"
 - tapOn: "Wide group messages"
 - assertVisible: "Hide sender photos beside group messages for extra width."
-- assertVisible: "Default · Off.*"
+- assertVisible: "Use device default.*"
 - assertVisible: "On"
 - back
 - assertVisible:
     id: "settings.chat_defaults.group"
+- scrollUntilVisible:
+    element:
+      text: "Chat header shortcuts"
+    direction: DOWN
 - tapOn: "Chat header shortcuts"
-- assertVisible: "The header shows as many as fit beside the chat name, in the order you check them."
+- assertVisible: "Save"
 - assertVisible:
     id: "chatHeader.search"
 - back
 - assertVisible:
     id: "settings.chat_defaults.group"
 - tapOn: "Composer"
-- assertVisible: "Default · .*"
+- assertVisible: "Use device default.*"
 - assertVisible:
     id: "composer.customize"
 - back

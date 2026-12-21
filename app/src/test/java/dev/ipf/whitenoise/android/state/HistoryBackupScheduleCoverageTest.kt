@@ -28,6 +28,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -279,6 +280,7 @@ class HistoryBackupScheduleCoverageTest {
     fun workerRetryRecoversFromTransientOnboardingReadErrorWithoutExternalRefresh() =
         runTest {
             val personal = signingAccount("personal")
+            val ioDispatcher = StandardTestDispatcher(testScheduler)
             var onboardingReads = 0
             val passesRun = mutableListOf<String>()
             val marmot =
@@ -294,6 +296,7 @@ class HistoryBackupScheduleCoverageTest {
                         }
                         "onboardingSnapshot" -> null
                         "backupSettings" -> BackupSettingsFfi(enabled = true, thisDeviceWrites = true)
+                        "pauseMaintenance", "resumeMaintenance" -> Unit
                         "runDueBackupPass" -> {
                             passesRun += args[0] as String
                             BackgroundBackupOutcomeFfi.FINISHED_ATTEMPT
@@ -302,38 +305,38 @@ class HistoryBackupScheduleCoverageTest {
                     }
                 } as MarmotInterface
             val state =
-                UiOtherFixtures.appState(context, "personal", accounts = listOf(personal)).also { appState ->
-                    WhiteNoiseAppState::class.java
-                        .getDeclaredField("marmotRuntime")
-                        .apply { isAccessible = true }
-                        .set(appState, AppMarmotRuntime(rootPath = "test", marmot = marmot))
-                }
-            state.accountSetup.acceptAccounts(state.accountSetup.accountsState(listOf(personal)))
-            assertFalse(state.accountSetup.eligible(personal))
-
-            val ioDispatcher = StandardTestDispatcher(testScheduler)
-            val firstOutcome =
-                runDueHistoryBackupsForRuntime(
-                    marmot = marmot,
+                WhiteNoiseAppState(
+                    context = context,
+                    draftStore = DraftStore(StateBNoDrafts),
+                    accountIdHexResolver = { personal.accountIdHex },
                     accounts = listOf(personal),
-                    setupEligibility = { state.accountSetup.resolveBackupScheduleEligibility(it, ioDispatcher) },
-                    budgetMillis = 60_000L,
-                    reportConditions = { true },
-                    ioDispatcher = ioDispatcher,
+                    activeAccountRef = personal.label,
+                    initialMarmotRuntime = AppMarmotRuntime(rootPath = "test", marmot = marmot),
+                    marmotIoDispatcher = ioDispatcher,
+                    marmotTransferDispatcher = ioDispatcher,
+                    notificationDispatcher = ioDispatcher,
                 )
-            assertEquals(HistoryBackupVisitOutcome.Retry, firstOutcome)
+            state.accountSetup.acceptAccounts(state.accountSetup.accountsState(listOf(personal)))
+            state.syncMaintenanceAccounts()
+            assertFalse(state.accountSetup.eligible(personal))
+            assertNull(state.maintenanceLifecycle.postLinkRead(personal.label))
+
+            val visit =
+                suspend {
+                    runDueHistoryBackupsForRuntime(
+                        marmot = marmot,
+                        accounts = listOf(personal),
+                        setupEligibility = { state.accountSetup.resolveBackupScheduleEligibility(it, ioDispatcher) },
+                        budgetMillis = 60_000L,
+                        reportConditions = { true },
+                        ioDispatcher = ioDispatcher,
+                        runPass = { state.runResumedHistoryBackupPass(marmot, it) },
+                    )
+                }
+            assertEquals(HistoryBackupVisitOutcome.Retry, visit())
             assertTrue(passesRun.isEmpty())
 
-            val secondOutcome =
-                runDueHistoryBackupsForRuntime(
-                    marmot = marmot,
-                    accounts = listOf(personal),
-                    setupEligibility = { state.accountSetup.resolveBackupScheduleEligibility(it, ioDispatcher) },
-                    budgetMillis = 60_000L,
-                    reportConditions = { true },
-                    ioDispatcher = ioDispatcher,
-                )
-            assertEquals(HistoryBackupVisitOutcome.Settled, secondOutcome)
+            assertEquals(HistoryBackupVisitOutcome.Settled, visit())
             assertTrue(state.accountSetup.eligible(personal))
             assertEquals(listOf("personal"), passesRun)
         }

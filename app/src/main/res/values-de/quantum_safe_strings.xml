@@ -13,7 +13,6 @@
     <string name="key_package_d_tag">d-Tag</string>
     <string name="key_package_quantum_safe_key">Quantensicherer Schlüssel</string>
     <string name="chat_encryption_quantum_safe_title">Quantensichere Verschlüsselung</string>
-    <string name="chat_encryption_quantum_safe_subtitle">Auf quantensichere Verschlüsselung aktualisiert.</string>
     <string name="chat_encryption_upgrading_title">Aktualisierung auf quantensicher…</string>
     <string name="chat_encryption_upgrading_subtitle">Wartet auf den aktualisierten Chat.</string>
     <string name="chat_encryption_unavailable_title">Quantensicheres Upgrade nicht verfügbar</string>

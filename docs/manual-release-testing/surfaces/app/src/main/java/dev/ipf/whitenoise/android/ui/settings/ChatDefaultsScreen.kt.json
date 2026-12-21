@@ -29,7 +29,8 @@
         "anchor": "fun ChatDefaultsScreen(",
         "test_ids": [
           "SET-120",
-          "SET-103"
+          "SET-103",
+          "SET-124"
         ]
       },
       {
@@ -47,7 +48,37 @@
         "anchor": "fun ChatDefaultsGroup(",
         "test_ids": [
           "SET-120",
-          "SET-103"
+          "SET-103",
+          "SET-124"
+        ]
+      },
+      {
+        "surface": "AccountReadingSection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatDefaultsScreen.kt",
+        "anchor": "fun AccountReadingSection(",
+        "test_ids": [
+          "SET-103",
+          "SET-124"
+        ]
+      }
+    ],
+    "string_resources": [
+      {
+        "surface": "R.string.chat_settings_controls",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatDefaultsScreen.kt",
+        "anchor": "R.string.chat_settings_controls",
+        "test_ids": [
+          "SET-103",
+          "SET-124"
+        ]
+      },
+      {
+        "surface": "R.string.chat_settings_reading_appearance",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatDefaultsScreen.kt",
+        "anchor": "R.string.chat_settings_reading_appearance",
+        "test_ids": [
+          "SET-103",
+          "SET-124"
         ]
       }
     ]

@@ -205,11 +205,20 @@ if [[ -n "$GRADLE_INIT_SCRIPT" ]]; then
 fi
 
 run_release_gradle() {
+  # Run each release assembly in a single-use Gradle JVM with an in-process
+  # Kotlin compiler so it releases all JVM memory on exit instead of leaving
+  # persistent Gradle and Kotlin daemons resident in RAM before subsequent
+  # builds (such as the Play AAB step in prepare-production-release.sh) or
+  # stopping daemons from other checkouts.
+  local gradle_args=(
+    "$@"
+    -Pkotlin.compiler.execution.strategy=in-process
+    --no-daemon
+  )
   if [[ -n "$GRADLE_INIT_SCRIPT" ]]; then
-    ./gradlew "$@" -I "$GRADLE_INIT_SCRIPT"
-  else
-    ./gradlew "$@"
+    gradle_args+=(-I "$GRADLE_INIT_SCRIPT")
   fi
+  ./gradlew "${gradle_args[@]}"
 }
 
 if [[ "$FLAVOR" == "all" ]]; then

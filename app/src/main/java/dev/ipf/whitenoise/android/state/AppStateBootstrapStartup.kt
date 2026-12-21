@@ -52,6 +52,17 @@ internal suspend fun WhiteNoiseAppState.ensureNotificationRuntimeStartedImpl(): 
         catchUpSucceeded
     }
 
+/**
+ * Ensures the native runtime and account inventory are ready for a notification quick action
+ * (Mark read, Reply, or Quick-react). On a warm process where bootstrap already completed and
+ * accounts are loaded, returns immediately without blocking on push-wake drains or
+ * `refreshLocalNotificationSettings()` FFI.
+ */
+internal suspend fun WhiteNoiseAppState.ensureNotificationActionRuntimeReady() {
+    if (bootstrapCompleted && accounts.isNotEmpty() && marmotOrNull() != null) return
+    ensureNotificationRuntimeStarted()
+}
+
 /** Starts push catch-up with the drain waiter armed while holding a maintenance wake lease. */
 internal suspend fun WhiteNoiseAppState.ensureNotificationPushDrainImpl(timeoutMs: Long): Boolean =
     withMaintenanceWakeLease {
@@ -131,12 +142,15 @@ internal fun WhiteNoiseAppState.resolveStartupActivationTargets(): List<StartupA
         )
     val preferred =
         coldTarget?.let { target ->
-            accounts.firstOrNull { it.label == target.accountRef && !it.signedOut }
+            accounts.firstOrNull { it.label == target.accountRef && !it.signedOut && accountSetup.eligible(it) }
         }
+    if (preferred == null) abandonStartupNotificationRowPrefetch()
     val restored = startupAccount()
     val initial = preferred ?: restored ?: return emptyList()
-    val signingAlternates = listOfNotNull(restored) + accounts
-    val ordered = listOf(initial) + signingAlternates.filter { it.isSignedInSigningAccount() }
+    val signingAlternates =
+        (listOfNotNull(restored) + accounts)
+            .filter { it.isSignedInSigningAccount() && accountSetup.eligible(it) }
+    val ordered = listOf(initial) + signingAlternates
     return ordered.distinctBy(AccountSummaryFfi::label).map { account ->
         val preloadPolicy =
             if (account.label == preferred?.label) {
@@ -148,17 +162,19 @@ internal fun WhiteNoiseAppState.resolveStartupActivationTargets(): List<StartupA
     }
 }
 
-/** Tries the next signed-in startup target only when local wipe cleanup blocks the previous one. */
+/** Tries another ready profile if account-scoped setup or wipe cleanup blocks startup. */
 internal suspend fun WhiteNoiseAppState.activateStartupAccount(
     targets: List<StartupActivationTarget>,
     awaitPostActivationWork: suspend () -> Unit,
 ) {
     var blockedSelection: Long? = null
+    var wipeCleanupBlocked = false
     val candidates = targets.iterator()
     while (candidates.hasNext() && blockedSelection?.let(accountSwitchHandoff::isCurrent) != false) {
         val activationTarget = candidates.next()
         val target = activationTarget.account.label
         val requireSigning = blockedSelection != null
+        val restoringProfile = activationTarget.preloadPolicy == AccountSwitchPreloadPolicy.STARTUP_RESTORATION
         val stillSignedIn = { startupTargetIsAvailable(target, requireSigning) }
         if (stillSignedIn()) {
             var blockedAttempt: Long? = null
@@ -171,7 +187,12 @@ internal suspend fun WhiteNoiseAppState.activateStartupAccount(
                     preloadPolicy = activationTarget.preloadPolicy,
                     awaitPostActivationWork = awaitPostActivationWork,
                     expectedSelection = blockedSelection,
-                    onWipeCleanupBlocked = { blockedAttempt = it },
+                    onWipeCleanupBlocked = {
+                        blockedAttempt = it
+                        wipeCleanupBlocked = true
+                    },
+                    onSetupUnavailable = { blockedAttempt = it },
+                    openPendingSetup = restoringProfile && !requireSigning,
                 )
             when {
                 blockedAttempt != null -> blockedSelection = blockedAttempt
@@ -185,17 +206,27 @@ internal suspend fun WhiteNoiseAppState.activateStartupAccount(
         }
     }
     val blocked = checkNotNull(blockedSelection) { "startup account activation did not complete" }
-    if (accountSwitchHandoff.isCurrent(blocked)) throw AccountWipeCleanupPending()
-    // Let the newer selection finish its local projection before interpreting its landing.
-    accountSwitchHandoff.awaitPendingLanding()
-    check(startupLandingPublished()) { "startup account activation did not complete" }
-    awaitPostActivationWork()
+    if (accountSwitchHandoff.isCurrent(blocked)) {
+        if (wipeCleanupBlocked) throw AccountWipeCleanupPending()
+        completeStartupWithoutAccount()
+    } else {
+        // Let the newer selection finish its local projection before interpreting its landing.
+        accountSwitchHandoff.awaitPendingLanding()
+        check(startupLandingPublished()) { "startup account activation did not complete" }
+        awaitPostActivationWork()
+    }
 }
 
+/** Revalidates a candidate against the current account list before claiming startup selection. */
 private fun WhiteNoiseAppState.startupTargetIsAvailable(
     label: String,
     requireSigning: Boolean,
-): Boolean = accounts.any { it.label == label && !it.signedOut && (!requireSigning || it.isSignedInSigningAccount()) }
+): Boolean =
+    accounts.any {
+        it.label == label &&
+            !it.signedOut &&
+            (!requireSigning || (it.isSignedInSigningAccount() && accountSetup.eligible(it)))
+    }
 
 private fun WhiteNoiseAppState.startupLandingPublished(): Boolean =
     when (phase) {

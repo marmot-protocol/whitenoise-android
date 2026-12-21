@@ -95,8 +95,8 @@ class SettingsScreenScreenshotTest : ShotsComposeTest() {
 
     /** Available Settings update row uses the requested green emblem and real release-version wording. */
     @Test fun settingsScreenAvailableUpdateLight() {
-        render(darkTheme = false, latestVersion = "2026.12.1")
-        composeRule.onNodeWithText("Version 2026.12.1 is available on Zapstore.").assertIsDisplayed()
+        render(darkTheme = false, latestVersion = "2026.12.22")
+        composeRule.onNodeWithText("Version 2026.12.22 is available on Zapstore.").assertIsDisplayed()
         capture("settings_screen_available_update_light")
     }
 
@@ -134,7 +134,7 @@ class SettingsScreenScreenshotTest : ShotsComposeTest() {
 
     private fun captureVersionFooter(name: String) {
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("settings.version_footer"))
-        composeRule.onNodeWithText("Version 2026.11.17").assertIsDisplayed()
+        composeRule.onNodeWithText("Version 2026.12.21").assertIsDisplayed()
         capture(name)
     }
 
@@ -214,9 +214,7 @@ class SettingsScreenScreenshotTest : ShotsComposeTest() {
         }
 
         // The provider explainer resolves after the first frame and pushes the row down; tap only once it settled.
-        composeRule
-            .onNodeWithText("Your device’s speech service processes audio", substring = true)
-            .assertExists()
+        awaitDictationStatus()
         composeRule.onNodeWithText("Get Offline Speech to Text").performClick()
         composeRule.runOnIdle { assertEquals(1, opened) }
     }
@@ -240,6 +238,7 @@ class SettingsScreenScreenshotTest : ShotsComposeTest() {
                 )
             }
         }
+        awaitDictationStatus()
         composeRule.onNodeWithText("When finished").assertDoesNotExist()
         composeRule
             .onNodeWithText("Finish dictation")
@@ -279,7 +278,7 @@ class SettingsScreenScreenshotTest : ShotsComposeTest() {
         // the fixture draw the prominent placement above an "Up to date" subtitle.
         val appUpdateInfo =
             AppUpdateInfo(
-                installedVersion = "2026.11.17",
+                installedVersion = "2026.12.21",
                 latestVersion = latestVersion,
                 checkedAtMillis = null,
                 dismissedVersion = null,
@@ -302,7 +301,7 @@ class SettingsScreenScreenshotTest : ShotsComposeTest() {
                 ),
             profileCount = profileCount,
             appUpdateInfo = appUpdateInfo,
-            versionName = "2026.11.17",
+            versionName = "2026.12.21",
             onBack = {},
             onOpenShareConnect = {},
             onAddProfile = {},
@@ -359,6 +358,17 @@ class SettingsScreenScreenshotTest : ShotsComposeTest() {
                 )
             }
         }
+        awaitDictationStatus()
+    }
+
+    /** Waits for the off-main OSTT and provider lookup; its explainer and OSTT card move the rows below them. */
+    private fun awaitDictationStatus() {
+        composeRule.waitUntil(DICTATION_STATUS_TIMEOUT_MS) {
+            composeRule
+                .onAllNodes(hasText("Recovered text stays in the draft.", substring = true))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
     }
 
     private fun dictationAppState(): WhiteNoiseAppState {
@@ -377,6 +387,7 @@ class SettingsScreenScreenshotTest : ShotsComposeTest() {
     }
 
     private companion object {
+        const val DICTATION_STATUS_TIMEOUT_MS = 5_000L
         const val SETTINGS_WITH_CONFIRMATION_TAG = "settings-with-global-confirmation"
         const val SHORT_NPUB = "npub14242…rcaj"
         const val PROFILE_NPUB = "npub1424242424242424242424242424242424242424242424242424qamrcaj"

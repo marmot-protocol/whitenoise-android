@@ -300,6 +300,6 @@ class ConversationInitialPresentationWarmCoordinatorTest {
 
     private companion object {
         /** Slower than the profile budget, within the card budget. */
-        const val SLOW_CARD_READ_MILLIS = 400L
+        const val SLOW_CARD_READ_MILLIS = 150L
     }
 }

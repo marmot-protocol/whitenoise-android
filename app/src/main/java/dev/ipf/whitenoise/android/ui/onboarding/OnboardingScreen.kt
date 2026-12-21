@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -12,16 +13,22 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityEntryInput
 import dev.ipf.whitenoise.android.state.IdentityImportOutcome
-import dev.ipf.whitenoise.android.state.TransientNoticeKind
+import dev.ipf.whitenoise.android.state.WarmResumeRenderedSurface
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.randomProfilePseudonym
 import dev.ipf.whitenoise.android.state.recordProductObservation
+import dev.ipf.whitenoise.android.state.recoverSavedProfileSetup
 import dev.ipf.whitenoise.android.state.removeUnlinkedAccount
+import dev.ipf.whitenoise.android.state.signOutHandoverPending
+import dev.ipf.whitenoise.android.ui.common.LoadingScreen
+import dev.ipf.whitenoise.android.ui.common.WarmResumeUsefulSurface
 import dev.ipf.whitenoise.android.ui.common.clearSensitiveClipboard
 import dev.ipf.whitenoise.android.ui.devices.UnlinkedProfileRemovalDialog
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerEntry
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // Single in-flight onboarding action so the two buttons can never both read as
 // busy: each button's spinner keys off its own action, and the shared value
@@ -36,17 +43,27 @@ internal const val ONBOARDING_OFFLINE_NOTICE_TAG = "onboarding-offline-notice"
 // stretching full-bleed (per the `adaptive` skill's max-content-width guidance).
 internal val OnboardingMaxContentWidth = 520.dp
 
-/** Shows first-run Chats whenever a nickname is prepared, since showing it creates nothing, else Welcome. */
+/**
+ * Shows loading while sign-out hands over to another profile, first-run Chats whenever a nickname is
+ * prepared, since showing it creates nothing, else Welcome. Only Welcome and first-run Chats report as
+ * a useful drawn destination.
+ */
 @Composable
 @Suppress("FunctionNaming")
 internal fun OnboardingRoute(appState: WhiteNoiseAppState) {
     val nickname = appState.firstRunChats.nickname
-    if (nickname == null) {
-        OnboardingScreen(appState)
+    if (appState.signOutHandoverPending()) {
+        LoadingScreen()
     } else {
-        FirstRunChatsScreen(appState, nickname)
+        WarmResumeUsefulSurface {
+            if (nickname == null) OnboardingScreen(appState) else FirstRunChatsScreen(appState, nickname)
+        }
     }
 }
+
+/** The warm-resume trace surface for the onboarding phase, tracing the sign-out handover as loading. */
+internal fun WhiteNoiseAppState.onboardingRenderedSurface(): WarmResumeRenderedSurface =
+    if (signOutHandoverPending()) WarmResumeRenderedSurface.FullScreenLoading else WarmResumeRenderedSurface.Onboarding
 
 /** Shows the app-owned profile sign-up form; Back cancels setup and dismisses an unsubmitted form. */
 @Composable
@@ -58,6 +75,16 @@ internal fun ForegroundProfileSignUp(appState: WhiteNoiseAppState) {
         randomName = appState::randomProfilePseudonym,
         onBack = { appState.dismissProfileSignUp() },
     )
+}
+
+/** Loads Amber signer installation state off-main so onboarding and Add Profile never block on PackageManager IPC. */
+@Composable
+internal fun rememberAmberSignerAvailable(appState: WhiteNoiseAppState): Boolean {
+    val available by
+        produceState(initialValue = false, appState) {
+            value = withContext(Dispatchers.IO) { appState.isAmberSignerInstalled() }
+        }
+    return available
 }
 
 /** Owns sign-in actions and observes entry only when sharing permission already exists. */
@@ -73,7 +100,6 @@ internal fun OnboardingScreen(
     }
     val signInField = remember { SignInFieldState() }
     val keyField = signInField.key
-    val identity = keyField.text.toString()
     var inFlightAction by remember { mutableStateOf(OnboardingAction.Idle) }
     var remoteSigner by remember { mutableStateOf<RemoteSignerEntry?>(null) }
     val signingInState = remember { mutableStateOf(onBackFromSignIn != null) }
@@ -83,41 +109,35 @@ internal fun OnboardingScreen(
     // field changes, so it never outlives the attempt it belongs to. It stops a
     // failed recovery from steering the user through the prompt on every retry.
     var recoveryConsentedFor by remember { mutableStateOf<String?>(null) }
-    var unlinkedProfile by remember(identity, appState.runtimeGeneration) { mutableStateOf<String?>(null) }
+    // Pairs the unlinked profile ref with the trimmed key submitted for it so typing does not recompose this root.
+    var unlinkedProfile by remember(appState.runtimeGeneration) { mutableStateOf<Pair<String, String>?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-
-    // Signer availability can't change while onboarding is on screen, so read it
-    // once (the query hits the PackageManager).
-    val amberSignerAvailable = remember { appState.isAmberSignerInstalled() }
+    val amberSignerAvailable = rememberAmberSignerAvailable(appState)
     val savedAccounts = onboardingSavedAccounts(appState)
-
-    /** Applies a sign-in step: clears the clipboard on completion and updates the stage. */
-    fun applyStep(step: SignInStep) {
-        when (step) {
-            SignInStep.SignedIn, SignInStep.SetupStarted -> {
-                clearSensitiveClipboard(context)
-                signInField.replaceText("")
-                recoveryConsentedFor = null
-            }
-            is SignInStep.AskRemovalConsent -> unlinkedProfile = step.accountRef
-            SignInStep.AskRecoveryConsent -> recoveryConsentVisible = true
-            is SignInStep.InlineError -> importErrorRes = step.messageRes
-        }
-    }
 
     // Shared by the sign-in attempt and the acknowledged recovery: the busy
     // state flips before the coroutine starts, so the button reads as busy from
     // the tap onward. The idle guard is what makes a second tap in the frame
     // before that flip renders — the consent dialog is still attached — reach
     // no second engine call.
-    fun runStep(step: suspend () -> SignInStep) {
+    fun runStep(step: suspend (String) -> SignInStep) {
         if (inFlightAction != OnboardingAction.Idle) return
+        val submittedKey = keyField.text.toString().trim()
         inFlightAction = OnboardingAction.Importing
         importErrorRes = null
         appState.launchMutation {
             try {
-                applyStep(step())
+                when (val outcome = step(submittedKey)) {
+                    SignInStep.SignedIn, SignInStep.SetupStarted -> {
+                        clearSensitiveClipboard(context)
+                        signInField.replaceText("")
+                        recoveryConsentedFor = null
+                    }
+                    is SignInStep.AskRemovalConsent -> unlinkedProfile = outcome.accountRef to submittedKey
+                    SignInStep.AskRecoveryConsent -> recoveryConsentVisible = true
+                    is SignInStep.InlineError -> importErrorRes = outcome.messageRes
+                }
             } finally {
                 inFlightAction = OnboardingAction.Idle
             }
@@ -128,10 +148,8 @@ internal fun OnboardingScreen(
     fun startSignInAction(action: OnboardingAction) {
         if (inFlightAction != OnboardingAction.Idle || appState.retainedAccountReactivationRef != null) return
         when (action) {
-            OnboardingAction.Importing -> {
-                val value = keyField.text.toString().trim()
-                runStep { signInStepFor(appState.importIdentity(value), value, recoveryConsentedFor) }
-            }
+            OnboardingAction.Importing ->
+                runStep { value -> signInStepFor(appState.importIdentity(value), value, recoveryConsentedFor) }
             OnboardingAction.AmberLogin -> {
                 inFlightAction = OnboardingAction.AmberLogin
                 scope.launch {
@@ -146,19 +164,19 @@ internal fun OnboardingScreen(
         }
     }
 
-    unlinkedProfile?.let { label ->
+    unlinkedProfile?.let { (label, submittedKey) ->
         UnlinkedProfileRemovalDialog(
             signingIn = true,
             onCancel = { unlinkedProfile = null },
             onRemove = {
                 val key = keyField.text.toString().trim()
-                if (unlinkedProfile == label && key == identity.trim()) {
+                if (unlinkedProfile == (label to submittedKey) && key == submittedKey) {
                     unlinkedProfile = null
-                    runStep {
+                    runStep { currentKey ->
                         val step =
                             signInAfterRemovalConsent(
                                 label,
-                                key,
+                                currentKey,
                                 appState::removeUnlinkedAccount,
                                 appState::importIdentity,
                             )
@@ -194,7 +212,6 @@ internal fun OnboardingScreen(
     }
 
     OnboardingContent(
-        identity = identity,
         signInField = signInField,
         signingInState = signingInState,
         onSignInCancelled = { onBackFromSignIn?.invoke() },
@@ -204,6 +221,7 @@ internal fun OnboardingScreen(
         onIdentityChange = {
             if (keyField.text.toString() != it) signInField.replaceText(it)
             importErrorRes = null
+            unlinkedProfile = null
             // Editing the field ends the attempt the acknowledgement belonged to,
             // so the key it held must not outlive it.
             recoveryConsentedFor = null
@@ -220,11 +238,11 @@ internal fun OnboardingScreen(
         // reused from the field rather than stashed anywhere new — it leaves
         // memory with the rest of the onboarding state.
         onRecoveryConsentConfirm = {
-            val value = identity.trim()
-            if (recoveryConsentVisible && keyField.text.toString().trim() == value) {
+            val value = keyField.text.toString().trim()
+            if (recoveryConsentVisible && value.isNotEmpty()) {
                 recoveryConsentVisible = false
                 recoveryConsentedFor = value
-                runStep { recoveryStepFor(appState.recoverIncompleteIdentitySetup(value)) }
+                runStep { currentKey -> recoveryStepFor(appState.recoverIncompleteIdentitySetup(currentKey)) }
             }
         },
         // Declining reaches no engine call at all: only the prompt closes, and
@@ -245,6 +263,7 @@ internal fun OnboardingScreen(
         onContinueWithSavedAccount = appState::reactivateRetainedAccount,
         onRecoverSavedAccount = { accountRef ->
             if (inFlightAction == OnboardingAction.Idle) {
+                val selectionEpoch = appState.accountSwitchHandoff.capture()
                 inFlightAction = OnboardingAction.Importing
                 appState.launchMutation {
                     try {
@@ -253,20 +272,7 @@ internal fun OnboardingScreen(
                             val removed = appState.removeUnlinkedAccount(accountRef)
                             if (!removed) appState.present(R.string.unlinked_account_remove_failed)
                         } else {
-                            val recovered = appState.recoverSetup(accountRef)
-                            appState.presentTransient(
-                                if (recovered) {
-                                    R.string.onboarding_recover_setup_success
-                                } else {
-                                    R.string.onboarding_recover_setup_failed
-                                },
-                                kind =
-                                    if (recovered) {
-                                        TransientNoticeKind.Confirmation
-                                    } else {
-                                        TransientNoticeKind.Information
-                                    },
-                            )
+                            appState.recoverSavedProfileSetup(accountRef, selectionEpoch)
                         }
                     } finally {
                         inFlightAction = OnboardingAction.Idle

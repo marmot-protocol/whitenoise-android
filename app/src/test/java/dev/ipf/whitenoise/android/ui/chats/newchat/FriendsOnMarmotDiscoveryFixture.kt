@@ -7,8 +7,11 @@ import dev.ipf.marmotkit.FollowAvailabilityRefreshStatusFfi
 import dev.ipf.marmotkit.FollowAvailabilitySourceFfi
 import dev.ipf.marmotkit.FollowAvailabilityStateFfi
 import dev.ipf.whitenoise.android.ui.common.ReadyPeopleSource
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.TestScope
+import kotlin.coroutines.ContinuationInterceptor
 
 /** A scripted follow availability reader and discovery on the test scheduler's clock, shared by the discovery tests. */
 internal abstract class FriendsOnMarmotDiscoveryFixture {
@@ -24,7 +27,8 @@ internal abstract class FriendsOnMarmotDiscoveryFixture {
         val clock = { BASE_SECONDS + testScheduler.currentTime / 1_000 }
         nowSource = clock
         val cleanup = FollowAvailabilityCleanup(this, "account", pending)
-        return FriendsOnMarmotDiscovery(reader, this, cleanup, clock, TIMING, readyPeople)
+        val dispatcher = coroutineContext[ContinuationInterceptor] as? CoroutineDispatcher ?: Dispatchers.Default
+        return FriendsOnMarmotDiscovery(reader, this, cleanup, clock, TIMING, readyPeople, dispatcher)
     }
 
     private var nowSource: () -> Long = { BASE_SECONDS }

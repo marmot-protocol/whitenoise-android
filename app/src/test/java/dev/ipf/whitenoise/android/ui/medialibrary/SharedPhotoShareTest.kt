@@ -285,19 +285,36 @@ class SharedPhotoShareTest {
             assertNoShare()
         }
 
-    /** A photo removed after the final check read its page keeps the share sheet closed and deletes the staged set. */
+    /** A photo removed after the final check reads its page leaves no chooser or staged files. */
     @Test fun aRemovalDuringTheFinalCheckSharesNothing() =
         runTest {
-            clearSharedFiles()
-            registerShareTarget()
-            val rows = (3 downTo 1).map { historyEntry(it) }
-            val source = GroupAttachmentFixture(rows)
-            val resolve = GroupAttachmentPager(source).selectedPhotoResolver { "account" }
+            // Each lookup reads a version before and after paging.
+            assertFinalHistoryRemovalStopsShare(loaded = false, removalCheck = 4)
+        }
+
+    /** A photo removed during the final version check of loaded slots leaves no chooser or staged files. */
+    @Test fun aRemovalDuringTheFinalLoadedCheckSharesNothing() =
+        runTest {
+            // Each lookup validates its loaded rows with a single version read.
+            assertFinalHistoryRemovalStopsShare(loaded = true, removalCheck = 2)
+        }
+
+    /** Removes a selected slot on [removalCheck], verifying that the entries were staged before launch. */
+    private suspend fun assertFinalHistoryRemovalStopsShare(
+        loaded: Boolean,
+        removalCheck: Int,
+    ) {
+        clearSharedFiles()
+        registerShareTarget()
+        val rows = (3 downTo 1).map { historyEntry(it) }
+        val source = GroupAttachmentFixture(rows)
+        GroupAttachmentPager(source).use { pager ->
+            if (loaded) pager.refresh()
+            val resolve = pager.selectedPhotoResolver { "account" }
             val selected = attachmentLibraryTiles(rows, "account").visuals
-            // Version reads 1–2 are the activation check, 3 is the final check's baseline and 4 its recheck after
-            // projection, so the removal lands after that check read the photo's page.
+            val staged = mutableListOf<SharedMediaTile>()
             source.beforeVersion = {
-                if (source.versionCalls == 4) {
+                if (source.versionCalls == removalCheck) {
                     source.rows = rows - rows[0]
                     source.removals++
                 }
@@ -305,14 +322,18 @@ class SharedPhotoShareTest {
             val failure =
                 runCatching {
                     shareSelectedPhotos(context, "account", selected, "Share", { resolve(selected) }) {
+                        staged += it
                         AttachmentPlaintext.Bytes(bytesOf(it))
                     }
                 }.exceptionOrNull()
+            assertEquals(selected, staged)
             assertTrue("$failure", failure is SharedPhotosUnavailableException)
             val removed = attachmentLibraryTiles(listOf(rows[0]), "account").visuals
             assertEquals(removed, (failure as SharedPhotosUnavailableException).photos)
             assertNoShare()
         }
+        assertAllHandlesClosed(source)
+    }
 
     /** One selected photo is sent as a single stream. */
     @Test fun aSingleSelectedPhotoIsSentAlone() =

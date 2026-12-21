@@ -28,15 +28,12 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
-import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.agent.SubagentBarState
+import dev.ipf.whitenoise.android.state.AgentTimelineRow
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.isUsableAgentItem
 import dev.ipf.whitenoise.android.ui.common.rememberEqualInstance
-import dev.ipf.whitenoise.android.ui.conversation.rememberTimelineDerived
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.Radii
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -59,12 +56,13 @@ internal fun rememberAgentWaitingItems(
     appState: WhiteNoiseAppState,
 ): List<AgentItem> {
     val blocks = appState.runtimeMirrors.blocks
-    val rawWaiting = rememberTimelineDerived(controller) { it.waitingAgentItems() }
+    val timeline = controller.agentTimeline.rows
+    val rawWaiting = remember(timeline) { timeline.waitingAgentItems() }
     val account = controller.conversationAccountRef
     val waiting = rawWaiting.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
     val agents = remember(waiting) { waiting.map { it.agentPubkeyHex }.distinctBy { it.lowercase() } }
     // A new session version can change rights while the waiting rows stay the same; its loaded row changes then.
-    val loadedSessions = rememberTimelineDerived(controller, agents) { it.loadedSessionItems(agents) }
+    val loadedSessions = remember(timeline, agents) { timeline.loadedSessionItems(agents) }
     // A failed read keeps the sessions last read and is retried; another chat starts without them. Once every waiting
     // agent's first read has ended, even in failure, the loaded sessions count.
     val chatSessions = rememberConversationAgentSessions(controller)
@@ -82,7 +80,7 @@ internal fun rememberAgentWaitingItems(
     val membersVerified = controller.membersVerified
     // Loaded rows can already contain a session that the last native read missed.
     val items =
-        remember(waiting, sessions, loadedSessions, members, membersVerified) {
+        remember(waiting, sessions, loadedSessions, viewer, members, membersVerified) {
             sessions
                 ?.let { read ->
                     agentWaitingForViewer(waiting, loadedSessions + read, viewer) { agent ->
@@ -125,22 +123,19 @@ private val sessionTimelineOrder =
     compareBy<AgentItem> { it.timelineAt }.thenBy { it.rowId }
 
 /** The usable session items of [agents] among these timeline rows, which change when a session gets a new version. */
-private fun List<TimelineMessage>.loadedSessionItems(agents: List<String>): List<AgentItem> =
+private fun List<AgentTimelineRow>.loadedSessionItems(agents: List<String>): List<AgentItem> =
     mapNotNull { row ->
-        val projected = row.projected
-        val usable =
-            projected?.isUsableAgentItem("session") == true &&
-                agents.any { it.equals(row.record.sender, ignoreCase = true) }
-        if (usable) AgentItemReader.read(row.record, projected) else null
+        val source = row.source
+        val usable = source.isUsableItem("session") && agents.any { it.equals(source.sender, ignoreCase = true) }
+        if (usable) row.item else null
     }
 
 /** The usable approval and question rows among these timeline rows, read as items and kept if still waiting. */
-private fun List<TimelineMessage>.waitingAgentItems(): List<AgentItem> =
+private fun List<AgentTimelineRow>.waitingAgentItems(): List<AgentItem> =
     mapNotNull { row ->
-        val projected = row.projected
-        val usable =
-            projected?.isUsableAgentItem("approval") == true || projected?.isUsableAgentItem("question") == true
-        if (usable) AgentItemReader.read(row.record, projected) else null
+        val source = row.source
+        val usable = source.isUsableItem("approval") || source.isUsableItem("question")
+        if (usable) row.item else null
     }.let(::agentWaitingItems)
 
 /** What the Review row says: how many requests wait and, for one, who asked and what. */
@@ -162,8 +157,8 @@ internal data class AgentWorkingTurn(
 
 /**
  * Sits above the composer and keeps what needs the viewer in reach: a Review row that jumps to the oldest waiting
- * approval or question the viewer may answer among the loaded rows, and, while several agents work, one row naming
- * them that opens each one's Stop. A single working agent keeps the composer's Stop.
+ * approval or question the viewer may answer among the loaded rows. In groups, the working row names a lone worker
+ * beside its Stop, or opens the Stop list when several agents work.
  */
 @Composable
 internal fun AgentRunningBar(
@@ -180,7 +175,7 @@ internal fun AgentRunningBar(
     val allowedWaiting = waiting.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
     val allowedWorking = working.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
     val subagents = rememberSubagentBar(controller, allowedWaiting)
-    val named = allowedWorking.size > 1
+    val named = allowedWorking.size > 1 || (!controller.isDirectConversation && allowedWorking.isNotEmpty())
     // Same gate as the composer's Stop and selector: no answers to review while sending is unavailable.
     val canSend = controller.canSendMessages && !controller.group.pendingConfirmation
     // Requests inside a subagent thread are answered from the subagent row, which opens that thread.
@@ -260,7 +255,20 @@ internal fun AgentRunningBarContent(
             )
         }
         subagents?.let { AgentSubagentRow(it, onOpenSubagent) }
-        if (working.size > 1) AgentWorkingSummary(working)
+        when (working.size) {
+            0 -> Unit
+            1 -> {
+                val worker = working.single()
+                Surface(
+                    shape = RoundedCornerShape(Radii.md),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ) {
+                    AgentWorkingRow(worker, title = stringResource(R.string.agent_working_description, worker.name))
+                }
+            }
+            else -> AgentWorkingSummary(working)
+        }
     }
 }
 

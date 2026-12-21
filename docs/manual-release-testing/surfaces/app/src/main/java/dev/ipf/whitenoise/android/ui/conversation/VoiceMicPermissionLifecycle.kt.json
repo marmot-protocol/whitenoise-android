@@ -1,0 +1,35 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/VoiceMicPermissionLifecycle.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "rememberVoiceMicPermissionGate",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/VoiceMicPermissionLifecycle.kt",
+        "anchor": "fun rememberVoiceMicPermissionGate(",
+        "test_ids": [
+          "MED-008"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Voice recording microphone permission denial notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/VoiceMicPermissionLifecycle.kt",
+        "anchor": "R.string.voice_message_permission_denied",
+        "test_ids": [
+          "MED-008"
+        ]
+      },
+      {
+        "surface": "Voice recording permanent microphone denial Settings guidance",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/VoiceMicPermissionLifecycle.kt",
+        "anchor": "R.string.dictation_permission_denied_permanently",
+        "test_ids": [
+          "MED-008"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

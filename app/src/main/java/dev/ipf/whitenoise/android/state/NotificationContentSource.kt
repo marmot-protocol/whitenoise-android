@@ -51,6 +51,9 @@ internal interface NotificationContentSource {
     /** Classifies media from the exact stored message. */
     suspend fun mediaKind(update: NotificationUpdateFfi): ReplyMediaKind
 
+    /** Resolves the reacted-to target message id while the kind-7 record is still in the recent tail. */
+    suspend fun reactionTargetMessageId(update: NotificationUpdateFfi): String? = null
+
     /** Returns current signing-account identities for conversation-specific recipient relevance. */
     fun signedInAccountIds(): Set<String>
 }

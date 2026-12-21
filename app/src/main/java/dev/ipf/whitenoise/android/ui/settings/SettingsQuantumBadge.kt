@@ -3,9 +3,9 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.res.Configuration
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -15,11 +15,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -32,9 +32,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.affectsDeviceSecurityStatus
 import dev.ipf.whitenoise.android.state.fetchDeviceSecurityStatus
 import dev.ipf.whitenoise.android.ui.common.Explanation
-import dev.ipf.whitenoise.android.ui.common.HoldClaim
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
-import dev.ipf.whitenoise.android.ui.common.claimsHold
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.devices.followEventsWhileStarted
 import dev.ipf.whitenoise.android.ui.theme.statusColors
@@ -44,8 +42,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
-internal const val SETTINGS_QUANTUM_READY_BADGE_TAG = "settings.quantum_ready_badge"
-private val QUANTUM_BADGE_SIZE = 20.dp
+internal const val SETTINGS_QUANTUM_READY_FOOTER_TAG = "settings.quantum_ready_footer"
 
 /**
  * Observes MDK's [DeviceSecurityStatusFfi] for the active account while started, serializing all signal
@@ -123,15 +120,12 @@ internal fun rememberSettingsHomeAccount(
     appState: WhiteNoiseAppState,
     activeAccount: AccountSummaryFfi?,
     configuration: Configuration,
-): SettingsHomeAccount? {
-    val activeAccountRef = activeAccount?.let { appState.activeAccountRef }
-    val quantumSafeReady = rememberQuantumSafeReady(appState, activeAccountRef)
-    return remember(
+): SettingsHomeAccount? =
+    remember(
         activeAccount,
         appState.runtimeGeneration,
         appState.profileRevisionForCompose,
         configuration,
-        quantumSafeReady,
     ) {
         activeAccount?.let { account ->
             SettingsHomeAccount(
@@ -140,39 +134,39 @@ internal fun rememberSettingsHomeAccount(
                 seed = account.accountIdHex,
                 pictureUrl = appState.avatarUrl(account.accountIdHex),
                 npub = appState.npubForDisplay(account.accountIdHex),
-                quantumSafeReady = quantumSafeReady,
             )
         }
     }
-}
 
-/** Tappable quantum-safe readiness indicator shown beside the profile row QR glyph. */
+/** Device readiness is secondary information at the end of Privacy & Security. */
 @Composable
-internal fun QuantumSafeReadyBadge(
-    onClick: () -> Unit,
-    holdClaim: HoldClaim? = null,
-) {
-    val readyLabel = stringResource(R.string.quantum_safe_ready)
+internal fun QuantumSafeReadyFooter(ready: Boolean) {
+    if (!ready) return
+
+    var showDetails by remember { mutableStateOf(false) }
+    val label = stringResource(R.string.quantum_safe_ready)
     val explanation = stringResource(R.string.explanation_settings_quantum_safe_badge)
-    val accent = MaterialTheme.statusColors.success
-    val claimModifier = holdClaim?.let { Modifier.claimsHold(it) } ?: Modifier
-    IconButton(
-        onClick = onClick,
-        modifier =
-            claimModifier
-                .testTag(SETTINGS_QUANTUM_READY_BADGE_TAG)
-                .explainOnLongPress(Explanation(readyLabel, explanation)),
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_quantum_safe_lock),
-            contentDescription = readyLabel,
-            tint = accent,
-            modifier = Modifier.size(QUANTUM_BADGE_SIZE),
-        )
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        TextButton(
+            onClick = { showDetails = true },
+            modifier =
+                Modifier
+                    .testTag(SETTINGS_QUANTUM_READY_FOOTER_TAG)
+                    .explainOnLongPress(Explanation(label, explanation)),
+        ) {
+            Text(
+                text = label,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+    if (showDetails) {
+        QuantumSafeReadyDialog(onDismiss = { showDetails = false })
     }
 }
 
-/** Explains the profile row's quantum-safe readiness indicator when tapped. */
+/** Explains what the device readiness status means. */
 @Composable
 internal fun QuantumSafeReadyDialog(onDismiss: () -> Unit) {
     WhiteNoiseAlertDialog(

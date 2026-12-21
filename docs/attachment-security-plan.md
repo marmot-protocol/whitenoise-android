@@ -1,5 +1,9 @@
 # Attachment security plan
 
+This plan records the November 2026 design and qualification work. See
+[Multimedia containment](media-containment.md) for the implemented media paths
+and [the PDF metadata policy](pdf-metadata-policy.md) for outgoing PDF handling.
+
 PR #3382 began with test-only still-image worker characterization and a
 retained still-worker lifetime owner. #3373 implements domain-bound worker
 generations: a worker process serves one data-access domain for its whole life
@@ -40,7 +44,7 @@ Source entry points:
 [image facade](../app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/IsolatedMediaDecoder.kt),
 [still transport](../app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/IsolatedMediaTransport.kt),
 [worker service](../app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/MediaDecodeService.kt),
-[platform transport](../app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/PlatformMediaTransport.kt),
+[former platform transport](https://github.com/marmot-protocol/whitenoise-android/blob/238410f9aa6f63ed539a5ef928537fdfe0bcf93b/app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/PlatformMediaTransport.kt),
 [media preparation](../app/src/main/java/dev/ipf/whitenoise/android/media/MediaPipeline.kt),
 [attachment sender](../app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaSender.kt),
 [draft preparation](../app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraft.kt)

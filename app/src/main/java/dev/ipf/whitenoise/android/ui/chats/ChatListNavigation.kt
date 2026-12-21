@@ -1,18 +1,26 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.canonicalChatListGroupId
 import dev.ipf.whitenoise.android.diagnostics.InteractionPerformance
 import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
+import dev.ipf.whitenoise.android.state.ChatListActionOwner
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.SameInstanceKey
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /** The visible filtered head the return scroll compares against, or null for archived and advanced views. */
 internal fun chatListVisibleReturnHead(
@@ -29,14 +37,12 @@ internal fun chatListVisibleReturnHead(
  *
  * [rememberChatListNavigation] keys the instance on every value it holds, the visible rows by instance, so a callback
  * still sees the visible rows, flags and callbacks of the composition that created it, and a row lambda that captures
- * it is renewed and memoized exactly as the lambdas calling the old local functions were. [appState] is the screen's
- * single instance.
+ * it is renewed when the visible rows or callbacks change.
  */
 internal class ChatListNavigation(
     private val visibleItems: List<ChatListItem>,
     private val showArchived: Boolean,
     private val advancedFolder: Boolean,
-    private val appState: WhiteNoiseAppState,
     private val onOpenGroup: (ChatListItem, String?, Boolean, visibleActiveListHead: ChatListReturnHead?) -> Unit,
 ) {
     private fun visibleReturnHead() = chatListVisibleReturnHead(visibleItems, showArchived, advancedFolder)
@@ -50,22 +56,6 @@ internal class ChatListNavigation(
         InteractionPerformance.begin(PerformanceInteraction.CHAT_OPEN)
         onOpenGroup(item, focusMessageId, justCreated, visibleReturnHead())
     }
-
-    /** Opens the chat a search result came from, among [chats], focused on that result's message. */
-    fun openSearchMessage(
-        groupIdHex: String,
-        messageIdHex: String,
-        chats: List<ChatListItem>,
-    ) {
-        val canonical = canonicalChatListGroupId(groupIdHex)
-        val item =
-            chats.firstOrNull { canonicalChatListGroupId(it.group.groupIdHex) == canonical }
-                ?: run {
-                    appState.present(R.string.toast_original_message_unavailable)
-                    return
-                }
-        openGroupFromVisibleList(item, messageIdHex, false)
-    }
 }
 
 @Composable
@@ -73,18 +63,123 @@ internal fun rememberChatListNavigation(
     visibleItems: List<ChatListItem>,
     showArchived: Boolean,
     advancedFolder: Boolean,
-    appState: WhiteNoiseAppState,
     onOpenGroup: (ChatListItem, String?, Boolean, visibleActiveListHead: ChatListReturnHead?) -> Unit,
 ): ChatListNavigation =
-    remember(SameInstanceKey(visibleItems), showArchived, advancedFolder, appState, onOpenGroup) {
+    remember(SameInstanceKey(visibleItems), showArchived, advancedFolder, onOpenGroup) {
         ChatListNavigation(
             visibleItems = visibleItems,
             showArchived = showArchived,
             advancedFolder = advancedFolder,
-            appState = appState,
             onOpenGroup = onOpenGroup,
         )
     }
+
+/** Live shell and search revisions that a deferred source tap must still own. */
+internal data class SearchNavigationOwner(
+    val shellGeneration: Long,
+    val destinationRevision: Int,
+    val searchRevision: Long,
+    val conversationNavigationRevision: Long = 0L,
+)
+
+/** Resolves the latest source tap even when its chat title is still loading. */
+internal class SearchMessageNavigation(
+    private val scope: CoroutineScope,
+    private val controller: ChatsController,
+    private val appState: WhiteNoiseAppState,
+    private val routeOwner: () -> SearchNavigationOwner?,
+) {
+    private var active = true
+    private var request = 0L
+    private var pendingOpen: Job? = null
+
+    /** Opens a cached chat immediately or resolves it under the owner of the current search and shell route. */
+    fun open(
+        groupId: String,
+        resultIsCurrent: () -> Boolean,
+        cachedChat: (canonicalGroupId: String) -> ChatListItem?,
+        onOpen: (ChatListItem) -> Unit,
+    ) {
+        val owner = captureTapOwner(resultIsCurrent) ?: return
+        val canonical = canonicalChatListGroupId(groupId)
+        val cached = cachedChat(canonical) ?: controller.chatItemForGroup(canonical)
+        if (cached != null) {
+            onOpen(cached)
+        } else {
+            openAfterLookup(canonical, owner, onOpen)
+        }
+    }
+
+    /** Captures the same current search result and route that accepted this tap. */
+    private fun captureTapOwner(resultIsCurrent: () -> Boolean): ChatListActionOwner? {
+        val route = routeOwner()
+        if (!active || route == null || !resultIsCurrent()) return null
+        cancelPending()
+        val tap = request
+        return controller
+            .captureChatListActionOwner { active && request == tap && routeOwner() == route && resultIsCurrent() }
+            ?.takeIf(controller::chatListActionIsCurrent)
+    }
+
+    /** Dispatches a deferred tap only while its original result still owns the route. */
+    private fun openAfterLookup(
+        canonical: String,
+        owner: ChatListActionOwner,
+        onOpen: (ChatListItem) -> Unit,
+    ) {
+        pendingOpen =
+            scope.launch {
+                val item = controller.resolveChatForNavigation(canonical, owner)
+                if (!controller.chatListActionIsCurrent(owner)) return@launch
+                if (item != null) onOpen(item) else appState.present(R.string.toast_original_message_unavailable)
+            }
+    }
+
+    /** A newer tap or media preview takes precedence over a held source lookup. */
+    fun cancelPending() {
+        request++
+        pendingOpen?.cancel()
+        pendingOpen = null
+    }
+
+    /** Retires the presentation and prevents captured callbacks from starting another lookup. */
+    fun dispose() {
+        active = false
+        cancelPending()
+    }
+}
+
+/** Retries a keyed navigation read when the retained chat-list membership changed under it. */
+internal suspend fun ChatsController.resolveChatForNavigation(
+    groupIdHex: String,
+    owner: ChatListActionOwner,
+): ChatListItem? {
+    while (chatListActionIsCurrent(owner)) {
+        val revision = materializedGroupsRevision
+        val item = resolveChatListActionItem(groupIdHex, owner)
+        if (item != null || revision == materializedGroupsRevision) return item
+    }
+    return null
+}
+
+/** Keeps one source action owner for the visible search dataset. */
+@Composable
+internal fun rememberSearchMessageNavigation(
+    controller: ChatsController,
+    appState: WhiteNoiseAppState,
+    dataset: ChatListDatasetKey,
+    resultQuery: Any?,
+    routeOwner: () -> SearchNavigationOwner?,
+): SearchMessageNavigation {
+    val scope = rememberCoroutineScope()
+    val currentRouteOwner by rememberUpdatedState(routeOwner)
+    val navigation =
+        remember(controller, appState, dataset, resultQuery) {
+            SearchMessageNavigation(scope, controller, appState) { currentRouteOwner() }
+        }
+    DisposableEffect(navigation) { onDispose(navigation::dispose) }
+    return navigation
+}
 
 /**
  * Holds the list head New Message returns against. It is separate from [ChatListNavigation] so the New Message

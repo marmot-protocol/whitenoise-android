@@ -18,7 +18,8 @@
         "anchor": "fun ChatSettingsScreen(",
         "test_ids": [
           "GRP-001",
-          "SYS-015"
+          "SYS-015",
+          "SET-124"
         ]
       },
       {
@@ -27,7 +28,9 @@
         "anchor": "fun ChatSettingsPreferencesGroup(",
         "test_ids": [
           "GRP-001",
-          "SET-033"
+          "GRP-019",
+          "SET-033",
+          "SET-124"
         ]
       },
       {
@@ -93,6 +96,14 @@
         ]
       },
       {
+        "surface": "R.plurals.chat_settings_folder_count",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+        "anchor": "R.plurals.chat_settings_folder_count",
+        "test_ids": [
+          "SET-124"
+        ]
+      },
+      {
         "surface": "string:copy",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
         "anchor": "R.string.copy",
@@ -136,14 +147,6 @@
         ]
       },
       {
-        "surface": "R.string.copy_chat_link_subtitle",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
-        "anchor": "R.string.copy_chat_link_subtitle",
-        "test_ids": [
-          "SYS-015"
-        ]
-      },
-      {
         "surface": "R.string.explanation_chat_info_copy_chat_link",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
         "anchor": "R.string.explanation_chat_info_copy_chat_link",
@@ -173,6 +176,24 @@
         "anchor": "R.string.person_start_group",
         "test_ids": [
           "ACC-008"
+        ]
+      }
+    ],
+    "string_resources": [
+      {
+        "surface": "R.string.chat_settings_controls",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+        "anchor": "R.string.chat_settings_controls",
+        "test_ids": [
+          "SET-124"
+        ]
+      },
+      {
+        "surface": "R.string.chat_settings_reading_appearance",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+        "anchor": "R.string.chat_settings_reading_appearance",
+        "test_ids": [
+          "SET-124"
         ]
       }
     ]

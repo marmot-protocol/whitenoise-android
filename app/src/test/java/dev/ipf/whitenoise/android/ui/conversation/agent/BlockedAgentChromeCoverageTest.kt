@@ -194,7 +194,6 @@ class BlockedAgentChromeCoverageTest {
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverviewLoader.kt",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/ConversationAgentSessions.kt",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemTimelineRow.kt",
-                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentMessageTarget.kt",
                 "src/main/java/dev/ipf/whitenoise/android/state/AgentMessageTargetSend.kt",
             )
         guardedFiles.forEach { path ->
@@ -202,6 +201,16 @@ class BlockedAgentChromeCoverageTest {
                 "$path must check isBlockedOrUnresolved for kind-1201 senders",
                 "isBlockedOrUnresolved(" in appModuleSource(path),
             )
+        }
+    }
+
+    /** The saved target and the picker apply the same block and membership checks as Send. */
+    @Test
+    fun agentMentionControlsUseTheSharedEligibilityCheck() {
+        val directory = "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent"
+        for (file in listOf("AgentMessageTarget.kt", "AgentComposerSelector.kt")) {
+            val source = appModuleSource("$directory/$file")
+            assertTrue("$file must apply the send target guard", "eligibleControllerTargetHex(" in source)
         }
     }
 }

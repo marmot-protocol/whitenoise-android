@@ -13,6 +13,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -38,6 +40,7 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.setTtsMediaMixEnabled
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.common.WHITE_NOISE_CHOICE_PAGE_TAG
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.navigation.settingsChain
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
@@ -60,7 +63,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class SettingsSearchNavigationTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private var capabilityCalls = 0
+    private val capabilityCalls = AtomicInteger()
     private val nativeAccessCalls = AtomicInteger()
     private val profileNameReads = AtomicInteger()
 
@@ -94,6 +97,24 @@ class SettingsSearchNavigationTest {
         composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
         composeRule.onNodeWithTag("settings.search.field").assertTextContains("text size")
         composeRule.onNodeWithTag("settings.search.result.Appearance.font_size").assertIsDisplayed()
+    }
+
+    /** Searching for the account's target language reveals Translation and opens its catalog in one tap. */
+    @Test
+    fun accountTargetLanguageSearchOpensTheCatalogFromTheCombinedRow() {
+        mount(withAccount = true)
+        search("target language")
+        composeRule
+            .onNodeWithTag("settings.search.result.ChatDefaults.translation.target")
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag("translation.language.search").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings.account.translation.enabled").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("translation.language.search").assertIsDisplayed()
+        val back = hasContentDescription(context.getString(R.string.back))
+        composeRule.onNode(back and hasAnyAncestor(hasTestTag(WHITE_NOISE_CHOICE_PAGE_TAG))).performClick()
+        composeRule.onNodeWithTag("translation.language.search").assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.translation_privacy_warning)).assertIsDisplayed()
     }
 
     @Test fun eraseSearchRevealsTheDataAndStorageRowWithoutOpeningConfirmation() {
@@ -207,18 +228,22 @@ class SettingsSearchNavigationTest {
     }
 
     @Test fun typingDeletionAndClearDoNotRediscoverPlatformCapabilities() {
-        mount()
+        val appState = mount()
+        composeRule.waitUntil(timeoutMillis = 5000) {
+            appState.notificationDelivery.nativePushCapabilityCache.capability != null
+        }
         composeRule.waitForIdle()
-        val baseline = capabilityCalls
+        val baseline = capabilityCalls.get()
         search("f")
         listOf("fo", "font", "font s", "font", "").forEach { query ->
             composeRule.onNodeWithTag("settings.search.field").performTextReplacement(query)
         }
-        composeRule.runOnIdle { assertEquals(baseline, capabilityCalls) }
+        composeRule.runOnIdle { assertEquals(baseline, capabilityCalls.get()) }
         composeRule.onNodeWithText(context.getString(R.string.appearance)).assertIsDisplayed()
     }
 
-    @Test fun populatedAccountTypingDoesNotReenterColdNativeIdentityOrProfileGetters() {
+    /** Settings home leaves device readiness to Privacy & Security and reuses the loaded profile during search. */
+    @Test fun populatedAccountSearchKeepsNativeIdleAndReusesProfile() {
         mount(withAccount = true)
         composeRule.waitUntil(timeoutMillis = 5000) {
             profileNameReads.get() > 0 &&
@@ -228,15 +253,14 @@ class SettingsSearchNavigationTest {
                     .isEmpty()
         }
         composeRule.waitForIdle()
-        val nativeBaseline = nativeAccessCalls.get()
         val profileBaseline = profileNameReads.get()
-        assertTrue("Cold identity path must be exercised before checking edits", nativeBaseline > 0)
+        assertEquals("Settings home stays idle before query edits", 0, nativeAccessCalls.get())
         search("f")
         listOf("font", "font size", "font", "").forEach { query ->
             composeRule.onNodeWithTag("settings.search.field").performTextReplacement(query)
         }
         composeRule.runOnIdle {
-            assertEquals(nativeBaseline, nativeAccessCalls.get())
+            assertEquals(0, nativeAccessCalls.get())
             assertEquals(profileBaseline, profileNameReads.get())
         }
     }
@@ -364,13 +388,22 @@ class SettingsSearchNavigationTest {
         composeRule.onNodeWithTag("settings.search.result.Home.update_available").assertDoesNotExist()
     }
 
-    @Test fun runtimeAndLockRetireSearchSession() {
+    /** Replays a result click before recomposition can remove the retired search UI. */
+    @Test fun runtimeChangeRejectsTheOldResultAndLockRetiresSearchSession() {
         val appState = mount()
-        search("text size")
+        search("font size")
+        val staleAction =
+            composeRule
+                .onNodeWithTag("settings.search.result.Appearance.font_size")
+                .fetchSemanticsNode()
+                .config[SemanticsActions.OnClick]
+                .action!!
         composeRule.runOnIdle {
             val field = appState.javaClass.getDeclaredField("runtimeGeneration\$delegate").apply { isAccessible = true }
             (field.get(appState) as MutableIntState).intValue++
+            staleAction()
         }
+        composeRule.onNodeWithTag(SETTINGS_HOME_CONTENT_TAG).assertIsDisplayed()
         composeRule.onNodeWithTag("settings.search.field").assertDoesNotExist()
         search("font")
         composeRule.runOnIdle { appState.setAppLockScreenVisibleForTest(true) }
@@ -471,7 +504,7 @@ class SettingsSearchNavigationTest {
                 },
                 profileRefreshRequest = {},
                 nativePushCapabilityResolver = {
-                    capabilityCalls++
+                    capabilityCalls.incrementAndGet()
                     NativePushCapability.Available
                 },
             )

@@ -36,13 +36,21 @@ class LookalikeWarningBannerScreenshotTest : ShotsComposeTest() {
     @Config(qualifiers = "en-w360dp-h900dp-mdpi")
     fun rtlLargeText() = capture("rtl_200", dark = true, amoled = true, largeRtl = true)
 
+    @Test fun picture() = capture("picture", picture = true)
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h900dp-mdpi")
+    fun pictureRtlLargeText() = capture("picture_rtl_200", dark = true, amoled = true, largeRtl = true, picture = true)
+
     private fun capture(
         name: String,
         dark: Boolean = false,
         amoled: Boolean = false,
         largeRtl: Boolean = false,
+        picture: Boolean = false,
     ) {
         var dismissals = 0
+        val cautionReason = if (picture) LookalikeReason.ProfilePictureLookalike else LookalikeReason.NearMatch
         composeRule.setContent {
             ShotsTheme(
                 darkTheme = dark,
@@ -71,7 +79,7 @@ class LookalikeWarningBannerScreenshotTest : ShotsComposeTest() {
                                     matchedAccountIdHex = "22".repeat(32),
                                     matchedDisplayLabel = "Satoshi",
                                     severity = LookalikeSeverity.Caution,
-                                    reason = LookalikeReason.NearMatch,
+                                    reason = cautionReason,
                                 ),
                             onDismiss = { dismissals++ },
                         )
@@ -80,7 +88,7 @@ class LookalikeWarningBannerScreenshotTest : ShotsComposeTest() {
             }
         }
         composeRule.onNodeWithText("Possible impersonator").assertIsDisplayed()
-        composeRule.onNodeWithText("Similar name").assertIsDisplayed()
+        composeRule.onNodeWithText(if (picture) "Similar profile picture" else "Similar name").assertIsDisplayed()
         composeRule.onAllNodesWithTag(LOOKALIKE_WARNING_DISMISS_TAG).assertCountEquals(1)
         composeRule
             .onNodeWithTag(CONTAINER_TAG)

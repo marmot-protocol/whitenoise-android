@@ -1,10 +1,10 @@
 # PR Preview APKs
 
-Preview builds start on manual dispatch for a reviewed internal PR. By default, each request publishes one ARM64 APK, `dev.ipf.whitenoise.android.preview`, the persistent Preview White Noise installation. Every PR uses version code `2000000000`, so builds can replace one another while Android retains the preview app's data and Keystore entries.
+Preview builds start on manual dispatch for a reviewed internal PR. By default, each request publishes one ARM64 APK, `dev.ipf.whitenoise.android.preview`, the persistent **White Noise PR** installation. Every PR uses version code `2000000000`, so builds can replace one another while Android retains the preview app's data and Keystore entries.
 
 Set `include_isolated=true` when dispatching `android-pr-apk.yml` to also get a signed, side-by-side preview under `dev.ipf.whitenoise.android.preview.pr<PR>`. The trusted publisher signs both candidates and adds both download links to the PR description.
 
-The preview uses the `preview` environment and `play` distribution. Preview builds therefore omit Zapstore self-update behavior, production telemetry credentials, and production/staging package identities. The launcher label and purple preview icon distinguish them; Settings/About includes the PR number and head SHA in the version name.
+The preview uses the `preview` environment and `play` distribution. Preview builds therefore omit Zapstore self-update behavior, production telemetry credentials, and production/staging package identities. The persistent launcher label is **White Noise PR**. The isolated label is **PR 123 Isolated** for PR #123. Both use a purple preview icon. The version name shows the PR number and short head SHA. Copy the version from the Settings footer for the full head SHA.
 
 For a reviewed candidate, follow the [pinned dispatch command](ci-request-policy.md#request-preview-apks-when-needed).
 
@@ -14,7 +14,7 @@ For a reviewed candidate, follow the [pinned dispatch command](ci-request-policy
 
 Closing or merging a PR removes its APKs from the release, so its download links expire. To restore previews for a reopened PR, dispatch a build for its current head. The publisher accepts replacements at capacity and reserves 50 of GitHub’s 1,000 asset slots for concurrent uploads.
 
-Configure a dedicated preview-only PKCS#12 key through these Actions secrets:
+Configure a dedicated preview-only PKCS#12 key inside the `android-preview-signing` deployment environment (restricted to the `develop` branch, never as plain repository secrets) with these environment secrets:
 
 - `PR_PREVIEW_KEYSTORE_BASE64`
 - `PR_PREVIEW_KEYSTORE_PASSWORD`

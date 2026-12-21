@@ -34,7 +34,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationJumpOutcome
-import dev.ipf.whitenoise.android.state.ConversationUnreadJumpState
 import dev.ipf.whitenoise.android.state.ConversationWindowUnchangedReason
 import dev.ipf.whitenoise.android.state.MessageAvailability
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
@@ -50,7 +49,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -168,7 +166,6 @@ class ConversationNotificationLandingTest {
         harness.tapAgain(newest)
         harness.awaitAnchored()
         harness.assertNaturalTailLanding(newest)
-        assertEquals(2, harness.landedBacklogs.size)
     }
 
     /** Late media growth beyond the viewport still reveals the beginning without adding trailing padding. */
@@ -229,24 +226,22 @@ class ConversationNotificationLandingTest {
         harness.assertLandedAtTop(NOTIFIED)
     }
 
-    /** The landing never reads the newest or oldest unread row's place, and it keeps the backlog pending. */
+    /** The notified row becomes the reading anchor when several other unread rows are present. */
     @Test
-    fun theLandingSeedsTheUnreadJumpWithTheOlderBacklogAndDoesNotTouchTheNewest() {
+    fun theLandingPositionsTheNotifiedMessageAmongOtherUnreadRows() {
         val harness = Harness(targetHeightDp = 80)
         harness.mount()
         harness.awaitAnchored()
-        assertEquals(listOf(OLDEST_UNREAD), harness.landedBacklogs)
         assertEquals(ConversationScrollMode.ReadingHistory(NOTIFIED, harness.landedOffset()), harness.coordinator.mode)
         assertTrue(harness.unavailable.isEmpty())
     }
 
-    /** A message that is the oldest unread has no separate backlog to point the jump button back to. */
+    /** The oldest unread row also lands at its beginning when it is the notification target. */
     @Test
-    fun aNotifiedMessageThatIsTheOldestUnreadSeedsNoBacklog() {
+    fun aNotifiedMessageThatIsTheOldestUnreadLandsAtItsBeginning() {
         val harness = Harness(targetHeightDp = 80, notified = OLDEST_UNREAD)
         harness.mount()
         harness.awaitAnchored()
-        assertEquals(listOf<String?>(null), harness.landedBacklogs)
         harness.assertLandedAtTop(OLDEST_UNREAD)
     }
 
@@ -268,7 +263,6 @@ class ConversationNotificationLandingTest {
         harness.mount()
         harness.awaitAnchored()
         assertEquals(listOf(MessageAvailability.MISSING), harness.unavailable)
-        assertTrue(harness.landedBacklogs.isEmpty())
         harness.assertLandedAtTop(OLDEST_UNREAD)
     }
 
@@ -289,7 +283,6 @@ class ConversationNotificationLandingTest {
         harness.mount()
         harness.awaitAnchored()
         assertTrue(harness.unavailable.isEmpty())
-        assertTrue(harness.landedBacklogs.isEmpty())
         harness.assertLandedAtTop(OLDEST_UNREAD)
     }
 
@@ -301,7 +294,6 @@ class ConversationNotificationLandingTest {
         harness.awaitAnchored()
         composeRule.waitForIdle()
         assertTrue(harness.writes.isEmpty())
-        assertTrue(harness.landedBacklogs.isEmpty())
         assertTrue(harness.unavailable.isEmpty())
         assertEquals(ConversationScrollMode.FollowingTail, harness.coordinator.mode)
     }
@@ -313,7 +305,6 @@ class ConversationNotificationLandingTest {
         harness.mount()
         composeRule.waitForIdle()
         assertFalse(harness.anchored.value)
-        assertTrue(harness.landedBacklogs.isEmpty())
         assertTrue(harness.unavailable.isEmpty())
     }
 
@@ -327,7 +318,6 @@ class ConversationNotificationLandingTest {
         harness.tapAgain(OLDEST_UNREAD)
         harness.awaitAnchored()
         harness.assertLandedAtTop(OLDEST_UNREAD)
-        assertEquals(2, harness.landedBacklogs.size)
     }
 
     /** A drag after the landing retires its geometry reruns, so a later resize cannot move the reader. */
@@ -370,7 +360,6 @@ class ConversationNotificationLandingTest {
         assertEquals(harness.writesAtDrag, harness.writes.size)
         assertEquals(1, harness.dragCount)
         assertEquals(ConversationScrollMode.ReadingHistory(DRAG_ANCHOR_ID, 0), harness.coordinator.mode)
-        assertTrue(harness.landedBacklogs.isEmpty())
         assertTrue(harness.unavailable.isEmpty())
         assertNull(harness.owner.readingStartGeometry())
     }
@@ -394,17 +383,6 @@ class ConversationNotificationLandingTest {
         val retryable = notificationLandingFeedback(MessageAvailability.RETRYABLE)
         assertEquals(R.string.toast_original_message_unavailable, gone)
         assertEquals(R.string.error_loaded_content_kept, retryable)
-    }
-
-    /** Only a loaded backlog seeds the button, and it never replaces a state the landing did not own. */
-    @Test
-    fun theBacklogSeedOnlyAppliesWhenThereIsABacklog() {
-        val untouched = ConversationUnreadJumpState()
-        assertSame(untouched, untouched.seedBacklogAfterLanding(null))
-        val seeded = untouched.seedBacklogAfterLanding("backlog")
-        val expected =
-            ConversationUnreadJumpState(pendingMessageId = "backlog", unreadStackActive = true, initialized = true)
-        assertEquals(expected, seeded)
     }
 
     /** One mounted conversation with a scripted window, a real reversed list and the production effects. */
@@ -438,7 +416,6 @@ class ConversationNotificationLandingTest {
                 startOnConstruction = true,
             )
         val anchored = mutableStateOf(false)
-        val landedBacklogs = mutableListOf<String?>()
         var dividerRetirements = 0
             private set
         val unavailable = mutableListOf<MessageAvailability>()
@@ -585,7 +562,7 @@ class ConversationNotificationLandingTest {
                 notificationTargetMessageId = targetMessageId.value,
             )
 
-        /** Recording callbacks for anchoring, backlog seeding and unavailable-target feedback. */
+        /** Recording callbacks for anchoring and unavailable-target feedback. */
         private fun callbacks() =
             ConversationViewportRestorationCallbacks(
                 navigation =
@@ -595,7 +572,6 @@ class ConversationNotificationLandingTest {
                 notification =
                     ConversationNotificationLandingCallbacks(
                         beginNavigation = this::beginRequest,
-                        onLanded = { landedBacklogs += it },
                         onUnavailable = { unavailable += it },
                     ),
             )

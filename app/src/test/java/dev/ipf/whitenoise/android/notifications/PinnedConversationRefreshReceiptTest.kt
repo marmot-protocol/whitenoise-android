@@ -2,8 +2,11 @@ package dev.ipf.whitenoise.android.notifications
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.drawable.BitmapDrawable
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -82,6 +85,43 @@ class PinnedConversationRefreshReceiptTest {
         assertTrue(owner.refresh(ACCOUNT, mapOf(GROUP to trimmed), receipt))
 
         assertEquals(1, platform.updates.size)
+    }
+
+    /**
+     * When software-copying a cached picture fails and a monogram is drawn instead, the build must not stamp the
+     * picture's identity or record the source bitmap in the refresh receipt, so a later valid refresh writes the
+     * avatar instead of leaving the monogram stuck.
+     */
+    @Test
+    fun failedAvatarCopyDoesNotStampIdentityOrStickMonogramInReceipt() {
+        val capability = checkNotNull(PinnedConversationTokens.create(context).issue(ACCOUNT, GROUP))
+        owner.request(capability, "A", null) { true }
+        platform.approve(platform.requests.single())
+
+        val unreadable = bitmap().apply { recycle() }
+        val failed =
+            PinnedConversationPresentation("A", currentPicture = { PinnedConversationPicture(unreadable, "p") })
+        assertTrue(owner.refresh(ACCOUNT, mapOf(GROUP to failed), receipt))
+        assertEquals(1, platform.updates.size)
+        val monogram = platform.updates.last().single()
+        assertNull(
+            "a monogram fallback must not stamp the undrawn picture identity",
+            monogram.extras?.getString("dev.ipf.whitenoise.PINNED_PICTURE_IDENTITY"),
+        )
+
+        // A plain monogram refresh matches the recorded receipt, proving BuiltPin recorded no picture bitmap.
+        val plainMonogram = PinnedConversationPresentation("A", currentPicture = { PinnedConversationPicture(null) })
+        assertTrue(owner.refresh(ACCOUNT, mapOf(GROUP to plainMonogram), receipt))
+        assertEquals(1, platform.updates.size)
+
+        val valid = bitmap().apply { eraseColor(Color.MAGENTA) }
+        val recovered = PinnedConversationPresentation("A", currentPicture = { PinnedConversationPicture(valid, "p") })
+        assertTrue(owner.refresh(ACCOUNT, mapOf(GROUP to recovered), receipt))
+        assertEquals(2, platform.updates.size)
+        val updated = platform.updates.last().single()
+        assertEquals("p", updated.extras?.getString("dev.ipf.whitenoise.PINNED_PICTURE_IDENTITY"))
+        val drawable = updated.icon!!.loadDrawable(context) as BitmapDrawable
+        assertEquals(Color.MAGENTA, drawable.bitmap.getPixel(0, 0))
     }
 
     /** Refreshes [GROUP]'s pin to [title] through this test's receipt. */

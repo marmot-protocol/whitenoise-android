@@ -20,31 +20,33 @@
         "test_ids": [
           "CHL-001",
           "CHL-002",
-          "SEC-012",
+          "CHL-006",
           "CHL-018",
           "CHL-021",
-          "FIND-012",
-          "FIND-013",
-          "FLD-007",
-          "FLD-002",
           "CHL-026",
           "CHL-027",
           "CHL-028",
-          "FIND-003",
-          "FIND-015",
-          "GRP-034",
           "CHL-031",
-          "CHL-006",
           "CHL-034",
-          "FLD-008",
           "CHL-036",
+          "CHL-053",
+          "CHL-052",
+          "FIND-003",
+          "FIND-012",
+          "FIND-013",
+          "FIND-015",
+          "FLD-002",
+          "FLD-007",
+          "FLD-008",
+          "GRP-034",
+          "SEC-012",
           "SET-091"
         ]
       },
       {
         "surface": "Global message results",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
-        "anchor": "globalSearchResultItems(messageResultsContent)",
+        "anchor": "globalSearchResultItems(",
         "test_ids": [
           "FIND-003",
           "FIND-018"
@@ -159,9 +161,17 @@
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
         "surface": "Confirmed pin follows the settled rows before the tap guard ends",
-        "anchor": "val headRowsMoving = headReorderInProgress && rowPlacementInProgress",
+        "anchor": "val headRowsMoving = headReorderInProgress && rowPlacement.inProgress",
         "test_ids": [
           "CHL-006"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
+        "surface": "Account-wide browsing from a Home folder",
+        "anchor": "(!browsingAttachments || libraryChatScoped)",
+        "test_ids": [
+          "FIND-017"
         ]
       }
     ]

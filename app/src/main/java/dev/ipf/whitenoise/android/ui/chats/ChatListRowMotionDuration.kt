@@ -4,14 +4,18 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -116,13 +120,101 @@ internal fun LazyItemScope.chatListPlacementMotion(placementDurationMillis: Int)
         fadeOutSpec = null,
     )
 
+private data class ChatListPlacementRows(
+    val ids: List<String>,
+    val pinnedBoundaryIndex: Int?,
+    val leadingItemCount: Int,
+) {
+    /** Returns movement ranges when each is outside the measured viewport and its adjacent slots. */
+    @Suppress("ReturnCount") // Independent guards keep uncertain or unmeasured layouts on the full input gate.
+    fun changedSlotsOutsideViewport(
+        previous: ChatListPlacementRows,
+        listState: LazyListState,
+    ): List<IntRange>? {
+        if (ids.size != previous.ids.size || pinnedBoundaryIndex != previous.pinnedBoundaryIndex) return null
+        if (leadingItemCount != 0 || previous.leadingItemCount != 0 || listState.isScrollInProgress) return null
+        val boundary = pinnedBoundaryIndex?.takeIf { it in ids.indices }
+        val layout = listState.layoutInfo
+        val expectedItems = ids.size + if (boundary == null) 0 else 1
+        if (layout.totalItemsCount != expectedItems) return null
+        if (layout.visibleItemsInfo.any { item -> item.key != previous.keyAtSlot(item.index, boundary) }) return null
+
+        val moves = rowTravelFrom(previous, boundary) ?: return null
+        if (moves.isEmpty() || moves.any(layout::overlapsPlacement)) return null
+        return moves.mergePlacementRanges()
+    }
+
+    /** Tracks each moved key across its old and new slots when row membership is unchanged. */
+    private fun rowTravelFrom(
+        previous: ChatListPlacementRows,
+        boundary: Int?,
+    ): List<IntRange>? {
+        /** Translate data-row indices past the pinned section separator. */
+        fun slot(row: Int) = row + if (boundary != null && row >= boundary) 1 else 0
+
+        val previousIndices = previous.ids.withIndex().associateTo(mutableMapOf()) { (index, id) -> id to index }
+        return ids.mapIndexedNotNull { index, id ->
+            val oldIndex = previousIndices.remove(id) ?: return null
+            if (oldIndex == index) null else slot(minOf(oldIndex, index))..slot(maxOf(oldIndex, index))
+        }
+    }
+
+    /** The key a measured slot must still have in the previously published order. */
+    private fun keyAtSlot(
+        slot: Int,
+        boundary: Int?,
+    ): Any? =
+        when {
+            slot == boundary -> CHAT_LIST_PINNED_BOUNDARY_KEY
+            boundary != null && slot > boundary -> ids.getOrNull(slot - 1)
+            else -> ids.getOrNull(slot)
+        }
+}
+
+/** Keeps one adjacent slot guarded as the viewport approaches moving rows. */
+private fun LazyListLayoutInfo.overlapsPlacement(changedSlots: IntRange): Boolean {
+    val first = visibleItemsInfo.firstOrNull()?.index ?: return true
+    val last = visibleItemsInfo.last().index
+    return last + 1 >= changedSlots.first && first - 1 <= changedSlots.last
+}
+
+/** Merges overlapping row travel without blocking stationary slots between separate movements. */
+private fun List<IntRange>.mergePlacementRanges(): List<IntRange> {
+    val merged = mutableListOf<IntRange>()
+    for (range in sortedBy(IntRange::first)) {
+        val previous = merged.lastOrNull()
+        if (previous != null && previous.last >= range.first) {
+            merged[merged.lastIndex] = previous.first..maxOf(previous.last, range.last)
+        } else {
+            merged.add(range)
+        }
+    }
+    return merged
+}
+
+private class ChatListPlacementGateHistory {
+    var previous: ChatListPlacementGate? = null
+}
+
+private class ChatListPlacementGate(
+    val rows: ChatListPlacementRows,
+    val resumeEpoch: Int,
+    val offscreenChanges: List<IntRange>?,
+    initiallyPending: Boolean,
+) {
+    var pending by mutableStateOf(initiallyPending)
+}
+
+internal data class ChatListRowPlacementStatus(
+    val inProgress: Boolean,
+    val startedOutsideViewport: Boolean,
+)
+
 /**
- * Closes row actions for every bounded placement transition, not only a head
- * promotion. Folder/search membership, pin order, archive changes, and
- * visible-boundary inserts can all move a keyed row while keeping the same
- * head. Using the exact tween duration makes the input boundary coincide with
- * settled visual geometry instead of guessing how long a spring may run
- * (#1828). A zero duration places rows without motion, so input stays open.
+ * Closes row actions while a placement transition can move a visible row (#1828).
+ * An unchanged measured range leaves input open until the viewport approaches
+ * the moving rows. Shape changes and unverified layouts keep the full guard.
+ * A zero duration places rows without motion, so input stays open.
  * The first layout for a different account or runtime has no previous rows to move.
  * Keep gating changes of folder, search or archive within the same account.
  * A new [resumeEpoch] replaces a gate closed before the app was hidden (#3780).
@@ -136,24 +228,50 @@ internal fun rememberChatListRowPlacementGate(
     resumeEpoch: Int = 0,
     accountRef: String? = null,
     runtimeGeneration: Int = 0,
-): Boolean {
-    var firstLayoutPublished by remember(accountRef, runtimeGeneration) { mutableStateOf(false) }
-    val layoutKey =
+    listState: LazyListState? = null,
+): ChatListRowPlacementStatus {
+    val history = remember(accountRef, runtimeGeneration) { ChatListPlacementGateHistory() }
+    val rows =
         remember(orderedRowIds, pinnedBoundaryIndex, leadingItemCount) {
-            Triple(orderedRowIds, pinnedBoundaryIndex, leadingItemCount)
+            ChatListPlacementRows(orderedRowIds, pinnedBoundaryIndex, leadingItemCount)
         }
-    var placementInProgress by
-        remember(accountRef, runtimeGeneration, layoutKey, resumeEpoch) {
-            mutableStateOf(firstLayoutPublished && orderedRowIds.isNotEmpty() && placementDurationMillis > 0)
+    val gate =
+        remember(history, rows, resumeEpoch) {
+            val previous = history.previous
+            val offscreenChanges =
+                Snapshot.withoutReadObservation {
+                    if (previous == null || listState == null) return@withoutReadObservation null
+                    val changed =
+                        rows.changedSlotsOutsideViewport(previous.rows, listState) ?: return@withoutReadObservation null
+                    if (previous.resumeEpoch == resumeEpoch && previous.pending) {
+                        previous.offscreenChanges?.let { (it + changed).mergePlacementRanges() }
+                    } else {
+                        changed
+                    }
+                }
+            ChatListPlacementGate(
+                rows,
+                resumeEpoch,
+                offscreenChanges,
+                initiallyPending = previous != null && rows.ids.isNotEmpty() && placementDurationMillis > 0,
+            )
         }
-
-    SideEffect { firstLayoutPublished = true }
-    LaunchedEffect(accountRef, runtimeGeneration, layoutKey, resumeEpoch) {
-        if (!placementInProgress) return@LaunchedEffect
+    SideEffect { history.previous = gate }
+    LaunchedEffect(gate) {
+        if (!gate.pending) return@LaunchedEffect
         delay(placementDurationMillis.toLong())
-        placementInProgress = false
+        gate.pending = false
     }
-    return placementInProgress
+    val inProgress =
+        remember(gate, listState) {
+            derivedStateOf(structuralEqualityPolicy()) {
+                if (!gate.pending) return@derivedStateOf false
+                val offscreenChanges = gate.offscreenChanges ?: return@derivedStateOf true
+                val layout = listState?.layoutInfo ?: return@derivedStateOf true
+                offscreenChanges.any(layout::overlapsPlacement)
+            }
+        }.value
+    return ChatListRowPlacementStatus(inProgress, startedOutsideViewport = gate.offscreenChanges != null)
 }
 
 /**

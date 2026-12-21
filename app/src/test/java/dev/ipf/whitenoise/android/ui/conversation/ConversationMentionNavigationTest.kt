@@ -41,7 +41,7 @@ class ConversationMentionNavigationTest {
                 )
             assertTrue(reached)
             assertEquals(1, completions)
-            assertEquals(listOf(Write(true, 1, -420)), writer.writes)
+            assertEquals(listOf(Write(false, 1, -420)), writer.writes)
         }
 
     /** An unachieved reading start gives up after bounded corrections and still settles the command. */
@@ -60,11 +60,8 @@ class ConversationMentionNavigationTest {
                 )
             assertFalse(reached)
             assertEquals(1, completions)
-            // One animated approach, then exactly the three bounded corrections.
-            assertEquals(
-                listOf(Write(true, 0, -420), Write(false, 0, -420), Write(false, 0, -420), Write(false, 0, -420)),
-                writer.writes,
-            )
+            // One direct placement, then exactly the three bounded corrections.
+            assertEquals(List(4) { Write(false, 0, -420) }, writer.writes)
         }
 
     /** A new window may shift the target while its row is measured, so the obsolete index is never corrected. */
@@ -89,9 +86,10 @@ class ConversationMentionNavigationTest {
                     },
                 )
             assertTrue(reached)
-            assertEquals(listOf(Write(true, 0, -420), Write(false, 1, -340)), writer.writes)
+            assertEquals(listOf(Write(false, 0, -420), Write(false, 1, -340)), writer.writes)
         }
 
+    /** A measured short row uses a negative offset to reach the reading start. */
     @Test
     fun measuredShortMentionUsesNegativeReadingStartOffset() =
         runTest {
@@ -107,9 +105,10 @@ class ConversationMentionNavigationTest {
                 )
             assertTrue(reached)
             assertEquals(1, completions)
-            assertEquals(listOf(Write(true, 5, -420)), writer.writes)
+            assertEquals(listOf(Write(false, 5, -420)), writer.writes)
         }
 
+    /** An offscreen tall row uses the current index and newly measured height for its correction. */
     @Test
     fun unmeasuredTallMentionCorrectsFreshHeightAndShiftedIndex() =
         runTest {
@@ -120,19 +119,21 @@ class ConversationMentionNavigationTest {
                 ConversationScrollCoordinator(writer).jumpToMentionReadingStart(
                     targetMessageId = "mention",
                     resolveTargetIndex = { index },
-                    readLayout = { ConversationMentionJumpLayout(500, if (measured) 800 else null) },
+                    readLayout = {
+                        ConversationMentionJumpLayout(500, if (measured) 800 else null, hasOlderNeighbour = false)
+                    },
                     awaitLayout = {
                         index = 6
                         measured = true
                     },
                 )
             assertTrue(reached)
-            assertEquals(listOf(Write(true, 5, 0), Write(false, 6, 300)), writer.writes)
+            assertEquals(listOf(Write(false, 5, 0), Write(false, 6, 300)), writer.writes)
         }
 
-    /** A distant approach must use geometry measured after its bounded preposition, without a stale bounce. */
+    /** A viewport change during the snap must use fresh geometry for the correction. */
     @Test
-    fun distantMentionUsesFreshViewportAndHeightBeforeTheFinalAnimation() =
+    fun distantMentionCorrectsForAViewportChangeDuringPlacement() =
         runTest {
             val writer = RecordingWriter()
             var viewport = 500
@@ -150,12 +151,12 @@ class ConversationMentionNavigationTest {
                 )
             assertTrue(reached)
             assertEquals(
-                "one bounded preposition and a final animation; no stale-offset correction",
-                listOf(Write(false, 50, 0), Write(true, 60, 420)),
+                listOf(Write(false, 60, -420), Write(false, 60, 420)),
                 writer.writes,
             )
         }
 
+    /** A cached height can guide placement, but success requires a measured row. */
     @Test
     fun cachedEstimateCannotReportSuccessWithoutLiveMeasurement() =
         runTest {
@@ -164,13 +165,16 @@ class ConversationMentionNavigationTest {
                 ConversationScrollCoordinator(writer).jumpToMentionReadingStart(
                     targetMessageId = "mention",
                     resolveTargetIndex = { 5 },
-                    readLayout = { ConversationMentionJumpLayout(500, null, estimatedItemHeightPx = 800) },
+                    readLayout = {
+                        ConversationMentionJumpLayout(500, null, estimatedItemHeightPx = 800, hasOlderNeighbour = false)
+                    },
                     awaitLayout = {},
                 )
             assertFalse(reached)
-            assertEquals(listOf(Write(true, 5, 300), Write(false, 5, 0)), writer.writes)
+            assertEquals(listOf(Write(false, 5, 300), Write(false, 5, 0)), writer.writes)
         }
 
+    /** A collapsed row recovers once when an old height estimate puts it outside the viewport. */
     @Test
     fun oversizedStaleEstimateRecoversTheCollapsedRowOnce() =
         runTest {
@@ -185,6 +189,7 @@ class ConversationMentionNavigationTest {
                             viewportEndOffsetPx = 500,
                             itemHeightPx = if (layoutPass >= 2) 80 else null,
                             estimatedItemHeightPx = if (layoutPass == 0) 2000 else null,
+                            hasOlderNeighbour = false,
                         )
                     },
                     awaitLayout = { layoutPass++ },
@@ -192,7 +197,7 @@ class ConversationMentionNavigationTest {
             assertTrue(reached)
             assertEquals(3, layoutPass)
             assertEquals(
-                listOf(Write(true, 5, 1500), Write(false, 5, 0), Write(false, 5, -420)),
+                listOf(Write(false, 5, 1500), Write(false, 5, 0), Write(false, 5, -420)),
                 writer.writes,
             )
         }
@@ -215,6 +220,7 @@ class ConversationMentionNavigationTest {
             assertEquals(1, completions)
         }
 
+    /** A completed approach updates the restore position even when it cannot prove the final landing. */
     @Test
     fun completedButUnpositionedJumpReplacesTheOldRestoreBookmark() =
         runTest {
@@ -228,16 +234,17 @@ class ConversationMentionNavigationTest {
                 coordinator.jumpToMentionReadingStart(
                     targetMessageId = "mention",
                     resolveTargetIndex = { 5 },
-                    readLayout = { ConversationMentionJumpLayout(500, null) },
+                    readLayout = { ConversationMentionJumpLayout(500, null, hasOlderNeighbour = false) },
                     awaitLayout = {},
                     onCompleted = { coordinator.settleReadingAt(currentAnchor) },
                 )
             assertFalse(reached)
             assertEquals(currentAnchor, coordinator.bookmark(currentAnchor).anchor)
             assertEquals(ConversationScrollMode.ReadingHistory("visible", 0), coordinator.mode)
-            assertEquals(listOf(Write(true, 5, 0)), writer.writes)
+            assertEquals(listOf(Write(false, 5, 0)), writer.writes)
         }
 
+    /** A row removed during the approach cannot be corrected or reported as reached. */
     @Test
     fun disappearingTargetAfterApproachDoesNotCorrectOrReportSuccess() =
         runTest {
@@ -247,15 +254,39 @@ class ConversationMentionNavigationTest {
                 ConversationScrollCoordinator(writer).jumpToMentionReadingStart(
                     targetMessageId = "mention",
                     resolveTargetIndex = { index },
-                    readLayout = { ConversationMentionJumpLayout(500, null) },
+                    readLayout = { ConversationMentionJumpLayout(500, null, hasOlderNeighbour = false) },
                     awaitLayout = { index = null },
                 )
             assertFalse(reached)
-            assertEquals(listOf(Write(true, 5, 0)), writer.writes)
+            assertEquals(listOf(Write(false, 5, 0)), writer.writes)
         }
 
+    /** An unmeasured target uses the older row's edge even when no top fade is present. */
     @Test
-    fun farMentionUsesTheExistingBoundedApproach() =
+    fun unmeasuredMentionFromNewestEdgeUsesTheOlderNeighbourWithoutAFade() =
+        runTest {
+            var measured = false
+            val writer = RecordingWriter().apply { afterSnap = { measured = true } }
+            val reached =
+                ConversationScrollCoordinator(writer).jumpToMentionReadingStart(
+                    targetMessageId = "mention",
+                    resolveTargetIndex = { 5 },
+                    readLayout = {
+                        ConversationMentionJumpLayout(
+                            viewportEndOffsetPx = 500,
+                            itemHeightPx = if (measured) 80 else null,
+                            itemOffsetPx = if (measured) 420 else null,
+                        )
+                    },
+                    awaitLayout = {},
+                )
+            assertTrue(reached)
+            assertEquals(listOf(Write(false, 6, -500)), writer.writes)
+        }
+
+    /** A distant mention snaps without animating across the intervening list. */
+    @Test
+    fun farMentionSnapsDirectlyToTheTarget() =
         runTest {
             val writer = RecordingWriter()
             assertTrue(
@@ -266,10 +297,10 @@ class ConversationMentionNavigationTest {
                     awaitLayout = {},
                 ),
             )
-            assertEquals(listOf(Write(false, 190, 0), Write(true, 200, 300)), writer.writes)
+            assertEquals(listOf(Write(false, 200, 300)), writer.writes)
         }
 
-    /** From older history the approach lands on the mention's reading start once, without a second settle (#3150). */
+    /** If a structural row moves the mention during placement, correct only its current index. */
     @Test
     fun farMentionTowardNewestReResolvesAfterHeaderChange() =
         runTest {
@@ -284,7 +315,7 @@ class ConversationMentionNavigationTest {
                     awaitLayout = {},
                 ),
             )
-            assertEquals(listOf(Write(false, 11, 0), Write(true, 3, -500)), writer.writes)
+            assertEquals(listOf(Write(false, 2, -500), Write(false, 2, 300)), writer.writes)
         }
 
     /** The oldest loaded row has no older neighbour to stop at, so it keeps its own measured approach. */
@@ -300,9 +331,10 @@ class ConversationMentionNavigationTest {
                     awaitLayout = {},
                 ),
             )
-            assertEquals(listOf(Write(true, 2, 300)), writer.writes)
+            assertEquals(listOf(Write(false, 2, 300)), writer.writes)
         }
 
+    /** An unstable row stops at the correction limit without reporting a landing. */
     @Test
     fun continuouslyChangingHeightStopsAtTheCorrectionBudgetWithoutSuccess() =
         runTest {
@@ -316,10 +348,11 @@ class ConversationMentionNavigationTest {
                     awaitLayout = { height += 100 },
                 ),
             )
-            assertEquals(3, writer.writes.count { !it.animated })
             assertEquals(4, writer.writes.size)
+            assertTrue(writer.writes.none { it.animated })
         }
 
+    /** A drag cancels the command while it waits for the measurement needed for correction. */
     @Test
     fun userDragCancelsThePendingMeasurementCorrection() =
         runTest {
@@ -335,7 +368,7 @@ class ConversationMentionNavigationTest {
                         coordinator.jumpToMentionReadingStart(
                             targetMessageId = "mention",
                             resolveTargetIndex = { 5 },
-                            readLayout = { ConversationMentionJumpLayout(500, null) },
+                            readLayout = { ConversationMentionJumpLayout(500, null, hasOlderNeighbour = false) },
                             awaitLayout = {
                                 waiting.complete(Unit)
                                 release.await()
@@ -349,9 +382,10 @@ class ConversationMentionNavigationTest {
             jump.join()
             assertFalse(reached)
             assertEquals(0, completions)
-            assertEquals(listOf(Write(true, 5, 0)), writer.writes)
+            assertEquals(listOf(Write(false, 5, 0)), writer.writes)
         }
 
+    /** A new navigation command takes over a pending mention correction. */
     @Test
     fun replacementNavigationCancelsThePendingMeasurementCorrection() =
         runTest {
@@ -367,7 +401,7 @@ class ConversationMentionNavigationTest {
                         coordinator.jumpToMentionReadingStart(
                             targetMessageId = "mention",
                             resolveTargetIndex = { 5 },
-                            readLayout = { ConversationMentionJumpLayout(500, null) },
+                            readLayout = { ConversationMentionJumpLayout(500, null, hasOlderNeighbour = false) },
                             awaitLayout = {
                                 waiting.complete(Unit)
                                 release.await()
@@ -385,9 +419,10 @@ class ConversationMentionNavigationTest {
             jump.join()
             assertFalse(reached)
             assertEquals(0, completions)
-            assertEquals(listOf(Write(true, 5, 0), Write(false, 3, -20)), writer.writes)
+            assertEquals(listOf(Write(false, 5, 0), Write(false, 3, -20)), writer.writes)
         }
 
+    /** A viewport that disappears after the approach cannot validate a landing. */
     @Test
     fun invalidViewportAfterApproachDoesNotReportSuccess() =
         runTest {
@@ -400,7 +435,7 @@ class ConversationMentionNavigationTest {
                     awaitLayout = {},
                 ),
             )
-            assertEquals(listOf(Write(true, 5, 0)), writer.writes)
+            assertEquals(listOf(Write(false, 5, 0)), writer.writes)
         }
 
     private data class Write(

@@ -113,6 +113,12 @@ private fun accountAndChatsHubEntries(): List<SettingsSearchEntry> =
         CatalogSection("Chats", R.string.chats, SettingsDetail.Chats).entries(
             CatalogRow("composer", R.string.composer_settings, "1", summaryRes = R.string.composer_settings_detail),
             CatalogRow("enter_behavior", R.string.enter_key_behavior_title, "1"),
+            CatalogRow(
+                "quick_reactions",
+                R.string.quick_reactions,
+                "1",
+                summaryRes = R.string.configure_reactions_guidance,
+            ),
             CatalogRow("custom_emoji", R.string.custom_emoji, "1"),
             CatalogRow(
                 "wide_group_messages",
@@ -272,6 +278,7 @@ private fun privacySearchEntries(): List<SettingsSearchEntry> =
             "2",
             summaryRes = R.string.incognito_keyboard_detail,
         ),
+        CatalogRow("ask_before_opening_files", R.string.ask_before_opening_files, "2"),
         CatalogRow("device_authentication", R.string.require_device_authentication, "2"),
         CatalogRow("blocked_users", R.string.blocked_users, "4"),
         CatalogRow(

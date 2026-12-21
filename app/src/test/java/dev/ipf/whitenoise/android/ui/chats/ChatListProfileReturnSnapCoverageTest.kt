@@ -28,14 +28,16 @@ class ChatListProfileReturnSnapCoverageTest {
             "profile capture must not substitute the unfiltered controller head",
             "controller.items.firstOrNull()?.id" in presentProfileBody,
         )
+        val routing = File(mainShellSource().parentFile, "ProfileLastMessageReveal.kt").readText()
         val openGroupFromProfileBlock =
-            mainShell.requiredSection(
-                start = "val openGroupFromProfile:",
-                end = "\n\n    val conversationControllerCopy",
+            routing.requiredSection(
+                start = "fun MainShellStateHolder.profileOpenGroupAction(",
+                end = "dispatchShellNav(ShellNavEvent.OpenConversation(target))",
             )
         assertTrue(
             "profile conversation open must transfer or clear return-head provenance via reducer",
-            Regex("""openGroupFromProfileSheet\(""").containsMatchIn(openGroupFromProfileBlock),
+            Regex("""openGroupFromProfileSheet\(""").containsMatchIn(openGroupFromProfileBlock) &&
+                "profileOpenGroupAction(" in mainShell,
         )
         val onPresentProfileBlock =
             mainShell.requiredSection(start = "onPresentProfile = {", end = "is ShellRoute.Settings ->")
@@ -71,7 +73,7 @@ class ChatListProfileReturnSnapCoverageTest {
         assertTrue("chat opens read the head through that shared function", sharedHeadRead in openHolder)
         assertTrue("the New Message head reads it through the same function", sharedHeadRead in newChatFlowHolder)
         val openHolderKeys =
-            "remember(SameInstanceKey(visibleItems), showArchived, advancedFolder, appState, onOpenGroup)"
+            "remember(SameInstanceKey(visibleItems), showArchived, advancedFolder, onOpenGroup)"
         val newChatFlowHolderKeys =
             "remember(newChatFlowOriginHeadState, SameInstanceKey(visibleItems), showArchived, advancedFolder)"
         assertTrue(
@@ -195,8 +197,8 @@ class ChatListProfileReturnSnapCoverageTest {
         val processState = mainShellStateHolderSource().resolveSibling("MainShellProcessState.kt").readText()
         val notificationCommitBlock =
             mainShell.requiredSection(
-                start = "override fun openRoutedConversation(",
-                end = "override fun targetHandled(",
+                start = "onOpenRoutedConversation = {",
+                end = "onTargetHandled =",
             )
         assertTrue(
             "shared notification-open commit must reset armed return-head provenance",
@@ -218,7 +220,7 @@ class ChatListProfileReturnSnapCoverageTest {
         )
         assertTrue(
             "return-head provenance must remain composition-local and start unarmed",
-            "var chatListReturnHeadSnap by remember" in mainShell &&
+            "var chatListReturnHeadSnap by chatListReturnHeadSnapState" in mainShell &&
                 "ChatListReturnHeadSnapState.Unarmed" in mainShell,
         )
         assertFalse(

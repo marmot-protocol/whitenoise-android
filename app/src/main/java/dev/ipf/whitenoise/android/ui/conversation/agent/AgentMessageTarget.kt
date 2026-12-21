@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -9,126 +8,77 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import dev.ipf.whitenoise.android.state.AgentMessageTargetPreferences
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.agentMessageTargetPreferences
 import dev.ipf.whitenoise.android.state.agentShortcutPinned
-import dev.ipf.whitenoise.android.state.cachedNpub
-import dev.ipf.whitenoise.android.state.resolveNpubForDisplay
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.launch
+import dev.ipf.whitenoise.android.state.eligibleControllerTargetHex
+import dev.ipf.whitenoise.android.state.hasVerifiedRoster
 
 /**
- * The agent the viewer's messages go to in a group chat, picked in the composer's agent menu. Agents in a group hear
- * only messages that mention them or reply to them, so each typed message is sent with the agent's mention first. The
- * choice persists per chat on this device until cleared, switched to another agent, the Agent shortcut is unpinned, or
- * the agent leaves the group; nothing reaches the group until a message is sent.
+ * The default mention for group messages, picked in the composer's agent menu. An explicit agent mention takes
+ * precedence. The choice persists per chat on this device until cleared, switched to another agent, the Agent
+ * shortcut is unpinned, or the agent leaves the group.
  */
 @Stable
 internal class AgentMessageTarget(
-    initial: TargetAgent? = null,
-    private val onChange: (TargetAgent?) -> Unit = {},
+    initial: String? = null,
+    private val onChange: (String?) -> Unit = {},
 ) {
-    private var selectionToken = 0L
-
-    /** The picked agent, or null while messages are sent as typed. */
-    var agent by mutableStateOf(initial)
+    /** The saved default for an otherwise unaddressed group prompt. */
+    var pubkeyHex by mutableStateOf(initial)
         private set
 
-    /** Whether [pubkeyHex] is the picked agent, in any case. */
-    fun targets(pubkeyHex: String): Boolean = agent?.pubkeyHex.equals(pubkeyHex, ignoreCase = true)
+    /** Compares account keys regardless of their hex case. */
+    fun targets(agent: String): Boolean = pubkeyHex.equals(agent, ignoreCase = true)
 
-    /** Picks the agent, or clears the choice when it is already picked. Blank npubs never clear another agent. */
-    fun toggle(
-        pubkeyHex: String,
-        npub: String,
-    ) {
-        selectionToken++
-        val next =
-            when {
-                targets(pubkeyHex) -> null
-                npub.isBlank() -> return
-                else -> TargetAgent(pubkeyHex, npub)
-            }
-        if (next != agent) {
-            agent = next
-            onChange(next)
-        }
+    /** Switches to this agent, or clears it when it is already selected. */
+    fun toggle(agent: String) {
+        val hex = AgentMessageTargetPreferences.normalizedPubkeyHex(agent) ?: return
+        if (targets(hex)) clear() else update(hex)
     }
 
-    /**
-     * Toggles [pubkeyHex], resolving its npub off-main on a cold cache behind a latest-tap token so
-     * tapping an uncached agent preserves any existing selection until resolution succeeds.
-     */
-    fun toggleAsync(
-        pubkeyHex: String,
-        appState: WhiteNoiseAppState,
-        scope: CoroutineScope,
-        isCurrent: () -> Boolean = { true },
-    ) {
-        val token = ++selectionToken
-        if (targets(pubkeyHex)) {
-            clear()
-            return
-        }
-        val cached = appState.profiles.cachedNpub(pubkeyHex)
-        if (cached != null) {
-            toggle(pubkeyHex, cached)
-            return
-        }
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val resolved = appState.resolveNpubForDisplay(pubkeyHex)
-            if (isCurrent() && selectionToken == token && resolved.isNotBlank()) {
-                toggle(pubkeyHex, resolved)
-            }
-        }
+    /** Clears the default mention for this group. */
+    fun clear() = update(null)
+
+    /** Persists the target before exposing it to the UI. */
+    private fun update(hex: String?) {
+        if (pubkeyHex == hex) return
+        onChange(hex)
+        pubkeyHex = hex
     }
 
-    /** Drops the choice and notifies persistence, so messages are sent as typed again. */
-    fun clear() {
-        selectionToken++
-        if (agent != null) {
-            agent = null
-            onChange(null)
-        }
-    }
-
-    /** Restores a previously persisted target into memory without re-writing preferences. */
-    internal fun restore(restored: TargetAgent) {
-        selectionToken++
-        agent = restored
-    }
-
-    /** Clears only in-memory state without touching stored preferences. */
-    internal fun reset() {
-        selectionToken++
-        agent = null
+    /** Mirrors the saved choice after a pin, membership or block change. */
+    internal fun restore(hex: String?) {
+        pubkeyHex = hex
     }
 }
 
-/**
- * Remembers the chat's persisted [AgentMessageTarget] for [controller], resolves its npub off the main thread, and
- * clears it if the Agent shortcut is unpinned or the targeted agent leaves the committed group roster.
- */
+/** Restores the saved key immediately. Send resolves the npub when it writes the actual mention. */
 @Composable
 internal fun rememberAgentMessageTarget(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
 ): AgentMessageTarget {
+    val account = controller.conversationAccountRef
+    val group = controller.group.groupIdHex
+    val pinned = appState.agentShortcutPinned(account, group)
+    val prefs = appState.agentMessageTargetPreferences
+    val stored = prefs.targetPubkeyHex(account, group)
     val target =
-        remember(appState, controller) {
-            AgentMessageTarget { updated ->
+        remember(appState, controller, account, group) {
+            val initial = eligibleControllerTargetHex(controller, pinned, stored, includeWhileEditing = true)
+            AgentMessageTarget(initial) { updated ->
                 if (!controller.isDirectConversation) {
                     appState.agentMessageTargetPreferences.updateTarget(
-                        controller.conversationAccountRef,
-                        controller.group.groupIdHex,
-                        updated?.pubkeyHex,
+                        account,
+                        group,
+                        updated,
                     )
                 }
             }
         }
-    val pinned = appState.agentShortcutPinned(controller.conversationAccountRef, controller.group.groupIdHex)
     val isDirect = controller.isDirectConversation
     val viewerHex = controller.conversationAccountIdHex
     val memberIds = remember(controller.members) { controller.members.map { it.memberIdHex } }
@@ -136,6 +86,8 @@ internal fun rememberAgentMessageTarget(
     LaunchedEffect(
         appState,
         controller,
+        account,
+        group,
         pinned,
         isDirect,
         viewerHex,
@@ -143,41 +95,28 @@ internal fun rememberAgentMessageTarget(
         blocks.revision,
         blocks.accountRef,
     ) {
-        syncPersistedAgentTarget(appState, controller, target, pinned)
+        val saved = prefs.targetPubkeyHex(account, group)
+        val isSelf = saved != null && saved.equals(viewerHex, ignoreCase = true)
+        if (!pinned || isSelf) prefs.clearGroup(account, group)
+        val current = prefs.targetPubkeyHex(account, group)
+        target.restore(eligibleControllerTargetHex(controller, pinned, current, includeWhileEditing = true))
     }
-    if (shouldClearDepartedTarget(target.agent?.pubkeyHex, controller.membersLoaded, memberIds)) {
-        SideEffect { target.clear() }
+    if (shouldClearDepartedTarget(stored, controller.hasVerifiedRoster(), memberIds)) {
+        SideEffect { target.clearDeparted(stored, prefs, account, group) }
     }
     return target
 }
 
-/** Syncs persisted target preferences with pin/block state, resolving stored agent npubs off-main. */
-private suspend fun syncPersistedAgentTarget(
-    appState: WhiteNoiseAppState,
-    controller: ConversationController,
-    target: AgentMessageTarget,
-    pinned: Boolean,
+/** Clears the departed agent if a more recent selection has not replaced it. */
+private fun AgentMessageTarget.clearDeparted(
+    stored: String?,
+    prefs: AgentMessageTargetPreferences,
+    account: String?,
+    group: String,
 ) {
-    val prefs = appState.agentMessageTargetPreferences
-    val account = controller.conversationAccountRef
-    val group = controller.group.groupIdHex
-    val storedHex = if (pinned && !controller.isDirectConversation) prefs.targetPubkeyHex(account, group) else null
-    val isSelf = storedHex != null && storedHex.equals(controller.conversationAccountIdHex, ignoreCase = true)
-    val blockedOrUnresolved =
-        storedHex != null &&
-            (account == null || appState.runtimeMirrors.blocks.isBlockedOrUnresolved(account, storedHex))
-    when {
-        !pinned || isSelf -> {
-            target.reset()
-            prefs.clearGroup(account, group)
-        }
-        storedHex == null || blockedOrUnresolved -> target.reset()
-        !target.targets(storedHex) -> {
-            val npub = appState.resolveNpubForDisplay(storedHex)
-            if (npub.isNotBlank() && prefs.targetPubkeyHex(account, group) == storedHex) {
-                target.restore(TargetAgent(storedHex, npub))
-            }
-        }
+    if (prefs.targetPubkeyHex(account, group) == stored) {
+        prefs.clearGroup(account, group)
+        restore(null)
     }
 }
 
@@ -190,13 +129,6 @@ internal fun shouldClearDepartedTarget(
     if (targetPubkeyHex == null || !membersLoaded || memberIdsHex.isEmpty()) return false
     return memberIdsHex.none { it.equals(targetPubkeyHex, ignoreCase = true) }
 }
-
-/** The picked agent's key and the npub its mention is written with. */
-@Immutable
-internal data class TargetAgent(
-    val pubkeyHex: String,
-    val npub: String,
-)
 
 /**
  * The agents a chat has shown so far plus those in the loaded [window]. A history jump that loads only other agents

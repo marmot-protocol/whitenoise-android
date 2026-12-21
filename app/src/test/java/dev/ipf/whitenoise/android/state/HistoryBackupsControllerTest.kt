@@ -332,14 +332,23 @@ class HistoryBackupsControllerTest {
     @Test fun aVisitRunsEveryAccountWithinOneBudgetAndReportsFailures() =
         runTest {
             val passes = mutableListOf<String>()
-            assertTrue(runDueHistoryBackupPasses(listOf("a", "b"), BUDGET) { passes += it })
+            assertTrue(
+                runDueHistoryBackupPasses(listOf("a", "b"), BUDGET) {
+                    passes += it
+                    true
+                },
+            )
             assertEquals(listOf("a", "b"), passes)
             // One failing account does not stop the others, but the visit is retried.
-            val failing: suspend (String) -> Unit = { if (it == "a") error("closed") else passes += it }
+            val failing: suspend (String) -> Boolean = {
+                if (it == "a") error("closed")
+                passes += it
+                true
+            }
             assertFalse(runDueHistoryBackupPasses(listOf("a", "b"), BUDGET, failing))
             assertEquals(listOf("a", "b", "b"), passes)
             // A pass that outlives the budget is detached and retried on the next visit.
-            assertFalse(runDueHistoryBackupPasses(listOf("a"), BUDGET) { CompletableDeferred<Unit>().await() })
+            assertFalse(runDueHistoryBackupPasses(listOf("a"), BUDGET) { CompletableDeferred<Boolean>().await() })
         }
 
     private fun TestScope.controller(

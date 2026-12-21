@@ -87,6 +87,10 @@ internal class AppHostSettings(
     var forceIncognitoKeyboard by mutableStateOf(preferences.getBoolean(FORCE_INCOGNITO_KEYBOARD_KEY, true))
         private set
 
+    /** Controls verified, ordinary file handoffs on this device. APKs always use their own warning. */
+    var askBeforeOpeningFiles by mutableStateOf(preferences.getBoolean(ASK_BEFORE_OPENING_FILES_KEY, true))
+        private set
+
     /**
      * User override for chat-surface FLAG_SECURE (#800, #1091). Default ON
      * permits chat screenshots and real Recents thumbnails; turning the
@@ -160,6 +164,12 @@ internal class AppHostSettings(
     fun updateForceIncognitoKeyboard(enabled: Boolean) {
         forceIncognitoKeyboard = enabled
         host.persistHostSetting { putBoolean(FORCE_INCOGNITO_KEYBOARD_KEY, enabled) }
+    }
+
+    /** Apply the file confirmation choice immediately and retain it across accounts and restarts. */
+    fun updateAskBeforeOpeningFiles(enabled: Boolean) {
+        askBeforeOpeningFiles = enabled
+        host.persistHostSetting { putBoolean(ASK_BEFORE_OPENING_FILES_KEY, enabled) }
     }
 
     fun updateAllowChatScreenshotsInChats(enabled: Boolean) {
@@ -266,6 +276,19 @@ internal class AppHostSettings(
         // before refreshAccounts) — that silently diverges from the per-account
         // value. The in-memory matrix still updates so the UI reflects the toggle;
         // a later toggle once the account resolves persists it to the right bucket.
+        val key = mediaAutoDownloadPrefKeyOrNull(host.activeAccountRef) ?: return
+        host.persistHostSetting { editMediaAutoDownloadMatrix(this, key, updated) }
+        host.refreshNativeAttachmentPermissions()
+    }
+
+    /**
+     * Resets the active account's entire auto-download matrix to [MediaAutoDownloadMatrix.DEFAULT] in a single
+     * preference transaction and one native permission refresh.
+     */
+    fun resetMediaAutoDownload() {
+        val updated = MediaAutoDownloadMatrix.DEFAULT
+        if (updated == mediaAutoDownloadMatrix) return
+        mediaAutoDownloadMatrix = updated
         val key = mediaAutoDownloadPrefKeyOrNull(host.activeAccountRef) ?: return
         host.persistHostSetting { editMediaAutoDownloadMatrix(this, key, updated) }
         host.refreshNativeAttachmentPermissions()
@@ -386,6 +409,7 @@ internal class AppHostSettings(
         private const val DEVELOPER_MODE_KEY = "developer_mode"
         private const val STREAMING_DEBUG_MODE_KEY = "streaming_debug_mode"
         private const val FORCE_INCOGNITO_KEYBOARD_KEY = "force_incognito_keyboard"
+        private const val ASK_BEFORE_OPENING_FILES_KEY = "ask_before_opening_files"
         private const val THEME_MODE_KEY = "theme_mode"
         private const val FONT_SCALE_KEY = "font_scale"
         private const val APP_FONT_KEY = "app_font"

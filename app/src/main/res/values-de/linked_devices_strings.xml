@@ -75,6 +75,7 @@
     <string name="link_device_ended_rejected">Diese Anmeldung wurde auf einem deiner Geräte abgelehnt.</string>
     <string name="link_device_ended_link_failed">Beide Geräte haben bestätigt, aber die Verknüpfung wurde nicht abgeschlossen. Das Gerät wird möglicherweise noch aufgeführt, bis die Bereinigung abgeschlossen ist.</string>
     <string name="link_device_action_failed">Dieser Verknüpfungsschritt konnte nicht abgeschlossen werden</string>
+    <string name="link_device_comparison_ready">Schließe die Verknüpfung dieses Geräts ab.</string>
     <string name="link_device_in_progress">Verknüpfung läuft</string>
     <string name="link_request_title">Neues Gerät verknüpfen?</string>
     <string name="link_request_other_profile">Ein neues Gerät möchte mit %1$s verknüpft werden. Wechsle zu diesem Profil, um die Anfrage zu prüfen.</string>
@@ -137,8 +138,9 @@
     <string name="sign_in_signed_out">Nicht mehr angemeldet</string>
     <string name="sign_in_question_new">Warst du das?</string>
     <string name="sign_in_question_before">Hast du dieses Gerät noch?</string>
-    <string name="sign_in_detail_new">Jemand hat sich auf einem anderen Gerät angemeldet. Wenn du es warst, kannst du das Gerät verknüpfen. Wenn es eine deiner Apps ist, die du nicht verknüpfen willst, tippe auf „Meins, nicht verknüpfen“. Wenn du es nicht warst, tippe auf „Das war ich nicht“.</string>
-    <string name="sign_in_detail_before">Dieses Gerät war vor diesem hier beim Konto angemeldet. Wenn du es noch hast, verknüpfe dieses Gerät von dort aus oder beginne neu. Wenn du es nicht erkennst, tippe auf „Erkenne ich nicht“.</string>
+    <string name="sign_in_detail_new">Jemand hat sich auf einem anderen Gerät angemeldet. Wenn du das warst, öffne auf dem neuen Gerät Einstellungen → Profil → Geräte → Dieses Gerät verknüpfen. Wenn es eine deiner Apps ist, die du nicht verknüpfen willst, tippe auf „Meins, nicht verknüpfen“. Wenn du es nicht warst, tippe auf „Das war ich nicht“.</string>
+    <string name="sign_in_detail_before">Dieses Gerät war vor diesem hier beim Konto angemeldet. Wenn du es noch hast, öffne hier Einstellungen → Profil → Geräte → Dieses Gerät verknüpfen oder beginne neu. Wenn du es nicht erkennst, tippe auf „Erkenne ich nicht“.</string>
+    <string name="sign_in_detail_before_unlinked">Dieses Gerät war vor diesem hier beim Konto angemeldet. Wenn du es noch hast, öffne auf dem nicht verknüpften Gerät Einstellungen → Profil → Geräte → Dieses Gerät verknüpfen. Wenn du es nicht erkennst, tippe auf „Erkenne ich nicht“.</string>
     <string name="sign_in_previously_linked">Ein zuvor hier verknüpftes Gerät fehlt in der aktuellen Liste dieses Geräts. Öffne beide Geräte, um die Verknüpfung zu prüfen.</string>
     <string name="sign_in_reject">Das war ich nicht</string>
     <string name="sign_in_reject_confirm">Auf allen deinen Geräten wird vermerkt, dass diese Anmeldung nicht von dir stammt, und eine Sicherheitswarnung wird angezeigt. Das Gerät bleibt angemeldet und dein Schlüssel bleibt gleich.</string>

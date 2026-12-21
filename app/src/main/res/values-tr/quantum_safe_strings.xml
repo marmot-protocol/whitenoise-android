@@ -13,7 +13,6 @@
     <string name="key_package_d_tag">d-etiketi</string>
     <string name="key_package_quantum_safe_key">Kuantum güvenli anahtar</string>
     <string name="chat_encryption_quantum_safe_title">Kuantum güvenli şifreleme</string>
-    <string name="chat_encryption_quantum_safe_subtitle">Kuantum güvenli şifrelemeye yükseltildi.</string>
     <string name="chat_encryption_upgrading_title">Kuantum güvenli düzeye yükseltiliyor…</string>
     <string name="chat_encryption_upgrading_subtitle">Yükseltilmiş sohbetin gelmesi bekleniyor.</string>
     <string name="chat_encryption_unavailable_title">Kuantum güvenli yükseltme kullanılamıyor</string>

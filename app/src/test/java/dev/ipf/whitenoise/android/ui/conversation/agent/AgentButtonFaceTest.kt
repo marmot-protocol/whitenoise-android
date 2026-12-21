@@ -40,9 +40,11 @@ class AgentButtonFaceTest {
             Case("a lone agent is shown", listOf(codex), shown = codex),
             Case("idle untargeted agents share the neutral mark", listOf(codex, claude, gemini), shown = null),
             Case(
-                "a working agent is shown over an idle target",
+                "the selected agent leads while another works",
                 listOf(codex.copy(targeted = true), claudeWorking, gemini),
-                shown = claudeWorking,
+                shown = codex.copy(targeted = true),
+                behind = claudeWorking,
+                alsoWorking = listOf(claudeWorking),
             ),
             Case(
                 "the target is shown when nobody works",
@@ -65,53 +67,55 @@ class AgentButtonFaceTest {
                 alsoWorking = listOf(codexWorking),
             ),
             Case(
-                "the incumbent stays in front when the target starts, and the target goes behind",
+                "the selected agent leads even when the previous agent still works",
                 listOf(codexWorking, claudeTargetedWorking),
                 held = codexWorking,
-                shown = codexWorking,
-                behind = claudeTargetedWorking,
-                alsoWorking = listOf(claudeTargetedWorking),
-            ),
-            Case("a held agent stays briefly after its turn", listOf(codex, claude), held = claude, shown = claude),
-            Case(
-                "a held agent keeps the front through a pause while another works",
-                listOf(codexWorking, claude),
-                held = claude,
-                shown = claude,
+                shown = claudeTargetedWorking,
                 behind = codexWorking,
                 alsoWorking = listOf(codexWorking),
             ),
+            Case("the last worker disappears when idle", listOf(codex, claude), held = claude, shown = null),
             Case(
-                "the rear mark stays through its agent's pause but is not announced as working",
+                "the selected agent leads after a worker finishes",
+                listOf(codex, claudeTargeted),
+                held = codex,
+                shown = claudeTargeted,
+            ),
+            Case(
+                "the remaining worker replaces a finished agent",
+                listOf(codexWorking, claude),
+                held = claude,
+                shown = codexWorking,
+            ),
+            Case(
+                "an idle rear agent disappears",
                 listOf(codexWorking, claude),
                 held = codexWorking,
                 heldBehind = claude,
                 shown = codexWorking,
-                behind = claude,
             ),
             Case(
-                "a held rear agent takes the front when the front hold ends",
-                listOf(codex, claude),
-                heldBehind = claude,
-                shown = claude,
+                "a rear worker moves front when the front worker finishes",
+                listOf(codex, claudeWorking),
+                held = codex,
+                heldBehind = claudeWorking,
+                shown = claudeWorking,
             ),
             Case(
-                "a third worker replaces a paused rear mark",
+                "only the remaining worker is shown after the front and rear finish",
                 listOf(codex, claude, geminiWorking),
                 held = codex,
                 heldBehind = claude,
-                shown = codex,
-                behind = geminiWorking,
-                alsoWorking = listOf(geminiWorking),
+                shown = geminiWorking,
             ),
             Case(
-                "a working target replaces a held rear mark, so its mark shows",
+                "the mention takes the front when all three agents work",
                 listOf(codexWorking, claudeWorking, geminiTargetedWorking),
                 held = codexWorking,
                 heldBehind = claudeWorking,
-                shown = codexWorking,
-                behind = geminiTargetedWorking,
-                alsoWorking = listOf(claudeWorking, geminiTargetedWorking),
+                shown = geminiTargetedWorking,
+                behind = claudeWorking,
+                alsoWorking = listOf(codexWorking, claudeWorking),
             ),
             Case("a held agent that left the chat is dropped", listOf(codex, claude), held = gemini, shown = null),
         )
@@ -125,6 +129,25 @@ class AgentButtonFaceTest {
             assertEquals("${case.name}: behind", case.behind, face.behind)
             assertEquals("${case.name}: also working", case.alsoWorking, face.alsoWorking)
         }
+    }
+
+    /** Shows the agents the draft addresses while keeping the saved menu choice. */
+    @Test
+    fun draftRecipientsTakePriorityWithoutChangingTheSavedSelection() {
+        val entries = listOf(codexWorking, claudeTargeted, gemini)
+        val face =
+            agentButtonFace(entries, held = codex.pubkeyHex, mention = ComposerAgentMention(listOf(gemini.pubkeyHex)))
+        assertEquals(listOf(gemini), face.targets)
+        assertEquals(gemini, face.shown)
+        assertEquals(codexWorking, face.behind)
+        val both = agentButtonFace(entries, mention = ComposerAgentMention(listOf(gemini.pubkeyHex, codex.pubkeyHex)))
+        assertEquals(listOf(gemini, codexWorking), both.targets)
+        assertEquals(gemini, both.shown)
+        assertEquals(codexWorking, both.behind)
+        val none = agentButtonFace(entries, mention = ComposerAgentMention(emptyList()))
+        assertTrue(none.targets.isEmpty())
+        assertEquals(codexWorking, none.shown)
+        assertEquals(listOf(claudeTargeted), agentButtonFace(entries).targets)
     }
 
     /** Two agents from the same lab drop the shared lab mark for their own avatars, so the button tells them apart. */
@@ -169,9 +192,10 @@ class AgentButtonFaceTest {
                     reviewer.copy(status = AgentStatus.Idle),
                 ),
             )
-        val targetBehind = agentButtonFace(listOf(reviewer, code.copy(targeted = true)), held = reviewer.pubkeyHex)
+        val targetWhileAnotherWorks =
+            agentButtonFace(listOf(reviewer, code.copy(targeted = true)), held = reviewer.pubkeyHex)
 
-        listOf(codeInFront, reviewerInFront, targetInFront, targetBehind).forEach { face ->
+        listOf(codeInFront, reviewerInFront, targetInFront, targetWhileAnotherWorks).forEach { face ->
             assertFalse(face.showsLabMark(code))
             assertFalse(face.showsLabMark(reviewer))
             assertEquals("CC", face.fallbackMark(code)?.monogram)
@@ -182,8 +206,9 @@ class AgentButtonFaceTest {
         assertEquals(reviewer, codeInFront.behind)
         assertEquals(reviewer, reviewerInFront.shown)
         assertEquals(code, reviewerInFront.behind)
-        assertEquals(code.pubkeyHex, targetInFront.target?.pubkeyHex)
-        assertEquals(code.pubkeyHex, targetBehind.behind?.pubkeyHex)
+        assertEquals(listOf(code.pubkeyHex), targetInFront.targets.map { it.pubkeyHex })
+        assertEquals(code.pubkeyHex, targetWhileAnotherWorks.shown?.pubkeyHex)
+        assertEquals(reviewer, targetWhileAnotherWorks.behind)
     }
 
     /** When two-word monograms also match on a same-color pair, each agent gets a distinct palette color. */
@@ -255,8 +280,8 @@ class AgentButtonFaceTest {
         assertNotEquals(secondMark.monogram to secondMark.paletteIndex, sixthMark.monogram to sixthMark.paletteIndex)
         assertEquals("CC", secondMark.monogram)
         assertEquals("C2", sixthMark.monogram)
-        assertEquals(agents[1], forward.shown)
-        assertEquals(agents[5], forward.behind)
+        assertEquals(agents[5], forward.shown)
+        assertEquals(agents[1], forward.behind)
     }
 
     private fun keysForPaletteIndex(

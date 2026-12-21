@@ -591,7 +591,6 @@ internal suspend fun decodeAvatarViewerBitmap(
 
 /** Samples a still source to the viewer preview edge. The caller owns cancellation and disposal. */
 private fun decodeAvatarViewerStill(bytes: ByteArray): Bitmap? =
-    MediaPipeline.decodeSampledBitmap(
-        bytes,
-        MediaPipeline.VIEWER_MAX_EDGE_PX,
-    )
+    MediaPipeline
+        .decodeSampledBitmap(bytes, MediaPipeline.VIEWER_MAX_EDGE_PX)
+        ?.let(dev.ipf.whitenoise.android.media.DisplayBitmaps::toHardwareForDisplay)

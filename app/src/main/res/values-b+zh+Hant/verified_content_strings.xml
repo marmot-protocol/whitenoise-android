@@ -13,4 +13,7 @@
     <string name="media_external_open_confirm_type">檔案類型：%1$s</string>
     <string name="media_external_open_confirm_type_with_mime">檔案類型：%1$s（%2$s）</string>
     <string name="media_external_open_confirm_action">開啟</string>
+    <string name="media_external_open_dont_ask_again">不要再詢問</string>
+    <string name="ask_before_opening_files">在其他應用程式中開啟檔案前先詢問</string>
+    <string name="explanation_privacy_external_files">這項設定適用於此裝置上的所有帳號。安裝應用程式前仍會顯示警告。</string>
 </resources>

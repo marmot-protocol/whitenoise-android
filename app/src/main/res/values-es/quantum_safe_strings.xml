@@ -13,7 +13,6 @@
     <string name="key_package_d_tag">Etiqueta d</string>
     <string name="key_package_quantum_safe_key">Clave de seguridad cuántica</string>
     <string name="chat_encryption_quantum_safe_title">Cifrado de seguridad cuántica</string>
-    <string name="chat_encryption_quantum_safe_subtitle">Actualizado a cifrado de seguridad cuántica.</string>
     <string name="chat_encryption_upgrading_title">Actualizando a seguridad cuántica…</string>
     <string name="chat_encryption_upgrading_subtitle">Esperando a que llegue el chat actualizado.</string>
     <string name="chat_encryption_unavailable_title">Actualización de seguridad cuántica no disponible</string>

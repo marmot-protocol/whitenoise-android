@@ -172,7 +172,7 @@ internal fun ConversationBottomBarSlot(
             onRetrySearchScan = { search.navigationState.historySearchRetryGeneration += 1 },
             hasError =
                 search.loadFailurePlacement == LoadFailurePlacement.FullScreen ||
-                    search.navigationState.initialTimelineBackfillNoProgress ||
+                    search.initialEntry.backfillStalled ||
                     search.transcriptPresentationNeedsRetry,
             composerGate = input.presentation.gate,
             blockedDmUnblockInFlight = input.presentation.unblockInFlight.value,
@@ -363,7 +363,7 @@ internal fun ConversationBottomBarSlot(
             onBottomInputChanged = { chrome.bottomInsetState.bottomInputRevision.longValue++ },
             onKeyboardRestoreFromCustomInput = { focus.suppressNextImeOpenReanchor.set(true) },
             onKeyboardRestoreFromCustomInputFailed = { focus.suppressNextImeOpenReanchor.set(false) },
-            recentEmojis = input.recentEmojis.recents,
+            recentEmojis = emptyList(),
             onEmojiUsed = { input.recentEmojis.onEmojiUsed(it) },
             onTimelineComposerMeasured = chrome.timelineViewport::onComposerMeasured,
             onBottomChromeMeasured = chrome::onBottomChromeMeasured,

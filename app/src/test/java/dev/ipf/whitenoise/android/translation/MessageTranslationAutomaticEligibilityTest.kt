@@ -26,36 +26,36 @@ class MessageTranslationAutomaticEligibilityTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    /** User and retention restrictions apply even when a chat keeps local actions available. */
     @Test
-    fun disappearingMessagesOwnSendsAndReadOnlyAreNotAutomaticallyEligible() {
+    fun disappearingMessagesOwnSendsAndRestrictedRowsAreNotAutomaticallyEligible() {
         val ordinary = timelineMessage("ordinary", "Bonjour le monde")
-        assertTrue(messageBubbleAutomaticTranslationEligible(ordinary, mine = false, readOnly = false))
-        assertFalse(messageBubbleAutomaticTranslationEligible(ordinary, mine = true, readOnly = false))
-        assertFalse(messageBubbleAutomaticTranslationEligible(ordinary, mine = false, readOnly = true))
+        assertTrue(messageBubbleAutomaticTranslationEligible(ordinary, mine = false, restrictLocalActions = false))
+        assertFalse(messageBubbleAutomaticTranslationEligible(ordinary, mine = true, restrictLocalActions = false))
+        assertFalse(messageBubbleAutomaticTranslationEligible(ordinary, mine = false, restrictLocalActions = true))
 
         val zeroRetention = timelineMessage("zero", "Bonjour", retentionSeconds = 0uL, retentionExpiresAt = 0uL)
-        assertTrue(messageBubbleAutomaticTranslationEligible(zeroRetention, mine = false, readOnly = false))
+        assertTrue(automaticallyEligibleIncoming(zeroRetention))
 
         val expiringRecord = timelineMessage("expiring", "Ephemeral", retentionExpiresAt = 1_800_000_000uL)
-        assertFalse(messageBubbleAutomaticTranslationEligible(expiringRecord, mine = false, readOnly = false))
+        assertFalse(automaticallyEligibleIncoming(expiringRecord))
 
         val unreadDisappearing = timelineMessage("unread-ephemeral", "Ephemeral", retentionSeconds = 300uL)
-        assertFalse(messageBubbleAutomaticTranslationEligible(unreadDisappearing, mine = false, readOnly = false))
+        assertFalse(automaticallyEligibleIncoming(unreadDisappearing))
 
         val sendSnapshotDisappearing =
             ordinary.copy(id = "snapshot", retentionAtSendSeconds = 60uL)
-        assertFalse(messageBubbleAutomaticTranslationEligible(sendSnapshotDisappearing, mine = false, readOnly = false))
+        assertFalse(automaticallyEligibleIncoming(sendSnapshotDisappearing))
 
         val projectedOnlyDisappearing =
             ordinary.copy(
                 id = "projected-only",
                 projected = ordinary.projected?.copy(retentionSeconds = 120uL),
             )
-        assertFalse(
-            messageBubbleAutomaticTranslationEligible(projectedOnlyDisappearing, mine = false, readOnly = false),
-        )
+        assertFalse(automaticallyEligibleIncoming(projectedOnlyDisappearing))
     }
 
+    /** An explicit request can translate an ephemeral message skipped by the automatic queue. */
     @Test
     fun disappearingMessageSkipsAutomaticTranslationButAllowsExplicitTap() {
         val context = RuntimeEnvironment.getApplication()
@@ -99,8 +99,7 @@ class MessageTranslationAutomaticEligibilityTest {
                     text = ordinary.record.plaintext,
                     account = "acct",
                     group = "group",
-                    automaticEligible =
-                        messageBubbleAutomaticTranslationEligible(ordinary, mine = false, readOnly = false),
+                    automaticEligible = automaticallyEligibleIncoming(ordinary),
                 )
                 disappearingSource =
                     rememberMessageTranslationSource(
@@ -108,12 +107,7 @@ class MessageTranslationAutomaticEligibilityTest {
                         text = disappearing.record.plaintext,
                         account = "acct",
                         group = "group",
-                        automaticEligible =
-                            messageBubbleAutomaticTranslationEligible(
-                                disappearing,
-                                mine = false,
-                                readOnly = false,
-                            ),
+                        automaticEligible = automaticallyEligibleIncoming(disappearing),
                     )
             }
         }
@@ -127,6 +121,10 @@ class MessageTranslationAutomaticEligibilityTest {
         assertEquals(listOf("Bonjour", "Secret ephemere"), requestedTexts)
         assertEquals("EN:Secret ephemere", session.renditions[manualSource]?.text)
     }
+
+    /** Evaluates retention rules for a received message in a chat that allows local actions. */
+    private fun automaticallyEligibleIncoming(item: TimelineMessage): Boolean =
+        messageBubbleAutomaticTranslationEligible(item, mine = false, restrictLocalActions = false)
 
     private fun timelineMessage(
         id: String,

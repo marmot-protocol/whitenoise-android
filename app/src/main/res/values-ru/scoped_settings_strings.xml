@@ -14,4 +14,21 @@
     <string name="setting_from_device">С устройства</string>
     <string name="setting_from_account">Из аккаунта</string>
     <string name="setting_this_chat">Этот чат</string>
+    <string name="setting_this_account">Этот аккаунт</string>
+    <string name="setting_use_account_default">Как в аккаунте</string>
+    <string name="setting_use_device_default">Как на устройстве</string>
+    <string name="setting_use_theme_colors">Использовать цвета темы</string>
+    <string name="chat_settings_reading_appearance">Чтение и оформление</string>
+    <string name="chat_settings_controls">Элементы управления</string>
+    <string name="chat_translation_settings">Перевод</string>
+    <string name="setting_custom">Свои настройки</string>
+    <string name="setting_inherited_defaults">Унаследованные настройки по умолчанию</string>
+    <string name="setting_all_themes">Для всех тем</string>
+    <plurals name="chat_settings_folder_count">
+        <item quantity="one">%1$d папка</item>
+        <item quantity="few">%1$d папки</item>
+        <item quantity="many">%1$d папок</item>
+        <item quantity="other">%1$d папки</item>
+    </plurals>
+    <string name="quick_reactions">Быстрые реакции</string>
 </resources>

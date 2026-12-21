@@ -21,7 +21,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
@@ -31,11 +30,11 @@ import dev.ipf.whitenoise.android.state.BubbleColors
 import dev.ipf.whitenoise.android.state.BubbleTheme
 import dev.ipf.whitenoise.android.state.ResolvedSetting
 import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
+import dev.ipf.whitenoise.android.state.SettingLevel
 import dev.ipf.whitenoise.android.state.SettingSource
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.bubbleColorsForDevice
 import dev.ipf.whitenoise.android.state.updateDeviceBubbleColors
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDialogChoiceRow
 import dev.ipf.whitenoise.android.ui.conversation.messages.BubblePresentation
 import dev.ipf.whitenoise.android.ui.conversation.messages.BubblePresentationTokens
 import dev.ipf.whitenoise.android.ui.conversation.messages.colorFromArgb
@@ -61,6 +60,7 @@ internal fun ChatBubbleColorsScreen(
                 parent = ResolvedSetting(BubbleColors.THEME, SettingSource.Factory, null),
                 onDismiss = onBack,
                 onSelect = appState::updateDeviceBubbleColors,
+                level = SettingLevel.Device,
             ),
         destination = SettingsDetail.ChatBubbleColors,
     )
@@ -117,7 +117,7 @@ private fun ThemeBubbleColorsPage(
         modifier = modifier,
         leading = {
             item(key = "default") {
-                BubbleColorsDefaultRow(request.parent, selected = !custom) {
+                BubbleColorsDefaultRow(request, selected = !custom) {
                     custom = false
                     mine = parent.mine
                     other = parent.other
@@ -174,29 +174,26 @@ private fun ThemeBubbleColorsPage(
     }
 }
 
-/** Default, first: it follows [parent], whose colours and level the row names. */
+/** Saving the inherited color choice clears the saved colors for all themes at this scope. */
 @Suppress("FunctionNaming")
 @Composable
 private fun BubbleColorsDefaultRow(
-    parent: ResolvedSetting<BubbleColors>,
+    request: ScopedSettingEditRequest<BubbleColors>,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val label = stringResource(R.string.setting_default_value, BUBBLE_COLORS.valueLabel(parent.value))
-    val spoken = label + ", " + stringResource(settingSourceDescription(parent.source))
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val inherited = scopedDefaultSubtitle(request, BUBBLE_COLORS.valueLabel(request.parent.value))
+    val allThemes = stringResource(R.string.setting_all_themes)
     SettingsGroup {
         row("default") { context ->
-            SettingsGroupPanel(context) {
-                WhiteNoiseDialogChoiceRow(
-                    title = label,
-                    selected = selected,
-                    onClick = onClick,
-                    modifier = Modifier.testTag("bubble_colors.default"),
-                    accessibilityLabel = spoken,
-                    trailing = { ScopedSourceIcon(parent.source, muted, Modifier.clearAndSetSemantics {}) },
-                )
-            }
+            SettingsChoice(
+                context = context,
+                title = scopedDefaultTitle(request.level),
+                subtitle = if (request.level == SettingLevel.Device) allThemes else "$inherited\n$allThemes",
+                selected = selected,
+                onClick = onClick,
+                modifier = Modifier.testTag("bubble_colors.default"),
+            )
         }
     }
 }

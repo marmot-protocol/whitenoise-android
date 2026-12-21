@@ -5,6 +5,15 @@ REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=scripts/repro-verify.sh
 source "$REPO_DIR/scripts/repro-verify.sh"
 
+# Real SDK comparison runs once, in the verification job after both builds pass.
+if [[ "${1:-}" == --signed ]]; then
+  [[ $# == 3 ]] || exit 2
+  signer="$(repro_verify_locate_apksigner)"
+  repro_verify_assert_unsigned_apk "$2"
+  repro_verify_assert_unsigned_apk "$3"
+  exec python3 -B "$REPO_DIR/scripts/test_signed_apk.py" "$signer" "$2" "$3"
+fi
+
 FIXTURE_DIR="$(mktemp -d)"
 trap 'rm -rf "$FIXTURE_DIR"' EXIT
 

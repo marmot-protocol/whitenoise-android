@@ -6,10 +6,10 @@ package dev.ipf.whitenoise.android.ui
  * equal one; keying a holder on this keeps that renewal. A conversation timeline held in structural state is a new
  * instance only when its content changed, so keying on its instance skips hashing every message on each recomposition.
  */
-internal class SameInstanceKey(
-    private val value: Any,
+internal class SameInstanceKey<T : Any>(
+    val value: T,
 ) {
-    override fun equals(other: Any?): Boolean = other is SameInstanceKey && other.value === value
+    override fun equals(other: Any?): Boolean = other is SameInstanceKey<*> && other.value === value
 
     override fun hashCode(): Int = System.identityHashCode(value)
 }

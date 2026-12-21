@@ -62,11 +62,7 @@ internal fun rememberTrustedPeopleUiData(
             TrustedFetchPolicySnapshot(accountRef = accountRef, status = TrustedFetchLoadStatus.Loading)
         }
     val loadedFollows =
-        produceState<Triple<String?, Int, List<String>>>(
-            initialValue = Triple(null, -1, emptyList()),
-            accountRef,
-            runtimeGeneration,
-        ) {
+        produceState(Triple<String?, Int, List<String>>(null, -1, emptyList()), accountRef, runtimeGeneration) {
             value = Triple(null, -1, emptyList())
             val loaded =
                 if (accountRef == null || appState.marmotOrNull() == null) {
@@ -79,32 +75,26 @@ internal fun rememberTrustedPeopleUiData(
             value = Triple(accountRef, runtimeGeneration, loaded)
         }.value
     val followIds =
-        if (loadedFollows.first == accountRef && loadedFollows.second == runtimeGeneration) {
-            loadedFollows.third
-        } else {
-            emptyList()
-        }
+        loadedFollows.third
+            .takeIf { loadedFollows.first == accountRef && loadedFollows.second == runtimeGeneration }
+            .orEmpty()
     val forwardTargets = appState.forwardTargets()
-    val trustedEntries =
-        remember(snapshot.trustedSenders, appState.profileRevision, query) {
-            snapshot.trustedSenders
-                .sorted()
-                .map { appState.toTrustedPersonEntry(it) }
-                .filter { it.matches(query) }
+    val allTrustedEntries =
+        remember(snapshot.trustedSenders, appState.profileRevision) {
+            snapshot.trustedSenders.sorted().map { appState.toTrustedPersonEntry(it) }
         }
-    val suggestionEntries =
-        remember(
-            snapshot.trustedSenders,
-            followIds,
-            forwardTargets,
-            blockSnapshot,
-            selfHex,
-            appState.profileRevision,
-            query,
-        ) {
+    val allSuggestionEntries =
+        remember(snapshot.trustedSenders, followIds, forwardTargets, blockSnapshot, selfHex, appState.profileRevision) {
             trustedSuggestionHexes(appState, followIds, selfHex, snapshot.trustedSenders)
                 .map { appState.toTrustedPersonEntry(it) }
-                .filter { it.matches(query) }
+        }
+    val trustedEntries =
+        remember(allTrustedEntries, query) {
+            if (query.isBlank()) allTrustedEntries else allTrustedEntries.filter { it.matches(query) }
+        }
+    val suggestionEntries =
+        remember(allSuggestionEntries, query) {
+            if (query.isBlank()) allSuggestionEntries else allSuggestionEntries.filter { it.matches(query) }
         }
     return TrustedPeopleUiData(snapshot, trustedEntries, suggestionEntries)
 }

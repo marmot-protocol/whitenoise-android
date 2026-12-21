@@ -26,6 +26,22 @@
         "test_ids": [
           "GRP-018"
         ]
+      },
+      {
+        "surface": "SharedLinksLoadingStatus",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryUrlTab.kt",
+        "anchor": "fun SharedLinksLoadingStatus(",
+        "test_ids": [
+          "GRP-018"
+        ]
+      },
+      {
+        "surface": "SharedLinksEmptyState",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryUrlTab.kt",
+        "anchor": "fun SharedLinksEmptyState(",
+        "test_ids": [
+          "GRP-018"
+        ]
       }
     ],
     "settings_controls": [
@@ -41,6 +57,30 @@
         "surface": "string:shared_media_empty_urls",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryUrlTab.kt",
         "anchor": "R.string.shared_media_empty_urls",
+        "test_ids": [
+          "GRP-018"
+        ]
+      },
+      {
+        "surface": "string:shared_content_loading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryUrlTab.kt",
+        "anchor": "R.string.shared_content_loading",
+        "test_ids": [
+          "GRP-018"
+        ]
+      },
+      {
+        "surface": "string:shared_content_page_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryUrlTab.kt",
+        "anchor": "R.string.shared_content_page_failed",
+        "test_ids": [
+          "GRP-018"
+        ]
+      },
+      {
+        "surface": "string:retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryUrlTab.kt",
+        "anchor": "R.string.retry",
         "test_ids": [
           "GRP-018"
         ]

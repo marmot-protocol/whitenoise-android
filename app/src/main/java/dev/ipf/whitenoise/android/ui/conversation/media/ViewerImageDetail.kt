@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.graphics.Bitmap
@@ -21,6 +23,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import dev.ipf.whitenoise.android.media.decodeOwnedMedia
 import dev.ipf.whitenoise.android.media.sandbox.ImageInspection
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
@@ -50,6 +53,90 @@ internal data class ViewerOriginalImage(
     val vector: Boolean get() = inspection.mime == "image/svg+xml"
     val width: Int get() = inspection.width
     val height: Int get() = inspection.height
+}
+
+/**
+ * Uninspected static raster source retained only while the current viewer page is active, so opening
+ * a raster photo pays one isolated decode IPC and defers [inspectViewerSource] until zoom > 1x.
+ */
+internal class ViewerDeferredRasterSource(
+    val bytes: ByteArray,
+    val domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
+)
+
+private val PNG_MAGIC =
+    byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+private val JPEG_MAGIC = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte())
+private const val WEBP_HEADER_BYTES = 12
+private const val WEBP_TAG_OFFSET = 8
+private const val ISO_BMFF_HEADER_BYTES = 12
+private const val ISO_BMFF_FTYP_OFFSET = 4
+private const val BYTE_MASK = 0xFF
+private const val SHIFT_8 = 8
+
+/**
+ * Returns true only when [bytes] starts with verified binary raster magic bytes (PNG, JPEG, GIF,
+ * WebP, or an ISO BMFF `ftyp` header for HEIF/AVIF). Anything else — including whitespace-padded or
+ * mislabeled SVGs — returns false so [inspectViewerSource] runs eagerly.
+ */
+internal fun isVerifiedRasterMagicBytes(bytes: ByteArray): Boolean =
+    isStandardRasterMagic(bytes) ||
+        isContainerRasterMagic(bytes)
+
+/** True when [bytes] starts with PNG, JPEG, or GIF magic bytes. */
+private fun isStandardRasterMagic(bytes: ByteArray): Boolean =
+    hasPrefix(bytes, PNG_MAGIC) ||
+        hasPrefix(bytes, JPEG_MAGIC) ||
+        isGifMagic(bytes)
+
+/** True when [bytes] starts with WebP or ISO BMFF (`ftyp` HEIF/AVIF) magic bytes. */
+private fun isContainerRasterMagic(bytes: ByteArray): Boolean = isWebpMagic(bytes) || isIsoBmffFtypMagic(bytes)
+
+/** True when [bytes] starts with the exact [prefix] sequence. */
+private fun hasPrefix(
+    bytes: ByteArray,
+    prefix: ByteArray,
+): Boolean {
+    var matched = bytes.size >= prefix.size
+    var i = 0
+    while (matched && i < prefix.size) {
+        matched = bytes[i] == prefix[i]
+        i++
+    }
+    return matched
+}
+
+/** True when [bytes] begins with `GIF87a` or `GIF89a`. */
+private fun isGifMagic(bytes: ByteArray): Boolean =
+    matchesAscii(bytes, 0, "GIF87a") ||
+        matchesAscii(bytes, 0, "GIF89a")
+
+/** True when [bytes] begins with `RIFF....WEBP`. */
+private fun isWebpMagic(bytes: ByteArray): Boolean =
+    bytes.size >= WEBP_HEADER_BYTES &&
+        matchesAscii(bytes, 0, "RIFF") &&
+        matchesAscii(bytes, WEBP_TAG_OFFSET, "WEBP")
+
+/** True when [bytes] begins with a valid ISO BMFF `ftyp` box header (HEIF/AVIF). */
+private fun isIsoBmffFtypMagic(bytes: ByteArray): Boolean {
+    if (bytes.size < ISO_BMFF_HEADER_BYTES || bytes[0].toInt() != 0 || bytes[1].toInt() != 0) return false
+    val boxSize = ((bytes[2].toInt() and BYTE_MASK) shl SHIFT_8) or (bytes[3].toInt() and BYTE_MASK)
+    return boxSize >= ISO_BMFF_HEADER_BYTES && matchesAscii(bytes, ISO_BMFF_FTYP_OFFSET, "ftyp")
+}
+
+/** Allocation-free ASCII prefix match in [bytes] starting at [offset]. */
+private fun matchesAscii(
+    bytes: ByteArray,
+    offset: Int,
+    ascii: String,
+): Boolean {
+    var matched = bytes.size >= offset + ascii.length
+    var i = 0
+    while (matched && i < ascii.length) {
+        matched = bytes[offset + i].toInt() == ascii[i].code
+        i++
+    }
+    return matched
 }
 
 internal data class ViewerImageDetail(
@@ -252,7 +339,7 @@ internal suspend fun decodeViewerDetail(
                                 region.edge,
                             )
                     }
-                decoded?.let { ViewerImageDetail(it, region) }
+                decoded?.let(DisplayBitmaps::toHardwareForDisplay)?.let { ViewerImageDetail(it, region) }
             }
         },
         discard = { it.bitmap.recycle() },
@@ -266,11 +353,14 @@ private suspend fun decodeViewerFallback(source: ViewerOriginalImage): ViewerIma
         decode = {
             dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope.within(source.domain) {
                 IsolatedMediaDecoder.decode(source.bytes, edge)?.let { bitmap ->
-                    if (bitmap.allocationByteCount > VIEWER_FALLBACK_BYTES) {
+                    if (DisplayBitmaps.byteCount(bitmap) > VIEWER_FALLBACK_BYTES) {
                         bitmap.recycle()
                         null
                     } else {
-                        ViewerImageDetail(bitmap, MediaImageRegion(0, 0, source.width, source.height))
+                        ViewerImageDetail(
+                            DisplayBitmaps.toHardwareForDisplay(bitmap),
+                            MediaImageRegion(0, 0, source.width, source.height),
+                        )
                     }
                 }
             }

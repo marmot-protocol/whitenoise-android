@@ -79,7 +79,6 @@ import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 @Composable
 internal fun ProfileEditContent(
     fields: ProfileEditFields,
-    readiness: ProfileReadiness = ProfileReadiness.Loading,
     seed: String,
     hasAccount: Boolean,
     editing: Boolean,
@@ -238,7 +237,6 @@ internal fun ProfileEditContent(
                     title = stringResource(R.string.profile_is_public),
                     text = stringResource(R.string.profile_public_description),
                 )
-                ProfileReadinessChecklist(readiness)
             }
             WhiteNoiseTextField(
                 state = fields.name,
@@ -246,7 +244,13 @@ internal fun ProfileEditContent(
                 modifier = Modifier.trackedField(form).testTag("profile.name_field"),
                 enabled = !busy,
                 readOnly = !editing,
-                label = { Text(stringResource(R.string.name)) },
+                label = {
+                    ProfileNameLabel(
+                        editing = editing,
+                        restoreEnabled = !busy && nameDiffersFromSaved,
+                        onRestore = onRestoreName,
+                    )
+                },
                 trailingIcon =
                     if (editing) {
                         {
@@ -266,16 +270,6 @@ internal fun ProfileEditContent(
                         imeAction = ImeAction.Next,
                     ),
             )
-            if (editing) {
-                // Restoring the saved name remains separate from the dice action inside the field.
-                TextButton(
-                    onClick = onRestoreName,
-                    enabled = !busy && nameDiffersFromSaved,
-                    modifier = Modifier.testTag("profile.restore_name"),
-                ) {
-                    Text(stringResource(R.string.profile_restore_saved_name))
-                }
-            }
             WhiteNoiseTextField(
                 state = fields.displayAddress(editing),
                 modifier = Modifier.trackedField(form).testTag("profile.address_field"),

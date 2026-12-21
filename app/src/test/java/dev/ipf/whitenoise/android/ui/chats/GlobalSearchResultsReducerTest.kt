@@ -135,7 +135,7 @@ class GlobalSearchResultsReducerTest {
         assertFalse(accountB.failed)
     }
 
-    /** A batch appends its rows and hands off the continuation of its last consumed page; null is the end. */
+    /** A batch hands off the continuation of its last consumed page; null is the end. */
     @Test fun batchesHandOffTheirCursorAndANullCursorIsFinal() {
         val (first, firstRequest) = begin(GlobalSearchResultsReducer.restart(GlobalSearchResultsState()))
         val afterFirst =
@@ -156,24 +156,25 @@ class GlobalSearchResultsReducerTest {
         assertNull(GlobalSearchResultsReducer.begin(loading))
     }
 
-    /** A row seen in an earlier batch, or twice in one batch, is shown once. */
+    /** A newer match sorts ahead of an early body hit, with duplicates suppressed in and across batches. */
     @Test fun duplicatesAcrossAndWithinBatchesAreSuppressed() {
         val (first, firstRequest) = begin(GlobalSearchResultsReducer.restart(GlobalSearchResultsState()))
         val afterFirst =
             GlobalSearchResultsReducer.applyBatch(first, firstRequest, batch(listOf(result("g", "1")), cursor(5)))
         val (second, secondRequest) = begin(afterFirst)
         assertEquals(setOf("g:1"), secondRequest.seenKeys)
-        val duplicates = listOf(result("G", "1"), result("g", "2"), result("g", "2"))
+        val newerMatch = result("g", "2", at = 4uL)
+        val duplicates = listOf(result("G", "1"), newerMatch, newerMatch)
         val afterSecond = GlobalSearchResultsReducer.applyBatch(second, secondRequest, batch(duplicates, cursor(3)))
-        assertEquals(listOf("g:1", "g:2"), afterSecond.results.map { it.key })
+        assertEquals(listOf("g:2", "g:1"), afterSecond.results.map { it.key })
     }
 
-    /** Several matches from one chat stay distinct rows, keyed by group and message id. */
+    /** Same-second matches stay distinct by group and message ID and follow cursor order. */
     @Test fun multipleMatchesFromOneChatRemainDistinct() {
         val (loading, request) = begin(GlobalSearchResultsReducer.restart(GlobalSearchResultsState()))
         val rows = listOf(result("chat", "a"), result("chat", "b"), result("other", "a"))
         val applied = GlobalSearchResultsReducer.applyBatch(loading, request, batch(rows))
-        assertEquals(listOf("chat:a", "chat:b", "other:a"), applied.results.map { it.key })
+        assertEquals(listOf("chat:b", "other:a", "chat:a"), applied.results.map { it.key })
     }
 
     /** A failed batch keeps loaded rows and its cursor, and a retry reads the same cursor again. */

@@ -81,7 +81,7 @@ internal interface AppConversationDictationHost {
 @Suppress("TooManyFunctions") // AppState delegates each dictation entry point here so callers are unchanged.
 internal class AppConversationDictation(
     private val appContext: Context,
-    private val preferences: ConversationDictationPreferences,
+    private val preferences: () -> ConversationDictationPreferences,
     private val microphoneCaptureCoordinator: MicrophoneCaptureCoordinator,
     private val host: AppConversationDictationHost,
 ) {
@@ -144,11 +144,11 @@ internal class AppConversationDictation(
                 tryAcquireMicrophone = { microphoneCaptureCoordinator.tryAcquire(microphoneOwner) },
                 releaseMicrophone = { microphoneCaptureCoordinator.release(microphoneOwner) },
                 finishAfterSilenceMillis = {
-                    preferences.current().finishAfterSilenceMillis
+                    preferences().current().finishAfterSilenceMillis
                 },
-                pauseOtherAudio = { preferences.current().pauseOtherAudio },
+                pauseOtherAudio = { preferences().current().pauseOtherAudio },
                 silenceDeliveryMode = {
-                    preferences.current().silenceDeliveryMode
+                    preferences().current().silenceDeliveryMode
                 },
                 sendTranscriptIfOriginUnchanged = ::sendDictationTranscriptIfOriginUnchanged,
                 detachedTranslation = ::detachedDictationTranslation,
@@ -240,7 +240,7 @@ internal class AppConversationDictation(
 
     /**
      * Runs on the process mutationsScope's main dispatcher, as do composer mode changes.
-     * Origin resolution, the draft claim and mounted-controller admission have no suspension between them.
+     * The draft claim is taken with origin resolution. Mounted admission rechecks the route after native reads.
      * Failed or unknown sends preserve their captured text instead of borrowing another editor's state.
      */
     internal suspend fun sendDictationTranscriptIfOriginUnchanged(request: ConversationDictationSendRequest): Boolean {

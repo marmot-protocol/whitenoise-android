@@ -17,11 +17,14 @@ import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ConversationPageLoad
+import dev.ipf.whitenoise.android.state.ConversationPagingOrigin
 import dev.ipf.whitenoise.android.state.ConversationWindowFrame
 import dev.ipf.whitenoise.android.state.NostrEntityAccountIdLookup
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isLoadingPage
+import dev.ipf.whitenoise.android.state.loadNewerPageInternal
 import dev.ipf.whitenoise.android.state.loadUntilMessageAvailable
 import dev.ipf.whitenoise.android.state.lookupNostrEntityAccountIdForDisplay
 import dev.ipf.whitenoise.android.state.tracedPagingSection
@@ -30,7 +33,6 @@ import dev.ipf.whitenoise.android.ui.MentionDetectionCache
 import dev.ipf.whitenoise.android.ui.documentMentionsAccount
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 
 /**
  * Visits the oldest unread mention from the jump chip: finds it (searching past the loaded window when the entry
@@ -81,7 +83,11 @@ internal class ConversationUnreadMentionJump(
         var readAnchorMessageId by inputs.readAnchor
         val search =
             mentionSeed.jumpTarget(
-                awaitAnchored = { snapshotFlow { inputs.initialTimelineAnchored() }.first { it } },
+                awaitAnchored = {
+                    if (!inputs.initialTimelineAnchored()) {
+                        snapshotFlow { inputs.initialTimelineAnchored() }.first { it }
+                    }
+                },
                 loadedTarget = { inputs.unreadMentionMessageIds().firstOrNull() },
             ) {
                 resolveFirstUnreadMention(
@@ -89,11 +95,19 @@ internal class ConversationUnreadMentionJump(
                     firstUnreadMessageId = inputs.entryFirstUnreadMessageId,
                     timeline = { controller.timeline },
                     mentionsActiveAccount = inputs.mentionsSelf,
-                    loadMessage = { lookup.load { controller.loadUntilMessageAvailable(it) } },
+                    loadMessage = {
+                        lookup.load { controller.loadUntilMessageAvailable(it, isCurrent = isCurrent) }
+                    },
                     hasMoreAfter = { controller.hasMoreAfterTimeline },
                     loadNewer = {
                         snapshotFlow { controller.isLoadingPage }.first { !it }
-                        isCurrent() && lookup.load { controller.loadNewerTimelinePage() }
+                        isCurrent() &&
+                            lookup.load {
+                                controller.loadNewerPageInternal(
+                                    ConversationPagingOrigin.EXPLICIT,
+                                    warmEventCards = false,
+                                ) == ConversationPageLoad.ADVANCED
+                            }
                     },
                     isCurrent = isCurrent,
                 )
@@ -146,57 +160,74 @@ internal class ConversationUnreadMentionJump(
             },
         )
 
+    /** Resolves presence using the same filter as the transcript, without walking its list indices. */
+    private fun hasRenderedMention(messageId: String): Boolean =
+        controller.timeline.any { row ->
+            row.record.messageIdHex == messageId && conversationTimelineRowVisible(row)
+        }
+
+    /** Looks up only an unloaded mention and confirms it still has a rendered row after measurement. */
+    private suspend fun prepareMention(
+        targetMessageId: String,
+        lookup: ConversationMentionLookup,
+        isCurrent: () -> Boolean,
+    ): Boolean {
+        val loaded = hasRenderedMention(targetMessageId)
+        if (loaded && timelineViewport.hasMeasuredTimeline(controller.timeline)) return true
+        return (
+            loaded ||
+                lookup.load { controller.loadUntilMessageAvailable(targetMessageId, isCurrent = isCurrent) }
+        ) &&
+            timelineViewport.awaitTimelineLayout { controller.timeline } &&
+            hasRenderedMention(targetMessageId)
+    }
+
     /** Visits the oldest unread mention, marks it read and highlights it; a later navigation supersedes it. */
     fun jumpToNextUnreadMention() {
         val inputs = latest.value
         var readAnchorMessageId by inputs.readAnchor
         if (inputs.unreadMentionMessageIds().isEmpty() && !mentionSeed.active) return
-        navigationState.searchJob?.cancel()
-        navigationState.targetHighlight.clear()
-        navigationState.navigateReplyJob?.cancel()
-        // Read before begin() supersedes it: a repeat tap still returns the reader to where the first tap found them.
-        val unreturned = activeLookup?.unreturnedBookmark()
-        val navigationRequest = navigationState.targetNavigation.begin()
+        var unreturned: ConversationScrollBookmark? = null
+        val navigationRequest =
+            navigationState.beginTranscriptTarget {
+                // A repeat tap inherits the reading position before superseding the previous request.
+                unreturned = activeLookup?.unreturnedBookmark()
+            }
         val lookup = mentionLookup(inputs, navigationRequest, unreturned).also { activeLookup = it }
-        navigationState.navigateReplyJob =
-            scope.launch {
-                tracedPagingSection(ConversationMentionJumpTrace.TOTAL) {
-                    val targetMessageId =
-                        nextUnreadMentionTarget(inputs, lookup) { navigationRequest.isCurrent() } ?: return@launch
-                    val available =
-                        tracedPagingSection(ConversationMentionJumpTrace.AVAILABILITY) {
-                            lookup.load { controller.loadUntilMessageAvailable(targetMessageId) }
+        navigationState.launchTranscriptNavigation(scope) {
+            tracedPagingSection(ConversationMentionJumpTrace.TOTAL) {
+                val targetMessageId =
+                    controller.automaticPaging.whileExplicitNavigationRuns {
+                        val resolved =
+                            nextUnreadMentionTarget(inputs, lookup) { navigationRequest.isCurrent() }
+                                ?: return@whileExplicitNavigationRuns null
+                        val available =
+                            tracedPagingSection(ConversationMentionJumpTrace.AVAILABILITY) {
+                                prepareMention(resolved, lookup, navigationRequest::isCurrent)
+                            }
+                        if (!navigationRequest.isCurrent()) return@whileExplicitNavigationRuns null
+                        if (!available) {
+                            lookup.failed()
+                            return@whileExplicitNavigationRuns null
                         }
-                    if (!navigationRequest.isCurrent()) return@launch
-                    if (!available) {
-                        lookup.failed()
-                        return@launch
-                    }
-                    val timelineIndex =
-                        controller.timeline
-                            .filter(::conversationTimelineRowVisible)
-                            .indexOfFirst { it.record.messageIdHex == targetMessageId }
-                    if (timelineIndex < 0) {
-                        lookup.failed()
-                        return@launch
-                    }
-                    if (!navigationRequest.isCurrent()) return@launch
-                    val reached = approachMention(targetMessageId, navigationRequest)
-                    if (!reached || !navigationRequest.isCurrent()) return@launch
-                    lookup.landed()
-                    // Keep the landing point on the same process-track family as the async approach.
-                    tracedPagingSection(ConversationMentionJumpTrace.LANDED) { Unit }
-                    // Mark read up to the visited mention so the count — and the
-                    // chat-list @-badge — decrement in step; advance the local read
-                    // anchor so the chip's derived count updates immediately.
-                    readAnchorMessageId = targetMessageId
-                    mentionSeed.visited(targetMessageId)
-                    controller.markReadUpTo(targetMessageId)
-                    tracedPagingSection(ConversationMentionJumpTrace.HIGHLIGHT) {
-                        inputs.messageNavigator.showTransientMessageHighlight(targetMessageId)
-                    }
+                        resolved
+                    } ?: return@launchTranscriptNavigation
+                val reached = approachMention(targetMessageId, navigationRequest)
+                if (!reached || !navigationRequest.isCurrent()) return@launchTranscriptNavigation
+                lookup.landed()
+                // Keep the landing point on the same process-track family as the async approach.
+                tracedPagingSection(ConversationMentionJumpTrace.LANDED) { Unit }
+                // Mark read up to the visited mention so the count — and the
+                // chat-list @-badge — decrement in step; advance the local read
+                // anchor so the chip's derived count updates immediately.
+                readAnchorMessageId = targetMessageId
+                mentionSeed.visited(targetMessageId)
+                controller.markReadUpTo(targetMessageId)
+                tracedPagingSection(ConversationMentionJumpTrace.HIGHLIGHT) {
+                    inputs.messageNavigator.showTransientMessageHighlight(targetMessageId)
                 }
             }
+        }
     }
 }
 

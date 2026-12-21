@@ -1,4 +1,8 @@
-# TODO
+# Early Android work list
+
+This list records the May 2026 chat and settings work. Use the
+[White Noise Android project](https://github.com/orgs/marmot-protocol/projects/7)
+for current priorities and open work.
 
 - [x] The message input field at the bottom of the chat screen needs to not have a background and appear to float at the bottom. we should be able to see the chat content scroll behind it.
 - [x] The emoji/reply panel should not be opened from the three dots icon - it should be opened by long-pressing on the actual message bubble itself.

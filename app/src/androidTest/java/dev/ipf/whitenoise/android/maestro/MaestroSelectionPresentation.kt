@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.state.ResolvedSetting
 import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
+import dev.ipf.whitenoise.android.state.SettingLevel
 import dev.ipf.whitenoise.android.state.SettingSource
 import dev.ipf.whitenoise.android.state.TTS_AUTO_READ
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupPhotoMenu
@@ -48,6 +49,7 @@ private fun AutoReadSelection(fixture: MaestroPresentationFixture) {
     ScopedSettingPicker(
         TTS_AUTO_READ,
         ScopedSettingEditRequest(
+            level = SettingLevel.Chat,
             explicit = false,
             parent = ResolvedSetting(true, SettingSource.Device, true),
             onDismiss = { if (cancel) fixture.finish("dismiss") else fixture.record("dismiss") },

@@ -20,7 +20,7 @@ class ChatsScreenSelectionActionsCoverageTest {
         assertTrue("the viewport uses the staged loading fence", "blockLocalSearchRows(" in source)
         assertTrue(
             "the fence receives the restoration owner",
-            "preservePendingAnchor = preservePendingSearchAnchor" in source,
+            "preservePendingAnchor = holdSearchAnchor" in source,
         )
         assertTrue(
             "the fence receives available local rows",
@@ -39,7 +39,10 @@ class ChatsScreenSelectionActionsCoverageTest {
             "message-only empty results still wait for matching bodies",
             blockLocalSearchRows(true, false, false),
         )
-        assertTrue("the viewport expires off-window return focus", "globalSearchReturnFocusExpiryEffect(" in source)
+        assertTrue(
+            "the viewport expires off-window return focus",
+            "globalSearchReturnFocusExpiryEffect(" in messagePresentation(),
+        )
     }
 
     /**
@@ -77,13 +80,13 @@ class ChatsScreenSelectionActionsCoverageTest {
         assertTrue(
             "the library names and opens archived and off-window chats, which the account index includes",
             "rememberLibraryChats(controller, libraryEntries)" in source &&
-                "openSearchMessage(group, message, libraryChats)" in source &&
+                "LibraryViewerNavigation(searchNavigationOwner, ::openSearchSource)" in source &&
                 "controller.items + controller.archivedItems" in session &&
                 "controller.resolveChatListActionItem(group, owner)" in session,
         )
         assertTrue(
             "failed lookups cannot expire return focus as settled data",
-            "messageResultsState?.failed != true" in source,
+            "!returnPending && state?.failed != true" in messagePresentation(),
         )
     }
 
@@ -412,6 +415,9 @@ class ChatsScreenSelectionActionsCoverageTest {
     }
 
     private fun chatsScreenSource(): File = mainSourceFile("ui/chats/ChatsScreen.kt")
+
+    /** Source that establishes result return focus and expiry at the viewport. */
+    private fun messagePresentation(): String = mainSourceFile("ui/chats/GlobalSearchMessagePresentation.kt").readText()
 
     private fun mainShellSource(): File = mainSourceFile("ui/navigation/MainShell.kt")
 

@@ -19,10 +19,12 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import dev.ipf.whitenoise.android.state.ChatNotifyMode
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.group.ConversationNotificationSettingsScreen
+import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
 import dev.ipf.whitenoise.android.ui.profile.ProfileNotificationOverrideScreen
 import dev.ipf.whitenoise.android.ui.profile.ProfileNotificationOverrideState
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
@@ -50,6 +52,9 @@ class SettingsLeadingIconCoverageTest(
     /** Each settings page the icon audit covers beyond the hub. */
     enum class Screen {
         APPEARANCE,
+        GROUP_CHAT_SETTINGS,
+        DIRECT_CHAT_SETTINGS,
+        CHAT_DEFAULTS,
         GROUP_NOTIFICATIONS,
         DIRECT_NOTIFICATIONS,
         PROFILE_OVERRIDE,
@@ -118,6 +123,12 @@ class SettingsLeadingIconCoverageTest(
     private fun render() {
         when (screen) {
             Screen.APPEARANCE -> renderAppearance()
+            Screen.GROUP_CHAT_SETTINGS -> renderChatSettings(isDm = false)
+            Screen.DIRECT_CHAT_SETTINGS -> renderChatSettings(isDm = true)
+            Screen.CHAT_DEFAULTS -> {
+                val appState = appStateWithAccount()
+                composeRule.setUiOtherContent { ChatDefaultsScreen(appState, onBack = {}) }
+            }
             Screen.GROUP_NOTIFICATIONS -> renderConversationNotifications(isDm = false)
             Screen.DIRECT_NOTIFICATIONS -> renderConversationNotifications(isDm = true)
             Screen.PROFILE_OVERRIDE ->
@@ -161,6 +172,32 @@ class SettingsLeadingIconCoverageTest(
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasText(preview))
         composeRule.onNodeWithText(preview).performScrollTo().performClick()
     }
+
+    /** Chat settings reached through the actual group or DM details screen. */
+    private fun renderChatSettings(isDm: Boolean) {
+        val appState = appStateWithAccount()
+        val controller =
+            ConversationController(
+                appState = appState,
+                initialGroup =
+                    UiOtherFixtures
+                        .groupRecord("icon-coverage-chat", "nostr-icon-coverage-chat")
+                        .copy(name = if (isDm) "" else "Icon coverage"),
+                initialIsDm = isDm,
+            )
+        composeRule.setUiOtherContent {
+            GroupDetailsScreen(appState, controller, onBack = {}, onLeft = {}, onOpenSearch = {})
+        }
+        composeRule.onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
+    }
+
+    private fun appStateWithAccount() =
+        UiOtherFixtures.appState(
+            context,
+            activeAccountRef = "icon-coverage-account",
+            accounts = listOf(UiOtherFixtures.account("icon-coverage-account", "icon-coverage-self")),
+            accountIdHexResolver = { "icon-coverage-self" },
+        )
 
     /** A chat's notification page once its channel categories have loaded. */
     private fun renderConversationNotifications(isDm: Boolean) {

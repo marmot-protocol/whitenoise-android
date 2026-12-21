@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.notifications
 
 import android.content.Intent
-import android.net.Uri
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
@@ -166,10 +165,18 @@ internal sealed interface NotificationInviteAuthoritativeOutcome {
     data object Inconclusive : NotificationInviteAuthoritativeOutcome
 }
 
+/** Authoritative absence from native storage (for example UnknownGroup), distinct from transient lag. */
+internal class NotificationConversationUnavailableException(
+    message: String = "notification conversation unavailable",
+) : IllegalStateException(message)
+
 internal sealed interface NotificationMessageDirectLoadOutcome<out T> {
     data class OpenConversation<T>(
         val item: T,
     ) : NotificationMessageDirectLoadOutcome<T>
+
+    /** Authoritatively absent from native storage — abandon with an unavailable notice. */
+    data object Unavailable : NotificationMessageDirectLoadOutcome<Nothing>
 
     /** Keep the tap pending and let the broad chat-list route settle. */
     data object AwaitChatList : NotificationMessageDirectLoadOutcome<Nothing>
@@ -194,6 +201,9 @@ internal sealed interface NotificationMessagePreloadState<out T> {
     data class Ready<T>(
         val item: T,
     ) : NotificationMessagePreloadState<T>
+
+    /** Authoritatively absent — abandon with an unavailable notice once active. */
+    data object Unavailable : NotificationMessagePreloadState<Nothing>
 
     /** The broad chat-list route remains the authoritative fallback. */
     data object Failed : NotificationMessagePreloadState<Nothing>
@@ -233,6 +243,8 @@ internal suspend fun <T> loadNotificationMessageDirectly(load: suspend () -> T):
         NotificationMessageDirectLoadOutcome.OpenConversation(load())
     } catch (cancellation: CancellationException) {
         throw cancellation
+    } catch (_: NotificationConversationUnavailableException) {
+        NotificationMessageDirectLoadOutcome.Unavailable
     } catch (_: Throwable) {
         NotificationMessageDirectLoadOutcome.AwaitChatList
     }
@@ -464,7 +476,7 @@ object NotificationNavigation {
             kindName = intent.getStringExtra(EXTRA_KIND),
         )
 
-    /** Stamp [target] onto a content [intent] (action + unique data + extras). */
+    /** Stamp [target] onto a content [intent] (action + unique destination data + extras). */
     fun applyToIntent(
         intent: Intent,
         target: NotificationTarget,
@@ -472,7 +484,7 @@ object NotificationNavigation {
         tapToken: String,
     ) {
         intent.action = ACTION_OPEN
-        intent.data = Uri.parse(targetUriString(notificationKey))
+        intent.data = notificationTargetUri(notificationKey, target)
         intent.putExtra(EXTRA_TAP_TOKEN, tapToken)
         applyTargetExtras(intent, target)
     }

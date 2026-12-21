@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.onSizeChanged
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.holdCacheFileInUse
 import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
@@ -57,6 +58,7 @@ internal fun rememberVideoPosterState(binding: VideoTileBinding): Pair<Thumbnail
             VideoTileState(
                 initialPoster = cached?.bitmap?.asImageBitmap(),
                 initialPosterMaxEdgePx = cached?.maxEdgePx ?: 0,
+                initialDurationMs = cached?.durationMs ?: 0L,
             )
         }
     return decodeRequest to state
@@ -89,8 +91,15 @@ private fun pendingVideoPosterEffect(
         val bytes = retainedPendingVideoBytes ?: return@LaunchedEffect
         val needsPoster = state.needsPosterFor(requestedMaxEdgePx)
         if (requestedMaxEdgePx <= 0 || (!needsPoster && state.durationMs > 0L)) return@LaunchedEffect
-        val frame = withContext(Dispatchers.IO) { pendingVideoPosterFrame(bytes, needsPoster, requestedMaxEdgePx) }
-        if (frame.durationMs > 0L) state.durationMs = frame.durationMs
+        val frame =
+            withContext(Dispatchers.IO) {
+                val probed = pendingVideoPosterFrame(bytes, needsPoster, requestedMaxEdgePx)
+                probed.copy(bitmap = probed.bitmap?.let(DisplayBitmaps::toHardwareForDisplay))
+            }
+        if (frame.durationMs > 0L) {
+            state.durationMs = frame.durationMs
+            if (frame.bitmap == null) state.recordCachedDuration(binding, frame.durationMs)
+        }
         frame.bitmap?.let { state.applyDecodedPoster(binding, decodeRequest, it, requestedMaxEdgePx) }
     }
 }
@@ -115,12 +124,15 @@ private fun materializedVideoPosterEffect(
                 holdCacheFileInUse(file)
                 try {
                     val probed = probeVideoPoster(file, needsPoster, domain, requestedMaxEdgePx)
-                    probed?.poster to (probed?.durationMs ?: 0L)
+                    probed?.poster?.let(DisplayBitmaps::toHardwareForDisplay) to (probed?.durationMs ?: 0L)
                 } finally {
                     releaseCacheFileInUse(file)
                 }
             }
-        if (durationMs > 0L) state.durationMs = durationMs
+        if (durationMs > 0L) {
+            state.durationMs = durationMs
+            if (bitmap == null) state.recordCachedDuration(binding, durationMs)
+        }
         bitmap?.let { state.applyDecodedPoster(binding, decodeRequest, it, requestedMaxEdgePx) }
     }
 }
@@ -130,6 +142,24 @@ internal fun VideoTileState.needsPosterFor(requestedMaxEdgePx: Int): Boolean =
     posterBitmap == null ||
         posterMaxEdgePx < requestedMaxEdgePx
 
+/** Updates the cached [MediaThumbnail] duration when a warm poster already satisfied the requested bucket. */
+private fun VideoTileState.recordCachedDuration(
+    binding: VideoTileBinding,
+    durationMs: Long,
+) {
+    if (durationMs <= 0L) return
+    val cached = binding.controller.thumbnailEntryFor(binding.messageIdHex, binding.attachmentIndex) ?: return
+    if (cached.durationMs != durationMs) {
+        binding.controller.cacheThumbnail(
+            binding.messageIdHex,
+            binding.attachmentIndex,
+            cached.bitmap,
+            cached.maxEdgePx,
+            durationMs,
+        )
+    }
+}
+
 /** Publishes and caches a decoded poster bitmap when it still improves on the displayed bucket. */
 private fun VideoTileState.applyDecodedPoster(
     binding: VideoTileBinding,
@@ -137,8 +167,17 @@ private fun VideoTileState.applyDecodedPoster(
     bitmap: Bitmap,
     requestedMaxEdgePx: Int,
 ) {
-    if (!needsPosterFor(requestedMaxEdgePx)) return
-    binding.controller.cacheThumbnail(binding.messageIdHex, binding.attachmentIndex, bitmap, requestedMaxEdgePx)
+    if (!needsPosterFor(requestedMaxEdgePx)) {
+        recordCachedDuration(binding, durationMs)
+        return
+    }
+    binding.controller.cacheThumbnail(
+        binding.messageIdHex,
+        binding.attachmentIndex,
+        bitmap,
+        requestedMaxEdgePx,
+        durationMs,
+    )
     posterBitmap = bitmap.asImageBitmap()
     posterMaxEdgePx = requestedMaxEdgePx
     decodeRequest.onDecodedSize(bitmap.width, bitmap.height)

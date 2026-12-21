@@ -15,6 +15,7 @@ import androidx.compose.runtime.snapshotFlow
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.ui.conversation.ComposerSendMotion
+import dev.ipf.whitenoise.android.ui.conversation.LocalConversationSurfaceState
 
 /** Identity boundary that prevents a viewer session from crossing account or conversation generations. */
 internal data class ConversationMediaViewerOwner(
@@ -60,6 +61,7 @@ internal data class ConversationMediaViewerActiveSession(
 @Stable
 internal class ConversationMediaViewerSessionState(
     val owner: ConversationMediaViewerOwner,
+    private val onOpened: () -> Unit = {},
 ) {
     var active by mutableStateOf<ConversationMediaViewerActiveSession?>(null)
         private set
@@ -90,6 +92,7 @@ internal class ConversationMediaViewerSessionState(
                         selectedAttachment = openingAttachment,
                     )
                 }
+            if (active?.sessionId != current?.sessionId) onOpened()
             true
         }
     }
@@ -131,9 +134,11 @@ internal class ConversationMediaViewerSessionState(
 @Composable
 internal fun rememberConversationMediaViewerSessionState(
     owner: ConversationMediaViewerOwner,
+    onOpened: () -> Unit = {},
     removedMessageIds: () -> Set<String> = { emptySet() },
 ): ConversationMediaViewerSessionState {
-    val state = remember(owner) { ConversationMediaViewerSessionState(owner) }
+    val latestOpened by rememberUpdatedState(onOpened)
+    val state = remember(owner) { ConversationMediaViewerSessionState(owner) { latestOpened() } }
     val latestRemovedMessageIds by rememberUpdatedState(removedMessageIds)
     LaunchedEffect(state) {
         snapshotFlow { latestRemovedMessageIds() }.collect(state.videoPositions::forgetMessages)
@@ -150,11 +155,24 @@ internal fun rememberConversationMediaViewerSessionState(
     controller: ConversationController,
     accountRef: String?,
     runtimeGeneration: Int,
+    onOpened: () -> Unit = {},
 ): ConversationMediaViewerSessionState =
     rememberConversationMediaViewerSessionState(
         owner = ConversationMediaViewerOwner(accountRef, controller.group.groupIdHex, runtimeGeneration),
         removedMessageIds = { controller.deletedMessageIds + controller.pendingTimelineRemovedMessageIds },
+        onOpened = onOpened,
     ).also { it.videoPositions.isMessageGone = controller::isRetainedRowGone }
+
+/** Updates the shared pane owner before the local dialog composes. */
+@Composable
+internal fun rememberGiphyViewer(identity: Any): Pair<Boolean, (Boolean) -> Unit> {
+    val surface = LocalConversationSurfaceState.current
+    var open by remember(identity) { mutableStateOf(false) }
+    return open to { visible ->
+        if (visible && !open) surface?.onMediaOpened()
+        open = visible
+    }
+}
 
 /**
  * Mounts the active viewer outside the lazy row and keys its playback subtree only to a deliberate new open. The

@@ -11,6 +11,14 @@
           "CHL-003",
           "CHL-005"
         ]
+      },
+      {
+        "surface": "Chat-list placement input guard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListRowMotionDuration.kt",
+        "anchor": "fun rememberChatListRowPlacementGate(",
+        "test_ids": [
+          "CHL-005"
+        ]
       }
     ]
   },

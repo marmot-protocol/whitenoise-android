@@ -13,7 +13,6 @@
     <string name="key_package_d_tag">d-tunniste</string>
     <string name="key_package_quantum_safe_key">Kvanttiturvallinen avain</string>
     <string name="chat_encryption_quantum_safe_title">Kvanttiturvallinen salaus</string>
-    <string name="chat_encryption_quantum_safe_subtitle">Päivitetty kvanttiturvalliseen salaukseen.</string>
     <string name="chat_encryption_upgrading_title">Päivitetään kvanttiturvalliseksi…</string>
     <string name="chat_encryption_upgrading_subtitle">Odotetaan päivitetyn keskustelun saapumista.</string>
     <string name="chat_encryption_unavailable_title">Kvanttiturvallinen päivitys ei ole käytettävissä</string>

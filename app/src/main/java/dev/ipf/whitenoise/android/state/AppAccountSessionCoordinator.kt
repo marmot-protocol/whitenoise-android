@@ -16,6 +16,8 @@ internal data class AccountSessionActivationRequest(
     val shouldActivate: () -> Boolean = { true },
     val preloadPolicy: AccountSwitchPreloadPolicy = AccountSwitchPreloadPolicy.FULL_LOCAL_SNAPSHOT,
     val onWipeCleanupBlocked: ((Long) -> Unit)? = null,
+    val onSetupUnavailable: ((Long) -> Unit)? = null,
+    val openPendingSetup: Boolean = true,
 )
 
 /** Receipt of the exact selection that reached local-ready, retained across any later enrichment waits. */
@@ -60,7 +62,11 @@ internal interface AppAccountSessionActivation {
         runtime: Int,
     ): Boolean
 
-    /** Removes old platform share targets before the target account becomes visible. */
+    /**
+     * Triggers hiding old platform share targets before the target account becomes visible.
+     * Production dispatches the platform ShortcutManager IPC asynchronously on a generation-fenced
+     * background IO coroutine so `publish()` never stalls awaiting Binder IPC.
+     */
     suspend fun hidePreviousAccountShortcuts()
 
     /** Retires the previous profile's linking UI and any locally started, unconfirmed link. */

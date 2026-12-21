@@ -93,3 +93,10 @@ internal class MessageDraftMutationGenerations {
     /** Returns the single staleness primitive assigned to one draft key. */
     private fun lifetime(key: DraftKey): StalenessGuard = lifetimes.getOrPut(key, ::StalenessGuard)
 }
+
+/** Runs [block] serialized with all local composer draft mutations for [accountRef] and [groupIdHex]. */
+internal suspend fun <T> MessageDraftRepository.withDraftLock(
+    accountRef: String,
+    groupIdHex: String,
+    block: suspend () -> T,
+): T = draftLocks.withLock(DraftKey(accountRef, groupIdHex), block)

@@ -1,0 +1,128 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ScopedTranslationSettingsPage.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ScopedTranslationModeChoices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ScopedTranslationSettingsPage.kt",
+        "anchor": "fun ScopedTranslationModeChoices(",
+        "test_ids": [
+          "SET-103",
+          "SET-124"
+        ]
+      },
+      {
+        "surface": "ScopedTranslationSettingsLink",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ScopedTranslationSettingsPage.kt",
+        "anchor": "fun ScopedTranslationSettingsLink(",
+        "test_ids": [
+          "SET-103",
+          "SET-124"
+        ]
+      },
+      {
+        "surface": "ScopedTranslationSettingsPage",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ScopedTranslationSettingsPage.kt",
+        "anchor": "fun ScopedTranslationSettingsPage(",
+        "test_ids": [
+          "SET-103",
+          "SET-124"
+        ]
+      }
+    ],
+    "string_resources": [
+      {
+        "surface": "R.string.chat_translation_settings",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ScopedTranslationSettingsPage.kt",
+        "anchor": "R.string.chat_translation_settings",
+        "test_ids": [
+          "SET-103",
+          "SET-124"
+        ]
+      },
+      {
+        "surface": "R.string.setting_custom",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ScopedTranslationSettingsPage.kt",
+        "anchor": "R.string.setting_custom",
+        "test_ids": [
+          "SET-103",
+          "SET-124"
+        ]
+      },
+      {
+        "surface": "R.string.setting_inherited_defaults",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ScopedTranslationSettingsPage.kt",
+        "anchor": "R.string.setting_inherited_defaults",
+        "test_ids": [
+          "SET-103",
+          "SET-124"
+        ]
+      },
+      {
+        "surface": "R.string.setting_off",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ScopedTranslationSettingsPage.kt",
+        "anchor": "R.string.setting_off",
+        "test_ids": [
+          "SET-103",
+          "SET-124"
+        ]
+      },
+      {
+        "surface": "R.string.setting_on",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ScopedTranslationSettingsPage.kt",
+        "anchor": "R.string.setting_on",
+        "test_ids": [
+          "SET-103",
+          "SET-124"
+        ]
+      },
+      {
+        "surface": "R.string.setting_value_with_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ScopedTranslationSettingsPage.kt",
+        "anchor": "R.string.setting_value_with_detail",
+        "test_ids": [
+          "SET-103",
+          "SET-124"
+        ]
+      },
+      {
+        "surface": "R.string.translation_automatic",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ScopedTranslationSettingsPage.kt",
+        "anchor": "R.string.translation_automatic",
+        "test_ids": [
+          "SET-103",
+          "SET-124"
+        ]
+      },
+      {
+        "surface": "R.string.translation_choose_language",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ScopedTranslationSettingsPage.kt",
+        "anchor": "R.string.translation_choose_language",
+        "test_ids": [
+          "SET-103",
+          "SET-124"
+        ]
+      },
+      {
+        "surface": "R.string.translation_privacy_warning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ScopedTranslationSettingsPage.kt",
+        "anchor": "R.string.translation_privacy_warning",
+        "test_ids": [
+          "SET-103",
+          "SET-124"
+        ]
+      },
+      {
+        "surface": "R.string.translation_target_language",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ScopedTranslationSettingsPage.kt",
+        "anchor": "R.string.translation_target_language",
+        "test_ids": [
+          "SET-103",
+          "SET-124"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

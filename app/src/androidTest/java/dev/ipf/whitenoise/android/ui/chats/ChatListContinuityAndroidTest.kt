@@ -4,8 +4,11 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -15,7 +18,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -37,6 +43,8 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowFfi
@@ -49,8 +57,14 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.hasEarlierChats
+import dev.ipf.whitenoise.android.state.timelinePage
+import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.common.captureClickCallbackForReplay
+import dev.ipf.whitenoise.android.ui.navigation.FloatingDictationAnchor
+import dev.ipf.whitenoise.android.ui.navigation.LocalFloatingDictationAnchor
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -59,6 +73,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.math.roundToInt
 
 /** Actual chat-list navigation and row ownership on an emulator, using local authoritative projections. */
 @PullRequestDeviceSmoke
@@ -72,6 +87,8 @@ class ChatListContinuityAndroidTest {
     private var search by mutableStateOf(GlobalSearchState())
     private var mounted by mutableStateOf(true)
     private var opens = 0
+    private var openedRowId: String? = null
+    private var openedMessageId: String? = null
     private lateinit var settings: ChatListDeviceSettings
     private val account = "continuity-emulator"
     private val firstRow = "c1".repeat(32)
@@ -142,6 +159,101 @@ class ChatListContinuityAndroidTest {
         rule.mainClock.advanceTimeBy(CHAT_LIST_HEAD_INPUT_GATE_MILLIS + CHAT_LIST_ROW_PLACEMENT_MAX_MILLIS)
         rule.onNodeWithTag("chat.row.$firstRow").performClick()
         assertEquals(1, opens)
+    }
+
+    /** The actual jump button keeps the retained viewport until the true head is presented. */
+    @Test
+    fun jumpToTopKeepsTheViewportWhileTheTrueHeadIsPending() {
+        val rows =
+            List(25) { index ->
+                val id = (index + 3).toString(16).padStart(64, '0')
+                chatRow(id, "Local group ${index + 3}", 100uL - index.toULong())
+            }
+        val fixture = ChatListHeldHeadDeviceFixture(rows)
+        rule.runOnUiThread {
+            controller.onCleared()
+            state.liveSubscriptionOverrides.chatList = fixture.subscriptions
+            controller = ChatsController(state, account) { _, _ -> emptyList() }
+        }
+        render(bindAccount = true)
+        rule.waitUntil(5_000) { !controller.isLoading && controller.items.size == rows.size - 1 }
+        assertTrue("the Chats window must start below the true head", rule.runOnIdle { controller.hasEarlierChats() })
+        val list = rule.onNodeWithTag("chats.list")
+        list.performScrollToIndex(10)
+        rule.waitForIdle()
+        val scroll = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        val retainedPosition = scroll.value()
+        assertTrue(retainedPosition > 0f)
+        val label = rule.activity.getString(R.string.scroll_to_top)
+        val jump = rule.onNodeWithContentDescription(label).assertIsDisplayed().fetchSemanticsNode()
+        val tapX = (jump.positionOnScreen.x + jump.size.width / 2f).roundToInt()
+        val tapY = (jump.positionOnScreen.y + jump.size.height / 2f).roundToInt()
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        assertTrue("could not inject a device tap at ($tapX, $tapY)", device.click(tapX, tapY))
+        try {
+            rule.waitUntil(5_000) { fixture.requested.isCompleted }
+        } catch (timeout: ComposeTimeoutException) {
+            throw AssertionError(
+                "No head request for tap at ($tapX, $tapY). Scroll $retainedPosition to ${scroll.value()}.",
+                timeout,
+            )
+        }
+        assertEquals(retainedPosition, scroll.value())
+        fixture.release.complete(Unit)
+        rule.waitUntil(5_000) { controller.items.size == rows.size && scroll.value() == 0f }
+        rule.onNodeWithTag("chat.row.${rows.first().groupIdHex}").assertExists()
+    }
+
+    /** A pointer can open a stationary deep row until a promotion crosses its viewport. */
+    @Test
+    fun deepViewportKeepsPointerInputDuringOffscreenHeadPromotion() {
+        val rows = List(32) { (it + 3).toString(16).padStart(64, '0') }
+        rule.runOnUiThread {
+            controller.applyChatListRow(chatRow(firstRow, "First local group", 200uL))
+            controller.applyChatListRow(chatRow(secondRow, "Second local group", 199uL))
+            rows.forEachIndexed { index, id ->
+                controller.applyChatListRow(chatRow(id, "Local group ${index + 3}", 100uL - index.toULong()))
+            }
+        }
+        rule.waitUntil(5_000) { controller.items.size == 34 }
+        render()
+        rule.onNodeWithTag("chats.list").performScrollToIndex(18)
+        val stationaryId = rows[16]
+        val stationaryRow = rule.onNodeWithTag("chat.row.$stationaryId").assertExists()
+        rule.onNodeWithTag("chat.row.${rows[2]}").assertDoesNotExist()
+        rule.mainClock.autoAdvance = false
+
+        /** Publishes and measures the new order without letting placement settle. */
+        fun promote(
+            id: String,
+            activity: ULong,
+        ) {
+            rule.runOnIdle {
+                controller.applyChatListRow(chatRow(id, "Promoted local group", activity))
+                controller.recompute(false)
+                assertEquals(id, controller.items.first().id)
+            }
+            repeat(2) { rule.mainClock.advanceTimeByFrame() }
+            rule.waitForIdle()
+        }
+
+        promote(rows[2], 300uL)
+        stationaryRow.performTouchInput {
+            down(center)
+            up()
+        }
+        rule.runOnIdle {
+            assertEquals(1, opens)
+            assertEquals(stationaryId, openedRowId)
+        }
+
+        rule.onNodeWithTag("chat.row.${rows[17]}").assertExists()
+        promote(rows[17], 400uL)
+        stationaryRow.performTouchInput {
+            down(center)
+            up()
+        }
+        rule.runOnIdle { assertEquals("a reorder through the viewport must block the tap", 1, opens) }
     }
 
     /** Active/archived viewports keep separate scroll state but share one interruptible horizontal transition owner. */
@@ -418,9 +530,47 @@ class ChatListContinuityAndroidTest {
         assertEquals(0, opens)
     }
 
+    /** Lists a body hit and dispatches its source before the first filename read finishes. */
+    @Test
+    fun bodySearchResultIsUsableWhileTheFirstFilenameReadWaits() {
+        val messageId = "e1".repeat(32)
+        val body = timelineRecord(messageId, 10uL, "Quarterly report").copy(groupIdHex = firstRow)
+        val filenameStarted = CompletableDeferred<Unit>()
+        val filenameReply = CompletableDeferred<Unit>()
+        val reader =
+            GlobalSearchTimelineReader { query ->
+                if (query.search == null) {
+                    filenameStarted.complete(Unit)
+                    filenameReply.await()
+                    timelinePage()
+                } else {
+                    timelinePage(body)
+                }
+            }
+        try {
+            search = GlobalSearchState(isOpen = true, query = "report")
+            render(messageReader = reader)
+            rule.waitUntil(5_000) { filenameStarted.isCompleted }
+            rule
+                .onNodeWithTag("global.search.result.$firstRow:$messageId")
+                .assertIsDisplayed()
+                .performClick()
+            rule.runOnIdle {
+                assertEquals(messageId, openedMessageId)
+                assertTrue(!filenameReply.isCompleted)
+            }
+        } finally {
+            filenameReply.complete(Unit)
+        }
+    }
+
     /** Composes the same screen and state callbacks used by MainShell, without creating a native account. */
     @OptIn(ExperimentalComposeUiApi::class)
-    private fun render(fadeProbe: Boolean = false) {
+    private fun render(
+        fadeProbe: Boolean = false,
+        bindAccount: Boolean = false,
+        messageReader: GlobalSearchTimelineReader? = null,
+    ) {
         val screen: @Composable () -> Unit = {
             WhiteNoiseTheme {
                 val scheme = MaterialTheme.colorScheme
@@ -428,15 +578,32 @@ class ChatListContinuityAndroidTest {
                 MaterialTheme(colorScheme = colors) {
                     Surface {
                         if (mounted) {
+                            if (bindAccount) LaunchedEffect(controller, account) { controller.bind(account) }
+                            val searchViewport =
+                                messageReader?.let { reader ->
+                                    val viewport = rememberGlobalSearchViewport()
+                                    remember(viewport, reader, account, state.runtimeGeneration) {
+                                        val owner = account to state.runtimeGeneration
+                                        viewport.messageResults.obtain(owner) { scope ->
+                                            GlobalSearchResultsController(reader, scope)
+                                        }
+                                        viewport
+                                    }
+                                }
                             ChatsScreen(
                                 appState = state,
                                 controller = controller,
                                 onOpenSettings = {},
-                                onOpenGroup = { _, _, _, _ -> opens++ },
+                                onOpenGroup = { row, messageId, _, _ ->
+                                    opens++
+                                    openedRowId = row.id
+                                    openedMessageId = messageId
+                                },
                                 selectedFolderId = selectedFolder,
                                 onSelectFolder = { selectedFolder = it },
                                 globalSearchState = search,
                                 onGlobalSearchStateChange = { transform -> search = transform(search) },
+                                searchViewport = searchViewport,
                             )
                         }
                     }
@@ -447,6 +614,10 @@ class ChatListContinuityAndroidTest {
             if (fadeProbe) {
                 // Keep editor focus but stop the OS keyboard from disabling the fade masks during capture.
                 InterceptPlatformTextInput(interceptor = { _, _ -> awaitCancellation() }) { screen() }
+            } else if (bindAccount) {
+                // In the shell, this anchor lifts Scroll to top above the New Message button.
+                val floatingControls = remember { FloatingDictationAnchor() }
+                CompositionLocalProvider(LocalFloatingDictationAnchor provides floatingControls) { screen() }
             } else {
                 screen()
             }

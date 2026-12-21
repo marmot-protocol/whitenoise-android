@@ -7,7 +7,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.state.PendingAttachment
-import kotlin.math.abs
 
 /**
  * Whether the conversation top bar should render a members-count subtitle.
@@ -206,23 +205,6 @@ internal fun isNearBottom(
     val tailDistanceFromViewport = layoutInfo.viewportStartOffset - newestVisible.offset
     val oversizedTailThreshold = viewportHeight / 4
     return tailDistanceFromViewport <= oversizedTailThreshold
-}
-
-/**
- * True when the target row has settled at the usable transcript top.
- *
- * Reversed offsets grow upward, so a row's top edge is its offset plus its
- * height and the transcript's top is the viewport's end offset.
- */
-internal fun isConversationItemTopAligned(
-    listState: LazyListState,
-    targetIndex: Int,
-    tolerancePx: Int = 1,
-    timelineViewport: ConversationTimelineViewport? = null,
-): Boolean {
-    val layoutInfo = (timelineViewport?.readingLayoutInfo() ?: listState.layoutInfo)
-    val target = layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex } ?: return false
-    return abs((target.offset + target.size) - layoutInfo.viewportEndOffset) <= tolerancePx.coerceAtLeast(0)
 }
 
 /**

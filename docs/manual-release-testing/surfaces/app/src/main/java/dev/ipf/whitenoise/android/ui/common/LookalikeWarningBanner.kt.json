@@ -60,6 +60,33 @@
         "test_ids": [
           "SEC-024"
         ]
+      },
+      {
+        "surface": "R.string.lookalike_warning_address_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/LookalikeWarningBanner.kt",
+        "anchor": "R.string.lookalike_warning_address_title",
+        "test_ids": [
+          "SEC-024",
+          "SEC-028"
+        ]
+      },
+      {
+        "surface": "Public profile picture warning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/LookalikeWarningBanner.kt",
+        "anchor": "R.string.lookalike_warning_picture_title",
+        "test_ids": [
+          "SEC-024",
+          "SEC-028"
+        ]
+      },
+      {
+        "surface": "Public profile picture warning explanation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/LookalikeWarningBanner.kt",
+        "anchor": "R.string.lookalike_warning_picture_body",
+        "test_ids": [
+          "SEC-024",
+          "SEC-028"
+        ]
       }
     ]
   },

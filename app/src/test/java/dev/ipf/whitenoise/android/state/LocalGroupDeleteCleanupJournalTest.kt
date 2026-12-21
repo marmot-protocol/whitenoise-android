@@ -13,6 +13,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -326,4 +331,57 @@ class LocalGroupDeleteCleanupJournalTest {
                 assertEquals(listOf(pending), journal.pending())
             }
         }
+
+    /** A concurrent stage during a cold empty startup hasPending() scan cannot be suppressed (#5663). */
+    @Test
+    fun concurrentStageDuringInitialHasPendingScanCannotBeSuppressed() {
+        val realDir = folder.newFolder("concurrent-has-pending")
+        val firstScan = AtomicBoolean(true)
+        val scanEntered = CountDownLatch(1)
+        val allowScanFinish = CountDownLatch(1)
+        val pausedDir =
+            object : File(realDir.path) {
+                /** Captures the empty listing before pausing so an unlocked scan would publish stale `false`. */
+                override fun listFiles(): Array<File>? {
+                    val snapshot = super.listFiles()
+                    if (firstScan.compareAndSet(true, false)) {
+                        scanEntered.countDown()
+                        allowScanFinish.await(5, TimeUnit.SECONDS)
+                    }
+                    return snapshot
+                }
+            }
+        val journal = LocalGroupDeleteCleanupJournal(pausedDir)
+        val failure = AtomicReference<Throwable?>()
+        val scanThread =
+            thread(name = "startup-has-pending") {
+                runCatching { journal.hasPending() }.onFailure { failure.compareAndSet(null, it) }
+            }
+        assertTrue("initial hasPending scan did not start", scanEntered.await(5, TimeUnit.SECONDS))
+
+        val stageFinished = CountDownLatch(1)
+        val stageThread =
+            thread(name = "delete-stage") {
+                runCatching { journal.stage(pending) }.onFailure { failure.compareAndSet(null, it) }
+                stageFinished.countDown()
+            }
+        // Wait until stage finishes (unlocked/CAS) or blocks on pendingLock before releasing the stale empty scan.
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+        while (stageFinished.count > 0 && stageThread.state != Thread.State.BLOCKED && System.nanoTime() < deadline) {
+            Thread.sleep(5L)
+        }
+        assertTrue(
+            "stage must finish or block on journal lock before releasing paused scan",
+            stageFinished.count == 0L || stageThread.state == Thread.State.BLOCKED,
+        )
+        allowScanFinish.countDown()
+        scanThread.join(5_000)
+        stageThread.join(5_000)
+        assertFalse("initial hasPending scan thread did not terminate", scanThread.isAlive)
+        assertFalse("stage thread did not terminate", stageThread.isAlive)
+        failure.get()?.let { throw AssertionError("unexpected worker failure", it) }
+
+        assertTrue("stale empty scan must not suppress staged cleanup", journal.hasPending())
+        assertEquals(listOf(pending), journal.pending())
+    }
 }

@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
@@ -28,7 +29,7 @@ private const val BUBBLE_CARD_FADE_END = 0.8f
 private const val GLYPH_FADE_END = 0.5f
 
 /** A card that rests without a border takes over the bubble's edge and fill over this last stretch. */
-private const val OUTLINE_HANDOVER_START = 0.85f
+internal const val SURFACE_MORPH_OUTLINE_HANDOVER_START = 0.85f
 private const val LANDING_CLIP_READY = 0.5f
 
 /**
@@ -157,7 +158,7 @@ private fun DrawScope.drawSurfaceMorph(
     val card = geometry.card
     val control = geometry.control
     val p = presence.coerceIn(0f, 1f)
-    val handover = if (card.outline.isSpecified) 0f else ramp(presence, OUTLINE_HANDOVER_START, 1f)
+    val handover = if (card.outline.isSpecified) 0f else ramp(presence, SURFACE_MORPH_OUTLINE_HANDOVER_START, 1f)
     val path = Path().apply { addRoundRect(shape) }
     val fill = 1f - handover
     val fillColor = lerp(control.fill, card.fill, p)
@@ -186,18 +187,24 @@ private fun DrawScope.drawSurfaceMorph(
 
 private const val PAGE_FADE_START = 0.35f
 
+/** Default page opacity for [drawSurfaceArrival]: starts immediately with a landing bubble, delayed without one. */
+internal fun surfaceArrivalPageAlpha(
+    landing: SurfaceMorphGeometry?,
+    presence: Float,
+): Float =
+    if (landing == null) {
+        ((presence - PAGE_FADE_START) / (1f - PAGE_FADE_START)).coerceAtLeast(0f)
+    } else {
+        presence
+    }
+
 /** Paints the native page once around the landing card and again only inside its moving outline. */
 internal fun DrawScope.drawSurfaceArrival(
     landing: SurfaceMorphGeometry?,
     presence: Float,
     colors: SurfaceMorphColors,
     ink: Float,
-    pageAlpha: Float =
-        if (landing == null) {
-            ((presence - PAGE_FADE_START) / (1f - PAGE_FADE_START)).coerceAtLeast(0f)
-        } else {
-            presence
-        },
+    pageAlpha: Float = surfaceArrivalPageAlpha(landing, presence),
     content: (DrawScope.() -> Unit)?,
 ) {
     val effectivePageAlpha = pageAlpha * ink
@@ -213,6 +220,45 @@ internal fun DrawScope.drawSurfaceArrival(
     }
     landing?.let { drawClippedSurfaceMorph(it, presence, colors, ink, content) }
 }
+
+/**
+ * Draws [block] composited at [alpha] within [bounds]. When [backdrop] is an opaque solid color
+ * already painted across [bounds], paints [block] directly and blends a matching [backdrop]
+ * scrim (or [BlendMode.Modulate] over pure black) — avoiding an offscreen GPU render target.
+ */
+internal fun DrawScope.drawAtAlphaOverOpaque(
+    bounds: Rect,
+    alpha: Float,
+    backdrop: Color,
+    block: DrawScope.() -> Unit,
+) {
+    val clamped = alpha.coerceIn(0f, 1f)
+    if (clamped <= 0f) return
+    if (clamped >= 1f) {
+        block()
+        return
+    }
+    if (backdrop.isSpecified && backdrop.alpha >= 1f) {
+        block()
+        if (backdrop == Color.Black) {
+            drawRect(
+                Color(clamped, clamped, clamped, 1f),
+                topLeft = bounds.topLeft,
+                size = bounds.size,
+                blendMode = BlendMode.Modulate,
+            )
+        } else {
+            val quantizedAlpha = (clamped * MAX_CHANNEL_BYTE + ROUND_HALF).toInt().coerceIn(0, MAX_CHANNEL_BYTE)
+            val scrimAlpha = (MAX_CHANNEL_BYTE - quantizedAlpha) / MAX_CHANNEL_BYTE.toFloat()
+            drawRect(backdrop, topLeft = bounds.topLeft, size = bounds.size, alpha = scrimAlpha)
+        }
+        return
+    }
+    drawAtAlpha(bounds, clamped, block)
+}
+
+private const val MAX_CHANNEL_BYTE = 255
+private const val ROUND_HALF = 0.5f
 
 /** Draws [block] composited at [alpha] within [bounds]. */
 internal fun DrawScope.drawAtAlpha(

@@ -13,4 +13,7 @@
     <string name="media_external_open_confirm_type">Type de fichier : %1$s</string>
     <string name="media_external_open_confirm_type_with_mime">Type de fichier : %1$s (%2$s)</string>
     <string name="media_external_open_confirm_action">Ouvrir</string>
+    <string name="media_external_open_dont_ask_again">Ne plus demander</string>
+    <string name="ask_before_opening_files">Demander avant d’ouvrir des fichiers dans d’autres applications</string>
+    <string name="explanation_privacy_external_files">Ce réglage s’applique à tous les comptes sur cet appareil. Vous verrez toujours un avertissement avant d’installer une application.</string>
 </resources>

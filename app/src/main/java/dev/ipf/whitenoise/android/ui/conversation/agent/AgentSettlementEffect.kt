@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.isOpenSubagentTask
+import dev.ipf.whitenoise.android.core.agent.isSubagentTask
 import dev.ipf.whitenoise.android.state.AGENT_RECENT_SETTLEMENTS
 import dev.ipf.whitenoise.android.state.AGENT_SETTLEMENT_KINDS
 import dev.ipf.whitenoise.android.state.AgentRequestProgress
@@ -33,7 +34,6 @@ import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /** Native history carries durable requests and confirmations superseded by later item edits. */
@@ -46,7 +46,22 @@ internal fun ObserveAgentSettlements(
 ) {
     val account = controller.conversationAccountRef ?: return
     val group = controller.group.groupIdHex
-    val targets = remember(rows, threadTask) { agentRequestTargets(rows, threadTask) }
+    val taskInputs =
+        remember(rows) {
+            rows.mapNotNull { row ->
+                if (row.agentItem?.state in OPEN_STATES) row.subagentTaskInput() else null
+            }
+        }
+    val subagentIds =
+        remember(controller, taskInputs) {
+            taskInputs
+                .filter { controller.agentTimeline.itemFor(it)?.isSubagentTask() == true }
+                .mapTo(HashSet()) { it.rowId }
+        }
+    val targets =
+        remember(rows, threadTask, subagentIds) {
+            agentRequestTargets(rows, threadTask) { it.messageIdHex in subagentIds }
+        }
     val replay = progress.requestReplay()
     val ids = replay.admittedIds
     val revision = progress.historyRevision
@@ -93,13 +108,11 @@ internal fun ObserveAgentSettlementEvents(
     val admitted = progress.hasAdmittedRequests
     LaunchedEffect(controller, progress, account, group, admitted) {
         if (!admitted) return@LaunchedEffect
-        // A receipt can arrive after the recovery read. Reconnect only while a model is waiting.
+        // A receipt can arrive after the recovery read, even when only a Stop is outstanding.
         var retry = STREAM_RETRY_MS
-        while (true) {
+        while (progress.hasAdmittedRequests) {
             progress.watchSettlementStream { readSettlementStream(controller, progress, account, group) }
             delay(retry)
-            // An unrelated request can keep this effect mounted until a later model selection.
-            snapshotFlow { progress.hasPendingModelReceipt }.first { it }
             retry = (retry * 2).coerceAtMost(MAX_STREAM_RETRY_MS)
         }
     }
@@ -112,13 +125,15 @@ private suspend fun readSettlementStream(
     account: String,
     group: String,
 ) {
-    val opening = progress.requestReplay().models.keys
-    val kinds = if (opening.isEmpty()) AGENT_SETTLEMENT_KINDS else AGENT_SETTLEMENT_KINDS + AgentItemReader.REQUEST_KIND
-    val limit = if (opening.isNotEmpty()) AGENT_RECENT_SETTLEMENTS else 1u
+    val opening = progress.admittedEventIds
+    if (opening.isEmpty()) return
+    val kinds = AGENT_SETTLEMENT_KINDS + AgentItemReader.REQUEST_KIND
+
+    @Suppress("MissingUseCall") // The following stream.use owns the subscription.
     val stream =
         withContext(NonCancellable) {
             controller.appState.marmotIo {
-                subscribeMessages(account, group, limit, kinds)
+                subscribeMessages(account, group, AGENT_RECENT_SETTLEMENTS, kinds)
             }
         }
     stream.use {
@@ -147,9 +162,9 @@ private fun AgentRequestProgress.applySettlementSnapshot(
         observeModelSettlements(it.agentModelSettlements())
         confirm(it.sender, it.tags.agentSettlementIds())
     }
-    // A full page without the admitted request may have pushed its receipt out too.
+    // A full page can hide an older receipt for a request that was already pending at registration.
     if (opening.isNotEmpty() && snapshot.size.toUInt() == AGENT_RECENT_SETTLEMENTS) {
-        recoverMissingRequests(opening - snapshot.map { it.messageIdHex }.toSet())
+        recoverUnsettledSnapshotRequests(opening, snapshot.mapTo(mutableSetOf()) { it.messageIdHex })
     }
 }
 
@@ -187,31 +202,44 @@ private suspend fun observeAgentDeliveryFailures(
     }
 }
 
+/** Keeps agent controls and both item and ordinary-message settlement receipts in the observation. */
+internal fun TimelineMessageRecordFfi.isAgentSettlementRow() = agentItem != null || tags.agentSettlementIds().any()
+
 /** History targets for the activity page and any open thread parent outside that page. */
 internal fun agentRequestTargets(
     rows: List<TimelineMessageRecordFfi>,
     threadTask: AgentItem? = null,
+    isSubagent: (TimelineMessageRecordFfi) -> Boolean = ::isSubagentTaskRow,
 ): List<AgentRequestTarget> =
     buildList {
-        rows.mapNotNullTo(this) { it.requestTarget() }
+        rows.mapNotNullTo(this) { requestTarget(it, isSubagent) }
         val parent = threadTask?.takeIf { it.isOpenSubagentTask() }
         if (parent != null && rows.none { it.messageIdHex == parent.rowId }) {
             add(AgentRequestTarget(parent.rowId, parent.agentPubkeyHex))
         }
     }
 
+/** Classifies a task that was read outside a conversation's shared presentation. */
+private fun isSubagentTaskRow(row: TimelineMessageRecordFfi): Boolean {
+    val input = row.subagentTaskInput() ?: return false
+    return AgentItemReader.read(input)?.isSubagentTask() == true
+}
+
 /** Only open rows offering controls can restore a pending request. */
-private fun TimelineMessageRecordFfi.requestTarget(): AgentRequestTarget? {
-    val item =
-        agentItem?.takeUnless { deleted || invalidationStatus != null || it.state !in OPEN_STATES } ?: return null
+private fun requestTarget(
+    row: TimelineMessageRecordFfi,
+    isSubagent: (TimelineMessageRecordFfi) -> Boolean,
+): AgentRequestTarget? {
+    val unavailable = row.deleted || row.invalidationStatus != null
+    val item = row.agentItem?.takeUnless { unavailable || it.state !in OPEN_STATES } ?: return null
     val canAct =
         when (item.itemType) {
             "session" -> !item.session.isNullOrBlank()
             "turn", "approval", "question" -> true
-            "task" -> asSubagentTask() != null
+            "task" -> isSubagent(row)
             else -> false
         }
-    return AgentRequestTarget(messageIdHex, sender, isSession = item.itemType == "session").takeIf { canAct }
+    return AgentRequestTarget(row.messageIdHex, row.sender, isSession = item.itemType == "session").takeIf { canAct }
 }
 
 /** Shows a transient notice that an agent request was not delivered. */

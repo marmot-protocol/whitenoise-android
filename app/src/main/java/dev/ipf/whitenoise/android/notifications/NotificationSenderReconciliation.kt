@@ -73,7 +73,8 @@ internal fun contactAvatarPerson(
         .setImportant(person.isImportant)
         .setIcon(
             androidx.core.graphics.drawable.IconCompat.createWithBitmap(
-                bitmap ?: notificationMonogramBitmap(person.name?.toString().orEmpty(), person.key.orEmpty()),
+                bitmap?.let(dev.ipf.whitenoise.android.media.DisplayBitmaps::ensureSoftware)
+                    ?: notificationMonogramBitmap(person.name?.toString().orEmpty(), person.key.orEmpty()),
             ),
         ).build()
 

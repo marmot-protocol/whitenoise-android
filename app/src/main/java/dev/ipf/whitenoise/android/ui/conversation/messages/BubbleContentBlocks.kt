@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -17,8 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
@@ -31,21 +28,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
@@ -69,7 +62,6 @@ import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
 import dev.ipf.whitenoise.android.ui.TtsLeafHighlightResolver
 import dev.ipf.whitenoise.android.ui.TtsSentenceActions
 import dev.ipf.whitenoise.android.ui.TtsSentenceLayoutReporter
-import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.common.rememberedMessageBubbleTime
 import dev.ipf.whitenoise.android.ui.conversation.ConversationUiTrace
 import dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptWithFooter
@@ -101,6 +93,7 @@ import dev.ipf.whitenoise.android.ui.conversation.share.UserShareViewAction
 import dev.ipf.whitenoise.android.ui.conversation.share.VCARD_MIME_TYPE
 import dev.ipf.whitenoise.android.ui.conversation.share.openSharedLocation
 import dev.ipf.whitenoise.android.ui.conversation.traceConversationUiSection
+import dev.ipf.whitenoise.android.ui.rememberMarkdownCollapsedCut
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import dev.ipf.whitenoise.android.ui.ttsSentenceAccessibilityActions
 
@@ -559,7 +552,6 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
     val layoutDirection = LocalLayoutDirection.current
     var lastLineLayout by remember(record.messageIdHex, bodyText) { mutableStateOf<TextLayoutResult?>(null) }
     val readMoreLabel = stringResource(R.string.message_read_more)
-    val readMoreStyle = SpanStyle(color = bubbleContentColor, fontWeight = FontWeight.Bold)
     if (bodyText != null) {
         val markdownDocument =
             messageMarkdownDocumentForDisplayedBody(
@@ -608,17 +600,16 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
         val maxBodyHeightDp =
             with(density) { (lineHeightPx * MESSAGE_COLLAPSE_LINE_LIMIT).toDp() }
         val maxBodyHeightPx = with(density) { maxBodyHeightDp.roundToPx() }
-        var measuredBodyHeightPx by
-            remember(record.messageIdHex, bodyText) {
-                mutableStateOf<Int?>(null)
-            }
-        val bodyIsCollapsed =
-            ttsBodyIsCollapsed(
-                collapseEnabled = collapsible,
-                measuredBodyHeightPx = measuredBodyHeightPx,
-                maxBodyHeightPx = maxBodyHeightPx,
-            )
-        val bodyCollapsePending = collapsible && measuredBodyHeightPx == null
+        val collapsedMarkdownHeight =
+            maxBodyHeightDp.takeIf { collapsible && renderMarkdownBody && showMessageTextBody }
+        val markdownBlocksCut =
+            rememberMarkdownCollapsedCut(markdownDocument, collapsedMarkdownHeight, representedEventIds)
+        val heightTracker = remember(record.messageIdHex, bodyText) { BubbleBodyHeightTracker() }
+        val ttsActiveForRow =
+            ttsLeafHighlightResolver != null || ttsSentenceLayoutReporter != null || ttsSentenceActions != null
+        val exceedsCollapseLimit = heightTracker.exceedsCollapseLimit || markdownBlocksCut
+        val bodyIsCollapsed = collapsible && exceedsCollapseLimit
+        val bodyCollapsePending = heightTracker.isCollapsePending(collapsible, ttsActiveForRow)
         val presentedTtsLeafHighlightResolver =
             activeTtsLeafHighlightResolver(
                 resolver = ttsLeafHighlightResolver,
@@ -630,11 +621,9 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                 textSelectionMode || bodyIsCollapsed || bodyCollapsePending
             }
         val bodyMeasurementModifier =
-            Modifier.onSizeChanged {
-                measuredBodyHeightPx = it.height
-            }
+            Modifier.onSizeChanged { heightTracker.onHeightMeasured(it.height, maxBodyHeightPx, ttsActiveForRow) }
         androidx.compose.runtime.SideEffect {
-            onCollapseEligibilityChanged(showMessageTextBody && (measuredBodyHeightPx ?: 0) > maxBodyHeightPx)
+            onCollapseEligibilityChanged(showMessageTextBody && exceedsCollapseLimit)
         }
         val highlightStyle =
             rememberTtsReadAloudHighlightStyle(
@@ -644,38 +633,7 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                 wordAccent = MaterialTheme.colorScheme.tertiary,
                 amoled = isAmoledSurfaceTheme(),
             )
-        var plainLayoutResult by remember(bodyText) { mutableStateOf<TextLayoutResult?>(null) }
-        var plainLayoutCoordinates by remember(bodyText) { mutableStateOf<LayoutCoordinates?>(null) }
-        if (presentedTtsSentenceLayoutReporter != null) {
-            LaunchedEffect(presentedTtsSentenceLayoutReporter, bodyText) {
-                presentedTtsSentenceLayoutReporter("plain", bodyText, plainLayoutResult, plainLayoutCoordinates)
-            }
-            DisposableEffect(presentedTtsSentenceLayoutReporter, bodyText) {
-                onDispose { presentedTtsSentenceLayoutReporter("plain", bodyText, null, null) }
-            }
-        }
-        val plainHighlight = presentedTtsLeafHighlightResolver?.invoke("plain", bodyText)
-        val searchMarking = LocalConversationSearchMarking.current
-        val searchNeedle = searchMarking?.needle?.takeIf { searchMarking.marks(record.messageIdHex) }
-        val searchHighlight =
-            remember(searchNeedle, bubbleContentColor) {
-                searchNeedle?.takeIf { it.isNotBlank() }?.let { needle ->
-                    // Tinting the bubble's own content colour keeps the marker readable on a white
-                    // incoming bubble, a tinted outgoing one and any custom colour.
-                    MessageSearchHighlight(
-                        needle = needle,
-                        fill = bubbleContentColor.copy(alpha = MESSAGE_SEARCH_HIGHLIGHT_ALPHA),
-                    )
-                }
-            }
-        val plainSearchRanges =
-            remember(searchHighlight?.needle, bodyText) {
-                searchHighlight?.let { messageSearchMatchRanges(bodyText, it.needle) }.orEmpty()
-            }
-        val plainHighlightModifier =
-            Modifier
-                .ttsReadAloudHighlight(plainLayoutResult, plainHighlight, highlightStyle)
-                .messageSearchHighlight(plainLayoutResult, plainSearchRanges, searchHighlight)
+        val searchHighlight = rememberBubbleSearchHighlight(record.messageIdHex, bubbleContentColor)
         val messageTextBody: @Composable () -> Unit = {
             if (renderMarkdownBody) {
                 readAloudMessageSemantics(
@@ -711,6 +669,7 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                             ttsSentenceLayoutReporter = presentedTtsSentenceLayoutReporter,
                             searchHighlight = searchHighlight,
                             hiddenEventIds = representedEventIds,
+                            collapsedMaxBodyHeight = collapsedMarkdownHeight,
                         )
                     }
                 }
@@ -720,6 +679,18 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                     modifier = bodyMeasurementModifier,
                     messageContent = {
                         traceConversationUiSection(ConversationUiTrace.TEXT) {
+                            val plainBinding =
+                                rememberBubblePlainTextLayoutBinding(
+                                    bodyText = bodyText,
+                                    plainHighlight = presentedTtsLeafHighlightResolver?.invoke("plain", bodyText),
+                                    highlightStyle = highlightStyle,
+                                    searchHighlight = searchHighlight,
+                                    sentenceLayoutReporter = presentedTtsSentenceLayoutReporter,
+                                    onTextLayoutCallback = {
+                                        lastLineLayout = it
+                                        onPlainTextLayout(it)
+                                    },
+                                )
                             val sentenceActions =
                                 ttsSentenceAccessibilityActions(
                                     "plain",
@@ -731,6 +702,12 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                                     },
                                 )
                             ForwardTextActionsToMessageRow(sentenceActions)
+                            val semanticsModifier =
+                                if (sentenceActions.isNotEmpty()) {
+                                    Modifier.semantics { customActions = sentenceActions }
+                                } else {
+                                    Modifier
+                                }
                             Text(
                                 remember(bodyText) { EmojiShortcodes.annotate(AnnotatedString(bodyText)) },
                                 inlineContent = EmojiShortcodes.content(),
@@ -740,29 +717,11 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                                 fontStyle = if (deleted) FontStyle.Italic else null,
                                 modifier =
                                     plainTextSelectionModifier
-                                        .semantics { customActions = sentenceActions }
-                                        .then(plainHighlightModifier)
-                                        .onGloballyPositioned { coordinates ->
-                                            plainLayoutCoordinates = coordinates
-                                            presentedTtsSentenceLayoutReporter?.invoke(
-                                                "plain",
-                                                bodyText,
-                                                plainLayoutResult,
-                                                coordinates,
-                                            )
-                                        },
+                                        .then(semanticsModifier)
+                                        .then(plainBinding.highlightModifier)
+                                        .then(plainBinding.positionedModifier),
                                 maxLines = if (collapsible) MESSAGE_COLLAPSE_LINE_LIMIT + 1 else Int.MAX_VALUE,
-                                onTextLayout = {
-                                    lastLineLayout = it
-                                    plainLayoutResult = it
-                                    presentedTtsSentenceLayoutReporter?.invoke(
-                                        "plain",
-                                        bodyText,
-                                        it,
-                                        plainLayoutCoordinates,
-                                    )
-                                    onPlainTextLayout(it)
-                                },
+                                onTextLayout = plainBinding.onTextLayout,
                             )
                         }
                     },
@@ -794,22 +753,7 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
             }
         }
         val readMoreFooter: @Composable () -> Unit = {
-            val (originModifier, expand) =
-                rememberMeasuredControlClick { origin ->
-                    onExpandAt?.invoke(origin) ?: onExpand()
-                }
-            Text(
-                readMoreLabel,
-                style = MaterialTheme.typography.bodyLarge,
-                color = readMoreStyle.color,
-                fontWeight = readMoreStyle.fontWeight,
-                modifier =
-                    Modifier.then(originModifier).clickable(
-                        onClickLabel = readMoreLabel,
-                        role = Role.Button,
-                        onClick = expand,
-                    ),
-            )
+            BubbleReadMoreAction(readMoreLabel, bubbleContentColor, onExpand, onExpandAt)
         }
         val bodyModifier =
             messageBubbleBodyModifier(
@@ -837,6 +781,7 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                     footer = {},
                     modifier = Modifier.fillMaxWidth(),
                     lastLineWidth = readLastLineWidth,
+                    forceCollapsed = markdownBlocksCut,
                 ) {
                     selectionWrapper(movableMessageTextBody)
                 }
@@ -857,6 +802,7 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                 lastLineWidth = { readLastLineWidth().takeIf { eventReferences.isEmpty() } },
                 lastLineBaseline = { readLastLineBaseline().takeIf { eventReferences.isEmpty() } },
                 allowInline = allowInlineFooter,
+                forceCollapsed = markdownBlocksCut,
             ) {
                 selectableMessageBody()
             }

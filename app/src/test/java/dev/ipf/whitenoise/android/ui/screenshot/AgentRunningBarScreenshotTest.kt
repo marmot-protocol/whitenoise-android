@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -112,7 +113,7 @@ class AgentRunningBarScreenshotTest : ShotsComposeTest() {
             bar(needsYou(1), working("Codex", "Claude"))
         }
 
-    /** The opened list: each working agent's name over its turn line and its own Stop. */
+    /** The opened list pairs each working agent's name with its Stop. */
     @Test fun workingListLight() {
         show("agent_working_list_light.png") { AgentWorkingList(working("Codex", "Claude", "Goose", "Aider")) }
     }
@@ -121,6 +122,14 @@ class AgentRunningBarScreenshotTest : ShotsComposeTest() {
     @Test fun workingListAmoledLargeRtl() =
         show("agent_working_list_amoled_large_rtl.png", dark = true, amoled = true, rtl = true) {
             AgentWorkingList(working("Codex", LONG_NAME))
+        }
+
+    @Test fun workingOneLight() = show("agent_working_one_light.png") { bar(null, working("Claude")) }
+
+    @Test fun workingOneUnansweredAmoledLargeRtl() =
+        show("agent_working_one_unanswered_amoled_large_rtl.png", dark = true, amoled = true, rtl = true) {
+            val row = working(LONG_NAME).single()
+            bar(null, listOf(row.copy(actions = row.actions.copy(noResponse = true))))
         }
 
     /** TalkBack reads the working agents' names, that the row is collapsed, and that it opens their Stops. */
@@ -165,7 +174,7 @@ class AgentRunningBarScreenshotTest : ShotsComposeTest() {
             .assertIsDisplayed()
     }
 
-    /** The open list closes with the row once fewer than two agents work, and the next pair starts closed. */
+    /** When the popup closes, the remaining agent is still named and its Stop targets only that agent. */
     @Test fun theListClosesWhenOneAgentIsLeft() {
         var names by mutableStateOf(listOf("Codex", "Claude", "Goose"))
         setContent(dark = false, amoled = false, rtl = false) { bar(null, working(*names.toTypedArray())) }
@@ -181,6 +190,12 @@ class AgentRunningBarScreenshotTest : ShotsComposeTest() {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(AGENT_WORKING_SUMMARY_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(AGENT_WORKING_LIST_TAG).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.agent_working_description, "Codex")).assertIsDisplayed()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.agent_turn_stop_description, "Codex"))
+            .assertTouchHeightIsEqualTo(48.dp)
+            .performClick()
+        assertEquals(listOf<Any>("Codex" to AgentRequest.Interrupt(context.getString(R.string.agent_turn_stop))), sent)
 
         names = listOf("Codex", "Claude")
         composeRule.waitForIdle()

@@ -15,7 +15,6 @@ import dev.ipf.whitenoise.android.core.DateTimeFormatState
 import dev.ipf.whitenoise.android.core.MessageDebugClassifier
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.TimelineRowKind
-import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.timelineRowKind
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
@@ -29,6 +28,7 @@ import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemRowContext
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemTimelineRow
 import dev.ipf.whitenoise.android.ui.conversation.agent.agentThreadDestination
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
+import dev.ipf.whitenoise.android.ui.conversation.composer.messageActionPolicy
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewerOpenRequest
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsQuickTransportViewportLock
@@ -75,7 +75,6 @@ internal fun TimelineRow(
     isActionMenuOpen: Boolean,
     onActionMenuOpenChange: (Boolean) -> Unit,
     onForwardMenuHandoff: () -> Unit = {},
-    onQuickReactionsSave: (List<String>) -> Unit,
     onReplyPreviewClick: (TimelineMessage) -> Unit,
     composerGate: ComposerGate,
     collapseLongMessages: Boolean,
@@ -205,7 +204,7 @@ internal fun TimelineRow(
                 }
                 TimelineRowKind.AgentItem -> {
                     val agentItem =
-                        remember(item.record, item.projected) { AgentItemReader.read(item.record, item.projected) }
+                        remember(controller, item.record, item.projected) { controller.agentTimeline.itemFor(item) }
                     if (agentItem != null) {
                         AgentItemTimelineRow(
                             agentItem = agentItem,
@@ -277,14 +276,13 @@ internal fun TimelineRow(
                     isActionMenuOpen = isActionMenuOpen,
                     onActionMenuOpenChange = onActionMenuOpenChange,
                     onForwardMenuHandoff = onForwardMenuHandoff,
-                    onQuickReactionsSave = onQuickReactionsSave,
                     onReplyPreviewClick = onReplyPreviewClick,
                     onBeforeBodyExpand = onBeforeBodyExpand,
                     onBeforeBodyCollapse = onBeforeBodyCollapse,
                     showSenderName = senderDecoration.showName,
                     showSenderAvatar = senderDecoration.showAvatar,
                     collapseLongMessages = collapseLongMessages,
-                    readOnly = composerGate != ComposerGate.COMPOSER,
+                    actionPolicy = composerGate.messageActionPolicy(controller),
                     ttsQuickTransportViewportLock = ttsQuickTransportViewportLock,
                     ttsSentenceLayoutSink = ttsSentenceLayoutSink,
                     onTtsSentenceSeek = onTtsSentenceSeek,

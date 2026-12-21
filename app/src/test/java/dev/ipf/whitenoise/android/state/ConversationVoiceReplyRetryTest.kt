@@ -45,6 +45,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.job
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
@@ -70,7 +71,8 @@ class ConversationVoiceReplyRetryTest {
     @Test
     fun voiceReplyHandsOffAtSeedAndTheFailedBubbleOwnsRetry() =
         runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
             val state = mediaSendReconciliationAppState()
             val target = "e1".repeat(32)
             val reference = mediaReference().copy(fileName = "voice-1000ms.m4a", mediaType = "audio/mp4")
@@ -79,7 +81,7 @@ class ConversationVoiceReplyRetryTest {
             val controller = voiceRetryController(state)
             val sender = ConversationMediaSender(state, controller, ApplicationProvider.getApplicationContext()) {}
             val handedOff = CompletableDeferred<Boolean>()
-            val review = voiceRetryReview(this, sender, handedOff)
+            val review = voiceRetryReview(this, sender, handedOff, deleteDispatcher = dispatcher)
             val recording =
                 java.io.File
                     .createTempFile("voice-reply", ".m4a")
@@ -93,8 +95,9 @@ class ConversationVoiceReplyRetryTest {
                 assertTrue(review.send(clip))
                 assertTrue("The seeded row must take the reply over", handedOff.await())
                 assertNull(review.clip)
-                assertFalse(recording.exists())
                 assertFalse(review.send(clip))
+                runCurrent()
+                assertFalse("The review must delete the recording after hand-off", recording.exists())
                 joinMutations(state)
                 assertEquals("Expected one failed upload, native calls: ${harness.calls}", 1, harness.uploads)
                 assertTrue(
@@ -113,6 +116,7 @@ class ConversationVoiceReplyRetryTest {
                 assertTrue("Retry must never touch a draft: ${harness.calls}", harness.draftCalls().isEmpty())
             } finally {
                 review.release()
+                runCurrent()
                 finishMediaFixture(controller, state)
                 Dispatchers.resetMain()
             }

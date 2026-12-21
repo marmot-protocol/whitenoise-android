@@ -13,11 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -26,7 +22,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.common.HoldClaim
 import dev.ipf.whitenoise.android.ui.common.PUBLIC_KEY_REVEAL_DURATION_MILLIS
 import dev.ipf.whitenoise.android.ui.common.PUBLIC_KEY_REVEAL_START_ALPHA
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
@@ -73,24 +68,14 @@ internal fun SettingsExpandedProfileKey(
     }
 }
 
-/** Optional quantum-safe readiness badge, QR glyph and chevron on the Settings profile row. */
+/** QR glyph and chevron on the Settings profile row. */
 @Composable
 @Suppress("FunctionNaming")
-internal fun SettingsProfileTrailing(
-    quantumSafeReady: Boolean = false,
-    badgeHoldClaim: HoldClaim? = null,
-) {
-    var showReadyDialog by remember(quantumSafeReady) { mutableStateOf(false) }
+internal fun SettingsProfileTrailing() {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     ) {
-        if (quantumSafeReady) {
-            QuantumSafeReadyBadge(
-                onClick = { showReadyDialog = true },
-                holdClaim = badgeHoldClaim,
-            )
-        }
         Icon(
             painter = painterResource(R.drawable.ic_settings_qr_code_2),
             contentDescription = null,
@@ -101,8 +86,5 @@ internal fun SettingsProfileTrailing(
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-    if (showReadyDialog && quantumSafeReady) {
-        QuantumSafeReadyDialog(onDismiss = { showReadyDialog = false })
     }
 }

@@ -9,7 +9,8 @@
         "anchor": "fun ChatScopedSettingPicker(",
         "test_ids": [
           "SET-100",
-          "SET-120"
+          "SET-120",
+          "SET-124"
         ]
       },
       {

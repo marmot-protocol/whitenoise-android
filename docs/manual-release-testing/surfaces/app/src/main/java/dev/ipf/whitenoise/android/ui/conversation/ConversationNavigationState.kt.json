@@ -1,0 +1,29 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationNavigationState.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ConversationBackHandler",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationNavigationState.kt",
+        "anchor": "fun ConversationBackHandler(",
+        "test_ids": [
+          "CON-013",
+          "CON-017",
+          "PRO-016"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "In-chat search target supersedes a pending return to the reading position",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationNavigationState.kt",
+        "anchor": "fun launchSearchTarget(",
+        "test_ids": [
+          "FIND-011"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

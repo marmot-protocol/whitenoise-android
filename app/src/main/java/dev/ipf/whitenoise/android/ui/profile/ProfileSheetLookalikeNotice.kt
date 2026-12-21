@@ -6,7 +6,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.ui.Modifier
 import dev.ipf.whitenoise.android.state.LookalikeMatchRequest
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.dismissLookalikeWarning
 import dev.ipf.whitenoise.android.ui.chats.newchat.StartChatErrorCard
 import dev.ipf.whitenoise.android.ui.chats.newchat.StartChatErrorUiState
 import dev.ipf.whitenoise.android.ui.common.LookalikeWarningBanner
@@ -19,8 +18,8 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 internal data class ProfileSheetLookalikeTarget(
     val targetHex: String?,
     val targetIsSelf: Boolean,
-    val candidateLabels: List<String>,
-    val nip05: String?,
+    val candidateLabel: String?,
+    val profile: ProfileSheetMetadata,
 )
 
 /** Chat-start error state and callbacks rendered below the profile identity block. */
@@ -47,36 +46,32 @@ internal fun ProfileSheetStatusBanners(
             .PeerKeyWarning(appState, accountRef, peer = targetHex)
     }
     val brandTrustHandled =
-        isOfficialOrBrandImpersonator(targetHex, target.candidateLabels.firstOrNull(), target.nip05)
-    val lookalikeMatch =
+        isOfficialOrBrandImpersonator(targetHex, target.candidateLabel, target.profile.nip05)
+    val lookalikeNotice =
         if (targetHex != null && !brandTrustHandled) {
             rememberLookalikeMatch(
                 LookalikeMatchRequest(
                     appState = appState,
                     accountRef = accountRef,
                     candidateHex = targetHex,
-                    candidateLabels = target.candidateLabels,
-                    candidateNip05 = target.nip05,
+                    candidateLabels = listOfNotNull(target.candidateLabel),
+                    candidateNip05 = target.profile.nip05,
+                    candidatePictureUrl = target.profile.pictureUrl,
                 ),
             )
         } else {
             null
         }
-    lookalikeMatch?.let { match ->
+    lookalikeNotice?.let { notice ->
         LookalikeWarningBanner(
-            match = match,
+            match = notice.match,
+            dismissEnabled = notice.dismissEnabled,
             modifier =
                 Modifier.padding(
                     horizontal = WhiteNoiseSpacing.CompactScreenMargin,
                     vertical = WhiteNoiseSpacing.Related,
                 ),
-            onDismiss = {
-                appState.dismissLookalikeWarning(
-                    accountRef = accountRef,
-                    candidateHex = targetHex,
-                    matchedHex = match.matchedAccountIdHex,
-                )
-            },
+            onDismiss = notice::dismiss,
         )
     }
     errors.startChatError?.let { error ->

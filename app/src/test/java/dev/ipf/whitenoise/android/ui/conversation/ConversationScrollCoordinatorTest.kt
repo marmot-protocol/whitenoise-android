@@ -564,6 +564,7 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
         assertEquals(landed, coordinator.bookmark(anchor(messageId = "transient", listIndex = 3)).anchor)
     }
 
+    /** Keeps one highlight active from before paging through the final reply placement. */
     @Test
     fun conversationScreenStartsReplyHighlightBeforeLoadingAndScrolling() {
         val screen = sourceFile("ConversationScreen.kt").motionOwnerSource()
@@ -574,41 +575,71 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
 
         assertTrue("reply target highlighting must start before paging", highlight >= 0 && load > highlight)
         assertTrue("the same highlight owner must span the scroll", center > load)
-        assertTrue(screen.contains("targetHighlight.clear()"))
+        val beginTarget = screen.functionBody("beginTranscriptTarget")
+        assertTrue(
+            "reply navigation clears the previous highlight through its owner",
+            "targetHighlight.clear()" in beginTarget,
+        )
     }
 
+    /** Holds both entry points to the same latest-wins checks across suspended page loads. */
     @Test
     fun conversationScreenRejectsSupersededReplyAndSearchNavigationAtPagingBoundaries() {
         val screen = sourceFile("ConversationScreen.kt").motionOwnerSource()
         val replyNavigation = screen.functionBody("navigateToReplyTarget")
-        val searchNavigation =
-            screen
-                .substringAfter("fun scrollToSearchMatch(match: ConversationSearchMatch)")
-                .substringBefore("fun closeSearch()")
+        val navigator = sourceFile("ConversationMessageNavigator.kt").readText()
+        val navigation = sourceFile("ConversationNavigationState.kt").readText()
+        val searchTarget = navigator.functionBody("navigateToSearchTarget")
+        val launchTarget = navigation.functionBody("launchSearchTarget")
+        val cancelQuery = navigation.functionBody("cancelForSearchQueryChange")
+        val cancelReader = navigation.functionBody("cancelForReaderScroll")
         val searchCallbacks =
-            screen
+            sourceFile("ConversationTopBarSlot.kt")
+                .readText()
                 .substringAfter("onSearchQueryChange = {")
                 .substringBefore("onCloseSearch = headerInputs.closeSearch")
 
         assertTrue(
-            "reply navigation must register with the shared owner",
-            "targetNavigation.begin()" in replyNavigation,
+            "reply navigation must register with the shared owner before launching",
+            replyNavigation.indexOf("navigationState.beginTranscriptTarget()") in
+                0 until replyNavigation.indexOf("launchTranscriptNavigation(scope)"),
         )
+        val replyLoad = "controller.loadMessageAvailability(targetMessageId, isCurrent = navigationRequest::isCurrent)"
+        val replyCheck = replyNavigation.lastIndexOf("if (!navigationRequest.isCurrent())")
         assertTrue(
             "reply navigation must re-check ownership after paging and before centering",
-            replyNavigation.indexOf("val availability = controller.loadMessageAvailability") <
-                replyNavigation.lastIndexOf("if (!navigationRequest.isCurrent())") &&
-                replyNavigation.lastIndexOf("if (!navigationRequest.isCurrent())") <
-                replyNavigation.indexOf("centerTimelineItemAt"),
+            replyNavigation.indexOf(replyLoad) in 0 until replyCheck &&
+                replyCheck < replyNavigation.indexOf("centerTimelineItemAt"),
         )
-        assertEquals(2, Regex("targetNavigation.begin\\(\\)").findAll(searchNavigation).count())
-        assertEquals(
-            2,
-            Regex("if \\(!available \\|\\| !navigationRequest.isCurrent\\(\\)\\)")
-                .findAll(searchNavigation)
-                .count(),
+        val navigatorOnOneLine = navigator.lineSequence().joinToString(" ") { it.trim() }
+        val indexedTarget = "controller.loadSearchResultMessageAvailable(match, isCurrent)"
+        val knownIdTarget = "controller.loadUntilMessageAvailable(messageIdHex, isCurrent = isCurrent)"
+        assertTrue(
+            "both search entry points run their distinct loaders through the same admission and placement",
+            indexedTarget in navigatorOnOneLine &&
+                knownIdTarget in navigatorOnOneLine &&
+                "navigationState.launchSearchTarget(scope)" in searchTarget,
         )
-        assertEquals(2, Regex("targetNavigation.cancel\\(\\)").findAll(searchCallbacks).count())
+        val claim = launchTarget.indexOf("targetNavigation.begin()")
+        val join = launchTarget.indexOf("previousSearchJob?.join()")
+        assertTrue(
+            "search claims navigation, waits for the cancelled job, then rechecks ownership before loading",
+            launchTarget.indexOf("previousSearchJob?.cancel()") in 0 until claim &&
+                join > claim &&
+                launchTarget.indexOf("if (navigationRequest.isCurrent()) navigate(navigationRequest)") > join,
+        )
+        val postLoad = searchTarget.indexOf("if (!loaded || !navigationRequest.isCurrent())")
+        assertTrue(
+            "search rechecks ownership after loading and before centering",
+            postLoad in 0 until searchTarget.indexOf("centerTimelineItemAt"),
+        )
+        assertEquals(2, Regex("cancelForSearchQueryChange\\(\\)").findAll(searchCallbacks).count())
+        assertTrue(
+            "both query edits cancel the search job and invalidate the target request",
+            "searchJob?.cancel()" in cancelQuery &&
+                "cancelForReaderScroll()" in cancelQuery &&
+                "targetNavigation.cancel()" in cancelReader,
+        )
     }
 
     /** Expanding a message cancels a reply or search jump still loading before it captures the reading position. */
@@ -624,6 +655,7 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
         )
     }
 
+    /** A superseded or incomplete jump cannot highlight its target or mark a mention read. */
     @Test
     fun conversationScreenHighlightsOnlyCompletedCenteringCommands() {
         val screen = sourceFile("ConversationScreen.kt").motionOwnerSource()
@@ -636,7 +668,7 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
                 .substringAfter("fun jumpToNextUnreadMention()")
                 .substringBefore("/** Remembers the jump")
         val positioned = mention.indexOf("val reached = approachMention(targetMessageId, navigationRequest)")
-        val guard = mention.indexOf("if (!reached || !navigationRequest.isCurrent()) return@launch")
+        val guard = mention.indexOf("if (!reached || !navigationRequest.isCurrent()) return@launchTranscriptNavigation")
         val read = mention.indexOf("controller.markReadUpTo(targetMessageId)")
         val highlight = mention.indexOf("showTransientMessageHighlight(targetMessageId)")
         assertTrue(positioned >= 0 && guard > positioned && read > guard && highlight > read)
@@ -655,10 +687,12 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
         val recoveryEffect =
             "searchTargetRetryRecoveryEffect(navigationState.focusTargetRetry, controller.error != null)"
         val focus = screen.substringAfter(recoveryEffect).substringBefore("// A settled visible anchor")
+        val beginFocus = screen.functionBody("beginRouteFocus")
         assertTrue("explicit Retry must restart the focus effect", "focusTargetRetry.generation" in focus)
         assertTrue(
             "a newer focus must acquire navigation ownership, which clears the earlier failed request",
-            "navigationState.targetNavigation.begin()" in focus &&
+            "navigationState.beginRouteFocus()" in focus &&
+                "return targetNavigation.begin()" in beginFocus &&
                 "MessageTargetNavigationOwner(onOwnershipChanged = focusTargetRetry::clear)" in screen,
         )
         assertTrue(

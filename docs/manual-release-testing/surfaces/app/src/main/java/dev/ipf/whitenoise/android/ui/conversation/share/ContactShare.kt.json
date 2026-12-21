@@ -10,6 +10,14 @@
         "test_ids": [
           "MED-029"
         ]
+      },
+      {
+        "surface": "ContactShareReadEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/ContactShare.kt",
+        "anchor": "fun ContactShareReadEffect(",
+        "test_ids": [
+          "MED-014"
+        ]
       }
     ],
     "source_coverage": [

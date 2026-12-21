@@ -13,4 +13,7 @@
     <string name="media_external_open_confirm_type">Тип файла: %1$s</string>
     <string name="media_external_open_confirm_type_with_mime">Тип файла: %1$s (%2$s)</string>
     <string name="media_external_open_confirm_action">Открыть</string>
+    <string name="media_external_open_dont_ask_again">Больше не спрашивать</string>
+    <string name="ask_before_opening_files">Спрашивать перед открытием файлов в других приложениях</string>
+    <string name="explanation_privacy_external_files">Настройка действует для всех аккаунтов на этом устройстве. Перед установкой приложения вы по-прежнему увидите предупреждение.</string>
 </resources>

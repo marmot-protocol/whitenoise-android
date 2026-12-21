@@ -66,7 +66,7 @@ Do a split as a pure move, in its own commit or PR, before any behaviour change.
 - Source-text tests that read the file must read every split part. Use the
   existing helpers: `chatsControllerSource()` in `ChatsControllerSourceFiles.kt`,
   `conversationControllerSource()` in `SourceBlockTestHelpers.kt`, and
-  `splitOwnerFiles(...)` in `NotificationOwnerSourceFiles.kt`. When you split a
+  `notificationDeliveryControllerFiles()` in `NotificationOwnerSourceFiles.kt`. When you split a
   file that a source test reads directly, add a helper of the same shape and
   switch the test to it in the same change.
 - Update the size ratchet baseline in the same change (below).

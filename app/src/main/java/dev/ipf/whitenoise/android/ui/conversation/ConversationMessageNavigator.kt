@@ -33,7 +33,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 
 /**
  * Moves the transcript to one target message (a reply preview's original, a search match, a kept message or a
@@ -168,52 +167,51 @@ internal class ConversationMessageNavigator(
      * highlighting it and telling the viewer when it is missing or could not be loaded.
      */
     fun navigateToReplyTarget(item: TimelineMessage) {
-        navigationState.searchJob?.cancel()
-        navigationState.targetHighlight.clear()
-        navigationState.navigateReplyJob?.cancel()
-        val navigationRequest = navigationState.targetNavigation.begin()
-        navigationState.navigateReplyJob =
-            scope.launch {
-                if (!navigationRequest.isCurrent()) return@launch
-                val targetMessageId = controller.replyTargetMessageId(item)
-                if (targetMessageId == null) {
-                    appState.present(R.string.toast_original_message_unavailable)
-                    return@launch
-                }
-                navigationState.targetHighlight.highlightWhile(targetMessageId) {
-                    if (!navigationRequest.isCurrent()) return@highlightWhile false
-                    val availability = controller.loadMessageAvailability(targetMessageId)
-                    if (!navigationRequest.isCurrent()) return@highlightWhile false
-                    when (availability) {
-                        MessageAvailability.AVAILABLE -> Unit
-                        MessageAvailability.MISSING -> {
-                            appState.present(R.string.toast_original_message_unavailable)
-                            return@highlightWhile false
-                        }
-                        MessageAvailability.RETRYABLE -> {
-                            appState.present(R.string.error_loaded_content_kept)
-                            return@highlightWhile false
-                        }
+        val navigationRequest = navigationState.beginTranscriptTarget()
+        navigationState.launchTranscriptNavigation(scope) {
+            if (!navigationRequest.isCurrent()) return@launchTranscriptNavigation
+            val targetMessageId = controller.replyTargetMessageId(item)
+            if (targetMessageId == null) {
+                appState.present(R.string.toast_original_message_unavailable)
+                return@launchTranscriptNavigation
+            }
+            navigationState.targetHighlight.highlightWhile(targetMessageId) {
+                if (!navigationRequest.isCurrent()) return@highlightWhile false
+                val availability =
+                    controller.automaticPaging.whileExplicitNavigationRuns {
+                        controller.loadMessageAvailability(targetMessageId, isCurrent = navigationRequest::isCurrent)
                     }
-                    // Resolve the target in the rendered (edit-filtered) list the
-                    // LazyColumn shows — an unfiltered index is off by the edits above it.
-                    val timelineIndex =
-                        controller.timeline
-                            .filter(::conversationTimelineRowVisible)
-                            .indexOfFirst { it.record.messageIdHex == targetMessageId }
-                    if (timelineIndex < 0) {
+                if (!navigationRequest.isCurrent()) return@highlightWhile false
+                when (availability) {
+                    MessageAvailability.AVAILABLE -> Unit
+                    MessageAvailability.MISSING -> {
                         appState.present(R.string.toast_original_message_unavailable)
                         return@highlightWhile false
                     }
-                    if (!navigationRequest.isCurrent()) return@highlightWhile false
-                    centerTimelineItemAt(
-                        targetMessageId,
-                        requireNotNull(currentTimelineListIndex(targetMessageId)),
-                        ConversationScrollReason.Reply,
-                        skipIfFullyVisible = true,
-                    )
+                    MessageAvailability.RETRYABLE -> {
+                        appState.present(R.string.error_loaded_content_kept)
+                        return@highlightWhile false
+                    }
                 }
+                // Resolve the target in the rendered (edit-filtered) list the
+                // LazyColumn shows — an unfiltered index is off by the edits above it.
+                val timelineIndex =
+                    controller.timeline
+                        .filter(::conversationTimelineRowVisible)
+                        .indexOfFirst { it.record.messageIdHex == targetMessageId }
+                if (timelineIndex < 0) {
+                    appState.present(R.string.toast_original_message_unavailable)
+                    return@highlightWhile false
+                }
+                if (!navigationRequest.isCurrent()) return@highlightWhile false
+                centerTimelineItemAt(
+                    targetMessageId,
+                    requireNotNull(currentTimelineListIndex(targetMessageId)),
+                    ConversationScrollReason.Reply,
+                    skipIfFullyVisible = true,
+                )
             }
+        }
     }
 
     /**
@@ -247,11 +245,13 @@ internal class ConversationMessageNavigator(
                             .any { canonicalMessageId(it) == target }
                     },
                     loadWindow = {
-                        scrollCoordinator.retryAcrossHostInterruptions(
-                            ownsNavigation = ::ownsScrollIntent,
-                            interruptible = { it == MessageAvailability.RETRYABLE },
-                            superseded = MessageAvailability.RETRYABLE,
-                        ) { controller.loadMessageAvailability(target, isCurrent = ::ownsScrollIntent) }
+                        controller.automaticPaging.whileExplicitNavigationRuns {
+                            scrollCoordinator.retryAcrossHostInterruptions(
+                                ownsNavigation = ::ownsScrollIntent,
+                                interruptible = { it == MessageAvailability.RETRYABLE },
+                                superseded = MessageAvailability.RETRYABLE,
+                            ) { controller.loadMessageAvailability(target, isCurrent = ::ownsScrollIntent) }
+                        }
                     },
                     loadedRecord = { controller.timeline.firstOrNull { it.record.messageIdHex == target }?.projected },
                     center = { isUnavailable ->
@@ -286,105 +286,86 @@ internal class ConversationMessageNavigator(
         bookmark: ConversationScrollBookmark,
         ownsNavigation: () -> Boolean,
     ): Boolean =
-        scrollCoordinator.restoreReaderAfterLanding(
-            bookmark = bookmark,
-            ownsNavigation = ownsNavigation,
-            resolveAnchorIndex = resolveScrollAnchorIndex,
-            rematerialize = { id ->
-                controller.loadMessageAvailability(id) == MessageAvailability.AVAILABLE
-            },
-            returnToNewest = {
-                controller.loadToNewestEdge(stillWanted = ownsNavigation)
-                withFrameNanos { }
-                tailIndex.value
-            },
-        )
+        controller.automaticPaging.whileExplicitNavigationRuns {
+            scrollCoordinator.restoreReaderAfterLanding(
+                bookmark = bookmark,
+                ownsNavigation = ownsNavigation,
+                resolveAnchorIndex = resolveScrollAnchorIndex,
+                rematerialize = { id ->
+                    controller.loadMessageAvailability(id, isCurrent = ownsNavigation) == MessageAvailability.AVAILABLE
+                },
+                returnToNewest = {
+                    controller.loadToNewestEdge(stillWanted = ownsNavigation, warmEventCards = false)
+                    withFrameNanos { }
+                    tailIndex.value
+                },
+            )
+        }
 
     /**
      * Centers and highlights a kept message when the open transcript still holds it. It supersedes earlier
      * navigation like a reply jump does, so a mention jump that fails afterwards cannot scroll the reader away.
      */
     fun jumpToKeptMessage(messageIdHex: String) {
-        navigationState.searchJob?.cancel()
-        navigationState.targetHighlight.clear()
-        navigationState.navigateReplyJob?.cancel()
         // A kept-message jump is a newer navigation, so a search return still paging back stops (#4224).
-        val navigationRequest = navigationState.targetNavigation.begin()
-        navigationState.navigateReplyJob =
-            scope.launch {
-                val visibleRows = controller.timeline.filter(::conversationTimelineRowVisible)
-                val timelineIndex = visibleRows.indexOfFirst { it.record.messageIdHex == messageIdHex }
-                if (timelineIndex < 0 || !navigationRequest.isCurrent()) return@launch
-                val centered =
-                    centerTimelineItemAt(
-                        messageIdHex,
-                        conversationTimelineListIndex(
-                            timelineIndex = timelineIndex,
-                            timelineSize = visibleRows.size,
-                            trailingRowCount = controller.conversationTrailingRowCount(visibleRows.size),
-                        ),
-                        ConversationScrollReason.Search,
-                    )
-                if (centered && navigationRequest.isCurrent()) showTransientMessageHighlight(messageIdHex)
-            }
-    }
-
-    /** Centers and highlights a loaded search row only while its navigation request remains current. */
-    private suspend fun centerLoadedSearchMessage(
-        messageIdHex: String,
-        navigationRequest: MessageTargetNavigationOwner.Request,
-    ) {
-        if (!navigationRequest.isCurrent()) return
-        val timelineIndex =
-            controller.timeline
-                .filter(::conversationTimelineRowVisible)
-                .indexOfFirst { it.record.messageIdHex == messageIdHex }
-        if (timelineIndex >= 0 && navigationRequest.isCurrent()) {
+        val navigationRequest = navigationState.beginTranscriptTarget()
+        navigationState.launchTranscriptNavigation(scope) {
+            val visibleRows = controller.timeline.filter(::conversationTimelineRowVisible)
+            val timelineIndex = visibleRows.indexOfFirst { it.record.messageIdHex == messageIdHex }
+            if (timelineIndex < 0 || !navigationRequest.isCurrent()) return@launchTranscriptNavigation
             val centered =
                 centerTimelineItemAt(
                     messageIdHex,
-                    requireNotNull(currentTimelineListIndex(messageIdHex)),
+                    conversationTimelineListIndex(
+                        timelineIndex = timelineIndex,
+                        timelineSize = visibleRows.size,
+                        trailingRowCount = controller.conversationTrailingRowCount(visibleRows.size),
+                    ),
                     ConversationScrollReason.Search,
                 )
-            if (centered && navigationRequest.isCurrent()) {
-                showTransientMessageHighlight(messageIdHex)
-            }
+            if (centered && navigationRequest.isCurrent()) showTransientMessageHighlight(messageIdHex)
         }
     }
 
     /** Loads and centers one indexed search result under a cancellable latest-wins request. */
-    fun scrollToSearchMatch(match: ConversationSearchMatch) {
-        val previousSearchJob = navigationState.searchJob
-        previousSearchJob?.cancel()
-        navigationState.navigateReplyJob?.cancel()
-        navigationState.targetHighlight.clear()
-        val navigationRequest = navigationState.targetNavigation.begin()
-        navigationState.searchJob =
-            scope.launch {
-                previousSearchJob?.join()
-                if (!navigationRequest.isCurrent()) return@launch
-                val available = controller.loadSearchResultMessageAvailable(match)
-                if (!available || !navigationRequest.isCurrent()) return@launch
-                centerLoadedSearchMessage(match.messageIdHex, navigationRequest)
-            }
-    }
+    fun scrollToSearchMatch(match: ConversationSearchMatch) =
+        navigateToSearchTarget(match.messageIdHex) { isCurrent ->
+            controller.loadSearchResultMessageAvailable(match, isCurrent)
+        }
 
-    // Group-details search can jump to a known id without exhaustive-search
-    // timestamp metadata, so retain the bounded reply-navigation path.
-    fun scrollToSearchMatch(messageIdHex: String) {
-        val previousSearchJob = navigationState.searchJob
-        previousSearchJob?.cancel()
-        navigationState.navigateReplyJob?.cancel()
-        navigationState.targetHighlight.clear()
-        val navigationRequest = navigationState.targetNavigation.begin()
-        navigationState.searchJob =
-            scope.launch {
-                previousSearchJob?.join()
-                if (!navigationRequest.isCurrent()) return@launch
-                val available = controller.loadUntilMessageAvailable(messageIdHex)
-                if (!available || !navigationRequest.isCurrent()) return@launch
-                centerLoadedSearchMessage(messageIdHex, navigationRequest)
+    /** A known ID lacks search timestamp metadata, so it uses the bounded reply-navigation loader. */
+    fun scrollToSearchMatch(messageIdHex: String) =
+        navigateToSearchTarget(messageIdHex) { isCurrent ->
+            controller.loadUntilMessageAvailable(messageIdHex, isCurrent = isCurrent)
+        }
+
+    /** Uses the caller's loader, then centers and highlights only while the same request owns navigation. */
+    private fun navigateToSearchTarget(
+        messageIdHex: String,
+        load: suspend (isCurrent: () -> Boolean) -> Boolean,
+    ) {
+        navigationState.launchSearchTarget(scope) { navigationRequest ->
+            val loaded =
+                controller.automaticPaging.whileExplicitNavigationRuns {
+                    load(navigationRequest::isCurrent)
+                }
+            if (!loaded || !navigationRequest.isCurrent()) return@launchSearchTarget
+            val timelineIndex =
+                controller.timeline
+                    .filter(::conversationTimelineRowVisible)
+                    .indexOfFirst { it.record.messageIdHex == messageIdHex }
+            if (timelineIndex >= 0 && navigationRequest.isCurrent()) {
+                val centered =
+                    centerTimelineItemAt(
+                        messageIdHex,
+                        requireNotNull(currentTimelineListIndex(messageIdHex)),
+                        ConversationScrollReason.Search,
+                    )
+                if (centered && navigationRequest.isCurrent()) {
+                    showTransientMessageHighlight(messageIdHex)
+                }
             }
+        }
     }
 
     /**
@@ -400,33 +381,50 @@ internal class ConversationMessageNavigator(
                     GlobalSearchTransitions.closeSearch(presentationState.searchState.value)
             },
         ) { anchor, isCurrent ->
-            // A deep search jump can evict the original viewport from the capped
-            // window. Page back to its durable local message before asking the
-            // coordinator to restore the logical anchor and exact offset.
-            val match = anchor.match
-            if (match != null &&
-                pageBackForSearchReturn({ controller.isLoadingPage }, isCurrent) {
-                    controller.loadSearchResultMessageAvailable(match, isCurrent)
-                }
-            ) {
-                withFrameNanos { }
-            }
-            if (!isCurrent()) return@closeSearchSession
-            // A saved message that could not be paged back stays the reader's search position, rather than
-            // landing on whatever row now sits at its old list index.
             val saved = anchor.bookmark.anchor
-            if (saved.messageId != null && resolveScrollAnchorIndex(saved) == null) return@closeSearchSession
-            scrollCoordinator.restoreBookmark(
-                anchor.bookmark,
-                expectedIntent = expectedRestoreIntent,
-                resolveAnchorIndex = { saved ->
-                    resolveScrollAnchorIndex(saved)
-                        ?: saved.listIndex.coerceIn(
-                            0,
-                            (timelineViewport.readingLayoutInfo().totalItemsCount - 1).coerceAtLeast(0),
-                        )
-                },
-            )
+            var restoreIntent = expectedRestoreIntent
+
+            /** A reader gesture or a newer target cancels any remaining bookmark work. */
+            fun stillWanted() = isCurrent() && scrollCoordinator.intentToken.revision == restoreIntent.revision
+
+            /** A logical message must still exist in the measured list before restoring its offset. */
+            suspend fun restore(): Boolean {
+                val layoutReady =
+                    saved.messageId == null ||
+                        timelineViewport.awaitTimelineLayoutWhile({ controller.timeline }) {
+                            stillWanted() && resolveScrollAnchorIndex(saved) != null
+                        }
+                if (!layoutReady || !stillWanted()) return false
+                val restored =
+                    scrollCoordinator.restoreBookmark(
+                        anchor.bookmark,
+                        expectedIntent = restoreIntent,
+                        resolveAnchorIndex = {
+                            val lastIndex = (timelineViewport.readingLayoutInfo().totalItemsCount - 1).coerceAtLeast(0)
+                            resolveScrollAnchorIndex(it)
+                                ?: it.listIndex.coerceIn(0, lastIndex)
+                        },
+                    )
+                if (restored) restoreIntent = scrollCoordinator.intentToken
+                return restored
+            }
+
+            val match = anchor.match
+            if (match == null) {
+                restore()
+            } else {
+                returnToSearchBookmark(
+                    isAnchorLoaded = { resolveScrollAnchorIndex(saved) != null },
+                    isLoadingPage = { controller.isLoadingPage },
+                    stillWanted = ::stillWanted,
+                    loadMatch = {
+                        controller.automaticPaging.whileExplicitNavigationRuns {
+                            controller.loadSearchResultMessageAvailable(match, ::stillWanted)
+                        }
+                    },
+                    restore = ::restore,
+                )
+            }
         }
     }
 }

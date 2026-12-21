@@ -215,7 +215,6 @@ class TimelineRowTwoMemberGroupChromeTest {
             onEmojiUsed = {},
             isActionMenuOpen = false,
             onActionMenuOpenChange = {},
-            onQuickReactionsSave = {},
             onReplyPreviewClick = {},
             composerGate = ComposerGate.COMPOSER,
             collapseLongMessages = false,

@@ -7,7 +7,6 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import threading
 import time
 import uuid
 
@@ -16,6 +15,7 @@ from budget_checker import PROFILES
 from device_runner import APP, adb_command
 from fixture_relay import FixtureRelay
 from fixture_server import FixtureServer
+from fixture_services import FixtureServices
 from media_lifecycle_runner import failure_kind, metrics_of, passed
 from background_receipt_checker import check_background_receipt
 from background_receipt_wifi import WifiAssociation, WifiSetupError
@@ -139,21 +139,15 @@ def run(adb, serial, root, output, budget_profile="reference-api30-arm64"):
     report = {"schema": 1, "scope": "android-background-receipt-scheduling", "qualified": False, "metrics": [],
               "stages": [], "pause_first_resume": pause_first_resume}
     start = len(server.ledger.snapshot())
-    forwards, threads, started, failure = [], [], [], None
+    services = FixtureServices(server, relay, adb_command, adb, serial)
+    failure = None
     wifi = None
     try:
         wifi = WifiAssociation(lambda *args, timeout: adb_command(adb, serial, "shell", *args, timeout=timeout))
-        for service in (server, relay):
-            thread = threading.Thread(target=service.serve_forever, daemon=True)
-            thread.start()
-            threads.append(thread)
-            started.append(service)
-        ports = (server.server_port, relay.port)
+        ports = services.start()
         wifi_ssid_hex = wifi.prepare(server.server_port)
         report["wifi_setup"] = {"advertised_open_ap_selected": True, "radio_enabled": True}
-        for port in ports:
-            adb_command(adb, serial, "reverse", "--no-rebind", f"tcp:{port}", f"tcp:{port}")
-            forwards.append(port)
+        services.bind(ports)
         session = str(uuid.uuid4())
         main_output = instrument(adb, serial, ports, "main", session, wifi_ssid_hex)
         report["metrics"] += metrics_of(main_output)
@@ -201,18 +195,7 @@ def run(adb, serial, root, output, budget_profile="reference-api30-arm64"):
                                and report["local_network_validation_seen"]
                                and report.get("environment") == PROFILES[budget_profile] and failure is None)
         report["deferred"] = ["system-initiated-recreation", "physical-device", "doze", "representative-performance"]
-        report["reverse_cleanup_failed"] = False
-        for port in forwards:
-            try:
-                adb_command(adb, serial, "reverse", "--remove", f"tcp:{port}")
-            except (subprocess.SubprocessError, OSError):
-                report["reverse_cleanup_failed"] = True
-        for service in (server, relay):
-            if service in started:
-                service.shutdown()
-            service.server_close()
-        for thread in threads:
-            thread.join(5)
+        report["reverse_cleanup_failed"] = services.close()
         report["wifi_cleanup_failed"] = False
         if wifi is not None:
             try:

@@ -7,9 +7,15 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.Dp
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.retainedTopBarAvatarResetEpoch
 import dev.ipf.whitenoise.android.ui.common.Avatar
 
-/** Holds the last drawn top-bar pixels for the shell's current signed-in accounts. */
+/**
+ * Holds the last drawn public-profile top-bar pixels for the shell's current signed-in accounts.
+ *
+ * Strictly public-profile URL pixels only ([AvatarImageLoader.publicProfiles]); never retains private stored-avatar
+ * or contact-picture bitmaps.
+ */
 internal class RetainedAccountAvatarPixels {
     private data class Picture(
         val url: String,
@@ -38,7 +44,10 @@ internal class RetainedAccountAvatarPixels {
     }
 }
 
-/** Retires last-drawn pixels after identity removal, runtime/cache reset, or profile publication. */
+/**
+ * Retires last-drawn top-bar pixels after identity removal, runtime/public-cache reset, profile publication, or
+ * App Lock while preserving them across interactive signed-in account switches to avoid top-bar flicker.
+ */
 @Composable
 internal fun rememberRetainedAccountAvatarPixels(appState: WhiteNoiseAppState): RetainedAccountAvatarPixels {
     val accounts =
@@ -49,8 +58,9 @@ internal fun rememberRetainedAccountAvatarPixels(appState: WhiteNoiseAppState): 
     return remember(
         appState,
         appState.runtimeGeneration,
-        appState.profilePresentationEpochForCompose,
-        AvatarImageLoader.currentCacheLifetime(),
+        appState.retainedTopBarAvatarResetEpoch(),
+        AvatarImageLoader.currentPublicProfileLifetime(),
+        appState.appLock.screenVisible,
         accounts,
     ) {
         RetainedAccountAvatarPixels()

@@ -82,7 +82,38 @@ private fun ConversationController.isMessagePublished(id: String) = timeline.any
 suspend fun ConversationController.loadUntilMessageAvailable(
     messageIdHex: String,
     maxOlderPages: Int = ReplyNavigation.MaxOlderPages,
-): Boolean = loadMessageAvailability(messageIdHex, maxOlderPages) == MessageAvailability.AVAILABLE
+    isCurrent: () -> Boolean = { true },
+): Boolean = loadMessageAvailability(messageIdHex, maxOlderPages, isCurrent) == MessageAvailability.AVAILABLE
+
+/**
+ * Brings the exact chat-list first-unread boundary into the entry window. Unlike interactive reply navigation, entry
+ * positioning must not substitute a newer row after an arbitrary page cap (#2575). The opening window usually holds
+ * the row already. When it does not, for example a window opened at the newest row, one exact window jump installs
+ * the row; older pages remain the fallback, and their no-progress and exhaustion guards bound that traversal.
+ *
+ * A loaded [readAnchorMessageId] without the row proves the row stale (#3942). Older pages then keep the anchor and
+ * the fresh first unread in the window, so the resolver can move the line past them, which a jump would not.
+ * Limit: a stale row whose anchor is not in the opening window either is jumped to, and its line moves only once
+ * newer pages load the anchor. A row MDK reports as not retained returns false at once, keeping the opening window
+ * for the resolver's fallback instead of paging to the start of history.
+ */
+internal suspend fun ConversationController.loadConversationEntryUnreadMessageAvailable(
+    messageIdHex: String,
+    readAnchorMessageId: String? = null,
+): Boolean {
+    val anchorLoaded = readAnchorMessageId != null && timelineRecords.containsKey(readAnchorMessageId)
+    if (
+        !anchorLoaded &&
+        !timelineRecords.containsKey(messageIdHex) &&
+        jumpWindowToMessage(messageIdHex) { true } == ConversationWindowJumpResult.MISSING
+    ) {
+        return false
+    }
+    while (!timelineRecords.containsKey(messageIdHex) && hasMoreBefore) {
+        if (!loadOlderPage()) break
+    }
+    return timelineRecords.containsKey(messageIdHex)
+}
 
 /** Recenters the active window while preserving retryable, missing and unsupported outcomes. */
 private suspend fun ConversationController.jumpWindowToMessage(
@@ -134,18 +165,25 @@ private suspend fun ConversationController.jumpIfSubscriptionActive(
     }
 
 /**
- * Move the subscription-owned bounded window toward [match] until that
- * exhaustive local-search result is present or the relevant side of local
- * history is exhausted. Timestamp + id let traversal page in either
- * direction after an earlier jump shifted the capped window.
- *
- * [isCurrent] is checked before every page, so a navigation the reader superseded mid-traversal, such as a search
- * return interrupted by a drag, requests no further page (#4224).
+ * Brings [match] into the subscription-owned bounded window using one exact native window jump
+ * when supported (#5784), falling back to timestamp-directed paging when the seam reports
+ * `UNSUPPORTED`. Stops immediately on `MISSING` or `RETRYABLE`, and re-checks [isCurrent] before
+ * each step so a reader gesture or newer tap cancels traversal (#4224).
  */
+@Suppress("ReturnCount")
 internal suspend fun ConversationController.loadSearchResultMessageAvailable(
     match: ConversationSearchMatch,
     isCurrent: () -> Boolean = { true },
 ): Boolean {
+    if (timelineRecords.containsKey(match.messageIdHex)) return true
+    if (!isCurrent()) return false
+    when (jumpWindowToMessage(match.messageIdHex, isCurrent)) {
+        ConversationWindowJumpResult.AVAILABLE -> return true
+        ConversationWindowJumpResult.MISSING,
+        ConversationWindowJumpResult.RETRYABLE,
+        -> return false
+        ConversationWindowJumpResult.UNSUPPORTED -> Unit
+    }
     var progressing = true
     while (progressing && !timelineRecords.containsKey(match.messageIdHex) && isCurrent()) {
         progressing = pageTowardSearchMatch(match)

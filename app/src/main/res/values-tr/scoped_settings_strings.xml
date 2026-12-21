@@ -12,4 +12,19 @@
     <string name="setting_from_device">Cihazdan</string>
     <string name="setting_from_account">Hesaptan</string>
     <string name="setting_this_chat">Bu sohbet</string>
+    <string name="setting_this_account">Bu hesap</string>
+    <string name="setting_use_account_default">Hesabın varsayılan ayarını kullan</string>
+    <string name="setting_use_device_default">Cihazın varsayılan ayarını kullan</string>
+    <string name="setting_use_theme_colors">Tema renklerini kullan</string>
+    <string name="chat_settings_reading_appearance">Okuma ve görünüm</string>
+    <string name="chat_settings_controls">Sohbet denetimleri</string>
+    <string name="chat_translation_settings">Çeviri</string>
+    <string name="setting_custom">Özel</string>
+    <string name="setting_inherited_defaults">Devralınan varsayılan ayarlar</string>
+    <string name="setting_all_themes">Tüm temalar için geçerli</string>
+    <plurals name="chat_settings_folder_count">
+        <item quantity="one">%1$d klasör</item>
+        <item quantity="other">%1$d klasör</item>
+    </plurals>
+    <string name="quick_reactions">Hızlı tepkiler</string>
 </resources>

@@ -65,7 +65,6 @@ import dev.ipf.whitenoise.android.audio.tts.TtsSeekResult
 import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.audio.tts.resolveTtsSpeakableSource
 import dev.ipf.whitenoise.android.core.ForwardEligibility
-import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.core.TimelineInvalidationPresentation
@@ -78,16 +77,16 @@ import dev.ipf.whitenoise.android.state.BubbleTheme
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.QUICK_REACTION_SETTING
 import dev.ipf.whitenoise.android.state.SwipeAction
-import dev.ipf.whitenoise.android.state.SwipeBinding
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.bubbleColorArgb
 import dev.ipf.whitenoise.android.state.isDurableFailedSend
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
-import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
 import dev.ipf.whitenoise.android.state.reservesTranscriptSenderAvatarSlot
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.state.settingForDevice
 import dev.ipf.whitenoise.android.translation.MessageSideDiscSpacing
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggle
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggleSlotWidth
@@ -109,6 +108,7 @@ import dev.ipf.whitenoise.android.ui.conversation.LocalComposerSendMotion
 import dev.ipf.whitenoise.android.ui.conversation.LocalPollVotesHost
 import dev.ipf.whitenoise.android.ui.conversation.PollMessageActionOwner
 import dev.ipf.whitenoise.android.ui.conversation.PollMessageContent
+import dev.ipf.whitenoise.android.ui.conversation.composer.MessageActionPolicy
 import dev.ipf.whitenoise.android.ui.conversation.currentPollActionTarget
 import dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptionToggle
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewerOpenRequest
@@ -138,7 +138,6 @@ import dev.ipf.whitenoise.android.ui.conversation.share.rememberLocalVCardContac
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerMessageContent
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerPresentation
 import dev.ipf.whitenoise.android.ui.conversation.traceConversationUiSection
-import dev.ipf.whitenoise.android.ui.documentMentionsAccount
 import dev.ipf.whitenoise.android.ui.group.isCurrentGroupMutationOwner
 import dev.ipf.whitenoise.android.ui.markdownHasLinkAnnotationAt
 import dev.ipf.whitenoise.android.ui.markdownLinkDestinationAt
@@ -212,14 +211,13 @@ internal fun MessageBubble(
     isActionMenuOpen: Boolean,
     onActionMenuOpenChange: (Boolean) -> Unit,
     onForwardMenuHandoff: () -> Unit = {},
-    onQuickReactionsSave: (List<String>) -> Unit,
     onReplyPreviewClick: (TimelineMessage) -> Unit,
     onBeforeBodyExpand: () -> Unit = {},
     onBeforeBodyCollapse: () -> Unit = {},
     showSenderName: Boolean = false,
     showSenderAvatar: Boolean = false,
     collapseLongMessages: Boolean = true,
-    readOnly: Boolean = false,
+    actionPolicy: MessageActionPolicy = MessageActionPolicy(),
     ttsHighlightPassage: TtsPassage? = null,
     ttsReadAloudProgress: TtsReadAloudProgress? = null,
     ttsFollowTarget: ConversationTtsFollowTarget? = null,
@@ -236,8 +234,11 @@ internal fun MessageBubble(
         remember(controller, record.messageIdHex) {
             PollMessageActionOwner(controller.boundAccountRef, controller.group.groupIdHex, record.messageIdHex)
         }
-    val actionsReadOnly =
-        readOnly || item.isInitialSeed || (isPollRecord && currentPollActionTarget(controller, pollOwner) == null)
+    val (readOnly, restrictLocalActions) = actionPolicy
+    val actionTargetUnavailable =
+        item.isInitialSeed || (isPollRecord && currentPollActionTarget(controller, pollOwner) == null)
+    val actionsReadOnly = readOnly || actionTargetUnavailable
+    val localActionsRestricted = restrictLocalActions || actionTargetUnavailable
     val protocolAttachments = rememberMessageAttachments(item)
     // NIP-30 artwork renders inline in the text, so it is not listed as a shared file.
     val receivedEmoji = LocalReceivedEmoji.current
@@ -262,7 +263,8 @@ internal fun MessageBubble(
         item.projected?.deleted == true || MessageProjector.isDeleted(record.messageIdHex, controller.deletedMessageIds)
     // The same capability model the controller re-validates on the mutation
     // path; the UI only decides what to OFFER from it, never what to permit.
-    val deleteCapability = messageBubbleDeleteCapability(controller, record, deleted, item.id, readOnly)
+    val deleteCapability =
+        messageBubbleDeleteCapability(controller, record, deleted, item.id, readOnly, restrictLocalActions)
     val tombstoneCleanupUnavailable = deleted && !deleteCapability.canDeleteForMe
     // Convergence reasons and local publish failures keep their content and
     // add a warning; only unknown reasons still take the error-styled
@@ -323,11 +325,9 @@ internal fun MessageBubble(
     // profile load re-evaluates. The resolver is the FFI bech32→hex encoding;
     // the detection walk itself is the pure documentMentionsAccount.
     val selfAccountIdHex = appState.activeAccount?.accountIdHex
-    val mentionedSelf =
-        !mine &&
-            !deleted &&
-            !persistedFailure &&
-            documentMentionsAccount(record.contentTokens, selfAccountIdHex, appState::accountIdHexForMention)
+    val mentionedSelf by remember(mine, deleted, persistedFailure, record.contentTokens, selfAccountIdHex, appState) {
+        createMentionedSelfState(mine, deleted, persistedFailure, record.contentTokens, selfAccountIdHex, appState)
+    }
     val mentionedYouLabel = stringResource(R.string.mentioned_you)
     val context = LocalContext.current
     // Per-key state lives in three holders so the bubble stays within ART's compile limit (MessageBubbleState.kt).
@@ -446,9 +446,9 @@ internal fun MessageBubble(
                 },
             account = controller.boundAccountRef,
             group = controller.group.groupIdHex,
-            automaticEligible = messageBubbleAutomaticTranslationEligible(item, mine, readOnly),
+            automaticEligible = messageBubbleAutomaticTranslationEligible(item, mine, restrictLocalActions),
             selectedTarget = translationTarget,
-            incomingRecordedAt = record.recordedAt.takeUnless { mine || readOnly },
+            incomingRecordedAt = record.recordedAt.takeUnless { mine || restrictLocalActions },
             sourceRevision = translationSourceRevision(record, editState),
         )
     val translationSession = dev.ipf.whitenoise.android.translation.LocalConversationTranslation.current
@@ -568,18 +568,9 @@ internal fun MessageBubble(
         )
     val forwardEligibility =
         if (isActionMenuOpen || surfaces.forwardSheetOpen) forward.eligibility.value else null
-    val forwardPayload = (forwardEligibility as? ForwardEligibility.Eligible)?.payload
-    // Text is self-contained; a media snapshot still needs its live source.
     val openForwardPayload =
-        surfaces.forwardSnapshot?.takeIf { it is ForwardMessagePayload.Text || forwardPayload != null }
+        currentForwardPickerPayload(surfaces, forwardEligibility, localActionsRestricted, onActionMenuOpenChange)
     val forwardPickerVisible = surfaces.forwardSheetOpen && !deleted && openForwardPayload != null
-    if (surfaces.forwardSheetOpen && openForwardPayload == null) {
-        LaunchedEffect(Unit) {
-            surfaces.forwardSheetOpen = false
-            surfaces.forwardSnapshot = null
-            onActionMenuOpenChange(false)
-        }
-    }
     val reserveSenderAvatarSlot = controller.reservesTranscriptSenderAvatarSlot(appState, mine)
     val tallies = controller.reactions[record.messageIdHex].orEmpty()
     val reactionTallies = if (deleted) emptyList() else tallies
@@ -626,6 +617,7 @@ internal fun MessageBubble(
             isPollRecord = isPollRecord,
             deleted = deleted,
             actionsReadOnly = actionsReadOnly,
+            localActionsRestricted = localActionsRestricted,
             deleteCapability = deleteCapability,
             resolveForwardPayload = forward.resolvePayload,
             visibleTranslation = visibleTranslation,
@@ -771,7 +763,7 @@ internal fun MessageBubble(
     val canEditMessage = mine && ordinaryMessage
     val shortcut =
         swipeSettings.doubleTapReaction?.takeIf {
-            !mine && ordinaryMessage && !invalidated && it in quickReactionEmojis
+            !mine && ordinaryMessage && !invalidated && it in appState.settingForDevice(QUICK_REACTION_SETTING).value
         }
 
     val messageTextDoubleTap: (Offset) -> Unit = { position ->
@@ -810,12 +802,10 @@ internal fun MessageBubble(
         val selectionGutterWidth = if (selectionMode) messageBubbleSelectionGutterWidth else 0.dp
         val senderAvatarSlotWidth = if (reserveSenderAvatarSlot) MessageBubbleSenderAvatarSlotWidth else 0.dp
         val longPressBlockedBySelection = selectionMode && !rangeDragActive
-        val replySwipeUnavailable = deleted || actionsReadOnly || textSelectionMode || selectionMode
+        val swipeUnavailable = deleted || textSelectionMode || selectionMode
 
-        /** An unavailable menu command must not claim a swipe or show a misleading cue. */
-        fun availableSwipe(action: SwipeAction): SwipeAction = if (replySwipeUnavailable) SwipeAction.Off else action
-        val leftSwipe = availableSwipe(swipeSettings.resolved(SwipeBinding.MessageLeft, swipeRtl))
-        val rightSwipe = availableSwipe(swipeSettings.resolved(SwipeBinding.MessageRight, swipeRtl))
+        val (leftSwipe, rightSwipe) =
+            availableMessageSwipes(swipeSettings, swipeRtl, swipeUnavailable, actionsReadOnly, localActionsRestricted)
         val swipeAction = if (swipeDirection < 0) leftSwipe else rightSwipe
         val canRecognizeSwipe = rememberForwardSwipeRecognition(swipeOwner, leftSwipe, rightSwipe, forward)
 
@@ -833,7 +823,7 @@ internal fun MessageBubble(
                     !MessageProjector.isDeleted(record.messageIdHex, controller.deletedMessageIds) &&
                     current.record == record
             if (!gestureCurrent || !ownerCurrent) return
-            if (!targetCurrent || replySwipeUnavailable) return
+            if (!targetCurrent || swipeUnavailable) return
             when (if (direction < 0) leftSwipe else rightSwipe) {
                 SwipeAction.Reply -> messageActions.beginReply()
                 SwipeAction.Forward -> messageActions.beginForward()
@@ -846,7 +836,7 @@ internal fun MessageBubble(
         }
 
         // The cue describes the chosen action; reaction chrome translates with the same bubble container.
-        if (!replySwipeUnavailable) {
+        if (leftSwipe != SwipeAction.Off || rightSwipe != SwipeAction.Off) {
             MessageReplySwipeGlyph(
                 state = replySwipe,
                 messageIdHex = record.messageIdHex,
@@ -911,7 +901,7 @@ internal fun MessageBubble(
                 ),
                 MessageRowAction(
                     stringResource(R.string.forward),
-                    { !deleted && !actionsReadOnly && forward.eligibility.value is ForwardEligibility.Eligible },
+                    { !deleted && !localActionsRestricted && forward.eligibility.value is ForwardEligibility.Eligible },
                     messageActions::beginForward,
                 ),
                 MessageRowAction(
@@ -926,7 +916,7 @@ internal fun MessageBubble(
                 MessageRowAction(
                     stringResource(R.string.chat_list_search_open_profile),
                     !mine && (showSenderName || showSenderAvatar),
-                ) { appState.presentAccountProfileAsync(record.sender) },
+                ) { appState.openSenderProfile(controller, record.sender) },
                 MessageRowAction(stringResource(R.string.view_reactors), reactionTallies.isNotEmpty()) {
                     surfaces.openReactionDetails(null)
                 },
@@ -1187,7 +1177,7 @@ internal fun MessageBubble(
                     enabled = !textSelectionMode,
                     alignToBubbleBottom = reactionHostPresent,
                     rowOwnsSemantics = rowMerged,
-                    onClick = { appState.presentAccountProfileAsync(record.sender) },
+                    onClick = { appState.openSenderProfile(controller, record.sender) },
                 )
             }
             // The side discs sit in the bubble's empty opposite gutter, bottom-aligned with the bubble
@@ -1639,7 +1629,7 @@ internal fun MessageBubble(
                             bubbleContentColor = bubbleContentColor,
                             rowMerged = rowMerged,
                             clickableEnabled = !textSelectionMode,
-                            onClick = { appState.presentAccountProfileAsync(record.sender) },
+                            onClick = { appState.openSenderProfile(controller, record.sender) },
                             onLongClick = {
                                 if (!deleted && !selectionMode && !textSelectionMode) {
                                     pressState.anchorMenuToMessage()
@@ -2200,7 +2190,6 @@ internal fun MessageBubble(
                             quickReactionEmojis = quickReactionEmojis,
                             recentEmojis = recentEmojis,
                             onEmojiUsed = onEmojiUsed,
-                            onQuickReactionsSave = onQuickReactionsSave,
                         ),
                     focused =
                         MessageBubbleFocusedContent(

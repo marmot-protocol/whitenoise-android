@@ -79,6 +79,14 @@
         "test_ids": [
           "SET-066"
         ]
+      },
+      {
+        "surface": "SavedAccountConsentDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",
+        "anchor": "fun SavedAccountConsentDialog(",
+        "test_ids": [
+          "ONB-024"
+        ]
       }
     ],
     "settings_controls": [
@@ -147,6 +155,14 @@
           "ONB-008",
           "ONB-009",
           "ONB-011",
+          "ONB-024"
+        ]
+      },
+      {
+        "surface": "setting:cancel_setup_recovery",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",
+        "anchor": "R.string.cancel",
+        "test_ids": [
           "ONB-024"
         ]
       }

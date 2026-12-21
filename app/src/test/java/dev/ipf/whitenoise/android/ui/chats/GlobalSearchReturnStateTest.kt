@@ -191,7 +191,7 @@ class GlobalSearchReturnStateTest {
         var gated = false
         val reader =
             GlobalSearchTimelineReader { query ->
-                if (gated) permits.receive()
+                if (gated && query.search != null) permits.receive()
                 store.page(query)
             }
         val holder = GlobalSearchResultsHolder()

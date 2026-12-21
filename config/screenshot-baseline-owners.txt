@@ -33,6 +33,7 @@
 *.StartupReadyRecoveryRouteTest.rootRendersRecoveryWithoutRemountingTheBindOrRestoringProtectedContent
 
 *.ForwardMessagePickerInteractionTest.searchOpensInTheBarAndCloseClearsItWhileSingleAccountAvatarIsNotAnAction
+*.GlobalSearchScopeCoverageTest.firstBodyTapOpensItsOffWindowSource
 
 *.AutoDownloadBacklogControlTest
 *.AccountKeysExportDeliveryTest.rawExportShowsScreenLockRequirementInTheDialog
@@ -107,6 +108,7 @@
 *.ConversationImeCollapseFocusTest.explicitBackWaitsForZeroImeInsetBeforeClearingFocusAndReclaimsTheGap
 *.ConversationImeCollapseFocusTest.seededConversationKeepsSingleTailGapAcrossImeOpenAndClose
 *.ConversationImeCollapseFocusTest.seededConversationWithOlderHeaderAndTopErrorKeepsSingleTailGap
+*.ConversationJumpToNewestRouteCoverageTest.tappingNewestShowsTheLoadedEdgeOnTheNextFrame
 *.ConversationNotificationLandingTest.aShortNewestNotifiedMessageHasNoTrailingGapSnapshot
 *.ConversationNotificationLandingTest.aShortSecondNewestNotifiedMessageHasNoTrailingGapSnapshot
 *.ConversationNotificationLandingTest.aShortNewestNotificationInLargeRtlHasNoTrailingGapSnapshot
@@ -137,6 +139,7 @@
 *.ConversationTtsFollowComposeTest.resumeTargetControlDark
 *.ConversationTtsFollowComposeTest.resumeTargetControlRtlLargeFont
 *.DeletedMessageLocalRemovalTest.adminRemovalBubbleLightScreenshot
+*.DeletedMessageLocalRemovalTest.readOnlyHistoryActionMenuScreenshot
 *.EmojiPickerRecentsBehaviorTest.builtInRecentsRenderArtworkAndDeliverLiteralShortcodes
 *.EmojiPickerRecentsBehaviorTest.builtInSearchConfiguresLiteralQuickReactionWithoutRecordingUsage
 *.FocusedMediaCanvasTest.landscapeCanvasShrinksWhileTimeStatusAndOwnerStayNative
@@ -222,6 +225,9 @@
 *.ChatHeaderSettingsScreenTest.amoled
 *.ChatHeaderSettingsScreenTest.allChecked
 *.ChatHeaderSettingsScreenTest.allCheckedLargeRtl
+*.ChatHeaderSettingsScreenTest.scopedLight
+*.ChatHeaderSettingsScreenTest.scopedAccountAmoled
+*.ChatHeaderSettingsScreenTest.scopedLargeRtl
 # Configurable swipe settings: themes, physical directions and large RTL text.
 *.GestureSettingsScreenTest.light
 *.GestureSettingsScreenTest.dark
@@ -318,3 +324,6 @@
 # The production destination pickers reveal hidden selections before confirmation.
 *.DestinationFolderFilterTest.forwardRequiresReviewWhenSearchHidesSelection
 *.DestinationFolderFilterTest.shareRequiresReviewWhenSearchHidesSelection
+
+# The retained Chats viewport stays visible while Jump to top requests the head.
+*.ChatPinFollowToTopCoverageTest.jumpToTopWaitsAtTheCurrentPositionForTheTrueChatsHead

@@ -33,6 +33,14 @@
     ],
     "source_coverage": [
       {
+        "surface": "Jump to the true chat list head from a shifted window",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListJumpToTop.kt",
+        "anchor": "fun rememberChatListJumpToTop(",
+        "test_ids": [
+          "CHL-036"
+        ]
+      },
+      {
         "surface": "Chats upward endpoint navigation icon",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListJumpToTop.kt",
         "anchor": "R.drawable.ic_jump_to_edge",

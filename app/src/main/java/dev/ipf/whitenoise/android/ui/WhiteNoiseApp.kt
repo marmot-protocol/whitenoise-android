@@ -75,6 +75,7 @@ import dev.ipf.whitenoise.android.ui.common.WarmResumeUsefulSurface
 import dev.ipf.whitenoise.android.ui.common.peopleRelationshipsFor
 import dev.ipf.whitenoise.android.ui.common.rememberExplanationHostState
 import dev.ipf.whitenoise.android.ui.common.rememberTopNoticeSlot
+import dev.ipf.whitenoise.android.ui.conversation.media.LocalExternalOpenSettings
 import dev.ipf.whitenoise.android.ui.conversation.media.LocalPendingCameraCaptureFiles
 import dev.ipf.whitenoise.android.ui.conversation.media.SHARED_MEDIA_MAX_AGE_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.sweepStaleSharedMedia
@@ -85,11 +86,14 @@ import dev.ipf.whitenoise.android.ui.navigation.NotificationRouteAppLockTrace
 import dev.ipf.whitenoise.android.ui.navigation.NotificationRouteStartupSwapTrace
 import dev.ipf.whitenoise.android.ui.navigation.PrepareMainShellFirstFrame
 import dev.ipf.whitenoise.android.ui.navigation.WarmResumeFirstUsefulSurface
+import dev.ipf.whitenoise.android.ui.navigation.isWhiteNoiseDiagnosticsRootUnobstructed
 import dev.ipf.whitenoise.android.ui.navigation.rememberProtectedShellSavedState
+import dev.ipf.whitenoise.android.ui.navigation.retainAccountUi
 import dev.ipf.whitenoise.android.ui.navigation.shouldComposeProtectedMainShell
 import dev.ipf.whitenoise.android.ui.navigation.warmResumeFirstUsefulSurface
 import dev.ipf.whitenoise.android.ui.onboarding.ForegroundProfileSignUp
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingRoute
+import dev.ipf.whitenoise.android.ui.onboarding.onboardingRenderedSurface
 import dev.ipf.whitenoise.android.ui.onboarding.setup.AccountSetupScreen
 import dev.ipf.whitenoise.android.ui.settings.AccountWipeChrome
 import dev.ipf.whitenoise.android.ui.settings.DictationProviderChooser
@@ -99,7 +103,6 @@ import dev.ipf.whitenoise.android.ui.settings.rememberKeyFileExport
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
-import dev.ipf.whitenoise.android.updates.AppSelfUpdateState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -174,13 +177,11 @@ internal fun WhiteNoiseApp(
     onChatLinkResolved: (payload: String?, target: NotificationTarget?) -> Unit = { _, _ -> },
     inboundAppUpdateTap: Int = 0,
     onAppUpdateTapHandled: (Int) -> Unit = {},
+    inboundSummaryTap: Int = 0,
+    onSummaryTapHandled: (Int) -> Unit = {},
     onRequestAppUnlock: () -> Unit = {},
 ) {
-    SideEffect {
-        mainShellStateHolder.pendingCameraCaptureFiles.retainOwner(
-            "${appState.runtimeGeneration}:${appState.activeAccountRef}",
-        )
-    }
+    SideEffect { mainShellStateHolder.retainAccountUi(appState) }
     val snackbarHostState = remember { SnackbarHostState() }
     val profileEntryTicket = remember(inboundProfilePayload) { appState.diagnostics.observations.ticket() }
     val notificationEntryTicket = remember(inboundNotificationRequestId) { appState.diagnostics.observations.ticket() }
@@ -234,11 +235,9 @@ internal fun WhiteNoiseApp(
         inboundNotificationTarget != null ||
             inboundProfilePayload != null ||
             mainShellStateHolder.hasPendingShareRoute ||
-            inboundAppUpdateTap != 0
-    val diagnosticsRootUnobstructed =
-        !inboundRoutePending &&
-            appState.pendingWipeReport == null &&
-            appState.appSelfUpdateState == AppSelfUpdateState.Idle
+            inboundAppUpdateTap != 0 ||
+            inboundSummaryTap != 0
+    val showDiagnostics = isWhiteNoiseDiagnosticsRootUnobstructed(appState, inboundRoutePending, diagnosticsEligible)
     val firstUsefulFrameReady =
         mainShellStateHolder.prepareFirstUsefulFrame(
             phase = appState.phase,
@@ -451,9 +450,7 @@ internal fun WhiteNoiseApp(
         dictationProviderActivityLauncher.launch(it)
     }
     LaunchedEffect(appState.appLock.screenVisible) {
-        if (appState.appLock.screenVisible) {
-            dictation.cancel()
-        }
+        if (appState.appLock.screenVisible) dictation.cancel()
     }
     val explanationHost = rememberExplanationHostState()
     // Privacy hardening (#405): when "Force incognito keyboard" is on, wrap the
@@ -461,6 +458,7 @@ internal fun WhiteNoiseApp(
     // the IME (no learning / suggestion history / cloud sync of typed content).
     IncognitoKeyboardScope(enabled = appState.forceIncognitoKeyboard) {
         CompositionLocalProvider(
+            LocalExternalOpenSettings provides appState.settings,
             LocalPendingCameraCaptureFiles provides mainShellStateHolder.pendingCameraCaptureFiles,
             LocalTopNoticeHost provides topNoticeHost,
             LocalKeyFileExportLauncher provides rememberKeyFileExport(appState),
@@ -537,10 +535,8 @@ internal fun WhiteNoiseApp(
                                     WarmResumeFrameSurface(
                                         warmResumeTraceToken,
                                         warmResumeEpoch,
-                                        WarmResumeRenderedSurface.Onboarding,
-                                    ) {
-                                        WarmResumeUsefulSurface { OnboardingRoute(appState) }
-                                    }
+                                        appState.onboardingRenderedSurface(),
+                                    ) { OnboardingRoute(appState) }
                                 AppPhase.Ready -> {
                                     val firstUsefulSurface = protectedFirstUsefulSurface
                                     LaunchedEffect(firstUsefulSurface, warmResumeTraceToken, warmResumeEpoch) {
@@ -621,11 +617,7 @@ internal fun WhiteNoiseApp(
                                                         appState = appState,
                                                         stateHolder = mainShellStateHolder,
                                                         diagnosticsPrompt = {
-                                                            if (
-                                                                diagnosticsEligible &&
-                                                                !appState.wipeInProgress &&
-                                                                diagnosticsRootUnobstructed
-                                                            ) {
+                                                            if (showDiagnostics) {
                                                                 StartupUsageDiagnosticsPrompt(
                                                                     appState,
                                                                     diagnosticsPromptOwner,
@@ -652,6 +644,8 @@ internal fun WhiteNoiseApp(
                                                         },
                                                         inboundAppUpdateTap = inboundAppUpdateTap,
                                                         onAppUpdateTapHandled = onAppUpdateTapHandled,
+                                                        inboundSummaryTap = inboundSummaryTap,
+                                                        onSummaryTapHandled = onSummaryTapHandled,
                                                         inboundChatLinkPending = chatLinkReadsHeld,
                                                     )
                                                 }

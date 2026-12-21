@@ -286,12 +286,13 @@ class Nip55SignerParsingTest {
         assertFalse(Nip55.contentFitsIntentFallbackBudget(content))
     }
 
-    /** The Amber login grant lists every event kind the app signs, the link seal included, once each. */
+    /** The Amber login grant lists each pre-approved event kind and crypto op once, including kind 490 and seal 13. */
     @Test
     fun typedLoginPermissionsCoverEverySignedSurfaceExactlyOnce() {
         assertEquals(
             listOf(
                 SignerPermission(SignerOp.SignEvent, 450),
+                SignerPermission(SignerOp.SignEvent, 490),
                 SignerPermission(SignerOp.SignEvent, 30443),
                 SignerPermission(SignerOp.SignEvent, 443),
                 SignerPermission(SignerOp.SignEvent, 444),
@@ -313,7 +314,8 @@ class Nip55SignerParsingTest {
     @Test
     fun loginPermissionPayloadRemainsByteExact() {
         val expected =
-            """[{"kind":450,"type":"sign_event"},{"kind":30443,"type":"sign_event"},""" +
+            """[{"kind":450,"type":"sign_event"},{"kind":490,"type":"sign_event"},""" +
+                """{"kind":30443,"type":"sign_event"},""" +
                 """{"kind":443,"type":"sign_event"},{"kind":444,"type":"sign_event"},""" +
                 """{"kind":445,"type":"sign_event"},{"kind":1059,"type":"sign_event"},""" +
                 """{"kind":13,"type":"sign_event"},""" +

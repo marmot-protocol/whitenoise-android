@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.profile
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -148,6 +149,7 @@ class ProfileEditScreenshotTest : ShotsComposeTest() {
             )
         }
         if (editing) composeRule.onNodeWithTag("profile.edit").performClick()
+        if (rtlLarge) composeRule.onNodeWithTag("profile.restore_name").performScrollTo().assertIsDisplayed()
         if (suggest) {
             composeRule.onNodeWithTag("profile.suggest_name").performClick()
             composeRule.onNodeWithText("Quiet Otter").assertExists()

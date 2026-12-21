@@ -52,7 +52,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
  * Layer 1 chat details overview aligned with Regular Settings: hero identity, quick actions, and
- * three unheaded cards (People & content, Settings hubs, and isolated bottom Danger).
+ * cards for content, settings and destructive actions, with confirmed encryption status below them.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,6 +62,7 @@ internal fun GroupDetailsOverview(
     actions: GroupDetailsActions,
 ) {
     val isDm = inputs.sheets.isDm
+    val encryptionStatus = rememberChatEncryptionStatus(inputs.sheets.appState, inputs.sheets.controller)
     var headerBottom by inputs.headerBottomState
     val showHeaderIdentity by inputs.showHeaderIdentityState
     WhiteNoiseScaffold(
@@ -88,7 +89,9 @@ internal fun GroupDetailsOverview(
                         .padding(bottom = 24.dp),
                 ) {
                     GroupDetailsHeroSection(inputs)
-                    GroupDetailsEncryptionStatusSection(inputs)
+                    if (encryptionStatus != ChatEncryptionStatus.QUANTUM_SAFE) {
+                        ChatEncryptionStatusSection(encryptionStatus)
+                    }
                     GroupDetailsNoticesSection(inputs, actions)
                     if (isDm) {
                         DmContentAndGroupsHub(inputs)
@@ -96,6 +99,9 @@ internal fun GroupDetailsOverview(
                         GroupPeopleAndContentGroup(inputs)
                     }
                     GroupDetailsOverviewLifecycle(inputs, actions)
+                    if (encryptionStatus == ChatEncryptionStatus.QUANTUM_SAFE) {
+                        ChatEncryptionStatusSection(encryptionStatus)
+                    }
                 }
             }
         }
@@ -112,7 +118,7 @@ private fun GroupDetailsTopBar(
 ) {
     val controller = inputs.sheets.controller
     val isDm = inputs.sheets.isDm
-    val conversationTitle = inputs.sheets.conversationTitle
+    val conversationTitle = rememberGroupDetailsConversationTitle(inputs)
     val groupAvatar = inputs.groupAvatar
     val encryptedGroupAvatar = groupAvatar.image
     WhiteNoiseTopBar(
@@ -184,9 +190,10 @@ private fun GroupDetailsHeroSection(inputs: GroupDetailsOverviewInputs) {
     var nameBottom by inputs.nameBottomState
     var showDisappearingPicker by inputs.pickers.showDisappearingPickerState
     val groupAvatar = inputs.groupAvatar
+    val conversationTitle = rememberGroupDetailsConversationTitle(inputs)
     Box(Modifier.settingsCardMorph()) {
         GroupDetailsHeader(
-            title = inputs.sheets.conversationTitle,
+            title = conversationTitle,
             subtitle = groupHeroSubtitle(inputs),
             description = groupHeroDescription(inputs),
             seed = controller.avatarAccount ?: controller.group.groupIdHex,
@@ -249,7 +256,17 @@ private fun GroupDetailsNoticesSection(
 private fun GroupPeopleAndContentGroup(inputs: GroupDetailsOverviewInputs) {
     val controller = inputs.sheets.controller
     val hub = rememberSharedContentHub(controller, inputs.sharedMediaTiles, inputs.sharedAttachmentHistory)
-    val pendingCount = groupPendingInvites(controller, inputs.members.inviteDeliveries).size
+    val inviteDeliveries = inputs.members.inviteDeliveries
+    val pendingCount =
+        remember(
+            controller.members,
+            controller.pendingInviteMemberRefs,
+            inviteDeliveries,
+            inviteDeliveries?.deliveries,
+            inviteDeliveries?.rosterAtRead,
+        ) {
+            groupPendingInvites(controller, inviteDeliveries).size
+        }
     var mediaLibraryCategory by inputs.mediaLibraryCategoryState
     SettingsGroup(
         modifier = Modifier.padding(top = WhiteNoiseSpacing.FormField).testTag("chat_info.members"),

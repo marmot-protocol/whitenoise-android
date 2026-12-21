@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/TimelineIncrementalApply.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Steady-state tail arrivals commit and append incrementally without rescanning unchanged timeline rows",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/TimelineIncrementalApply.kt",
+        "anchor": "internal fun ConversationController.tryPublishTailAppend(",
+        "test_ids": [
+          "CON-004"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -1,0 +1,91 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileGroupLastMessageRow.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ProfileGroupLastMessageRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileGroupLastMessageRow.kt",
+        "anchor": "fun ProfileGroupLastMessageRow(",
+        "test_ids": [
+          "PRO-016"
+        ]
+      },
+      {
+        "surface": "ProfileLastMessageFoundRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileGroupLastMessageRow.kt",
+        "anchor": "fun ProfileLastMessageFoundRow(",
+        "test_ids": [
+          "PRO-016"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "R.string.retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileGroupLastMessageRow.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "PRO-016"
+        ]
+      },
+      {
+        "surface": "R.string.profile_last_message_section",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileGroupLastMessageRow.kt",
+        "anchor": "R.string.profile_last_message_section",
+        "test_ids": [
+          "PRO-016"
+        ]
+      },
+      {
+        "surface": "R.string.profile_last_message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileGroupLastMessageRow.kt",
+        "anchor": "R.string.profile_last_message",
+        "test_ids": [
+          "PRO-016"
+        ]
+      },
+      {
+        "surface": "R.string.profile_last_message_loading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileGroupLastMessageRow.kt",
+        "anchor": "R.string.profile_last_message_loading",
+        "test_ids": [
+          "PRO-016"
+        ]
+      },
+      {
+        "surface": "R.string.profile_last_message_none",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileGroupLastMessageRow.kt",
+        "anchor": "R.string.profile_last_message_none",
+        "test_ids": [
+          "PRO-016"
+        ]
+      },
+      {
+        "surface": "R.string.profile_last_message_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileGroupLastMessageRow.kt",
+        "anchor": "R.string.profile_last_message_unavailable",
+        "test_ids": [
+          "PRO-016"
+        ]
+      },
+      {
+        "surface": "R.string.profile_last_message_attachment",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileGroupLastMessageRow.kt",
+        "anchor": "R.string.profile_last_message_attachment",
+        "test_ids": [
+          "PRO-016"
+        ]
+      },
+      {
+        "surface": "R.string.profile_last_message_description",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileGroupLastMessageRow.kt",
+        "anchor": "R.string.profile_last_message_description",
+        "test_ids": [
+          "PRO-016"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

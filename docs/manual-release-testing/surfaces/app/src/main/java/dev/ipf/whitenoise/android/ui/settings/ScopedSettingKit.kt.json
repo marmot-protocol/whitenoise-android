@@ -27,16 +27,8 @@
         "anchor": "R.string.setting_this_chat",
         "test_ids": [
           "SET-120",
-          "SET-103"
-        ]
-      },
-      {
-        "surface": "string:setting_default_value",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
-        "anchor": "R.string.setting_default_value",
-        "test_ids": [
-          "SET-120",
-          "SET-103"
+          "SET-103",
+          "SET-124"
         ]
       },
       {
@@ -50,6 +42,14 @@
       }
     ],
     "composable_surfaces": [
+      {
+        "surface": "Scoped Chat settings and Chat defaults row",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
+        "anchor": "fun SettingsGroupScope.scopedSettingRow(",
+        "test_ids": [
+          "SET-124"
+        ]
+      },
       {
         "surface": "ScopedSettingPicker",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
@@ -67,16 +67,8 @@
         "test_ids": [
           "SET-100",
           "SET-120",
-          "SET-103"
-        ]
-      },
-      {
-        "surface": "ScopedSourceIcon",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
-        "anchor": "fun ScopedSourceIcon(",
-        "test_ids": [
-          "SET-120",
-          "SET-103"
+          "SET-103",
+          "SET-124"
         ]
       },
       {
@@ -98,21 +90,59 @@
         ]
       },
       {
-        "surface": "ScopedSettingValueLine",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
-        "anchor": "fun ScopedSettingValueLine(",
-        "test_ids": [
-          "SET-120",
-          "SET-103"
-        ]
-      },
-      {
         "surface": "ScopedDeviceSwitch",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
         "anchor": "fun ScopedDeviceSwitch(",
         "test_ids": [
           "SET-100",
           "SET-106"
+        ]
+      }
+    ],
+    "string_resources": [
+      {
+        "surface": "R.string.setting_this_account",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
+        "anchor": "R.string.setting_this_account",
+        "test_ids": [
+          "SET-106",
+          "SET-124"
+        ]
+      },
+      {
+        "surface": "R.string.setting_use_account_default",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
+        "anchor": "R.string.setting_use_account_default",
+        "test_ids": [
+          "SET-106",
+          "SET-124"
+        ]
+      },
+      {
+        "surface": "R.string.setting_use_device_default",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
+        "anchor": "R.string.setting_use_device_default",
+        "test_ids": [
+          "SET-106",
+          "SET-124"
+        ]
+      },
+      {
+        "surface": "R.string.setting_use_theme_colors",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
+        "anchor": "R.string.setting_use_theme_colors",
+        "test_ids": [
+          "SET-106",
+          "SET-124"
+        ]
+      },
+      {
+        "surface": "R.string.setting_value_with_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
+        "anchor": "R.string.setting_value_with_detail",
+        "test_ids": [
+          "SET-106",
+          "SET-124"
         ]
       }
     ]

@@ -72,6 +72,7 @@ class ReceivedTimestampDateCoverageTest {
             mapOf(
                 "state/AppStateNotificationContent.kt" to setOf("message.receivedAt.toLong() * MILLIS_PER_SECOND_LONG"),
                 "state/DisappearingMessageSweep.kt" to setOf("expirySeconds.toLong() * MILLIS_PER_SECOND"),
+                "state/ProfileGroupLastMessageLookup.kt" to setOf("seconds.toLong() * MILLIS_PER_SECOND"),
                 "ui/chats/GlobalSearchResultsSession.kt" to setOf("deadline.toLong() * MILLIS_PER_SECOND"),
                 "ui/chats/GlobalAttachmentLibrarySession.kt" to setOf("deadline.toLong() * MILLIS_PER_SECOND"),
                 "ui/conversation/ForwardEligibilityClock.kt" to setOf("expiry.toLong() * MILLIS_PER_SECOND"),

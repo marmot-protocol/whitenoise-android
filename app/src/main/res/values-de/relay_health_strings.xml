@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="chats_inbox_relay_warning">Du könntest Einladungen verpassen</string>
+    <string name="chats_inbox_relay_warning_detail">Dein Posteingang hat kein nutzbares Relay.</string>
+    <string name="chats_relay_list_changed">Deine Relay-Liste hat sich geändert</string>
+    <string name="chats_relay_list_changed_detail">Prüfe, welche Relays hinzugefügt oder entfernt wurden.</string>
+    <string name="chats_changed_inbox_relay_warning_detail">Du könntest Einladungen verpassen, weil dein Posteingang kein nutzbares Relay hat.</string>
+    <string name="relay_review_action">Relays prüfen</string>
+    <string name="relay_review_inbox_changes">Änderungen an Posteingangs-Relays</string>
+    <string name="relay_review_profile_changes">Änderungen an Profil-Relays</string>
+    <string name="relay_review_added">Hinzugefügt: %1$s</string>
+    <string name="relay_review_removed">Entfernt: %1$s</string>
     <string name="relay_health_connected">Verbunden</string>
     <string name="relay_health_connecting">Verbinde…</string>
     <string name="relay_health_offline">Nicht verbunden</string>

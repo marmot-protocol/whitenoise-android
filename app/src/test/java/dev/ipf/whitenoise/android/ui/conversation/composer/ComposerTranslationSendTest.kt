@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Looper
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsEnabled
@@ -13,6 +15,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTouchInput
@@ -37,6 +40,7 @@ import dev.ipf.whitenoise.android.translation.ComposerTranslationState
 import dev.ipf.whitenoise.android.translation.TranslationEngine
 import dev.ipf.whitenoise.android.translation.TranslationEngineIdentity
 import dev.ipf.whitenoise.android.translation.TranslationTrust
+import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerAgentRecipientPreview
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -151,6 +155,33 @@ class ComposerTranslationSendTest {
         gate.complete(Unit)
         awaitMain { !translation.pending }
         editor.performImeAction()
+        composeRule.runOnIdle { assertEquals(listOf("de:Hello"), sent) }
+    }
+
+    /** Both Send entry points require the recipient preview for the outgoing translation. */
+    @Test
+    fun agentPreviewMustSettleForTheCurrentTranslationBeforeEitherSendAction() {
+        val translation = translateMode()
+        val preview = mutableStateOf(ComposerAgentRecipientPreview(DRAFT, emptyList()) { true })
+        render(translation, agentRecipientPreview = { preview.value })
+        val send = composeRule.onNodeWithContentDescription(context.getString(R.string.send))
+        val editor = composeRule.onNode(hasSetTextAction())
+        composeRule.waitUntil { translation.outgoingFor(DRAFT) == "de:Hello" }
+
+        editor.performImeAction()
+        composeRule.runOnIdle {
+            assertTrue(sent.isEmpty())
+            preview.value = ComposerAgentRecipientPreview("de:Hello", null) { true }
+        }
+        send.performClick()
+        editor.performImeAction()
+        composeRule.runOnIdle {
+            assertTrue(sent.isEmpty())
+            preview.value = ComposerAgentRecipientPreview("de:Hello", listOf("codex")) { true }
+        }
+
+        composeRule.onNodeWithText("Addressed to", substring = true).assertDoesNotExist()
+        send.performClick()
         composeRule.runOnIdle { assertEquals(listOf("de:Hello"), sent) }
     }
 
@@ -342,6 +373,7 @@ class ComposerTranslationSendTest {
         dictationController: ConversationDictationController? = null,
         textState: ComposerTextState = ComposerTextState(TextFieldValue(DRAFT)),
         voice: VoiceRecordingController? = null,
+        agentRecipientPreview: (@Composable (String) -> ComposerAgentRecipientPreview?)? = null,
     ) {
         composeRule.setContent {
             WhiteNoiseTheme {
@@ -365,6 +397,7 @@ class ComposerTranslationSendTest {
                         dictationAccountRef = ACCOUNT,
                         dictationGroupIdHex = GROUP,
                         composerTranslation = translation,
+                        agentRecipientPreview = agentRecipientPreview,
                         textState = textState,
                     )
                 }

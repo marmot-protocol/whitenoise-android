@@ -423,6 +423,7 @@ internal fun GroupAvatar(
     // The profile that owns a fallback picture can differ from the monogram seed and the follow badge.
     profileOwner: String? = followedAccount,
     allowRemoteFetch: Boolean = !group.pendingConfirmation,
+    openedPeerPicture: ImageBitmap? = null,
 ) {
     val effectiveAllowRemoteFetch = allowRemoteFetch && !group.pendingConfirmation
     val compatibility =
@@ -464,7 +465,7 @@ internal fun GroupAvatar(
         seed = seed,
         size = size,
         pictureUrl = url,
-        picture = presentation.image,
+        picture = presentation.image ?: openedPeerPicture?.takeIf { effectiveAllowRemoteFetch },
         animationKey = presentation.animationKey,
         groupAnimation = presentation.groupAnimation,
         pictureDomain = presentation.pictureDomain,

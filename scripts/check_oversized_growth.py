@@ -201,17 +201,28 @@ def _infix_call(tokens: list[Token], k: int) -> bool:
     an operand. Kotlin allows a newline after an infix call, not before it.
     """
     def plain(token: Token) -> bool:
+        """True for a name that can be an operand or an infix call."""
         return (token.text[:1].isalpha() or token.text[:1] in '_`') and token.text not in KEYWORDS
+
+    def ends_operand(i: int) -> bool:
+        """True when token `i` ends an operand on the line of the token after it."""
+        if i < 0 or tokens[i].last_line != tokens[i + 1].line:
+            return False
+        text = tokens[i].text
+        if text in ('++', '--'):
+            # Postfix right after an operand (`x++ to y`); a prefix (`(++x)`, `0 to ++x`) starts one instead.
+            same_line = i > 0 and tokens[i - 1].last_line == tokens[i].line
+            operand = plain(tokens[i - 1]) and not _infix_call(tokens, i - 1)
+            return same_line and (operand or ends_operand(i - 1))
+        return (text in (')', ']', '}', '!!') or text in OPERANDS
+                or text[0] in '"\'' or text[0].isdigit())
 
     if not plain(tokens[k]):
         return False
     first = k
     while first and tokens[first - 1].last_line == tokens[first].line and plain(tokens[first - 1]):
         first -= 1
-    before = tokens[first - 1].text if first and tokens[first - 1].last_line == tokens[first].line else ''
-    after_operand = bool(before) and (before in (')', ']', '}', '!!') or before in OPERANDS
-                                      or before[0] in '"\'' or before[0].isdigit())
-    return after_operand == ((k - first) % 2 == 0)
+    return ends_operand(first - 1) == ((k - first) % 2 == 0)
 
 
 def _expression_end(tokens: list[Token], start: int) -> int:

@@ -1,7 +1,10 @@
 <resources>
     <string name="lookalike_warning_high_title">Posible suplantación</string>
     <string name="lookalike_warning_caution_title">Nombre similar</string>
+    <string name="lookalike_warning_address_title">Dirección similar</string>
     <string name="lookalike_warning_homoglyph_body">Este nombre usa caracteres parecidos a %1$s, pero pertenece a una llave pública diferente.</string>
     <string name="lookalike_warning_name_body">Este nombre es similar a %1$s, pero pertenece a una llave pública diferente.</string>
     <string name="lookalike_warning_nip05_body">Esta dirección se parece a %1$s, pero pertenece a una llave pública diferente.</string>
+    <string name="lookalike_warning_picture_title">Foto de perfil similar</string>
+    <string name="lookalike_warning_picture_body">La foto de perfil de esta cuenta se parece a la de %1$s. Las claves públicas son distintas.</string>
 </resources>
