@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.common
 
 import android.graphics.Picture
+import android.graphics.RectF
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -9,17 +10,23 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import dev.ipf.whitenoise.android.ui.settings.PresentedFrame
 import dev.ipf.whitenoise.android.ui.settings.SettingsContainerColors
+import dev.ipf.whitenoise.android.ui.settings.canDrawOutgoingBeforeLiveBody
 import dev.ipf.whitenoise.android.ui.settings.drawContainer
+import dev.ipf.whitenoise.android.ui.settings.drawFrozenSettingsBody
 import dev.ipf.whitenoise.android.ui.settings.drawSettingsMorphPicture
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,40 +34,40 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
+import android.graphics.Paint as AndroidPaint
 
-/** Proves opaque-backdrop fade draws avoid offscreen saveLayer buffers while matching saveLayer pixels. */
+/** Proves opaque-backdrop fades skip offscreen saveLayer buffers while keeping rounded-clip edges exact. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class OpaqueAlphaDrawTest {
-    /** Verifies opaque-backdrop fades produce saveLayer-identical pixels with zero saveLayer calls. */
+    /** Verifies pure-black and solid-color opaque fades match saveLayer pixels with zero saveLayer calls. */
     @Test fun drawAtAlphaOverOpaqueMatchesSaveLayerWithoutAllocatingOffscreenLayer() {
-        val backdrop = Color(0xFF171717)
         val bounds = Rect(0f, 0f, 120f, 120f)
         val body: DrawScope.() -> Unit = {
             drawRect(Color(0xFF2E7D32), Offset(10f, 10f), Size(70f, 70f))
             drawRect(Color(0x88FF6D00), Offset(40f, 40f), Size(70f, 70f))
             drawCircle(Color(0xCCFFFFFF), radius = 24f, center = Offset(60f, 60f))
         }
-
-        val (referenceBitmap, referenceLayers) =
-            render(120, 120) {
-                drawRect(backdrop)
-                drawAtAlpha(bounds, 0.45f, body)
-            }
-        val (optimizedBitmap, optimizedLayers) =
-            render(120, 120) {
-                drawRect(backdrop)
-                drawAtAlphaOverOpaque(bounds, 0.45f, backdrop, body)
-            }
-
-        assertEquals(1, referenceLayers)
-        assertEquals(0, optimizedLayers)
-        assertPixelsMatch(referenceBitmap, optimizedBitmap)
+        listOf(Color.Black, Color(0xFF171717)).forEach { backdrop ->
+            val (referenceBitmap, referenceLayers) =
+                render(120, 120) {
+                    drawRect(backdrop)
+                    drawAtAlpha(bounds, 0.5f, body)
+                }
+            val (optimizedBitmap, optimizedLayers) =
+                render(120, 120) {
+                    drawRect(backdrop)
+                    drawAtAlphaOverOpaque(bounds, 0.5f, backdrop, body)
+                }
+            assertEquals(1, referenceLayers)
+            assertEquals(0, optimizedLayers)
+            assertPixelsMatch(referenceBitmap, optimizedBitmap)
+        }
     }
 
-    /** Verifies unspecified and translucent backdrops retain the saveLayer fallback. */
-    @Test fun drawAtAlphaOverOpaqueFallsBackToSaveLayerForNonOpaqueBackdrop() {
+    /** Verifies unspecified, translucent, and zero-alpha inputs keep safe saveLayer or no-op behavior. */
+    @Test fun drawAtAlphaOverOpaqueHandlesNonOpaqueAndZeroAlphaSafely() {
         val bounds = Rect(0f, 0f, 64f, 64f)
         val (_, unspecifiedLayers) =
             render(64, 64) {
@@ -74,58 +81,48 @@ class OpaqueAlphaDrawTest {
                     drawRect(Color.Red, Offset(8f, 8f), Size(32f, 32f))
                 }
             }
+        var invoked = false
+        val (zeroBitmap, zeroLayers) =
+            render(32, 32) {
+                drawRect(Color.White)
+                drawAtAlphaOverOpaque(Rect(0f, 0f, 32f, 32f), 0f, Color.Black) {
+                    invoked = true
+                    drawRect(Color.Red)
+                }
+            }
         assertEquals(1, unspecifiedLayers)
         assertEquals(1, translucentLayers)
+        assertFalse(invoked)
+        assertEquals(0, zeroLayers)
+        assertEquals(Color.White, zeroBitmap.toPixelMap()[16, 16])
     }
 
-    /** Verifies borderless Settings containers avoid saveLayer when their fill is opaque. */
-    @Test fun drawContainerSkipsSaveLayerWhenFillIsOpaque() {
-        val shape = RoundRect(Rect(10f, 20f, 110f, 110f), CornerRadius(16f))
+    /** Verifies borderless rounded containers keep saveLayer so contrasting edges never double-blend. */
+    @Test fun drawContainerMatchesSaveLayerAtContrastingRoundedClipEdge() {
+        val shape = RoundRect(Rect(10f, 20f, 110f, 110f), CornerRadius(24f))
         val colors = SettingsContainerColors(backplate = Color(0xFFF3F3F3), fill = Color.White)
-        val (_, layers) =
+        val content: DrawScope.() -> Unit = {
+            drawRect(Color.Black, Offset(0f, 10f), Size(120f, 110f))
+        }
+        val (referenceBitmap, referenceLayers) =
             render(120, 120) {
                 drawRect(colors.backplate)
-                drawContainer(shape, shapeAlpha = 1f, bodyAlpha = 0.5f, colors = colors) {
-                    drawRect(Color.Blue, Offset(24f, 36f), Size(60f, 40f))
-                }
+                val clip = Path().apply { addRoundRect(shape) }
+                drawPath(clip, colors.fill, alpha = 1f)
+                clipPath(clip) { drawAtAlpha(Rect(10f, 20f, 110f, 110f), 0.5f, content) }
             }
-        assertEquals(0, layers)
-    }
-
-    /** Verifies top-level surface arrival skips saveLayer once the opaque backplate covers the underlay. */
-    @Test fun drawSurfaceArrivalSkipsSaveLayerOnceBackplateCoversUnderlay() {
-        val card =
-            SurfaceMorphCard(
-                bounds = Rect(16f, 60f, 104f, 112f),
-                visibleBounds = Rect(16f, 60f, 104f, 112f),
-                radius = 12f,
-                fill = Color.White,
-                outline = Color.Unspecified,
-                stroke = 1f,
-            )
-        val control = ControlMorphSurface(Color.LightGray, Color.DarkGray, 12f, 1f, 1f)
-        val geometry = SurfaceMorphGeometry(Rect(80f, 90f, 104f, 114f), card, control)
-        val colors = SurfaceMorphColors(backplate = Color(0xFFF3F3F3), edge = Color.Gray)
-
-        val (_, layers) =
+        val (actualBitmap, actualLayers) =
             render(120, 120) {
                 drawRect(colors.backplate)
-                drawSurfaceArrival(
-                    landing = geometry,
-                    presence = 0.6f,
-                    colors = colors,
-                    ink = 1f,
-                    opaqueBackplate = colors.backplate,
-                ) {
-                    drawRect(Color.Red, Offset(12f, 12f), Size(30f, 30f))
-                    drawRect(Color.Green, Offset(24f, 70f), Size(40f, 24f))
-                }
+                drawContainer(shape, shapeAlpha = 1f, bodyAlpha = 0.5f, colors = colors, content = content)
             }
-        assertEquals(0, layers)
+        assertEquals(1, referenceLayers)
+        assertEquals(1, actualLayers)
+        assertPixelsMatch(referenceBitmap, actualBitmap, tolerance = 0f)
     }
 
-    /** Verifies card-morph picture replay skips saveLayer at full opacity and over an opaque backdrop. */
-    @Test fun drawSettingsMorphPictureSkipsSaveLayerWhenOpaqueOrFullAlpha() {
+    /** Verifies card-morph picture replay skips saveLayer at full opacity and keeps it for partial alpha. */
+    @Test fun drawSettingsMorphPictureSkipsSaveLayerOnlyAtFullAlpha() {
         val picture =
             Picture().apply {
                 val canvas = beginRecording(80, 40)
@@ -139,13 +136,13 @@ class OpaqueAlphaDrawTest {
             render(120, 80) {
                 drawSettingsMorphPicture(picture, card, bubble, alpha = 1f)
             }
-        val (_, opaqueBackdropLayers) =
+        val (_, partialAlphaLayers) =
             render(120, 80) {
                 drawRect(Color.White)
-                drawSettingsMorphPicture(picture, card, bubble, alpha = 0.5f, backdrop = Color.White)
+                drawSettingsMorphPicture(picture, card, bubble, alpha = 0.5f)
             }
         assertEquals(0, fullAlphaLayers)
-        assertEquals(0, opaqueBackdropLayers)
+        assertEquals(1, partialAlphaLayers)
     }
 
     /** Verifies native page body draws skip saveLayer at full opacity even under a narrow viewport clip. */
@@ -163,23 +160,91 @@ class OpaqueAlphaDrawTest {
         assertEquals(0, layers)
     }
 
+    /** Verifies outgoing-first draw order runs only when no incoming body is visible. */
+    @Test fun canDrawOutgoingBeforeLiveBodyRequiresHiddenIncomingBody() {
+        assertTrue(
+            canDrawOutgoingBeforeLiveBody(showOutgoing = true, showNativeBody = false, showUnoutlinedBody = false),
+        )
+        assertFalse(
+            canDrawOutgoingBeforeLiveBody(showOutgoing = false, showNativeBody = false, showUnoutlinedBody = false),
+        )
+        assertFalse(
+            canDrawOutgoingBeforeLiveBody(showOutgoing = true, showNativeBody = true, showUnoutlinedBody = false),
+        )
+        assertFalse(
+            canDrawOutgoingBeforeLiveBody(showOutgoing = true, showNativeBody = false, showUnoutlinedBody = true),
+        )
+    }
+
+    /** Verifies outgoing-first fade keeps incoming bottom bars crisp without saveLayer and overlap falls back. */
+    @Test fun drawFrozenSettingsBodyPreservesLiveBottomBarAndOverlappingIncomingInk() {
+        val frame = sampleFrozenBodyFrame()
+        val (outgoingFirst, fastLayers) =
+            render(120, 120) {
+                drawRect(Color.Black)
+                drawFrozenSettingsBody(frame, Path(), alpha = 0.5f, clipTop = 20f, opaqueBackplate = Color.Black)
+                drawRect(Color.White, Offset(10f, 80f), Size(100f, 30f))
+            }
+        val (outgoingRef, refLayers) =
+            render(120, 120) {
+                drawRect(Color.Black)
+                drawFrozenSettingsBody(frame, Path(), alpha = 0.5f, clipTop = 20f, opaqueBackplate = Color.Unspecified)
+                drawRect(Color.White, Offset(10f, 80f), Size(100f, 30f))
+            }
+        assertEquals(0, fastLayers)
+        assertEquals(1, refLayers)
+        assertPixelsMatch(outgoingRef, outgoingFirst)
+        assertEquals(Color.White, outgoingFirst.toPixelMap()[50, 95])
+
+        val (overlap, overlapLayers) =
+            render(120, 120) {
+                drawRect(Color.Black)
+                drawRect(Color.White, Offset(60f, 40f), Size(40f, 40f))
+                drawFrozenSettingsBody(frame, Path(), alpha = 0.5f, clipTop = 20f, opaqueBackplate = Color.Unspecified)
+            }
+        assertEquals(1, overlapLayers)
+        assertEquals(Color.White, overlap.toPixelMap()[80, 60])
+    }
+
+    /** Builds a simple frozen settings body frame with one cyan block inside the body clip. */
+    private fun sampleFrozenBodyFrame(): PresentedFrame {
+        val bodyPath = Path().apply { addRect(Rect(0f, 20f, 120f, 120f)) }
+        val picture =
+            Picture().apply {
+                val canvas = beginRecording(120, 120)
+                val paint = AndroidPaint().apply { color = android.graphics.Color.CYAN }
+                canvas.drawRect(10f, 30f, 50f, 70f, paint)
+                endRecording()
+            }
+        return PresentedFrame(
+            picture = picture,
+            contours = emptyList(),
+            body = bodyPath,
+            bodyTop = 20f,
+            host = Rect(0f, 0f, 120f, 120f),
+            inputs = null,
+        )
+    }
+
+    /** Renders [block] into an offscreen bitmap while counting native Canvas.saveLayer calls. */
     private fun render(
         width: Int,
         height: Int,
         block: DrawScope.() -> Unit,
     ): Pair<ImageBitmap, Int> {
         val bitmap = ImageBitmap(width, height)
-        val counting = CountingSaveLayerCanvas(Canvas(bitmap))
+        val counting = CountingAndroidCanvas(bitmap.asAndroidBitmap())
         CanvasDrawScope().draw(
             Density(1f),
             LayoutDirection.Ltr,
-            counting,
+            Canvas(counting),
             Size(width.toFloat(), height.toFloat()),
             block,
         )
         return bitmap to counting.saveLayerCount
     }
 
+    /** Renders [block] inside a ContentDrawScope while counting native Canvas.saveLayer calls. */
     private fun renderContent(
         width: Int,
         height: Int,
@@ -187,11 +252,11 @@ class OpaqueAlphaDrawTest {
         block: ContentDrawScope.() -> Unit,
     ): Pair<ImageBitmap, Int> {
         val bitmap = ImageBitmap(width, height)
-        val counting = CountingSaveLayerCanvas(Canvas(bitmap))
+        val counting = CountingAndroidCanvas(bitmap.asAndroidBitmap())
         CanvasDrawScope().draw(
             Density(1f),
             LayoutDirection.Ltr,
-            counting,
+            Canvas(counting),
             Size(width.toFloat(), height.toFloat()),
         ) {
             val scope =
@@ -203,9 +268,11 @@ class OpaqueAlphaDrawTest {
         return bitmap to counting.saveLayerCount
     }
 
+    /** Asserts every pixel of [actual] matches [expected] within per-channel [tolerance]. */
     private fun assertPixelsMatch(
         expected: ImageBitmap,
         actual: ImageBitmap,
+        tolerance: Float = CHANNEL_TOLERANCE,
     ) {
         val e = expected.toPixelMap()
         val a = actual.toPixelMap()
@@ -217,26 +284,37 @@ class OpaqueAlphaDrawTest {
                 val ap = a[x, y]
                 assertTrue(
                     "Pixel ($x,$y) mismatch: expected=$ep actual=$ap",
-                    abs(ep.red - ap.red) <= CHANNEL_TOLERANCE &&
-                        abs(ep.green - ap.green) <= CHANNEL_TOLERANCE &&
-                        abs(ep.blue - ap.blue) <= CHANNEL_TOLERANCE &&
-                        abs(ep.alpha - ap.alpha) <= CHANNEL_TOLERANCE,
+                    abs(ep.red - ap.red) <= tolerance &&
+                        abs(ep.green - ap.green) <= tolerance &&
+                        abs(ep.blue - ap.blue) <= tolerance &&
+                        abs(ep.alpha - ap.alpha) <= tolerance,
                 )
             }
         }
     }
 
-    private class CountingSaveLayerCanvas(
-        private val delegate: Canvas,
-    ) : Canvas by delegate {
+    private class CountingAndroidCanvas(
+        bitmap: android.graphics.Bitmap,
+    ) : android.graphics.Canvas(bitmap) {
         var saveLayerCount = 0
 
         override fun saveLayer(
-            bounds: Rect,
-            paint: Paint,
-        ) {
+            bounds: RectF?,
+            paint: AndroidPaint?,
+        ): Int {
             saveLayerCount++
-            delegate.saveLayer(bounds, paint)
+            return super.saveLayer(bounds, paint)
+        }
+
+        override fun saveLayer(
+            left: Float,
+            top: Float,
+            right: Float,
+            bottom: Float,
+            paint: AndroidPaint?,
+        ): Int {
+            saveLayerCount++
+            return super.saveLayer(left, top, right, bottom, paint)
         }
     }
 

@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
-import dev.ipf.whitenoise.android.ui.common.drawAtAlphaOverOpaque
+import dev.ipf.whitenoise.android.ui.common.drawAtAlpha
 
 /** Below this presence an origin container shows no route ink; closing, the ink is gone by then. */
 internal const val SETTINGS_CONTAINER_BODY_FADE_START = 0.22f
@@ -58,6 +58,5 @@ internal fun DrawScope.drawContainer(
     val clip = Path().apply { addRoundRect(shape) }
     drawPath(clip, colors.fill, alpha = shapeAlpha)
     val body = content?.takeIf { bodyAlpha > 0f } ?: return
-    val backdrop = if (shapeAlpha >= 1f && colors.fill.alpha >= 1f) colors.fill else Color.Unspecified
-    clipPath(clip) { drawAtAlphaOverOpaque(shape.boundingRect, bodyAlpha, backdrop, body) }
+    clipPath(clip) { drawAtAlpha(shape.boundingRect, bodyAlpha, body) }
 }

@@ -18,7 +18,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
@@ -120,14 +119,12 @@ internal class SettingsMorphDrawScratch {
 }
 
 /** Draws a leaving card's last frame inside its travelling [bubble], fitted to the bubble's width. */
-@Suppress("LongParameterList")
 internal fun DrawScope.drawSettingsMorphPicture(
     picture: Picture,
     card: Rect,
     bubble: Rect,
     alpha: Float,
     scratch: SettingsMorphDrawScratch? = null,
-    backdrop: Color = Color.Unspecified,
 ) {
     val clamped = alpha.coerceIn(0f, 1f)
     if (clamped <= 0f || card.width <= 0f) return
@@ -137,11 +134,9 @@ internal fun DrawScope.drawSettingsMorphPicture(
             rewind()
             addRoundRect(RoundRect(bubble, CornerRadius(SettingsCardMorphCorner.toPx())))
         }
-    val useScrim = clamped < 1f && backdrop.isSpecified && backdrop.alpha >= 1f
-    val layered = clamped < 1f && !useScrim
     clipPath(clip) {
         drawIntoCanvas { canvas ->
-            if (layered) {
+            if (clamped < 1f) {
                 val paint = (scratch?.paint ?: Paint()).apply { this.alpha = clamped }
                 canvas.saveLayer(bubble, paint)
             } else {
@@ -151,9 +146,6 @@ internal fun DrawScope.drawSettingsMorphPicture(
             canvas.scale(scale, scale)
             canvas.nativeCanvas.drawPicture(picture)
             canvas.restore()
-        }
-        if (useScrim) {
-            drawRect(backdrop, topLeft = bubble.topLeft, size = bubble.size, alpha = 1f - clamped)
         }
     }
 }

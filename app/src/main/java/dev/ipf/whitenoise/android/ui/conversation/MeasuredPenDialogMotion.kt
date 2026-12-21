@@ -11,7 +11,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.SurfaceMorphCard
@@ -80,16 +79,8 @@ internal fun Modifier.measuredPenOutline(
         if (bubble == null || progress >= 1f) {
             drawContent()
         } else {
-            val cover = surfaceMorphUnderlayCover(progress)
-            drawRect(colors.backplate, alpha = cover)
-            val opaqueBackplate = colors.backplate.takeIf { cover >= 1f && it.alpha >= 1f } ?: Color.Unspecified
-            drawSurfaceArrival(
-                bubble,
-                progress,
-                colors,
-                ink = 1f,
-                opaqueBackplate = opaqueBackplate,
-            ) { this@drawWithContent.drawContent() }
+            drawRect(colors.backplate, alpha = surfaceMorphUnderlayCover(progress))
+            drawSurfaceArrival(bubble, progress, colors, ink = 1f) { this@drawWithContent.drawContent() }
         }
     }
 }

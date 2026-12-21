@@ -12,7 +12,7 @@ import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.isSpecified
 import dev.ipf.whitenoise.android.ui.theme.connectedRowBorderPath
 import kotlin.math.min
@@ -54,6 +54,16 @@ internal fun uniformOpaqueBackplate(
     } else {
         Color.Unspecified
     }
+
+/**
+ * Returns whether the outgoing frozen body can paint before live chrome/body so it runs over an
+ * unmodified backplate without overwriting or dimming incoming header or bottom-bar pixels.
+ */
+internal fun canDrawOutgoingBeforeLiveBody(
+    showOutgoing: Boolean,
+    showNativeBody: Boolean,
+    showUnoutlinedBody: Boolean,
+): Boolean = showOutgoing && !showNativeBody && !showUnoutlinedBody
 
 private const val SEAM_PIXEL_OFFSET = 0.5f
 
@@ -230,7 +240,7 @@ internal fun DrawScope.drawContinuousContour(
     val width = min(contour.width, min(bounds.width, bounds.height))
 
     val clip = contour.viewport.intersect(host).translate(-host.topLeft)
-    clipRect(clip.left, clip.top, clip.right, clip.bottom) {
+    clipPath(Path().apply { addRect(clip) }) {
         val chrome = connectedRowBorderPath(bounds, contour.corners, true, true, width)
         contour.seams.forEach { seam ->
             if (seam.start != seam.end) {

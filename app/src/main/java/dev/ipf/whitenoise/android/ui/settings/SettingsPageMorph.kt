@@ -478,8 +478,12 @@ internal class SettingsPageMorph {
         val directBody = !showNativeBody || borderlessEntry || entryOnly || entryStart > 0f
         val bodyAlpha = if (directBody) 1f else settingsPageHandoffAlpha(opening, time, true)
         val uniformBackplate = uniformOpaqueBackplate(backplate, contours)
+        val outgoingFirst = canDrawOutgoingBeforeLiveBody(showOutgoing, showNativeBody, showUnoutlinedBody)
+        if (outgoingFirst) clipPath(interiors) { this@draw.drawOutgoingInk(host, time, uniformBackplate) }
         drawNativeLiveBody(live, mask, bodyAlpha, uniformBackplate) { header }
-        if (showOutgoing) clipPath(interiors) { this@draw.drawOutgoingInk(host, time, uniformBackplate) }
+        if (showOutgoing && !outgoingFirst) {
+            clipPath(interiors) { this@draw.drawOutgoingInk(host, time, Color.Unspecified) }
+        }
         contours.forEach { drawContinuousContour(it, host) }
     }
 

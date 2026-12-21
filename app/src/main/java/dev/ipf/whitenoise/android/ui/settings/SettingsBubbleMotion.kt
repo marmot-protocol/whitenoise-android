@@ -9,7 +9,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Canvas
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -258,17 +257,9 @@ internal fun Modifier.settingsBubbleMotion(
                 return@drawWithContent
             }
             val presence = progress().coerceIn(0f, 1f)
-            val cover = surfaceMorphUnderlayCover(presence)
-            drawRect(colors.backplate, alpha = cover)
+            drawRect(colors.backplate, alpha = surfaceMorphUnderlayCover(presence))
             val ink = surfaceMorphInk(presence, opening = true, resume)
-            val opaqueBackplate = colors.backplate.takeIf { cover >= 1f && it.alpha >= 1f } ?: Color.Unspecified
-            drawSurfaceArrival(
-                landing(),
-                presence,
-                colors,
-                ink,
-                opaqueBackplate = opaqueBackplate,
-            ) { this@drawWithContent.drawContent() }
+            drawSurfaceArrival(landing(), presence, colors, ink) { this@drawWithContent.drawContent() }
         }
     } else {
         drawWithContent {
@@ -278,12 +269,10 @@ internal fun Modifier.settingsBubbleMotion(
             val picture = closingPicture()
             val bubble = landing()
             if (picture == null && bubble == null) return@drawWithContent
-            val cover = surfaceMorphUnderlayCover(presence)
-            drawRect(colors.backplate, alpha = cover)
+            drawRect(colors.backplate, alpha = surfaceMorphUnderlayCover(presence))
             val content: (DrawScope.() -> Unit)? =
                 picture?.let { frame -> { drawIntoCanvas { it.nativeCanvas.drawPicture(frame) } } }
             val ink = surfaceMorphInk(presence, opening = false, resume)
-            val opaqueBackplate = colors.backplate.takeIf { cover >= 1f && it.alpha >= 1f } ?: Color.Unspecified
-            drawSurfaceArrival(bubble, presence, colors, ink, opaqueBackplate = opaqueBackplate, content = content)
+            drawSurfaceArrival(bubble, presence, colors, ink, content = content)
         }
     }
