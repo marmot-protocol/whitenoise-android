@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -185,7 +187,7 @@ class MediaScrollCacheAndProbeTest {
 
         try {
             setVoiceBubbleContent(ref, runtime)
-            assertTrue("local availability probe must start", probeEntered.await(WAIT_MS, TimeUnit.MILLISECONDS))
+            composeRule.waitUntil(WAIT_MS) { probeEntered.count == 0L }
             settle()
             assertEquals(0, runtime.materializations.get())
             assertTrue(fixture.calls.isEmpty())
@@ -296,7 +298,7 @@ class MediaScrollCacheAndProbeTest {
                 )
             }
         }
-        awaitVideoPlayAffordance()
+        awaitVideoPlayAffordance(expectedLabels = 1)
         composeRule.onNodeWithText("0:15").assertIsDisplayed()
         assertEquals("cached poster + duration must skip eager video decryption", 0, materializations.get())
         assertEquals("cached poster + duration must skip isolated probe", 0, probes.get())
@@ -338,7 +340,7 @@ class MediaScrollCacheAndProbeTest {
                 )
             }
         }
-        awaitVideoPlayAffordance()
+        awaitVideoPlayAffordance(expectedLabels = 2)
         composeRule.onNodeWithText("0:09").assertIsDisplayed()
         assertEquals(0, materializations.get())
 
@@ -383,12 +385,17 @@ class MediaScrollCacheAndProbeTest {
         }
     }
 
-    /** Waits deterministically for the video Play affordance after off-main cache probes resolve. */
-    private fun awaitVideoPlayAffordance() {
+    /** Waits for Play inside the tagged control, accounting for the grid poster's matching label. */
+    private fun awaitVideoPlayAffordance(expectedLabels: Int) {
         val playLabel = ApplicationProvider.getApplicationContext<Context>().getString(R.string.reply_media_video)
+        val control = hasTestTag(videoAttachmentOpenTestTag(request(0).messageIdHex, 0))
+        val labels =
+            composeRule.onAllNodes(
+                hasAnyAncestor(control) and hasContentDescription(playLabel),
+                useUnmergedTree = true,
+            )
         composeRule.waitUntil(WAIT_MS) {
-            composeRule.waitForIdle()
-            composeRule.onAllNodesWithContentDescription(playLabel).fetchSemanticsNodes().isNotEmpty()
+            labels.fetchSemanticsNodes().size == expectedLabels
         }
     }
 
