@@ -37,7 +37,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 /**
  * The Add relay task sheet takes a manual URL and roles. A header warning offers the missing White Noise Inbox relays.
  */
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@Suppress("LongMethod")
 @Composable
 internal fun AddRelaySheet(
     existing: List<AccountRelay>,
@@ -115,7 +115,6 @@ internal fun AddRelaySheet(
 }
 
 /** Manual URL entry with inline guidance for unsupported or rejected addresses. */
-@Suppress("FunctionNaming")
 @Composable
 private fun AddRelayUrlField(
     value: TextFieldState,
@@ -142,7 +141,6 @@ private fun AddRelayUrlField(
  * A warning triangle in the sheet header when the White Noise relays are missing from Inbox. Tapping it explains why
  * and offers one action that adds every missing default to Inbox; the dialog stays open until that edit succeeds.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun InboxSuggestionWarning(
     relays: List<String>,

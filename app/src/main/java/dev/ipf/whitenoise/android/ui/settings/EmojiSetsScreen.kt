@@ -70,7 +70,7 @@ private val EmojiSetSpacing = 8.dp
  * in the share flow, the preview opens in place over the browser. Only the browser opened from Settings or the
  * composer suggests the sets from the account's own emoji list; a shared set's page and its profile stay on that set.
  */
-@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun EmojiSetsScreen(
     appState: WhiteNoiseAppState,
@@ -179,7 +179,6 @@ private fun rememberEmojiSetImages(
  * Pure presentation for the browser and preview, with only the editable query held in Compose. On a set's own page
  * ([previewPage]) the set's status shows until it loads, with [onRetryPreview] offered once a lookup is not running.
  */
-@Suppress("LongParameterList")
 @Composable
 internal fun EmojiSetsContent(
     state: EmojiSetsState,

@@ -76,7 +76,6 @@ internal fun seedCountOrNull(text: CharSequence): Int? {
  * paging benchmark has a fixture deep enough to cross several pages and the bounded window cap.
  * The messages are real sends, which is why the dialog insists on a target being picked explicitly.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ConversationFixtureSeedDialog(
     appState: WhiteNoiseAppState,
@@ -130,7 +129,7 @@ internal fun ConversationFixtureSeedDialog(
  * The dialog itself, with every input explicit so it can be rendered and screenshotted without an
  * app state: the count field, the target list, the progress line and the Start/Cancel/Close pair.
  */
-@Suppress("FunctionNaming", "LongParameterList", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 internal fun ConversationFixtureSeedDialogContent(
     targets: List<ConversationFixtureTarget>,
@@ -185,7 +184,6 @@ internal fun ConversationFixtureSeedDialogContent(
 }
 
 /** The selectable list of conversations, or a note when the account has none. */
-@Suppress("FunctionNaming")
 @Composable
 private fun ConversationFixtureTargetList(
     targets: List<ConversationFixtureTarget>,
@@ -210,7 +208,6 @@ private fun ConversationFixtureTargetList(
 }
 
 /** Sent, failed and target counts while a seed runs, or where it stopped; nothing before it starts. */
-@Suppress("FunctionNaming")
 @Composable
 private fun SeedProgressText(
     progress: ConversationFixtureSeedProgress?,

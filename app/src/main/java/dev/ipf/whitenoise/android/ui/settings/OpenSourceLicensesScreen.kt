@@ -44,7 +44,6 @@ private val DefaultOpenSourceNoticesLoader: suspend (Resources) -> List<OpenSour
  * notice are two Settings pages (#4095): the list passes [onSelect], and the notice page passes [selectedId]. A
  * notice that no longer exists, as after an update that dropped a library, returns to the list.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun OpenSourceLicensesScreen(
     onBack: () -> Unit,
@@ -81,7 +80,6 @@ internal fun OpenSourceLicensesScreen(
 }
 
 /** Shows loading, a retryable failure, the selected notice's selectable text or the notice list. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun OpenSourceLicensesContent(
     notices: Result<List<OpenSourceNotice>>?,
@@ -114,7 +112,6 @@ internal fun OpenSourceLicensesContent(
 }
 
 /** One continuous Settings-style group of navigation rows, composed lazily for the full notice set. */
-@Suppress("FunctionNaming")
 @Composable
 private fun OpenSourceLicensesList(
     notices: List<OpenSourceNotice>,

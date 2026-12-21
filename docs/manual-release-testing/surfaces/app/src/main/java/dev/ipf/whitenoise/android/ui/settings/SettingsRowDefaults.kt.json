@@ -1,0 +1,50 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsRowDefaults.kt",
+  "legacy_sha256": "3ca3e0be16374dadccc030efe1a4f48055b6b76e3bec7c3637a8cebff704f34c",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "SettingsLeadingIcon",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsRowDefaults.kt",
+        "anchor": "fun SettingsLeadingIcon(",
+        "test_ids": [
+          "SET-001",
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "SettingsRowSupportingText",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsRowDefaults.kt",
+        "anchor": "fun SettingsRowSupportingText(",
+        "test_ids": [
+          "SET-001"
+        ]
+      },
+      {
+        "surface": "SettingsRowTitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsRowDefaults.kt",
+        "anchor": "fun SettingsRowTitle(",
+        "test_ids": [
+          "SET-001"
+        ]
+      },
+      {
+        "surface": "SettingsRowTrailing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsRowDefaults.kt",
+        "anchor": "fun SettingsRowTrailing(",
+        "test_ids": [
+          "SET-001"
+        ]
+      },
+      {
+        "surface": "AMOLED settings row connected border stays full brightness on disabled or busy rows",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsRowDefaults.kt",
+        "anchor": "fun Modifier.settingsRowBorder(",
+        "test_ids": [
+          "SET-001"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

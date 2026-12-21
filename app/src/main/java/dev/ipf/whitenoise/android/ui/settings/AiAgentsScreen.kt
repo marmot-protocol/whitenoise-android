@@ -45,7 +45,6 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
  * with, and the setup guide. Only the active account's public npub reaches the clipboard, and nothing here
  * installs a connector, creates an account or contacts an agent.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun AiAgentsScreen(
     appState: WhiteNoiseAppState,
@@ -69,7 +68,7 @@ internal fun AiAgentsScreen(
  * The list itself, over a resolved public key. A null [npub] states why setup is unavailable and leaves every
  * identity-dependent control disabled; [onOpenDocs] reports whether a browser accepted the hand-off.
  */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 internal fun AiAgentsContent(
     npub: String?,
@@ -178,7 +177,6 @@ internal fun AiAgentsContent(
 }
 
 /** The primary action: copies the one setup prompt. */
-@Suppress("FunctionNaming")
 @Composable
 private fun CopySetupPromptButton(
     enabled: Boolean,
@@ -209,7 +207,6 @@ private fun CopySetupPromptButton(
  * region, so TalkBack announces a repeated outcome again, and the callout scrolls itself into view so an outcome
  * under the last row is never left below the screen.
  */
-@Suppress("FunctionNaming")
 @Composable
 private fun WithOutcome(
     @StringRes message: Int?,
@@ -228,7 +225,6 @@ private fun WithOutcome(
  * One outcome, announced politely and brought into view once, as it first appears; a failed guide hand-off reads as
  * an error.
  */
-@Suppress("FunctionNaming")
 @Composable
 private fun OutcomeCallout(
     @StringRes message: Int,

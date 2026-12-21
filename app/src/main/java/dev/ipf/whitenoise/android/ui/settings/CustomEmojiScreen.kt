@@ -69,7 +69,6 @@ internal class StagedEmoji(
 )
 
 /** The user's `:shortcode:` emoji: device-local images added from Photos or Files, removable one by one. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun CustomEmojiScreen(
     appState: WhiteNoiseAppState,
@@ -139,7 +138,6 @@ internal fun CustomEmojiScreen(
 }
 
 /** The list without state ownership, so tests can render every projection. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun CustomEmojiContent(
     emoji: CustomEmojiSet,
@@ -207,7 +205,6 @@ internal fun CustomEmojiContent(
 }
 
 /** Photo and file imports, with the emoji-set browser between them when the screen can open it. */
-@Suppress("FunctionNaming")
 @Composable
 private fun CustomEmojiAddActions(
     onChoosePhoto: () -> Unit,
@@ -257,7 +254,6 @@ private val EmojiCodeInput =
     }
 
 /** Names a picked image; the prefill is its sanitized file name. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun CustomEmojiNameDialog(
     preview: ImageBitmap,
@@ -320,7 +316,6 @@ private fun customEmojiSaveMessage(result: CustomEmojiSaveResult): Int? =
  * Reads the selected image for the account and runtime that picked it, then stages it or reports a failure — dropping
  * the result if ownership changed meanwhile.
  */
-@Suppress("FunctionNaming")
 @Composable
 private fun PrepareSelectedEmoji(
     appState: WhiteNoiseAppState,
@@ -375,7 +370,6 @@ private fun PrepareSelectedEmoji(
 }
 
 /** Asks the user to confirm removing [emoji] from their custom emoji set. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ConfirmEmojiRemoval(
     emoji: CustomEmoji,
@@ -430,7 +424,6 @@ private fun rememberEmojiPickers(
 }
 
 /** Shows the naming dialog for a staged emoji and saves it to [store] on confirmation. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun StagedEmojiDialog(
     appState: WhiteNoiseAppState,

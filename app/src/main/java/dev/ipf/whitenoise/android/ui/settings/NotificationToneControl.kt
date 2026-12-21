@@ -35,7 +35,7 @@ import kotlinx.coroutines.withContext
  * Audition and explicit import are separate from the OS-owned category sound selection below.
  * Platform I/O failures become recoverable UI feedback; coroutine cancellation still propagates.
  */
-@Suppress("FunctionNaming", "LongMethod", "TooGenericExceptionCaught")
+@Suppress("LongMethod", "TooGenericExceptionCaught")
 @Composable
 internal fun NotificationToneControl() {
     val context = LocalContext.current
@@ -134,7 +134,6 @@ internal fun NotificationToneControl() {
 }
 
 /** Refresh actual OS sound, rather than retaining a competing in-app selected-tone preference. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun rememberNotificationSoundLabels(): Map<NotificationChannelSpec, String> {
     val context = LocalContext.current

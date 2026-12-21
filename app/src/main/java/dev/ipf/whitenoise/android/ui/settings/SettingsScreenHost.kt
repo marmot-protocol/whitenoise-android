@@ -16,7 +16,6 @@ import dev.ipf.whitenoise.android.ui.navigation.ShellRoute
  * Settings root hosting the hub and every detail destination. [stack] is the section's open pages, home first, and
  * [onStackChange] receives the next one, see [rememberSettingsRouteRenderer].
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun SettingsScreen(
     appState: WhiteNoiseAppState,

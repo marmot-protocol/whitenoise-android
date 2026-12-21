@@ -54,7 +54,6 @@ import kotlinx.coroutines.delay
 internal const val RECOVERY_WORDS_REVEAL_TIMEOUT_MILLIS = 60_000L
 
 /** The recovery-words setup flow of History backups (#3655): show the recovery words once, then confirm two. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun RecoveryWordsSetupContent(
     setup: RecoveryWordsSetup,
@@ -179,7 +178,6 @@ private fun LazyListScope.recoveryWordsConfirmItems(
 }
 
 /** Hides revealed recovery words on backgrounding, action transitions, or inactivity and wipes inputs on dispose. */
-@Suppress("FunctionNaming")
 @Composable
 private fun RecoveryWordsLifecycleEffects(
     revealed: Boolean,
@@ -209,7 +207,6 @@ private fun RecoveryWordsLifecycleEffects(
 }
 
 /** Keeps the reveal and copy actions beside the privacy warning. */
-@Suppress("FunctionNaming")
 @Composable
 private fun RecoveryWordsControls(
     words: List<String>,
@@ -242,7 +239,6 @@ private fun RecoveryWordsControls(
 }
 
 /** The words in reading order, two columns, numbered as the user writes them down. */
-@Suppress("FunctionNaming")
 @Composable
 private fun RecoveryWordsGrid(
     words: List<String>,
@@ -281,7 +277,6 @@ private fun RecoveryWordsGrid(
  * Copies the words in order, separated by spaces, for a password manager. Like the private key on Account keys, the
  * clip is marked sensitive and cleared about a minute later.
  */
-@Suppress("FunctionNaming")
 @Composable
 private fun CopyRecoveryWordsIcon(words: List<String>) {
     val context = LocalContext.current
@@ -308,7 +303,6 @@ private fun CopyRecoveryWordsIcon(words: List<String>) {
 }
 
 /** Shows the current setup action and its cancel control. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun SetupButtons(
     primary: String,
@@ -343,7 +337,6 @@ private fun SetupButtons(
  * A field for recovery words. The password keyboard type stops suggestions and learning on top of the app-wide
  * incognito keyboard, and nothing here is saveable, so the words stay out of the saved instance state.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun RecoveryWordsInput(
     state: TextFieldState,

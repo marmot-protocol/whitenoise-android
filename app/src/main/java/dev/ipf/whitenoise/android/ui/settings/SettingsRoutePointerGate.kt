@@ -176,7 +176,6 @@ internal fun Rect.containsRoundRectPoint(
  * [dev.ipf.whitenoise.android.ui.common.drawSurfaceArrival].
  */
 @Composable
-@Suppress("LongParameterList")
 internal fun Modifier.settingsBubbleArrivalPointerGate(
     opening: Boolean,
     motion: Boolean,

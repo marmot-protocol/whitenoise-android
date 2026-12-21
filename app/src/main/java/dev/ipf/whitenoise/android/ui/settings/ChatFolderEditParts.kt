@@ -62,7 +62,6 @@ internal data class FolderDraft(
 
 /** Save for a new folder; existing folders autosave instead. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun ChatFolderSaveAction(
     enabled: Boolean,
     onSave: () -> Unit,
@@ -82,7 +81,6 @@ internal fun ChatFolderSaveAction(
  * error-coloured destructive action and dismissing keeps editing.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun ChatFolderDiscardDialog(
     onDiscard: () -> Unit,
     onKeepEditing: () -> Unit,

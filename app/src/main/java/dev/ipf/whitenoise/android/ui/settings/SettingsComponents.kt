@@ -175,7 +175,6 @@ internal var SemanticsPropertyReceiver.settingsRow by SettingsRowKey
  * No theme, preference, or route changes occur here. Non-AMOLED rows keep Material's segmented
  * gap; AMOLED rows touch and share one-pixel seams.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun SettingsGroup(
     modifier: Modifier = Modifier,
@@ -245,7 +244,6 @@ internal fun settingsRowContext(
  * Busy rows replace the decorative switch with the existing Material progress indicator. [leading]
  * is the same slot the link and action rows expose, so every group carries one icon column.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun SettingsSwitch(
     context: SettingsRowContext,
@@ -275,7 +273,6 @@ internal fun SettingsSwitch(
 }
 
 /** [SettingsSwitch] for a pick-from-a-list choice: the same whole-row toggle with a decorative check box. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun SettingsCheckbox(
     context: SettingsRowContext,
@@ -304,7 +301,6 @@ internal fun SettingsCheckbox(
 }
 
 /** Shared settings row whose trailing control, a switch or a check box, toggles the whole row. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun SettingsToggleRow(
     context: SettingsRowContext,
@@ -348,7 +344,6 @@ private fun SettingsToggleRow(
  * A subtitle equal to the value is shown once rather than repeated; busy state replaces either end control.
  * [supportingContent] replaces the value and subtitle text when a row draws its own value line.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun SettingsLink(
     context: SettingsRowContext,
@@ -405,7 +400,6 @@ internal fun SettingsLink(
  *
  * [destructive] actions use the error role for the title and for a [SettingsLeadingIcon] in the leading slot.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun SettingsAction(
     context: SettingsRowContext,
@@ -468,7 +462,6 @@ private fun settingsRowColors(context: SettingsRowContext): ListItemColors =
  * [highlightSelected] tints the selected row as picker groups do; theme-mode groups
  * pass `false` so all modes keep one fill and only the radio reports the choice.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun SettingsChoice(
     context: SettingsRowContext,

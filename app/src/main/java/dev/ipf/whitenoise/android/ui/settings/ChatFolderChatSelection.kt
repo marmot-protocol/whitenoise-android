@@ -54,7 +54,7 @@ internal fun excludedPickerRows(
 
 /** The folder editor's picker sheet for [mode]. Restoring an excluded chat applies at once, not with the draft. */
 @Composable
-@Suppress("FunctionNaming", "LongParameterList", "CyclomaticComplexMethod")
+@Suppress("CyclomaticComplexMethod")
 internal fun ChatFolderChatSelection(
     mode: FolderPicker,
     rows: ChatFolderPickerRows,
@@ -113,7 +113,6 @@ internal fun ChatFolderChatSelection(
 
 /** The editor row that opens the folder's excluded chats; absent while nothing is excluded. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun ExcludedChatsGroup(
     count: Int,
     onOpen: () -> Unit,
@@ -134,7 +133,6 @@ internal fun ExcludedChatsGroup(
 
 /** The included-chats link plus the excluded-chats link of the folder editor. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun FolderChatsGroups(
     state: ChatFolderEditFormState,
     onOpenManualChats: () -> Unit,

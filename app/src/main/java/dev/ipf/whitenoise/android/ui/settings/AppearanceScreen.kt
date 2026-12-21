@@ -77,7 +77,6 @@ private fun AppFont.pickerLabel(): String =
 internal const val BUBBLE_COLORS_DEVICE_ROW_TAG = "appearance.chat_bubble_colors"
 
 /** The device's bubble colours row, naming whether the current theme has custom colours. */
-@Suppress("FunctionNaming")
 @Composable
 private fun BubbleColorsDeviceLink(
     context: SettingsRowContext,
@@ -99,7 +98,7 @@ private fun BubbleColorsDeviceLink(
 /**
  * Theme, typography and date formats apply across the app. Signed-out callers omit the action and bubble color editors.
  */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 internal fun AppearanceScreen(
     appState: WhiteNoiseAppState,

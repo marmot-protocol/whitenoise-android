@@ -57,7 +57,6 @@ private val CoverArtSize = 56.dp
  * One set version: who it is, what installing does, and its emoji as a grid. Remote previews require the user
  * to load them; an installed snapshot of this version renders from the device at once.
  */
-@Suppress("LongParameterList")
 @Composable
 internal fun EmojiSetPreview(
     state: EmojiSetsState,
@@ -176,7 +175,6 @@ private fun EmojiSetCover(images: EmojiSetImages?) {
  * Install, update, check or remove; during an install, only its measured progress and Cancel. Remove confirms first,
  * since getting the set back means downloading it again.
  */
-@Suppress("LongParameterList")
 @Composable
 private fun EmojiSetActions(
     state: EmojiSetsState,

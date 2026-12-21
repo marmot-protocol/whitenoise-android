@@ -43,7 +43,6 @@ internal object SettingsRowDefaults {
 }
 
 /** Titles dim to Material's disabled alpha whenever the row rejects activation. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsRowTitle(
     title: String,
@@ -61,7 +60,6 @@ internal fun SettingsRowTitle(
 }
 
 /** Supporting values wrap onto as many lines as they need instead of truncating. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsRowSupportingText(
     text: String,
@@ -71,7 +69,6 @@ internal fun SettingsRowSupportingText(
 }
 
 /** A busy row shows the existing Material indicator in place of its decorative trailing control. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsRowTrailing(
     busy: Boolean,
@@ -104,7 +101,6 @@ private var SemanticsPropertyReceiver.settingsLeadingIcon by SettingsLeadingIcon
  * a screen reader to repeat. Direction-dependent drawables declare `autoMirrored` themselves. [tint]
  * defaults to the row's supporting colour, or the error role inside a destructive row.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsLeadingIcon(
     @DrawableRes icon: Int,

@@ -47,7 +47,6 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
  * returns to AI Agents when that account has no usable public key. A profile opens only while the same account and
  * runtime are still active.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun AgentKeyReviewRoute(
     appState: WhiteNoiseAppState,
@@ -87,7 +86,7 @@ internal fun AgentKeyReviewRoute(
 }
 
 /** Checks the public reference locally and shows its complete key before opening the normal profile flow. */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 internal fun AgentKeyReviewScreen(
     ownAccountId: String,
@@ -187,7 +186,6 @@ internal fun AgentKeyReviewScreen(
 }
 
 /** Clipboard contents are read only when the person explicitly taps Paste. */
-@Suppress("FunctionNaming")
 @Composable
 private fun PasteAgentKey(
     clipboard: ClipboardManager?,

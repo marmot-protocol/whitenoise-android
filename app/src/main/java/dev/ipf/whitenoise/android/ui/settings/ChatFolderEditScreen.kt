@@ -37,7 +37,7 @@ internal const val CHAT_FOLDER_EDIT_CONTENT_TAG = "chat-folder-edit-content"
  * returns directly; a blank name or invalid rule keeps the last saved value.
  */
 @Composable
-@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 internal fun ChatFolderEditScreen(
     appState: WhiteNoiseAppState,
     accountRef: String,
@@ -58,7 +58,7 @@ internal fun ChatFolderEditScreen(
 
 /** Draft fields and pending callbacks belong to exactly one account/folder editing session. */
 @Composable
-@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 private fun ChatFolderEditSession(
     appState: WhiteNoiseAppState,
     accountRef: String,

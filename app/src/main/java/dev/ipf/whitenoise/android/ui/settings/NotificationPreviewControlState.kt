@@ -32,7 +32,6 @@ private fun NotificationPreviewMode.detailRes(): Int =
     }
 
 /** One device-wide privacy choice (#3659), including before account setup or notification permission. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun NotificationPreviewControl(
     state: NotificationPreviewControlState,
@@ -66,7 +65,6 @@ internal fun NotificationPreviewControl(
     }
 }
 
-@Suppress("FunctionNaming")
 @Composable
 private fun NotificationPreviewChoice(
     context: SettingsRowContext,

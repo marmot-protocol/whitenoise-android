@@ -106,7 +106,7 @@ private class SettingsMotionHistory<T>(
  * is settled, never a delayed reveal.
  */
 @Composable
-@Suppress("FunctionNaming", "LongParameterList", "LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 internal fun <T> SettingsRouteMotion(
     target: T,
     depth: Int,
@@ -179,7 +179,6 @@ internal fun <T> SettingsRouteMotion(
 
 /** Provides card-morph ownership and clears bubble-card measurement on nested detail routes. */
 @Composable
-@Suppress("FunctionNaming")
 private fun SettingsNestedRouteLayer(
     hostModifier: Modifier,
     morph: SettingsCardMorph?,
@@ -204,7 +203,6 @@ private fun SettingsNestedRouteLayer(
  * cannot enter it, and its handlers see an inert dispatcher until it is the [target] again.
  */
 @Composable
-@Suppress("FunctionNaming", "LongParameterList")
 private fun <T> SettingsTopLevelRouteLayers(
     target: T,
     underlay: T?,
@@ -250,7 +248,6 @@ private fun <T> SettingsTopLevelRouteLayers(
 
 /** Reports nested subscreen or active child morph state to an enclosing top-level route host. */
 @Composable
-@Suppress("FunctionNaming")
 private fun ObserveSettingsChildBusy(
     parent: SettingsCardMorph?,
     morph: SettingsCardMorph?,
@@ -293,7 +290,7 @@ private fun settingsSnapshotPolicy(
  * [recording] allows it.
  */
 @Composable
-@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 internal fun <T> rememberRouteMotionModifier(
     target: T,
     depth: Int,

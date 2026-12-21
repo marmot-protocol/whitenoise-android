@@ -41,7 +41,7 @@ import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** Opens the foundation donation page from one prominent call to action. */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 internal fun DonateScreen(onBack: () -> Unit) {
     val uriHandler = LocalUriHandler.current
