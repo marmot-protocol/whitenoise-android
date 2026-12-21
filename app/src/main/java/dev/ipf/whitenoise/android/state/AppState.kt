@@ -667,7 +667,7 @@ class WhiteNoiseAppState private constructor(
             AvatarImageLoader.clearStoredAvatars()
             network.invalidateRelayHealth()
         }
-        marmotRuntime = runtime
+        publishExternalTreeInviteRuntime { marmotRuntime = runtime }
         StartupDiagnostics.bindNative(runtime.marmot)
         hostPerformance.publishEmitter(runtime, runtimeGeneration, runtimeHostPerformanceEmitter(runtime))
         attachmentPermissionRefresh.invalidateRuntime(runtime)
@@ -686,7 +686,7 @@ class WhiteNoiseAppState private constructor(
         HistoryBackupConditions.detach(runtime.marmot)
         AvatarImageLoader.clearStoredAvatars()
         hostPerformance.clearEmitter(runtime)
-        marmotRuntime = null
+        publishExternalTreeInviteRuntime { marmotRuntime = null }
         network.invalidateRelayHealth()
         attachmentPermissionRefresh.invalidateRuntime(null)
         maintenanceLifecycle.onRuntimeCleared(runtime.marmot)
@@ -3589,7 +3589,7 @@ class WhiteNoiseAppState private constructor(
     private suspend fun clearSignedOutAccountMemory(account: String): Boolean {
         accounts.firstOrNull { it.label == account }?.let { privateKeyReminders.forget(it.accountIdHex) }
         withContext(Dispatchers.IO) { EnforcedAttachmentPolicyAccounts.forgetAccount(account) }
-        runtimeMirrors.groupSync.forgetAccount(account)
+        forgetAccountRuntimeMirrors(account)
         receivedVoiceTranscripts.forgetAccount(account)
         attachmentCollections.forgetAccount(account)
         composerExpansionStateRetention.removeAccount(account)
@@ -3663,7 +3663,7 @@ class WhiteNoiseAppState private constructor(
                                 wipedAccountId?.let { rememberRemoteSignerAccount(it, remote = false) }
                                 // Publish native removal before encrypted push cleanup can throw.
                                 accountListLifetime.advance { accounts = accounts.filterNot { it.label == wipedRef } }
-                                runtimeMirrors.groupSync.forgetAccount(wipedRef)
+                                forgetAccountRuntimeMirrors(wipedRef)
                                 signInAlerts.wipe(wipedRef, wipedAccountId)
                                 forgetDeviceLinkState(wipedRef, wipedAccountId)
                                 runCatching { pushTokenStore.clearPendingDisable(wipedRef) }

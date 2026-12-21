@@ -31,6 +31,7 @@ class SyncAmplificationCoverageTest {
             "ui/devices/DeviceLinkBinding.kt",
             "ui/conversation/ImportedHistory.kt",
             "ui/chats/AccountHistoryNoticeBanner.kt",
+            "ui/chats/ExternalTreeInviteNotices.kt",
         ).forEach { assertTrue(it, "matches = " in main(it)) }
     }
 

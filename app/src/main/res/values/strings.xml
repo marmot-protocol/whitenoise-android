@@ -371,6 +371,9 @@
     <string name="accept">Accept</string>
     <string name="invited_as_account">Invited as %1$s</string>
     <string name="invited_to_chat_by">Invited to chat by %1$s</string>
+    <string name="external_tree_invite_body">This invite’s group details are on %1$s, outside White Noise’s usual servers. Loading it connects to that server. Until then, the group name can’t be checked.</string>
+    <string name="external_tree_invite_body_unknown_host">This invite’s group details are on a server outside White Noise’s usual servers. Loading it connects to that server. Until then, the group name can’t be checked.</string>
+    <string name="external_tree_invite_load">Load invite</string>
     <string name="someone">Someone</string>
     <string name="invitation_pending">Invitation pending</string>
     <string name="invited_to_this_group">You were invited to this group.</string>

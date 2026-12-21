@@ -293,6 +293,9 @@
     <string name="accept">Kabul et</string>
     <string name="invited_as_account">Davet edilen hesap: %1$s</string>
     <string name="invited_to_chat_by">%1$s sohbete davet etti</string>
+    <string name="external_tree_invite_body">Bu davetin grup verileri White Noise\'un olağan sunucularının dışında, %1$s üzerinde. Yüklemek bu sunucuya bağlanır. O zamana kadar grup adı doğrulanamaz.</string>
+    <string name="external_tree_invite_body_unknown_host">Bu davetin grup verileri White Noise\'un olağan sunucularının dışındaki bir sunucuda. Yüklemek bu sunucuya bağlanır. O zamana kadar grup adı doğrulanamaz.</string>
+    <string name="external_tree_invite_load">Daveti yükle</string>
     <string name="someone">Birisi</string>
     <string name="invitation_pending">Davet bekliyor</string>
     <string name="invited_to_this_group">Bu gruba davet edildiniz.</string>

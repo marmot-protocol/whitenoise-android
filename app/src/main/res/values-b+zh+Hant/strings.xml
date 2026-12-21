@@ -280,6 +280,9 @@
     <string name="accept">接受</string>
     <string name="invited_as_account">受邀帳號：%1$s</string>
     <string name="invited_to_chat_by">%1$s 邀請你加入聊天</string>
+    <string name="external_tree_invite_body">此邀請的群組資料位於 %1$s，不在 White Noise 的常用伺服器上。載入邀請會連線到該伺服器。在此之前，無法核實群組名稱。</string>
+    <string name="external_tree_invite_body_unknown_host">此邀請的群組資料位於 White Noise 常用伺服器以外的伺服器上。載入邀請會連線到該伺服器。在此之前，無法核實群組名稱。</string>
+    <string name="external_tree_invite_load">載入邀請</string>
     <string name="someone">某人</string>
     <string name="invitation_pending">邀請待處理</string>
     <string name="invited_to_this_group">你已受邀加入此群組。</string>
