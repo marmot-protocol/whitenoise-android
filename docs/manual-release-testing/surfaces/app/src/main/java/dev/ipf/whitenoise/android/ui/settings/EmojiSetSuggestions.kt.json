@@ -1,0 +1,75 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetSuggestions.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "EmojiSetSuggestionStatus",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetSuggestions.kt",
+        "anchor": "fun EmojiSetSuggestionStatus(",
+        "test_ids": [
+          "SET-051"
+        ]
+      },
+      {
+        "surface": "EmojiSetSuggestionRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetSuggestions.kt",
+        "anchor": "fun EmojiSetSuggestionRow(",
+        "test_ids": [
+          "SET-051"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "From your emoji list section",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetSuggestions.kt",
+        "anchor": "fun LazyListScope.emojiSetSuggestions(",
+        "test_ids": [
+          "SET-051"
+        ]
+      },
+      {
+        "surface": "setting:emoji_sets_section_suggested",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetSuggestions.kt",
+        "anchor": "R.string.emoji_sets_section_suggested",
+        "test_ids": [
+          "SET-051"
+        ]
+      },
+      {
+        "surface": "setting:emoji_sets_suggestions_loading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetSuggestions.kt",
+        "anchor": "R.string.emoji_sets_suggestions_loading",
+        "test_ids": [
+          "SET-051"
+        ]
+      },
+      {
+        "surface": "setting:emoji_sets_suggestions_error",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetSuggestions.kt",
+        "anchor": "R.string.emoji_sets_suggestions_error",
+        "test_ids": [
+          "SET-051"
+        ]
+      },
+      {
+        "surface": "setting:emoji_sets_suggestions_incomplete",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetSuggestions.kt",
+        "anchor": "R.string.emoji_sets_suggestions_incomplete",
+        "test_ids": [
+          "SET-051"
+        ]
+      },
+      {
+        "surface": "Suggested set Install action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetSuggestions.kt",
+        "anchor": "R.string.emoji_sets_suggestion_install_description",
+        "test_ids": [
+          "SET-051"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

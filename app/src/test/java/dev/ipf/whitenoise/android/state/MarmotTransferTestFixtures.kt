@@ -28,6 +28,7 @@ import dev.ipf.marmotkit.StickerFfi
 import dev.ipf.marmotkit.StickerPackFfi
 import dev.ipf.marmotkit.StickerSyncResultFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.marmotkit.UserEmojiListFfi
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
 import java.lang.reflect.Proxy
 import java.util.Base64
@@ -70,6 +71,7 @@ internal object MarmotTransferTestFixtures {
             "uploadProfileImage",
             "catchUpAccounts",
             "syncEmojiSets",
+            "userEmojiList",
             "fetchEmojiSet",
             "fetchEmojiSetCover",
             "fetchEmojiSetAsset",
@@ -233,6 +235,7 @@ internal object MarmotTransferTestFixtures {
             "uploadProfileImage" -> "https://blossom.example/avatar.png"
             "catchUpAccounts", "uninstallStickerPack" -> Unit
             "syncEmojiSets" -> EmojiSetSyncResultFfi(0u, 0u, complete = true)
+            "userEmojiList" -> UserEmojiListFfi(null, null, null, emptyList(), emptyList(), complete = true)
             "fetchEmojiSet" -> fixtureEmojiSet()
             "fetchEmojiSetCover" ->
                 EmojiSetCoverFfi("30030:$SELF_HEX:sample", "image/png", 1u, 1u, 1u, "77".repeat(32), TINY_PNG)

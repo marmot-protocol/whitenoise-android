@@ -1707,6 +1707,10 @@
     <string name="emoji_sets_installed">已安装</string>
     <string name="emoji_sets_section_installed">已安装</string>
     <string name="emoji_sets_section_discover">发现</string>
+    <string name="emoji_sets_section_suggested">来自你的表情列表</string>
+    <string name="emoji_sets_suggestions_loading">正在加载表情建议…</string>
+    <string name="emoji_sets_suggestions_error">无法加载表情建议。</string>
+    <string name="emoji_sets_suggestions_incomplete">部分表情建议无法加载。</string>
     <string name="emoji_sets_builtin_shown">预装 · %1$s</string>
     <string name="emoji_sets_builtin_hidden">已从选择器中隐藏。消息中仍会显示。</string>
     <string name="emoji_sets_update_available">有可用更新</string>
@@ -1723,6 +1727,7 @@
     <string name="emoji_sets_emoji_failed">无法加载 %1$s。</string>
     <string name="emoji_sets_emoji_unavailable">此设备上没有 %1$s。</string>
     <string name="emoji_sets_install">安装表情包</string>
+    <string name="emoji_sets_suggestion_install_description">安装 %1$s</string>
     <string name="emoji_sets_update">更新表情包</string>
     <string name="emoji_sets_check_update">检查更新</string>
     <string name="emoji_sets_preparing_install">正在准备安装…</string>

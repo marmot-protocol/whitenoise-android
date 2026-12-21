@@ -1946,6 +1946,10 @@
     <string name="emoji_sets_installed">Asennetut</string>
     <string name="emoji_sets_section_installed">Asennetut</string>
     <string name="emoji_sets_section_discover">Löydä</string>
+    <string name="emoji_sets_section_suggested">Emojiluettelostasi</string>
+    <string name="emoji_sets_suggestions_loading">Ladataan emojiehdotuksia…</string>
+    <string name="emoji_sets_suggestions_error">Emojiehdotuksia ei voitu ladata.</string>
+    <string name="emoji_sets_suggestions_incomplete">Joitakin emojiehdotuksia ei voitu ladata.</string>
     <string name="emoji_sets_builtin_shown">Esiasennettu · %1$s</string>
     <string name="emoji_sets_builtin_hidden">Piilotettu valitsimesta. Näkyy yhä viesteissä.</string>
     <string name="emoji_sets_update_available">Päivitys saatavilla</string>
@@ -1964,6 +1968,7 @@
     <string name="emoji_sets_emoji_failed">%1$s ei latautunut.</string>
     <string name="emoji_sets_emoji_unavailable">%1$s ei ole saatavilla tällä laitteella.</string>
     <string name="emoji_sets_install">Asenna sarja</string>
+    <string name="emoji_sets_suggestion_install_description">Asenna %1$s</string>
     <string name="emoji_sets_update">Päivitä sarja</string>
     <string name="emoji_sets_check_update">Tarkista päivitys</string>
     <string name="emoji_sets_preparing_install">Valmistellaan asennusta…</string>

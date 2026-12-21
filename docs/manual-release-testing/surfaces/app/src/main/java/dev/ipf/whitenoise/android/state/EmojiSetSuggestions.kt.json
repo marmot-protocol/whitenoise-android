@@ -1,0 +1,33 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/EmojiSetSuggestions.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "One emoji list read replaces earlier suggestions; failed or incomplete empty reads offer Retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/EmojiSetSuggestions.kt",
+        "anchor": "internal fun UserEmojiListFfi.toSuggestions(",
+        "test_ids": [
+          "SET-051"
+        ]
+      },
+      {
+        "surface": "Suggestions leave out installed sets and hide during a search",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/EmojiSetSuggestions.kt",
+        "anchor": "internal fun EmojiSetsState.suggestedSets(",
+        "test_ids": [
+          "SET-051"
+        ]
+      },
+      {
+        "surface": "Opening the browser discovers before it reads the emoji list",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/EmojiSetSuggestions.kt",
+        "anchor": "internal suspend fun EmojiSetsController.openBrowser(",
+        "test_ids": [
+          "SET-051"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

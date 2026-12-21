@@ -35,6 +35,7 @@ internal object MarmotTransferIsolationScanner {
             "fetchEmojiSetAsset",
             "installEmojiSet",
             "syncEmojiSets",
+            "userEmojiList",
             "fetchEmojiSet",
             "pauseMaintenance",
             "resumeMaintenance",
