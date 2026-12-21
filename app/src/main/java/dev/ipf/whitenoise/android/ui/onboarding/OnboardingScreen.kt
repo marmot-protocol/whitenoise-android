@@ -18,6 +18,8 @@ import dev.ipf.whitenoise.android.state.randomProfilePseudonym
 import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.state.recoverSavedProfileSetup
 import dev.ipf.whitenoise.android.state.removeUnlinkedAccount
+import dev.ipf.whitenoise.android.state.signOutHandoverPending
+import dev.ipf.whitenoise.android.ui.common.LoadingScreen
 import dev.ipf.whitenoise.android.ui.common.clearSensitiveClipboard
 import dev.ipf.whitenoise.android.ui.devices.UnlinkedProfileRemovalDialog
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerEntry
@@ -39,12 +41,17 @@ internal const val ONBOARDING_OFFLINE_NOTICE_TAG = "onboarding-offline-notice"
 // stretching full-bleed (per the `adaptive` skill's max-content-width guidance).
 internal val OnboardingMaxContentWidth = 520.dp
 
-/** Shows first-run Chats whenever a nickname is prepared, since showing it creates nothing, else Welcome. */
+/**
+ * Shows loading while sign-out hands over to another profile, first-run Chats whenever a nickname is
+ * prepared, since showing it creates nothing, else Welcome.
+ */
 @Composable
 @Suppress("FunctionNaming")
 internal fun OnboardingRoute(appState: WhiteNoiseAppState) {
     val nickname = appState.firstRunChats.nickname
-    if (nickname == null) {
+    if (appState.signOutHandoverPending()) {
+        LoadingScreen()
+    } else if (nickname == null) {
         OnboardingScreen(appState)
     } else {
         FirstRunChatsScreen(appState, nickname)
