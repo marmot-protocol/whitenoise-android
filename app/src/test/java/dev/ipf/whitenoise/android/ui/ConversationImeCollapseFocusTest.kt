@@ -4,7 +4,6 @@ import android.content.Context
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.MutableState
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -34,6 +33,7 @@ import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.marmotkit.ChatListMessagePreviewFfi
 import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
+import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -259,8 +259,10 @@ class ConversationImeCollapseFocusTest {
         val controller =
             ConversationController(appState = appState, initialGroup = group, initialTimelinePreview = preview)
         controller.markAuthoritativeTimelinePublishedForTest()
-        replaceControllerState(controller, "hasMoreBefore\$delegate", hasOlderHeader)
-        replaceControllerState(controller, "subscriptionError\$delegate", topError)
+        controller.window.pagePosition.publish(
+            TimelinePageFfi(messages = emptyList(), hasMoreBefore = hasOlderHeader, hasMoreAfter = false),
+        )
+        controller.subscriptionError = topError
         val chat =
             ChatListItem(
                 group = group,
@@ -418,18 +420,6 @@ class ConversationImeCollapseFocusTest {
             ViewCompat.dispatchApplyWindowInsets(view.rootView, insets)
         }
         composeRule.waitForIdle()
-    }
-
-    /** Sets a private Compose state delegate needed to reproduce seeded header/error structure. */
-    @Suppress("UNCHECKED_CAST")
-    private fun <T> replaceControllerState(
-        controller: ConversationController,
-        fieldName: String,
-        value: T,
-    ) {
-        val field = ConversationController::class.java.getDeclaredField(fieldName)
-        field.isAccessible = true
-        (field.get(controller) as MutableState<T>).value = value
     }
 
     /** Builds an app state with one running local-signing account. */
