@@ -1,6 +1,29 @@
 package dev.ipf.whitenoise.android.media
 
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+
+/** File suffixes wiped during a full cache clear or checked clear. */
+internal val DISK_CACHE_CLEAR_SUFFIXES = listOf(".enc", ".bin", ".tmp", DISK_CACHE_LEGACY_TAG_SUFFIX)
+
+/** Opens a fresh sibling `.tmp` file inside [cacheDir] for a staged encrypted put, returning null on I/O fault. */
+internal fun openDiskCachePutTempFile(
+    cacheDir: File,
+    hashed: String,
+    suffix: String,
+    tmpSuffix: String,
+): Pair<File, FileOutputStream>? {
+    cacheDir.mkdirs()
+    val tmp = uniqueDiskCacheTempFile(cacheDir, hashed.removeSuffix(suffix), "enc", tmpSuffix)
+    val output =
+        try {
+            FileOutputStream(tmp)
+        } catch (_: IOException) {
+            return null
+        }
+    return tmp to output
+}
 
 /** Lists cache artifacts without converting an unreadable directory into an empty successful sweep. */
 internal fun checkedDiskCacheFiles(directory: File): List<File>? =
@@ -78,25 +101,45 @@ internal fun checkedClearDiskCacheDirectory(
     return checkedDeleteDiskCacheFiles(files.toSet(), deleteFile)
 }
 
-/** Visits every persisted envelope and retries partial deletions of tracked entries missing their primary file. */
-@Suppress("LongParameterList")
-internal fun checkedForEachDiskCacheEntry(
+/** Deletes orphaned or retired `.tmp` files under the publication lock, preserving active current writers. */
+internal fun checkedSweepDiskCacheTempFiles(
     cacheDir: File,
-    suffix: String,
-    trackedSnapshot: () -> Set<String>,
-    readEntry: (String) -> ByteArray?,
-    visit: (String, ByteArray) -> Boolean,
-    removeEntry: (String) -> Boolean,
+    tmpSuffix: String,
+    activeTemps: Map<String, AttachmentBodyFence.Token?>,
+    deleteFile: (File) -> Boolean,
 ): Boolean {
-    val files = checkedDiskCacheFiles(cacheDir) ?: return false
-    var complete = true
-    val diskEntries = files.filter { it.name.endsWith(suffix) }.mapTo(LinkedHashSet()) { it.name }
-    val tracked = trackedSnapshot()
-    diskEntries.forEach { hashed ->
-        val bytes = readEntry(hashed)
-        val visited = if (bytes == null) removeEntry(hashed) else visit(hashed, bytes)
-        if (!visited) complete = false
+    val listed = checkedDiskCacheFiles(cacheDir) ?: return false
+    val removable =
+        listed.filter { file ->
+            if (!file.name.endsWith(tmpSuffix)) return@filter false
+            if (file.name !in activeTemps) return@filter true
+            activeTemps[file.name]?.let { !AttachmentBodyFence.isCurrent(it) } == true
+        }
+    return checkedDeleteDiskCacheFiles(removable, deleteFile)
+}
+
+/** Visits every persisted envelope and retries partial deletions of tracked entries missing their primary file. */
+internal class DiskByteCacheCheckedScan(
+    private val cacheDir: File,
+    private val suffix: String,
+    private val trackedSnapshot: () -> Set<String>,
+    private val sweepTempFiles: () -> Boolean,
+    private val readEntry: (String) -> ByteArray?,
+    private val removeEntry: (String, Boolean) -> Boolean,
+) {
+    /** Runs one fail-closed enumeration pass over [cacheDir]. */
+    fun forEach(visit: (String, ByteArray) -> Boolean): Boolean {
+        // Snapshot tracked entries before listing disk so a concurrent put() after listFiles() is never misclassified.
+        val tracked = trackedSnapshot()
+        val files = checkedDiskCacheFiles(cacheDir) ?: return false
+        var complete = sweepTempFiles()
+        val diskEntries = files.filter { it.name.endsWith(suffix) }.mapTo(LinkedHashSet()) { it.name }
+        diskEntries.forEach { hashed ->
+            val bytes = readEntry(hashed)
+            val visited = if (bytes == null) removeEntry(hashed, false) else visit(hashed, bytes)
+            if (!visited) complete = false
+        }
+        (tracked - diskEntries).forEach { hashed -> if (!removeEntry(hashed, true)) complete = false }
+        return complete
     }
-    (tracked - diskEntries).forEach { hashed -> if (!removeEntry(hashed)) complete = false }
-    return complete
 }

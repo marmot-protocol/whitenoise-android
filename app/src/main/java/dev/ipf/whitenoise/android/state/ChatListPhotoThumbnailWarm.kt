@@ -259,14 +259,16 @@ private suspend fun WhiteNoiseAppState.publishRetainedWarmThumbnails(
                     retainedFlags[index] &&
                     displayThumbnails.isCurrent(warm.stored.token) &&
                     existing == null
-            if (existing == null) recordDisplayThumbnailReadOutcome(hit = publishable)
-            if (publishable) {
-                cacheMediaThumbnail(
-                    key,
-                    warm.stored.thumbnail.bitmap,
-                    warm.stored.thumbnail.maxEdgePx,
-                    warm.stored.token.bodyToken,
-                )
+            val cached =
+                publishable &&
+                    cacheMediaThumbnail(
+                        key,
+                        warm.stored.thumbnail.bitmap,
+                        warm.stored.thumbnail.maxEdgePx,
+                        warm.stored.token.bodyToken,
+                    )
+            if (existing == null) recordDisplayThumbnailReadOutcome(hit = cached)
+            if (cached) {
                 published[key] = warm.stored.thumbnail
             } else {
                 if (existing != null) published[key] = existing

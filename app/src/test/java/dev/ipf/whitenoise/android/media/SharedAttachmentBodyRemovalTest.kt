@@ -305,6 +305,93 @@ class SharedAttachmentBodyRemovalTest {
         assertTrue(failure.exceptionOrNull() is IOException)
     }
 
+    /** Corrupt shared-media index is preserved instead of overwritten when rejected staging cannot unlink. */
+    @Test
+    fun corruptIndexIsPreservedWhenRejectedStagingUnlinkFails() {
+        val prefs = context.getSharedPreferences(WIPE_PREFERENCES, Context.MODE_PRIVATE)
+        assertTrue(prefs.edit().putStringSet(SHARED_MEDIA_MESSAGE_INDEX, setOf("corrupt-unparseable-entry")).commit())
+        val staleToken = requireNotNull(AttachmentBodyFence.capture("alice"))
+        AttachmentBodyFence.advance("alice")
+        val staged = file("alice", "message_corrupt_preserve.txt")
+        assertTrue(staged.delete())
+        assertTrue(staged.mkdir())
+        val blocker = File(staged, "busy").apply { writeText("lock") }
+        try {
+            val failure =
+                runCatching {
+                    recordSharedMediaMessageFile(
+                        context,
+                        staged,
+                        "display",
+                        attachmentIndex = 3,
+                        ownership = SharedMediaOwnership("alice", "group", "source"),
+                        bodyToken = staleToken,
+                    )
+                }
+            assertTrue(failure.exceptionOrNull() is IOException)
+            assertEquals(setOf("corrupt-unparseable-entry"), prefs.getStringSet(SHARED_MEDIA_MESSAGE_INDEX, null))
+            assertTrue(runCatching { readTrackedEntries(context) }.exceptionOrNull() is IOException)
+        } finally {
+            blocker.delete()
+            staged.delete()
+            prefs.edit().remove(SHARED_MEDIA_MESSAGE_INDEX).commit()
+        }
+    }
+
+    /** Forgetting missing shared files runs under the index lock and keeps pending grant-cleanup retries. */
+    @Test
+    fun forgetSharedMediaMessageFilesPreservesPendingGrantCleanupRetry() {
+        val staged = tracked("forget-grant", "alice", "group", "display", "source", 3)
+        assertTrue(staged.delete())
+        forgetSharedMediaMessageFiles(FailingRevokeAndCommitContext(context), listOf(staged))
+        assertEquals(staged.name, readTrackedEntries(context).single().fileName)
+
+        forgetSharedMediaMessageFiles(context, listOf(staged))
+        assertTrue(readTrackedEntries(context).isEmpty())
+    }
+
+    /** Failed multi-attachment share staging unprotects and deletes every staged copy cleanly. */
+    @Test
+    fun failedShareStagingCleansUpProtectedFilesWithoutLeaks() =
+        runBlocking {
+            val pending =
+                dev.ipf.whitenoise.android.state.PendingAttachment(
+                    plaintextBytes = "hello".toByteArray(),
+                    mediaType = "text/plain",
+                    fileName = "first.txt",
+                )
+            val sources =
+                listOf(
+                    dev.ipf.whitenoise.android.ui.conversation.media.MessageShareAttachmentSource.Retained(
+                        attachmentIndex = 0,
+                        attachment = pending,
+                        messageIdHex = "disp-share",
+                        ownership = SharedMediaOwnership("alice", "group", "src-share"),
+                    ),
+                    dev.ipf.whitenoise.android.ui.conversation.media.MessageShareAttachmentSource.Retained(
+                        attachmentIndex = 1,
+                        attachment = pending.copy(fileName = "second.txt"),
+                        messageIdHex = "disp-share",
+                        ownership = SharedMediaOwnership("alice", "group", "src-share"),
+                    ),
+                )
+            val failure =
+                runCatching {
+                    dev.ipf.whitenoise.android.ui.conversation.media.stageMessageShareStreams(
+                        context = context,
+                        accountRef = "alice",
+                        sources = sources,
+                    ) { source ->
+                        if (source.attachmentIndex == 1) throw IOException("simulated second attachment read failure")
+                        AttachmentPlaintext.Bytes("hello".toByteArray())
+                    }
+                }
+            assertTrue(failure.exceptionOrNull() is IOException)
+            val sharedDir = File(context.cacheDir, MediaCacheDirs.SHARED)
+            assertTrue(sharedDir.listFiles().orEmpty().none { it.name.contains("message_") })
+            assertTrue(readTrackedEntries(context).isEmpty())
+        }
+
     /** Seeds the durable index directly so the capacity behavior needs only one staging transaction. */
     private fun seedFullIndex(): File {
         val files = (0 until 512).map { file("alice", "message_seed-$it.txt").apply { setLastModified(100L + it) } }

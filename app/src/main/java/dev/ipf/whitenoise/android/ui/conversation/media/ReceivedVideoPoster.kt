@@ -93,12 +93,17 @@ private fun pendingVideoPosterEffect(
         val bytes = retainedPendingVideoBytes ?: return@LaunchedEffect
         val needsPoster = state.needsPosterFor(requestedMaxEdgePx)
         if (requestedMaxEdgePx <= 0 || (!needsPoster && state.durationMs > 0L)) return@LaunchedEffect
-        val bodyToken = binding.controller.boundAccountRef?.let(AttachmentBodyFence::capture)
+        val account = binding.controller.conversationAccountRef ?: return@LaunchedEffect
+        val bodyToken = AttachmentBodyFence.capture(account) ?: return@LaunchedEffect
         val frame =
             withContext(Dispatchers.IO) {
                 val probed = pendingVideoPosterFrame(bytes, needsPoster, requestedMaxEdgePx)
                 probed.copy(bitmap = probed.bitmap?.let(DisplayBitmaps::toHardwareForDisplay))
             }
+        if (!AttachmentBodyFence.isCurrentFor(bodyToken, account)) {
+            frame.bitmap?.recycle()
+            return@LaunchedEffect
+        }
         if (frame.durationMs > 0L) {
             state.durationMs = frame.durationMs
             if (frame.bitmap == null) state.recordCachedDuration(binding, frame.durationMs, bodyToken)
@@ -121,8 +126,9 @@ private fun materializedVideoPosterEffect(
         // Poster may already be seeded from cache after a sourceEpoch upgrade; still read duration without decoding.
         val needsPoster = state.needsPosterFor(requestedMaxEdgePx)
         if (requestedMaxEdgePx <= 0 || (!needsPoster && state.durationMs > 0L)) return@LaunchedEffect
+        val account = binding.controller.conversationAccountRef ?: return@LaunchedEffect
+        val bodyToken = AttachmentBodyFence.capture(account) ?: return@LaunchedEffect
         val domain = receivedVideoTrustDomain(binding.controller, binding.reference, binding.mine, binding.sender)
-        val bodyToken = binding.controller.boundAccountRef?.let(AttachmentBodyFence::capture)
         val (bitmap, durationMs) =
             withContext(Dispatchers.IO) {
                 holdCacheFileInUse(file)
@@ -133,6 +139,10 @@ private fun materializedVideoPosterEffect(
                     releaseCacheFileInUse(file)
                 }
             }
+        if (!AttachmentBodyFence.isCurrentFor(bodyToken, account)) {
+            bitmap?.recycle()
+            return@LaunchedEffect
+        }
         if (durationMs > 0L) {
             state.durationMs = durationMs
             if (bitmap == null) state.recordCachedDuration(binding, durationMs, bodyToken)
@@ -179,14 +189,20 @@ private fun VideoTileState.applyDecodedPoster(
         recordCachedDuration(binding, durationMs, bodyToken)
         return
     }
-    binding.controller.cacheThumbnail(
-        binding.messageIdHex,
-        binding.attachmentIndex,
-        bitmap,
-        requestedMaxEdgePx,
-        bodyToken,
-        durationMs,
-    )
+    val cached =
+        binding.controller.cacheThumbnail(
+            binding.messageIdHex,
+            binding.attachmentIndex,
+            bitmap,
+            requestedMaxEdgePx,
+            bodyToken,
+            durationMs,
+        )
+    val account = binding.controller.conversationAccountRef.orEmpty()
+    if (!cached && !AttachmentBodyFence.isCurrentFor(bodyToken, account)) {
+        bitmap.recycle()
+        return
+    }
     posterBitmap = bitmap.asImageBitmap()
     posterMaxEdgePx = requestedMaxEdgePx
     decodeRequest.onDecodedSize(bitmap.width, bitmap.height)

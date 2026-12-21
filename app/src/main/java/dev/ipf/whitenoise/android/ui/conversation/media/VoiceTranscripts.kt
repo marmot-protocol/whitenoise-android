@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.state.endsVoiceTranscription
 import dev.ipf.whitenoise.android.state.isRetired
 import dev.ipf.whitenoise.android.ui.rememberOfflineSpeechReady
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 
 /**
@@ -48,12 +49,12 @@ internal class ReceivedVoiceTranscripts(
     /** One recognition at a time: OSTT runs a single model, and automatic mode may queue a whole screen of clips. */
     val gate = Mutex()
 
-    fun result(key: String): AudioTranscriptUi? = results[key]
+    fun result(key: String): AudioTranscriptUi? = synchronized(recognitionLock) { results[key] }
 
     fun storeResult(
         key: String,
         value: AudioTranscriptUi,
-    ) {
+    ) = synchronized(recognitionLock) {
         putVoiceTranscriptEntry(results, resultOrder, key, value, capacity)
     }
 
@@ -63,6 +64,18 @@ internal class ReceivedVoiceTranscripts(
         owner: PlaybackAttachmentOwner,
     ) = synchronized(recognitionLock) {
         owners[key] = owner
+    }
+
+    /** Atomically records provenance and binds an active recognition job under one lock. */
+    fun registerAndBeginRecognition(
+        attachmentKey: String,
+        messageKey: String,
+        owner: PlaybackAttachmentOwner,
+        job: Job?,
+    ) = synchronized(recognitionLock) {
+        owners[attachmentKey] = owner
+        owners[messageKey] = owner
+        if (job != null) recognitions[job] = owner
     }
 
     /** Reports whether [key] already has process-only provenance registered. */
@@ -75,19 +88,19 @@ internal class ReceivedVoiceTranscripts(
         aliases: Set<String>,
         index: Int,
     ) {
-        val keys =
+        val retired =
             synchronized(recognitionLock) {
-                owners.filterValues { it.matches(account, group, aliases, index) }.keys.toSet().also { matched ->
-                    matched.forEach(owners::remove)
+                val keys = owners.filterValues { it.matches(account, group, aliases, index) }.keys.toSet()
+                keys.forEach {
+                    owners.remove(it)
+                    results.remove(it)
+                    shown.remove(it)
                 }
+                resultOrder.removeAll(keys)
+                shownOrder.removeAll(keys)
+                extractRetiredRecognitionsLocked { it.matches(account, group, aliases, index) }
             }
-        keys.forEach {
-            results.remove(it)
-            shown.remove(it)
-        }
-        cancelRecognitions { it.matches(account, group, aliases, index) }
-        resultOrder.removeAll(keys)
-        shownOrder.removeAll(keys)
+        retired.forEach { it.cancel() }
     }
 
     /** Associates pending recognition with the same source identity as its cached result. */
@@ -106,44 +119,44 @@ internal class ReceivedVoiceTranscripts(
             Unit
         }
 
-    /** Cancels matched producers after removing their registrations so cancellation callbacks are safe. */
-    private fun cancelRecognitions(matches: (PlaybackAttachmentOwner) -> Boolean) {
-        val retired =
-            synchronized(recognitionLock) {
-                recognitions.filterValues(matches).keys.toList().also { matched ->
-                    matched.forEach(recognitions::remove)
-                }
-            }
-        retired.forEach { it.cancel() }
-    }
+    /** Removes and returns matched active jobs; caller must cancel outside [recognitionLock]. */
+    private fun extractRetiredRecognitionsLocked(matches: (PlaybackAttachmentOwner) -> Boolean): List<Job> =
+        recognitions.filterValues(matches).keys.toList().also { matched ->
+            matched.forEach(recognitions::remove)
+        }
 
     /** The person's explicit show or hide for one message, or null to follow the automatic setting. */
-    fun shownOverride(key: String): Boolean? = shown[key]
+    fun shownOverride(key: String): Boolean? = synchronized(recognitionLock) { shown[key] }
 
     fun setShown(
         key: String,
         value: Boolean,
-    ) {
+    ) = synchronized(recognitionLock) {
         putVoiceTranscriptEntry(shown, shownOrder, key, value, capacity)
     }
 
     /** The account epoch invalidates scopes made before this account's cache was cleared. */
-    fun accountEpoch(account: String): Int = accountEpochs[account] ?: 0
+    fun accountEpoch(account: String): Int = synchronized(recognitionLock) { accountEpochs[account] ?: 0 }
 
     /** The group epoch invalidates scopes made before this account's chat was removed. */
     fun groupEpoch(
         account: String,
         group: String,
-    ): Int = groupEpochs["$account|$group|"] ?: 0
+    ): Int = synchronized(recognitionLock) { groupEpochs["$account|$group|"] ?: 0 }
 
     /** Clears this account's results and visibility choices while leaving other accounts' scopes valid. */
     fun forgetAccount(account: String) {
-        cancelRecognitions { it.account == account }
-        accountEpochs[account] = accountEpoch(account) + 1
-        val prefix = "$account|"
-        groupEpochs.keys.removeAll { it.startsWith(prefix) }
-        departedGroups.removeAll { it.startsWith(prefix) }
-        forgetPrefix(prefix)
+        val retired =
+            synchronized(recognitionLock) {
+                val jobs = extractRetiredRecognitionsLocked { it.account == account }
+                accountEpochs[account] = (accountEpochs[account] ?: 0) + 1
+                val prefix = "$account|"
+                groupEpochs.keys.removeAll { it.startsWith(prefix) }
+                departedGroups.removeAll { it.startsWith(prefix) }
+                forgetPrefixLocked(prefix)
+                jobs
+            }
+        retired.forEach { it.cancel() }
     }
 
     /** Authoritative departures revoke scopes once until a later membership update rejoins the group. */
@@ -153,11 +166,16 @@ internal class ReceivedVoiceTranscripts(
         departed: Boolean,
     ) {
         val key = "$account|$group|"
-        if (departed) {
-            if (departedGroups.add(key)) forgetGroup(account, group)
-        } else {
-            departedGroups.remove(key)
-        }
+        val shouldForget =
+            synchronized(recognitionLock) {
+                if (departed) {
+                    departedGroups.add(key)
+                } else {
+                    departedGroups.remove(key)
+                    false
+                }
+            }
+        if (shouldForget) forgetGroup(account, group)
     }
 
     /** Revokes this chat's active scopes and removes its results and visibility choices. */
@@ -165,31 +183,44 @@ internal class ReceivedVoiceTranscripts(
         account: String,
         group: String,
     ) {
-        cancelRecognitions { it.account == account && it.groupIdHex.equals(group, true) }
-        val prefix = "$account|$group|"
-        groupEpochs[prefix] = groupEpoch(account, group) + 1
-        forgetPrefix(prefix)
+        val retired =
+            synchronized(recognitionLock) {
+                val jobs =
+                    extractRetiredRecognitionsLocked {
+                        it.account == account && it.groupIdHex.equals(group, true)
+                    }
+                val prefix = "$account|$group|"
+                groupEpochs[prefix] = (groupEpochs[prefix] ?: 0) + 1
+                forgetPrefixLocked(prefix)
+                jobs
+            }
+        retired.forEach { it.cancel() }
     }
 
     /** Revokes every scope and clears received transcripts when the app leaves the foreground. */
     fun clear() {
-        cancelRecognitions { true }
-        generation++
-        groupEpochs.clear()
-        departedGroups.clear()
-        results.clear()
-        resultOrder.clear()
-        shown.clear()
-        shownOrder.clear()
-        synchronized(recognitionLock) { owners.clear() }
+        val retired =
+            synchronized(recognitionLock) {
+                val jobs = extractRetiredRecognitionsLocked { true }
+                generation++
+                groupEpochs.clear()
+                departedGroups.clear()
+                results.clear()
+                resultOrder.clear()
+                shown.clear()
+                shownOrder.clear()
+                owners.clear()
+                jobs
+            }
+        retired.forEach { it.cancel() }
     }
 
-    private fun forgetPrefix(prefix: String) {
+    private fun forgetPrefixLocked(prefix: String) {
         results.keys.removeAll { it.startsWith(prefix) }
         resultOrder.removeAll { it.startsWith(prefix) }
         shown.keys.removeAll { it.startsWith(prefix) }
         shownOrder.removeAll { it.startsWith(prefix) }
-        synchronized(recognitionLock) { owners.keys.removeAll { it.startsWith(prefix) } }
+        owners.keys.removeAll { it.startsWith(prefix) }
     }
 
     private companion object {
@@ -306,12 +337,32 @@ internal class VoiceTranscriptionScope(
         transcripts.registerOwner(messageKey(message), identity)
     }
 
+    /** Atomically verifies [bodyToken] and [active], registers provenance, and tracks [job]. */
+    fun beginFencedRecognition(
+        key: String,
+        owner: PlaybackAttachmentOwner?,
+        job: Job?,
+        bodyToken: AttachmentBodyFence.Token,
+    ): Boolean {
+        var admitted = false
+        AttachmentBodyFence.publishFor(bodyToken, account) {
+            if (!active) return@publishFor
+            val parts = key.split('#')
+            val index = parts.getOrNull(1)?.toIntOrNull() ?: return@publishFor
+            val message = parts.first()
+            val identity = owner ?: PlaybackAttachmentOwner(account, group, message, message, index)
+            transcripts.registerAndBeginRecognition(attachmentKey(key), messageKey(message), identity, job)
+            admitted = true
+        }
+        return admitted
+    }
+
     private fun messageKey(messageIdHex: String) = "${keyPrefix}m|$messageIdHex"
 
     private fun attachmentKey(key: String) = "${keyPrefix}a|$key"
 }
 
-/** Captures the body fence, tracks the active recognition job, and publishes only if still current. */
+/** Captures the body fence, tracks the active recognition job atomically, and publishes only if still current. */
 internal suspend fun runRecognizedTranscriptEffect(
     file: java.io.File?,
     attachmentKey: String,
@@ -321,15 +372,13 @@ internal suspend fun runRecognizedTranscriptEffect(
 ): AudioTranscriptUi? {
     val bodyToken = scope.captureBodyToken() ?: return null
     val owner = file?.let(dev.ipf.whitenoise.android.media.EphemeralPlaybackStore::attachmentOwner)
-    scope.registerAttachment(attachmentKey, owner)
-    onPending(AudioTranscriptUi(AudioTranscriptPhase.WORKING))
     val recognitionJob = kotlin.coroutines.coroutineContext[Job]
-    if (recognitionJob != null) scope.beginRecognition(attachmentKey, recognitionJob)
+    if (!scope.beginFencedRecognition(attachmentKey, owner, recognitionJob, bodyToken)) return null
+    onPending(AudioTranscriptUi(AudioTranscriptPhase.WORKING))
     val result =
         try {
-            load().also {
-                if (recognitionJob?.isActive == false) throw kotlinx.coroutines.CancellationException()
-            }
+            recognitionJob?.ensureActive()
+            load().also { recognitionJob?.ensureActive() }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             onPending(null)
             throw cancelled

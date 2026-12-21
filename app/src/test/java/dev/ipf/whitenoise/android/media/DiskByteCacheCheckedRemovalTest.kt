@@ -214,4 +214,96 @@ internal class DiskByteCacheCheckedRemovalTest : DiskByteCacheTestBase() {
         assertFalse(legacyTag.exists())
         assertEquals(0, cache.size())
     }
+
+    /** Enumeration deletes orphan temp files while preserving active current-token writers. */
+    @Test
+    fun checkedEnumerationSweepsOrphanTmpWhileKeepingActiveWriter() {
+        val account =
+            java.util.UUID
+                .randomUUID()
+                .toString()
+        val key = "$account|group|message|0"
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val cache =
+            DiskByteCache(
+                cacheDir = dir,
+                maxBytes = 4096,
+                keyProvider = keyProvider,
+                bodyFenceAccount = ::attachmentCacheAccount,
+                afterTempFileCreated = {
+                    entered.countDown()
+                    release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                },
+            )
+        val orphan = File(dir, "orphan-enc-1.tmp").apply { writeText("orphan") }
+        val token = checkNotNull(AttachmentBodyFence.capture(account))
+        val writer =
+            Thread {
+                cache.put(key, byteArrayOf(1, 2, 3), cache.capturePublicationToken(), bodyToken = token)
+            }
+        writer.start()
+        assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        assertTrue(cache.checkedForEachStoredEntry { _, _ -> true })
+        assertFalse(orphan.exists())
+        assertTrue(checkNotNull(dir.listFiles()).any { it.name.endsWith(".tmp") })
+        release.countDown()
+        writer.join(5_000)
+        assertTrue(cache.get(key)!!.contentEquals(byteArrayOf(1, 2, 3)))
+    }
+
+    /** Enumeration deletes temp files of retired writers and fails closed when their unlink is blocked. */
+    @Test
+    fun checkedEnumerationSweepsRetiredWriterTmpAndFailsClosedOnBlockedUnlink() {
+        val account =
+            java.util.UUID
+                .randomUUID()
+                .toString()
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        var blockTmpDelete = true
+        val cache =
+            DiskByteCache(
+                cacheDir = dir,
+                maxBytes = 4096,
+                keyProvider = keyProvider,
+                bodyFenceAccount = ::attachmentCacheAccount,
+                deleteFile = { file -> if (blockTmpDelete && file.name.endsWith(".tmp")) false else file.delete() },
+                afterTempFileCreated = {
+                    entered.countDown()
+                    release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                },
+            )
+        val retiredToken = checkNotNull(AttachmentBodyFence.capture(account))
+        val writer =
+            Thread {
+                cache.put(
+                    "$account|group|retired|0",
+                    byteArrayOf(4, 5, 6),
+                    cache.capturePublicationToken(),
+                    bodyToken = retiredToken,
+                )
+            }
+        writer.start()
+        assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        AttachmentBodyFence.advance(account)
+        assertFalse(cache.checkedForEachStoredEntry { _, _ -> true })
+        blockTmpDelete = false
+        assertTrue(cache.checkedForEachStoredEntry { _, _ -> true })
+        assertTrue(checkNotNull(dir.listFiles()).none { it.name.endsWith(".tmp") })
+        release.countDown()
+        writer.join(5_000)
+        assertFalse(cache.contains("$account|group|retired|0"))
+    }
+
+    /** Rechecking primary existence under publicationLock prevents evicting a concurrent put. */
+    @Test
+    fun checkedRemoveIfPrimaryMissingDoesNotEvictLivePrimaryEntry() {
+        val cache = DiskByteCache(dir, 4096, keyProvider)
+        cache.put("live", byteArrayOf(7, 8, 9))
+        val hashed = checkNotNull(dir.listFiles()).single { it.name.endsWith(".enc") }.name
+        assertTrue(cache.checkedRemoveStoredEntry(hashed, onlyIfPrimaryMissing = true))
+        assertTrue(cache.contains("live"))
+        assertTrue(File(dir, hashed).exists())
+    }
 }

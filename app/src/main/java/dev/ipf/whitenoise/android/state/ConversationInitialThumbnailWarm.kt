@@ -221,17 +221,18 @@ private suspend fun ConversationController.warmSingleDisplayThumbnail(
                     }
                 } &&
                 appState.displayThumbnailRequestCurrent(entry.request)
-        recordDisplayThumbnailReadOutcome(hit = retained)
-        if (retained) {
-            val warmed = checkNotNull(candidate)
-            cacheThumbnail(
-                entry.target.messageIdHex,
-                entry.target.attachmentIndex,
-                warmed.bitmap,
-                warmed.maxEdgePx,
-                entry.request.generation.bodyToken,
-            )
-            published = warmed
+        val cached =
+            retained &&
+                cacheThumbnail(
+                    entry.target.messageIdHex,
+                    entry.target.attachmentIndex,
+                    checkNotNull(candidate).bitmap,
+                    candidate.maxEdgePx,
+                    entry.request.generation.bodyToken,
+                )
+        recordDisplayThumbnailReadOutcome(hit = cached)
+        if (cached) {
+            published = candidate
         } else {
             candidate?.bitmap?.recycle()
         }

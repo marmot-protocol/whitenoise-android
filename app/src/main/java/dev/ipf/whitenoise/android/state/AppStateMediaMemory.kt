@@ -73,17 +73,20 @@ internal fun WhiteNoiseAppState.cacheMediaThumbnail(
     maxEdgePx: Int = dev.ipf.whitenoise.android.media.MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
     bodyToken: AttachmentBodyFence.Token?,
     durationMs: Long = 0L,
-) {
+): Boolean {
     assertMainThread { "cacheMediaThumbnail" }
+    var retained = false
     AttachmentBodyFence.publishFor(bodyToken, attachmentCacheAccount(cacheKey)) {
         val entry =
             mediaThumbnailCache.get(cacheKey).mergeThumbnailUpdate(thumbnail, maxEdgePx, durationMs)
                 ?: return@publishFor
         val previous = mediaThumbnailCache.put(cacheKey, entry)
-        if (mediaThumbnailCache.get(cacheKey) === entry || previous != null) {
+        retained = mediaThumbnailCache.get(cacheKey) === entry
+        if (retained || previous != null) {
             mediaThumbnailRevisionState.update { it + 1L }
         }
     }
+    return retained
 }
 
 /** Holds an actively displayed kept thumbnail through cache trims, never through explicit invalidation. */

@@ -17,7 +17,6 @@ import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.HeaderRead
 import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.HydratedIndex
 import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.LEGACY_ENVELOPE_VERSION
 import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.LEGACY_SINGLE_PAYLOAD_MAX_BYTES
-import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.LEGACY_SUFFIX
 import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.MAX_TAG_BYTES
 import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.METADATA_AAD_DOMAIN
 import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.METADATA_AUTH_BYTES
@@ -108,6 +107,7 @@ internal class DiskByteCache(
 
     // Hydration-time transient failures leave envelopes outside the index until restart.
     private val unresolvedEnvelopes = mutableSetOf<String>()
+    private val activeTempFiles = HashMap<String, AttachmentBodyFence.Token?>()
     private var hydrationEnumerationFailed = false
     private var residentBytes: Long = 0L
     private var hydrated = false
@@ -417,20 +417,22 @@ internal class DiskByteCache(
         ensureHydrated()
         val hashed = fileNameFor(key)
         val file = File(cacheDir, hashed)
-        val putContext = preparePutContext(hashed, token) ?: return
-        afterTempFileCreated()
-        // Atomic write: encrypt into a sibling `.tmp` envelope, then rename onto
-        // the final path in one commit step so data and expiry metadata cannot
-        // diverge across process death. See #1373.
-        val written = writePutEnvelope(putContext, hashed, bytes, ciphertextTag) ?: return
-        afterEncryptedWrite()
-        if (written.bytes <= 0L || written.bytes > Int.MAX_VALUE) {
-            abortPut(putContext.tmp)
-            return
-        }
-        val size = bytes.size.toLong()
+        val putContext = preparePutContext(hashed, token, bodyToken) ?: return
         val evicted =
-            commitPut(key, hashed, file, size, token, ciphertextTag, putContext, written, bodyToken) ?: return
+            try {
+                afterTempFileCreated()
+                // Atomic write into sibling `.tmp` then rename so data and metadata stay consistent (#1373).
+                val written = writePutEnvelope(putContext, hashed, bytes, ciphertextTag) ?: return
+                afterEncryptedWrite()
+                if (written.bytes <= 0L || written.bytes > Int.MAX_VALUE) {
+                    abortPut(putContext.tmp)
+                    return
+                }
+                val size = bytes.size.toLong()
+                commitPut(key, hashed, file, size, token, ciphertextTag, putContext, written, bodyToken) ?: return
+            } finally {
+                synchronized(this) { activeTempFiles.remove(putContext.tmp.name) }
+            }
         deleteStaleEntries(evicted)
         onMutation()
     }
@@ -439,6 +441,7 @@ internal class DiskByteCache(
     private fun preparePutContext(
         hashed: String,
         token: DiskByteCachePublicationToken,
+        bodyToken: AttachmentBodyFence.Token?,
     ): PutContext? =
         withFilePublication {
             val (existingSnapshot, unresolvedAtStart) =
@@ -446,14 +449,10 @@ internal class DiskByteCache(
                     if (!publicationTokenIsCurrent(token)) return@withFilePublication null
                     index[hashed] to unresolvedEnvelopes.contains(hashed)
                 }
-            cacheDir.mkdirs()
-            val tmp = uniqueDiskCacheTempFile(cacheDir, hashed.removeSuffix(SUFFIX), "enc", TMP_SUFFIX)
-            val output =
-                try {
-                    FileOutputStream(tmp)
-                } catch (_: IOException) {
-                    return@withFilePublication null
-                }
+            val (tmp, output) =
+                openDiskCachePutTempFile(cacheDir, hashed, SUFFIX, TMP_SUFFIX)
+                    ?: return@withFilePublication null
+            synchronized(this) { activeTempFiles[tmp.name] = bodyToken }
             PutContext(tmp, output, existingSnapshot, unresolvedAtStart)
         }
 
@@ -538,10 +537,14 @@ internal class DiskByteCache(
     fun checkedRemove(key: String): Boolean = checkedRemoveStoredEntry(fileNameFor(key))
 
     /** Deletes an enumerated opaque slot without losing its index or unresolved record on unlink failure. */
-    fun checkedRemoveStoredEntry(hashed: String): Boolean {
+    fun checkedRemoveStoredEntry(
+        hashed: String,
+        onlyIfPrimaryMissing: Boolean = false,
+    ): Boolean {
         ensureHydrated()
         val removed =
             withFilePublication {
+                if (onlyIfPrimaryMissing && File(cacheDir, hashed).exists()) return@withFilePublication true
                 val entry = synchronized(this) { index[hashed] }
                 val files = entry?.let(::filesFor) ?: filesForUnresolved(hashed)
                 if (!checkedDeleteDiskCacheEntry(cacheDir, hashed, files, deleteFile)) return@withFilePublication false
@@ -551,20 +554,29 @@ internal class DiskByteCache(
                 }
                 true
             }
-        if (removed) onMutation()
+        if (removed && !onlyIfPrimaryMissing) onMutation()
         return removed
     }
 
-    /** Visits every persisted envelope, retrying partial deletions of indexed or unresolved companions. */
+    /** Visits every persisted envelope, sweeping orphaned/retired temps and retrying missing-primary companions. */
     fun checkedForEachStoredEntry(visit: (String, ByteArray) -> Boolean): Boolean {
         ensureHydrated()
         val generation = cacheLifetime.capture()
-        val tracked = { synchronized(this) { (index.keys + unresolvedEnvelopes).toSet() } }
-        val read: (String) -> ByteArray? = { h ->
-            synchronized(this) { index[h] }?.let { runCatching { readEncrypted(it, h) }.getOrNull() }
-        }
-        return checkedForEachDiskCacheEntry(cacheDir, SUFFIX, tracked, read, visit, ::checkedRemoveStoredEntry) &&
-            cacheLifetime.isCurrent(generation)
+        val scan =
+            DiskByteCacheCheckedScan(
+                cacheDir = cacheDir,
+                suffix = SUFFIX,
+                trackedSnapshot = { synchronized(this) { (index.keys + unresolvedEnvelopes).toSet() } },
+                sweepTempFiles = {
+                    val active = { synchronized(this) { activeTempFiles.toMap() } }
+                    withFilePublication { checkedSweepDiskCacheTempFiles(cacheDir, TMP_SUFFIX, active(), deleteFile) }
+                },
+                readEntry = { h ->
+                    synchronized(this) { index[h] }?.let { runCatching { readEncrypted(it, h) }.getOrNull() }
+                },
+                removeEntry = ::checkedRemoveStoredEntry,
+            )
+        return scan.forEach(visit) && cacheLifetime.isCurrent(generation)
     }
 
     /** Removes an opaque slot returned by [forEachStoredEntry], preserving concurrent publication fencing. */
@@ -692,8 +704,7 @@ internal class DiskByteCache(
                         indexed
                     }
                 }
-            val suffixes = listOf(SUFFIX, LEGACY_SUFFIX, TMP_SUFFIX, DISK_CACHE_LEGACY_TAG_SUFFIX)
-            wipeDiskCacheDirectory(cacheDir, files, suffixes, onFailure)
+            wipeDiskCacheDirectory(cacheDir, files, DISK_CACHE_CLEAR_SUFFIXES, onFailure)
         }
         onMutation()
     }
@@ -708,11 +719,9 @@ internal class DiskByteCache(
                             advanceAndClearMemoLocked()
                             index.values.flatMap(::filesFor) + unresolvedEnvelopes.flatMap(::filesForUnresolved)
                         }
-                    val suffixes = listOf(SUFFIX, LEGACY_SUFFIX, TMP_SUFFIX, DISK_CACHE_LEGACY_TAG_SUFFIX)
-                    val cleared = checkedClearDiskCacheDirectory(cacheDir, indexed, suffixes, deleteFile)
-                    if (!cleared) return@synchronized false
-                    synchronized(this) { resetIndexLocked() }
-                    true
+                    checkedClearDiskCacheDirectory(cacheDir, indexed, DISK_CACHE_CLEAR_SUFFIXES, deleteFile).also {
+                        if (it) synchronized(this) { resetIndexLocked() }
+                    }
                 }
             }
         onMutation()
@@ -756,9 +765,7 @@ internal class DiskByteCache(
     }
 
     /** Best-effort removal of a `.tmp` envelope that will not be published. */
-    private fun abortPut(tmp: File) {
-        runCatching { tmp.delete() }
-    }
+    private fun abortPut(tmp: File) = runCatching { tmp.delete() }
 
     /** Deletes stale startup artifacts only while the observed cache generation remains current. */
     private fun deleteHydrationArtifactsIfGenerationMatches(

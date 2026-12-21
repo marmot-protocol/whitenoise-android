@@ -289,6 +289,80 @@ class AttachmentPlaybackAndTranscriptRemovalTest {
             assertTrue(videoFailure is IOException)
         }
 
+    /** A rejected pending playback file that fails unlink stays tracked in retired purge identities for retry. */
+    @Test
+    fun rejectedPendingPlaybackKeepsRetiredPurgeIdentityUntilUnlinkCompletes() {
+        val cacheRoot = temporary.newFolder("cache-reject-retain")
+        val account = "acct-reject-retain-${UUID.randomUUID()}".also(fixtureAccounts::add)
+        val owner = PlaybackAttachmentOwner(account, "grp", "disp", "src", 0)
+        val token = checkNotNull(AttachmentBodyFence.capture(account))
+        val slot =
+            EphemeralPlaybackSlot(
+                cacheRoot,
+                MediaCacheDirs.VOICE,
+                "disp",
+                0,
+                1uL,
+                owner = owner,
+                bodyToken = token,
+            )
+        val entry = EphemeralPlaybackStore.beginPublication(slot, allowWhileBackgrounded = true)
+        assertTrue(entry.file.parentFile?.mkdirs() == true || entry.file.parentFile?.isDirectory == true)
+        assertTrue(entry.file.mkdir())
+        val blocker = File(entry.file, "busy").apply { writeText("lock") }
+        try {
+            AttachmentBodyFence.advance(account)
+            assertFalse(EphemeralPlaybackStore.commitPublication(entry))
+            assertTrue(entry.file.exists())
+            assertEquals(owner, EphemeralPlaybackStore.attachmentOwner(entry.file))
+            assertEquals(setOf(entry.file), EphemeralPlaybackStore.retireAttachments(account, "grp", setOf("src"), 0))
+            assertTrue(runCatching { unlinkRemovedPlaybackFile(entry.file) }.exceptionOrNull() is IOException)
+            assertTrue(blocker.delete())
+            unlinkRemovedPlaybackFile(entry.file)
+            assertFalse(entry.file.exists())
+            assertNull(EphemeralPlaybackStore.attachmentOwner(entry.file))
+        } finally {
+            blocker.delete()
+            entry.file.delete()
+        }
+    }
+
+    /** Fenced transcript recognition aborts before WORKING or load() when the account fence is active or retired. */
+    @Test
+    fun fencedTranscriptRecognitionAbortsBeforeWorkingWhenFencedOrRetired() =
+        runBlocking {
+            val account = "acct-fence-tr-${UUID.randomUUID()}"
+            val transcripts = ReceivedVoiceTranscripts()
+            val scope = VoiceTranscriptionScope(transcripts, account, automatic = false, group = "grp")
+            val staleToken = checkNotNull(scope.captureBodyToken())
+            AttachmentBodyFence.advance(account)
+            val job = Job()
+            assertFalse(scope.beginFencedRecognition("disp#0#1", null, job, staleToken))
+            job.cancel()
+
+            var pendingCalls = 0
+            var loadCalls = 0
+            assertTrue(AttachmentBodyFence.beginReconciliation(account))
+            try {
+                val result =
+                    dev.ipf.whitenoise.android.ui.conversation.media.runRecognizedTranscriptEffect(
+                        file = null,
+                        attachmentKey = "disp#0#1",
+                        scope = scope,
+                        onPending = { pendingCalls++ },
+                        load = {
+                            loadCalls++
+                            AudioTranscriptUi(AudioTranscriptPhase.COMPLETE, text = "never")
+                        },
+                    )
+                assertNull(result)
+                assertEquals(0, pendingCalls)
+                assertEquals(0, loadCalls)
+            } finally {
+                AttachmentBodyFence.endReconciliation(account)
+            }
+        }
+
     /** Allocates and commits one owned ephemeral voice playback copy. */
     private fun publishCopy(
         cacheRoot: File,

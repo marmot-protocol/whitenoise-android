@@ -149,23 +149,29 @@ private fun rejectStagedSharedMedia(
     messageFenceGeneration: Long,
 ) {
     val failure = runCatching { unlinkSharedMediaChecked(context, file) }.exceptionOrNull() ?: return
-    retainRejectedSharedMediaEntry(context, entry, messageFenceGeneration)
-    throw IOException("shared attachment rejection cleanup failed", failure)
+    val retained = retainRejectedSharedMediaEntry(context, entry, messageFenceGeneration)
+    val detail =
+        if (retained) {
+            "shared attachment rejection cleanup failed"
+        } else {
+            "shared attachment rejection could not be recorded"
+        }
+    throw IOException(detail, failure)
 }
 
-/** Persists a rejected entry so journal replay retries deletion or grant cleanup before acknowledging. */
+/** Persists a rejected entry without overwriting an unreadable index, failing closed on read or write failure. */
 private fun retainRejectedSharedMediaEntry(
     context: Context,
     entry: TrackedSharedMediaEntry,
     messageFenceGeneration: Long,
-) {
+): Boolean =
     synchronized(sharedMediaIndexLock) {
-        val existing = runCatching { readTrackedEntries(context) }.getOrDefault(emptyList())
+        val existing = runCatching { readTrackedEntries(context) }.getOrNull() ?: return@synchronized false
         val updated = existing.filterNot { it.fileName == entry.fileName } + entry
-        writeTrackedEntries(context, updated)
+        if (!writeTrackedEntries(context, updated)) return@synchronized false
         stagedMessageFenceGenerations[entry.fileName] = messageFenceGeneration
+        true
     }
-}
 
 /** Builds a durable shared-media index record including installation-local account, group, and source tags. */
 @Suppress("LongParameterList")
@@ -416,9 +422,10 @@ internal fun forgetSharedMediaMessageFiles(
     context: Context,
     files: Collection<File>,
 ) {
-    val prunable = files.filter { canPruneMissingSharedEntry(context, it) }.mapTo(HashSet()) { it.name }
-    if (prunable.isEmpty()) return
+    if (files.isEmpty()) return
     synchronized(sharedMediaIndexLock) {
+        val prunable = files.filter { canPruneMissingSharedEntry(context, it) }.mapTo(HashSet()) { it.name }
+        if (prunable.isEmpty()) return
         val existing = readTrackedEntries(context)
         val remaining = existing.filterNot { it.fileName in prunable }
         if (remaining.size != existing.size) writeTrackedEntries(context, remaining)

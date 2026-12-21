@@ -325,10 +325,10 @@ internal class ConversationAttachmentPresentation(
         maxEdgePx: Int,
         bodyToken: dev.ipf.whitenoise.android.media.AttachmentBodyFence.Token?,
         durationMs: Long = 0L,
-    ) {
-        val account = accountRef ?: return
+    ): Boolean {
+        val account = accountRef ?: return false
         val cacheKey = mediaCacheKey(account, messageIdHex, attachmentIndex)
-        appState.cacheMediaThumbnail(cacheKey, bitmap, maxEdgePx, bodyToken, durationMs)
+        return appState.cacheMediaThumbnail(cacheKey, bitmap, maxEdgePx, bodyToken, durationMs)
     }
 
     private companion object {
@@ -346,12 +346,23 @@ internal fun ConversationController.cacheThumbnail(
     maxEdgePx: Int = dev.ipf.whitenoise.android.media.MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
     bodyToken: dev.ipf.whitenoise.android.media.AttachmentBodyFence.Token?,
     durationMs: Long = 0L,
-): Unit = attachmentPresentation.cacheThumbnail(messageIdHex, attachmentIndex, bitmap, maxEdgePx, bodyToken, durationMs)
+): Boolean =
+    attachmentPresentation.cacheThumbnail(
+        messageIdHex,
+        attachmentIndex,
+        bitmap,
+        maxEdgePx,
+        bodyToken,
+        durationMs,
+    )
 
-/** Captures a pre-read body token from [request] or the controller's bound account. */
+/** Captures a pre-read body token from [request], or from the bound account only when [request] is absent. */
 internal fun ConversationController.captureThumbnailBodyToken(request: DisplayThumbnailRequest?) =
-    request?.generation?.bodyToken
-        ?: boundAccountRef?.let(dev.ipf.whitenoise.android.media.AttachmentBodyFence::capture)
+    if (request != null) {
+        request.generation.bodyToken
+    } else {
+        boundAccountRef?.let(dev.ipf.whitenoise.android.media.AttachmentBodyFence::capture)
+    }
 
 /** Caches a persisted display thumbnail using the pre-read body token captured with [request]. */
 internal fun ConversationController.cachePersistedThumbnail(
@@ -359,10 +370,11 @@ internal fun ConversationController.cachePersistedThumbnail(
     attachmentIndex: Int,
     persisted: dev.ipf.whitenoise.android.media.MediaThumbnail,
     request: DisplayThumbnailRequest,
-) = cacheThumbnail(
-    messageIdHex,
-    attachmentIndex,
-    persisted.bitmap,
-    persisted.maxEdgePx,
-    request.generation.bodyToken,
-)
+): Boolean =
+    cacheThumbnail(
+        messageIdHex,
+        attachmentIndex,
+        persisted.bitmap,
+        persisted.maxEdgePx,
+        request.generation.bodyToken,
+    )

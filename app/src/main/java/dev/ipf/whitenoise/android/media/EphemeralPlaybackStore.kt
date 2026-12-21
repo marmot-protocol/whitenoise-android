@@ -1,75 +1,12 @@
 package dev.ipf.whitenoise.android.media
 
 import java.io.File
-import java.io.IOException
 import java.security.SecureRandom
-
-/**
- * Thrown when an ephemeral playback publication is fenced because the app entered the background. Callers treat this
- * as a deferred retry on the next foreground start rather than a persistent attachment download failure.
- */
-internal class EphemeralPlaybackBackgroundFencedException : IOException("playback fenced by backgrounding")
 
 private const val RANDOM_TOKEN_BYTES = 16
 private const val NIBBLE_SHIFT = 4
 private const val NIBBLE_MASK = 0x0F
 private val HexDigits = "0123456789abcdef".toCharArray()
-private val CiphertextSha256Pattern = Regex("^[0-9a-fA-F]{64}$")
-
-/** Logical in-memory identity for one ephemeral playback copy (never serialized into a filename). */
-internal data class EphemeralPlaybackKey(
-    val directoryPath: String,
-    val messageIdHexLower: String,
-    val attachmentIndex: Int,
-    val sourceEpoch: ULong,
-    val ciphertextSha256Lower: String?,
-    val owner: PlaybackAttachmentOwner? = null,
-)
-
-/** Attachment identity arguments for [EphemeralPlaybackStore] lookups, publications, and invalidations. */
-internal data class EphemeralPlaybackSlot(
-    val cacheRoot: File,
-    val directoryName: String,
-    val messageIdHex: String,
-    val attachmentIndex: Int,
-    val sourceEpoch: ULong,
-    val ciphertextSha256: String? = null,
-    val owner: PlaybackAttachmentOwner? = null,
-    val bodyToken: AttachmentBodyFence.Token? = owner?.let { AttachmentBodyFence.capture(it.account) },
-) {
-    /** Normalized lowercase 64-hex ciphertext digest, or null when blank or malformed. */
-    val normalizedHash: String? = ciphertextSha256?.takeIf(CiphertextSha256Pattern::matches)?.lowercase()
-
-    /** In-memory lookup key for this slot. */
-    val key: EphemeralPlaybackKey =
-        EphemeralPlaybackKey(
-            directoryPath = File(cacheRoot, directoryName).absolutePath,
-            messageIdHexLower = messageIdHex.lowercase(),
-            attachmentIndex = attachmentIndex,
-            sourceEpoch = sourceEpoch,
-            ciphertextSha256Lower = normalizedHash,
-            owner = owner,
-        )
-
-    /** Stable in-memory coordination key for single-flight and path-lock serialization; never used on disk. */
-    val coordinationKey: String =
-        "${key.directoryPath}#${key.messageIdHexLower}#${key.attachmentIndex}#${key.sourceEpoch}" +
-            "#${key.ciphertextSha256Lower.orEmpty()}#$owner"
-}
-
-/** One tracked ephemeral playback copy (either in-flight publication or committed for active session use). */
-internal class EphemeralPlaybackEntry internal constructor(
-    val key: EphemeralPlaybackKey,
-    val metadata: PlaybackPlaintextName,
-    val file: File,
-    internal val backgroundGeneration: Long = 0L,
-    internal val allowWhileBackgrounded: Boolean = false,
-    internal val bodyToken: AttachmentBodyFence.Token? = null,
-) {
-    /** Count of successful lookups after commit, guarded by [EphemeralPlaybackStore.lock]. */
-    internal var lookupCount: Int = 0
-    internal val removalCallbacks = HashSet<() -> Unit>()
-}
 
 /**
  * In-memory, process-scoped index of ephemeral voice and video playback files.
@@ -263,41 +200,58 @@ internal object EphemeralPlaybackStore {
         return committed
     }
 
-    /** Removes a fence-rejected pending entry from in-memory tracking and deletes its uncommitted file. */
+    /** Keeps a rejected pending entry discoverable in [retiredPurgeIdentities] until its file is gone on disk. */
     private fun rejectPendingPublication(entry: EphemeralPlaybackEntry) {
+        val path = entry.file.absolutePath
         synchronized(lock) {
             pendingEntries.remove(entry)
-            if (liveByPath[entry.file.absolutePath] === entry) liveByPath.remove(entry.file.absolutePath)
+            if (liveByPath[path] === entry) liveByPath.remove(path)
+            retiredPurgeIdentities[path] = entry
         }
+        deleteRejectedEntry(entry, path)
+    }
+
+    /** Deletes a rejected uncommitted file and clears its retired identity only once the file is gone. */
+    private fun deleteRejectedEntry(
+        entry: EphemeralPlaybackEntry,
+        path: String,
+    ) {
         AttachmentPlaintextCache.deleteNowOrOnRelease(entry.file)
+        if (entry.file.exists()) return
+        synchronized(lock) {
+            if (retiredPurgeIdentities[path] === entry) retiredPurgeIdentities.remove(path)
+            purgedByRemovalPaths.remove(path)
+        }
     }
 
     /** Publishes while the caller owns the account fence, or for independent test and draft inputs. */
     private fun commitCurrentPublication(entry: EphemeralPlaybackEntry): Boolean {
         val displaced: EphemeralPlaybackEntry?
         val accepted: Boolean
+        val path = entry.file.absolutePath
         synchronized(lock) {
             val stillPending = pendingEntries.remove(entry)
             val bgMismatch = !entry.allowWhileBackgrounded && entry.backgroundGeneration != backgroundGeneration
             if (!stillPending || bgMismatch) {
-                if (liveByPath[entry.file.absolutePath] === entry) liveByPath.remove(entry.file.absolutePath)
+                if (liveByPath[path] === entry) liveByPath.remove(path)
+                if (entry.key.owner != null && stillPending) retiredPurgeIdentities[path] = entry
                 accepted = false
                 displaced = null
             } else {
                 accepted = true
                 displaced = committedByKey.put(entry.key, entry)
-                if (displaced != null && displaced.file.absolutePath != entry.file.absolutePath) {
+                if (displaced != null && displaced.file.absolutePath != path) {
                     liveByPath.remove(displaced.file.absolutePath)
                     retiredPurgeIdentities[displaced.file.absolutePath] = displaced
                 }
-                liveByPath[entry.file.absolutePath] = entry
+                liveByPath[path] = entry
             }
         }
         if (!accepted) {
-            AttachmentPlaintextCache.deleteNowOrOnRelease(entry.file)
+            deleteRejectedEntry(entry, path)
             return false
         }
-        if (displaced != null && displaced.file.absolutePath != entry.file.absolutePath) {
+        if (displaced != null && displaced.file.absolutePath != path) {
             AttachmentPlaintextCache.deleteNowOrOnRelease(displaced.file)
         }
         return true

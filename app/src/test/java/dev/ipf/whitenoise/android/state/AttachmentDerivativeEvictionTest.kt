@@ -151,10 +151,66 @@ class AttachmentDerivativeEvictionTest {
 
             val freshToken = checkNotNull(AttachmentBodyFence.capture(account))
             assertTrue(state.cacheMediaPlaintext(key, byteArrayOf(5), freshToken))
-            state.cacheMediaThumbnail(key, bitmap, 128, freshToken)
+            assertTrue(state.cacheMediaThumbnail(key, bitmap, 128, freshToken))
             assertNotNull(state.cachedMediaPlaintext(key))
             assertSame(bitmap, state.cachedMediaThumbnail(key))
         }
+    }
+
+    /** Thumbnail cache publishes return false when fenced and never re-mint tokens for fenced-null requests. */
+    @Test
+    fun thumbnailPublishReturnsFalseWhenFencedAndNeverReMintsNullRequestToken() {
+        val account = "acct-thumb-ret-${UUID.randomUUID()}"
+        val otherAccount = "acct-thumb-other-${UUID.randomUUID()}"
+        val state =
+            WhiteNoiseAppState(
+                context = org.robolectric.RuntimeEnvironment.getApplication(),
+                draftStore = DraftStore(NoOpDraftPersistence),
+                accountIdHexResolver = { account },
+                accounts = emptyList(),
+                activeAccountRef = account,
+            )
+        val group = StateRecords.groupRecord(groupIdHex = "aa".repeat(32), nostrGroupIdHex = "bb".repeat(32))
+        val controller = ConversationController(state, group, accountRefOverride = account)
+        val bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        val key = mediaCacheKey(account, group.groupIdHex, "msg-thumb", 0)
+        val wrongToken = checkNotNull(AttachmentBodyFence.capture(otherAccount))
+        val retiredToken = checkNotNull(AttachmentBodyFence.capture(account))
+        AttachmentBodyFence.advance(account)
+
+        assertFalse(state.cacheMediaThumbnail(key, bitmap, 128, null))
+        assertFalse(state.cacheMediaThumbnail(key, bitmap, 128, wrongToken))
+        assertFalse(state.cacheMediaThumbnail(key, bitmap, 128, retiredToken))
+        assertFalse(controller.cacheThumbnail("msg-thumb", 0, bitmap, 128, null))
+        assertFalse(controller.cacheThumbnail("msg-thumb", 0, bitmap, 128, retiredToken))
+
+        val ref =
+            dev.ipf.marmotkit.MediaAttachmentReferenceFfi(
+                locators = emptyList(),
+                ciphertextSha256 = "a".repeat(64),
+                plaintextSha256 = "b".repeat(64),
+                nonceHex = "c".repeat(24),
+                fileName = "photo.jpg",
+                mediaType = "image/jpeg",
+                version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
+                sourceEpoch = 1uL,
+                dim = null,
+                thumbhash = null,
+            )
+        assertTrue(AttachmentBodyFence.beginReconciliation(account))
+        val fencedRequest =
+            try {
+                checkNotNull(controller.displayThumbnailRequest("msg-thumb", 0, ref))
+            } finally {
+                AttachmentBodyFence.endReconciliation(account)
+            }
+        assertNull(fencedRequest.generation.bodyToken)
+        assertNull(controller.captureThumbnailBodyToken(fencedRequest))
+        assertNotNull(controller.captureThumbnailBodyToken(null))
+
+        val validToken = checkNotNull(AttachmentBodyFence.capture(account))
+        assertTrue(controller.cacheThumbnail("msg-thumb", 0, bitmap, 128, validToken))
+        assertSame(bitmap, state.cachedMediaThumbnail(key))
     }
 
     /** Missing conversation account cancels share staging cleanly instead of throwing IllegalStateException. */

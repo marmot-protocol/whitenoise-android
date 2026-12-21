@@ -430,20 +430,20 @@ private suspend fun stageShareFile(
             val uri = FileProvider.getUriForFile(context, authority, file, safeName)
             OutboundShareStream(uri, plaintext.verification?.exportMime ?: source.mediaType)
         } catch (failure: Throwable) {
-            if (file !in protectedFiles) runCatching { file.delete() }
+            if (protectedFiles.remove(file)) AttachmentPlaintextCache.unprotectPublicationFile(file)
+            runCatching { file.delete() }
             if (file.exists()) {
-                runCatching { file.delete() }
-                if (file.exists()) {
-                    retainUnlinkedSharedMediaFile(
-                        context,
-                        file,
-                        source.messageIdHex,
-                        source.ciphertextSha256,
-                        source.sourceAttachmentIndex,
-                        messageFence,
-                        source.ownership,
-                    )
-                }
+                retainUnlinkedSharedMediaFile(
+                    context,
+                    file,
+                    source.messageIdHex,
+                    source.ciphertextSha256,
+                    source.sourceAttachmentIndex,
+                    messageFence,
+                    source.ownership,
+                )
+            } else {
+                forgetSharedMediaMessageFiles(context, listOf(file))
             }
             throw failure
         }
