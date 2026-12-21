@@ -180,6 +180,7 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/OutgoingMediaNamesDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/RetainedLocalForwardFfiFixtures.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/RetainedLocalForwardFfiIntegrationTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/RetainedSessionSqlCipherFixture.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/TranscriptSaveStagingDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/notifications/NotificationActionDeviceLockDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/share/ExternalShareFixtureContentsDeviceTest.kt'

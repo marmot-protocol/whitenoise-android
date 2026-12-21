@@ -5,32 +5,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.AttachmentAcquisitionModeFfi
-import dev.ipf.marmotkit.AttachmentDeclaredMatchFfi
 import dev.ipf.marmotkit.AttachmentLocalAssetFfi
 import dev.ipf.marmotkit.AttachmentLocalTargetFfi
-import dev.ipf.marmotkit.ConversationMessageFfi
-import dev.ipf.marmotkit.ConversationOpenModeFfi
-import dev.ipf.marmotkit.ConversationPageDirectionFfi
-import dev.ipf.marmotkit.ConversationWindowRevisionFfi
-import dev.ipf.marmotkit.ConversationWindowSnapshotFfi
-import dev.ipf.marmotkit.ConversationWindowSubscription
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MarmotOptions
-import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaAttachmentRejectionFfi
-import dev.ipf.marmotkit.MediaAttachmentRejectionKindFfi
+import dev.ipf.marmotkit.MediaUploadAttachmentRequestFfi
+import dev.ipf.marmotkit.MediaUploadRequestFfi
 import dev.ipf.marmotkit.MessageTagFfi
-import dev.ipf.marmotkit.NoPointer
 import dev.ipf.marmotkit.RelayPolicyFfi
 import dev.ipf.marmotkit.SecretStore
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
-import dev.ipf.marmotkit.TimelineMessageRecordFfi
-import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.marmotkit.parseMediaImetaTag
 import dev.ipf.whitenoise.android.core.MessageAttachments
@@ -44,15 +33,15 @@ import dev.ipf.whitenoise.android.state.PendingForwardRequestStore
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.page
-import dev.ipf.whitenoise.android.state.timelineRowTags
+import dev.ipf.whitenoise.android.state.requireCreatedGroupId
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubble
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
@@ -63,215 +52,151 @@ internal const val ONE_PIXEL_PNG_BASE64 =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
 
 /**
- * Delegating [MarmotInterface] over a real packaged `libmarmotkit.so` runtime.
- *
- * Pinned MarmotKit `0.24.0-rc.5` encrypts per-account `session.sqlite` with SQLCipher inside native code, rejects
- * `imeta` tags on `sendTaggedText`, and requires valid locators on outbound media sends, so no public FFI call can
- * directly persist both a locator-less `imeta` row and retained bytes in one database. This adapter rewrites only the
- * target message's projected timeline row (`openConversationWindow`, `timelineMessages`, `messages`) using the real
- * rejection produced by packaged `parseMediaImetaTag`, while delegating 100% of native retention probes
- * (`attachmentLocalAssets`), local byte reads/handoffs (`openAttachmentHandoff`, `readAttachmentAsset`), uploads,
- * sends, and destination chat reads directly to the real `libmarmotkit.so` runtime.
+ * Read-only [MarmotInterface] observer used only in the negative test to wait until `MessageBubble`'s own live
+ * `attachmentLocalAssets` probe completes before asserting `Forward` stays disabled. Never adapts any timeline row,
+ * asset, or verification result.
  */
-internal class LocatorlessTimelineRowMarmot(
+internal class ReadOnlyAttachmentProbeObserverMarmot(
     private val delegate: MarmotInterface,
     private val targetGroupIdHex: String,
-    private val targetMessageIdHex: String,
-    private val strippedImetaTag: MessageTagFfi,
-    private val rejection: MediaAttachmentRejectionFfi,
 ) : MarmotInterface by delegate {
     /** Counts completed native `attachmentLocalAssets` calls targeting [targetGroupIdHex]. */
     val localAssetProbeCompletions = AtomicInteger(0)
 
-    /**
-     * Delegates to real `libmarmotkit.so` `attachmentLocalAssets`, records probe completion, and mirrors MDK's
-     * `HandoffSource::find` unparseable-descriptor verdict (`UNRECOGNIZED` + empty `declaredMediaType`) on the target
-     * locator-less slot while preserving the real native sniffed kind, openClass, opaque reference, and byte count.
-     */
+    /** Delegates verbatim to [delegate] and records completion when targeting [targetGroupIdHex]. */
     override suspend fun attachmentLocalAssets(
         accountRef: String,
         groupIdHex: String,
         targets: List<AttachmentLocalTargetFfi>,
     ): List<AttachmentLocalAssetFfi> {
-        val raw = delegate.attachmentLocalAssets(accountRef, groupIdHex, targets)
-        if (!groupIdHex.equals(targetGroupIdHex, ignoreCase = true)) return raw
-        localAssetProbeCompletions.incrementAndGet()
-        return raw.zip(targets) { asset, target ->
-            val verification = asset.verification
-            val isTarget = target.messageIdHex.equals(targetMessageIdHex, ignoreCase = true)
-            if (isTarget && asset.reference != null && verification != null) {
-                asset.copy(
-                    verification =
-                        verification.copy(
-                            declaredMediaType = "",
-                            declaredMatch = AttachmentDeclaredMatchFfi.UNRECOGNIZED,
-                        ),
-                )
-            } else {
-                asset
-            }
+        val result = delegate.attachmentLocalAssets(accountRef, groupIdHex, targets)
+        if (groupIdHex.equals(targetGroupIdHex, ignoreCase = true)) {
+            localAssetProbeCompletions.incrementAndGet()
         }
+        return result
     }
-
-    /** Wraps the source group's conversation window so the controller receives the locator-less row directly. */
-    @Suppress("LongParameterList")
-    override suspend fun openConversationWindow(
-        accountRef: String,
-        groupIdHex: String,
-        mode: ConversationOpenModeFfi,
-        messageIdHex: String?,
-        initialRows: UInt?,
-        timeoutMs: UInt,
-    ): ConversationWindowSubscription {
-        val subscription =
-            delegate.openConversationWindow(accountRef, groupIdHex, mode, messageIdHex, initialRows, timeoutMs)
-        return if (groupIdHex.equals(targetGroupIdHex, ignoreCase = true)) {
-            LocatorlessConversationWindowSubscription(subscription, targetMessageIdHex, strippedImetaTag, rejection)
-        } else {
-            subscription
-        }
-    }
-
-    /** Rewrites the target message in timeline page reads to carry the real locator-less rejection. */
-    override fun timelineMessages(
-        accountRef: String,
-        query: TimelineMessageQueryFfi,
-    ): TimelinePageFfi {
-        val page = delegate.timelineMessages(accountRef, query)
-        if (!query.groupIdHex.equals(targetGroupIdHex, ignoreCase = true)) return page
-        return page.copy(messages = page.messages.map(::rewriteTimelineRecord))
-    }
-
-    /** Rewrites the target message's raw `imeta` tag in raw message queries. */
-    override fun messages(
-        accountRef: String,
-        groupIdHex: String?,
-        limit: UInt?,
-        kinds: List<ULong>?,
-    ): List<AppMessageRecordFfi> {
-        val rows = delegate.messages(accountRef, groupIdHex, limit, kinds)
-        return rows.map { record ->
-            if (record.groupIdHex.equals(targetGroupIdHex, ignoreCase = true) &&
-                record.messageIdHex.equals(targetMessageIdHex, ignoreCase = true)
-            ) {
-                record.copy(tags = replaceOrAppendImetaTag(record.tags, strippedImetaTag))
-            } else {
-                record
-            }
-        }
-    }
-
-    /** Rewrites [record] when it matches [targetMessageIdHex]. */
-    private fun rewriteTimelineRecord(record: TimelineMessageRecordFfi): TimelineMessageRecordFfi =
-        rewriteLocatorlessTimelineRecord(record, targetMessageIdHex, strippedImetaTag, rejection)
 }
+
+/** Captures the identifiers of a freshly seeded native database ready to reopen with stripped locators. */
+internal data class NativeLocatorlessDatabaseSeed(
+    val accountLabel: String,
+    val accountIdHex: String,
+    val sourceGroup: String,
+    val destinationGroup: String,
+    val sentMessageId: String,
+    val sourceMessageId: String,
+)
 
 /**
- * Delegating [ConversationWindowSubscription] that rewrites only [targetMessageIdHex] to carry its packaged
- * locator-less rejection while forwarding every window command to the real native subscription.
+ * Seeds a real account, source group, destination group, and retained PNG via packaged `libmarmotkit.so`, closes the
+ * runtime cleanly, and strips the remote locator from the closed synthetic `session.sqlite` so the reopened unwrapped
+ * `Marmot` natively projects a `Rejected(MISSING_FIELD)` timeline row paired with real retained bytes.
  */
-private class LocatorlessConversationWindowSubscription(
-    private val delegate: ConversationWindowSubscription,
-    private val targetMessageIdHex: String,
-    private val strippedImetaTag: MessageTagFfi,
-    private val rejection: MediaAttachmentRejectionFfi,
-) : ConversationWindowSubscription(NoPointer) {
-    /** Rewrites the initial window snapshot from native MDK. */
-    override fun snapshot(): ConversationWindowSnapshotFfi? = delegate.snapshot()?.let(::rewriteSnapshot)
-
-    /** Rewrites each subsequent window snapshot from native MDK. */
-    override suspend fun next(): ConversationWindowSnapshotFfi? = delegate.next()?.let(::rewriteSnapshot)
-
-    /** Rewrites paged window snapshots from native MDK. */
-    override suspend fun page(
-        revision: ConversationWindowRevisionFfi,
-        direction: ConversationPageDirectionFfi,
-        count: UInt,
-        timeoutMs: UInt,
-    ): ConversationWindowSnapshotFfi = rewriteSnapshot(delegate.page(revision, direction, count, timeoutMs))
-
-    /** Rewrites jump-to-message window snapshots from native MDK. */
-    override suspend fun jumpToMessage(
-        revision: ConversationWindowRevisionFfi,
-        messageIdHex: String,
-        timeoutMs: UInt,
-    ): ConversationWindowSnapshotFfi = rewriteSnapshot(delegate.jumpToMessage(revision, messageIdHex, timeoutMs))
-
-    /** Rewrites visible-anchor window snapshots from native MDK. */
-    override suspend fun setVisibleAnchor(
-        revision: ConversationWindowRevisionFfi,
-        messageIdHex: String,
-        timeoutMs: UInt,
-    ): ConversationWindowSnapshotFfi = rewriteSnapshot(delegate.setVisibleAnchor(revision, messageIdHex, timeoutMs))
-
-    /** Rewrites return-to-latest window snapshots from native MDK. */
-    override suspend fun returnToLatest(
-        revision: ConversationWindowRevisionFfi,
-        timeoutMs: UInt,
-    ): ConversationWindowSnapshotFfi = rewriteSnapshot(delegate.returnToLatest(revision, timeoutMs))
-
-    /** Forwards cancellation to the real native subscription. */
-    override suspend fun cancel() = delegate.cancel()
-
-    /** Closes the real native subscription. */
-    override fun close() = delegate.close()
-
-    /** Destroys the real native subscription. */
-    override fun destroy() = delegate.destroy()
-
-    /** Rewrites only [targetMessageIdHex] inside [snapshot]. */
-    private fun rewriteSnapshot(snapshot: ConversationWindowSnapshotFfi): ConversationWindowSnapshotFfi =
-        snapshot.copy(
-            messages =
-                snapshot.messages.map { message ->
-                    if (message.timeline.messageIdHex.equals(targetMessageIdHex, ignoreCase = true)) {
-                        ConversationMessageFfi(
-                            timeline =
-                                rewriteLocatorlessTimelineRecord(
-                                    message.timeline,
-                                    targetMessageIdHex,
-                                    strippedImetaTag,
-                                    rejection,
+@Suppress("LongParameterList")
+internal suspend fun seedClosedNativeLocatorlessDatabase(
+    root: File,
+    relays: List<String>,
+    blossom: LoopbackBlossomServer,
+    secretStore: FixtureMemorySecretStore,
+    pngBytes: ByteArray,
+    createDestinationGroup: Boolean,
+): NativeLocatorlessDatabaseSeed {
+    lateinit var seed: NativeLocatorlessDatabaseSeed
+    openLoopbackMediaMarmot(root, relays, blossom, secretStore).use { marmot ->
+        try {
+            marmot.start()
+            val account = marmot.createIdentity(relays, relays)
+            val sourceGroup = marmot.createGroup(account.label, "Source", emptyList(), null).requireCreatedGroupId()
+            val destinationGroup =
+                if (createDestinationGroup) {
+                    marmot.createGroup(account.label, "Dest", emptyList(), null).requireCreatedGroupId()
+                } else {
+                    ""
+                }
+            val uploaded =
+                marmot.uploadMedia(
+                    account.label,
+                    sourceGroup,
+                    MediaUploadRequestFfi(
+                        attachments =
+                            listOf(
+                                MediaUploadAttachmentRequestFfi(
+                                    fileName = "legacy.png",
+                                    mediaType = "image/png",
+                                    plaintext = pngBytes,
+                                    dim = "1x1",
+                                    thumbhash = null,
                                 ),
-                            references = message.references,
-                        )
-                    } else {
-                        message
-                    }
-                },
-        )
-}
-
-/** Rewrites [record] to project the real locator-less [rejection] and [strippedImetaTag] when its ID matches. */
-private fun rewriteLocatorlessTimelineRecord(
-    record: TimelineMessageRecordFfi,
-    targetMessageIdHex: String,
-    strippedImetaTag: MessageTagFfi,
-    rejection: MediaAttachmentRejectionFfi,
-): TimelineMessageRecordFfi {
-    if (!record.messageIdHex.equals(targetMessageIdHex, ignoreCase = true)) return record
-    val updatedTags =
-        if (record.tags.any { it.values.firstOrNull() == "imeta" }) {
-            replaceOrAppendImetaTag(record.tags, strippedImetaTag)
-        } else {
-            record.tags
+                            ),
+                        caption = "Retained legacy",
+                        send = true,
+                        blossomServer = null,
+                    ),
+                )
+            val sentMessageId = requireNotNull(uploaded.sent).messageIds.single()
+            val sourceMessageId = awaitNativeRetainedSourceId(marmot, account.label, sourceGroup, sentMessageId)
+            seed =
+                NativeLocatorlessDatabaseSeed(
+                    accountLabel = account.label,
+                    accountIdHex = account.accountIdHex,
+                    sourceGroup = sourceGroup,
+                    destinationGroup = destinationGroup,
+                    sentMessageId = sentMessageId,
+                    sourceMessageId = sourceMessageId,
+                )
+        } finally {
+            withContext(NonCancellable) { marmot.shutdownAndClose() }
         }
-    return record.copy(
-        tags = updatedTags,
-        media = listOf(MediaAttachmentOutcomeFfi.Rejected(0u, rejection)),
+    }
+    val secretKeyHex = secretStore.loadSecret(seed.accountLabel, seed.accountIdHex)
+    RetainedSessionSqlCipherFixture.stripMessageLocators(
+        root = root,
+        accountLabel = seed.accountLabel,
+        accountIdHex = seed.accountIdHex,
+        secretKeyHex = secretKeyHex,
+        groupIdHex = seed.sourceGroup,
+        messageIdHex = seed.sentMessageId,
     )
+    return seed
 }
 
-/** Replaces existing `imeta` tags with [strippedImetaTag], or appends it when none is present. */
-private fun replaceOrAppendImetaTag(
-    tags: List<MessageTagFfi>,
-    strippedImetaTag: MessageTagFfi,
-): List<MessageTagFfi> =
-    if (tags.any { it.values.firstOrNull() == "imeta" }) {
-        tags.map { tag -> if (tag.values.firstOrNull() == "imeta") strippedImetaTag else tag }
-    } else {
-        tags + strippedImetaTag
+/** Polls native timeline and `attachmentLocalAssets` until [sentMessageId] has a confirmed retained native slot. */
+private suspend fun awaitNativeRetainedSourceId(
+    marmot: Marmot,
+    accountLabel: String,
+    sourceGroup: String,
+    sentMessageId: String,
+): String {
+    while (true) {
+        val row =
+            marmot
+                .timelineMessages(
+                    accountLabel,
+                    TimelineMessageQueryFfi.page(
+                        groupIdHex = sourceGroup,
+                        search = null,
+                        before = null,
+                        beforeMessageId = null,
+                        after = null,
+                        afterMessageId = null,
+                        limit = 20u,
+                    ),
+                ).messages
+                .firstOrNull { it.messageIdHex.equals(sentMessageId, ignoreCase = true) }
+        val sourceId = row?.sourceMessageIdHex
+        if (sourceId != null) {
+            val asset =
+                marmot
+                    .attachmentLocalAssets(
+                        accountLabel,
+                        sourceGroup,
+                        listOf(AttachmentLocalTargetFfi(sentMessageId, sourceId, 0u)),
+                    ).single()
+            if (asset.reference != null) return sourceId
+        }
+        delay(50L)
     }
+}
 
 /** Mounts the real production [MessageBubble] directly over [controller]'s live timeline item. */
 @Composable
@@ -376,10 +301,6 @@ internal fun parseLocatorlessImetaRejection(
     return MediaAttachmentRejectionFfi(kind = rejected.kind, detail = rejected.message.orEmpty())
 }
 
-/** Removes all locator entries (`url`/`locator`) from an uploaded `imeta` tag while keeping hashes and metadata. */
-internal fun stripLocatorsFromImeta(tag: MessageTagFfi): MessageTagFfi =
-    MessageTagFfi(tag.values.filterNot { it.startsWith("url ") || it.startsWith("locator ") })
-
 /** Returns a valid-hash V2 `imeta` tag omitting all locators. */
 internal fun locatorlessImetaValues(): List<String> =
     listOf(
@@ -479,7 +400,7 @@ internal class FixtureTeardownHandle {
     }
 }
 
-/** Keeps generated fixture credentials out of the Android platform keychain. */
+/** Keeps generated fixture credentials out of the Android platform keychain across close/reopen cycles. */
 internal class FixtureMemorySecretStore : SecretStore {
     private val keys = mutableMapOf<Pair<String, String>, String>()
 
@@ -520,64 +441,31 @@ internal class FixtureMemorySecretStore : SecretStore {
     }
 }
 
-/** Starts an isolated loopback Nostr relay, Blossom server, and Marmot runtime for [block]. */
-internal fun runWithLoopbackMediaRuntime(
+/** Opens a real packaged `Marmot` runtime configured against loopback [relays], [blossom], and [secretStore]. */
+internal fun openLoopbackMediaMarmot(
     root: File,
-    block: (List<String>, LoopbackBlossomServer, Marmot) -> Unit,
-) {
-    LoopbackNostrRelay().use { relay ->
-        LoopbackBlossomServer().use { blossom ->
-            val relays = listOf(relay.url)
-            val options =
-                MarmotOptions(
-                    deployment =
-                        marmotDeploymentWhiteNoise().copy(
-                            newGroupMediaEndpoints = listOf(blossom.baseUrl),
-                        ),
-                    relayPolicy = RelayPolicyFfi.ALLOW_LOOPBACK_RELAYS_AND_BLOBS,
-                    secretStore = FixtureMemorySecretStore(),
-                    attachmentAcquisitionMode = AttachmentAcquisitionModeFfi.HOST_MANAGED,
-                )
-            Marmot.newWithConfiguration(root.absolutePath, relays, options).use { marmot ->
-                block(relays, blossom, marmot)
-            }
-        }
-    }
+    relays: List<String>,
+    blossom: LoopbackBlossomServer,
+    secretStore: FixtureMemorySecretStore,
+): Marmot {
+    val options =
+        MarmotOptions(
+            deployment =
+                marmotDeploymentWhiteNoise().copy(
+                    newGroupMediaEndpoints = listOf(blossom.baseUrl),
+                ),
+            relayPolicy = RelayPolicyFfi.ALLOW_LOOPBACK_RELAYS_AND_BLOBS,
+            secretStore = secretStore,
+            attachmentAcquisitionMode = AttachmentAcquisitionModeFfi.HOST_MANAGED,
+        )
+    return Marmot.newWithConfiguration(root.absolutePath, relays, options)
 }
 
-/** Reads the uploaded message's persisted `imeta` tag, proves it had a locator, and parses its stripped form. */
-internal fun extractLocatorlessImetaRejection(
-    marmot: Marmot,
-    accountLabel: String,
-    sourceGroup: String,
-    sentMessageId: String,
-): Pair<MessageTagFfi, MediaAttachmentRejectionFfi> {
-    val rawRow =
-        marmot
-            .timelineMessages(
-                accountLabel,
-                TimelineMessageQueryFfi.page(
-                    groupIdHex = sourceGroup,
-                    search = null,
-                    before = null,
-                    beforeMessageId = null,
-                    after = null,
-                    afterMessageId = null,
-                    limit = 20u,
-                ),
-            ).messages
-            .first { it.messageIdHex.equals(sentMessageId, ignoreCase = true) }
-    val sourceEpoch = rawRow.sourceEpoch ?: 1uL
-    val persistedTags = requireNotNull(marmot.timelineRowTags(accountLabel, sourceGroup, sentMessageId))
-    val originalImeta = persistedTags.first { it.values.firstOrNull() == "imeta" }
-    val parsedOriginal = parseMediaImetaTag(originalImeta, sourceEpoch)
-    assertTrue("persisted imeta must carry a locator before stripping", parsedOriginal.locators.isNotEmpty())
-    val strippedTag = stripLocatorsFromImeta(originalImeta)
-    assertTrue(
-        "stripping locators must remove at least one field",
-        strippedTag.values.size < originalImeta.values.size,
-    )
-    val parsedRejection = parseLocatorlessImetaRejection(strippedTag, sourceEpoch)
-    assertEquals(MediaAttachmentRejectionKindFfi.MISSING_FIELD, parsedRejection.kind)
-    return strippedTag to parsedRejection
+/** Runs [block] with an isolated loopback Nostr relay, Blossom server, and shared in-memory secret store. */
+internal fun runWithLoopbackServers(block: (List<String>, LoopbackBlossomServer, FixtureMemorySecretStore) -> Unit) {
+    LoopbackNostrRelay().use { relay ->
+        LoopbackBlossomServer().use { blossom ->
+            block(listOf(relay.url), blossom, FixtureMemorySecretStore())
+        }
+    }
 }

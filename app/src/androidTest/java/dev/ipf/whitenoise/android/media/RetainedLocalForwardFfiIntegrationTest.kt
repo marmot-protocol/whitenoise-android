@@ -15,19 +15,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.ipf.marmotkit.AttachmentAcquisitionModeFfi
+import dev.ipf.marmotkit.AttachmentControlFfi
 import dev.ipf.marmotkit.AttachmentDeclaredMatchFfi
 import dev.ipf.marmotkit.AttachmentKindFfi
 import dev.ipf.marmotkit.AttachmentLocalTargetFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
-import dev.ipf.marmotkit.MarmotOptions
+import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.MediaAttachmentRejectionKindFfi
-import dev.ipf.marmotkit.MediaUploadAttachmentRequestFfi
-import dev.ipf.marmotkit.MediaUploadRequestFfi
-import dev.ipf.marmotkit.MessageTagFfi
-import dev.ipf.marmotkit.RelayPolicyFfi
-import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
@@ -41,13 +37,11 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.ForwardMediaSourceState
 import dev.ipf.whitenoise.android.state.ForwardOperationPhase
 import dev.ipf.whitenoise.android.state.ForwardOperationSnapshot
-import dev.ipf.whitenoise.android.state.LoopbackNostrRelay
 import dev.ipf.whitenoise.android.state.SerializedPendingForwardRequestStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentSetFor
 import dev.ipf.whitenoise.android.state.forwardLocalCandidateIndices
 import dev.ipf.whitenoise.android.state.nativeOnlyForwardCandidateIndices
-import dev.ipf.whitenoise.android.state.requireCreatedGroupId
 import dev.ipf.whitenoise.android.state.resolveLocalForwardAttachmentIndicesWithStatus
 import dev.ipf.whitenoise.android.state.validateLiveMediaForwardPayload
 import dev.ipf.whitenoise.android.ui.conversation.messages.FORWARD_CHAT_PICKER_SCREEN_TEST_TAG
@@ -71,13 +65,15 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Real packaged-MarmotKit (`libmarmotkit.so`) integration tests proving:
- * 1. Packaged `parseMediaImetaTag` rejects a locator-less `imeta` tag as `MISSING_FIELD`, an unretained slot fails
- *    closed as `ForwardBlockedReason.MalformedAttachment`, and the live bubble action menu keeps Forward disabled.
- * 2. A real retained PNG in `libmarmotkit.so` paired with a locator-less timeline row unlocks the live bubble's
- *    Forward action, passes live confirmation through `ForwardMessagePickerFullScreen`
- *    (`validateLiveMediaForwardPayload` + `verifySubmit` + `appState.startForwarding`) while Android's host cache
- *    stays empty and remote source downloads return 404, and delivers intact plaintext bytes to the destination group.
+ * Real packaged-MarmotKit (`libmarmotkit.so`) integration tests with zero timeline-row adapters:
+ * 1. Packaged `parseMediaImetaTag` and the unwrapped native timeline both reject a locator-less `imeta` row as
+ *    `MISSING_FIELD`. After removing its native retained body via `controlAttachment(REMOVE)`, the slot fails closed
+ *    as `ForwardBlockedReason.MalformedAttachment` and the live bubble action menu keeps Forward disabled.
+ * 2. Reopening an unwrapped `Marmot` runtime over a native database holding a locator-free timeline row and its real
+ *    retained PNG delivers `Rejected(MISSING_FIELD)` directly from the native timeline, resolves `PNG` +
+ *    `UNRECOGNIZED` directly from `attachmentLocalAssets`, unlocks the live bubble's Forward action, confirms through
+ *    `ForwardMessagePickerFullScreen` while Android's host cache stays empty and source downloads return 404, and
+ *    delivers intact plaintext bytes to the destination group.
  */
 @PullRequestDeviceSmoke
 @RunWith(AndroidJUnit4::class)
@@ -85,35 +81,43 @@ class RetainedLocalForwardFfiIntegrationTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    /** Proves packaged parser rejects locator-less `imeta` and an unretained slot keeps live Forward disabled. */
+    /** Proves a locator-free native timeline row with no retained bytes fails closed and keeps Forward disabled. */
     @Test
     fun locatorlessImetaIsRejectedByPackagedParserAndUnretainedSlotFailsClosed() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         MarmotAndroid.initialize(context)
         val rejection = parseLocatorlessImetaRejection()
         assertEquals(MediaAttachmentRejectionKindFfi.MISSING_FIELD, rejection.kind)
+        val pngBytes = Base64.getDecoder().decode(ONE_PIXEL_PNG_BASE64)
         val root = File(context.cacheDir, "retained-reject-ffi-${UUID.randomUUID()}").apply { mkdirs() }
         try {
-            LoopbackNostrRelay().use { relay ->
-                val relays = listOf(relay.url)
-                val options =
-                    MarmotOptions(
-                        deployment = marmotDeploymentWhiteNoise(),
-                        relayPolicy = RelayPolicyFfi.ALLOW_LOOPBACK,
-                        secretStore = FixtureMemorySecretStore(),
-                        attachmentAcquisitionMode = AttachmentAcquisitionModeFfi.HOST_MANAGED,
-                    )
-                Marmot.newWithConfiguration(root.absolutePath, relays, options).use { marmot ->
+            runWithLoopbackServers { relays, blossom, secretStore ->
+                val seed =
+                    runBlocking {
+                        withTimeout(PHASE_TIMEOUT_MS) {
+                            seedClosedNativeLocatorlessDatabase(
+                                root = root,
+                                relays = relays,
+                                blossom = blossom,
+                                secretStore = secretStore,
+                                pngBytes = pngBytes,
+                                createDestinationGroup = false,
+                            )
+                        }
+                    }
+                blossom.rejectDownloads.set(true)
+                openLoopbackMediaMarmot(root, relays, blossom, secretStore).use { marmot ->
                     val teardown = FixtureTeardownHandle()
                     var primaryFailure: Throwable? = null
                     try {
+                        val observer = ReadOnlyAttachmentProbeObserverMarmot(marmot, seed.sourceGroup)
                         val seeded =
                             runBlocking {
                                 withTimeout(PHASE_TIMEOUT_MS) {
-                                    seedUnretainedLocatorlessFixture(context, root, relays, marmot, rejection, teardown)
+                                    bindUnretainedNativeFixture(context, root, marmot, observer, seed, teardown)
                                 }
                             }
-                        verifyUnretainedBubbleBlocksLiveForward(context, seeded, teardown)
+                        verifyUnretainedBubbleBlocksLiveForward(context, seeded, observer, teardown)
                     } catch (failure: Throwable) {
                         primaryFailure = failure
                         throw failure
@@ -127,7 +131,7 @@ class RetainedLocalForwardFfiIntegrationTest {
         }
     }
 
-    /** Proves a retained PNG unlocks live Forward, confirms via the live picker, and delivers without network/cache. */
+    /** Proves an unwrapped locator-free native row confirms live and forwards without network or host cache. */
     @Test
     fun retainedPhotoPassesNativeProbeEligibilityAndForwardsWithoutNetworkOrHostCache() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -135,30 +139,47 @@ class RetainedLocalForwardFfiIntegrationTest {
         val pngBytes = Base64.getDecoder().decode(ONE_PIXEL_PNG_BASE64)
         val root = File(context.cacheDir, "retained-forward-ffi-${UUID.randomUUID()}").apply { mkdirs() }
         try {
-            runWithLoopbackMediaRuntime(root) { relays, blossom, marmot ->
-                val teardown = FixtureTeardownHandle()
-                var primaryFailure: Throwable? = null
-                try {
-                    val seeded =
-                        runBlocking {
-                            withTimeout(PHASE_TIMEOUT_MS) {
-                                seedRetainedLocatorlessFixture(
-                                    context,
-                                    root,
-                                    relays,
-                                    blossom,
-                                    marmot,
-                                    pngBytes,
-                                    teardown,
-                                )
-                            }
+            runWithLoopbackServers { relays, blossom, secretStore ->
+                val seed =
+                    runBlocking {
+                        withTimeout(PHASE_TIMEOUT_MS) {
+                            seedClosedNativeLocatorlessDatabase(
+                                root = root,
+                                relays = relays,
+                                blossom = blossom,
+                                secretStore = secretStore,
+                                pngBytes = pngBytes,
+                                createDestinationGroup = true,
+                            )
                         }
-                    confirmRetainedForwardThroughLivePicker(context, seeded, teardown, blossom, marmot, pngBytes)
-                } catch (failure: Throwable) {
-                    primaryFailure = failure
-                    throw failure
-                } finally {
-                    teardownFixture(teardown, marmot, primaryFailure)
+                    }
+                blossom.rejectDownloads.set(true)
+                val downloadsBeforeForward = blossom.downloadRequests.get()
+                openLoopbackMediaMarmot(root, relays, blossom, secretStore).use { marmot ->
+                    val teardown = FixtureTeardownHandle()
+                    var primaryFailure: Throwable? = null
+                    try {
+                        val seeded =
+                            runBlocking {
+                                withTimeout(PHASE_TIMEOUT_MS) {
+                                    bindRetainedNativeFixture(
+                                        context = context,
+                                        root = root,
+                                        marmot = marmot,
+                                        seed = seed,
+                                        downloadsBeforeForward = downloadsBeforeForward,
+                                        pngSize = pngBytes.size,
+                                        teardown = teardown,
+                                    )
+                                }
+                            }
+                        confirmRetainedForwardThroughLivePicker(context, seeded, teardown, blossom, marmot, pngBytes)
+                    } catch (failure: Throwable) {
+                        primaryFailure = failure
+                        throw failure
+                    } finally {
+                        teardownFixture(teardown, marmot, primaryFailure)
+                    }
                 }
             }
         } finally {
@@ -166,30 +187,34 @@ class RetainedLocalForwardFfiIntegrationTest {
         }
     }
 
-    /** Seeds a real group and timeline row whose locator-less slot has no retained bytes in MDK. */
+    /** Removes the native retained body via MDK, binds the live controller, and asserts fail-closed eligibility. */
     @Suppress("LongParameterList")
-    private suspend fun seedUnretainedLocatorlessFixture(
+    private suspend fun bindUnretainedNativeFixture(
         context: android.content.Context,
         root: File,
-        relays: List<String>,
         marmot: Marmot,
-        rejection: dev.ipf.marmotkit.MediaAttachmentRejectionFfi,
+        observer: ReadOnlyAttachmentProbeObserverMarmot,
+        seed: NativeLocatorlessDatabaseSeed,
         teardown: FixtureTeardownHandle,
     ): SeededFixture {
         marmot.start()
-        val accountLabel = marmot.createIdentity(relays, relays).label
-        val sourceGroup = marmot.createGroup(accountLabel, "Reject Group", emptyList(), null).requireCreatedGroupId()
-        val sentMessageId = marmot.sendText(accountLabel, sourceGroup, "Unretained text").messageIds.single()
-        val wrapped =
-            LocatorlessTimelineRowMarmot(
-                delegate = marmot,
-                targetGroupIdHex = sourceGroup,
-                targetMessageIdHex = sentMessageId,
-                strippedImetaTag = MessageTagFfi(locatorlessImetaValues()),
-                rejection = rejection,
-            )
-        val (state, conv) = createBoundController(context, root, marmot, wrapped, accountLabel, sourceGroup, teardown)
-        val item = awaitTimelineMessageOnMain(conv, sentMessageId)
+        val target = AttachmentLocalTargetFfi(seed.sentMessageId, seed.sourceMessageId, 0u)
+        val retainedRef =
+            requireNotNull(
+                marmot.attachmentLocalAssets(seed.accountLabel, seed.sourceGroup, listOf(target)).single().reference,
+            ) { "Expected native retained asset before removal" }
+        assertTrue(
+            "Native attachment removal must succeed",
+            marmot.controlAttachment(seed.accountLabel, retainedRef, AttachmentControlFfi.REMOVE),
+        )
+        assertNull(
+            "Removed native attachment must report null reference",
+            marmot.attachmentLocalAssets(seed.accountLabel, seed.sourceGroup, listOf(target)).single().reference,
+        )
+        val (state, conv) =
+            createBoundController(context, root, marmot, observer, seed.accountLabel, seed.sourceGroup, teardown)
+        val item = awaitTimelineMessageOnMain(conv, seed.sentMessageId)
+        assertNativeMissingFieldRejection(item)
         val probe = probeLiveItemOnMain(conv, item)
         assertTrue(probe.attachments.accepted.isEmpty())
         assertEquals(listOf(0), probe.candidateIndices)
@@ -206,17 +231,18 @@ class RetainedLocalForwardFfiIntegrationTest {
                 nowSeconds = (System.currentTimeMillis() / 1_000L).toULong(),
             )
         assertEquals(ForwardEligibility.Blocked(ForwardBlockedReason.MalformedAttachment), eligibility)
-        return SeededFixture(accountLabel, sourceGroup, "", sentMessageId, 0, state, conv, wrapped)
+        return SeededFixture(seed.accountLabel, seed.sourceGroup, "", seed.sentMessageId, 0, state, conv)
     }
 
-    /** Mounts the live bubble and verifies an unretained locator-less slot keeps Forward disabled after live probe. */
+    /** Mounts the live bubble and verifies an unretained locator-free slot keeps Forward disabled after live probe. */
     private fun verifyUnretainedBubbleBlocksLiveForward(
         context: android.content.Context,
         seeded: SeededFixture,
+        observer: ReadOnlyAttachmentProbeObserverMarmot,
         teardown: FixtureTeardownHandle,
     ) {
         val menuOpen = mutableStateOf(true)
-        val probesBeforeMount = seeded.wrapped.localAssetProbeCompletions.get()
+        val probesBeforeMount = observer.localAssetProbeCompletions.get()
         composeRule.setContent {
             if (teardown.mounted.value) {
                 LiveForwardBubbleHost(
@@ -230,82 +256,60 @@ class RetainedLocalForwardFfiIntegrationTest {
         }
         val forwardLabel = context.getString(R.string.forward)
         composeRule.waitUntil(UI_TIMEOUT_MS) {
-            seeded.wrapped.localAssetProbeCompletions.get() > probesBeforeMount &&
+            observer.localAssetProbeCompletions.get() > probesBeforeMount &&
                 composeRule.onAllNodesWithText(forwardLabel).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText(forwardLabel).assertIsNotEnabled()
     }
 
-    /** Uploads a real PNG so MDK retains its bytes, disables source downloads, and binds a locator-less timeline. */
+    /** Binds an unwrapped `Marmot` over the locator-free database and verifies native timeline + asset probes. */
     @Suppress("LongParameterList")
-    private suspend fun seedRetainedLocatorlessFixture(
+    private suspend fun bindRetainedNativeFixture(
         context: android.content.Context,
         root: File,
-        relays: List<String>,
-        blossom: LoopbackBlossomServer,
         marmot: Marmot,
-        pngBytes: ByteArray,
+        seed: NativeLocatorlessDatabaseSeed,
+        downloadsBeforeForward: Int,
+        pngSize: Int,
         teardown: FixtureTeardownHandle,
     ): SeededFixture {
         marmot.start()
-        val accountLabel = marmot.createIdentity(relays, relays).label
-        val sourceGroup = marmot.createGroup(accountLabel, "Source", emptyList(), null).requireCreatedGroupId()
-        val destinationGroup = marmot.createGroup(accountLabel, "Dest", emptyList(), null).requireCreatedGroupId()
-        val uploaded =
-            marmot.uploadMedia(
-                accountLabel,
-                sourceGroup,
-                MediaUploadRequestFfi(
-                    attachments =
-                        listOf(
-                            MediaUploadAttachmentRequestFfi(
-                                fileName = "legacy.png",
-                                mediaType = "image/png",
-                                plaintext = pngBytes,
-                                dim = "1x1",
-                                thumbhash = null,
-                            ),
-                        ),
-                    caption = "Retained legacy",
-                    send = true,
-                    blossomServer = null,
-                ),
-            )
-        val sentMessageId = requireNotNull(uploaded.sent).messageIds.single()
-        val (strippedTag, parsedRejection) =
-            extractLocatorlessImetaRejection(marmot, accountLabel, sourceGroup, sentMessageId)
-
-        blossom.rejectDownloads.set(true)
-        val downloadsBeforeForward = blossom.downloadRequests.get()
-        val wrapped =
-            LocatorlessTimelineRowMarmot(
-                delegate = marmot,
-                targetGroupIdHex = sourceGroup,
-                targetMessageIdHex = sentMessageId,
-                strippedImetaTag = strippedTag,
-                rejection = parsedRejection,
-            )
-        val (state, conv) = createBoundController(context, root, marmot, wrapped, accountLabel, sourceGroup, teardown)
-        val item = awaitTimelineMessageOnMain(conv, sentMessageId)
-        verifyRetainedLiveTimelineRow(wrapped, accountLabel, sourceGroup, conv, item)
+        val (state, conv) =
+            createBoundController(context, root, marmot, marmot, seed.accountLabel, seed.sourceGroup, teardown)
+        val item = awaitTimelineMessageOnMain(conv, seed.sentMessageId)
+        assertNativeMissingFieldRejection(item)
+        verifyRetainedLiveTimelineRow(marmot, seed.accountLabel, seed.sourceGroup, pngSize, conv, item)
         return SeededFixture(
-            accountLabel = accountLabel,
-            sourceGroup = sourceGroup,
-            destinationGroup = destinationGroup,
-            sentMessageId = sentMessageId,
+            accountLabel = seed.accountLabel,
+            sourceGroup = seed.sourceGroup,
+            destinationGroup = seed.destinationGroup,
+            sentMessageId = seed.sentMessageId,
             downloadsBeforeForward = downloadsBeforeForward,
             appState = state,
             controller = conv,
-            wrapped = wrapped,
         )
     }
 
-    /** Verifies the live timeline row projects the rejection, resolves native retention, and passes live validation. */
+    /** Asserts the real unwrapped native timeline row itself projected `Rejected(MISSING_FIELD)`. */
+    private fun assertNativeMissingFieldRejection(item: dev.ipf.whitenoise.android.state.TimelineMessage) {
+        val media = requireNotNull(item.projected?.media) { "Expected projected native timeline media outcomes" }
+        assertEquals("Expected single attachment outcome on native row", 1, media.size)
+        val outcome = media.single() as? MediaAttachmentOutcomeFfi.Rejected
+        assertEquals(
+            "Expected unwrapped native timeline to reject locator-free imeta as MISSING_FIELD",
+            MediaAttachmentRejectionKindFfi.MISSING_FIELD,
+            outcome?.rejection?.kind,
+        )
+    }
+
+    /** Verifies unwrapped native projection, `attachmentLocalAssets` PNG verification, and live validation. */
+    @Suppress("LongParameterList")
     private suspend fun verifyRetainedLiveTimelineRow(
-        wrapped: LocatorlessTimelineRowMarmot,
+        marmot: Marmot,
         accountLabel: String,
         sourceGroup: String,
+        pngSize: Int,
         conv: ConversationController,
         item: dev.ipf.whitenoise.android.state.TimelineMessage,
     ) {
@@ -318,12 +322,13 @@ class RetainedLocalForwardFfiIntegrationTest {
 
         val sourceMessageId = requireNotNull(item.projected?.sourceMessageIdHex)
         val localAsset =
-            wrapped
+            marmot
                 .attachmentLocalAssets(
                     accountLabel,
                     sourceGroup,
                     listOf(AttachmentLocalTargetFfi(item.record.messageIdHex, sourceMessageId, 0u)),
                 ).single()
+        assertEquals(pngSize.toULong(), localAsset.byteCount)
         val verification = requireNotNull(localAsset.verification)
         assertEquals(AttachmentKindFfi.PNG, verification.kind)
         assertEquals(AttachmentDeclaredMatchFfi.UNRECOGNIZED, verification.declaredMatch)
@@ -442,7 +447,7 @@ class RetainedLocalForwardFfiIntegrationTest {
         context: android.content.Context,
         root: File,
         marmot: Marmot,
-        wrapped: LocatorlessTimelineRowMarmot,
+        runtimeClient: MarmotInterface,
         accountLabel: String,
         sourceGroup: String,
         teardown: FixtureTeardownHandle,
@@ -458,7 +463,7 @@ class RetainedLocalForwardFfiIntegrationTest {
                     profileReader = { null },
                     accounts = accounts,
                     activeAccountRef = accountLabel,
-                    initialMarmotRuntime = AppMarmotRuntime(root.absolutePath, wrapped),
+                    initialMarmotRuntime = AppMarmotRuntime(root.absolutePath, runtimeClient),
                 ).apply {
                     accountListLoaded = true
                     forwardRequestPersistence.override(
@@ -541,7 +546,7 @@ class RetainedLocalForwardFfiIntegrationTest {
         private const val TEARDOWN_TIMEOUT_MS = 10_000L
     }
 
-    /** Holds a seeded native fixture and its bound state/controller/adapter tuple. */
+    /** Holds a seeded native fixture and its bound state/controller tuple. */
     private data class SeededFixture(
         val accountLabel: String,
         val sourceGroup: String,
@@ -550,7 +555,6 @@ class RetainedLocalForwardFfiIntegrationTest {
         val downloadsBeforeForward: Int,
         val appState: WhiteNoiseAppState,
         val controller: ConversationController,
-        val wrapped: LocatorlessTimelineRowMarmot,
     )
 
     /** Captures attachment projection, derived candidate sets, and native probe outcome from one Main pass. */
