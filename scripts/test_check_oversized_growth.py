@@ -122,6 +122,11 @@ class FunctionScannerTest(unittest.TestCase):
         source = 'fun pair(value: Int) = x++ to value\nfun next() = 1\nfun bump() = listOf(++count)\n'
         self.assertEqual(lengths(source), {'pair': 1, 'next': 1, 'bump': 1})
 
+    def test_prefix_increment_after_an_infix_call_does_not_take_the_next_function(self):
+        """In `0 to ++count` the `++` follows the infix call `to`, so it is a prefix and the body ends on its line."""
+        source = 'fun pair() = 0 to ++count\nfun next() = 1\n'
+        self.assertEqual(lengths(source), {'pair': 1, 'next': 1})
+
     def test_annotated_function_return_types_keep_the_body(self):
         source = 'fun slot(): @Composable () -> Unit = {\n    Text()\n}\n'
         self.assertEqual(lengths(source), {'slot': 3})

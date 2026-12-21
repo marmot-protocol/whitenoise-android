@@ -210,9 +210,10 @@ def _infix_call(tokens: list[Token], k: int) -> bool:
             return False
         text = tokens[i].text
         if text in ('++', '--'):
-            # Postfix right after an operand (`x++ to y`); a prefix (`(++x)`) starts one instead.
+            # Postfix right after an operand (`x++ to y`); a prefix (`(++x)`, `0 to ++x`) starts one instead.
             same_line = i > 0 and tokens[i - 1].last_line == tokens[i].line
-            return same_line and (plain(tokens[i - 1]) or ends_operand(i - 1))
+            operand = plain(tokens[i - 1]) and not _infix_call(tokens, i - 1)
+            return same_line and (operand or ends_operand(i - 1))
         return (text in (')', ']', '}', '!!') or text in OPERANDS
                 or text[0] in '"\'' or text[0].isdigit())
 

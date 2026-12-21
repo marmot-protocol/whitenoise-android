@@ -339,6 +339,14 @@ class GitDiffTest(unittest.TestCase):
             self.assertEqual(main(['--base', self.base]), 0)
         self.assertIn('No touched functions', ''.join(call.args[0] for call in out.write.call_args_list))
 
+    def test_deleting_a_python_function_tail_with_the_next_function_counts_the_survivor(self):
+        """One deletion hunk that ends a body and removes the following function still touches the survivor."""
+        self.write('app/p.py', 'def kept():\n    one()\n    two()\ndef gone():\n    three()\n')
+        self.base = self.commit()
+        self.write('app/p.py', 'def kept():\n    one()\n')
+        self.commit()
+        self.assertEqual(self.run_main(), 1)
+
     def test_an_added_line_that_looks_like_a_file_header_keeps_the_file(self):
         """An added `++ b/...` line shows as `+++ b/...` in the diff and must not move later hunks to that path."""
         self.write('app/A.kt', f'val fixture = {RAW}\n++ b/fake.kt\n{RAW}\n\n'

@@ -45,8 +45,8 @@ def touched_lines(base, head):
     """Map each changed head path to (edited lines, deletion points), following renames.
 
     Lines are 1-based. A deletion point `n` means lines were removed between head lines
-    `n` and `n + 1`; it maps to the smallest indentation of the removed non-blank lines, or
-    None. File headers are read only between `diff --git` and the first hunk.
+    `n` and `n + 1`; it maps to the indentation of the first removed non-blank line, or
+    None. The first line decides which side of a Python boundary the deletion starts on. File headers are read only between `diff --git` and the first hunk.
     """
     diff = git('diff', '-U0', '-M', '--no-color', '--no-ext-diff', base, head)
     changes, current, in_header, point = {}, None, False, None
@@ -66,7 +66,8 @@ def touched_lines(base, head):
             if current and point is not None and row.startswith('-') and row[1:].strip():
                 deleted = changes[current][1]
                 indent = len(row[1:]) - len(row[1:].lstrip())
-                deleted[point] = indent if deleted[point] is None else min(deleted[point], indent)
+                if deleted[point] is None:
+                    deleted[point] = indent
             continue
         in_header, point = False, None
         if current:
