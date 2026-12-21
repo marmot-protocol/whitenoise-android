@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_rotate_encryption_keys">更新加密密钥</string>
+    <string name="chat_rotate_encryption_keys_subtitle">替换你在此聊天中的密钥。你的私钥保持不变。</string>
+    <string name="explanation_chat_info_rotate_encryption_keys">替换此设备在此聊天中使用的密钥，使之前从该设备复制的密钥无法读取新消息。你上线后，此更改会很快发送。你的私钥不会改变。</string>
+    <string name="toast_key_rotation_scheduled">已安排密钥更新</string>
+    <string name="toast_couldnt_schedule_key_rotation">无法安排密钥更新</string>
+</resources>

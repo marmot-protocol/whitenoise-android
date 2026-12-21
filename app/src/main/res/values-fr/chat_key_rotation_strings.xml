@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_rotate_encryption_keys">Renouveler les clés de chiffrement</string>
+    <string name="chat_rotate_encryption_keys_subtitle">Remplace vos clés pour cette discussion. Votre clé privée reste la même.</string>
+    <string name="explanation_chat_info_rotate_encryption_keys">Remplace les clés que cet appareil utilise dans cette discussion, afin que des clés copiées auparavant depuis celui-ci ne puissent pas lire les nouveaux messages. La modification est envoyée peu après, dès que vous êtes en ligne. Votre clé privée ne change pas.</string>
+    <string name="toast_key_rotation_scheduled">Renouvellement des clés programmé</string>
+    <string name="toast_couldnt_schedule_key_rotation">Impossible de programmer le renouvellement des clés</string>
+</resources>

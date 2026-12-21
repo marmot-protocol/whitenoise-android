@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_rotate_encryption_keys">Uusi salausavaimet</string>
+    <string name="chat_rotate_encryption_keys_subtitle">Korvaa avaimesi tässä keskustelussa. Yksityinen avaimesi pysyy samana.</string>
+    <string name="explanation_chat_info_rotate_encryption_keys">Korvaa avaimet, joita tämä laite käyttää tässä keskustelussa, joten siltä aiemmin kopioidut avaimet eivät voi lukea uusia viestejä. Muutos lähetetään pian, kun olet verkossa. Yksityinen avaimesi ei muutu.</string>
+    <string name="toast_key_rotation_scheduled">Avainten uusiminen ajoitettu</string>
+    <string name="toast_couldnt_schedule_key_rotation">Avainten uusimista ei voitu ajoittaa</string>
+</resources>

@@ -1,0 +1,77 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatKeyRotationAction.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ChatKeyRotationGroup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatKeyRotationAction.kt",
+        "anchor": "fun ChatKeyRotationGroup(",
+        "test_ids": [
+          "GRP-062"
+        ]
+      },
+      {
+        "surface": "ChatKeyRotationGroupContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatKeyRotationAction.kt",
+        "anchor": "fun ChatKeyRotationGroupContent(",
+        "test_ids": [
+          "GRP-062"
+        ]
+      },
+      {
+        "surface": "ChatKeyRotationSection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatKeyRotationAction.kt",
+        "anchor": "fun ChatKeyRotationSection(",
+        "test_ids": [
+          "GRP-062"
+        ]
+      },
+      {
+        "surface": "KeyRotationLeading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatKeyRotationAction.kt",
+        "anchor": "fun KeyRotationLeading(",
+        "test_ids": [
+          "GRP-062"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:chat_rotate_encryption_keys",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatKeyRotationAction.kt",
+        "anchor": "R.string.chat_rotate_encryption_keys",
+        "test_ids": [
+          "GRP-062"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Manual MLS key rotation: R.string.button_in_progress",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatKeyRotationAction.kt",
+        "anchor": "R.string.button_in_progress",
+        "test_ids": [
+          "GRP-062"
+        ]
+      },
+      {
+        "surface": "Manual MLS key rotation: R.string.chat_rotate_encryption_keys_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatKeyRotationAction.kt",
+        "anchor": "R.string.chat_rotate_encryption_keys_subtitle",
+        "test_ids": [
+          "GRP-062"
+        ]
+      },
+      {
+        "surface": "Manual MLS key rotation: R.string.explanation_chat_info_rotate_encryption_keys",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatKeyRotationAction.kt",
+        "anchor": "R.string.explanation_chat_info_rotate_encryption_keys",
+        "test_ids": [
+          "GRP-062"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

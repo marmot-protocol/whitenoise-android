@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.canRotateEncryptionKeys
 import dev.ipf.whitenoise.android.state.setArchived
 import dev.ipf.whitenoise.android.state.settingForChat
 import dev.ipf.whitenoise.android.state.updateMessageRetention
@@ -143,6 +144,9 @@ internal fun ChatSettingsScreen(
                 )
             }
             item(key = "chat_actions") { ChatSettingsActionsGroup(inputs = inputs, actions = actions) }
+            if (inputs.sheets.controller.canRotateEncryptionKeys) {
+                item(key = "encryption_keys") { ChatKeyRotationGroup(inputs = inputs, actions = actions) }
+            }
         }
     }
     openScopedSetting?.let { settingId ->

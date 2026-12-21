@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_rotate_encryption_keys">Обновить ключи шифрования</string>
+    <string name="chat_rotate_encryption_keys_subtitle">Заменяет ваши ключи в этом чате. Закрытый ключ остаётся прежним.</string>
+    <string name="explanation_chat_info_rotate_encryption_keys">Заменяет ключи, которые это устройство использует в этом чате, чтобы ранее скопированные с него ключи не могли прочитать новые сообщения. Изменение отправляется вскоре, как только вы будете в сети. Ваш закрытый ключ не меняется.</string>
+    <string name="toast_key_rotation_scheduled">Обновление ключей запланировано</string>
+    <string name="toast_couldnt_schedule_key_rotation">Не удалось запланировать обновление ключей</string>
+</resources>

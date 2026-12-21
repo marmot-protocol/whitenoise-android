@@ -19,6 +19,7 @@ internal enum class GroupMutationAction {
     CancelLeave,
     EnableDisbanding,
     EnableAccountDevices,
+    RotateEncryptionKeys,
     Disband,
 }
 

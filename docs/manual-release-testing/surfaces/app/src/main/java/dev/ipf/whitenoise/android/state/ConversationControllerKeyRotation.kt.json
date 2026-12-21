@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerKeyRotation.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Manual MLS key rotation: R.string.toast_key_rotation_scheduled",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerKeyRotation.kt",
+        "anchor": "R.string.toast_key_rotation_scheduled",
+        "test_ids": [
+          "GRP-062"
+        ]
+      },
+      {
+        "surface": "Manual MLS key rotation: R.string.toast_couldnt_schedule_key_rotation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerKeyRotation.kt",
+        "anchor": "R.string.toast_couldnt_schedule_key_rotation",
+        "test_ids": [
+          "GRP-062"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

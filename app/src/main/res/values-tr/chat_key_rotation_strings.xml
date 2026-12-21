@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_rotate_encryption_keys">Şifreleme anahtarlarını yenile</string>
+    <string name="chat_rotate_encryption_keys_subtitle">Bu sohbetteki anahtarlarınızı değiştirir. Özel anahtarınız aynı kalır.</string>
+    <string name="explanation_chat_info_rotate_encryption_keys">Bu cihazın bu sohbette kullandığı anahtarları değiştirir; böylece daha önce cihazdan kopyalanan anahtarlar yeni mesajları okuyamaz. Değişiklik, çevrimiçi olduğunuzda kısa süre içinde gönderilir. Özel anahtarınız değişmez.</string>
+    <string name="toast_key_rotation_scheduled">Anahtar yenileme planlandı</string>
+    <string name="toast_couldnt_schedule_key_rotation">Anahtar yenileme planlanamadı</string>
+</resources>

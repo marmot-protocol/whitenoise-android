@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_rotate_encryption_keys">Renovar claves de cifrado</string>
+    <string name="chat_rotate_encryption_keys_subtitle">Reemplaza tus claves para esta conversación. Tu clave privada no cambia.</string>
+    <string name="explanation_chat_info_rotate_encryption_keys">Reemplaza las claves que este dispositivo usa en esta conversación, para que las claves copiadas antes de él no puedan leer mensajes nuevos. El cambio se envía poco después, cuando estés en línea. Tu clave privada no cambia.</string>
+    <string name="toast_key_rotation_scheduled">Renovación de claves programada</string>
+    <string name="toast_couldnt_schedule_key_rotation">No se pudo programar la renovación de claves</string>
+</resources>

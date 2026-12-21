@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_rotate_encryption_keys">Verschlüsselungsschlüssel erneuern</string>
+    <string name="chat_rotate_encryption_keys_subtitle">Ersetzt deine Schlüssel für diese Unterhaltung. Dein privater Schlüssel bleibt gleich.</string>
+    <string name="explanation_chat_info_rotate_encryption_keys">Ersetzt die Schlüssel, die dieses Gerät in dieser Unterhaltung verwendet, damit früher davon kopierte Schlüssel neue Nachrichten nicht lesen können. Die Änderung wird kurz darauf gesendet, sobald du online bist. Dein privater Schlüssel ändert sich nicht.</string>
+    <string name="toast_key_rotation_scheduled">Schlüsselerneuerung geplant</string>
+    <string name="toast_couldnt_schedule_key_rotation">Schlüsselerneuerung konnte nicht geplant werden</string>
+</resources>

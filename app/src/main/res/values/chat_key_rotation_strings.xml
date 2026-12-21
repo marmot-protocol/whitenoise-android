@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Private key means the account key (nsec), which this chat action does not change. -->
+    <string name="chat_rotate_encryption_keys">Rotate encryption keys</string>
+    <string name="chat_rotate_encryption_keys_subtitle">Replaces your keys for this chat. Your private key stays the same.</string>
+    <string name="explanation_chat_info_rotate_encryption_keys">Replaces the keys this device uses in this chat, so keys copied from it earlier cannot read new messages. The change is sent shortly, once you are online. Your private key does not change.</string>
+    <string name="toast_key_rotation_scheduled">Key rotation scheduled</string>
+    <string name="toast_couldnt_schedule_key_rotation">Couldn\'t schedule key rotation</string>
+</resources>
