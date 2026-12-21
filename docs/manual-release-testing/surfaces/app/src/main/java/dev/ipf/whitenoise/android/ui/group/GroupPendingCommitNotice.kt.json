@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupPendingCommitNotice.kt",
         "anchor": "fun GroupPendingCommitNotice(",
         "test_ids": [
-          "GRP-061"
+          "GRP-068"
         ]
       },
       {
@@ -16,7 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupPendingCommitNotice.kt",
         "anchor": "fun GroupPendingCommitNoticeHost(",
         "test_ids": [
-          "GRP-061"
+          "GRP-068"
         ]
       }
     ],
@@ -26,7 +26,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupPendingCommitNotice.kt",
         "anchor": "R.string.group_pending_commit_sending_title",
         "test_ids": [
-          "GRP-061"
+          "GRP-068"
         ]
       },
       {
@@ -34,7 +34,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupPendingCommitNotice.kt",
         "anchor": "R.string.group_pending_commit_sending_body",
         "test_ids": [
-          "GRP-061"
+          "GRP-068"
         ]
       },
       {
@@ -42,7 +42,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupPendingCommitNotice.kt",
         "anchor": "R.string.group_pending_commit_stuck_title",
         "test_ids": [
-          "GRP-061"
+          "GRP-068"
         ]
       },
       {
@@ -50,7 +50,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupPendingCommitNotice.kt",
         "anchor": "R.string.group_pending_commit_stuck_body",
         "test_ids": [
-          "GRP-061"
+          "GRP-068"
         ]
       }
     ]

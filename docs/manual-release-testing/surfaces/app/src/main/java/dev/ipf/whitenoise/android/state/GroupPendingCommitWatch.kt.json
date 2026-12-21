@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupPendingCommitWatch.kt",
         "anchor": "class GroupPendingCommitWatch(",
         "test_ids": [
-          "GRP-061"
+          "GRP-068"
         ]
       },
       {
@@ -16,7 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupPendingCommitWatch.kt",
         "anchor": "fun groupPendingCommitNotice(",
         "test_ids": [
-          "GRP-061"
+          "GRP-068"
         ]
       }
     ]

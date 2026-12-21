@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerGroupPendingCommit.kt",
         "anchor": "fun ConversationController.readGroupPendingCommit(",
         "test_ids": [
-          "GRP-061"
+          "GRP-068"
         ]
       }
     ]
