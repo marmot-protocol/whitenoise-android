@@ -61,9 +61,9 @@ jobs:
   fuzz-regression:
     name: Fuzz compile and regression replay
     runs-on: ubuntu-latest
-    # Cold compilation and replay can consume the ten-minute job budget.
-    # Keep bounded room for the same corpus plus setup and teardown.
-    timeout-minutes: 15
+    # A cold app compile alone can take over 13 minutes. Leave room for
+    # lint, corpus replay and uploading the Gradle profile.
+    timeout-minutes: 25
 
     steps:
       - name: Checkout
@@ -97,12 +97,14 @@ jobs:
           # master cache and never writes.
           cache-read-only: ${{ github.ref != 'refs/heads/master' }}
 
-      # Activate the task-output cache restored by setup-gradle.
+      # Replay compiles the full app unit-test source set. Match Android CI's
+      # single compiler JVM to avoid exhausting the 5 GiB Kotlin daemon.
       - name: Lint, compile, and replay fuzz regression corpus
         if: steps.scope.outputs.should_fuzz == 'true'
         run: |
           ./gradlew :fuzz:ktlintCheck :fuzz:replayAllFuzzRegression --max-workers=1 \
-            --build-cache --profile --no-daemon -Pkotlin.daemon.jvmargs=-Xmx5g
+            --build-cache --profile --no-daemon -Pkotlin.compiler.execution.strategy=in-process \
+            '-Dorg.gradle.jvmargs=-Xmx7g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8 -Didea.max.intellisense.filesize=8192'
 
       # Keep task timings on successful runs too; wall-clock timeouts alone do
       # not show whether compilation, tests, or analysis is doing extra work.
