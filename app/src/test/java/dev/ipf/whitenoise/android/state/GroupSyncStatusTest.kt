@@ -86,28 +86,158 @@ class GroupSyncStatusTest {
     @Test
     fun readProgressClearsOnlyTheCapturedAccountAndChatStall() {
         status.onRuntimeEvent(stalled())
-        val observed = status.factsFor(ALICE)?.stalls?.get(GROUP)
+        val observed = status.captureGroupProgressRead(ALICE, GROUP, runtimeGeneration = 0)
         status.onRuntimeEvent(stalled(group = OTHER_GROUP))
         status.onRuntimeEvent(MarmotEventFfi.EpochStallEscalated(ACCOUNT_ID, BOB, GROUP, 7uL, 3u))
-        status.confirmGroupProgress(BOB, GROUP, observed, 8uL)
-        status.confirmGroupProgress(ALICE, OTHER_GROUP, observed, 8uL)
-        status.confirmGroupProgress(ALICE, GROUP, observed, null)
-        status.confirmGroupProgress(ALICE, GROUP, observed, 7uL)
+        status.confirmGroupProgress(observed, null)
+        status.confirmGroupProgress(observed, 7uL)
         assertEquals(GroupSyncIndicator.Stalled, activity())
         assertEquals(2, status.factsFor(ALICE)?.stalls?.size)
         assertEquals(1, status.factsFor(BOB)?.stalls?.size)
 
         status.onRuntimeEvent(stalled())
-        status.confirmGroupProgress(ALICE, GROUP, observed, 8uL)
+        status.confirmGroupProgress(observed, 8uL)
         assertEquals(GroupSyncIndicator.Stalled, activity())
-        val beforeSignOut = status.factsFor(ALICE)?.stalls?.get(GROUP)
+        val beforeSignOut = status.captureGroupProgressRead(ALICE, GROUP, runtimeGeneration = 0)
         status.forgetAccount(ALICE)
         status.onRuntimeEvent(stalled())
-        status.confirmGroupProgress(ALICE, GROUP, beforeSignOut, 8uL)
+        status.confirmGroupProgress(beforeSignOut, 8uL)
         assertEquals(GroupSyncIndicator.Stalled, activity())
-        val current = status.factsFor(ALICE)?.stalls?.get(GROUP)
-        status.confirmGroupProgress(ALICE, GROUP, current, 8uL)
+        status.confirmGroupProgress(status.captureGroupProgressRead(ALICE, GROUP, runtimeGeneration = 0), 8uL)
         assertNull(activity())
+    }
+
+    /** A local read can return before the process event stream delivers an already-queued escalation. */
+    @Test
+    fun lateEscalationRespectsTheHighestConfirmedEpochForItsChat() {
+        val queuedStall = stalled()
+        val firstRead = status.captureGroupProgressRead(ALICE, GROUP.uppercase(), runtimeGeneration = 0)
+        status.confirmGroupProgress(firstRead, 8uL)
+        val laterRead = status.captureGroupProgressRead(ALICE, GROUP, runtimeGeneration = 0)
+        status.confirmGroupProgress(laterRead, 6uL)
+        status.confirmGroupProgress(laterRead, null)
+
+        status.onRuntimeEvent(queuedStall)
+        assertNull(activity())
+        status.onRuntimeEvent(stalled(group = OTHER_GROUP))
+        status.onRuntimeEvent(MarmotEventFfi.EpochStallEscalated(ACCOUNT_ID, BOB, GROUP, 7uL, 3u))
+        assertEquals(GroupSyncIndicator.Stalled, status.factsFor(ALICE).activity(OTHER_GROUP, time))
+        assertEquals(GroupSyncIndicator.Stalled, status.factsFor(BOB).activity(GROUP, time))
+
+        status.onRuntimeEvent(stalled(epoch = 8uL))
+        assertEquals(GroupSyncIndicator.Stalled, activity())
+        status.onRuntimeEvent(stalled(epoch = 9uL))
+        assertEquals(
+            9uL,
+            status
+                .factsFor(ALICE)
+                ?.stalls
+                ?.get(GROUP)
+                ?.epoch,
+        )
+    }
+
+    /** Account removal and runtime replacement retire the evidence that can hide an older escalation. */
+    @Test
+    fun confirmedProgressStaysWithItsAccountAndRuntime() =
+        runTest {
+            var runtime = 7
+            val sync = GroupSyncStatus(clock = { time }, currentRuntimeGeneration = { runtime })
+            val aliceRead = sync.captureGroupProgressRead(ALICE, GROUP, runtime)
+            val bobRead = sync.captureGroupProgressRead(BOB, GROUP, runtime)
+            sync.confirmGroupProgress(aliceRead, 8uL)
+            sync.confirmGroupProgress(bobRead, 8uL)
+            sync.forgetAccount(ALICE)
+            sync.confirmGroupProgress(aliceRead, 9uL)
+            sync.onRuntimeEvent(stalled())
+            val bobStall = MarmotEventFfi.EpochStallEscalated(ACCOUNT_ID, BOB, GROUP, 7uL, 3u)
+            sync.onRuntimeEvent(bobStall)
+            assertEquals(GroupSyncIndicator.Stalled, sync.factsFor(ALICE).activity(GROUP, time))
+            assertNull(sync.factsFor(BOB).activity(GROUP, time))
+
+            val oldRuntimeRead = sync.captureGroupProgressRead(BOB, GROUP, runtime)
+            runtime = 8
+            sync.confirmGroupProgress(oldRuntimeRead, 9uL)
+            sync.onRuntimeEvent(bobStall)
+            assertEquals(GroupSyncIndicator.Stalled, sync.factsFor(BOB).activity(GROUP, time))
+
+            sync.confirmGroupProgress(sync.captureGroupProgressRead(BOB, GROUP, runtime), 8uL)
+            assertNull(sync.factsFor(BOB).activity(GROUP, time))
+            val preCloseRead = sync.captureGroupProgressRead(BOB, GROUP, runtime)
+            sync.events.close()
+            sync.confirmGroupProgress(preCloseRead, 9uL)
+            sync.onRuntimeEvent(bobStall)
+            assertEquals(GroupSyncIndicator.Stalled, sync.factsFor(BOB).activity(GROUP, time))
+        }
+
+    /** A background removal may forget another account while the visible chat's read is in flight. */
+    @Test
+    fun removingAnotherAccountPreservesInFlightProgress() {
+        val aliceRead = status.captureGroupProgressRead(ALICE, GROUP, runtimeGeneration = 0)
+        val bobRead = status.captureGroupProgressRead(BOB, GROUP, runtimeGeneration = 0)
+        status.forgetAccount(BOB)
+
+        status.confirmGroupProgress(aliceRead, 8uL)
+        status.confirmGroupProgress(bobRead, 8uL)
+        status.onRuntimeEvent(stalled())
+        status.onRuntimeEvent(MarmotEventFfi.EpochStallEscalated(ACCOUNT_ID, BOB, GROUP, 7uL, 3u))
+
+        assertNull(activity())
+        assertEquals(GroupSyncIndicator.Stalled, status.factsFor(BOB).activity(GROUP, time))
+    }
+
+    /** A locally removed chat can receive a new Welcome under the same id and runtime. */
+    @Test
+    fun forgettingLocalGroupRetiresItsOwnEvidenceAndInFlightRead() {
+        val removedRead = status.captureGroupProgressRead(ALICE, GROUP, runtimeGeneration = 0)
+        val otherChatRead = status.captureGroupProgressRead(ALICE, OTHER_GROUP, runtimeGeneration = 0)
+        val otherAccountRead = status.captureGroupProgressRead(BOB, GROUP, runtimeGeneration = 0)
+        status.confirmGroupProgress(removedRead, 8uL)
+
+        status.forgetGroupProgress(ALICE, GROUP.uppercase())
+        status.confirmGroupProgress(removedRead, 9uL)
+        status.confirmGroupProgress(otherChatRead, 9uL)
+        status.confirmGroupProgress(otherAccountRead, 9uL)
+        status.onRuntimeEvent(stalled())
+        status.onRuntimeEvent(stalled(group = OTHER_GROUP))
+        status.onRuntimeEvent(MarmotEventFfi.EpochStallEscalated(ACCOUNT_ID, BOB, GROUP, 7uL, 3u))
+
+        assertEquals(GroupSyncIndicator.Stalled, activity())
+        assertNull(status.factsFor(ALICE).activity(OTHER_GROUP, time))
+        assertNull(status.factsFor(BOB).activity(GROUP, time))
+
+        status.confirmGroupProgress(status.captureGroupProgressRead(ALICE, GROUP, runtimeGeneration = 0), 8uL)
+        assertNull(activity())
+    }
+
+    /** A newly captured warning needs a current read before the warning can be dismissed. */
+    @Test
+    fun escalationDuringReadRequestsFreshConfirmationOnlyAfterAdvancement() {
+        val beforeStall = status.captureGroupProgressRead(ALICE, GROUP, runtimeGeneration = 0)
+        status.onRuntimeEvent(stalled())
+
+        assertFalse(status.confirmGroupProgress(beforeStall, 7uL))
+        assertTrue(status.confirmGroupProgress(beforeStall, 8uL))
+        assertEquals(GroupSyncIndicator.Stalled, activity())
+
+        val current = status.captureGroupProgressRead(ALICE, GROUP, runtimeGeneration = 0)
+        assertFalse(status.confirmGroupProgress(current, 8uL))
+        assertNull(activity())
+    }
+
+    /** The oldest sampled chats can age out even when no stall event ever arrives for them. */
+    @Test
+    fun rememberedProgressIsBoundedAcrossChats() {
+        status.confirmGroupProgress(status.captureGroupProgressRead(ALICE, GROUP, runtimeGeneration = 0), 8uL)
+        val laterChats = (1..MAX_GROUP_SYNC_PROGRESS_CHATS).map { it.toString(16).padStart(64, '0') }
+        laterChats.forEach { group ->
+            status.confirmGroupProgress(status.captureGroupProgressRead(ALICE, group, runtimeGeneration = 0), 8uL)
+        }
+
+        status.onRuntimeEvent(stalled(group = laterChats.first()))
+        assertNull(status.factsFor(ALICE).activity(laterChats.first(), time))
+        status.onRuntimeEvent(stalled())
+        assertEquals(GroupSyncIndicator.Stalled, activity())
     }
 
     /** A stall escalation is shown for at most a day. */

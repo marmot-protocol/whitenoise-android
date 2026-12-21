@@ -116,7 +116,7 @@ internal class ConversationGroupRecovery(
     private val groupConvergenceReadGate = Mutex()
     private val groupConvergenceReadRequested = AtomicBoolean(false)
 
-    /** Rereads in a row that were scheduled because a group-state edge made the previous answer stale. */
+    /** Consecutive rereads scheduled because the group state or captured stall changed during the last read. */
     private var groupConvergenceStaleRereads = 0
 
     // Completes once the conversation's first open settles, so the parked read never waits ahead of it.
@@ -416,12 +416,13 @@ internal class ConversationGroupRecovery(
         val recoveryEpoch = groupRecoveryLifetime.capture()
         val readEpoch = groupConvergenceReads.advance()
         val sync = host.groupSync
-        val observedStall = sync.factsFor(accountRef)?.stalls?.get(groupIdHex.lowercase())
+        val progressRead = sync.captureGroupProgressRead(accountRef, groupIdHex, runtimeGeneration)
         // A relay's lasting refusal of a confirmed change is read beside the flag, each keeping its own last answer.
         val refused = host.readGroupCommitRefusal(accountRef, groupIdHex)
         // Any non-cancellation native failure keeps the last known answer.
         val convergence = runCatchingCancellable { groupConvergenceReader(accountRef, groupIdHex) }.getOrNull()
         var published = false
+        var rereadProgress = false
         groupRecoveryLifetime.runIfCurrent(recoveryEpoch) {
             if (
                 groupConvergenceReads.isCurrent(readEpoch) &&
@@ -431,15 +432,15 @@ internal class ConversationGroupRecovery(
                 if (convergence != null) {
                     groupConvergenceParked = convergence.parked
                     if (!convergence.parked) groupConvergenceRetryFailure = null
-                    sync.confirmGroupProgress(accountRef, groupIdHex, observedStall, convergence.epoch)
+                    rereadProgress = sync.confirmGroupProgress(progressRead, convergence.epoch)
                     published = true
                 }
             }
         }
         if (convergence == null) return null
-        // A group-state edge during the read only made this answer stale, so read again while this chat is still owned.
-        // The rereads are bounded, so a steady stream of edges can't spin; the next event or foreground return reads.
-        if (published) {
+        // A state edge can make the answer stale, or a queued escalation can give it a different stall to confirm.
+        // Use the same bounded rereads for both. The next event or foreground return can try again.
+        if (published && !rereadProgress) {
             groupConvergenceStaleRereads = 0
         } else if (
             groupConvergenceStaleRereads < MAX_GROUP_CONVERGENCE_STALE_REREADS &&

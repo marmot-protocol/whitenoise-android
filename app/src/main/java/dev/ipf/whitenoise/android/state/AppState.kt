@@ -902,7 +902,7 @@ class WhiteNoiseAppState private constructor(
     internal val shortcutSwitchWarmCache = ShortcutAccountSwitchWarmCache()
     internal val wipeJournalIndex = AccountWipeJournalIndex()
     internal val accountUnreadStore = AccountUnreadStore(shortcutSwitchWarmCache::invalidate)
-    internal val runtimeMirrors = RuntimeMirrors()
+    internal val runtimeMirrors = RuntimeMirrors(currentRuntimeGeneration = { runtimeGeneration })
     internal val freshGroupCreations = FreshGroupCreationRegistry()
 
     var activeAccountRef by mutableStateOf(initialActiveAccountRef ?: preferences.getString(ACTIVE_ACCOUNT_KEY, null))

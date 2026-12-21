@@ -29,8 +29,9 @@ internal class RuntimeMirrors(
     /** Chats already told a rewind restore failed, per account, so a repeat is not shown twice. Main thread only. */
     val shownRewindRestoreFailures: ShownQueuedRefusals = ShownQueuedRefusals(),
     val messageReports: MessageReportRegistry = MessageReportRegistry(),
+    currentRuntimeGeneration: () -> Int,
 ) {
-    val groupSync = GroupSyncStatus()
+    val groupSync = GroupSyncStatus(currentRuntimeGeneration = currentRuntimeGeneration)
 }
 
 /** Outcome of a block or unblock request, as the UI must present it. */

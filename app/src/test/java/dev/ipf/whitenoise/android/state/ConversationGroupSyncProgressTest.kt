@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MarmotEventFfi
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -79,6 +80,51 @@ class ConversationGroupSyncProgressTest {
                 }
             } finally {
                 loop.cancelAndJoin()
+                controller.onCleared()
+            }
+        }
+
+    /** A queued escalation that arrives during an advancing read is confirmed on a bounded follow-up read. */
+    @Test
+    fun escalationDuringAdvancingReadRechecksTheStall() =
+        runBlocking {
+            val account = ConversationTimelineTestIds.ACCOUNT_REF
+            val accountId = ConversationTimelineTestIds.ACCOUNT_ID
+            val group = conversationTimelineTestGroup()
+            val groupId = group.groupIdHex
+            val subscriptions = ScriptedConversationLiveSubscriptions(emptyList(), group).subscriptions
+            val app = conversationTimelineTestAppState(subscriptions)
+            val sync = app.runtimeMirrors.groupSync
+            val firstReadStarted = CompletableDeferred<Unit>()
+            val finishFirstRead = CompletableDeferred<Unit>()
+            var reads = 0
+            val controller =
+                ConversationController(
+                    app,
+                    group,
+                    groupConvergenceReader = { _, _ ->
+                        reads++
+                        if (reads == 1) {
+                            firstReadStarted.complete(Unit)
+                            finishFirstRead.await()
+                        } else {
+                            assertEquals(GroupSyncIndicator.Stalled, sync.factsFor(account).activity(groupId, sync.now))
+                        }
+                        GroupConvergenceState(parked = false, epoch = 8uL)
+                    },
+                )
+            controller.groupCommitRefusal.deliveryReader = { _, _ -> null }
+            try {
+                withTimeout(5_000) {
+                    val refresh = launch { controller.groupRecovery.requestGroupConvergenceRead() }
+                    firstReadStarted.await()
+                    sync.onRuntimeEvent(MarmotEventFfi.EpochStallEscalated(accountId, account, groupId, 7uL, 3u))
+                    finishFirstRead.complete(Unit)
+                    refresh.join()
+                    assertEquals(2, reads)
+                    assertNull(sync.factsFor(account).activity(groupId, sync.now))
+                }
+            } finally {
                 controller.onCleared()
             }
         }
