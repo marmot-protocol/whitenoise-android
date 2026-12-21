@@ -30,7 +30,7 @@ internal fun ConversationController.canQueueAttachmentBytes(
     attachments: List<PendingAttachment>,
     replyTarget: String?,
 ): Boolean {
-    if (!canSendMessages || attachments.isEmpty() || attachments.any { !it.hasContent }) return false
+    if (!canSendWithSeededMembership || attachments.isEmpty() || attachments.any { !it.hasContent }) return false
     return if (albumExceedsRetainedCap(attachments)) {
         appState.present(R.string.media_album_too_large)
         false
@@ -48,7 +48,7 @@ internal fun ConversationController.canQueueMediaForAccount(
     canQueue: () -> Boolean,
 ): Boolean =
     canQueue() &&
-        canSendMessages &&
+        canSendWithSeededMembership &&
         shouldAcceptMediaUploadForAccount(
             account,
             mediaUploadSessionEpoch,

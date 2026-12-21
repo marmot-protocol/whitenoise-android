@@ -41,7 +41,7 @@ internal suspend fun ConversationController.createPoll(
     val account = boundAccountRef ?: return false
     val cleanQuestion = question.trim()
     val cleanOptions = options.map(String::trim)
-    val canPublish = canSendMessages && !isDirectConversation
+    val canPublish = canSendWithSeededMembership && !isDirectConversation
     val validDraft =
         cleanQuestion.isNotEmpty() &&
             cleanOptions.size in 2..MAX_POLL_OPTIONS &&
@@ -53,7 +53,7 @@ internal suspend fun ConversationController.createPoll(
     } else {
         try {
             appState.withGroupCommitLock(account, group.groupIdHex) {
-                check(canSendMessages && !isDirectConversation)
+                check(canSendWithSeededMembership && !isDirectConversation)
                 appState.marmotIo {
                     createTaggedPoll(
                         account,
@@ -83,7 +83,7 @@ internal suspend fun ConversationController.submitPollSelection(
     optionIds: List<String>,
 ): SendAcceptDispositionFfi? {
     val account = boundAccountRef ?: return null
-    val canVote = canSendMessages && pollEventId.isNotBlank()
+    val canVote = canSendWithSeededMembership && pollEventId.isNotBlank()
     return if (!canVote) {
         null
     } else {
@@ -91,7 +91,7 @@ internal suspend fun ConversationController.submitPollSelection(
         try {
             val summary =
                 appState.withGroupCommitLock(account, group.groupIdHex) {
-                    check(canSendMessages)
+                    check(canSendWithSeededMembership)
                     appState.marmotIo {
                         if (optionIds.isEmpty()) {
                             withdrawPollVote(account, group.groupIdHex, pollEventId)

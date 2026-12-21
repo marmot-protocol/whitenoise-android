@@ -138,3 +138,28 @@ internal fun canAcceptReaction(
         !disbanding &&
         !disbanded &&
         ((membersVerified && isSelfMember) || (!membersVerified && seededSelfMember && !selfLeft))
+
+/**
+ * Whether this conversation may accept user-initiated outbound sends and interactive controls immediately,
+ * including on a freshly opened positively seeded member chat before async `refreshMembers()` settles (#5877).
+ *
+ * Preserves every fail-closed safety gate (`inviteAcceptanceResolutionPending`, `showsBlockedLeave`,
+ * `outboundBlockedByBlockOrInvite`, terminal group states, and `window.allowsSend`); authoritative MDK commit
+ * validation still rejects stale membership if the roster changed concurrently.
+ */
+internal val ConversationController.canSendWithSeededMembership: Boolean
+    get() =
+        !inviteAcceptanceResolutionPending &&
+            !showsBlockedLeave &&
+            !outboundBlockedByBlockOrInvite &&
+            window.allowsSend &&
+            canAcceptReaction(
+                accountRef = conversationAccountRef,
+                membersVerified = membersVerified,
+                isSelfMember = isSelfMember,
+                seededSelfMember = seededSelfMember,
+                selfLeft = selfMembership.selfLeft,
+                unrecoverable = group.unrecoverable,
+                disbanding = group.disbanding,
+                disbanded = group.isRetired,
+            )

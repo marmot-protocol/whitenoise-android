@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.core.usesPersistedFailurePresentation
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.canSendWithSeededMembership
 import dev.ipf.whitenoise.android.state.submitPollSelection
 
 /** Immutable identity captured by one mounted poll's action surface. */
@@ -42,7 +43,7 @@ private fun pollOwnerMayAct(
 ): Boolean =
     owner.accountRef != null &&
         controller.acceptsConversationActionOwner(owner.accountRef, owner.groupId) &&
-        controller.canSendMessages &&
+        controller.canSendWithSeededMembership &&
         !controller.group.pendingConfirmation
 
 /** The poll's vote deadline deliberately has no part in message discussion eligibility. */

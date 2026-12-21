@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.GroupSystemEventProvenanceFfi
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.canSendWithSeededMembership
 
 /** Captures the account, conversation and native row addressed by a mounted activity surface. */
 internal data class GroupSystemReactionOwner(
@@ -19,7 +20,7 @@ internal fun currentGroupSystemReactionTarget(
 ): TimelineMessage? {
     val available =
         controller.acceptsConversationActionOwner(owner.accountRef, owner.groupId) &&
-            controller.canSendMessages &&
+            controller.canSendWithSeededMembership &&
             !controller.group.pendingConfirmation &&
             !MessageProjector.isDeleted(owner.messageId, controller.deletedMessageIds)
     if (!available) return null

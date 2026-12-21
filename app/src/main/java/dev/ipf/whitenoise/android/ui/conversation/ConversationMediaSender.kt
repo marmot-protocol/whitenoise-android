@@ -15,6 +15,7 @@ import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.canSendWithSeededMembership
 import dev.ipf.whitenoise.android.state.captureDraftForSend
 import dev.ipf.whitenoise.android.state.withSafeUploadFileName
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerPdfMetadataChoices
@@ -143,7 +144,9 @@ internal class ConversationMediaSender(
                         listOf(attachment),
                         null,
                         canQueue = {
-                            canSend() && controller.canSendMessages && controller.replySelectionVersion == replyVersion
+                            canSend() &&
+                                controller.canSendWithSeededMembership &&
+                                controller.replySelectionVersion == replyVersion
                         },
                         outboundVisibleStartedAtElapsedMs = outboundVisibleStartedAtElapsedMs,
                         replyTarget = replyTarget,
