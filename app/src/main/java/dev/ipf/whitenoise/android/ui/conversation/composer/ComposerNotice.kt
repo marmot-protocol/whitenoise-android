@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import dev.ipf.whitenoise.android.ui.common.BottomPanelSurface
 import dev.ipf.whitenoise.android.ui.theme.Dimens
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
  * The one read-only panel that replaces the composer (blocked DM, disbanded, frozen, removed member): shared
@@ -34,7 +33,7 @@ internal fun ComposerNotice(
                 Modifier
                     .fillMaxWidth()
                     .padding(
-                        horizontal = WhiteNoiseSpacing.CompactScreenMargin,
+                        horizontal = ComposerViewportHorizontalPadding,
                         vertical = Dimens.spaceMd,
                     ),
             horizontalAlignment = Alignment.CenterHorizontally,
