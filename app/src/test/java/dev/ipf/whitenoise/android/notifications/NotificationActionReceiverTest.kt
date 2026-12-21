@@ -188,7 +188,7 @@ class NotificationActionReceiverTest {
 
             assertEquals(0, allReceiverWorkCount())
             assertEquals(
-                application.getString(R.string.notification_action_unlock_required),
+                application.getString(R.string.notification_mark_read_app_unlock_required),
                 ShadowToast.getTextOfLatestToast(),
             )
         }
