@@ -4,14 +4,9 @@ import android.content.Context
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -26,7 +21,6 @@ import dev.ipf.whitenoise.android.translation.TRANSLATION_TARGET_SETTING
 import dev.ipf.whitenoise.android.translation.TranslationGlobalSettingsContent
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.settings.SettingsList
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -58,19 +52,12 @@ class TranslationFeatureScreenshotTest : ShotsComposeV2Test() {
             .commit()
         val appState = scopedState()
         appState.save(SettingScope.Device, enabled = enabled)
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalDensity provides Density(1f, scale),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+        composeRule.setScaledContent(ShotsLook(fontScale = scale, rtl = rtl)) {
+            Surface(
+                modifier = Modifier.size(360.dp, 650.dp).testTag("translation-fixture"),
+                color = MaterialTheme.colorScheme.background,
             ) {
-                WhiteNoiseTheme(darkTheme = false) {
-                    Surface(
-                        modifier = Modifier.size(360.dp, 650.dp).testTag("translation-fixture"),
-                        color = MaterialTheme.colorScheme.background,
-                    ) {
-                        SettingsList { item { TranslationGlobalSettingsContent(appState) } }
-                    }
-                }
+                SettingsList { item { TranslationGlobalSettingsContent(appState) } }
             }
         }
         composeRule.waitForIdle()

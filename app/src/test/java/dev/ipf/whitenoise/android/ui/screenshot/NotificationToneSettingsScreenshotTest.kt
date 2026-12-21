@@ -2,22 +2,15 @@ package dev.ipf.whitenoise.android.ui.screenshot
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.settings.NotificationToneControl
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -58,23 +51,18 @@ class NotificationToneSettingsScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("tone-controls").captureRoboImage("src/test/snapshots/notification_tones_$name.png")
     }
 
+    /** Mounts the notification tone settings controls under the requested theme and text scale. */
     private fun render(
         dark: Boolean = false,
         amoled: Boolean = false,
         rtl: Boolean = false,
         large: Boolean = false,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                    LocalDensity provides Density(LocalDensity.current.density, if (large) 2f else 1f),
-                ) {
-                    Surface(modifier = Modifier.width(360.dp).testTag("tone-controls")) {
-                        Column { NotificationToneControl() }
-                    }
-                }
-            }
+        composeRule.setScaledSurface(
+            look = ShotsLook(darkTheme = dark, amoled = amoled, fontScale = if (large) 2f else 1f, rtl = rtl),
+            modifier = Modifier.width(360.dp).testTag("tone-controls"),
+        ) {
+            Column { NotificationToneControl() }
         }
     }
 }
