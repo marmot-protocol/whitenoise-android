@@ -220,24 +220,13 @@ class AgentColdChatControlsTest {
                 initialIsDm = true,
             )
 
-            val cases =
-                listOf(
-                    group(pending = true, name = "Pending Invite") to membersSnapshot(SENDER_HEX),
-                    group(pending = false, name = "Removed").copy(selfMembership = SelfMembershipFfi.REMOVED) to
-                        membersSnapshot(SENDER_HEX),
-                    group(pending = false, name = "Left").copy(selfMembership = SelfMembershipFfi.LEFT) to
-                        membersSnapshot(SENDER_HEX),
-                    group(pending = false, name = "DeviceRemoved")
-                        .copy(selfMembership = SelfMembershipFfi.DEVICE_REMOVED) to membersSnapshot(SENDER_HEX),
-                    group(pending = false, name = "Unrecoverable").copy(unrecoverable = true) to
-                        membersSnapshot(SENDER_HEX),
-                    group(pending = false, name = "Disbanding").copy(disbanding = true) to membersSnapshot(SENDER_HEX),
-                    group(pending = false, name = "Disbanded").copy(disbanded = true) to membersSnapshot(SENDER_HEX),
-                    group(pending = false, name = "BlockedLeave").copy(leaveBlocked = true) to
-                        membersSnapshot(SENDER_HEX),
+            for (initialGroup in failClosedGroupCases()) {
+                assertColdAgentControlRefused(
+                    fixture.state,
+                    initialGroup,
+                    membersSnapshot(SENDER_HEX),
+                    initialIsDm = false,
                 )
-            for ((initialGroup, snapshot) in cases) {
-                assertColdAgentControlRefused(fixture.state, initialGroup, snapshot, initialIsDm = false)
             }
 
             ZeroFetchGuardFixtures.installBlockedSender(fixture.state, SENDER_HEX)
@@ -263,6 +252,19 @@ class AgentColdChatControlsTest {
             unresolvedFixture.close()
         }
     }
+
+    /** Returns every non-member, pending-invite, terminal, and blocked-leave group state that must fail closed. */
+    private fun failClosedGroupCases(): List<dev.ipf.marmotkit.AppGroupRecordFfi> =
+        listOf(
+            group(pending = true, name = "Pending Invite"),
+            group(pending = false, name = "Removed").copy(selfMembership = SelfMembershipFfi.REMOVED),
+            group(pending = false, name = "Left").copy(selfMembership = SelfMembershipFfi.LEFT),
+            group(pending = false, name = "DeviceRemoved").copy(selfMembership = SelfMembershipFfi.DEVICE_REMOVED),
+            group(pending = false, name = "Unrecoverable").copy(unrecoverable = true),
+            group(pending = false, name = "Disbanding").copy(disbanding = true),
+            group(pending = false, name = "Disbanded").copy(disbanded = true),
+            group(pending = false, name = "BlockedLeave").copy(leaveBlocked = true),
+        )
 
     /** Verifies a positively seeded cold controller satisfies `canSendAgentControl` before verification. */
     private fun assertColdAgentControlAllowed(
