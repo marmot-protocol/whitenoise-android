@@ -11,6 +11,16 @@
           "PRO-008"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Contact display readers preserve private names ahead of the MDK default name",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppContactDetails.kt",
+        "anchor": "fun contactDisplayNameCached(",
+        "test_ids": [
+          "PRO-019"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

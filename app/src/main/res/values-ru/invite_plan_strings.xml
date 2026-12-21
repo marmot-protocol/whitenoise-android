@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toast_invitation_batch_in_progress">Участники добавляются частями</string>
+    <string name="toast_members_already_in_group">Выбранные пользователи уже в этой группе</string>
+    <string name="group_invite_plan_title_active">Участники добавляются частями</string>
+    <string name="group_invite_plan_title_paused">Добавление участников приостановлено</string>
+    <string name="group_invite_plan_title_queued">Ещё участники в очереди</string>
+    <string name="group_invite_plan_title_partial_failure">Некоторых участников не удалось добавить</string>
+    <string name="group_invite_plan_title_failed">Не удалось добавить участников</string>
+    <plurals name="group_invite_plan_added">
+        <item quantity="one">Добавлено %1$d из %2$d участника</item>
+        <item quantity="few">Добавлено %1$d из %2$d участников</item>
+        <item quantity="many">Добавлено %1$d из %2$d участников</item>
+        <item quantity="other">Добавлено %1$d из %2$d участников</item>
+    </plurals>
+    <plurals name="group_invite_plan_remaining">
+        <item quantity="one">остался %1$d</item>
+        <item quantity="few">осталось %1$d</item>
+        <item quantity="many">осталось %1$d</item>
+        <item quantity="other">осталось %1$d</item>
+    </plurals>
+    <plurals name="group_invite_plan_not_added">
+        <item quantity="one">%1$d не удалось добавить</item>
+        <item quantity="few">%1$d не удалось добавить</item>
+        <item quantity="many">%1$d не удалось добавить</item>
+        <item quantity="other">%1$d не удалось добавить</item>
+    </plurals>
+    <string name="group_invite_plan_hold_undelivered">Ожидание предыдущего изменения.</string>
+    <string name="group_invite_plan_hold_catching_up">Ожидание синхронизации группы.</string>
+    <string name="group_invite_plan_queued_detail">Начнётся после текущей части.</string>
+    <plurals name="group_invite_plan_more_failures">
+        <item quantity="one">Ещё %1$d не удалось добавить</item>
+        <item quantity="few">Ещё %1$d не удалось добавить</item>
+        <item quantity="many">Ещё %1$d не удалось добавить</item>
+        <item quantity="other">Ещё %1$d не удалось добавить</item>
+    </plurals>
+    <string name="group_invite_plan_failed_welcome_too_large">%1$s — приглашение слишком велико для реле этого пользователя</string>
+    <string name="group_invite_plan_failed_event_too_large">%1$s — изменение группы слишком велико для реле</string>
+    <string name="group_invite_plan_failed_upload">%1$s — не удалось загрузить данные приглашения</string>
+    <string name="group_invite_plan_failed_no_relay">%1$s — нет подходящего реле</string>
+    <string name="group_invite_plan_failed_not_admin">%1$s — требуются права администратора</string>
+    <string name="group_invite_plan_failed_group_unavailable">%1$s — группа больше недоступна</string>
+    <string name="group_invite_plan_failed_prepare">%1$s — не удалось подготовить приглашение</string>
+    <string name="group_invite_plan_group_not_admin">Вы больше не администратор.</string>
+    <string name="group_invite_plan_group_unavailable">В эту группу нельзя добавлять участников.</string>
+</resources>

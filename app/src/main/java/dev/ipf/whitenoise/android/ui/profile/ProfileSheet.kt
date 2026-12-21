@@ -48,6 +48,7 @@ import dev.ipf.whitenoise.android.state.ToastMessage
 import dev.ipf.whitenoise.android.state.TransientNotice
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.createProfileChatGroup
+import dev.ipf.whitenoise.android.state.defaultPseudonymOrNull
 import dev.ipf.whitenoise.android.state.forwardTargetsRevision
 import dev.ipf.whitenoise.android.state.isUserBlocked
 import dev.ipf.whitenoise.android.state.loadTeamReporting
@@ -222,18 +223,17 @@ internal fun ProfileSheet(
         presentationNpub.takeIf { it.isNotBlank() }?.let {
             IdentityFormatter.short(it, prefix = 12, suffix = 8)
         }
-    // The shortened key names a nameless person only as a fallback, so record where the title came from (#3565).
-    // A name source that itself answers with this key's abbreviation is the same fallback, not a person's name.
+    // A key abbreviation is a fallback; a generated heading also must not become a published name.
     val personName =
         (profile.displayName ?: hex?.let { appState.networkDisplayNameOrNull(it) })
             ?.takeUnless { abbreviatesPublicKey(it, presentationNpub) }
-    val title = personName ?: presentationNpubShort.orEmpty()
-    val titleIsPublicKey = personName == null && presentationNpubShort != null
+    val title = personName ?: hex?.let(appState::defaultPseudonymOrNull) ?: presentationNpubShort.orEmpty()
+    val titleIsPublicKey = title == presentationNpubShort && presentationNpubShort != null
     val contactNickname = hex?.let { appState.contactNickname(it) }
     val contactNotes = hex?.let { appState.contactNotes(it) }
-    // #1226: the header + identity surfaces show the nickname when one is set;
-    // the "name from profile" section and the nickname dialog deliberately keep
-    // the real profile name (`title`) so the user sees what they're renaming.
+    // #1226: identity surfaces show a private nickname when set; published-name
+    // details and the private editor retain only personName, never a generated
+    // title or shortened key that could be mistaken for published profile data.
     val displayTitle = contactNickname ?: title
     val inviteName = contactNickname ?: personName
     val pictureUrl = hex?.let { appState.contactAvatarSource(it) } ?: profile.pictureUrl
@@ -338,7 +338,7 @@ internal fun ProfileSheet(
                 appState = appState,
                 account = editorAccount,
                 contact = hex!!,
-                profileName = title,
+                profileName = personName.orEmpty(),
                 nickname = contactNickname.orEmpty(),
                 notes = contactNotes.orEmpty(),
                 ownerIsCurrent = { owner.canAct() && showContactEditorDialog && contactEditorEntry === entry },
@@ -463,7 +463,7 @@ internal fun ProfileSheet(
             person =
                 PersonProfilePresentation(
                     displayTitle,
-                    title,
+                    personName.orEmpty(),
                     hex ?: npub,
                     pictureUrl,
                     bannerUrl,
@@ -476,7 +476,7 @@ internal fun ProfileSheet(
                     hasTarget = hex != null,
                     self = targetIsSelf,
                     titleIsPublicKey = contactNickname == null && titleIsPublicKey,
-                    publishedNameIsPublicKey = titleIsPublicKey,
+                    publishedNameIsFallback = personName == null,
                 ),
             scroll = contentScrollState,
             follow = followRow,

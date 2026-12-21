@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ProfileDefaultPseudonyms.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Cached MDK default names for shared display readers",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ProfileDefaultPseudonyms.kt",
+        "anchor": "fun AppProfilePresentations.cachedUnnamedTitle(",
+        "test_ids": [
+          "PRO-019"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

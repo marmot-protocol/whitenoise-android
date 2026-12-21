@@ -93,6 +93,37 @@ class PersonProfileScreenshotTest : ShotsComposeTest() {
         profile("nameless_narrow_rtl_200", nameless = true, rtl = true, scale = 2f, scrollToKey = true)
     }
 
+    /** A native generated heading retains the separate public-key row and keeps the ready badge beside it. */
+    @Test fun generatedLight() {
+        profile("generated_light", nameless = true, generated = true, ready = true)
+        composeRule.onNodeWithText("Quiet Otter", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("person_profile.copy_public_key").assertIsDisplayed()
+    }
+
+    /** Generated headings use the existing dark identity typography. */
+    @Test fun generatedDark() = profile("generated_dark", nameless = true, generated = true, dark = true)
+
+    /** Generated headings remain legible on the AMOLED surface. */
+    @Test fun generatedAmoled() {
+        profile("generated_amoled", nameless = true, generated = true, dark = true, amoled = true)
+    }
+
+    /** Latin generated names retain their heading and key at double font scale in RTL. */
+    @Test
+    @Config(qualifiers = "en-w320dp-h780dp-mdpi")
+    fun generatedNarrowLargeRtl() {
+        profile(
+            "generated_narrow_rtl_200",
+            nameless = true,
+            generated = true,
+            rtl = true,
+            scale = 2f,
+            scrollToKey = true,
+        )
+        composeRule.onNodeWithText("Quiet Otter", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("person_profile.copy_public_key").assertIsDisplayed()
+    }
+
     @Test fun sharedGroups() = groups("groups", false)
 
     /** Unavailable roster explains incomplete evidence while keeping known rows. */
@@ -218,6 +249,7 @@ class PersonProfileScreenshotTest : ShotsComposeTest() {
         self: Boolean = false,
         follow: ProfileFollowRowState = ProfileFollowRowState(true, false, true),
         nameless: Boolean = false,
+        generated: Boolean = false,
         scrollToKey: Boolean = false,
         followed: Boolean = false,
         ready: Boolean = false,
@@ -239,8 +271,9 @@ class PersonProfileScreenshotTest : ShotsComposeTest() {
                             },
                         person =
                             PersonProfilePresentation(
-                                if (nameless) NAMELESS_TITLE else "Alice",
-                                if (nameless) NAMELESS_TITLE else "Alice",
+                                if (nameless) (if (generated) "Quiet Otter" else NAMELESS_TITLE) else "Alice",
+                                // ProfileSheet passes only a published name; fallbacks never fill this field.
+                                if (nameless) "" else "Alice",
                                 PERSON_SEED,
                                 null,
                                 null,
@@ -252,8 +285,8 @@ class PersonProfileScreenshotTest : ShotsComposeTest() {
                                 "alice@example.com",
                                 true,
                                 self,
-                                titleIsPublicKey = nameless,
-                                publishedNameIsPublicKey = nameless,
+                                titleIsPublicKey = nameless && !generated,
+                                publishedNameIsFallback = nameless,
                             ),
                         scroll = rememberScrollState(),
                         follow = follow,

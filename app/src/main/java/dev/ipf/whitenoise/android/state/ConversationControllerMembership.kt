@@ -1,7 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.MemberResolutionOutcomeFfi
+import dev.ipf.marmotkit.InviteMembersWithPlanResultFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.diagnostics.CreationOperation
@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.diagnostics.DmCreationPhase
 import dev.ipf.whitenoise.android.diagnostics.invitationFailed
 import dev.ipf.whitenoise.android.diagnostics.projectionFinished
 import dev.ipf.whitenoise.android.diagnostics.traceInvitation
+import kotlinx.coroutines.CancellationException
 
 /**
  * Invites the captured recipients and their initial admin subset in one native membership commit.
@@ -24,6 +25,7 @@ import dev.ipf.whitenoise.android.diagnostics.traceInvitation
  */
 @Suppress(
     "LongMethod", // One captured role selection, native commit and authoritative reconciliation.
+    "SuspendFunSwallowedCancellation", // Records diagnostic cancellation outcome before immediately rethrowing.
     "TooGenericExceptionCaught",
 )
 suspend fun ConversationController.inviteMembers(
@@ -63,7 +65,8 @@ suspend fun ConversationController.inviteMembers(
                 var nativeInvoked = false
                 var nativeAccepted = false
                 var absentBefore = false
-                var skippedOutcomes = emptyList<MemberResolutionOutcomeFfi>()
+                var preExistingPlanIds: Set<String>? = null
+                var acceptedReply: InviteMembersWithPlanResultFfi? = null
                 var acceptance = InviteAcceptance.UNCONFIRMED
                 val runtimeGeneration = appState.runtimeGeneration
                 try {
@@ -76,25 +79,20 @@ suspend fun ConversationController.inviteMembers(
                             if (!canAdministerMembersFromAuthoritativeRoster()) {
                                 return@withGroupCommitLock GroupAdministrationCommitOutcome.ROSTER_CHANGED
                             }
-                            val authorityEpoch = mutationPresentation.groupAuthorityEpoch
                             diagnostic.record(DmCreationPhase.CREATE, DmCreationOutcome.START)
                             absentBefore =
                                 refs.none { ref -> members.any { it.memberIdHex.equals(ref, ignoreCase = true) } }
+                            preExistingPlanIds = snapshotExistingPlanIds()
                             nativeInvoked = true
                             val inviteResult =
                                 initialAdminInviteWriter(account, group.groupIdHex, refs, adminTargets)
-                            inviteResult.requireAcceptedInvite()
+                                    .requireAcceptedPlanInvite()
                             nativeAccepted = true
                             acceptance = inviteResult.inviteAcceptance()
-                            skippedOutcomes = inviteResult.invite.memberOutcomes
+                            acceptedReply = inviteResult
                             diagnostic.record(DmCreationPhase.CREATE, DmCreationOutcome.SUCCESS)
                             diagnostic.record(DmCreationPhase.PROJECTION, DmCreationOutcome.START)
-                            publishInitialAdminInviteResult(
-                                account,
-                                inviteResult,
-                                authorityEpoch,
-                                runtimeGeneration,
-                            )
+                            publishPlanInviteResult(inviteResult, runtimeGeneration)
                             diagnostic.projectionFinished(
                                 appState.runtimeGeneration == runtimeGeneration &&
                                     !controllerCleared &&
@@ -106,33 +104,28 @@ suspend fun ConversationController.inviteMembers(
                     if (outcome == GroupAdministrationCommitOutcome.ROSTER_CHANGED) {
                         return@track inviteRosterChanged(diagnostic)
                     }
-                    val skippedMembers = skippedOutcomes.skippedGroupMembersDetailFor(appState, memberLabels)
-                    presentInviteAccepted(skippedMembers, acceptance)
-                    true
+                    val reply = checkNotNull(acceptedReply)
+                    presentInviteResult(account, runtimeGeneration, reply, memberLabels)
+                    reply.succeeded
+                } catch (cancelled: CancellationException) {
+                    diagnostic.invitationFailed(cancelled, nativeInvoked, nativeAccepted)
+                    throw cancelled
                 } catch (throwable: Throwable) {
                     diagnostic.invitationFailed(throwable, nativeInvoked, nativeAccepted)
-                    throwable.rethrowIfCancellation()
-                    val reconcilable = canReconcileInviteReply(nativeInvoked, absentBefore, throwable)
-                    if (reconcilable) {
-                        diagnostic.record(DmCreationPhase.RECONCILIATION, DmCreationOutcome.START)
-                        val absent = reconcileInitialAdminInvite(refs, adminTargets)
-                        if (absent != null) {
-                            diagnostic.record(DmCreationPhase.RECONCILIATION, DmCreationOutcome.SUCCESS)
-                            // The roster shows the commit. Without a native reply, acceptance stays UNCONFIRMED;
-                            // when MDK answered before a local failure, keep the acceptance it reported.
-                            presentInviteAccepted(
-                                absent.missingGroupMembersDetail(appState::displayName),
-                                acceptance,
-                            )
-                            return@track true
-                        }
-                        diagnostic.record(
-                            DmCreationPhase.RECONCILIATION,
-                            DmCreationOutcome.FAILURE,
-                            DmCreationFailure.UNKNOWN,
-                        )
-                    }
-                    presentInviteFailure(throwable, refs)
+                    reconcileOrFailInvite(
+                        throwable = throwable,
+                        context =
+                            InviteFailureContext(
+                                account = account,
+                                runtimeGeneration = runtimeGeneration,
+                                refs = refs,
+                                adminTargets = adminTargets,
+                                preExistingPlanIds = preExistingPlanIds,
+                                acceptance = acceptance,
+                                reconcilable = canReconcileInviteReply(nativeInvoked, absentBefore, throwable),
+                                diagnostic = diagnostic,
+                            ),
+                    )
                 }
             }
         }

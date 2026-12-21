@@ -115,6 +115,7 @@ class GroupChangeAdmissionCoverageTest {
                 "inviteMembersDetailed",
                 "inviteMembersWithInitialAdmins",
                 "inviteMembersDetailedWithInitialAdmins",
+                "inviteMembersWithPlan",
                 "removeMembers",
                 "removeMembersDetailed",
                 "promoteAdmin",
@@ -139,6 +140,7 @@ class GroupChangeAdmissionCoverageTest {
             listOf(
                 "inviteMembersDetailed",
                 "inviteMembersDetailedWithInitialAdmins",
+                "inviteMembersWithPlan",
                 "removeMembersDetailed",
                 "promoteAdminDetailed",
                 "demoteAdminDetailed",

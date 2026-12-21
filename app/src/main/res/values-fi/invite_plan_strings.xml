@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toast_invitation_batch_in_progress">Lisätään jäseniä erissä</string>
+    <string name="toast_members_already_in_group">Valitut henkilöt ovat jo tässä ryhmässä</string>
+    <string name="group_invite_plan_title_active">Lisätään jäseniä erissä</string>
+    <string name="group_invite_plan_title_paused">Jäsenten lisääminen keskeytetty</string>
+    <string name="group_invite_plan_title_queued">Lisää jäseniä jonossa</string>
+    <string name="group_invite_plan_title_partial_failure">Joitakin jäseniä ei voitu lisätä</string>
+    <string name="group_invite_plan_title_failed">Jäseniä ei voitu lisätä</string>
+    <plurals name="group_invite_plan_added">
+        <item quantity="one">%1$d / %2$d henkilö lisätty</item>
+        <item quantity="other">%1$d / %2$d henkilöä lisätty</item>
+    </plurals>
+    <plurals name="group_invite_plan_remaining">
+        <item quantity="one">%1$d jäljellä</item>
+        <item quantity="other">%1$d jäljellä</item>
+    </plurals>
+    <plurals name="group_invite_plan_not_added">
+        <item quantity="one">%1$d ei voitu lisätä</item>
+        <item quantity="other">%1$d ei voitu lisätä</item>
+    </plurals>
+    <string name="group_invite_plan_hold_undelivered">Odotetaan aiempaa muutosta.</string>
+    <string name="group_invite_plan_hold_catching_up">Odotetaan ryhmän synkronoitumista.</string>
+    <string name="group_invite_plan_queued_detail">Alkaa nykyisen erän jälkeen.</string>
+    <plurals name="group_invite_plan_more_failures">
+        <item quantity="one">%1$d muuta ei voitu lisätä</item>
+        <item quantity="other">%1$d muuta ei voitu lisätä</item>
+    </plurals>
+    <string name="group_invite_plan_failed_welcome_too_large">%1$s — kutsu on liian suuri hänen releilleen</string>
+    <string name="group_invite_plan_failed_event_too_large">%1$s — ryhmämuutos on liian suuri releille</string>
+    <string name="group_invite_plan_failed_upload">%1$s — kutsutietoja ei voitu ladata</string>
+    <string name="group_invite_plan_failed_no_relay">%1$s — ei käyttökelpoista relettä</string>
+    <string name="group_invite_plan_failed_not_admin">%1$s — ylläpitäjän oikeudet vaaditaan</string>
+    <string name="group_invite_plan_failed_group_unavailable">%1$s — ryhmä ei ole enää käytettävissä</string>
+    <string name="group_invite_plan_failed_prepare">%1$s — kutsua ei voitu valmistella</string>
+    <string name="group_invite_plan_group_not_admin">Et ole enää ylläpitäjä.</string>
+    <string name="group_invite_plan_group_unavailable">Tähän ryhmään ei voi lisätä jäseniä.</string>
+</resources>

@@ -15,7 +15,6 @@ import java.util.concurrent.atomic.AtomicLong
 
 private const val IDENTITY_WARM_FANOUT = 4
 private const val MAX_IN_FLIGHT_IDENTITY_WARMS = 4096
-private const val HEX_ACCOUNT_ID_LENGTH = 64
 
 /** Sentinel default for the test constructor so tests with a live runtime still exercise MarmotKit's encoder. */
 internal val DefaultTestNpubPresentationReader: suspend (String) -> String? = { null }
@@ -32,11 +31,7 @@ internal fun resolveDefaultNpubPresentationReader(
     }
 
 /** True when [value] is already a 64-character lowercase/uppercase hexadecimal Nostr public key. */
-internal fun isHexAccountId(value: String): Boolean {
-    val trimmed = value.trim()
-    return trimmed.length == HEX_ACCOUNT_ID_LENGTH &&
-        trimmed.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
-}
+internal fun isHexAccountId(value: String): Boolean = canonicalAccountIdHexOrNull(value) != null
 
 /** Result of attempting to reserve one deduplicated off-main hex -> npub or bech32 -> hex warm. */
 internal sealed interface IdentityWarmReservation {
@@ -91,6 +86,25 @@ internal class AppProfileIdentityWarms(
             lock = lock,
         )
 
+    /** Name requests from readers that joined a running flight; guarded by [lock] with [inFlightNpubs]. */
+    private val defaultPseudonymRequests =
+        ScopedCache<String, Boolean>(registry, "default-pseudonym-warm-requests", MAX_IN_FLIGHT_IDENTITY_WARMS, lock)
+
+    /**
+     * Consumes a name request from a reader that joined [completion]'s flight, or releases the flight in the
+     * same critical section when none is pending, so no joiner can register a request the flight never reads.
+     */
+    fun takeDefaultPseudonymRequestOrReleaseNpub(
+        accountIdHex: String,
+        completion: CompletableDeferred<String?>,
+    ): Boolean =
+        synchronized(lock) {
+            if (inFlightNpubs[accountIdHex] !== completion) return false
+            val requested = defaultPseudonymRequests.remove(accountIdHex) == true
+            if (!requested) inFlightNpubs.remove(accountIdHex)
+            requested
+        }
+
     /** Marks [accountIdHex] as needing one main-thread account revision bump. */
     fun markPendingNpubBump(accountIdHex: String) {
         synchronized(lock) { pendingNpubBumps.put(accountIdHex, true) }
@@ -119,18 +133,26 @@ internal class AppProfileIdentityWarms(
     /** True when [token] is still the most recent profile presentation request. */
     fun isLatestProfilePresentationToken(token: Long): Boolean = profilePresentationSequence.get() == token
 
-    /** Joins or claims the single in-flight off-main hex -> npub warm while [isCurrent] holds. */
+    /**
+     * Joins or claims the single in-flight off-main hex -> npub warm while [isCurrent] holds. A reader that
+     * [wantsDefaultPseudonym] and joins a running flight records its request under the same lock; owners carry
+     * the request themselves, and stale or cached reservations record nothing.
+     */
     fun reserveNpub(
         accountIdHex: String,
         isCurrent: () -> Boolean,
         isCached: () -> Boolean,
-    ): IdentityWarmReservation = reserve(inFlightNpubs, accountIdHex, isCurrent, isCached)
+        wantsDefaultPseudonym: Boolean = false,
+    ): IdentityWarmReservation =
+        reserve(inFlightNpubs, accountIdHex, isCurrent, isCached) {
+            if (wantsDefaultPseudonym) defaultPseudonymRequests.put(accountIdHex, true)
+        }
 
-    /** Releases [accountIdHex]'s reservation only if [completion] still owns the active slot. */
+    /** Releases [accountIdHex]'s reservation and any unread name request only if [completion] still owns the slot. */
     fun releaseNpub(
         accountIdHex: String,
         completion: CompletableDeferred<String?>,
-    ) = release(inFlightNpubs, accountIdHex, completion)
+    ) = release(inFlightNpubs, accountIdHex, completion) { defaultPseudonymRequests.remove(accountIdHex) }
 
     /** Joins or claims the single in-flight off-main bech32 -> hex warm while [isCurrent] holds. */
     fun reserveEntity(
@@ -151,6 +173,7 @@ internal class AppProfileIdentityWarms(
         key: String,
         isCurrent: () -> Boolean,
         isCached: () -> Boolean,
+        onJoin: () -> Unit = {},
     ): IdentityWarmReservation =
         synchronized(lock) {
             when {
@@ -158,6 +181,7 @@ internal class AppProfileIdentityWarms(
                 isCached() -> IdentityWarmReservation.Cached
                 else ->
                     table[key]?.let { existing ->
+                        onJoin()
                         IdentityWarmReservation.Active(existing, ownsRead = false)
                     } ?: CompletableDeferred<String?>().let { created ->
                         table.put(key, created)
@@ -166,15 +190,17 @@ internal class AppProfileIdentityWarms(
             }
         }
 
-    /** Removes [key] from [table] only while [completion] still identifies the stored flight. */
+    /** Removes [key] from [table] and runs [onRelease] only while [completion] still identifies the stored flight. */
     private fun release(
         table: ScopedCache<String, CompletableDeferred<String?>>,
         key: String,
         completion: CompletableDeferred<String?>,
+        onRelease: () -> Unit = {},
     ) {
         synchronized(lock) {
             if (table[key] === completion) {
                 table.remove(key)
+                onRelease()
             }
         }
     }
@@ -213,18 +239,44 @@ internal fun AppProfilePresentations.publishNpubPresentation(
     if (inserted || pendingBump) revisions.bump(accountIdHex)
 }
 
-/** Schedules at most one bounded off-main hex -> npub warm for [accountIdHex] behind [profileCacheLifetime]. */
-internal fun AppProfilePresentations.scheduleNpubWarm(accountIdHex: String) {
-    if (accountIdHex.isBlank() || npubs.get(accountIdHex) != null) return
+/** True when no npub source can resolve an uncached [id] yet (detached runtime without a custom test reader). */
+private fun AppProfilePresentations.cannotResolveUncachedNpub(id: String): Boolean =
+    npubs.get(id) == null &&
+        !hasMarmotRuntime() &&
+        (npubPresentationReader == null || npubPresentationReader === DefaultTestNpubPresentationReader)
+
+/** Whether the requested identity presentation is complete; key-only paths never depend on default names. */
+internal fun AppProfilePresentations.identityPresentationIsCached(
+    id: String,
+    includeDefaultPseudonym: Boolean,
+): Boolean =
+    npubs.get(id) != null &&
+        (
+            !includeDefaultPseudonym ||
+                !hasMarmotRuntime() ||
+                canonicalAccountIdHexOrNull(id) == null ||
+                defaultPseudonyms.get(id) != null
+        )
+
+/** Schedules one shared identity warm; only name readers opt into computing a default pseudonym. */
+internal fun AppProfilePresentations.scheduleNpubWarm(
+    accountIdHex: String,
+    includeDefaultPseudonym: Boolean = false,
+) {
+    val id = if (includeDefaultPseudonym) canonicalAccountIdHexOrNull(accountIdHex) ?: return else accountIdHex
+    if (id.isBlank() || cannotResolveUncachedNpub(id) || identityPresentationIsCached(id, includeDefaultPseudonym)) {
+        return
+    }
     val epoch = profileCacheLifetime.capture()
     val reservation =
         identityWarms.reserveNpub(
-            accountIdHex = accountIdHex,
+            accountIdHex = id,
             isCurrent = { profileCacheLifetime.isCurrent(epoch) },
-            isCached = { npubs.get(accountIdHex) != null },
+            isCached = { identityPresentationIsCached(id, includeDefaultPseudonym) },
+            wantsDefaultPseudonym = includeDefaultPseudonym,
         )
     if (reservation is IdentityWarmReservation.Active && reservation.ownsRead) {
-        launchSharedNpubWarm(accountIdHex, epoch, reservation.completion)
+        launchSharedNpubWarm(id, epoch, reservation.completion, includeDefaultPseudonym)
     }
 }
 
@@ -235,7 +287,7 @@ internal fun AppProfilePresentations.preWarmNpubs(accountIdHexes: Iterable<Strin
         .map(String::trim)
         .filter(String::isNotEmpty)
         .distinct()
-        .forEach(::scheduleNpubWarm)
+        .forEach { scheduleNpubWarm(it, includeDefaultPseudonym = true) }
 }
 
 /**
@@ -254,14 +306,13 @@ internal suspend fun AppProfilePresentations.warmNpubsBlocking(accountIdHexes: I
     val ids =
         accountIdHexes
             .asSequence()
-            .map(String::trim)
-            .filter(String::isNotEmpty)
+            .mapNotNull(::canonicalAccountIdHexOrNull)
             .distinct()
-            .filter { npubs.get(it) == null }
+            .filter { !identityPresentationIsCached(it, includeDefaultPseudonym = true) }
             .toList()
     if (ids.isEmpty()) return
     coroutineScope {
-        ids.map { id -> async { resolveNpubForDisplay(id) } }.awaitAll()
+        ids.map { id -> async { readCoalescedNpubPresentation(id, includeDefaultPseudonym = true) } }.awaitAll()
     }
 }
 
@@ -273,29 +324,32 @@ internal suspend fun AppProfilePresentations.warmNpubsBlocking(accountIdHexes: I
 internal suspend fun AppProfilePresentations.readCoalescedNpubPresentation(
     accountIdHex: String,
     epoch: Long = profileCacheLifetime.capture(),
-): String? =
-    when {
-        accountIdHex.isBlank() || !profileCacheLifetime.isCurrent(epoch) -> null
+    includeDefaultPseudonym: Boolean = false,
+): String? {
+    val id = if (includeDefaultPseudonym) canonicalAccountIdHexOrNull(accountIdHex) ?: return null else accountIdHex
+    return when {
+        id.isBlank() || !profileCacheLifetime.isCurrent(epoch) || cannotResolveUncachedNpub(id) -> null
         else -> {
-            val cached = npubs.get(accountIdHex)
-            if (cached != null) {
-                npubPresentation(accountIdHex, cached) { null }.takeIf(String::isNotEmpty)
+            val cached = npubs.get(id)
+            if (cached != null && identityPresentationIsCached(id, includeDefaultPseudonym)) {
+                npubPresentation(id, cached) { null }.takeIf(String::isNotEmpty)
             } else {
                 val reservation =
                     identityWarms.reserveNpub(
-                        accountIdHex = accountIdHex,
+                        accountIdHex = id,
                         isCurrent = { profileCacheLifetime.isCurrent(epoch) },
-                        isCached = { npubs.get(accountIdHex) != null },
+                        isCached = { identityPresentationIsCached(id, includeDefaultPseudonym) },
+                        wantsDefaultPseudonym = includeDefaultPseudonym,
                     )
                 when (reservation) {
                     IdentityWarmReservation.Stale -> null
                     IdentityWarmReservation.Cached ->
                         npubs
-                            .get(accountIdHex)
-                            ?.let { npubPresentation(accountIdHex, it) { null }.takeIf(String::isNotEmpty) }
+                            .get(id)
+                            ?.let { npubPresentation(id, it) { null }.takeIf(String::isNotEmpty) }
                     is IdentityWarmReservation.Active -> {
                         if (reservation.ownsRead) {
-                            launchSharedNpubWarm(accountIdHex, epoch, reservation.completion)
+                            launchSharedNpubWarm(id, epoch, reservation.completion, includeDefaultPseudonym)
                         }
                         reservation.completion.await()
                     }
@@ -303,22 +357,31 @@ internal suspend fun AppProfilePresentations.readCoalescedNpubPresentation(
             }
         }
     }
+}
 
-/** Runs the single owned off-main npub lookup on [profileScope] under [AppProfileIdentityWarms.gate]. */
+/**
+ * Runs the single owned off-main npub lookup on [profileScope] under [AppProfileIdentityWarms.gate]. Every
+ * generated name the owner or a joiner asked for is cached before the flight releases and completes.
+ */
 private fun AppProfilePresentations.launchSharedNpubWarm(
     accountIdHex: String,
     epoch: Long,
     completion: CompletableDeferred<String?>,
+    includeDefaultPseudonym: Boolean,
 ) {
     profileScope.launch(marmotIoDispatcher) {
         var resolved: String? = null
         var published = false
         var reverseSeeded = false
         try {
-            resolved = identityWarms.gate.withPermit { readNpubPresentationOffMain(accountIdHex) }
-            val outcome = storeWarmedNpubIfCurrent(accountIdHex, resolved, epoch)
-            published = outcome.first
-            reverseSeeded = outcome.second
+            identityWarms.gate.withPermit {
+                resolved = readNpubPresentationOffMain(accountIdHex)
+                val outcome = storeWarmedNpubIfCurrent(accountIdHex, resolved, epoch)
+                val namePublished =
+                    resolved != null && settleDefaultPseudonym(accountIdHex, epoch, completion, includeDefaultPseudonym)
+                published = outcome.first || namePublished
+                reverseSeeded = outcome.second
+            }
         } finally {
             identityWarms.releaseNpub(accountIdHex, completion)
             completion.complete(resolved)

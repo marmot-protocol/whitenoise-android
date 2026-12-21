@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_media_servers">Медиасерверы</string>
+    <plurals name="group_media_server_count">
+        <item quantity="one">%1$d сервер</item>
+        <item quantity="few">%1$d сервера</item>
+        <item quantity="many">%1$d серверов</item>
+        <item quantity="other">%1$d сервера</item>
+    </plurals>
+    <string name="group_media_servers_none">Нет</string>
+    <string name="group_media_servers_intro">Зашифрованные медиа загружаются на эти серверы по порядку.</string>
+    <string name="group_media_servers_tap_to_load">Сторонние серверы загружаются только по нажатию.</string>
+    <string name="group_media_servers_section">Серверы</string>
+    <string name="group_media_server_number">Сервер %1$d</string>
+    <string name="group_media_servers_text_only">Эта группа создана без медиасерверов, поэтому в ней нельзя отправлять фото или файлы.</string>
+    <string name="group_media_servers_empty">Медиасерверы не настроены.</string>
+    <string name="group_media_servers_admin_title">Этими серверами управляют администраторы</string>
+    <string name="group_media_servers_member_detail">Изменять медиасерверы могут только администраторы.</string>
+    <string name="group_media_servers_edit">Изменить серверы</string>
+    <string name="group_media_servers_address">Адрес сервера</string>
+    <string name="group_media_servers_add">Добавить сервер</string>
+    <string name="group_media_servers_remove">Удалить сервер %1$d</string>
+    <string name="group_media_servers_use_defaults">Использовать серверы по умолчанию</string>
+    <string name="group_media_servers_limit">Не более 16 серверов</string>
+    <string name="group_media_servers_last">В группе должен быть хотя бы один сервер</string>
+    <string name="group_media_servers_saving">Сохранение…</string>
+    <string name="group_media_servers_error_https">Используйте адрес https://</string>
+    <string name="group_media_servers_error_invalid">Введите корректный адрес сервера</string>
+    <string name="group_media_servers_error_duplicate">Этот сервер уже есть в списке</string>
+    <string name="group_media_servers_announced_added">Добавлен сервер %1$s</string>
+    <string name="group_media_servers_announced_removed">Удалён сервер %1$s</string>
+    <string name="group_media_servers_confirm_title">Обновить медиасерверы?</string>
+    <string name="group_media_servers_confirm_message">Применяется только к новым медиа. Существующие останутся там же.</string>
+    <string name="group_media_servers_confirm_added">Добавлены: %1$s</string>
+    <string name="group_media_servers_confirm_removed">Удалены: %1$s</string>
+    <string name="group_media_servers_confirm_reordered">Порядок серверов обновлён. Загрузка будет пробовать серверы в новом порядке.</string>
+    <string name="group_media_servers_refused">Адрес сервера не принят. Проверьте адрес https:// и попробуйте снова.</string>
+    <string name="toast_couldnt_update_group_media_servers">Не удалось обновить медиасерверы</string>
+    <string name="explanation_chat_info_media_servers">Просмотр или изменение серверов Blossom, на которых хранятся зашифрованные медиафайлы этой группы.</string>
+</resources>

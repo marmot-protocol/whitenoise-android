@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
-import android.os.Looper
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotStateObserver
 import androidx.test.core.app.ApplicationProvider
@@ -44,7 +43,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
-import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -65,6 +63,7 @@ class MainThreadNpubCacheCoverageTest {
         runMainThreadTest {
             val npubCalls = AtomicInteger()
             val entityCalls = AtomicInteger()
+            val pseudonymCalls = AtomicInteger()
             val syncMainViolations = AtomicInteger()
             val releaseWarms = CountDownLatch(1)
             val npubDone = CountDownLatch(1)
@@ -72,6 +71,10 @@ class MainThreadNpubCacheCoverageTest {
             val runtime =
                 threadAssertingRuntime(
                     syncMainViolations = syncMainViolations,
+                    onDefaultPseudonym = {
+                        pseudonymCalls.incrementAndGet()
+                        "Quiet Otter"
+                    },
                     onNpub = { hex ->
                         assertTrue(releaseWarms.await(5, TimeUnit.SECONDS))
                         npubCalls.incrementAndGet()
@@ -102,20 +105,15 @@ class MainThreadNpubCacheCoverageTest {
                 assertEquals("zero sync accountIdHex FFI calls on cold cache", 0, entityCalls.get())
 
                 releaseWarms.countDown()
-                runCurrent()
-                assertTrue("off-main npub warm must execute", npubDone.await(5, TimeUnit.SECONDS))
-                assertTrue("off-main accountIdHex warm must execute", entityDone.await(5, TimeUnit.SECONDS))
-                // Both revisions are posted to Main after their cache writes.
-                awaitMainSettled {
-                    Snapshot.sendApplyNotifications()
+                awaitWarmsPublished(npubDone, entityDone) {
                     accountInvalidations.get() >= 1 && entityInvalidations.get() >= 1
                 }
-
                 assertEquals("20 concurrent misses must coalesce into 1 npub FFI call", 1, npubCalls.get())
                 assertEquals("20 concurrent misses must coalesce into 1 entity FFI call", 1, entityCalls.get())
                 assertTrue("account revision must invalidate on npub warm", accountInvalidations.get() >= 1)
                 assertTrue("entity revision must invalidate on bech32 warm", entityInvalidations.get() >= 1)
 
+                assertEquals("name requests share the key flight", 1, pseudonymCalls.get())
                 assertWarmDisplayReadersHitCache(appState)
                 assertEquals(1, npubCalls.get())
                 assertEquals(1, entityCalls.get())
@@ -383,6 +381,12 @@ class MainThreadNpubCacheCoverageTest {
             )
             assertFalse("$fn must not block via runBlocking", "runBlocking" in declaration)
         }
+        val defaults = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ProfileDefaultPseudonyms.kt")
+        listOf("runBlocking", "marmot()", "marmotIo", "defaultProfilePseudonym(", "import dev.ipf.marmotkit")
+            .forEach { forbidden ->
+                assertFalse("Default-name readers must stay cache-only: $forbidden", forbidden in defaults)
+            }
+        assertFalse("Display readers cannot call native pseudonyms", "defaultProfilePseudonym(" in readers)
         val uiRoot = "/dev/ipf/whitenoise/android/ui/"
         val offenders =
             appMainKotlinFiles()
@@ -391,11 +395,30 @@ class MainThreadNpubCacheCoverageTest {
                     file
                         .readLines()
                         .withIndex()
-                        .filter { (_, line) ->
-                            Regex("""\bappState\.npub\(""").containsMatchIn(line.substringBefore("//"))
-                        }.map { (idx, _) -> "${file.name}:${idx + 1}" }
+                        .filter { (_, line) -> SYNC_UI_IDENTITY_CALL.containsMatchIn(line.substringBefore("//")) }
+                        .map { (idx, _) -> "${file.name}:${idx + 1}" }
                 }
-        assertEquals("UI files must not call synchronous appState.npub()", emptyList<String>(), offenders)
+        assertEquals(
+            "UI files must not call synchronous appState.npub() or native defaultProfilePseudonym()",
+            emptyList<String>(),
+            offenders,
+        )
+    }
+
+    /** Runs both released off-main warms, then drains Main until their posted revisions have [invalidated] readers. */
+    private suspend fun TestScope.awaitWarmsPublished(
+        npubDone: CountDownLatch,
+        entityDone: CountDownLatch,
+        invalidated: () -> Boolean,
+    ) {
+        runCurrent()
+        assertTrue("off-main npub warm must execute", npubDone.await(5, TimeUnit.SECONDS))
+        assertTrue("off-main accountIdHex warm must execute", entityDone.await(5, TimeUnit.SECONDS))
+        // Both revisions are posted to Main after their cache writes.
+        awaitMainSettled {
+            Snapshot.sendApplyNotifications()
+            invalidated()
+        }
     }
 
     /** Asserts every account-keyed UI display reader returns its immediate fallback on a cold cache. */
@@ -419,7 +442,7 @@ class MainThreadNpubCacheCoverageTest {
         val expectedShort = IdentityFormatter.short(PEER_NPUB, prefix = 10, suffix = 8)
         assertEquals(PEER_NPUB, appState.npubForDisplay(PEER_HEX))
         assertEquals(expectedShort, appState.shortNpub(PEER_HEX))
-        assertEquals(expectedShort, appState.networkDisplayName(PEER_HEX))
+        assertEquals("Quiet Otter", appState.networkDisplayName(PEER_HEX))
         assertEquals(MENTION_HEX, appState.accountIdHexForMention(MENTION_NPUB))
         assertEquals(MENTION_NAME, appState.mentionDisplayName(MENTION_NPUB))
         assertTrue(appState.isRosterMember(MENTION_NPUB, listOf(member(MENTION_HEX))))
@@ -479,38 +502,6 @@ class MainThreadNpubCacheCoverageTest {
         }
         return state.also { createdAppStates += it }
     }
-
-    /** Creates a [MarmotInterface] proxy that records and throws if npub/accountIdHex runs on Main. */
-    private fun threadAssertingRuntime(
-        syncMainViolations: AtomicInteger = AtomicInteger(),
-        onNpub: (String) -> String,
-        onAccountIdHex: (String) -> String?,
-    ): MarmotInterface =
-        Proxy.newProxyInstance(
-            MarmotInterface::class.java.classLoader,
-            arrayOf(MarmotInterface::class.java),
-        ) { proxy, method, args ->
-            when (val name = method.name.substringBefore('-')) {
-                "toString" -> "thread-asserting-marmot"
-                "hashCode" -> System.identityHashCode(proxy)
-                "equals" -> proxy === args?.firstOrNull()
-                "npub" -> {
-                    if (Thread.currentThread() === Looper.getMainLooper().thread) {
-                        syncMainViolations.incrementAndGet()
-                        throw AssertionError("marmot().npub() called synchronously on Main thread")
-                    }
-                    onNpub(args!![0] as String)
-                }
-                "accountIdHex" -> {
-                    if (Thread.currentThread() === Looper.getMainLooper().thread) {
-                        syncMainViolations.incrementAndGet()
-                        throw AssertionError("marmot().accountIdHex() called synchronously on Main thread")
-                    }
-                    onAccountIdHex(args!![0] as String)
-                }
-                else -> error("Unexpected native call: $name")
-            }
-        } as MarmotInterface
 
     /** Runs a Main-thread test with deterministic Main scheduling and guaranteed scope teardown. */
     private fun runMainThreadTest(block: suspend TestScope.() -> Unit) =
@@ -580,6 +571,8 @@ class MainThreadNpubCacheCoverageTest {
         )
 
     private companion object {
+        /** UI calls that would encode a key or generate a default name synchronously on the caller's thread. */
+        val SYNC_UI_IDENTITY_CALL = Regex("""\bappState\.npub\(|\bdefaultProfilePseudonym\(""")
         const val ACCOUNT_REF = "primary"
         val VIEWER_HEX = "11".repeat(32)
         val PEER_HEX = "22".repeat(32)

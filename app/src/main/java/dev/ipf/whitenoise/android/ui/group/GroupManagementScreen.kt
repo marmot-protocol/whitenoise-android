@@ -40,6 +40,7 @@ internal fun GroupManagementScreen(
     inputs: GroupDetailsOverviewInputs,
     actions: GroupDetailsActions,
     onOpenRelays: () -> Unit,
+    onOpenMediaServers: () -> Unit,
     onBack: () -> Unit,
     feedback: @Composable () -> Unit = {},
 ) {
@@ -66,7 +67,7 @@ internal fun GroupManagementScreen(
     ) {
         SettingsList {
             item(key = "feedback") { feedback() }
-            item(key = "policy_group") { GroupPolicySectionGroup(inputs, onOpenRelays) }
+            item(key = "policy_group") { GroupPolicySectionGroup(inputs, onOpenRelays, onOpenMediaServers) }
             if (!showAdminSection) {
                 item(key = "policy_admin_only") {
                     SettingsExplainer(text = stringResource(R.string.group_policy_admin_only_hint))
@@ -93,10 +94,12 @@ internal fun GroupManagementScreen(
     GroupManagementDialogs(inputs, actions)
 }
 
+/** Group-wide policy controls: edit info, disappearing messages, relays, media servers, and linked devices. */
 @Composable
 private fun GroupPolicySectionGroup(
     inputs: GroupDetailsOverviewInputs,
     onOpenRelays: () -> Unit,
+    onOpenMediaServers: () -> Unit,
 ) {
     val controller = inputs.sheets.controller
     val activeMutation by inputs.sheets.activeMutationState
@@ -140,6 +143,7 @@ private fun GroupPolicySectionGroup(
                 leading = { SettingsLeadingIcon(R.drawable.ic_settings_cell_tower) },
             )
         }
+        groupMediaServersRow(controller, onOpenMediaServers)
         if (controller.isSelfMember) {
             groupAccountDevicesRows(inputs.accountDevicesReadiness, controller.waitingNames(), !mutationsBlocked) {
                 accountDevicesConfirmOpen = true
