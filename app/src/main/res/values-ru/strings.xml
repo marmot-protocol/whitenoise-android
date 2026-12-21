@@ -320,6 +320,7 @@
     <string name="invited_as_account">Приглашённый аккаунт: %1$s</string>
     <string name="invited_to_chat_by">Приглашение в чат от %1$s</string>
     <string name="external_tree_invite_body">Данные группы для этого приглашения хранятся на %1$s, вне обычных серверов White Noise. При загрузке устройство подключится к этому серверу. До этого название группы нельзя проверить.</string>
+    <string name="external_tree_invite_body_unknown_host">Данные группы для этого приглашения хранятся на сервере вне обычных серверов White Noise. При загрузке устройство подключится к этому серверу. До этого название группы нельзя проверить.</string>
     <string name="external_tree_invite_load">Загрузить приглашение</string>
     <string name="someone">Кто-то</string>
     <string name="invitation_pending">Приглашение ожидает ответа</string>

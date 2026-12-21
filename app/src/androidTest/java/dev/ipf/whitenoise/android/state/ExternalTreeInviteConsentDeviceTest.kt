@@ -137,8 +137,8 @@ class ExternalTreeInviteConsentDeviceTest {
     }
 
     private companion object {
-        // Forces a founding Welcome with one recipient onto the external-tree delivery path.
-        const val RELAY_EVENT_LIMIT_BYTES = 8_192uL
+        // Above a single KeyPackage (~11 KiB) and below a 2-member inline founding Welcome (~33 KiB).
+        const val RELAY_EVENT_LIMIT_BYTES = 24_000uL
         const val SCENARIO_TIMEOUT_MS = 120_000L
         const val DECLINE_GROUP = "Decline outside invite"
         const val LOAD_GROUP = "Load outside invite"

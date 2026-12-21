@@ -296,6 +296,7 @@
     <string name="invited_as_account">Account invitato: %1$s</string>
     <string name="invited_to_chat_by">Invitato alla chat da %1$s</string>
     <string name="external_tree_invite_body">I dati del gruppo di questo invito si trovano su %1$s, fuori dai server abituali di White Noise. Caricarlo stabilisce una connessione a quel server. Fino ad allora, il nome del gruppo non può essere verificato.</string>
+    <string name="external_tree_invite_body_unknown_host">I dati del gruppo di questo invito si trovano su un server fuori dai server abituali di White Noise. Caricarlo stabilisce una connessione a quel server. Fino ad allora, il nome del gruppo non può essere verificato.</string>
     <string name="external_tree_invite_load">Carica invito</string>
     <string name="someone">Qualcuno</string>
     <string name="invitation_pending">Invito in attesa</string>

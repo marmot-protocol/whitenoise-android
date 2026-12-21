@@ -29,7 +29,7 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.PendingExternalTreeInvites
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.publishExternalTreeInviteRuntime
-import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -40,7 +40,7 @@ import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
-class ExternalTreeInviteCardScreenshotTest : ShotsComposeTest() {
+class ExternalTreeInviteCardScreenshotTest : ShotsComposeV2Test() {
     /** The card names the group, its sender and the outside host before the user agrees to contact it. */
     @Test fun inviteLight() = capture(dark = false, amoled = false, largeRtl = false, name = "light")
 
@@ -158,7 +158,14 @@ class ExternalTreeInviteCardScreenshotTest : ShotsComposeTest() {
                 Proxy.newProxyInstance(
                     MarmotInterface::class.java.classLoader,
                     arrayOf(MarmotInterface::class.java),
-                ) { _, _, _ -> error("A stopped lifecycle must not call native") } as MarmotInterface
+                ) { proxy, method, args ->
+                    when (method.name) {
+                        "equals" -> proxy === args?.firstOrNull()
+                        "hashCode" -> System.identityHashCode(proxy)
+                        "toString" -> "StoppedMarmotInterface"
+                        else -> error("A stopped lifecycle must not call native")
+                    }
+                } as MarmotInterface
             state.publishExternalTreeInviteRuntime {
                 WhiteNoiseAppState::class.java
                     .getDeclaredField("marmotRuntime")

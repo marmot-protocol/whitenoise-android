@@ -213,19 +213,25 @@ class PendingExternalTreeInvitesTest {
         )
     }
 
-    /** A slow read cannot publish after its account selection changes away and back. */
+    /** A slow read cannot publish after its selection changes away and back; only the fresh re-read publishes. */
     @Test
     fun readFromPreviousSelectionIsDiscarded() =
         runTest {
             var selection = 0L
+            var reads = 0
             val reply = CompletableDeferred<List<PendingExternalTreeInviteFfi>>()
-            val owner = owner(read = { reply.await() }, accountSelection = { selection })
+            val owner =
+                owner(
+                    read = { if (++reads == 1) reply.await() else emptyList() },
+                    accountSelection = { selection },
+                )
             val read = launch { owner.refresh() }
             runCurrent()
             selection += 2
             reply.complete(listOf(INVITE))
             read.join()
             assertTrue(owner.invites.isEmpty())
+            assertEquals(2, reads)
         }
 
     /** Disposal clears visible invites and ignores a late read even if the native call ignores cancellation. */

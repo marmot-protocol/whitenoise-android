@@ -28,6 +28,14 @@
         ]
       },
       {
+        "surface": "External tree invite unnamed host note",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ExternalTreeInviteNotices.kt",
+        "anchor": "R.string.external_tree_invite_body_unknown_host",
+        "test_ids": [
+          "GRP-060"
+        ]
+      },
+      {
         "surface": "External tree invite load action",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ExternalTreeInviteNotices.kt",
         "anchor": "R.string.external_tree_invite_load",

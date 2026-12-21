@@ -281,6 +281,7 @@
     <string name="invited_as_account">受邀账号：%1$s</string>
     <string name="invited_to_chat_by">%1$s 邀请你加入聊天</string>
     <string name="external_tree_invite_body">此邀请的群组数据位于 %1$s，不在 White Noise 的常用服务器上。加载邀请会连接到该服务器。在此之前，无法核实群组名称。</string>
+    <string name="external_tree_invite_body_unknown_host">此邀请的群组数据位于 White Noise 常用服务器以外的服务器上。加载邀请会连接到该服务器。在此之前，无法核实群组名称。</string>
     <string name="external_tree_invite_load">加载邀请</string>
     <string name="someone">某人</string>
     <string name="invitation_pending">邀请待处理</string>

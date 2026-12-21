@@ -361,6 +361,7 @@
     <string name="accept">Hyväksy</string>
     <string name="invited_to_chat_by">Keskusteluun kutsunut: %1$s</string>
     <string name="external_tree_invite_body">Tämän kutsun ryhmätiedot ovat palvelimella %1$s, White Noisen tavallisten palvelinten ulkopuolella. Lataaminen muodostaa yhteyden kyseiseen palvelimeen. Siihen asti ryhmän nimeä ei voi tarkistaa.</string>
+    <string name="external_tree_invite_body_unknown_host">Tämän kutsun ryhmätiedot ovat White Noisen tavallisten palvelinten ulkopuolisella palvelimella. Lataaminen muodostaa yhteyden kyseiseen palvelimeen. Siihen asti ryhmän nimeä ei voi tarkistaa.</string>
     <string name="external_tree_invite_load">Lataa kutsu</string>
     <string name="someone">Joku</string>
     <string name="invitation_pending">Kutsu odottaa</string>

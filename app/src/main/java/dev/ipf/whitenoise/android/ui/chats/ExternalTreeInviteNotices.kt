@@ -128,7 +128,10 @@ internal fun ExternalTreeInviteNotices(
 
 /**
  * Names the unverified group, its sender when known, and every outside host before the user agrees to contact it.
- * The group name cannot be checked until the group data is fetched, which the body says.
+ * The group name cannot be checked until the group data is fetched, which the body says. A blank sender omits the
+ * sender line, and a host list with no printable name falls back to a generic server sentence. A replacement
+ * card keeps both actions disabled for [EXTERNAL_TREE_INVITE_TRANSITION_MS], measured from the latest change, so
+ * a quick return to an earlier invite cannot skip the cooldown.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -140,9 +143,10 @@ internal fun ExternalTreeInviteCard(
     onLoad: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var readyDeliveryId by remember { mutableStateOf(invite.deliveryIdHex) }
+    var readyDeliveryId by remember { mutableStateOf<String?>(invite.deliveryIdHex) }
     LaunchedEffect(invite.deliveryIdHex) {
         if (readyDeliveryId != invite.deliveryIdHex) {
+            readyDeliveryId = null
             delay(EXTERNAL_TREE_INVITE_TRANSITION_MS)
             readyDeliveryId = invite.deliveryIdHex
         }
@@ -150,8 +154,14 @@ internal fun ExternalTreeInviteCard(
     val title =
         ProfileSanitizer.displayName(invite.unverifiedGroupName)
             ?: stringResource(R.string.notification_group_invite)
-    val from = senderName?.let { stringResource(R.string.invited_to_chat_by, it) }
-    val note = stringResource(R.string.external_tree_invite_body, externalTreeInviteHostLabel(invite.externalHosts))
+    val from = ProfileSanitizer.displayName(senderName)?.let { stringResource(R.string.invited_to_chat_by, it) }
+    val hosts = externalTreeInviteHostLabel(invite.externalHosts)
+    val note =
+        if (hosts.isEmpty()) {
+            stringResource(R.string.external_tree_invite_body_unknown_host)
+        } else {
+            stringResource(R.string.external_tree_invite_body, hosts)
+        }
     key(invite.deliveryIdHex) {
         ChatListReminderCard(
             title = title,

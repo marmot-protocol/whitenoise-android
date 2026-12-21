@@ -70,7 +70,8 @@ class PendingExternalTreeInvitesRepairTest {
             readGate.complete(Unit)
             reading.join()
             action.join()
-            assertEquals(2, reads)
+            // The discarded background read re-reads under the new selection; the queued reconciliation does not.
+            assertEquals(3, reads)
             assertEquals(0, failures)
             assertNull(owner.busyDeliveryId)
         }

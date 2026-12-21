@@ -294,6 +294,7 @@
     <string name="invited_as_account">Eingeladenes Konto: %1$s</string>
     <string name="invited_to_chat_by">Zum Chat eingeladen von %1$s</string>
     <string name="external_tree_invite_body">Die Gruppendaten dieser Einladung liegen auf %1$s, außerhalb der üblichen White-Noise-Server. Beim Laden verbindet sich dein Gerät mit diesem Server. Bis dahin kann der Gruppenname nicht überprüft werden.</string>
+    <string name="external_tree_invite_body_unknown_host">Die Gruppendaten dieser Einladung liegen auf einem Server außerhalb der üblichen White-Noise-Server. Beim Laden verbindet sich dein Gerät mit diesem Server. Bis dahin kann der Gruppenname nicht überprüft werden.</string>
     <string name="external_tree_invite_load">Einladung laden</string>
     <string name="someone">Jemand</string>
     <string name="invitation_pending">Einladung ausstehend</string>
