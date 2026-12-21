@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.state.appStateDebug
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import java.lang.ref.WeakReference
 import java.security.GeneralSecurityException
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -215,6 +216,7 @@ internal class PinnedConversationTokens(
 
     companion object {
         private val lock = Any()
+        private val cacheLock = Any()
         private val revocations = StalenessGuard()
         private val removals = mutableMapOf<String, Int>()
         private val revokedAfter = mutableMapOf<String, Long>()
@@ -223,12 +225,19 @@ internal class PinnedConversationTokens(
         @Volatile
         private var keyProvider: SecureStoreKeyProvider = AndroidKeystoreSecretKeyProvider(KEY_ALIAS)
 
+        @Volatile
+        private var cached: CachedInstance? = null
+
+        private class CachedInstance(
+            val appContext: WeakReference<Context>,
+            val keyProvider: SecureStoreKeyProvider,
+            val tokens: PinnedConversationTokens,
+        )
+
         /** MDK group IDs are 16 bytes (32 hex chars); longer even-length IDs stay accepted for compatibility. */
         private val groupPattern = Regex("(?:[0-9a-f]{2}){16,64}")
         private const val KEY_ALIAS = "whitenoise.pinned_conversation_tokens.aes_gcm.v1"
         private const val TOKEN_BYTES = 32
-        private const val TOKEN_LENGTH = 43
-        private const val SHA256_HEX_LENGTH = 64
 
         /** Capture before suspending so a queued credential write cannot outlive a removal or sign-out. */
         fun captureRequest(): Long = revocations.capture()
@@ -236,7 +245,18 @@ internal class PinnedConversationTokens(
         /** Robolectric has no Android Keystore: tests install a deterministic key, null restores the Keystore. */
         @VisibleForTesting
         internal fun installKeyProvider(provider: SecureStoreKeyProvider?) {
-            keyProvider = provider ?: AndroidKeystoreSecretKeyProvider(KEY_ALIAS)
+            synchronized(cacheLock) {
+                keyProvider = provider ?: AndroidKeystoreSecretKeyProvider(KEY_ALIAS)
+                cached = null
+            }
+        }
+
+        /** Clears the cached instance for tests that isolate preferences on the same application context. */
+        @VisibleForTesting
+        internal fun clearCacheForTest() {
+            synchronized(cacheLock) {
+                cached = null
+            }
         }
 
         /** Rejects queued Direct Share writes across account/group cleanup, including requests born during removal. */
@@ -260,16 +280,36 @@ internal class PinnedConversationTokens(
                 }
             }
 
-        /** App-private, backup-excluded launcher authority; callers must never export these preferences. */
-        fun create(context: Context): PinnedConversationTokens =
-            PinnedConversationTokens(
-                KeystoreSecureStore(context, "pinned_conversation_tokens.keystore", keyProvider),
-                context.applicationContext.getSharedPreferences(
-                    "pinned_conversation_token_verifiers",
-                    Context.MODE_PRIVATE,
-                ),
-                context.applicationContext.getSharedPreferences("pinned_conversation_tokens", Context.MODE_PRIVATE),
-            )
+        /**
+         * App-private, backup-excluded launcher authority; callers must never export these preferences.
+         * Reuses one instance per [Context.getApplicationContext] and active key provider so shortcut
+         * validation does not repeatedly instantiate [KeystoreSecureStore] or reopen SharedPreferences.
+         */
+        fun create(context: Context): PinnedConversationTokens {
+            val appContext = context.applicationContext ?: context
+            val provider = keyProvider
+            val existing = cached
+            if (existing != null && existing.appContext.get() === appContext && existing.keyProvider === provider) {
+                return existing.tokens
+            }
+            return synchronized(cacheLock) {
+                val current = cached
+                if (current != null && current.appContext.get() === appContext && current.keyProvider === provider) {
+                    current.tokens
+                } else {
+                    PinnedConversationTokens(
+                        KeystoreSecureStore(appContext, "pinned_conversation_tokens.keystore", provider),
+                        appContext.getSharedPreferences(
+                            "pinned_conversation_token_verifiers",
+                            Context.MODE_PRIVATE,
+                        ),
+                        appContext.getSharedPreferences("pinned_conversation_tokens", Context.MODE_PRIVATE),
+                    ).also { created ->
+                        cached = CachedInstance(WeakReference(appContext), provider, created)
+                    }
+                }
+            }
+        }
 
         /** Hashing avoids persisting raw account references or group IDs as a second routing table. */
         private fun accountKey(account: String): String = "account.${sha256Hex(account)}"
@@ -296,27 +336,30 @@ internal class PinnedConversationTokens(
             stored: String?,
             verifier: String?,
         ): String = if (verifier != null && stored != null && matches(verifier, stored)) stored else newToken()
-
-        /** Reject corrupt persisted values before constant-time comparison. */
-        private fun validToken(value: String): Boolean =
-            value.length == TOKEN_LENGTH &&
-                value.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' || it == '_' }
-
-        /**
-         * High-entropy token digests validate synchronously without decrypting reusable credentials on the UI
-         * thread.
-         */
-        private fun matches(
-            expected: String?,
-            candidate: String,
-        ): Boolean =
-            expected != null &&
-                expected.length == SHA256_HEX_LENGTH &&
-                expected.all { it in '0'..'9' || it in 'a'..'f' } &&
-                validToken(candidate) &&
-                MessageDigest.isEqual(
-                    expected.toByteArray(Charsets.UTF_8),
-                    sha256Hex(candidate).toByteArray(Charsets.UTF_8),
-                )
     }
 }
+
+/** Reject corrupt persisted values before constant-time comparison. */
+private fun validToken(value: String): Boolean =
+    value.length == PINNED_TOKEN_LENGTH &&
+        value.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' || it == '_' }
+
+/**
+ * High-entropy token digests validate synchronously without decrypting reusable credentials on the UI
+ * thread.
+ */
+private fun matches(
+    expected: String?,
+    candidate: String,
+): Boolean =
+    expected != null &&
+        expected.length == PINNED_SHA256_HEX_LENGTH &&
+        expected.all { it in '0'..'9' || it in 'a'..'f' } &&
+        validToken(candidate) &&
+        MessageDigest.isEqual(
+            expected.toByteArray(Charsets.UTF_8),
+            sha256Hex(candidate).toByteArray(Charsets.UTF_8),
+        )
+
+private const val PINNED_TOKEN_LENGTH = 43
+private const val PINNED_SHA256_HEX_LENGTH = 64

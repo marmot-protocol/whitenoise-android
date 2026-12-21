@@ -322,9 +322,15 @@ internal class ConversationAttachmentPresentation(
         attachmentIndex: Int,
         bitmap: android.graphics.Bitmap,
         maxEdgePx: Int,
+        durationMs: Long = 0L,
     ) {
         val account = accountRef ?: return
-        appState.cacheMediaThumbnail(mediaCacheKey(account, messageIdHex, attachmentIndex), bitmap, maxEdgePx)
+        appState.cacheMediaThumbnail(
+            mediaCacheKey(account, messageIdHex, attachmentIndex),
+            bitmap,
+            maxEdgePx,
+            durationMs,
+        )
     }
 
     private companion object {

@@ -8,10 +8,12 @@ import dev.ipf.whitenoise.android.state.SCOPED_SETTINGS
 import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
 import dev.ipf.whitenoise.android.state.ScopedSettingSpec
 import dev.ipf.whitenoise.android.state.SettingLevel
+import dev.ipf.whitenoise.android.state.SettingScope
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.settingChatParent
 import dev.ipf.whitenoise.android.state.settingForChat
-import dev.ipf.whitenoise.android.state.updateSettingInChat
+import dev.ipf.whitenoise.android.state.settingOwner
+import dev.ipf.whitenoise.android.state.updateSetting
 import dev.ipf.whitenoise.android.translation.ScopedTranslationSettingsPage
 import dev.ipf.whitenoise.android.translation.TRANSLATION_ENABLED
 import dev.ipf.whitenoise.android.translation.TRANSLATION_TARGET
@@ -100,11 +102,12 @@ internal fun <T : Any> WhiteNoiseAppState.chatSettingEditRequest(
 ): ScopedSettingEditRequest<T> {
     val groupIdHex = controller.group.groupIdHex
     val accountRef = controller.boundAccountRef
+    val owner = settingOwner(accountRef)
     return ScopedSettingEditRequest(
         explicit = settingForChat(spec.key, groupIdHex, accountRef).explicitValue,
         parent = settingChatParent(spec.key, accountRef),
         onDismiss = onDismiss,
-        onSelect = { updateSettingInChat(spec.key, groupIdHex, it, accountRef) },
+        onSelect = { value -> owner?.let { updateSetting(spec.key, SettingScope.Chat(it, groupIdHex), value) } },
         level = SettingLevel.Chat,
         appState = this,
     )

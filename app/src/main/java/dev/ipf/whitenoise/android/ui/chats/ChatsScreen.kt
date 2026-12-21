@@ -54,7 +54,6 @@ import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.canonicalChatListGroupId
-import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.core.localeInvariantFold
 import dev.ipf.whitenoise.android.core.projectChatListSearchSections
 import dev.ipf.whitenoise.android.state.ChatFolderPreferences
@@ -154,7 +153,6 @@ internal fun ChatsScreen(
     onPresentProfile: (npub: String, visibleActiveListHead: ChatListReturnHead?) -> Unit = { npub, _ ->
         appState.presentProfile(npub)
     },
-    // Shell-owned global search state survives conversation navigation (#1941).
     globalSearchState: GlobalSearchState = GlobalSearchState(),
     onGlobalSearchStateChange: ((GlobalSearchState) -> GlobalSearchState) -> Unit = {},
     searchViewport: GlobalSearchViewport? = null,
@@ -182,6 +180,7 @@ internal fun ChatsScreen(
     chatsActive: () -> Boolean = { true },
     searchNavigationOwner: () -> SearchNavigationOwner? = { SearchNavigationOwner(0L, 0, 0L) },
     dismissBlockingDialogsSignal: Long = 0L,
+    relayNotice: @Composable () -> Unit = {},
 ) {
     recordInboxObservationEffect(appState)
     val groupTitleCopy = rememberGroupTitleCopy()
@@ -456,6 +455,7 @@ internal fun ChatsScreen(
                     accountScope = globalSearchState.accountScopeToken,
                 ),
             enabled = globalSearchState.isOpen,
+            state = globalSearchState,
         )
     GlobalSearchOptionEffects(
         controller = controller,
@@ -463,11 +463,9 @@ internal fun ChatsScreen(
         scopedSourceList = scopedSourceList,
         options = globalSearchFilterOptions,
         onGlobalSearchStateChange = onGlobalSearchStateChange,
+        state = globalSearchState,
     )
-    // Message results (#1944): any text query, or a sender / date / content filter, lists every matching
-    // message from MDK's account-wide search, page by page. Chat-name and metadata matches stay above them
-    // as chat rows. Attachment-only content filters switch to the Files & media library instead, and a
-    // pasted npub or NIP-05 address keeps its identifier result.
+    // Account-wide message results (#1944); attachment-only filters switch to the Files & media library.
     val trimmedQuery = searchQuery.trim()
     val normalizedSearchQuery = remember(trimmedQuery) { localeInvariantFold(trimmedQuery) }
     val filtersActive = searchOpen && globalSearchState.hasActiveFilters
@@ -575,13 +573,7 @@ internal fun ChatsScreen(
             ?.entries
             .orEmpty()
     val libraryChats = rememberLibraryChats(controller, libraryEntries)
-    val libraryTitles =
-        remember(libraryChats, groupTitleCopy, profileRev) {
-            libraryChats.associate { item ->
-                val title = chatListItemDisplayTitle(item, appState, groupTitleCopy)
-                item.group.groupIdHex.lowercase() to title
-            }
-        }
+    val libraryTitles = rememberLibraryTitles(libraryChats, appState, groupTitleCopy, profileRev)
     val libraryItems =
         remember(libraryEntries, libraryTitles) {
             val fallback = groupTitleCopy.unavailableConversationTitle
@@ -703,8 +695,8 @@ internal fun ChatsScreen(
         remember(visibleItems, searchActive) {
             visibleItems.map(::visibleRowId)
         }
-    val historyNotices = rememberAccountHistoryNotices(appState)
-    val showChatListNotices = !searchActive && !browsingAttachments
+    val history = rememberAccountHistoryNotices(appState)
+    val showNotices = !searchActive && !browsingAttachments
     val leadingChatListItemCount = if (loadFailurePlacement == LoadFailurePlacement.Inline) 1 else 0
     val visiblePinnedOrder =
         remember(visibleItems, searchActive) {
@@ -1489,8 +1481,8 @@ internal fun ChatsScreen(
                     }
                 },
                 notice = {
-                    ChatListPersistentNotices(appState, historyNotices, showChatListNotices, sourceList, chatNavigation)
-                    ChatListReminders(appState, controller, showChatListNotices, onSavePrivateKey)
+                    ChatListPersistentNotices(appState, history, showNotices, sourceList, chatNavigation, relayNotice)
+                    ChatListReminders(appState, controller, showNotices, onSavePrivateKey)
                 },
             ) {
                 val unreadOwnerAvailable =

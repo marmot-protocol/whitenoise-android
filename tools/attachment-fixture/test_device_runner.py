@@ -17,6 +17,70 @@ from fixture_server import Ledger
 class RunnerContractTest(unittest.TestCase):
     """Mock only adb failures; servers and their durable ledger remain real."""
 
+    def test_physical_run_refuses_owner_and_incomplete_fixture_before_binding(self):
+        """Reject an explicit Owner target, a background user, and an incomplete APK pair."""
+        serial = "physical"
+        fixture_args = {"budget_profile": "pixel-api37-arm64", "physical_fixture_serial": serial}
+        with patch.object(device_runner, "adb_command") as adb:
+            with self.assertRaisesRegex(ValueError, "non-Owner Android user"):
+                device_runner.run("adb", serial, Path("unused"), Path("unused"), android_user=0, **fixture_args)
+            adb.assert_not_called()
+            adb.side_effect = ["0", "10"]
+            with self.assertRaisesRegex(ValueError, "must be foreground"):
+                device_runner.run("adb", serial, Path("unused"), Path("unused"), **fixture_args)
+            self.assertEqual(2, adb.call_count)
+            adb.reset_mock(side_effect=True)
+            adb.side_effect = ["0", "0"]
+            with self.assertRaisesRegex(ValueError, "must be foreground"):
+                device_runner.run("adb", serial, Path("unused"), Path("unused"), android_user=10, **fixture_args)
+            self.assertEqual(2, adb.call_count)
+            adb.reset_mock(side_effect=True)
+            adb.side_effect = ["0", "10", "36", "arm64-v8a"]
+            with self.assertRaisesRegex(ValueError, "API/ABI"):
+                device_runner.run("adb", serial, Path("unused"), Path("unused"), android_user=10, **fixture_args)
+            self.assertEqual(4, adb.call_count)
+            adb.reset_mock(side_effect=True)
+            adb.side_effect = ["0", "10", "37", "arm64-v8a", f"package:{device_runner.APP}"]
+            with self.assertRaisesRegex(ValueError, "measurement APKs"):
+                device_runner.run("adb", serial, Path("unused"), Path("unused"), android_user=10, **fixture_args)
+            self.assertEqual(5, adb.call_count)
+            adb.assert_called_with("adb", serial, "shell", "pm", "list", "packages", "--user", "10", device_runner.APP)
+
+    def test_dedicated_single_user_fixture_retains_owner_default(self):
+        """Keep the original dedicated-device entry point with an explicit user selector."""
+        serial = "physical"
+        with patch.object(device_runner, "adb_command") as adb:
+            adb.side_effect = ["0", "0", "37", "arm64-v8a", ""]
+            with self.assertRaisesRegex(ValueError, "measurement APKs"):
+                device_runner.run(
+                    "adb", serial, Path("unused"), Path("unused"),
+                    physical_fixture_serial=serial, budget_profile="pixel-api37-arm64",
+                )
+            adb.assert_called_with("adb", serial, "shell", "pm", "list", "packages", "--user", "0", device_runner.APP)
+
+    def test_physical_restart_scopes_both_instrumentation_runs_and_stop_to_fixture_user(self):
+        """Use the same profile to capture, restart, and read the generated fixture."""
+        serial = "physical"
+        with tempfile.TemporaryDirectory() as root, patch.object(device_runner, "adb_command") as adb:
+            adb.side_effect = [
+                "0", "10", "37", "arm64-v8a", f"package:{device_runner.APP}\npackage:{device_runner.APP}.test",
+                "", "", "", "OK (1 test)", "", "OK (1 test)", "37", "arm64-v8a", "", "", "",
+            ]
+            with patch.object(device_runner, "wait_for_ledger_completion", return_value=([], False)):
+                with self.assertRaisesRegex(RuntimeError, "controlled received probe failed"):
+                    device_runner.run(
+                        "adb", serial, Path(root) / "server", Path(root) / "report.json",
+                        budget_profile="pixel-api37-arm64", physical_fixture_serial=serial,
+                        process_restart=True, android_user=10,
+                    )
+
+        calls = [call.args[2:] for call in adb.call_args_list]
+        instrumentation = [call for call in calls if call[:3] == ("shell", "am", "instrument")]
+        self.assertEqual(2, len(instrumentation))
+        for call in instrumentation:
+            self.assertEqual(("--user", "10"), call[5:7])
+        self.assertIn(("shell", "am", "force-stop", "--user", "10", device_runner.APP), calls)
+
     def test_waits_for_delayed_upload_and_acquisition_completion(self):
         """A successful body can precede both durable terminal events by more than 100 ms."""
         with tempfile.TemporaryDirectory() as root, closing(Ledger(root)) as ledger:

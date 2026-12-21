@@ -122,7 +122,7 @@ internal fun MediaVideoBubble(
         )
 
     /** Downloads a clip that is not on the device yet, in place; a later tap opens it. */
-    fun requestDownload(retry: Boolean = state.failed || (localFile == null && load.transfer.needsDeliberateRetry)) {
+    fun requestDownload(retry: Boolean = load.shouldRetryDownload(localFile)) {
         if (!load.cacheProbeReady || load.transfer.cancelling || load.sendingFromStagedFile) return
         val download = {
             load.promoteInteractiveDownload(retry)
@@ -162,8 +162,7 @@ internal fun MediaVideoBubble(
             },
             onRemoteMissing = {
                 localFile = null
-                state.clearPoster()
-                state.reloadToken++
+                state.resetMissingForReload()
                 requestDownload()
             },
         )
@@ -175,7 +174,7 @@ internal fun MediaVideoBubble(
         sourceEpoch = epoch,
         controller = controller,
         appState = appState,
-        isReady = { localFile != null },
+        isReady = { load.isLocalReady(localFile) },
         ensureMaterialization = load::ensurePersistedMaterialization,
     )
 
@@ -201,14 +200,14 @@ internal fun MediaVideoBubble(
                         !uploading &&
                         !state.loading &&
                         load.cacheProbeReady &&
-                        (load.startDownload || localFile != null)
+                        (load.startDownload || load.isLocalReady(localFile))
                 val retry = if (uploadFailed) onRetryUpload ?: {} else ::retryFailedPlayback.takeIf { playbackFailed }
                 VideoPlayDisc(
                     retry = retry,
                     onLongPress = onLongPress,
                     onOpen = {
                         when {
-                            localFile != null -> scope.launch { dispatchReadyVideo() }
+                            load.isLocalReady(localFile) -> scope.launch { dispatchReadyVideo() }
                             load.retainedPlaintextOnEntry -> dispatchViewerOpen()
                             load.sendingFromStagedFile -> Unit
                             else -> requestDownload()
@@ -223,8 +222,8 @@ internal fun MediaVideoBubble(
                         uploadProgress = uploadProgress,
                         cacheProbeReady = load.cacheProbeReady,
                         openingLabel = openingLabel,
-                        needsExplicitDownload = !load.startDownload && localFile == null,
-                        downloading = state.loading || (localFile == null && !load.sendingFromStagedFile),
+                        needsExplicitDownload = !load.startDownload && !load.isLocalReady(localFile),
+                        downloading = state.loading || (!load.isLocalReady(localFile) && !load.sendingFromStagedFile),
                     )
                 }
             }
@@ -353,6 +352,7 @@ private data class VideoTileAvailability(
 internal class VideoTileState(
     initialPoster: ImageBitmap?,
     initialPosterMaxEdgePx: Int = 0,
+    initialDurationMs: Long = 0L,
 ) {
     val materializationLock = Mutex()
     var loadingRun = 0
@@ -361,7 +361,7 @@ internal class VideoTileState(
     var storageFailed by mutableStateOf(false)
     var posterBitmap by mutableStateOf(initialPoster)
     var posterMaxEdgePx by mutableIntStateOf(initialPosterMaxEdgePx)
-    var durationMs by mutableLongStateOf(0L)
+    var durationMs by mutableLongStateOf(initialDurationMs)
     var reloadToken by mutableIntStateOf(0)
 
     /** Fails this attachment, saying "Not enough storage" only when [cause] is a storage park. */
@@ -376,6 +376,12 @@ internal class VideoTileState(
         posterMaxEdgePx = 0
         durationMs = 0L
     }
+
+    /** Clears poster state and bumps [reloadToken] after a missing local cache fallback. */
+    fun resetMissingForReload() {
+        clearPoster()
+        reloadToken++
+    }
 }
 
 /** Shared load, availability, transfer, and poster state consumed by [MediaVideoBubble] and [MediaVideoGridTile]. */
@@ -385,6 +391,7 @@ internal class VideoTileLoadState(
     val decodeRequest: ThumbnailDecodeRequest,
     private val intentState: MutableState<AttachmentMaterializationIntent>,
     val retainedPlaintextOnEntry: Boolean,
+    val cachedDeferredReady: Boolean,
     val sendingFromStagedFile: Boolean,
     val cacheProbeReady: Boolean,
     val startDownload: Boolean,
@@ -392,6 +399,19 @@ internal class VideoTileLoadState(
     val transferShown: Boolean,
     val thumbhashImage: ImageBitmap?,
 ) {
+    /** True when the tile has a live local file or deferred locally cached bytes with ready poster/duration. */
+    fun isLocalReady(localFile: File?): Boolean = localFile != null || cachedDeferredReady
+
+    /** True when downloading should retry a failed or deliberately retriable transfer. */
+    fun shouldRetryDownload(localFile: File?): Boolean =
+        state.failed ||
+            (!isLocalReady(localFile) && transfer.needsDeliberateRetry)
+
+    /** True when the tile is ready to play (staged send or locally ready after cache probe). */
+    fun readyToPlay(localFile: File?): Boolean =
+        sendingFromStagedFile ||
+            (!state.failed && cacheProbeReady && isLocalReady(localFile))
+
     /** Promotes this tile to an interactive download, clearing prior failure and restarting when retrying. */
     fun promoteInteractiveDownload(retry: Boolean) {
         if (retry) {
@@ -453,18 +473,21 @@ internal fun rememberVideoTileLoadState(binding: VideoTileBinding): VideoTileLoa
     val startDownload = intentState.value.shouldMaterialize
     // Offer Download only once both host/MDK probes answered and the intent absorbed the policy they produced.
     val cacheProbeReady = localFile != null || sendingFromStagedFile || startDownload || (probesReady && policySettled)
-    videoMaterializationEffect(binding, state, intentState, cachedPlaintextOnEntry)
+    val cachedDeferredReady =
+        state.canDeferCachedMaterialization(localFile, cachedPlaintextOnEntry, decodeRequest.maxEdgePx)
+    videoMaterializationEffect(binding, state, intentState, cachedPlaintextOnEntry, cachedDeferredReady)
     videoPosterEffects(binding, state, decodeRequest, localFile, retainedPendingVideoBytes)
     return VideoTileLoadState(
         state = state,
         decodeRequest = decodeRequest,
         intentState = intentState,
         retainedPlaintextOnEntry = retainedPlaintextOnEntry,
+        cachedDeferredReady = cachedDeferredReady,
         sendingFromStagedFile = sendingFromStagedFile,
         cacheProbeReady = cacheProbeReady,
         startDownload = startDownload,
         transfer = transfer,
-        transferShown = transfer.visible && localFile == null,
+        transferShown = transfer.visible && localFile == null && !cachedDeferredReady,
         thumbhashImage = rememberThumbhashImage(binding.reference.thumbhash),
     )
 }

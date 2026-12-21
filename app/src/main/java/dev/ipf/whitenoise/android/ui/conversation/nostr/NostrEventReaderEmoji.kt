@@ -29,6 +29,7 @@ internal fun NostrEventReaderBlock(
     onWebLinkActivated: ((String) -> Boolean)? = null,
     allowDisplayMathTypesetting: Boolean = true,
 ) {
+    val document = remember(block) { MarkdownDocumentFfi(listOf(block), false, byteArrayOf()) }
     val layouts = remember(block) { MarkdownLinkLayoutRegistry() }
     val clipboard = rememberClipboardCopier()
     val copyLabel by rememberUpdatedState(stringResource(R.string.copy))
@@ -38,12 +39,7 @@ internal fun NostrEventReaderBlock(
         LocalAllowDisplayMathTypesetting provides allowDisplayMathTypesetting,
     ) {
         MarkdownMessageBody(
-            document =
-                MarkdownDocumentFfi(
-                    blocks = listOf(block),
-                    truncated = false,
-                    blankLinesBefore = byteArrayOf(),
-                ),
+            document = document,
             modifier =
                 Modifier.readerTextSelectionLongPress(block) { position ->
                     markdownLinkDestinationAt(layouts.values, position)?.let { destination ->

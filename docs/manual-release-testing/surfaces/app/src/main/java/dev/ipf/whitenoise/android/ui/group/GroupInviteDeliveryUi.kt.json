@@ -12,6 +12,14 @@
           "GRP-005",
           "GRP-051"
         ]
+      },
+      {
+        "surface": "MemberInboxInstructionsAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+        "anchor": "fun MemberInboxInstructionsAction(",
+        "test_ids": [
+          "GRP-051"
+        ]
       }
     ],
     "source_coverage": [
@@ -57,9 +65,89 @@
         ]
       },
       {
+        "surface": "Member status: group_member_invitation_delayed_no_inbox",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+        "anchor": "R.string.group_member_invitation_delayed_no_inbox",
+        "test_ids": [
+          "GRP-051"
+        ]
+      },
+      {
+        "surface": "Member status: group_member_invitation_delayed_refused",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+        "anchor": "R.string.group_member_invitation_delayed_refused",
+        "test_ids": [
+          "GRP-051"
+        ]
+      },
+      {
+        "surface": "Member status: group_member_invitation_delayed_unreachable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+        "anchor": "R.string.group_member_invitation_delayed_unreachable",
+        "test_ids": [
+          "GRP-051"
+        ]
+      },
+      {
+        "surface": "Member status: group_member_invitation_delayed_mixed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+        "anchor": "R.string.group_member_invitation_delayed_mixed",
+        "test_ids": [
+          "GRP-051"
+        ]
+      },
+      {
         "surface": "Member status: group_member_invitation_undeliverable",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
         "anchor": "R.string.group_member_invitation_undeliverable",
+        "test_ids": [
+          "GRP-051"
+        ]
+      },
+      {
+        "surface": "Member status: group_member_invitation_undeliverable_no_inbox",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+        "anchor": "R.string.group_member_invitation_undeliverable_no_inbox",
+        "test_ids": [
+          "GRP-051"
+        ]
+      },
+      {
+        "surface": "Member status: group_member_invitation_undeliverable_refused",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+        "anchor": "R.string.group_member_invitation_undeliverable_refused",
+        "test_ids": [
+          "GRP-051"
+        ]
+      },
+      {
+        "surface": "Member status: group_member_invitation_undeliverable_unreachable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+        "anchor": "R.string.group_member_invitation_undeliverable_unreachable",
+        "test_ids": [
+          "GRP-051"
+        ]
+      },
+      {
+        "surface": "Member status: group_member_invitation_undeliverable_mixed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+        "anchor": "R.string.group_member_invitation_undeliverable_mixed",
+        "test_ids": [
+          "GRP-051"
+        ]
+      },
+      {
+        "surface": "Member status: error_invite_welcome_too_large",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+        "anchor": "R.string.error_invite_welcome_too_large",
+        "test_ids": [
+          "GRP-051"
+        ]
+      },
+      {
+        "surface": "Member action: copy inbox relay instructions label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+        "anchor": "R.string.new_message_copy_inbox_instructions",
         "test_ids": [
           "GRP-051"
         ]

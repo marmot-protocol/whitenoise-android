@@ -51,7 +51,6 @@ internal class MessageBubbleOverlayInputs(
     val quickReactionEmojis: List<String>,
     val recentEmojis: List<String>,
     val onEmojiUsed: (String) -> Unit,
-    val onQuickReactionsSave: (List<String>) -> Unit,
 ) {
     val forwardEligibility: ForwardEligibility? get() = forwardOverlay.eligibility
     val openForwardPayload: ForwardMessagePayload? get() = forwardOverlay.openPayload

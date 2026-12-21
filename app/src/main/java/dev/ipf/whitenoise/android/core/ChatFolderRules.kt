@@ -191,6 +191,15 @@ internal fun ChatFolderRule?.unreadNeedsMembers(): Boolean =
         this?.includeMemberPubkeys?.isNotEmpty() == true
     }
 
+/** Whether this folder's rule matches display titles, requiring profile presentation revisions for departed rows. */
+internal fun ChatFolderRule?.referencesDisplayTitle(): Boolean =
+    if (this == null) {
+        false
+    } else {
+        !keyword.isNullOrBlank() ||
+            (smartFilter != null && SmartFolderCodec.decode(smartFilter)?.references(FolderField.TITLE) == true)
+    }
+
 /** Missing rosters matter only for unread rows whose other folder constraints can still match. */
 internal fun ChatFolderRule?.unreadMemberCandidateIds(
     items: List<ChatListItem>,

@@ -126,17 +126,22 @@ internal fun DrawScope.drawSettingsMorphPicture(
     alpha: Float,
     scratch: SettingsMorphDrawScratch? = null,
 ) {
-    if (alpha <= 0f || card.width <= 0f) return
+    val clamped = alpha.coerceIn(0f, 1f)
+    if (clamped <= 0f || card.width <= 0f) return
     val scale = bubble.width / card.width
     val clip =
         (scratch?.clip ?: Path()).apply {
             rewind()
             addRoundRect(RoundRect(bubble, CornerRadius(SettingsCardMorphCorner.toPx())))
         }
-    val paint = (scratch?.paint ?: Paint()).apply { this.alpha = alpha }
     clipPath(clip) {
         drawIntoCanvas { canvas ->
-            canvas.saveLayer(bubble, paint)
+            if (clamped < 1f) {
+                val paint = (scratch?.paint ?: Paint()).apply { this.alpha = clamped }
+                canvas.saveLayer(bubble, paint)
+            } else {
+                canvas.save()
+            }
             canvas.translate(bubble.left, bubble.top)
             canvas.scale(scale, scale)
             canvas.nativeCanvas.drawPicture(picture)

@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="chats_inbox_relay_warning">Podrías perderte invitaciones</string>
+    <string name="chats_inbox_relay_warning_detail">Tu bandeja de entrada no tiene ningún relé utilizable.</string>
+    <string name="chats_relay_list_changed">Tu lista de relés ha cambiado</string>
+    <string name="chats_relay_list_changed_detail">Revisa los relés que se han añadido o quitado.</string>
+    <string name="chats_changed_inbox_relay_warning_detail">Podrías perderte invitaciones porque tu bandeja de entrada no tiene ningún relé utilizable.</string>
+    <string name="relay_review_action">Revisar relés</string>
+    <string name="relay_review_inbox_changes">Cambios en los relés de entrada</string>
+    <string name="relay_review_profile_changes">Cambios en los relés del perfil</string>
+    <string name="relay_review_added">Añadidos: %1$s</string>
+    <string name="relay_review_removed">Quitados: %1$s</string>
     <string name="relay_health_connected">Conectado</string>
     <string name="relay_health_connecting">Conectando…</string>
     <string name="relay_health_offline">Sin conexión</string>

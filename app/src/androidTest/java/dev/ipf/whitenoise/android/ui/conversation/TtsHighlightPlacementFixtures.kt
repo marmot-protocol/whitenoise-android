@@ -476,7 +476,6 @@ internal fun TtsHighlightTimelineRow(
         onEmojiUsed = {},
         isActionMenuOpen = false,
         onActionMenuOpenChange = {},
-        onQuickReactionsSave = {},
         onReplyPreviewClick = {},
         showSenderName = false,
         showSenderAvatar = false,

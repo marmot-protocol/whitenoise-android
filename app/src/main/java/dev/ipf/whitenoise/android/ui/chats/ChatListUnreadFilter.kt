@@ -40,13 +40,12 @@ internal class ChatListUnreadFilter(
 )
 
 /**
- * The account-wide unread snapshot prepared for [controller]'s list and [selectedFolderId], with the outcome of its
- * latest read. One instance lives as long as that list and folder.
+ * The account-wide unread snapshot prepared for [controller]'s list, shared across folder switches with per-folder
+ * participant roster tracking. One instance lives as long as that controller.
  */
 @Stable
 internal class ChatListUnreadSnapshot(
     private val controller: ChatsController,
-    private val selectedFolderId: String?,
     folders: Map<String, ChatFolderAccountState>,
 ) {
     var snapshot by mutableStateOf<AccountWideForwardTargets?>(null)
@@ -56,6 +55,8 @@ internal class ChatListUnreadSnapshot(
     // A participant folder cannot place a candidate whose roster stayed unresolved, so that snapshot is never a
     // complete result, only a pending one, even after its failure is cleared.
     var missesRosters by mutableStateOf(false)
+        private set
+    var resolvedRosterFolderId by mutableStateOf<String?>(null)
         private set
     var retry by mutableIntStateOf(0)
     var loadedFolderState by mutableStateOf(folders)
@@ -67,53 +68,131 @@ internal class ChatListUnreadSnapshot(
         snapshot = null
         readFailed = false
         missesRosters = false
+        resolvedRosterFolderId = null
         unavailableWhileOpen = false
     }
 
     /**
      * Reads a fresh snapshot whenever the list's membership, the folder store or, while [filterOpen], a row
-     * revision says the prepared one may be stale. Runs until cancelled.
+     * revision says the prepared one may be stale. Reuses a current snapshot across folder switches and search close.
      */
+    @Suppress("LongParameterList")
     suspend fun prepare(
         appState: WhiteNoiseAppState,
         groupTitleCopy: GroupTitleCopy,
         folderStore: State<Map<String, ChatFolderAccountState>>,
         filterOpen: State<Boolean>,
+        selectedFolderId: State<String?>,
     ) {
-        // Folder changes, including the store's first load, request one latest follow-up without cancelling
-        // the active native read. While the filter is closed, row-level revisions start none, since retained
-        // rows already override the snapshot, and a membership change starts one only once the prepared result
-        // stops serving it. Paging, evictions and off-window chats entering the window leave it serving.
-        // Opening the filter starts one, because an off-window row can change with no event here, such as a
-        // chat read on another device, and while it is open its rows' revisions, including committed commands
-        // on them, keep it current. The prepared result shows at once in both cases; closing starts no read.
         var previousTrigger: UnreadSnapshotTrigger? = null
         snapshotFlow {
             UnreadSnapshotTrigger(
                 controller.materializedGroupsRevision,
                 folderStore.value,
                 controller.forwardTargetsRevision.takeIf { filterOpen.value },
+                selectedFolderId.value,
             )
         }.conflate()
             .collect { trigger ->
-                val noReadNeeded =
-                    trigger.closesFilterAfter(previousTrigger) ||
-                        (
-                            trigger.changesClosedMembershipAfter(previousTrigger) &&
-                                !readFailed &&
-                                loadedFolderState == trigger.folders &&
-                                snapshot?.preparesCurrentWindow == true
-                        )
+                val reused = tryReuseExistingSnapshot(appState, groupTitleCopy, trigger, previousTrigger)
                 previousTrigger = trigger
-                if (noReadNeeded) return@collect
-                read(appState, groupTitleCopy, trigger.folders, filterOpen)
+                if (!reused) read(appState, groupTitleCopy, trigger.folders, trigger.selectedFolderId, filterOpen)
             }
     }
 
+    /** Reuses a current account-wide snapshot while closed, resolving only missing rosters for participant folders. */
+    @Suppress("LongParameterList")
+    private suspend fun tryReuseExistingSnapshot(
+        appState: WhiteNoiseAppState,
+        groupTitleCopy: GroupTitleCopy,
+        trigger: UnreadSnapshotTrigger,
+        previousTrigger: UnreadSnapshotTrigger?,
+    ): Boolean {
+        val existing = snapshot
+        val closedReusable =
+            existing != null &&
+                trigger.openRowRevision == null &&
+                loadedFolderState == trigger.folders &&
+                existing.preparesCurrentWindow
+        return when {
+            trigger.closesFilterAfter(previousTrigger) -> true
+            !closedReusable -> false
+            else -> reuseClosedSnapshotForFolder(appState, groupTitleCopy, existing, trigger.selectedFolderId)
+        }
+    }
+
+    /** Reuses [existing] for [folderId] while closed, resolving missing rosters only for participant folders. */
+    private suspend fun reuseClosedSnapshotForFolder(
+        appState: WhiteNoiseAppState,
+        groupTitleCopy: GroupTitleCopy,
+        existing: AccountWideForwardTargets,
+        folderId: String?,
+    ): Boolean {
+        val needsMembers = folderNeedsMembers(appState, folderId)
+        return when {
+            readFailed && !missesRosters -> false
+            !needsMembers -> {
+                missesRosters = false
+                readFailed = false
+                resolvedRosterFolderId = null
+                true
+            }
+            !readFailed && !missesRosters && resolvedRosterFolderId == folderId -> true
+            else -> {
+                val timing = UnreadSnapshotPreparationTiming(filterOpen = false)
+                val unresolved = resolveFolderRosters(appState, groupTitleCopy, existing, folderId, timing)
+                if (!existing.isCurrent) {
+                    false
+                } else {
+                    resolvedRosterFolderId = folderId.takeIf { unresolved.isEmpty() }
+                    missesRosters = unresolved.isNotEmpty()
+                    readFailed = unresolved.isNotEmpty()
+                    unavailableWhileOpen = false
+                    true
+                }
+            }
+        }
+    }
+
+    /** True when [folderId]'s active rule depends on group member rosters. */
+    private fun folderNeedsMembers(
+        appState: WhiteNoiseAppState,
+        folderId: String?,
+    ): Boolean {
+        val account = appState.activeAccountRef ?: return false
+        val rule = folderId?.let { appState.chatFolderPreferences.folderRule(account, it) }
+        return rule.unreadNeedsMembers()
+    }
+
+    /** Resolves missing member rosters for unread candidates in [folderId] on [target]. */
+    private suspend fun resolveFolderRosters(
+        appState: WhiteNoiseAppState,
+        groupTitleCopy: GroupTitleCopy,
+        target: AccountWideForwardTargets,
+        folderId: String?,
+        timing: UnreadSnapshotPreparationTiming,
+    ): Set<String> {
+        val account = appState.activeAccountRef ?: return emptySet()
+        val rule = folderId?.let { appState.chatFolderPreferences.folderRule(account, it) }
+        if (folderId == null || !rule.unreadNeedsMembers()) return emptySet()
+        val preferences = appState.chatFolderPreferences
+        val rows = target.chatListItems(controller.items + controller.archivedItems)
+        val ids =
+            rule.unreadMemberCandidateIds(
+                rows,
+                preferences.membershipFor(account, folderId),
+                preferences.excludedChats(account, folderId),
+                controller.boundAccountIdHex(),
+            ) { chatListItemDisplayTitle(it, appState, groupTitleCopy) }
+        return target.resolveChatListMembers(ids).also { timing.rostersFinished(ids.size) }
+    }
+
+    /** Loads a fresh account-wide unread snapshot and resolves any required participant-folder rosters. */
     private suspend fun read(
         appState: WhiteNoiseAppState,
         groupTitleCopy: GroupTitleCopy,
         folders: Map<String, ChatFolderAccountState>,
+        folderId: String?,
         filterOpen: State<Boolean>,
     ) {
         readFailed = false
@@ -121,30 +200,13 @@ internal class ChatListUnreadSnapshot(
         when (val read = controller.readAccountWideForwardTargets()) {
             is AccountWideRead.Loaded -> {
                 timing.readFinished()
-                val account = appState.activeAccountRef
-                val rule =
-                    account?.let { owner ->
-                        selectedFolderId?.let { appState.chatFolderPreferences.folderRule(owner, it) }
-                    }
                 // Only participant folders need rosters, so others skip projecting every row here.
-                val unresolved =
-                    if (account != null && selectedFolderId != null && rule.unreadNeedsMembers()) {
-                        val preferences = appState.chatFolderPreferences
-                        val rows = read.snapshot.chatListItems(controller.items + controller.archivedItems)
-                        val ids =
-                            rule.unreadMemberCandidateIds(
-                                rows,
-                                preferences.membershipFor(account, selectedFolderId),
-                                preferences.excludedChats(account, selectedFolderId),
-                                controller.boundAccountIdHex(),
-                            ) { chatListItemDisplayTitle(it, appState, groupTitleCopy) }
-                        read.snapshot.resolveChatListMembers(ids).also { timing.rostersFinished(ids.size) }
-                    } else {
-                        emptySet()
-                    }
+                val unresolved = resolveFolderRosters(appState, groupTitleCopy, read.snapshot, folderId, timing)
                 if (read.snapshot.isCurrent) {
                     snapshot = read.snapshot
                     loadedFolderState = folders
+                    resolvedRosterFolderId =
+                        folderId.takeIf { unresolved.isEmpty() && folderNeedsMembers(appState, it) }
                     readFailed = unresolved.isNotEmpty()
                     missesRosters = unresolved.isNotEmpty()
                 }
@@ -179,8 +241,8 @@ internal fun rememberChatListUnreadFilter(
             mutableStateOf(false)
         }
     val unread =
-        remember(controller, selectedFolderId) {
-            ChatListUnreadSnapshot(controller, selectedFolderId, folderStoreState)
+        remember(controller) {
+            ChatListUnreadSnapshot(controller, folderStoreState)
         }
     val unreadOnly = unreadOnlyFilter ?: localUnreadOnly
     val setUnreadOnly: (Boolean) -> Unit = { enabled ->
@@ -190,18 +252,19 @@ internal fun rememberChatListUnreadFilter(
         if (onUnreadOnlyFilterChange != null) onUnreadOnlyFilterChange(enabled) else localUnreadOnly = enabled
     }
     val currentUnreadOnly = rememberUpdatedState(unreadOnly)
+    val currentSelectedFolderId = rememberUpdatedState(selectedFolderId)
     val unreadAccountReady =
         appState.activeAccountRef != null && !appState.signOutInProgress && !appState.wipeInProgress
     // Search replaces the list and resets the filter, so it pauses preparation. It keeps a prepared result,
     // which the snapshot's own currency and membership checks still govern, so closing search reopens the
     // filter on its first frame.
     val unreadPrepared = unreadOnly || (!searchOpen && unreadAccountReady)
-    LaunchedEffect(controller, selectedFolderId, unreadPrepared, unreadAccountReady, unread.retry) {
+    LaunchedEffect(controller, unreadPrepared, unreadAccountReady, unread.retry) {
         if (!unreadPrepared) {
             if (!unreadAccountReady) unread.clear()
             return@LaunchedEffect
         }
-        unread.prepare(appState, groupTitleCopy, folderStoreStateSource, currentUnreadOnly)
+        unread.prepare(appState, groupTitleCopy, folderStoreStateSource, currentUnreadOnly, currentSelectedFolderId)
     }
     // A list with no complete reader cannot honor the filter, so opening it falls back to every chat, but
     // only once a read made while it is open says so. A background read that failed or found no reader
@@ -217,6 +280,7 @@ internal fun rememberChatListUnreadFilter(
     return rememberUnreadFilterRows(
         appState = appState,
         controller = controller,
+        selectedFolderId = selectedFolderId,
         unreadOnly = unreadOnly,
         setUnreadOnly = setUnreadOnly,
         unread = unread,
@@ -230,6 +294,7 @@ internal fun rememberChatListUnreadFilter(
 private fun rememberUnreadFilterRows(
     appState: WhiteNoiseAppState,
     controller: ChatsController,
+    selectedFolderId: String?,
     unreadOnly: Boolean,
     setUnreadOnly: (Boolean) -> Unit,
     unread: ChatListUnreadSnapshot,
@@ -242,8 +307,14 @@ private fun rememberUnreadFilterRows(
     // and a participant folder's unresolved rosters keep the result pending until a read resolves them.
     val displayUnreadSnapshot =
         unread.snapshot?.takeIf { unread.loadedFolderState == folderStoreState && it.isCurrent }
+    val needsMembers =
+        selectedFolderId != null &&
+            appState.activeAccountRef
+                ?.let { appState.chatFolderPreferences.folderRule(it, selectedFolderId) }
+                .unreadNeedsMembers()
+    val rostersReady = !needsMembers || (!unread.missesRosters && unread.resolvedRosterFolderId == selectedFolderId)
     val completeUnreadSnapshot =
-        displayUnreadSnapshot?.takeIf { it.coversCurrentMembership && !unread.missesRosters }
+        displayUnreadSnapshot?.takeIf { it.coversCurrentMembership && rostersReady }
     val unreadItems =
         remember(
             unreadOnly,

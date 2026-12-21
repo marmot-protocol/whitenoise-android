@@ -33,6 +33,21 @@ internal val AttachmentVerificationFfi.verifiedMime: String
             AttachmentKindFfi.EXECUTABLE, AttachmentKindFfi.UNKNOWN -> "application/octet-stream"
         }
 
+/** MDK's MP4 kind names the container. A matching audio declaration (a recorded voice note) holds only audio. */
+private val AttachmentVerificationFfi.audioOnlyMp4: Boolean
+    get() =
+        kind == AttachmentKindFfi.MP4 &&
+            declaredMatch == AttachmentDeclaredMatchFfi.MATCHES &&
+            declaredMediaType.substringBefore('/').trim().equals("audio", ignoreCase = true)
+
+/** MIME for verified bytes that leave by forward, save or share. Audio-only MP4 must not arrive as a video. */
+internal val AttachmentVerificationFfi.exportMime: String
+    get() = if (audioOnlyMp4) "audio/mp4" else verifiedMime
+
+/** MDK names MP4 bytes `.mp4`. Audio-only MP4 takes `.m4a`, so the name agrees with [exportMime]. */
+internal val AttachmentVerificationFfi.exportFileName: String
+    get() = if (audioOnlyMp4) "${fileName.substringBeforeLast('.')}.m4a" else fileName
+
 /**
  * MDK keeps document extensions on ZIP-based formats. Only its final name and DOCUMENT verdict can select
  * a viewer MIME. An archive or macro-capable document must never inherit a document handler.
@@ -58,12 +73,17 @@ internal val AttachmentVerificationFfi.opaqueFile: Boolean
             declaredMatch == AttachmentDeclaredMatchFfi.UNRECOGNIZED &&
             openClass == AttachmentOpenClassFfi.DOCUMENT
 
-/** Even a matching generic declaration says nothing about which decoder may consume these bytes. */
+/**
+ * Even a matching generic declaration says nothing about which decoder may consume these bytes. MDK's MP4 kind
+ * names the container, so audio-only MP4 (a recorded voice note) may also reach an audio player.
+ */
 internal fun AttachmentVerificationFfi.permitsPreview(mediaType: String): Boolean {
     if (declaredMatch != AttachmentDeclaredMatchFfi.MATCHES) return false
     val type = mediaType.substringBefore(';').trim().lowercase()
+    val family = type.substringBefore('/')
     return when (openClass) {
-        AttachmentOpenClassFfi.MEDIA -> verifiedMime.substringBefore('/') == type.substringBefore('/')
+        AttachmentOpenClassFfi.MEDIA ->
+            verifiedMime.substringBefore('/') == family || (kind == AttachmentKindFfi.MP4 && family == "audio")
         AttachmentOpenClassFfi.DOCUMENT ->
             when (kind) {
                 AttachmentKindFfi.PDF -> type == "application/pdf"

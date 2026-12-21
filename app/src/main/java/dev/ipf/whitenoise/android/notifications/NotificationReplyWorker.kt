@@ -11,15 +11,16 @@ import androidx.work.await
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
-import dev.ipf.whitenoise.android.core.nostr.sha256
-import dev.ipf.whitenoise.android.core.nostr.toHex
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ensureNotificationActionRuntimeReady
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sendNotificationReply
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
@@ -90,11 +91,16 @@ class NotificationReplyWorker(
                 retryStore,
                 retryKey,
             )
-        val committedMessageId = completionStore.startedRecoveryState(completionKey)?.committedMessageIdHex
+        val committedMessageId = completionStore.committedMessageId(completionKey)
         val accepted = committedMessageId?.let(ConversationController.HEX_MESSAGE_ID::matches) == true
         if (completionStore.isCompleted(completionKey) || accepted) {
             if (accepted) withContext(Dispatchers.IO) { completionStore.markCompleted(completionKey) }
-            return completedReplyResult(application, action, reply).also { retryStore.clear(retryKey) }
+            return completedReplyResult(
+                application = application,
+                action = action,
+                reply = reply,
+                ensureRuntimeReady = true,
+            ).also { retryStore.clear(retryKey) }
         }
         when (completionStore.abandonedOutcome(completionKey)) {
             NotificationReplyAbandonedOutcome.Success -> return Result.success().also { retryStore.clear(retryKey) }
@@ -125,11 +131,13 @@ class NotificationReplyWorker(
         }
         val sendBudgetAvailable =
             attempt.retryStore.operationFailureCount(attempt.retryKey) < NOTIFICATION_ACTION_MAX_ATTEMPTS
-        if (actionsAllowed && !sendBudgetAvailable) return finalizeReplyFailure(attempt)
+        if (actionsAllowed && !sendBudgetAvailable && !attempt.completionStore.hasStarted(attempt.completionKey)) {
+            return finalizeReplyFailure(attempt)
+        }
 
         var lockedDuringRecovery = !actionsAllowed
         return try {
-            withContext(Dispatchers.Main.immediate) { application.appState.ensureNotificationRuntimeStarted() }
+            withContext(Dispatchers.Main.immediate) { application.appState.ensureNotificationActionRuntimeReady() }
             val sendOutcome =
                 withContext(Dispatchers.Main.immediate) {
                     application.appState.sendNotificationReply(
@@ -139,8 +147,6 @@ class NotificationReplyWorker(
                         text = reply,
                         completionStore = attempt.completionStore,
                         completionKey = attempt.completionKey,
-                        recoveryScope =
-                            notificationReplyRecoveryScope(action.target.accountRef, action.target.groupIdHex),
                         refusalAfterRecovery = {
                             lockedDuringRecovery = !application.appState.appLock.notificationActionsAllowed
                             when {
@@ -151,7 +157,7 @@ class NotificationReplyWorker(
                         },
                     )
                 }
-            if (lockedDuringRecovery && sendOutcome == NotificationReplySendOutcome.RetryableFailure) {
+            if (lockedDuringRecovery && sendOutcome.isRetryable) {
                 return lockedReplyResult(action, containsLegacyPlaintext, attempt, priorAcceptanceUnknown = true)
             }
             handleSendOutcome(application, attempt, reply, sendOutcome)
@@ -189,6 +195,7 @@ class NotificationReplyWorker(
             NotificationReplySendOutcome.BlockedByAppLock ->
                 lockedReplyResult(attempt.action, attempt.containsLegacyPlaintext, attempt)
             NotificationReplySendOutcome.RetryableFailure,
+            NotificationReplySendOutcome.DeliveryNotConfirmed,
             NotificationReplySendOutcome.NonRetryableFailure,
             NotificationReplySendOutcome.TooLong,
             NotificationReplySendOutcome.ContainsSecret,
@@ -198,34 +205,53 @@ class NotificationReplyWorker(
             }
         }
 
+    /**
+     * Dismisses the replied notification card concurrently with advancing the native read cursor
+     * so the shade spinner clears as soon as the reply is durably sent. When [ensureRuntimeReady]
+     * is true (crash-recovery replays that skipped [executeReplyAttempt]), ensures the action
+     * runtime is started before marking the source message read.
+     */
     private suspend fun completedReplyResult(
         application: WhiteNoiseApplication,
         action: NotificationAction,
         reply: String,
+        ensureRuntimeReady: Boolean = false,
     ): Result {
         // Capture before post-send mark-read and retry scheduling so a newer sibling card
         // arriving during those round-trips is not dismissed by reply cleanup.
         val dismissBaselineMs = NotificationReplyDismissTiming.nowMillis()
-        runCatchingCancellable {
-            runCatchingCancellable {
-                withContext(Dispatchers.Main.immediate) { application.appState.ensureNotificationRuntimeStarted() }
-            }.onFailure { Log.w(TAG, "notification_reply_mark_read_runtime_start_failed") }
-            if (
-                !markReadAfterNotificationSend(
-                    context = applicationContext,
-                    appState = application.appState,
-                    action = action,
-                    allowRetryEnqueue = { !isStopped },
-                )
-            ) {
-                notificationWarning(TAG, "reply sent but mark-read failed") {
-                    "group=${action.target.groupIdHex.take(8)} message=${action.target.messageIdHex.orEmpty().take(8)}"
-                }
+        coroutineScope {
+            launch {
+                runCatchingCancellable {
+                    dismissSentReplyNotification(applicationContext, action, reply, dismissBaselineMs)
+                }.onFailure { Log.w(TAG, "notification_reply_card_cleanup_failed") }
             }
-        }.onFailure { Log.w(TAG, "notification_reply_mark_read_cleanup_failed") }
-        runCatchingCancellable {
-            dismissSentReplyNotification(applicationContext, action, reply, dismissBaselineMs)
-        }.onFailure { Log.w(TAG, "notification_reply_card_cleanup_failed") }
+            launch {
+                runCatchingCancellable {
+                    if (ensureRuntimeReady) {
+                        runCatchingCancellable {
+                            withContext(Dispatchers.Main.immediate) {
+                                application.appState.ensureNotificationActionRuntimeReady()
+                            }
+                        }.onFailure { Log.w(TAG, "notification_reply_mark_read_runtime_start_failed") }
+                    }
+                    if (
+                        !markReadAfterNotificationSend(
+                            context = applicationContext,
+                            appState = application.appState,
+                            action = action,
+                            allowRetryEnqueue = { !isStopped },
+                        )
+                    ) {
+                        notificationWarning(TAG, "reply sent but mark-read failed") {
+                            val target = action.target
+                            val messageId = target.messageIdHex.orEmpty()
+                            "group=${target.groupIdHex.take(8)} message=${messageId.take(8)}"
+                        }
+                    }
+                }.onFailure { Log.w(TAG, "notification_reply_mark_read_cleanup_failed") }
+            }
+        }
         notificationReplyActionHandled(sent = true)
         return Result.success()
     }
@@ -237,18 +263,24 @@ class NotificationReplyWorker(
         }
 
     /** Retries a retryable send within its budget, and otherwise ends the reply with a matching notice. */
+    @Suppress("ReturnCount")
     private suspend fun replySendFailureResult(
         attempt: ReplyAttemptContext,
         outcome: NotificationReplySendOutcome,
     ): Result {
         val operationAttempt =
-            if (outcome == NotificationReplySendOutcome.RetryableFailure) {
+            if (outcome.isRetryable) {
                 attempt.retryStore.recordOperationFailureAttempt(attempt.retryKey)
             } else {
                 null
             }
         val result = resultAfterSendOutcome(outcome, operationAttempt, attempt.containsLegacyPlaintext)
         if (result == Result.retry()) return result
+        if (outcome == NotificationReplySendOutcome.DeliveryNotConfirmed) {
+            attempt.retryStore.clear(attempt.retryKey)
+            surfaceNotificationReplyFailure(applicationContext, attempt.action, R.string.delivery_not_confirmed)
+            return Result.failure()
+        }
         val reason =
             when (outcome) {
                 NotificationReplySendOutcome.NonRetryableFailure -> "non-retryable send failure"
@@ -391,7 +423,7 @@ class NotificationReplyWorker(
             operationFailureAttempt: Int,
             containsLegacyPlaintext: Boolean = false,
         ): Boolean =
-            outcome == NotificationReplySendOutcome.RetryableFailure &&
+            outcome.isRetryable &&
                 shouldRetryAfterFailure(operationFailureAttempt, containsLegacyPlaintext)
 
         internal fun resultAfterSendOutcome(
@@ -448,10 +480,5 @@ class NotificationReplyWorker(
         internal fun notificationReplyActionFromInput(data: Data) = NotificationActionWorkData.decode(data)
 
         internal fun notificationReplyCompletionKey(workRequestId: UUID): String = COMPLETION_KEY_PREFIX + workRequestId
-
-        internal fun notificationReplyRecoveryScope(
-            accountRef: String,
-            groupIdHex: String,
-        ): String = sha256("$accountRef\u0000$groupIdHex".toByteArray()).toHex()
     }
 }

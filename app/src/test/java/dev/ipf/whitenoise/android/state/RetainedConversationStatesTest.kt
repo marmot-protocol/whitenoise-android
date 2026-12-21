@@ -70,6 +70,7 @@ class RetainedConversationStatesTest {
         assertNotSame(held.messages, states.optimisticMessages(ACCOUNT, "a"))
     }
 
+    /** An account wipe empties every collection the account's conversations hold. */
     @Test
     fun accountWipeEmptiesEveryHeldCollectionAndDropsAllRecords() {
         val first = fill("a")
@@ -77,7 +78,7 @@ class RetainedConversationStatesTest {
         states.recordNativeComposerCleanup(ACCOUNT, "a")
         val revisionBeforeWipe = states.nativeComposerCleanupRevision(ACCOUNT, "a")
 
-        states.clearAll()
+        states.clearAllExcept(emptySet())
 
         listOf(first, second).forEach { held ->
             assertTrue(held.messages.isEmpty())
@@ -104,6 +105,68 @@ class RetainedConversationStatesTest {
             "a cleanup stamp is never reused after the wipe",
             states.nativeComposerCleanupRevision(ACCOUNT, "a") > revisionBeforeWipe,
         )
+    }
+
+    @Test
+    fun clearAllExceptWipesOtherRecordsWhileKeepingTargetLiveCollectionsAndRetention() {
+        val targetHeld = HeldState(states, "target-group", accountRef = OTHER_ACCOUNT).also { it.populate() }
+        val otherHeld = fill("a")
+        states.recordNativeComposerCleanup(OTHER_ACCOUNT, "target-group")
+        states.recordNativeComposerCleanup(ACCOUNT, "a")
+        val targetRevision = states.nativeComposerCleanupRevision(OTHER_ACCOUNT, "target-group")
+
+        val kept = setOf(RetainedConversationStates.key(OTHER_ACCOUNT, "target-group"))
+        states.clearAllExcept(kept)
+
+        assertTrue(otherHeld.messages.isEmpty())
+        assertTrue(otherHeld.acceptanceCallbacks.isEmpty())
+        assertTrue(otherHeld.projected.isEmpty())
+        assertTrue(otherHeld.orderOverrides.isEmpty())
+        assertTrue(otherHeld.timestampOverrides.isEmpty())
+        assertTrue(otherHeld.positionPreserves.snapshot().isEmpty())
+        assertTrue(otherHeld.retentionAtSend.isEmpty())
+        assertTrue(otherHeld.acceptedTextIds.isEmpty())
+        assertTrue(otherHeld.phases.isEmpty())
+        assertEquals(0, otherHeld.uploads.size())
+        assertTrue(otherHeld.sourceReleased)
+        assertTrue(otherHeld.activeUploadKeys.isEmpty())
+        assertTrue(otherHeld.projectionsAwaitingBridge.isEmpty())
+        assertEquals(0L, states.nativeComposerCleanupRevision(ACCOUNT, "a"))
+
+        assertEquals(1, targetHeld.messages.size)
+        assertFalse(targetHeld.sourceReleased)
+        assertEquals(targetRevision, states.nativeComposerCleanupRevision(OTHER_ACCOUNT, "target-group"))
+        assertSame(targetHeld.messages, states.optimisticMessages(OTHER_ACCOUNT, "target-group"))
+        assertSame(targetHeld.acceptanceCallbacks, states.durableAcceptanceCallbacks(OTHER_ACCOUNT, "target-group"))
+        assertSame(targetHeld.projected, states.projectedMessageIds(OTHER_ACCOUNT, "target-group"))
+        assertSame(targetHeld.orderOverrides, states.timelineOrderOverrides(OTHER_ACCOUNT, "target-group"))
+        assertSame(targetHeld.timestampOverrides, states.timelineTimestampOverrides(OTHER_ACCOUNT, "target-group"))
+        assertSame(targetHeld.positionPreserves, states.optimisticSendPositionPreserves(OTHER_ACCOUNT, "target-group"))
+        assertSame(targetHeld.retentionAtSend, states.retentionAtSend(OTHER_ACCOUNT, "target-group"))
+        assertSame(targetHeld.acceptedTextIds, states.acceptedPendingTextOptimisticIds(OTHER_ACCOUNT, "target-group"))
+        assertSame(targetHeld.phases, states.optimisticSendPhases(OTHER_ACCOUNT, "target-group"))
+        assertSame(
+            targetHeld.cancellationGeneration,
+            states.optimisticCancellationGeneration(OTHER_ACCOUNT, "target-group"),
+        )
+        assertSame(targetHeld.uploads, states.retainedMediaUploads(OTHER_ACCOUNT, "target-group"))
+        assertSame(targetHeld.activeUploadKeys, states.activeUploadKeys(OTHER_ACCOUNT, "target-group"))
+        assertSame(
+            targetHeld.projectionsAwaitingBridge,
+            states.pendingProjectionsAwaitingBridge(OTHER_ACCOUNT, "target-group"),
+        )
+
+        // Make the departing chat most recently used before wiping it, so a stale key would evict the target.
+        assertNotSame(otherHeld.messages, states.optimisticMessages(ACCOUNT, "a"))
+        states.clearAllExcept(kept)
+        states.projectedMessageIds(OTHER_ACCOUNT, "second-group")
+        assertSame(targetHeld.messages, states.optimisticMessages(OTHER_ACCOUNT, "target-group"))
+
+        // A full wipe also removes null-account entries.
+        val nullAccountMap = states.optimisticMessages(null, "null-group")
+        states.clearAllExcept(emptySet())
+        assertNotSame(nullAccountMap, states.optimisticMessages(null, "null-group"))
+        assertNotSame(targetHeld.messages, states.optimisticMessages(OTHER_ACCOUNT, "target-group"))
     }
 
     @Test
@@ -152,6 +215,51 @@ class RetainedConversationStatesTest {
         assertFalse(states.acceptedPendingTextOptimisticIds(ACCOUNT, "b").containsKey("event"))
     }
 
+    /** A reset keeps the conversations selected by their media sends and wipes the rest. */
+    @Test
+    fun aResetKeepsTheConversationsItSelectsByTheirMediaSends() {
+        val sending = fill("a")
+        val idle = states.optimisticMessages(ACCOUNT, "b").apply { putAll(sending.messages) }
+
+        val kept = states.conversationsWhere { _, hasMediaSend -> hasMediaSend }
+        states.clearAllExcept(kept)
+
+        assertEquals(setOf(RetainedConversationStates.key(ACCOUNT, "a")), kept)
+        assertEquals(1, sending.uploads.size())
+        assertFalse(sending.messages.isEmpty())
+        assertFalse(sending.sourceReleased)
+        assertTrue(idle.isEmpty())
+        assertSame(sending.messages, states.optimisticMessages(ACCOUNT, "a"))
+    }
+
+    /** A deferred cleanup survives switching or wiping another account even after its live send state is gone. */
+    @Test
+    fun deferredReplyCleanupsFollowTheOwningAccountWithoutLiveSendState() {
+        val staged = MediaReplyDraft(ConversationMediaSendFixtures.mediaReplyRevisionStub(), null, listOf("doc"))
+        states.enqueueAcceptedReplyCleanup(ACCOUNT, "a", staged)
+        states.enqueueAcceptedReplyCleanup("other", "b", staged)
+
+        states.clearAllExcept(states.conversationsWhere { _, hasMediaSend -> hasMediaSend })
+
+        assertEquals(listOf(staged), states.snapshotAcceptedReplyCleanups(ACCOUNT, "a"))
+        assertEquals(listOf(staged), states.snapshotAcceptedReplyCleanups("other", "b"))
+
+        val survivors = states.conversationsWhere { key, _ -> !RetainedConversationStates.isForAccount(key, "other") }
+        states.clearAllExcept(survivors)
+
+        assertEquals(listOf(staged), states.snapshotAcceptedReplyCleanups(ACCOUNT, "a"))
+        assertTrue(states.snapshotAcceptedReplyCleanups("other", "b").isEmpty())
+    }
+
+    /** A conversation key matches its own account and not an account whose ref is a prefix of it. */
+    @Test
+    fun aConversationKeyBelongsOnlyToItsOwnAccount() {
+        val key = RetainedConversationStates.key("alice", "group")
+        assertTrue(RetainedConversationStates.isForAccount(key, "alice"))
+        assertFalse(RetainedConversationStates.isForAccount(key, "ali"))
+        assertFalse(RetainedConversationStates.isForAccount(key, "bob"))
+    }
+
     @Test
     fun keyKeepsTheAccountGroupFormatTheUploadRegistryMatches() {
         assertEquals("account\u0000group", RetainedConversationStates.key("account", "group"))
@@ -173,20 +281,21 @@ class RetainedConversationStatesTest {
     private class HeldState(
         states: RetainedConversationStates,
         groupIdHex: String,
+        accountRef: String = ACCOUNT,
     ) {
-        val messages = states.optimisticMessages(ACCOUNT, groupIdHex)
-        val acceptanceCallbacks = states.durableAcceptanceCallbacks(ACCOUNT, groupIdHex)
-        val projected = states.projectedMessageIds(ACCOUNT, groupIdHex)
-        val orderOverrides = states.timelineOrderOverrides(ACCOUNT, groupIdHex)
-        val timestampOverrides = states.timelineTimestampOverrides(ACCOUNT, groupIdHex)
-        val positionPreserves = states.optimisticSendPositionPreserves(ACCOUNT, groupIdHex)
-        val retentionAtSend = states.retentionAtSend(ACCOUNT, groupIdHex)
-        val acceptedTextIds = states.acceptedPendingTextOptimisticIds(ACCOUNT, groupIdHex)
-        val phases = states.optimisticSendPhases(ACCOUNT, groupIdHex)
-        val cancellationGeneration = states.optimisticCancellationGeneration(ACCOUNT, groupIdHex)
-        val uploads = states.retainedMediaUploads(ACCOUNT, groupIdHex)
-        val activeUploadKeys = states.activeUploadKeys(ACCOUNT, groupIdHex)
-        val projectionsAwaitingBridge = states.pendingProjectionsAwaitingBridge(ACCOUNT, groupIdHex)
+        val messages = states.optimisticMessages(accountRef, groupIdHex)
+        val acceptanceCallbacks = states.durableAcceptanceCallbacks(accountRef, groupIdHex)
+        val projected = states.projectedMessageIds(accountRef, groupIdHex)
+        val orderOverrides = states.timelineOrderOverrides(accountRef, groupIdHex)
+        val timestampOverrides = states.timelineTimestampOverrides(accountRef, groupIdHex)
+        val positionPreserves = states.optimisticSendPositionPreserves(accountRef, groupIdHex)
+        val retentionAtSend = states.retentionAtSend(accountRef, groupIdHex)
+        val acceptedTextIds = states.acceptedPendingTextOptimisticIds(accountRef, groupIdHex)
+        val phases = states.optimisticSendPhases(accountRef, groupIdHex)
+        val cancellationGeneration = states.optimisticCancellationGeneration(accountRef, groupIdHex)
+        val uploads = states.retainedMediaUploads(accountRef, groupIdHex)
+        val activeUploadKeys = states.activeUploadKeys(accountRef, groupIdHex)
+        val projectionsAwaitingBridge = states.pendingProjectionsAwaitingBridge(accountRef, groupIdHex)
         var sourceReleased = false
             private set
         private val message = localTimelineMessage(timelineAppMessage("message-$groupIdHex"))
@@ -212,5 +321,6 @@ class RetainedConversationStatesTest {
 
     private companion object {
         const val ACCOUNT = "account"
+        const val OTHER_ACCOUNT = "other-account"
     }
 }

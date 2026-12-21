@@ -8,8 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerPairing.kt",
         "anchor": "R.string.remote_signer_error_invalid_link",
         "test_ids": [
-          "ONB-027",
-          "ONB-028"
+          "ONB-027"
         ]
       },
       {
@@ -17,8 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerPairing.kt",
         "anchor": "R.string.remote_signer_error_not_bunker_link",
         "test_ids": [
-          "ONB-027",
-          "ONB-028"
+          "ONB-027"
         ]
       }
     ]

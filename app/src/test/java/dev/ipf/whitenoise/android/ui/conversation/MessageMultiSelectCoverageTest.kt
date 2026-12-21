@@ -100,15 +100,17 @@ class MessageMultiSelectCoverageTest {
                 ?.get(1)
                 .orEmpty()
 
-        val stateKeys = listOf("orderedSelections", "profileRevisionForCompose", "composerGate", "restrictLocalActions")
+        val stateKeys = listOf("orderedSelections", "composerGate", "restrictLocalActions")
         assertTrue(
-            "The remembered UI state follows selected rows, profile names and action policy",
-            stateKeys.all { it in keys },
+            "The remembered UI state follows selected rows and action policy without idle profile ticks",
+            stateKeys.all { it in keys } && "profileRevisionForCompose" !in keys,
         )
         assertTrue(
             "Selection consumers derive labels and actions only when their state is read",
             "derivedStateOf(structuralEqualityPolicy())" in source &&
                 "orderedSelections.value" in source &&
+                "if (selections.isNotEmpty())" in source &&
+                "appState.profileRevisionForCompose" in source &&
                 "appState.displayName(selection.action.senderId)" in source,
         )
         assertTrue(

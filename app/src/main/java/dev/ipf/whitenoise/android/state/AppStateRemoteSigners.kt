@@ -7,6 +7,8 @@ import dev.ipf.marmotkit.Nip46PermissionsFfi
 import dev.ipf.marmotkit.Nip46SessionFfi
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.whitenoise.android.core.MarmotClient
+import dev.ipf.whitenoise.android.ui.onboarding.setup.markPendingForAccount
+import dev.ipf.whitenoise.android.ui.onboarding.setup.prepareBeforeCheckpointPersistence
 import dev.ipf.whitenoise.android.ui.onboarding.setup.setupOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -62,8 +64,14 @@ private suspend fun WhiteNoiseAppState.beginRemoteSignerOnboarding(
     try {
         withAccountLifetime {
             requireOwner()
-            withContext(Dispatchers.IO) {
-                runtime.beginNip46Onboarding(session, setupOptions())
+            accountSetup.prepareBeforeCheckpointPersistence()
+            // Once MDK may persist the checkpoint, cancellation must not skip publishing it as pending.
+            withContext(NonCancellable) {
+                withContext(Dispatchers.IO) {
+                    runtime.beginNip46Onboarding(session, setupOptions())
+                }.also { snapshot ->
+                    accountSetup.markPendingForAccount(snapshot.accountIdHex)
+                }
             }
         }
     } catch (_: MarmotKitException.OnboardingActionUnavailable) {

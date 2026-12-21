@@ -68,7 +68,6 @@ import dev.ipf.whitenoise.android.media.OutgoingSend
 import dev.ipf.whitenoise.android.media.REMOVE_GROUP_IMAGE_MUTATION_KEY
 import dev.ipf.whitenoise.android.media.mutationKey
 import dev.ipf.whitenoise.android.ui.conversation.media.nativeFileBackedSendLimits
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -659,9 +658,7 @@ class ConversationController(
         }
     }
 
-    internal fun Throwable.rethrowIfCancellation() {
-        if (this is CancellationException) throw this
-    }
+    internal fun Throwable.rethrowIfCancellation() = rethrowIfCancellation(this)
 
     /** Admits one UI mutation while keeping its execution in the caller/app-owned scope. */
     internal suspend fun <T> withMutationLockResult(
@@ -671,6 +668,7 @@ class ConversationController(
 
     internal val conversationAccountRef = accountRefOverride ?: appState.activeAccountRef
     internal val conversationRuntimeGeneration = appState.runtimeGeneration
+    internal val conversationMarmot = appState.marmotOrNull()
     internal val boundAccountRef: String?
         get() = conversationAccountRef
 
@@ -737,7 +735,7 @@ class ConversationController(
         appState.presentConversationTransient(accountRef, group.groupIdHex, title)
     }
 
-    internal val mediaUploadSessionEpoch = appState.mediaUploadSessionEpoch()
+    internal val mediaUploadSession = ConversationMediaSessionEpoch(appState.mediaUploadSessionEpoch())
     internal val messageById = linkedMapOf<String, AppMessageRecordFfi>()
     internal val timelineRecordIndex = TimelineRecordIndex()
     internal val timelineRecords: Map<String, TimelineMessageRecordFfi> get() = timelineRecordIndex.records
@@ -2094,11 +2092,7 @@ class ConversationController(
     internal fun retainThumbnail(
         messageIdHex: String,
         attachmentIndex: Int,
-    ): AutoCloseable? =
-        attachmentPresentation.retainThumbnail(
-            messageIdHex = messageIdHex,
-            attachmentIndex = attachmentIndex,
-        )
+    ): AutoCloseable? = attachmentPresentation.retainThumbnail(messageIdHex, attachmentIndex)
 
     /** Returns cached pixels together with the largest request they can satisfy. */
     internal fun thumbnailEntryFor(
@@ -2118,7 +2112,8 @@ class ConversationController(
         attachmentIndex: Int,
         bitmap: android.graphics.Bitmap,
         maxEdgePx: Int = dev.ipf.whitenoise.android.media.MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
-    ): Unit = attachmentPresentation.cacheThumbnail(messageIdHex, attachmentIndex, bitmap, maxEdgePx)
+        durationMs: Long = 0L,
+    ): Unit = attachmentPresentation.cacheThumbnail(messageIdHex, attachmentIndex, bitmap, maxEdgePx, durationMs)
 
     /** Resolves interactive attachment bytes through the bounded presentation owner. */
     suspend fun downloadAttachment(

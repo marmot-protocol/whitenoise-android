@@ -3,7 +3,9 @@ package dev.ipf.whitenoise.android.ui
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.LinkInteractionListener
 import dev.ipf.marmotkit.MarkdownDocumentFfi
@@ -50,6 +52,7 @@ internal data class MarkdownBodyContext(
     val linkListener: LinkInteractionListener,
     val mentionDisplayName: ((String) -> String?)?,
     val useDecorativeBackgrounds: Boolean,
+    val disclosureExpansion: SnapshotStateMap<String, Boolean>,
     val hiddenEventIds: Set<String> = emptySet(),
     val chatLinkTitle: ((String) -> String?)? = null,
 )
@@ -71,11 +74,21 @@ internal fun rememberMarkdownBodyContext(
     if (hiddenEventIds.isNotEmpty()) {
         LaunchedEffect(document) { scheduleNostrEventReferenceWarms(document) }
     }
-    return remember(linkListener, mentionDisplayName, useDecorativeBackgrounds, hiddenEventIds, inAppLinks) {
+    // A collapsed preview can remove a disclosure while the Markdown body stays mounted.
+    val disclosureExpansion = remember(document) { mutableStateMapOf<String, Boolean>() }
+    return remember(
+        linkListener,
+        mentionDisplayName,
+        useDecorativeBackgrounds,
+        disclosureExpansion,
+        hiddenEventIds,
+        inAppLinks,
+    ) {
         MarkdownBodyContext(
             linkListener,
             mentionDisplayName,
             useDecorativeBackgrounds,
+            disclosureExpansion,
             hiddenEventIds,
             inAppLinks?.chatTitle,
         )

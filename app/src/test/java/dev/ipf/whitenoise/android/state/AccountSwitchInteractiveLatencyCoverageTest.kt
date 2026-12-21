@@ -101,6 +101,8 @@ class AccountSwitchInteractiveLatencyCoverageTest {
             val identitiesStarted = CountDownLatch(1)
             val rowsOverlapped = AtomicBoolean()
             val identitiesOverlapped = AtomicBoolean()
+            val expectedPickerIds =
+                if (policy == INTERACTIVE_LOCAL_ROWS) listOf(ACCOUNT_B_ID, ACCOUNT_A_ID) else listOf(ACCOUNT_A_ID)
             val fixture =
                 NotificationBootstrapTestFixture(
                     context = context,
@@ -114,7 +116,7 @@ class AccountSwitchInteractiveLatencyCoverageTest {
                         listOf(presentedRow(label))
                     },
                     onIdentityPage = { ids ->
-                        if (ids == listOf(ACCOUNT_A_ID)) {
+                        if (ids == expectedPickerIds) {
                             identitiesStarted.countDown()
                             identitiesOverlapped.set(rowsStarted.await(5, TimeUnit.SECONDS))
                         }
@@ -131,7 +133,7 @@ class AccountSwitchInteractiveLatencyCoverageTest {
                             assertTrue("rows waited for identities", identitiesOverlapped.get())
                             assertTrue("identities waited for rows", rowsOverlapped.get())
                             val pages = fixture.identityProjectionPages.toList()
-                            assertEquals(1, pages.count { it == listOf(ACCOUNT_A_ID) })
+                            assertEquals(1, pages.count { it == expectedPickerIds })
                             if (policy == INTERACTIVE_LOCAL_ROWS) assertEquals(1, pages.size)
                         },
                     )
@@ -180,7 +182,7 @@ class AccountSwitchInteractiveLatencyCoverageTest {
                 assertTrue(withTimeout(3_000) { pending.await() })
                 assertEquals(1L, finished.count)
                 val snapshot = checkNotNull(app.consumeAccountSwitchLocalSnapshot(ACCOUNT_B))
-                assertEquals(listOf(ACCOUNT_A_ID), snapshot.profiles.map { it.accountIdHex })
+                assertEquals(listOf(ACCOUNT_B_ID, ACCOUNT_A_ID), snapshot.profiles.map { it.accountIdHex })
             } finally {
                 releaseRows.countDown()
                 releaseObsolete.countDown()

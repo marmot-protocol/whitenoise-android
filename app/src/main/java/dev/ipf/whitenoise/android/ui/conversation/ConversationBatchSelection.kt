@@ -63,19 +63,23 @@ internal fun rememberConversationBatchSelectionUiState(
     return remember(
         orderedSelections,
         appState,
-        appState.profileRevisionForCompose,
         composerGate,
         restrictLocalActions,
     ) {
         derivedStateOf(structuralEqualityPolicy()) {
+            val rawSelections = orderedSelections.value
             val selections =
                 if (composerGate == ComposerGate.COMPOSER) {
-                    orderedSelections.value
+                    rawSelections
                 } else {
-                    orderedSelections.value.map { selection ->
+                    rawSelections.map { selection ->
                         selection.copy(action = selection.action.copy(canDeleteForEveryone = false))
                     }
                 }
+            if (selections.isNotEmpty()) {
+                // Subscribe to profile updates only while at least one message is selected.
+                appState.profileRevisionForCompose
+            }
             val actionItems =
                 selections.map { selection ->
                     selection.action.copy(senderDisplayName = appState.displayName(selection.action.senderId))

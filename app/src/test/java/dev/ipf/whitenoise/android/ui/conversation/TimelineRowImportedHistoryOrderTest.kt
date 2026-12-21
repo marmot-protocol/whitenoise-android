@@ -85,7 +85,6 @@ class TimelineRowImportedHistoryOrderTest {
             onEmojiUsed = {},
             isActionMenuOpen = false,
             onActionMenuOpenChange = {},
-            onQuickReactionsSave = {},
             onReplyPreviewClick = {},
             composerGate = ComposerGate.COMPOSER,
             collapseLongMessages = false,

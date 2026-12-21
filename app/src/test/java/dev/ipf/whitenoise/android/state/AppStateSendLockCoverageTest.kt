@@ -60,15 +60,33 @@ class AppStateSendLockCoverageTest {
         )
     }
 
-    /** The gate sits inside the IO bridge and precedes each native mutation. */
+    /** The gate sits inside the IO bridge before native mutation, with reply locking narrowed to admission. */
     @Test
     fun notificationMutationsCheckAppLockAtNativeAdmission() {
         val source = notificationReplySource()
         val reply = appStateFunctionBody("sendNotificationReply", source)
-        assertTrue(reply.indexOf("withGroupCommitLock(account, group)") in 0 until reply.indexOf("marmotIo("))
+        val lockStart = reply.indexOf("withGroupCommitLock(account, group)")
+        assertTrue(lockStart in 0 until reply.indexOf("marmotIo("))
+        val lockedBlock = reply.kotlinBlockFrom(reply.indexOf('{', lockStart), "notification reply commit lock")
+        assertFalse(
+            "the per-group commit lock must never wrap completion-store I/O, recovery probes, or waits (#1752)",
+            "completionStore." in lockedBlock ||
+                "delay(" in lockedBlock ||
+                "timelineMessages(" in lockedBlock ||
+                "prepareAdmission(" in lockedBlock ||
+                "probeTokenStatus(" in lockedBlock ||
+                "recoverAmbiguous(" in lockedBlock ||
+                "awaitNotificationReplyEngineOwnership(" in lockedBlock ||
+                "localSendStatus(" in lockedBlock ||
+                "recoverExisting(" in lockedBlock,
+        )
+        assertTrue(
+            "native token admission must run inside the per-group commit lock",
+            "sendTextWithClientToken(" in lockedBlock,
+        )
         val mutations =
             listOf(
-                reply to "sendText(account, group, body)",
+                reply to "sendTextWithClientToken(account, group, body, clientToken)",
                 appStateFunctionBody("sendNotificationReaction", source) to "reactToMessage(",
                 appStateFunctionBody("markNotificationMessageReadIfAllowed", source) to "markTimelineMessageRead(",
             )
@@ -152,20 +170,52 @@ class AppStateSendLockCoverageTest {
         }
     }
 
+    /** Verifies ambiguous recovery propagates cancellation and never catches generic Exception/Throwable. */
+    @Test
+    fun recoverAmbiguousPropagatesCancellationAndRetriesUnreadableProbes() {
+        val source = notificationReplySource().motionOwnerSource()
+        val recoverBody = functionBodyIn(source, "recoverAmbiguous", includeDeclaration = true)
+        assertTrue(
+            "recoverAmbiguous must read status through readLocalSendStatus",
+            "readLocalSendStatus(" in recoverBody,
+        )
+        assertFalse(
+            "recoverAmbiguous must never catch generic Exception or Throwable around suspending probes",
+            Regex("""catch\s*\([^)]*:\s*(Exception|Throwable)\b""").containsMatchIn(recoverBody),
+        )
+        assertTrue(
+            "unreadable probes in recoverAmbiguous must stay indeterminate instead of rethrowing failure",
+            "if (probe.isFailure) return NotificationReplyAdmission.Indeterminate" in recoverBody,
+        )
+        val localSendSource = controllersSource().resolveSibling("LocalSendRecovery.kt").motionOwnerSource()
+        val readBody = functionBodyIn(localSendSource, "readLocalSendStatus", includeDeclaration = true)
+        assertTrue("readLocalSendStatus must use runCatchingCancellable", "runCatchingCancellable" in readBody)
+    }
+
+    /** Verifies canonical message IDs persist before an accepted-pending reply reports success. */
     @Test
     fun acceptedPendingNotificationReplyPersistsItsCanonicalIdBeforeReturning() {
+        val source = notificationReplySource().motionOwnerSource()
         val body = appStateFunctionBody("sendNotificationReply", notificationReplySource())
-        val sendIndex = body.indexOf("sendText(account, group, body)")
-        val persistIndex = body.indexOf("completionStore.markCommittedMessage", startIndex = sendIndex)
-        val guard = "if (!committed) return@withGroupCommitLock NotificationReplySendOutcome.RetryableFailure"
-        val guardIndex = body.indexOf(guard, startIndex = persistIndex)
-        val outcomeIndex = body.indexOf("committedReplyOutcome(summary.acceptDisposition)", startIndex = guardIndex)
+        val sendIndex = body.indexOf("sendTextWithClientToken(account, group, body, clientToken)")
+        val finalizeCallIndex = body.indexOf("bridge.finalizeAdmission(", startIndex = sendIndex)
+        val finalizeBody = functionBodyIn(source, "finalizeAdmission", includeDeclaration = true)
+        val persistIndex = finalizeBody.indexOf("completionStore.markCommittedMessage")
+        val guardIndex = finalizeBody.indexOf("if (committed)", startIndex = persistIndex)
+        val outcomeIndex =
+            finalizeBody.indexOf("committedReplyOutcome(summary.acceptDisposition)", startIndex = guardIndex)
+        val failureIndex =
+            finalizeBody.indexOf("NotificationReplySendOutcome.RetryableFailure", startIndex = outcomeIndex)
         assertTrue(
             "an accepted-pending reply must persist MDK's canonical id before reporting " +
                 "success, so crash recovery cannot resend it",
-            sendIndex >= 0 && persistIndex > sendIndex && guardIndex > persistIndex && outcomeIndex > guardIndex,
+            sendIndex >= 0 &&
+                finalizeCallIndex > sendIndex &&
+                persistIndex >= 0 &&
+                guardIndex > persistIndex &&
+                outcomeIndex > guardIndex &&
+                failureIndex > outcomeIndex,
         )
-        val source = notificationReplySource().motionOwnerSource()
         val outcome = functionBodyIn(source, "committedReplyOutcome", includeDeclaration = true)
         assertTrue(
             "the committed pending disposition must be reported as accepted",

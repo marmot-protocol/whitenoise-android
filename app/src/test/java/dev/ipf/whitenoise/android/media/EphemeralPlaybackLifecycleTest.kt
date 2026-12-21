@@ -7,7 +7,9 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AttachmentKindFfi
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
+import dev.ipf.whitenoise.android.state.verifiedTestPhoto
 import dev.ipf.whitenoise.android.ui.conversation.media.HoldCacheFileWhileComposed
 import dev.ipf.whitenoise.android.ui.conversation.media.RetireEphemeralPlaybackFileOnDispose
 import dev.ipf.whitenoise.android.ui.conversation.media.cachedVideoAttachmentFile
@@ -105,6 +107,27 @@ class EphemeralPlaybackLifecycleTest {
                 videoFirst.name,
                 videoSecond.name,
             )
+        }
+
+    /** A received voice note verified by MDK as an MP4 container (MediaRecorder's MPEG-4/AAC output) still plays. */
+    @Test
+    fun receivedVoiceNoteVerifiedAsMp4ContainerMaterializesForPlayback() =
+        runTest {
+            val voiceRef = ephemeralTestReference("audio/mp4", sourceEpoch = 7uL, ciphertextSha256 = "cd".repeat(32))
+            val verified =
+                verifiedTestPhoto().copy(
+                    kind = AttachmentKindFfi.MP4,
+                    declaredMediaType = "audio/mp4",
+                    fileName = "voice.m4a",
+                )
+
+            val file =
+                materializeVoiceAttachmentSource(context, "received-voice", 0, voiceRef) {
+                    AttachmentPlaintext.Bytes(byteArrayOf(1, 2, 3, 4), verified)
+                }
+
+            assertTrue(file.exists())
+            assertTrue(EphemeralPlaybackStore.retireIfTracked(file))
         }
 
     /** Stopping, completing, or replacing voice playback deletes the ephemeral plaintext voice file immediately. */

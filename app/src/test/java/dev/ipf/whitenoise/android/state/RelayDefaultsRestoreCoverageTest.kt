@@ -31,9 +31,9 @@ class RelayDefaultsRestoreCoverageTest {
         assertFalse("Restore must not read the projected defaults", projectedDefaults.containsMatchIn(body))
     }
 
-    /** Only the missing-list repair (#3818) seeds a list from projected `defaultRelays`. */
+    /** No write seeds a relay list from the cached projection’s `defaultRelays`. */
     @Test
-    fun onlyTheMissingListRepairSeedsAListFromProjectedDefaults() {
+    fun noWriteSeedsAListFromProjectedDefaults() {
         val seeded =
             appMainKotlinFiles()
                 .flatMap { file ->
@@ -46,7 +46,7 @@ class RelayDefaultsRestoreCoverageTest {
                             .map { (start, _) -> "${file.name}:${text.enclosingFunction(start)}" }
                     }
                 }.toList()
-        assertEquals(listOf("AppStateRelayLists.kt:publishMissingAccountRelayKinds"), seeded)
+        assertTrue("Unexpected default relay writes: $seeded", seeded.isEmpty())
     }
 
     /** Only `whiteNoiseDefaultRelays` reads the NIP-65 constant, so every path publishes the same split. */

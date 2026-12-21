@@ -312,7 +312,6 @@ internal fun LiveForwardBubbleHost(
                     onEmojiUsed = {},
                     isActionMenuOpen = menuOpen,
                     onActionMenuOpenChange = onMenuOpenChange,
-                    onQuickReactionsSave = {},
                     onReplyPreviewClick = {},
                     showSenderAvatar = false,
                 )

@@ -54,13 +54,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageSearch
-import dev.ipf.whitenoise.android.core.RecentEmojiList
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
+import dev.ipf.whitenoise.android.state.QUICK_REACTION_SETTING
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
@@ -76,12 +76,13 @@ import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sendSticker
+import dev.ipf.whitenoise.android.state.settingForChat
 import dev.ipf.whitenoise.android.state.snapshotReply
 import dev.ipf.whitenoise.android.state.timelineMayContainHiddenRows
 import dev.ipf.whitenoise.android.state.timelineMayHaveRetentionExpiries
 import dev.ipf.whitenoise.android.state.transcriptPresentationNeedsRetry
 import dev.ipf.whitenoise.android.state.unreadCountDivergenceReport
-import dev.ipf.whitenoise.android.ui.RecentEmojiPreferences
+import dev.ipf.whitenoise.android.ui.LocalRecentEmojiRecentsOwner
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchFilterPicker
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
 import dev.ipf.whitenoise.android.ui.chats.isBrowsingAttachments
@@ -131,16 +132,13 @@ import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerSheet
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
 import dev.ipf.whitenoise.android.ui.group.isCurrentGroupMutationOwner
 import dev.ipf.whitenoise.android.ui.group.rememberGroupAddMemberDraft
-import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedMediaTilesState
-import dev.ipf.whitenoise.android.ui.medialibrary.toConversationViewerPages
+import dev.ipf.whitenoise.android.ui.medialibrary.rememberConversationViewerPages
 import dev.ipf.whitenoise.android.ui.rememberRecentEmojiRecentsOwner
 import dev.ipf.whitenoise.android.ui.settings.ChatComposerToolbarPage
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 import dev.ipf.whitenoise.android.ui.settings.SettingsCardMorph
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberConversationMediaViewerSessionState as rememberViewerSession
 
@@ -612,14 +610,6 @@ internal fun ConversationScreen(
     val indicatorItemCount =
         renderedTimeline.size + trailingRowCount + olderHeaderCount +
             inlineTopErrorCount + groupRecoveryCount + (if (hasRetentionHistoryBoundary) 1 else 0) + 1
-    // Held, not read: the tiles rebuild off the main thread after every timeline change, and only an open media
-    // viewer needs them, so their arrival recomposes the viewer rather than the whole conversation.
-    val conversationMedia =
-        rememberSharedMediaTilesState(
-            controller = controller,
-            appState = appState,
-            myAccountId = conversationSelfAccountIdHex,
-        )
     val mediaCacheRevisionState = appState.mediaCacheRevision.collectAsState()
     val forwardEligibilityExpiries =
         remember(renderedTimeline) {
@@ -1050,20 +1040,14 @@ internal fun ConversationScreen(
     // stalls the conversation screen's first frame. See #147.
     val recentEmojiRecentsOwner = rememberRecentEmojiRecentsOwner(context)
     val quickReactionEmojisState =
-        remember(context) {
-            mutableStateOf(RecentEmojiList.DefaultQuickChoices)
-        }
-    var quickReactionEmojis by quickReactionEmojisState
-    var quickReactionEmojisTouched by remember(context) { mutableStateOf(false) }
-    LaunchedEffect(context) {
-        val quick =
-            withContext(Dispatchers.IO) {
-                RecentEmojiPreferences.loadQuickReactions(context)
-            }
-        if (!quickReactionEmojisTouched) {
-            quickReactionEmojis = quick
-        }
-    }
+        rememberUpdatedState(
+            appState
+                .settingForChat(
+                    QUICK_REACTION_SETTING,
+                    controller.group.groupIdHex,
+                    controller.boundAccountRef,
+                ).value,
+        )
     // Selected-but-not-yet-sent attachments live in `staged`: an image album or documents that ship as one
     // message via `mediaSender.sendStagedAttachments`, persisted across process death (issue #531).
     val staged =
@@ -1278,15 +1262,6 @@ internal fun ConversationScreen(
             resolveScrollAnchorIndex = ::resolveScrollAnchorIndex,
             freezeRoutePresentation = freezeRoutePresentation,
         )
-
-    /** Persists the chosen quick-reaction emojis. */
-    fun saveQuickReactionEmojis(choices: List<String>) {
-        quickReactionEmojisTouched = true
-        scope.launch {
-            quickReactionEmojis =
-                withContext(Dispatchers.IO) { RecentEmojiPreferences.saveQuickReactions(context, choices) }
-        }
-    }
 
     /** Captures current mention geometry after each suspended positioning step. */
     fun mentionJumpLayout(
@@ -2280,8 +2255,6 @@ internal fun ConversationScreen(
         rememberLatestTranscriptActions(
             object : ConversationTranscriptActions {
                 override fun clearSelectedText() = clearTextSelection()
-
-                override fun saveQuickReactions(choices: List<String>) = saveQuickReactionEmojis(choices)
             },
         )
     val rows =
@@ -2374,47 +2347,52 @@ internal fun ConversationScreen(
         )
     ComposerSendMotionMediaGate(composerSendMotion, mediaViewerSessionState, sendMotionEnabled)
 
-    ConversationMotionHost(composerSendMotion, controller, surfaceMotionEnabled, settingsMotion, chrome) {
-        FocusedMessageScaffold(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .then(
-                        if (presentedImeBottom != null) {
-                            Modifier
-                                .heldImeBottomPadding(presentedImeBottom)
-                                .consumeHeldImeInsets()
-                        } else {
-                            Modifier
-                        },
-                    ).dismissTextSelectionOnOutsideTap(
-                        active = textSelectionMessageId != null,
-                        selectedBoundsInWindow = textSelectionBubbleBounds,
-                        onDismiss = ::clearTextSelection,
-                    ),
-            // The transcript consumes IME insets; the composer bottom bar is the sole
-            // owner of keyboard padding so the reply-preview chip and input row move
-            // as one cluster (#895, #1109).
-            contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-            // The transcript's own notice row is this screen's banner slot (#3312).
-            topNoticeSlot = false,
-            topBar = { ConversationTopBarSlot(appState, controller, batch, search, chrome, input, header, barActions) },
-            bottomBar = {
-                ConversationBottomBarSlot(
-                    appState,
-                    controller,
-                    context,
-                    batch,
-                    search,
-                    chrome,
-                    focus,
-                    input,
-                    attachments,
-                    routes,
-                    barActions,
-                )
-            },
-        ) { padding -> ConversationTranscriptContent(padding, transcript) }
+    CompositionLocalProvider(LocalRecentEmojiRecentsOwner provides recentEmojiRecentsOwner) {
+        ConversationMotionHost(composerSendMotion, controller, surfaceMotionEnabled, settingsMotion, chrome) {
+            FocusedMessageScaffold(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (presentedImeBottom != null) {
+                                Modifier
+                                    .heldImeBottomPadding(presentedImeBottom)
+                                    .consumeHeldImeInsets()
+                            } else {
+                                Modifier
+                            },
+                        ).dismissTextSelectionOnOutsideTap(
+                            active = textSelectionMessageId != null,
+                            selectedBoundsInWindow = textSelectionBubbleBounds,
+                            onDismiss = ::clearTextSelection,
+                        ),
+                // The transcript consumes IME insets; the composer bottom bar is the sole
+                // owner of keyboard padding so the reply-preview chip and input row move
+                // as one cluster (#895, #1109).
+                contentWindowInsets =
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                // The transcript's own notice row is this screen's banner slot (#3312).
+                topNoticeSlot = false,
+                topBar = {
+                    ConversationTopBarSlot(appState, controller, batch, search, chrome, input, header, barActions)
+                },
+                bottomBar = {
+                    ConversationBottomBarSlot(
+                        appState,
+                        controller,
+                        context,
+                        batch,
+                        search,
+                        chrome,
+                        focus,
+                        input,
+                        attachments,
+                        routes,
+                        barActions,
+                    )
+                },
+            ) { padding -> ConversationTranscriptContent(padding, transcript) }
+        }
     }
 
     /** Hosts the dialogs, sheets and pickers that overlay the transcript, plus the media draft and viewer sessions. */
@@ -2604,9 +2582,8 @@ internal fun ConversationScreen(
         if (mediaOwnerCurrent) {
             ConversationMediaViewerSessionHost(mediaViewerSessionState) { active ->
                 val request = active.request
-                val conversationVisuals = conversationMedia.value.visuals
                 val conversationVisualPages =
-                    remember(conversationVisuals) { conversationVisuals.toConversationViewerPages() }
+                    rememberConversationViewerPages(controller, appState, conversationSelfAccountIdHex)
                 ConversationMediaViewer(
                     controller = controller,
                     appState = appState,

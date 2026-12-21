@@ -12,10 +12,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.navigation.FloatingControlGap
 import dev.ipf.whitenoise.android.ui.navigation.FloatingControlVisibility
 import dev.ipf.whitenoise.android.ui.navigation.floatingDictationCapsuleClearance
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
  * The transcript's bottom-end navigation controls — Resume read-aloud follow, the mention chip and
@@ -34,7 +34,7 @@ internal fun BoxScope.ConversationNavigationStack(
                 Modifier
                     .align(Alignment.BottomEnd)
                     .padding(bottom = composerOverlap)
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = WhiteNoiseSpacing.ConversationContentInset)
                     .padding(bottom = FloatingControlGap)
                     .floatingDictationCapsuleClearance(),
             horizontalAlignment = Alignment.End,

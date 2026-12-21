@@ -13,6 +13,15 @@
         ]
       },
       {
+        "surface": "setting:quick_reactions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
+        "anchor": "R.string.quick_reactions",
+        "test_ids": [
+          "MSG-005",
+          "SET-042"
+        ]
+      },
+      {
         "surface": "setting:appearance_enter_help",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
         "anchor": "R.string.appearance_enter_help",

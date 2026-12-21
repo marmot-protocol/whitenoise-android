@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.state.ConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationGroupStateSubscription
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.mediaUploadSessionEpoch
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.ConversationSurfaceState
@@ -79,8 +80,12 @@ class ShellEarlyOpenDetailsContractTest {
         appState.mutationsScope.cancel()
     }
 
-    /** The other account's conversation is open and its switch is still pending when the reader opens details. */
-    @Test fun detailsOpenedBeforeTheSwitchLandsCloseWhenTheConversationIsRebuilt() {
+    /**
+     * Details opened before a cross-account switch lands stay hidden until activation finishes, then
+     * draw on the preserved early-opened controller (with its adopted media epoch and retained state),
+     * and Back returns cleanly to the target account's transcript.
+     */
+    @Test fun detailsOpenedBeforeTheSwitchLandsRevealOnThePreservedController() {
         mountShellWithTheTap()
         awaitCondition("the conversation never opened ahead of the switch") { openedAheadOfTheSwitch() }
         assertEquals(NotificationRouteHarness.SOURCE_ACCOUNT, appState.activeAccountRef)
@@ -93,18 +98,25 @@ class ShellEarlyOpenDetailsContractTest {
         assertEquals(SHARED_GROUP, holder.selectedChat.value?.id)
         assertSame(earlyController, appState.attachedConversationControllers().single())
         activationHold.read(0).release.countDown()
-        awaitCondition("the switch never landed on a rebuilt chat") { landedOnAnotherController(earlyController) }
+        awaitCondition("the switch never landed with details revealed on the preserved chat") {
+            landedWithDetailsOnPreservedController(earlyController)
+        }
         repeat(SETTLE_PUMPS) { pump() }
-        assertFalse("details must stay closed after the switch lands", tagShown(DETAILS_TAG))
-        assertTrue(transcriptShown())
-        assertEquals(1, composed(hasText(TARGET_ACCOUNT_MESSAGE, substring = true)))
-        assertEquals(0, composed(hasText(SOURCE_ACCOUNT_MESSAGE, substring = true)))
+        assertTrue("details should draw once the pinned account is active", tagShown(DETAILS_TAG))
         assertEquals(SHARED_GROUP, holder.selectedChat.value?.id)
         assertEquals(earlyContext, holder.selectedChatOpenContext.value)
         assertEquals(MainSection.Chats.name, holder.sectionState.sectionName)
         val landed = appState.attachedConversationControllers().single()
-        assertNotSame(earlyController, landed)
+        assertSame(earlyController, landed)
         assertEquals(TARGET_ACCOUNT, landed.boundAccountRef)
+        assertEquals(appState.mediaUploadSessionEpoch(), landed.mediaUploadSessionEpoch)
+        assertSame(appState.optimisticMessages(TARGET_ACCOUNT, SHARED_GROUP), landed.optimisticMessages)
+        Espresso.pressBack()
+        awaitCondition("Back never returned to the preserved conversation") { transcriptShown() }
+        assertFalse(tagShown(DETAILS_TAG))
+        assertEquals(1, composed(hasText(TARGET_ACCOUNT_MESSAGE, substring = true)))
+        assertEquals(0, composed(hasText(SOURCE_ACCOUNT_MESSAGE, substring = true)))
+        assertSame(earlyController, appState.attachedConversationControllers().single())
     }
 
     /** What is composed while the switch is still held. */
@@ -297,10 +309,10 @@ class ShellEarlyOpenDetailsContractTest {
         return held && holder.selectedChat.value?.id == SHARED_GROUP && transcriptShown()
     }
 
-    /** True once the target account is active and the revealed conversation runs on a controller other than [early]. */
-    private fun landedOnAnotherController(early: ConversationController): Boolean {
+    /** True once the target account is active and details draw on the preserved [early] controller. */
+    private fun landedWithDetailsOnPreservedController(early: ConversationController): Boolean {
         val current = appState.attachedConversationControllers().singleOrNull()
-        return appState.activeAccountRef == TARGET_ACCOUNT && transcriptShown() && current != null && current !== early
+        return appState.activeAccountRef == TARGET_ACCOUNT && tagShown(DETAILS_TAG) && current === early
     }
 
     /** True once the conversation transcript is revealed. */

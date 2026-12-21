@@ -60,6 +60,14 @@
         "test_ids": [
           "MSG-008"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateNotificationContent.kt",
+        "surface": "Text receipts and attachment scheduling",
+        "anchor": "it.values.firstOrNull() == \"imeta\"",
+        "test_ids": [
+          "MED-036"
+        ]
       }
     ]
   }

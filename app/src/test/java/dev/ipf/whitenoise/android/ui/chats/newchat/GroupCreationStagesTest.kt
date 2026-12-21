@@ -173,7 +173,10 @@ class GroupCreationStagesTest {
                                 assertEquals("accepted", it)
                                 // MDK's report wins over a roster that happens to list everyone.
                                 val skipped = owner.takeSkippedMembers(SUBMITTED, listOf("self", "alice", "bob")) { it }
-                                assertEquals(AppText.Plain("bob"), skipped)
+                                assertEquals(
+                                    AppText.Resource(R.string.group_member_skipped_not_ready, listOf("bob")),
+                                    skipped,
+                                )
                                 assertEquals(
                                     R.string.toast_some_members_not_added,
                                     createdGroupNoticeTitle(showCreatedToast = false, skipped = skipped),
@@ -203,7 +206,10 @@ class GroupCreationStagesTest {
         val owner = GroupCreationSession { true }
         val outcomes = listOf(MemberResolutionOutcomeFfi("bob", MemberResolutionStatusFfi.MISSING_KEY_PACKAGE, 0u))
         owner.acceptCreatedGroup("accepted", outcomes) { it }
-        assertEquals(AppText.Plain("bob"), owner.takeSkippedMembers(SUBMITTED, listOf("self", "alice", "bob")) { it })
+        assertEquals(
+            AppText.Resource(R.string.group_member_skipped_not_ready, listOf("bob")),
+            owner.takeSkippedMembers(SUBMITTED, listOf("self", "alice", "bob")) { it },
+        )
         assertNull(owner.takeSkippedMembers(SUBMITTED, listOf("self", "alice", "bob")) { it })
     }
 
