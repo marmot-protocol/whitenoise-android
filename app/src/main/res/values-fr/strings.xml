@@ -2689,6 +2689,11 @@
     <string name="group_change_continue_anyway">Continuer quand même</string>
     <string name="group_change_refused_title">Un relais a refusé votre dernière modification</string>
     <string name="group_change_refused_message">Au moins un relais de ce groupe a définitivement refusé votre dernière modification. Si vous continuez, les membres qui n’utilisent que ce relais pourraient ne pas la recevoir ni pouvoir suivre le groupe. Attendre n’y changera rien. Continuer masque aussi l’avertissement dans cette discussion.</string>
+    <string name="group_pending_commit_sending_title">Modification du groupe en cours d’envoi</string>
+    <string name="group_pending_commit_sending_body">La dernière modification de ce groupe est toujours en cours d’envoi aux relais. Vous pourrez effectuer d’autres modifications une fois l’envoi terminé.</string>
+    <string name="group_pending_commit_stuck_title">La modification du groupe prend plus de temps que prévu</string>
+    <string name="group_pending_commit_stuck_body">Les relais n’ont pas encore confirmé la dernière modification de ce groupe. White Noise continue d’essayer en arrière-plan. Vous pourrez effectuer d’autres modifications une fois l’envoi terminé.</string>
+
     <string name="group_commit_refused_title">Modification du groupe refusée</string>
     <string name="group_commit_refused_relay_too_large">%1$s a refusé une modification du groupe que vous avez faite, car elle était trop volumineuse. Les membres qui utilisent uniquement ce relais risquent de ne pas la recevoir.</string>
     <string name="group_commit_refused_relay">%1$s a refusé une modification du groupe que vous avez faite. Les membres qui utilisent uniquement ce relais risquent de ne pas la recevoir.</string>

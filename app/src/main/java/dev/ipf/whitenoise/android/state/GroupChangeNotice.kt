@@ -308,7 +308,7 @@ internal class ShownQueuedRefusals(
 }
 
 /** Changes MDK sends for its own upkeep of a group or the account's devices, which the user never asked for. */
-private val UPKEEP_INTENT_KINDS =
+internal val UPKEEP_INTENT_KINDS =
     setOf(
         "recover_members",
         "add_own_account_devices",

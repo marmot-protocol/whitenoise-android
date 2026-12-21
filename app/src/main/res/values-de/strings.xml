@@ -2703,6 +2703,11 @@
     <string name="group_change_continue_anyway">Trotzdem fortfahren</string>
     <string name="group_change_refused_title">Ein Relay hat Ihre letzte Änderung abgelehnt</string>
     <string name="group_change_refused_message">Mindestens ein Relay dieser Gruppe hat Ihre letzte Änderung endgültig abgelehnt. Mitglieder, die nur dieses Relay nutzen, erhalten sie womöglich nicht und können der Gruppe nicht folgen, wenn Sie fortfahren. Warten hilft hier nicht. Fortfahren blendet auch die Warnung in diesem Chat aus.</string>
+    <string name="group_pending_commit_sending_title">Gruppenänderung wird noch gesendet</string>
+    <string name="group_pending_commit_sending_body">Die letzte Änderung an dieser Gruppe wird noch an die Relays gesendet. Sobald sie gesendet wurde, kannst du weitere Änderungen vornehmen.</string>
+    <string name="group_pending_commit_stuck_title">Gruppenänderung dauert länger als üblich</string>
+    <string name="group_pending_commit_stuck_body">Die Relays haben die letzte Änderung an dieser Gruppe noch nicht bestätigt. White Noise versucht es im Hintergrund weiter. Sobald sie gesendet wurde, kannst du weitere Änderungen vornehmen.</string>
+
     <string name="group_commit_refused_title">Gruppenänderung abgelehnt</string>
     <string name="group_commit_refused_relay_too_large">%1$s hat eine Gruppenänderung von dir abgelehnt, weil sie zu groß war. Mitglieder, die nur dieses Relay nutzen, erhalten sie möglicherweise nicht.</string>
     <string name="group_commit_refused_relay">%1$s hat eine Gruppenänderung von dir abgelehnt. Mitglieder, die nur dieses Relay nutzen, erhalten sie möglicherweise nicht.</string>

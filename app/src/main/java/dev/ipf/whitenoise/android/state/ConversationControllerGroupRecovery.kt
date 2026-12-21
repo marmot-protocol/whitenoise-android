@@ -505,7 +505,10 @@ internal class ConversationGroupRecovery(
         while (currentCoroutineContext().isActive && ownsStream()) {
             val event = stream.next() ?: return
             val groupUpdated = event.isGroupStateUpdateFor(account, groupId)
-            if (groupUpdated || event.isAccountDevicesEpochChange(account, groupId)) {
+            if (groupUpdated ||
+                event.isAccountDevicesEpochChange(account, groupId) ||
+                event.isGroupPendingCommitChange(account, groupId)
+            ) {
                 if (!invalidateEligibility()) return
                 if (groupUpdated) requestGroupConvergenceRead()
             }
