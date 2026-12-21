@@ -133,7 +133,7 @@ internal suspend fun ConversationController.sendSticker(
     sticker: StickerFfi,
     reply: ReplySnapshot,
 ): Boolean {
-    val account = boundAccountRef?.takeIf { canSendMessages } ?: return false
+    val account = boundAccountRef?.takeIf { canSendWithSeededMembership } ?: return false
     val replyTags = replyTagsForSend(reply).getOrNull()
     return if (replyTags == null) {
         false
@@ -142,7 +142,7 @@ internal suspend fun ConversationController.sendSticker(
         val token = UUID.randomUUID().toString()
         try {
             appState.withGroupCommitLock(account, groupId) {
-                check(canSendMessages)
+                check(canSendWithSeededMembership)
                 appState.marmotIo {
                     admitLocalSend(account, groupId, token, probeExistingAdmission = false) {
                         submitTaggedSticker(account, groupId, StickerKey.from(sticker).ref, replyTags, token)

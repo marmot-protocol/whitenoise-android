@@ -93,6 +93,14 @@
         "test_ids": [
           "MED-059"
         ]
+      },
+      {
+        "surface": "Cold-chat voice recording admits positively seeded members immediately via canSendWithSeededMembership",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationVoiceCapture.kt",
+        "anchor": "controller.canSendWithSeededMembership",
+        "test_ids": [
+          "MED-008"
+        ]
       }
     ]
   },

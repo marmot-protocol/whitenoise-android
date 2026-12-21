@@ -23,7 +23,7 @@ suspend fun ConversationController.editMessage(
     content: String,
 ) {
     val account = conversationAccountRef ?: return
-    if (!canSendMessages) return
+    if (!canSendWithSeededMembership) return
     val target = targetMessageId.takeIf { it.isNotBlank() } ?: return
     val trimmed = content.trim()
     if (trimmed.isEmpty()) return
