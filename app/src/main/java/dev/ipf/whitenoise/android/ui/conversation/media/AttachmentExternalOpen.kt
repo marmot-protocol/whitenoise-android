@@ -15,10 +15,11 @@ import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
+import dev.ipf.whitenoise.android.media.exportFileName
+import dev.ipf.whitenoise.android.media.exportMime
 import dev.ipf.whitenoise.android.media.recordSharedMediaMessageFile
 import dev.ipf.whitenoise.android.media.scheduleSharedFileCleanup
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
-import dev.ipf.whitenoise.android.media.verifiedMime
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -366,8 +367,8 @@ internal suspend fun openAttachmentExternally(
             val classification =
                 withContext(Dispatchers.IO) {
                     classifyAttachmentOpen(
-                        mediaType = verification?.verifiedMime ?: mediaType,
-                        fileName = verification?.fileName ?: fileName,
+                        mediaType = verification?.exportMime ?: mediaType,
+                        fileName = verification?.exportFileName ?: fileName,
                         selfUpdateEnabled = selfUpdateEnabled,
                         isValidAndroidPackage = { isValidAndroidPackage(completeSource) },
                     )

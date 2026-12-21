@@ -22,6 +22,7 @@ internal interface HandoffTransferControl : AutoCloseable {
 }
 
 /** Production wrapper around MDK's [MediaFileTransferControlFfi]. */
+@Suppress("MissingUseCall") // Owned and closed by NativeHandoffTransferControl.close().
 internal class NativeHandoffTransferControl(
     val ffi: MediaFileTransferControlFfi = MediaFileTransferControlFfi(),
 ) : HandoffTransferControl {

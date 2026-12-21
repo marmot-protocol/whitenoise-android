@@ -403,6 +403,7 @@ class AttachmentHandoffRetirementTest {
         val inFlight =
             InFlightHandoffControl(
                 accountRef = "alice",
+                groupIdHex = GROUP_HEX,
                 messageIdHex = MSG_A,
                 sourceMessageIdHex = MSG_A,
                 ciphertextSha256 = null,

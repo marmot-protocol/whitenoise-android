@@ -321,11 +321,14 @@ internal suspend fun stageMessageShareStreams(
         if (protectedFiles.isNotEmpty()) scheduleSharedFileCleanup(context)
         val stagedFiles = protectedFiles.toList()
         val readyHandoffs = acquiredHandoffs.toList()
-        withContext(NonCancellable + Dispatchers.IO) {
-            protectedFiles.forEach(AttachmentPlaintextCache::finishPublication)
-            protectedFiles.clear()
-            acquiredHandoffs.clear()
+        if (protectedFiles.isNotEmpty()) {
+            withContext(NonCancellable + Dispatchers.IO) {
+                protectedFiles.forEach(AttachmentPlaintextCache::finishPublication)
+            }
         }
+        currentCoroutineContext().ensureActive()
+        protectedFiles.clear()
+        acquiredHandoffs.clear()
         return StagedMessageShareStreams(streams, stagedFiles, readyHandoffs) {
             forgetSharedMediaMessageFiles(context, stagedFiles)
         }

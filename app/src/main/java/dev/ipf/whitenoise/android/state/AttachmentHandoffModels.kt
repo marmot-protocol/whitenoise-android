@@ -3,10 +3,13 @@
 package dev.ipf.whitenoise.android.state
 
 import android.net.Uri
+import dev.ipf.marmotkit.AttachmentKindFfi
+import dev.ipf.marmotkit.AttachmentOpenClassFfi
 import dev.ipf.marmotkit.AttachmentVerificationFfi
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.RegisteredAttachmentHandoff
+import dev.ipf.whitenoise.android.media.exportMime
 import kotlinx.coroutines.Job
 import java.io.File
 import java.util.Locale
@@ -16,6 +19,7 @@ internal const val DEFAULT_MAX_DISPATCHED_HANDOFF_BYTES: Long = 512L * 1024L * 1
 internal const val DEFAULT_MAX_DISPATCHED_HANDOFF_LEASES: Int = 64
 internal const val MAX_COORDINATOR_REMOVAL_FENCES = 512
 internal const val MAX_COORDINATOR_REBINDS = 256
+private const val VCARD_HANDOFF_MIME = "text/vcard"
 
 /** Mutable tracking record for one active handoff handle in [AttachmentHandoffCoordinator]. */
 internal data class TrackedHandoff(
@@ -27,6 +31,7 @@ internal data class TrackedHandoff(
 /** Active in-flight copy control and settlement job tracked for cancellation, rebind, and retirement awaits. */
 internal class InFlightHandoffControl(
     val accountRef: String,
+    val groupIdHex: String?,
     messageIdHex: String?,
     sourceMessageIdHex: String?,
     ciphertextSha256: String?,
@@ -79,10 +84,11 @@ internal class InFlightHandoffControl(
         }
     }
 
-    /** Captures this acquisition's current account and message identity for pending release retries. */
+    /** Captures this acquisition's current account, group, and message identity for pending release retries. */
     fun releaseIdentity(): HandoffReleaseIdentity =
         HandoffReleaseIdentity(
             accountRef = accountRef,
+            groupIdHex = groupIdHex,
             attachmentIndex = attachmentIndex,
             messageIdHex = messageIdHex,
             sourceMessageIdHex = sourceMessageIdHex,
@@ -90,14 +96,21 @@ internal class InFlightHandoffControl(
         )
 }
 
-/** Ownership and message identity retained through async release and pending retry queues. */
+/** Ownership, group, and message identity retained through async release and pending retry queues. */
 internal data class HandoffReleaseIdentity(
     val accountRef: String,
+    val groupIdHex: String? = null,
     val attachmentIndex: Int = -1,
     val messageIdHex: String? = null,
     val sourceMessageIdHex: String? = null,
     val ciphertextSha256: String? = null,
 ) {
+    /** True when this identity matches [account] and [normalizedGroupId]. */
+    fun matchesGroup(
+        account: String,
+        normalizedGroupId: String,
+    ): Boolean = accountRef == account && groupIdHex?.trim()?.equals(normalizedGroupId, ignoreCase = true) == true
+
     /** True when this identity matches [account] and any removed message ID or ciphertext hash. */
     fun matchesMessage(
         account: String,
@@ -160,25 +173,60 @@ internal data class RemovedHandoffFence(
     val removedHashes: Set<String>,
 )
 
+/** Coordinator-owned group removal fence preventing in-flight opens from escaping [retireGroupAndAwait]. */
+internal data class RemovedGroupHandoffFence(
+    val generation: Long,
+    val accountRef: String,
+    val groupIdHex: String,
+)
+
 /** Bounded in-memory record of a pending-to-confirmed message ID rebind for in-flight opens. */
 internal data class ReboundHandoffTarget(
     val confirmedMessageIdHex: String,
     val ciphertextSha256ByIndex: List<String>,
 )
 
+/** Normalized inputs describing one message or draft handoff acquisition before fence capture. */
+internal data class HandoffAcquisitionSpec(
+    val accountRef: String,
+    val groupIdHex: String? = null,
+    val messageIdHex: String? = null,
+    val sourceMessageIdHex: String? = null,
+    val ciphertextSha256: String? = null,
+    val attachmentIndex: Int = -1,
+    val messageFenceGeneration: Long? = null,
+    val mimeTypeOverride: String? = null,
+    val isStillWanted: () -> Boolean = { true },
+)
+
 /** Captured ownership and removal fences evaluated before and after a shielded native open. */
 internal data class AcquisitionContext(
     val accountRef: String,
+    val groupIdHex: String?,
     val messageIdHex: String?,
     val sourceMessageIdHex: String?,
     val ciphertextSha256: String?,
     val attachmentIndex: Int,
     val messageFenceGeneration: Long?,
+    val mimeTypeOverride: String?,
     val coordinatorRemovalGeneration: Long,
     val accountGeneration: Long,
     val globalGeneration: Long,
     val isStillWanted: () -> Boolean,
 )
+
+/** Resolves the provider-served MIME type, allowing `text/vcard` only for verified plain-text documents. */
+internal fun resolveHandoffServedMime(
+    verification: AttachmentVerificationFfi,
+    mimeTypeOverride: String?,
+): String {
+    val normalizedOverride = mimeTypeOverride?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)
+    val vcardAllowed =
+        normalizedOverride == VCARD_HANDOFF_MIME &&
+            verification.kind == AttachmentKindFfi.PLAIN_TEXT &&
+            verification.openClass == AttachmentOpenClassFfi.DOCUMENT
+    return if (vcardAllowed) VCARD_HANDOFF_MIME else verification.exportMime
+}
 
 /** True when any recorded message ID or ciphertext hash matches a removed/expired target set. */
 internal fun matchesRemovedHandoffTarget(
@@ -240,6 +288,7 @@ internal data class MessageHandoffRequest(
     val target: NativeAttachmentTarget,
     val ciphertextSha256: String? = null,
     val messageFenceGeneration: Long = AttachmentCachePublication.captureMessageFence(),
+    val mimeTypeOverride: String? = null,
     val isStillWanted: () -> Boolean = { true },
 )
 
@@ -248,6 +297,7 @@ internal data class DraftHandoffRequest(
     val accountRef: String,
     val revision: MessageDraftRevisionFfi,
     val attachmentId: String,
+    val groupIdHex: String? = null,
     val isStillWanted: () -> Boolean = { true },
 )
 

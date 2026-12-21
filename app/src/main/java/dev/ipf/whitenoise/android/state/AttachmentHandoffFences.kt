@@ -13,10 +13,21 @@ import java.util.concurrent.atomic.AtomicLong
 internal class AttachmentHandoffFences {
     private val removalFenceSequence = AtomicLong()
     private val removalFences = ArrayDeque<RemovedHandoffFence>()
+    private val groupRemovalFences = ArrayDeque<RemovedGroupHandoffFence>()
     private val reboundMessages = LinkedHashMap<String, ReboundHandoffTarget>()
 
     /** Returns the current monotonically increasing coordinator removal generation. */
     fun currentRemovalGeneration(): Long = removalFenceSequence.get()
+
+    /** Records a bounded coordinator-owned group removal fence for ([accountRef], [normalizedGroupId]). */
+    fun recordGroupRemoval(
+        accountRef: String,
+        normalizedGroupId: String,
+    ) {
+        val generation = removalFenceSequence.incrementAndGet()
+        if (groupRemovalFences.size >= MAX_COORDINATOR_REMOVAL_FENCES) groupRemovalFences.removeFirst()
+        groupRemovalFences.addLast(RemovedGroupHandoffFence(generation, accountRef, normalizedGroupId))
+    }
 
     /** Records a bounded coordinator-owned removal fence for [accountRef]. */
     fun recordRemoval(
@@ -104,6 +115,20 @@ internal class AttachmentHandoffFences {
         return retiredRemoved
     }
 
+    /** True if a coordinator group-removal fence newer than [sinceGeneration] matches ([accountRef], [groupIdHex]). */
+    fun hasMatchingGroupRemoval(
+        accountRef: String,
+        groupIdHex: String?,
+        sinceGeneration: Long,
+    ): Boolean {
+        val normalized = groupIdHex?.trim()?.lowercase(Locale.ROOT) ?: return false
+        return groupRemovalFences.any { fence ->
+            fence.generation > sinceGeneration &&
+                fence.accountRef == accountRef &&
+                fence.groupIdHex == normalized
+        }
+    }
+
     /** True if a coordinator removal fence newer than [sinceGeneration] matches the target. */
     fun hasMatchingRemoval(
         accountRef: String,
@@ -151,4 +176,47 @@ internal class AttachmentHandoffFences {
                 )
         if (removed) inFlight.cancel()
     }
+}
+
+/** Selects and removes the oldest prior dispatched handles exceeding byte or lease-count bounds under lock. */
+internal fun selectDispatchedEvictionsLocked(
+    trackedHandles: MutableMap<String, TrackedHandoff>,
+    registry: AttachmentHandoffRegistry,
+    protectedTokens: Set<String>,
+    maxDispatchedBytes: Long,
+    maxDispatchedLeases: Int,
+): List<RegisteredAttachmentHandoff> {
+    val dispatched = trackedHandles.values.filter { it.dispatched }.sortedBy { it.dispatchSeq }
+    var totalBytes = dispatched.sumOf { it.entry.byteCount }
+    var totalCount = dispatched.size
+    val evictable = dispatched.filter { it.entry.token !in protectedTokens }
+    val evicted = mutableListOf<RegisteredAttachmentHandoff>()
+    for (candidate in evictable) {
+        if (totalBytes <= maxDispatchedBytes && totalCount <= maxDispatchedLeases) break
+        trackedHandles.remove(candidate.entry.token)
+        registry.unregister(candidate.entry.token)
+        evicted += candidate.entry
+        totalBytes = (totalBytes - candidate.entry.byteCount).coerceAtLeast(0L)
+        totalCount -= 1
+    }
+    return evicted
+}
+
+/** Removes and unregisters every tracked handle matching [match] while holding the coordinator lock. */
+internal fun removeTrackedHandlesLocked(
+    trackedHandles: MutableMap<String, TrackedHandoff>,
+    registry: AttachmentHandoffRegistry,
+    match: (RegisteredAttachmentHandoff) -> Boolean,
+): List<RegisteredAttachmentHandoff> {
+    val removed = mutableListOf<RegisteredAttachmentHandoff>()
+    val iterator = trackedHandles.entries.iterator()
+    while (iterator.hasNext()) {
+        val (token, tracked) = iterator.next()
+        if (match(tracked.entry)) {
+            iterator.remove()
+            registry.unregister(token)
+            removed += tracked.entry
+        }
+    }
+    return removed
 }

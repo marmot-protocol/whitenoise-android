@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.os.Build
 import dev.ipf.marmotkit.AttachmentDeclaredMatchFfi
@@ -15,6 +16,7 @@ import dev.ipf.marmotkit.AttachmentVerificationFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
+import dev.ipf.whitenoise.android.media.AttachmentHandoffProvider
 import dev.ipf.whitenoise.android.media.AttachmentHandoffRegistry
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.attachmentHandoffAccountsRoot
@@ -29,12 +31,16 @@ import dev.ipf.whitenoise.android.state.NativeAttachmentTarget
 import dev.ipf.whitenoise.android.state.clearAndroidAppData
 import dev.ipf.whitenoise.android.ui.common.useTestWorkManager
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.attachmentReference
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -43,6 +49,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -267,6 +274,118 @@ class AttachmentHandoffFlowsTest {
             assertTrue(AttachmentHandoffRegistry.shared.snapshot().isEmpty())
         }
 
+    /** Verifies cancelling stageMessageShareStreams before return still releases acquired handoffs in finally. */
+    @Test
+    fun stageMessageShareStreamsCancellationStillReleasesAcquiredHandoffs() =
+        runBlocking {
+            val released = CopyOnWriteArrayList<String>()
+            val releaseLatch = CountDownLatch(1)
+            val acquired = CompletableDeferred<Unit>()
+            val proceed = CompletableDeferred<Unit>()
+            val f1 = createHandoffFile("acct1", LEASE_1, "one.pdf", "one".encodeToByteArray())
+            val coordinator =
+                newCoordinator(
+                    records = mapOf(0 to (LEASE_1 to (f1 to pdfVerification("one.pdf")))),
+                    released = released,
+                    onReleased = { if (it == LEASE_1) releaseLatch.countDown() },
+                )
+            val sources =
+                listOf(
+                    MessageShareAttachmentSource.Confirmed(0, pdfRef("one.pdf"), MSG_A),
+                    MessageShareAttachmentSource.Confirmed(1, pdfRef("two.pdf"), MSG_A),
+                )
+
+            val job =
+                async(Dispatchers.Default) {
+                    stageMessageShareStreams(
+                        context = app,
+                        accountRef = "alice",
+                        sources = sources,
+                        acquireHandoff = { source ->
+                            if (source.attachmentIndex == 0) {
+                                coordinator.acquireMessageHandoff(messageRequest(index = 0)).also {
+                                    acquired.complete(Unit)
+                                }
+                            } else {
+                                proceed.await()
+                                null
+                            }
+                        },
+                    ) { error("must not fall back after cancellation") }
+                }
+            acquired.await()
+            job.cancel()
+            assertTrue(runCatching { job.await() }.exceptionOrNull() is CancellationException)
+            assertTrue("cancelled share must release acquired lease", releaseLatch.await(5, TimeUnit.SECONDS))
+            assertEquals(listOf(LEASE_1), released)
+        }
+
+    /** Verifies confirmed vCard handoffs serve text/vcard while non-text kinds ignore a vCard override. */
+    @Test
+    fun confirmedVcardHandoffServesTextVcardWhileNonTextIgnoresOverride() =
+        runBlocking {
+            val vcardBytes = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Alice\r\nEND:VCARD\r\n".encodeToByteArray()
+            val vcfFile = createHandoffFile("acct1", LEASE_1, "alice.vcf", vcardBytes)
+            val jpgFile = createHandoffFile("acct1", LEASE_2, "photo.jpg", "jpg".encodeToByteArray())
+            val coordinator =
+                newCoordinator(
+                    records =
+                        mapOf(
+                            0 to (LEASE_1 to (vcfFile to textVerification("alice.vcf"))),
+                            1 to (LEASE_2 to (jpgFile to jpegVerification("photo.jpg"))),
+                        ),
+                    released = CopyOnWriteArrayList(),
+                )
+            val authority = attachmentHandoffAuthority(app)
+            val info = app.packageManager.resolveContentProvider(authority, PackageManager.GET_META_DATA)!!
+            val provider = Robolectric.buildContentProvider(AttachmentHandoffProvider::class.java).create(info).get()
+
+            val vcardHandoff =
+                coordinator.acquireMessageHandoff(messageRequest(index = 0).copy(mimeTypeOverride = "text/vcard"))!!
+            assertEquals("text/vcard", vcardHandoff.verifiedMime)
+            assertEquals("text/vcard", provider.getType(vcardHandoff.uri))
+            assertArrayEquals(arrayOf("text/vcard"), provider.getStreamTypes(vcardHandoff.uri, "text/vcard"))
+            provider.openTypedAssetFile(vcardHandoff.uri, "text/vcard", null).use { afd ->
+                assertArrayEquals(vcardBytes, afd.createInputStream().use { it.readBytes() })
+            }
+
+            val jpgHandoff =
+                coordinator.acquireMessageHandoff(messageRequest(index = 1).copy(mimeTypeOverride = "text/vcard"))!!
+            assertEquals("image/jpeg", jpgHandoff.verifiedMime)
+            assertEquals("image/jpeg", provider.getType(jpgHandoff.uri))
+        }
+
+    /** Verifies audio-only MP4 uses audio/mp4 and .m4a consistently across provider, confirmation, and open intent. */
+    @Test
+    fun audioOnlyMp4ExternalOpenAndConfirmationMatchProviderAudioMime() =
+        runBlocking {
+            val file = createHandoffFile("acct1", LEASE_1, "voice.mp4", "ftyp".encodeToByteArray())
+            val coordinator =
+                newCoordinator(
+                    records = mapOf(0 to (LEASE_1 to (file to audioOnlyMp4Verification("voice.mp4")))),
+                    released = CopyOnWriteArrayList(),
+                )
+            val authority = attachmentHandoffAuthority(app)
+            val info = app.packageManager.resolveContentProvider(authority, PackageManager.GET_META_DATA)!!
+            val provider = Robolectric.buildContentProvider(AttachmentHandoffProvider::class.java).create(info).get()
+
+            val handoff = coordinator.acquireMessageHandoff(messageRequest(index = 0))!!
+            val handoffFile = AttachmentHandoffFile(handoff)
+            assertEquals("audio/mp4", provider.getType(handoff.uri))
+            assertEquals("voice.m4a", handoff.displayName)
+
+            val prompt = resolveExternalOpenConfirmationPrompt(handoffFile, "audio/mp4", "voice.m4a")
+            assertNotNull(prompt)
+            assertEquals("audio/mp4", prompt!!.verifiedMime)
+            assertEquals("voice.m4a", prompt.fileName)
+
+            val result = openAttachmentExternally(app, handoffFile, "audio/mp4", "voice.m4a")
+            assertEquals(OpenAttachmentResult.Opened, result)
+            val launched = shadowOf(app).nextStartedActivity
+            assertEquals("audio/mp4", launched.type)
+            assertEquals(handoff.uri, launched.data)
+        }
+
     /** Builds a coordinator backed by [records] for flow tests. */
     private fun newCoordinator(
         records: Map<Int, Pair<String, Pair<File, AttachmentVerificationFfi>>>,
@@ -424,6 +543,26 @@ class AttachmentHandoffFlowsTest {
                 kind = AttachmentKindFfi.JPEG,
                 declaredMatch = AttachmentDeclaredMatchFfi.MATCHES,
                 declaredMediaType = "image/jpeg",
+                openClass = AttachmentOpenClassFfi.MEDIA,
+                fileName = fileName,
+            )
+
+        /** Builds a verified plain-text verdict (used by confirmed `.vcf` cards). */
+        fun textVerification(fileName: String) =
+            AttachmentVerificationFfi(
+                kind = AttachmentKindFfi.PLAIN_TEXT,
+                declaredMatch = AttachmentDeclaredMatchFfi.MATCHES,
+                declaredMediaType = "text/vcard",
+                openClass = AttachmentOpenClassFfi.DOCUMENT,
+                fileName = fileName,
+            )
+
+        /** Builds a verified audio-only MP4 voice-note verdict. */
+        fun audioOnlyMp4Verification(fileName: String) =
+            AttachmentVerificationFfi(
+                kind = AttachmentKindFfi.MP4,
+                declaredMatch = AttachmentDeclaredMatchFfi.MATCHES,
+                declaredMediaType = "audio/mp4",
                 openClass = AttachmentOpenClassFfi.MEDIA,
                 fileName = fileName,
             )

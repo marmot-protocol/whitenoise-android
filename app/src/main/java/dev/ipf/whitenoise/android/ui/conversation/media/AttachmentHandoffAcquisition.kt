@@ -30,6 +30,7 @@ internal suspend fun acquireAttachmentHandoffForTransfer(
     transfer: AttachmentTransferRequest,
     reference: MediaAttachmentReferenceFfi,
     messageFenceGeneration: Long = AttachmentCachePublication.captureMessageFence(),
+    mimeTypeOverride: String? = null,
     isStillWanted: () -> Boolean = { true },
     downloadIfMissing: (suspend () -> Unit)? = null,
 ): OwnedAttachmentHandoff? {
@@ -41,6 +42,7 @@ internal suspend fun acquireAttachmentHandoffForTransfer(
             target = target,
             ciphertextSha256 = reference.ciphertextSha256,
             messageFenceGeneration = messageFenceGeneration,
+            mimeTypeOverride = mimeTypeOverride,
             isStillWanted = isStillWanted,
         )
     appState.attachmentHandoffs.acquireMessageHandoff(request)?.let { return it }
@@ -62,27 +64,33 @@ internal suspend fun acquireMediaFileForExternalOpen(
     reference: MediaAttachmentReferenceFfi,
     mine: Boolean,
     removalFence: AttachmentRemovalFence? = null,
+    mimeTypeOverride: String? = null,
 ): File {
     val retained = retainedMediaFileBytes(controller, messageIdHex, attachmentIndex, mine)
     if (retained != null) {
         return materializeDocumentFile(context, controller, messageIdHex, attachmentIndex, reference, retained)
     }
+    val resolvedReference =
+        authoritativeVisualMediaReference(reference, mine) {
+            controller.authoritativeAttachmentReference(messageIdHex, attachmentIndex, reference)
+        }
     val transfer = controller.attachmentTransferRequest(messageIdHex, attachmentIndex)
     val handoff =
         transfer?.let {
             acquireAttachmentHandoffForTransfer(
                 appState = controller.appState,
                 transfer = it,
-                reference = reference,
+                reference = resolvedReference,
                 messageFenceGeneration = removalFence?.generation ?: AttachmentCachePublication.captureMessageFence(),
+                mimeTypeOverride = mimeTypeOverride,
                 isStillWanted = { removalFence?.isCurrent() != false },
                 downloadIfMissing = {
-                    controller.enqueueInteractiveAttachmentDownload(messageIdHex, attachmentIndex, reference)
+                    controller.enqueueInteractiveAttachmentDownload(messageIdHex, attachmentIndex, resolvedReference)
                     controller
                         .downloadAttachmentSource(
                             messageIdHex = messageIdHex,
                             attachmentIndex = attachmentIndex,
-                            reference = reference,
+                            reference = resolvedReference,
                             priority = AttachmentDownloadPriority.Interactive,
                             requireVerification = true,
                         ).useClosingOffMain { }
@@ -97,7 +105,7 @@ internal suspend fun acquireMediaFileForExternalOpen(
             controller = controller,
             messageIdHex = messageIdHex,
             attachmentIndex = attachmentIndex,
-            reference = reference,
+            reference = resolvedReference,
             retained = null,
             requireVerification = true,
         )
@@ -114,6 +122,7 @@ internal suspend fun acquireMediaFileForExternalOpenOrNull(
     reference: MediaAttachmentReferenceFfi,
     mine: Boolean,
     removalFence: AttachmentRemovalFence? = null,
+    mimeTypeOverride: String? = null,
 ): File? =
     runCatchingCancellable {
         acquireMediaFileForExternalOpen(
@@ -124,6 +133,7 @@ internal suspend fun acquireMediaFileForExternalOpenOrNull(
             reference = reference,
             mine = mine,
             removalFence = removalFence,
+            mimeTypeOverride = mimeTypeOverride,
         )
     }.onFailure {
         Log.w("MediaFileBubble", "attachment_download_failed")
@@ -134,7 +144,7 @@ internal suspend fun acquireMediaFileForExternalOpenOrNull(
  * path when MDK does not yet hold the body locally. Returns null for unconfirmed optimistic in-memory bytes so
  * callers retain legacy fallback staging.
  */
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "MissingUseCall") // useClosingOffMain closes the resolved AttachmentPlaintext.
 internal suspend fun acquireAttachmentHandoffForShare(
     controller: ConversationController,
     messageIdHex: String,

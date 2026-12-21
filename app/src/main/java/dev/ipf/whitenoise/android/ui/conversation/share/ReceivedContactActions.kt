@@ -212,12 +212,13 @@ private suspend fun executeReceivedContactAction(
                 materializeMediaFile(context, controller, messageIdHex, attachmentIndex, reference, mine)
             } else {
                 acquireMediaFileForExternalOpenOrNull(
-                    context,
-                    controller,
-                    messageIdHex,
-                    attachmentIndex,
-                    reference,
-                    mine,
+                    context = context,
+                    controller = controller,
+                    messageIdHex = messageIdHex,
+                    attachmentIndex = attachmentIndex,
+                    reference = reference,
+                    mine = mine,
+                    mimeTypeOverride = VCARD_MIME_TYPE,
                 )
             }
         try {

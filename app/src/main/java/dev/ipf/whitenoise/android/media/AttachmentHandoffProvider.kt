@@ -26,6 +26,7 @@ class AttachmentHandoffProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
 
     /** Serves only [OpenableColumns.DISPLAY_NAME] and [OpenableColumns.SIZE] for a validated live token. */
+    @Suppress("MissingUseCall") // Caller owns and closes the returned Cursor.
     override fun query(
         uri: Uri,
         projection: Array<out String>?,

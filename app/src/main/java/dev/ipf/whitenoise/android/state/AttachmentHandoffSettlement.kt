@@ -48,6 +48,15 @@ internal class AttachmentHandoffSettlement(
             release.identity.matchesMessage(accountRef, removedIds, removedHashes)
         }
 
+    /** Snapshots in-flight async releases matching ([accountRef], [normalizedGroupId]) while holding [stateLock]. */
+    fun snapshotMatchingGroupInFlightReleasesLocked(
+        accountRef: String,
+        normalizedGroupId: String,
+    ): List<TrackedAsyncRelease> =
+        inFlightAsyncReleases.filter { release ->
+            release.identity.matchesGroup(accountRef, normalizedGroupId)
+        }
+
     /** Updates message identity tags on in-flight releases and pending retry queues while holding [stateLock]. */
     fun rebindInFlightReleasesLocked(
         tempKey: String,
@@ -85,6 +94,7 @@ internal class AttachmentHandoffSettlement(
                     identity =
                         HandoffReleaseIdentity(
                             accountRef = entry.accountRef,
+                            groupIdHex = entry.groupIdHex,
                             attachmentIndex = entry.attachmentIndex,
                             messageIdHex = entry.messageIdHex,
                             sourceMessageIdHex = entry.sourceMessageIdHex,
@@ -177,7 +187,8 @@ internal class AttachmentHandoffSettlement(
         matches: (HandoffReleaseIdentity) -> Boolean,
     ): Boolean {
         var allSucceeded = true
-        pendingRetryRevocations.entries.toList().forEach { (uri, identity) ->
+        pendingRetryRevocations.keys.toList().forEach { uri ->
+            val identity = pendingRetryRevocations[uri] ?: return@forEach
             if (uri in skipUris || !matches(identity)) return@forEach
             val ok =
                 runCatching { revokeGrant(uri) }
@@ -187,7 +198,8 @@ internal class AttachmentHandoffSettlement(
                     }.isSuccess
             if (ok) pendingRetryRevocations.remove(uri)
         }
-        pendingRetryReleases.entries.toList().forEach { (leaseId, identity) ->
+        pendingRetryReleases.keys.toList().forEach { leaseId ->
+            val identity = pendingRetryReleases[leaseId] ?: return@forEach
             if (leaseId in skipLeases || !matches(identity)) return@forEach
             if (!releaseNativeLeaseWithRetry({ pendingRetryReleases[leaseId] ?: identity }, leaseId, onFailure)) {
                 allSucceeded = false

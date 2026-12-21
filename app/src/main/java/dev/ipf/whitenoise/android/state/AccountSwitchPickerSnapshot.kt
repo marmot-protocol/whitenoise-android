@@ -16,6 +16,13 @@ internal fun WhiteNoiseAppState.clearPreviousAccountState(preserveRetainedAccoun
     notificationDelivery.localNotificationSettings = null
 }
 
+/** Retires prior-account handoffs and clears in-memory and cross-account caches when activating a new identity. */
+internal fun WhiteNoiseAppState.clearStateForCreatedIdentity(newAccountRef: String) {
+    attachmentHandoffs.retireAccountsExcept(newAccountRef)
+    clearInMemoryMediaCaches()
+    clearCrossAccountCaches()
+}
+
 /** An authoritative profile edit can land while rows, avatars or shortcut removal are pending. */
 internal fun WhiteNoiseAppState.latestPickerProfiles(snapshot: AccountSwitchLocalSnapshot): AccountSwitchLocalSnapshot {
     val revisions = snapshot.pickerRevisions

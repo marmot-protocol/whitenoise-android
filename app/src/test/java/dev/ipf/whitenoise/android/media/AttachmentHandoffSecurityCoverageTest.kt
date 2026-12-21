@@ -54,6 +54,19 @@ class AttachmentHandoffSecurityCoverageTest {
         val switchSnapshot =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AccountSwitchPickerSnapshot.kt")
         assertTrue("attachmentHandoffs.retireAccountsExcept(preserveRetainedAccountRef)" in switchSnapshot)
+        assertTrue("attachmentHandoffs.retireAccountsExcept(newAccountRef)" in switchSnapshot)
+
+        val appState = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt")
+        assertTrue("clearStateForCreatedIdentity(summary.label)" in appState)
+
+        val groupRemoval = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/GroupLocalRemoval.kt")
+        assertTrue("attachmentHandoffs.retireGroupAndAwait(account, groupIdHex)" in groupRemoval)
+
+        val acquisition =
+            appModuleSource(
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentHandoffAcquisition.kt",
+            )
+        assertTrue("authoritativeVisualMediaReference(" in acquisition)
 
         val mediaWipe = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppStateMediaWipe.kt")
         assertTrue("attachmentHandoffs.fenceAccount(accountRef)" in mediaWipe)
