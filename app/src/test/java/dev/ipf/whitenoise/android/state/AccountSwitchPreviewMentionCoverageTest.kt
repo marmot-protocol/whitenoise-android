@@ -108,7 +108,7 @@ class AccountSwitchPreviewMentionCoverageTest {
             }
         }
 
-    /** Mentions past the row's painted text do not use up the preload cap before a later row's visible mention. */
+    /** Mentions past the row's preview budget do not use up the preload cap before a later row's visible mention. */
     @Test
     fun previewMentionCapCountsOnlyMentionsTheRowPaints() {
         val hidden = (0 until 32).map { "npub1" + it.toString().padStart(58, 'h') }

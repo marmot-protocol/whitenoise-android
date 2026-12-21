@@ -28,9 +28,10 @@ internal class SwitchPreviewMentions(
 }
 
 /**
- * Distinct mention references within the text [rows]' previews can paint, in row order. Each preview runs
- * through the row's own flattener with empty names, the shortest a resolved mention can render, so text
- * past the row's character budget spends none of the preload cap.
+ * Distinct mention references the row flattener reaches in [rows]' previews, in row order. Each preview runs
+ * through the row's own flattener with empty names, the shortest a resolved mention can render, so text past
+ * a block's character budget spends none of the preload cap. The flattener gives each block the full budget
+ * before trimming the joined text, so a later block can still count mentions the row trims.
  */
 internal fun previewMentionReferences(rows: Iterable<ChatListRowFfi>): List<String> {
     val references = LinkedHashSet<String>()
