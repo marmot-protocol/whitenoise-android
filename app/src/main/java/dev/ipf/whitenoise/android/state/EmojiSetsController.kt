@@ -210,14 +210,17 @@ internal class EmojiSetsController(
     suspend fun discover(search: String) {
         if (state.discovering) return
         val query = search.trim().ifBlank { null }
+        var succeeded = false
         operate {
+            invalidateSuggestions()
             heldSyncNotice = null
             val complete = backend.discover(query)
             this.search = query
             refresh()
             if (!complete) state = state.copy(notice = EmojiSetNotice.DiscoveryIncomplete)
+            succeeded = true
         }
-        if (query == null) loadSuggestions()
+        if (succeeded && query == null) loadSuggestions()
     }
 
     /**
@@ -227,7 +230,8 @@ internal class EmojiSetsController(
      */
     @Suppress("TooGenericExceptionCaught") // Any failure leaves only the retryable notice.
     suspend fun loadSuggestions() {
-        if (!personalList || closed || state.suggestions.loading) return
+        if (!personalList || closed || state.searched) return
+        if (state.busy || state.discovering || state.suggestions.loading) return
         val read = ++suggestionReads
         state = state.copy(suggestions = state.suggestions.copy(loading = true, notice = null))
         val next =
@@ -243,6 +247,12 @@ internal class EmojiSetsController(
         state = state.copy(suggestions = next.copy(installing = state.suggestions.installing))
     }
 
+    /** Retires a list read before discovery or a row decision changes the metadata it could overwrite. */
+    private fun invalidateSuggestions() {
+        suggestionReads++
+        state = state.copy(suggestions = state.suggestions.copy(loading = false))
+    }
+
     /**
      * Syncs the unfiltered listing without locking the rows, then rereads the projection. True when every relay
      * answered. Starting it clears the opening read's notice. Its own notice waits until no preview or operation
@@ -251,6 +261,7 @@ internal class EmojiSetsController(
     @Suppress("TooGenericExceptionCaught") // Failure only leaves the local projection, which Refresh retries.
     suspend fun discoverInBackground(): Boolean {
         if (closed || state.busy || state.discovering) return false
+        invalidateSuggestions()
         heldSyncNotice = null
         state = state.copy(discovering = true, notice = null)
         var notice: EmojiSetNotice? = null
@@ -330,8 +341,10 @@ internal class EmojiSetsController(
         set: EmojiSetFfi,
         suggested: Boolean,
     ) = operate(set, suggested) {
+        if (suggested) invalidateSuggestions()
         val current = backend.current(set.coordinate)
         if (closed) return@operate
+        if (suggested && current?.installed != null) refresh()
         if (current == null || current.eventIdHex != set.eventIdHex) {
             showVersion(set.coordinate, current, suggested)
             state = state.copy(notice = if (current == null) EmojiSetNotice.NotFound else EmojiSetNotice.Changed)
@@ -342,7 +355,6 @@ internal class EmojiSetsController(
         if (installed != null &&
             (installed.eventIdHex == current.eventIdHex || !installed.updateAvailable)
         ) {
-            if (suggested) refresh()
             return@operate
         }
         val result = installWithProgress(current, row = set.coordinate.takeIf { suggested })
@@ -360,6 +372,7 @@ internal class EmojiSetsController(
     ) {
         state =
             if (suggested) {
+                invalidateSuggestions()
                 state.copy(suggestions = state.suggestions.replacing(coordinate, current))
             } else {
                 state.copy(preview = current)
@@ -462,6 +475,7 @@ internal class EmojiSetsController(
         } catch (_: MarmotKitException.EmojiSetInstallCancelled) {
             state = state.copy(notice = EmojiSetNotice.Cancelled)
         } catch (_: MarmotKitException.EmojiSetNotFound) {
+            if (suggested && set != null) showVersion(set.coordinate, null, true)
             state = state.copy(notice = EmojiSetNotice.NotFound)
         } catch (_: Exception) {
             state = state.copy(notice = EmojiSetNotice.Error)
@@ -492,6 +506,7 @@ internal class EmojiSetsController(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
+            if (suggested && set != null) showVersion(set.coordinate, null, true)
             // Keep the changed-version notice and require reopening the set.
         }
     }

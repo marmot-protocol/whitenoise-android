@@ -15,7 +15,6 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -287,12 +286,23 @@ private fun EmojiSetBrowser(
     // Search results replace the library, so the pre-installed rows return when the search is cleared.
     val listedBuiltins = builtinSets.takeIf { !state.searched }
     val suggested = if (suggestions != null) state.suggestedSets() else emptyList()
+    val showingSuggestions =
+        suggestions != null &&
+            !state.searched &&
+            (suggested.isNotEmpty() || state.suggestions.loading || state.suggestions.notice != null)
     SettingsList {
         item { EmojiSetQuery(field, busy = loading, onSearch = onSearch) }
-        // A suggestion's install shows its progress on its own row.
-        item { EmojiSetStatus(state, syncing = state.discovering, showProgress = state.suggestions.installing == null) }
+        // Keep progress and Cancel reachable even if the installing row is no longer listed.
+        item {
+            EmojiSetStatus(
+                state,
+                syncing = state.discovering,
+                showProgress = suggested.none { it.coordinate == state.suggestions.installing },
+                onCancel = onCancel,
+            )
+        }
         // A failed or partial discovery shows only its notice, never the "no sets" message (#3882).
-        if (!loading && suggested.isEmpty() && state.showsNoSets(builtinsListed = listedBuiltins != null)) {
+        if (!loading && !showingSuggestions && state.showsNoSets(builtinsListed = listedBuiltins != null)) {
             item {
                 WhiteNoiseEmptyState(
                     title = stringResource(R.string.emoji_sets_title),
@@ -303,7 +313,7 @@ private fun EmojiSetBrowser(
         // Installed sets, then relay results, under the sticker browser's headings (#3882).
         val (installed, discovered) = state.sets.partition { it.installed != null }
         emojiSetSection(R.string.emoji_sets_section_installed, installed, state.busy, onShow, listedBuiltins)
-        if (suggestions != null) emojiSetSuggestions(state, suggested, onShow, suggestions, onCancel)
+        if (suggestions != null && !state.searched) emojiSetSuggestions(state, suggested, onShow, suggestions, onCancel)
         val suggestedCoordinates = suggested.mapTo(HashSet()) { it.coordinate }
         val discover = discovered.filter { it.coordinate !in suggestedCoordinates }
         emojiSetSection(R.string.emoji_sets_section_discover, discover, state.busy, onShow)
@@ -343,38 +353,6 @@ private fun EmojiSetQuery(
             Text(findLabel)
         }
     }
-}
-
-/** Renders progress, including the browser's opening sync, and the typed result of the most recent operation. */
-@Composable
-internal fun EmojiSetStatus(
-    state: EmojiSetsState,
-    syncing: Boolean = false,
-    showProgress: Boolean = true,
-) {
-    if (showProgress) {
-        val progress = state.progress
-        val modifier = Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
-        if (progress != null && progress.totalEmoji > 0u) {
-            LinearProgressIndicator(
-                progress = { progress.completedEmoji.toFloat() / progress.totalEmoji.toFloat() },
-                modifier = modifier,
-            )
-        } else if (state.busy || syncing) {
-            LinearProgressIndicator(modifier = modifier)
-        }
-    }
-    val notice =
-        when (state.notice) {
-            EmojiSetNotice.Error -> R.string.emoji_sets_error
-            EmojiSetNotice.NotFound -> R.string.emoji_sets_not_found
-            EmojiSetNotice.Changed -> R.string.emoji_sets_changed
-            EmojiSetNotice.Cancelled -> R.string.emoji_sets_cancelled
-            EmojiSetNotice.DiscoveryIncomplete -> R.string.emoji_sets_discovery_incomplete
-            null -> null
-        }
-    notice?.let { SettingsExplainer(stringResource(it)) }
-    state.installedWithSkips?.let { SettingsExplainer(pluralStringResource(R.plurals.emoji_sets_skipped, it, it)) }
 }
 
 /** The set's title, else a readable identifier, else "Untitled set"; never a raw key or random identifier. */

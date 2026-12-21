@@ -58,6 +58,7 @@ class EmojiSetSuggestionsScreenshotTest : ShotsComposeTest() {
         assertEquals("The title opens the preview", listOf(Garden.coordinate), shown)
     }
 
+    /** The same installed, suggested and discovered rows retain contrast in dark mode. */
     @Test fun populatedDark() {
         render(populated(), dark = true)
         capture("populated_dark")
@@ -115,6 +116,90 @@ class EmojiSetSuggestionsScreenshotTest : ShotsComposeTest() {
         render(EmojiSetsState(sets = listOf(Installed), suggestions = EmojiSetSuggestions(listOf(Installed))))
         composeRule.onNodeWithText(context.getString(R.string.emoji_sets_section_suggested)).assertDoesNotExist()
         composeRule.onNodeWithTag(EMOJI_SET_SUGGESTIONS_RETRY_TEST_TAG).assertDoesNotExist()
+    }
+
+    /** Search never shows a personal-list status, including a pending read or retryable notices. */
+    @Test fun searchHidesLoadingSuggestions() {
+        assertSearchHidesSuggestions(EmojiSetSuggestions(loading = true))
+    }
+
+    /** A search cannot expose a Retry for an unrelated personal-list error. */
+    @Test fun searchHidesErrorSuggestions() {
+        assertSearchHidesSuggestions(EmojiSetSuggestions(notice = EmojiSetSuggestionNotice.Error))
+    }
+
+    /** Incomplete personal-list metadata stays out of search results. */
+    @Test fun searchHidesIncompleteSuggestions() {
+        assertSearchHidesSuggestions(EmojiSetSuggestions(notice = EmojiSetSuggestionNotice.Incomplete))
+    }
+
+    /** Pending and failed personal reads do not claim that the library is empty. */
+    @Test fun loadingSuggestionsSuppressEmptyState() {
+        assertSuggestionsSuppressEmpty(EmojiSetSuggestions(loading = true))
+    }
+
+    /** An unavailable personal list must not be presented as an empty library. */
+    @Test fun errorSuggestionsSuppressEmptyState() {
+        assertSuggestionsSuppressEmpty(EmojiSetSuggestions(notice = EmojiSetSuggestionNotice.Error))
+    }
+
+    /** An incomplete read keeps its notice instead of claiming there are no sets. */
+    @Test fun incompleteSuggestionsSuppressEmptyState() {
+        assertSuggestionsSuppressEmpty(EmojiSetSuggestions(notice = EmojiSetSuggestionNotice.Incomplete))
+    }
+
+    /** Discovery must finish before Retry can read the personal list. */
+    @Test fun retryWaitsForDiscovery() {
+        val suggestions = EmojiSetSuggestions(notice = EmojiSetSuggestionNotice.Error)
+        render(EmojiSetsState(discovering = true, suggestions = suggestions))
+        composeRule.onNodeWithTag(EMOJI_SET_SUGGESTIONS_RETRY_TEST_TAG).assertIsNotEnabled()
+    }
+
+    /** A refreshing list cannot start an install or navigate through a stale suggestion. */
+    @Test fun refreshingSuggestionsDisableRowActions() {
+        render(EmojiSetsState(suggestions = EmojiSetSuggestions(candidates = listOf(Garden), loading = true)))
+        composeRule.onNodeWithTag(emojiSetSuggestionInstallTestTag(Garden.coordinate)).assertIsNotEnabled()
+        composeRule.onNodeWithText("Garden").assertIsNotEnabled()
+    }
+
+    /** Cancel stays reachable when an installing suggestion disappears from the visible list. */
+    @Test fun missingInstallingRowKeepsCancel() {
+        var cancels = 0
+        render(
+            EmojiSetsState(
+                busy = true,
+                progress = EmojiSetInstallProgressFfi(1u, 2u, 0u),
+                suggestions = EmojiSetSuggestions(installing = Garden.coordinate),
+            ),
+            onCancel = { cancels++ },
+        )
+        composeRule.onNodeWithText(context.getString(R.string.cancel)).performClick()
+        assertEquals(1, cancels)
+    }
+
+    /** The browser renders partial-install feedback even after the suggestion moves to Installed. */
+    @Test fun installedWithSkipsIsVisible() {
+        render(EmojiSetsState(sets = listOf(Installed), installedWithSkips = 2))
+        val skipped = context.resources.getQuantityString(R.plurals.emoji_sets_skipped, 2, 2)
+        composeRule.onNodeWithText(skipped).assertExists()
+    }
+
+    /** Checks the entire personal-list status is absent while search can show its own empty result. */
+    private fun assertSearchHidesSuggestions(suggestions: EmojiSetSuggestions) {
+        render(EmojiSetsState(searched = true, suggestions = suggestions))
+        composeRule.onNodeWithText(context.getString(R.string.emoji_sets_section_suggested)).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.emoji_sets_suggestions_loading)).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.emoji_sets_suggestions_error)).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.emoji_sets_suggestions_incomplete)).assertDoesNotExist()
+        composeRule.onNodeWithTag(EMOJI_SET_SUGGESTIONS_RETRY_TEST_TAG).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.emoji_sets_empty)).assertExists()
+    }
+
+    /** Checks personal-list feedback takes precedence over the empty-library explanation. */
+    private fun assertSuggestionsSuppressEmpty(suggestions: EmojiSetSuggestions) {
+        render(EmojiSetsState(suggestions = suggestions))
+        composeRule.onNodeWithText(context.getString(R.string.emoji_sets_section_suggested)).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.emoji_sets_empty)).assertDoesNotExist()
     }
 
     private fun populated() =

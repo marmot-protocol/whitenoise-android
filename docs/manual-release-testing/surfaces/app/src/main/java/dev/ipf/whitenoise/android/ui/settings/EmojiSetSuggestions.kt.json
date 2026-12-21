@@ -68,6 +68,38 @@
         "test_ids": [
           "SET-051"
         ]
+      },
+      {
+        "surface": "setting:emoji_sets_install",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetSuggestions.kt",
+        "anchor": "R.string.emoji_sets_install",
+        "test_ids": [
+          "SET-051"
+        ]
+      },
+      {
+        "surface": "setting:explanation_organize_emoji_install",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetSuggestions.kt",
+        "anchor": "R.string.explanation_organize_emoji_install",
+        "test_ids": [
+          "SET-051"
+        ]
+      },
+      {
+        "surface": "setting:explanation_organize_emoji_set",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetSuggestions.kt",
+        "anchor": "R.string.explanation_organize_emoji_set",
+        "test_ids": [
+          "SET-051"
+        ]
+      },
+      {
+        "surface": "setting:retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetSuggestions.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "SET-051"
+        ]
       }
     ]
   },

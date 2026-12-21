@@ -227,7 +227,10 @@ class EmojiSetSuggestionsControllerTest {
             controller.close()
             response.complete(userEmojiList(listOf(meadow)))
             read.join()
-            assertTrue(controller.state.suggestions.candidates.isEmpty())
+            assertTrue(
+                controller.state.suggestions.candidates
+                    .isEmpty(),
+            )
 
             val failing = CompletableDeferred<UserEmojiListFfi>()
             backend.onUserList = { failing.await() }

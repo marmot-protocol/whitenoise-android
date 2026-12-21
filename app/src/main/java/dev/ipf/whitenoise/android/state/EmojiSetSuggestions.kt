@@ -32,12 +32,12 @@ internal fun UserEmojiListFfi.toSuggestions(): EmojiSetSuggestions =
 /**
  * The suggestions to list: none during a search, and never a set the local projection has installed, whatever the
  * list read said about it. The unfiltered projection lists every installed set, since MDK caps installs at the
- * same 50 its listing returns.
+ * same 50 its listing returns. Clear the list read's installed snapshot so a removed set opens as uninstalled.
  */
 internal fun EmojiSetsState.suggestedSets(): List<EmojiSetFfi> {
     if (searched) return emptyList()
     val installed = sets.filter { it.installed != null }.mapTo(HashSet()) { it.coordinate }
-    return suggestions.candidates.filter { it.coordinate !in installed }
+    return suggestions.candidates.filter { it.coordinate !in installed }.map { it.copy(installed = null) }
 }
 
 /** Swaps the suggestion at [coordinate] for [current], or drops it when MDK no longer has that set. */

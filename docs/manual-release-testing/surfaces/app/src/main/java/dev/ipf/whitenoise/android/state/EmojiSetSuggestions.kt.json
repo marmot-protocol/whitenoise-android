@@ -12,7 +12,7 @@
         ]
       },
       {
-        "surface": "Suggestions leave out installed sets and hide during a search",
+        "surface": "Suggestions hide during search, filter the current installed projection and clear stale installed preview metadata",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/EmojiSetSuggestions.kt",
         "anchor": "internal fun EmojiSetsState.suggestedSets(",
         "test_ids": [

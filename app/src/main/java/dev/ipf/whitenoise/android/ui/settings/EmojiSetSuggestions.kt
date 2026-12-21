@@ -55,12 +55,17 @@ internal fun LazyListScope.emojiSetSuggestions(
     actions: EmojiSetSuggestionActions,
     onCancel: () -> Unit,
 ) {
+    if (state.searched) return
     val suggestions = state.suggestions
     if (suggested.isEmpty() && !suggestions.loading && suggestions.notice == null) return
     item(key = "heading.suggested") { SettingsSection(stringResource(R.string.emoji_sets_section_suggested)) }
     if (suggestions.loading || suggestions.notice != null) {
         item(key = "suggested.status") {
-            EmojiSetSuggestionStatus(suggestions, retryEnabled = !state.busy, onRetry = actions.onRetry)
+            EmojiSetSuggestionStatus(
+                suggestions,
+                retryEnabled = !state.busy && !state.discovering,
+                onRetry = actions.onRetry,
+            )
         }
     }
     items(suggested, key = { "suggested.${it.coordinate}" }) { set ->
@@ -125,7 +130,7 @@ private fun EmojiSetSuggestionRow(
                     title = title,
                     subtitle = pluralStringResource(R.plurals.emoji_sets_item_count, set.emoji.size, set.emoji.size),
                     explanation = stringResource(R.string.explanation_organize_emoji_set),
-                    enabled = !state.busy,
+                    enabled = !state.busy && !state.suggestions.loading,
                     onClick = { onShow(set) },
                     leading = { SettingsLeadingIcon(R.drawable.ic_category) },
                 )
@@ -142,12 +147,14 @@ private fun EmojiSetSuggestionRow(
                 val description = stringResource(R.string.emoji_sets_suggestion_install_description, title)
                 WhiteNoiseFilledTonalButton(
                     onClick = { onInstall(set) },
-                    enabled = !state.busy,
+                    enabled = !state.busy && !state.suggestions.loading,
                     modifier =
                         Modifier
                             .testTag(emojiSetSuggestionInstallTestTag(set.coordinate))
-                            .explainOnLongPress(R.string.emoji_sets_install, R.string.explanation_organize_emoji_install)
-                            .semantics { contentDescription = description },
+                            .explainOnLongPress(
+                                R.string.emoji_sets_install,
+                                R.string.explanation_organize_emoji_install,
+                            ).semantics { contentDescription = description },
                 ) { Text(stringResource(R.string.emoji_sets_install)) }
             }
         }
