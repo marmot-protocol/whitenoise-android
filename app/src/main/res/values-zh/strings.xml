@@ -2394,6 +2394,8 @@
         <item quantity="other">%1$d 个聊天中继</item>
     </plurals>
     <string name="profile_actions">资料操作</string>
+    <string name="profile_open_website">打开网站</string>
+    <string name="profile_website_display">网站：%1$s</string>
     <string name="profile_groups_section">群组</string>
     <string name="group_actions">群组操作</string>
     <string name="profile_last_message_section">在此群组中</string>

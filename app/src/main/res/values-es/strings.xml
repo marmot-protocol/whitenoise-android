@@ -2453,6 +2453,8 @@
         <item quantity="other">%1$d relés de chat</item>
     </plurals>
     <string name="profile_actions">Acciones de perfil</string>
+    <string name="profile_open_website">Abrir sitio web</string>
+    <string name="profile_website_display">Sitio web: %1$s</string>
     <string name="profile_groups_section">Grupos</string>
     <string name="group_actions">Acciones del grupo</string>
     <string name="profile_last_message_section">En este grupo</string>

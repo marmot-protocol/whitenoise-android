@@ -2538,6 +2538,8 @@
         <item quantity="other">%1$d keskustelurelettä</item>
     </plurals>
     <string name="profile_actions">Profiilin toiminnot</string>
+    <string name="profile_open_website">Avaa verkkosivusto</string>
+    <string name="profile_website_display">Verkkosivusto: %1$s</string>
     <string name="profile_groups_section">Ryhmät</string>
     <string name="group_actions">Ryhmän toiminnot</string>
     <string name="profile_last_message_section">Tässä ryhmässä</string>

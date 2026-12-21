@@ -2648,6 +2648,8 @@
         <item quantity="other">%1$d chat relays</item>
     </plurals>
     <string name="profile_actions">Profile actions</string>
+    <string name="profile_open_website">Open website</string>
+    <string name="profile_website_display">Website: %1$s</string>
     <string name="profile_groups_section">Groups</string>
     <string name="group_actions">Group actions</string>
     <string name="profile_last_message_section">In this group</string>

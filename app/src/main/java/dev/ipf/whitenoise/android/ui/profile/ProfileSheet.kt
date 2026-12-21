@@ -181,10 +181,8 @@ internal fun ProfileSheet(
         if (!owner.canPresent()) currentDismiss()
     }
     if (!owner.canPresent() || appState.appLock.screenVisible) return
-    // Seed the identity from the in-memory cache when already warm so ModalBottomSheet opens
-    // without height stutter (#1432), without crossing the FFI on Main. When cold, the suspend
-    // resolver below populates hex off-main and relationship state initializes from cached mirrors.
-    var hex by remember(npub) { mutableStateOf(appState.profileReferenceAccountIdHex(npub)) }
+    val websiteSession = remember(appState, owner, npub) { ProfileWebsiteSession() }
+    val hex = rememberProfileSheetTarget(appState, npub, owner, websiteSession)
     var fullPictureOpen by remember(npub) { mutableStateOf(false) }
     val contentScrollState = rememberScrollState()
     var fullBannerOpen by remember(npub) { mutableStateOf(false) }
@@ -207,13 +205,6 @@ internal fun ProfileSheet(
         val account = appState.activeAccountRef
         blocked = if (target != null && account != null) appState.isUserBlocked(account, target) else null
     }
-    LaunchedEffect(npub) {
-        // Only pay the IO hop when the local decode couldn't normalize the
-        // reference; otherwise reassigning would rebuild identical state.
-        val resolved = hex ?: appState.accountIdHex(npub)?.also { hex = it }
-        if (resolved != null) appState.refreshProfile(resolved)
-    }
-
     val cachedProfile = hex?.let { appState.userProfile(it) }
     val profile =
         resolveProfileSheetMetadata(
@@ -567,6 +558,7 @@ internal fun ProfileSheet(
             onAvatar = { if (owner.canAct()) fullPictureOpen = true },
             onBanner = { if (owner.canAct()) fullBannerOpen = true },
             onCopyLightning = { if (owner.canAct()) lightningAddress?.let { clipboard.copy(it) } },
+            website = { PersonProfileWebsite(appState, owner, websiteSession, hex, page == ProfileSheetPage.PROFILE) },
             error = {
                 val target = ProfileSheetLookalikeTarget(hex, targetIsSelf, personName, profile)
                 val errors =
