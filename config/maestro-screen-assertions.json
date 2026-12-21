@@ -5302,6 +5302,12 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
+      "symbol": "InboxSuggestionWarning",
+      "bindings": [],
+      "remaining": "SET-093 covers opening the warning dialog with missing White Noise relays, publishing the missing relays and retrying an Inbox publication failure. Maestro's current Add relay flows exercise manual URL entry and cancel before publication."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
       "symbol": "RelayDetailsScreen",
       "bindings": [
