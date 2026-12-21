@@ -1,0 +1,83 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRelayNotices.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ObserveChatRelayNotices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRelayNotices.kt",
+        "anchor": "fun ObserveChatRelayNotices(",
+        "test_ids": [
+          "CHL-053",
+          "CHL-052"
+        ]
+      },
+      {
+        "surface": "ChatRelayWarningBanner",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRelayNotices.kt",
+        "anchor": "fun ChatRelayWarningBanner(",
+        "test_ids": [
+          "CHL-053",
+          "CHL-052"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:chats_inbox_relay_warning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRelayNotices.kt",
+        "anchor": "R.string.chats_inbox_relay_warning",
+        "test_ids": [
+          "CHL-053",
+          "CHL-052"
+        ]
+      },
+      {
+        "surface": "string:chats_inbox_relay_warning_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRelayNotices.kt",
+        "anchor": "R.string.chats_inbox_relay_warning_detail",
+        "test_ids": [
+          "CHL-053",
+          "CHL-052"
+        ]
+      },
+      {
+        "surface": "string:chats_relay_list_changed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRelayNotices.kt",
+        "anchor": "R.string.chats_relay_list_changed",
+        "test_ids": [
+          "CHL-053",
+          "CHL-052"
+        ]
+      },
+      {
+        "surface": "string:chats_relay_list_changed_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRelayNotices.kt",
+        "anchor": "R.string.chats_relay_list_changed_detail",
+        "test_ids": [
+          "CHL-053",
+          "CHL-052"
+        ]
+      },
+      {
+        "surface": "string:chats_changed_inbox_relay_warning_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRelayNotices.kt",
+        "anchor": "R.string.chats_changed_inbox_relay_warning_detail",
+        "test_ids": [
+          "CHL-053",
+          "CHL-052"
+        ]
+      },
+      {
+        "surface": "string:relay_review_action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRelayNotices.kt",
+        "anchor": "R.string.relay_review_action",
+        "test_ids": [
+          "CHL-053",
+          "CHL-052"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

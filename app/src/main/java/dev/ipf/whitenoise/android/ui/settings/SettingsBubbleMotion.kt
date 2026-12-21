@@ -101,7 +101,7 @@ internal class SettingsSnapshotPolicy(
 private const val MIN_SHRINK_FROM = 0.001f
 
 /** A container growing from a measured control rectangle keeps that control's rounded-row corners at first. */
-private val SettingsRowContainerCornerRadius = 20.dp
+internal val SettingsRowContainerCornerRadius = 20.dp
 
 /**
  * How a borderless container leg continues an interrupted one: [shrinking] Back reverses a container
@@ -256,8 +256,6 @@ internal fun Modifier.settingsBubbleMotion(
                 if (snapshot != null) drawAndRecordIfNeeded(snapshot, snapshotPolicy) else drawContent()
                 return@drawWithContent
             }
-            // A Back during the open closes with this first permitted frame.
-            if (snapshot != null && snapshot.picture == null && snapshotPolicy.recording()) record(snapshot)
             val presence = progress().coerceIn(0f, 1f)
             drawRect(colors.backplate, alpha = surfaceMorphUnderlayCover(presence))
             val ink = surfaceMorphInk(presence, opening = true, resume)
@@ -278,18 +276,3 @@ internal fun Modifier.settingsBubbleMotion(
             drawSurfaceArrival(bubble, presence, colors, ink, content = content)
         }
     }
-
-/** Records this route's current frame into [snapshot] without drawing it. */
-private fun ContentDrawScope.record(snapshot: SettingsCardSnapshot) {
-    val width = ceil(size.width).toInt()
-    val height = ceil(size.height).toInt()
-    if (width <= 0 || height <= 0) return
-    val picture = Picture().also { snapshot.picture = it }
-    val recording = Canvas(picture.beginRecording(width, height))
-    try {
-        draw(this, layoutDirection, recording, size) { this@record.drawContent() }
-    } finally {
-        picture.endRecording()
-    }
-    snapshot.markCaptured(width, height, inputs = null, settled = false)
-}

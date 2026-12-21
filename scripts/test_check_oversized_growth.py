@@ -105,6 +105,7 @@ class FunctionScannerTest(unittest.TestCase):
         self.assertEqual(lengths(source), {'a': 1, 'b': 1, 'c': 3})
 
     def test_infix_call_at_line_end_keeps_the_right_operand(self):
+        """A newline after an infix call continues the expression body onto the next line."""
         source = (
             'fun roster() =\n    members to\n        admins\n            .toSet()\n'
             'fun shifted() = a shl b\nfun next() {\n    go()\n}\n'
@@ -112,8 +113,19 @@ class FunctionScannerTest(unittest.TestCase):
         self.assertEqual(lengths(source), {'roster': 3, 'shifted': 1, 'next': 3})
 
     def test_bodyless_member_does_not_take_the_next_body(self):
+        """A member without a body ends at its signature instead of reaching the next member's body."""
         source = 'interface S {\n    fun start()\n    fun again() = start()\n    fun stop()\n    @Deprecated("x") fun old() {\n        go()\n    }\n}\n'
         self.assertEqual(lengths(source), {'S.again': 1, 'S.old': 3})
+
+    def test_postfix_increment_ends_the_operand_before_an_infix_call(self):
+        """In `x++ to value` the name after `to` is an operand, so the body ends on its line."""
+        source = 'fun pair(value: Int) = x++ to value\nfun next() = 1\nfun bump() = listOf(++count)\n'
+        self.assertEqual(lengths(source), {'pair': 1, 'next': 1, 'bump': 1})
+
+    def test_prefix_increment_after_an_infix_call_does_not_take_the_next_function(self):
+        """In `0 to ++count` the `++` follows the infix call `to`, so it is a prefix and the body ends on its line."""
+        source = 'fun pair() = 0 to ++count\nfun next() = 1\n'
+        self.assertEqual(lengths(source), {'pair': 1, 'next': 1})
 
     def test_annotated_function_return_types_keep_the_body(self):
         source = 'fun slot(): @Composable () -> Unit = {\n    Text()\n}\n'

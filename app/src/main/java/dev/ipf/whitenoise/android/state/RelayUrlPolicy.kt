@@ -56,8 +56,11 @@ internal sealed interface RelayPublishValidation {
 /** Canonicalizes secure public relay URLs without restricting them to White Noise-owned hosts. */
 internal fun normalizeRelayUrls(relays: Iterable<String>): List<String> =
     relays
-        .mapNotNull(::canonicalRelayUrl)
+        .mapNotNull { canonicalRelayUrl(it) }
         .distinct()
+
+/** Compares relay URLs independently of explicit default ports and equivalent root paths. */
+internal fun canonicalRelayForHealth(url: String): String? = canonicalRelayUrl(url, forHealth = true)
 
 /** Returns whether a relay URL passes the synchronous structural and literal-host checks. */
 internal fun isAcceptableRelayUrl(url: String): Boolean = relayUrlValidationResult(url) == RelayUrlValidationResult.Acceptable
@@ -119,7 +122,7 @@ internal fun allowedRelayUrlsForPublish(
         classified
             .filter { it.policy == RelayEndpointPolicyFfi.ALLOWED }
             .mapNotNull(RelayEndpointClassificationFfi::normalizedEndpoint)
-            .mapNotNull(::canonicalRelayUrl)
+            .mapNotNull { canonicalRelayUrl(it) }
             .distinct()
     return allowedRelays.takeIf { relays -> requiredRelayAllowed && relays.any { it !in plan.readOnlyRelays } }
 }
@@ -171,7 +174,10 @@ internal fun requiredRelayResolveTimeCheckResult(
 
 private fun resolveRelayHost(host: String): Array<InetAddress>? = runCatching { InetAddress.getAllByName(host) }.getOrNull()
 
-private fun canonicalRelayUrl(url: String): String? {
+private fun canonicalRelayUrl(
+    url: String,
+    forHealth: Boolean = false,
+): String? {
     return runCatching {
         val uri = URI(url.trim())
         if (uri.scheme?.equals("wss", ignoreCase = true) != true || uri.userInfo != null) {
@@ -195,15 +201,16 @@ private fun canonicalRelayUrl(url: String): String? {
         // network. See issue #82.
         if (HostSafety.isPrivateOrLoopbackHost(canonicalHost)) return@runCatching null
         val authorityHost = if (canonicalHost.contains(":")) "[$canonicalHost]" else canonicalHost
-        val port =
-            uri.port
-                .takeIf { it >= 0 }
-                ?.let { ":$it" }
-                .orEmpty()
-        val path = uri.rawPath.orEmpty()
-        val query = uri.rawQuery?.let { "?$it" }.orEmpty()
-        "wss://$authorityHost$port$path$query"
+        "wss://$authorityHost${uri.relayUrlSuffix(forHealth)}"
     }.getOrNull()
+}
+
+/** Keeps the validated port and path for publication and matches native spelling for health. */
+private fun URI.relayUrlSuffix(forHealth: Boolean): String {
+    val portText = if (port == -1 || forHealth) "" else ":$port"
+    val path = if (forHealth && rawPath == "/") "" else rawPath.orEmpty()
+    val query = rawQuery?.let { "?$it" }.orEmpty()
+    return "$portText$path$query"
 }
 
 private fun String.relayHostCandidate(): String? {

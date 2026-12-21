@@ -88,10 +88,12 @@ import dev.ipf.whitenoise.android.ui.navigation.PrepareMainShellFirstFrame
 import dev.ipf.whitenoise.android.ui.navigation.WarmResumeFirstUsefulSurface
 import dev.ipf.whitenoise.android.ui.navigation.isWhiteNoiseDiagnosticsRootUnobstructed
 import dev.ipf.whitenoise.android.ui.navigation.rememberProtectedShellSavedState
+import dev.ipf.whitenoise.android.ui.navigation.retainAccountUi
 import dev.ipf.whitenoise.android.ui.navigation.shouldComposeProtectedMainShell
 import dev.ipf.whitenoise.android.ui.navigation.warmResumeFirstUsefulSurface
 import dev.ipf.whitenoise.android.ui.onboarding.ForegroundProfileSignUp
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingRoute
+import dev.ipf.whitenoise.android.ui.onboarding.onboardingRenderedSurface
 import dev.ipf.whitenoise.android.ui.onboarding.setup.AccountSetupScreen
 import dev.ipf.whitenoise.android.ui.settings.AccountWipeChrome
 import dev.ipf.whitenoise.android.ui.settings.DictationProviderChooser
@@ -179,11 +181,7 @@ internal fun WhiteNoiseApp(
     onSummaryTapHandled: (Int) -> Unit = {},
     onRequestAppUnlock: () -> Unit = {},
 ) {
-    SideEffect {
-        mainShellStateHolder.pendingCameraCaptureFiles.retainOwner(
-            "${appState.runtimeGeneration}:${appState.activeAccountRef}",
-        )
-    }
+    SideEffect { mainShellStateHolder.retainAccountUi(appState) }
     val snackbarHostState = remember { SnackbarHostState() }
     val profileEntryTicket = remember(inboundProfilePayload) { appState.diagnostics.observations.ticket() }
     val notificationEntryTicket = remember(inboundNotificationRequestId) { appState.diagnostics.observations.ticket() }
@@ -537,10 +535,8 @@ internal fun WhiteNoiseApp(
                                     WarmResumeFrameSurface(
                                         warmResumeTraceToken,
                                         warmResumeEpoch,
-                                        WarmResumeRenderedSurface.Onboarding,
-                                    ) {
-                                        WarmResumeUsefulSurface { OnboardingRoute(appState) }
-                                    }
+                                        appState.onboardingRenderedSurface(),
+                                    ) { OnboardingRoute(appState) }
                                 AppPhase.Ready -> {
                                     val firstUsefulSurface = protectedFirstUsefulSurface
                                     LaunchedEffect(firstUsefulSurface, warmResumeTraceToken, warmResumeEpoch) {

@@ -44,7 +44,7 @@ internal val EmojiPickerMaximumWidth = 600.dp
 private val ComposerEmojiPaneTopInset = 4.dp
 
 /** Same side padding as the composer, so the pane is exactly as wide as the composer above it. */
-internal val ComposerEmojiPaneHorizontalPadding = 16.dp
+internal val ComposerEmojiPaneHorizontalPadding = ComposerViewportHorizontalPadding
 
 /**
  * Full-height emoji sheet: search field on top, adaptive grid, category bar along the bottom.

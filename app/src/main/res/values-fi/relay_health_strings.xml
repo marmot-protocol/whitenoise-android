@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="chats_inbox_relay_warning">Kutsuja voi jäädä saamatta</string>
+    <string name="chats_inbox_relay_warning_detail">Saapuville viesteille ei ole käytettävissä olevaa relettä.</string>
+    <string name="chats_relay_list_changed">Releluettelosi on muuttunut</string>
+    <string name="chats_relay_list_changed_detail">Tarkista, mitä releitä lisättiin tai poistettiin.</string>
+    <string name="chats_changed_inbox_relay_warning_detail">Kutsuja voi jäädä saamatta, koska saapuville viesteille ei ole käytettävissä olevaa relettä.</string>
+    <string name="relay_review_action">Tarkista releet</string>
+    <string name="relay_review_inbox_changes">Saapuvien viestien releiden muutokset</string>
+    <string name="relay_review_profile_changes">Profiilin releiden muutokset</string>
+    <string name="relay_review_added">Lisätty: %1$s</string>
+    <string name="relay_review_removed">Poistettu: %1$s</string>
     <string name="relay_health_connected">Yhdistetty</string>
     <string name="relay_health_connecting">Yhdistetään…</string>
     <string name="relay_health_offline">Ei yhteyttä</string>

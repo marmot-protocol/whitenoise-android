@@ -168,7 +168,7 @@ internal fun rememberSharedContentHub(
     val morph = LocalSettingsCardMorph.current
     val entrance =
         remember(owner, motion) {
-            val settled = presented || !motion || bodyBlocked?.value == true || morph?.blocksPointerInput == true
+            val settled = presented || !motion || bodyBlocked?.value == true || morph?.animating == true
             if (settled) null else Animatable(0f)
         }
     // A rebind or change of the leading category must not replay the entrance.

@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.invitationInFlight
 import dev.ipf.whitenoise.android.state.inviteMembers
+import dev.ipf.whitenoise.android.state.submittedMemberLabels
 import dev.ipf.whitenoise.android.ui.chats.newchat.ContactPickerScreen
 import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
 import dev.ipf.whitenoise.android.ui.common.rememberConversationGroupAvatar
@@ -114,11 +115,19 @@ private fun GroupDetailsActions.submitSelectedInvites(
     onReserved: () -> Unit,
 ) {
     val refs = inputs.addMember.addSelection.map { it.accountIdHex }
+    val memberLabels = submittedMemberLabels(inputs.addMember.addSelection)
     val selectedAdmins = inputs.addMember.addAdminSelection.toList()
     val admins = refs.filter { id -> selectedAdmins.any { it.equals(id, ignoreCase = true) } }
     runMutation(
         action = GroupMutationAction.InviteMember,
-        mutation = { inputs.controller.inviteMembers(refs, initialAdminRefs = admins, onCommitReserved = onReserved) },
+        mutation = {
+            inputs.controller.inviteMembers(
+                refs,
+                initialAdminRefs = admins,
+                memberLabels = memberLabels,
+                onCommitReserved = onReserved,
+            )
+        },
     )
 }
 

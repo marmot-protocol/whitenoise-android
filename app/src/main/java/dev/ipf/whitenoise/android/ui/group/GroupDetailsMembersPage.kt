@@ -129,6 +129,7 @@ internal fun groupDetailsMemberSections(inputs: GroupDetailsMembersInputs): Grou
                 suppressChrome = roster.suppressChrome,
                 inviteDeliveries = inviteDeliveries,
                 accountDeviceBlock = accountDeviceBlockers[member.memberIdHex.lowercase()],
+                onCopy = { clipboard.copy(it) },
             )
         }
     val pendingInviteRow: @Composable (GroupPendingInvite) -> Unit = { invite ->
@@ -138,17 +139,7 @@ internal fun groupDetailsMemberSections(inputs: GroupDetailsMembersInputs): Grou
         membersAutoOpened = false
         membersExpanded = true
     }
-    val rosterLoadError: @Composable () -> Unit = {
-        val state = controller.memberRosterState
-        if (!isDm &&
-            (
-                state == dev.ipf.whitenoise.android.state.GroupRosterLoadState.FAILED ||
-                    state == dev.ipf.whitenoise.android.state.GroupRosterLoadState.INCONSISTENT
-            )
-        ) {
-            rosterLoadStatus()
-        }
-    }
+    val rosterLoadError = memberRosterLoadError(controller, isDm, rosterLoadStatus)
     return GroupDetailsMemberSections(
         roster = memberRoster,
         header = memberHeader,
@@ -159,6 +150,24 @@ internal fun groupDetailsMemberSections(inputs: GroupDetailsMembersInputs): Grou
         inviteDeliveries = inviteDeliveries,
     )
 }
+
+/** Shows the roster load failure callout for groups whose authoritative member list failed or diverged. */
+private fun memberRosterLoadError(
+    controller: dev.ipf.whitenoise.android.state.ConversationController,
+    isDm: Boolean,
+    rosterLoadStatus: @Composable () -> Unit,
+): @Composable () -> Unit =
+    {
+        val state = controller.memberRosterState
+        if (!isDm &&
+            (
+                state == dev.ipf.whitenoise.android.state.GroupRosterLoadState.FAILED ||
+                    state == dev.ipf.whitenoise.android.state.GroupRosterLoadState.INCONSISTENT
+            )
+        ) {
+            rosterLoadStatus()
+        }
+    }
 
 /** Single 1-line hub row for Group Details linking to the full searchable, filterable Members page. */
 internal fun SettingsGroupScope.groupMembersHubRow(

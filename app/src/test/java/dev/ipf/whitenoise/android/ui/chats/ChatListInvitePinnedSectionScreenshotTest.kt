@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.chats
 
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -64,16 +65,47 @@ class ChatListInvitePinnedSectionScreenshotTest : ShotsRobolectricTest() {
     }
 
     /** Light theme: two pins, the divider, then the invite ahead of the ordinary rows. */
-    @Test fun invitePinnedSectionLight() = capture("light")
+    @Test fun invitePinnedSectionLight() = capture("chat_list_invite_pinned_section_light")
 
     /** Dark theme keeps the pins, divider and invite legible against the dark list. */
-    @Test fun invitePinnedSectionDark() = capture("dark", dark = true)
+    @Test fun invitePinnedSectionDark() = capture("chat_list_invite_pinned_section_dark", dark = true)
 
     /** AMOLED keeps the same section boundary on the pure-black list. */
-    @Test fun invitePinnedSectionAmoled() = capture("amoled", dark = true, amoled = true)
+    @Test fun invitePinnedSectionAmoled() =
+        capture(
+            "chat_list_invite_pinned_section_amoled",
+            dark = true,
+            amoled = true,
+        )
 
     /** RTL at 200% text mirrors the rows while the divider stays between the pins and the invite. */
-    @Test fun invitePinnedSectionLargeFontRtl() = capture("large_font_rtl", rtl = true, fontScale = 2f)
+    @Test fun invitePinnedSectionLargeFontRtl() =
+        capture(
+            "chat_list_invite_pinned_section_large_font_rtl",
+            rtl = true,
+            fontScale = 2f,
+        )
+
+    /** Same Chats fixture as [invitePinnedSectionAmoled], with the new Inbox warning. */
+    @Test fun inboxWarningAmoled() =
+        capture(
+            "chat_list_relay_inbox_warning_amoled",
+            dark = true,
+            amoled = true,
+            criticalRelays = true,
+        )
+
+    /** A changed but usable relay list gets its own warning in the same Chats layout. */
+    @Test fun relayListChangedLight() = capture("chat_list_relay_list_changed_light", changedRelays = true)
+
+    /** The warning and action fit at twice the font size in the RTL layout. */
+    @Test fun inboxWarningLargeFontRtl() =
+        capture(
+            "chat_list_relay_inbox_warning_large_font_rtl",
+            rtl = true,
+            fontScale = 2f,
+            criticalRelays = true,
+        )
 
     /** Light theme: a Sign up account with chats sees the save-key reminder above its rows. */
     @Test fun privateKeyReminderLight() = captureReminder("light")
@@ -98,20 +130,30 @@ class ChatListInvitePinnedSectionScreenshotTest : ShotsRobolectricTest() {
     }
 
     private fun capture(
-        variant: String,
+        name: String,
         dark: Boolean = false,
         amoled: Boolean = false,
         rtl: Boolean = false,
         fontScale: Float = 1f,
+        criticalRelays: Boolean = false,
+        changedRelays: Boolean = false,
     ) {
-        val model = mount(dark, amoled, rtl, fontScale)
+        var reviews = 0
+        val model =
+            mount(dark, amoled, rtl, fontScale, relayNotice = {
+                ChatRelayWarningBanner(criticalRelays, changedRelays) { reviews++ }
+            })
         val invite = chatRow(INVITE).copy(title = INVITE_TITLE, activitySortAt = NEWEST, pendingConfirmation = true)
         model.rows[INVITE] = invite
         rule.runOnIdle { model.controller.applyChatListRow(invite) }
         settle()
         rule.onAllNodesWithTag(CHAT_LIST_PINNED_BOUNDARY_TAG).assertCountEquals(1)
         listOf(PIN_0, PIN_1, INVITE).forEach { rule.onNodeWithTag("chat.row.$it").assertIsDisplayed() }
-        rule.onRoot().captureRoboImage("src/test/snapshots/chat_list_invite_pinned_section_$variant.png")
+        rule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
+        if (criticalRelays || changedRelays) {
+            rule.onNodeWithTag("chats.relay.review").assertIsDisplayed().performClick()
+            rule.runOnIdle { assertEquals(1, reviews) }
+        }
     }
 
     /**
@@ -145,6 +187,7 @@ class ChatListInvitePinnedSectionScreenshotTest : ShotsRobolectricTest() {
         rtl: Boolean,
         fontScale: Float,
         recordSignUp: Boolean = false,
+        relayNotice: @Composable () -> Unit = {},
         onSavePrivateKey: (() -> Unit)? = null,
     ): InvitePinnedFixture {
         val model = InvitePinnedFixture(scope).also { fixture = it }
@@ -157,6 +200,7 @@ class ChatListInvitePinnedSectionScreenshotTest : ShotsRobolectricTest() {
                     {},
                     { _, _, _, _ -> },
                     onSavePrivateKey = onSavePrivateKey,
+                    relayNotice = relayNotice,
                 )
             }
         }

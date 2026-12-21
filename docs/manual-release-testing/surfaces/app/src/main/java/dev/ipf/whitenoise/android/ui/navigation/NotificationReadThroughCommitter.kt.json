@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/NotificationReadThroughCommitter.kt",
+  "legacy_sha256": "a31af656693e4c5c9b7a3970935b54d10c930f4709c60c4ce5f3b88c1af14fd0",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "NotificationReadThroughCommitOnDispose",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/NotificationReadThroughCommitter.kt",
+        "anchor": "fun NotificationReadThroughCommitOnDispose(",
+        "test_ids": [
+          "NTF-018"
+        ]
+      },
+      {
+        "surface": "rememberNotificationReadThrough",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/NotificationReadThroughCommitter.kt",
+        "anchor": "fun rememberNotificationReadThrough(",
+        "test_ids": [
+          "NTF-039"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
