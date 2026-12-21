@@ -12,7 +12,7 @@ activityCompose = "1.13.0"
 # Already on the runtime classpath through Compose; declared to read fold position and posture (#3685).
 androidxWindow = "1.5.0"
 appcompat = "1.8.0"
-fragment = "1.9.1"
+fragment = "1.9.2"
 kotlin = "2.4.21"
 jazzer = "0.30.0"
 junitJupiter = "6.1.3"
