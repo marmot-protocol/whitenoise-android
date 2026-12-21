@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.marmotkit.AppInvitePlanFfi
 import dev.ipf.marmotkit.AppInvitePlanHoldReasonFfi
 import dev.ipf.marmotkit.AppInvitePlanMemberFailureFfi
@@ -20,9 +19,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,7 +59,11 @@ class GroupInvitePlansTest {
             )
 
         val projected =
-            projectInvitePlans(listOf(activeQueued, activeFirst), dismissedThroughMs = 0L, nowMs = NOW) { "Name-$it" }
+            projectInvitePlans(
+                listOf(activeQueued, activeFirst),
+                dismissedByPlanId = emptyMap(),
+                nowMs = NOW,
+            ) { "Name-$it" }
 
         assertEquals(listOf("p-active-1", "p-active-2"), projected.cards.map { it.planId })
         assertEquals(
@@ -113,7 +113,11 @@ class GroupInvitePlansTest {
             )
 
         val projected =
-            projectInvitePlans(listOf(finishedTooOld, finishedRecent), dismissedThroughMs = 0L, nowMs = NOW) {
+            projectInvitePlans(
+                listOf(finishedTooOld, finishedRecent),
+                dismissedByPlanId = emptyMap(),
+                nowMs = NOW,
+            ) {
                 "Name-$it"
             }
 
@@ -166,7 +170,7 @@ class GroupInvitePlansTest {
                             members = groupWideFailed,
                         ),
                     ),
-                dismissedThroughMs = 0L,
+                dismissedByPlanId = emptyMap(),
                 nowMs = NOW,
             ) { "Person $it" }
 
@@ -204,7 +208,7 @@ class GroupInvitePlansTest {
                                 ),
                         ),
                     ),
-                dismissedThroughMs = 0L,
+                dismissedByPlanId = emptyMap(),
                 nowMs = NOW,
             ) { "   " }
 
@@ -212,7 +216,38 @@ class GroupInvitePlansTest {
         assertEquals(1, card.failures.size)
         assertEquals("", card.failures.single().label)
         assertTrue(card.failures.single().copiesInboxInstructions)
+        assertTrue(card.hasMissingInboxRoute)
         assertEquals(0, card.hiddenFailureCount)
+    }
+
+    /** MissingInboxRoute beyond the 5-line display cap still sets hasMissingInboxRoute on the card. */
+    @Test
+    fun projectInvitePlansPreservesMissingInboxFlagBeyondVisibleCap() {
+        val members =
+            (0 until 5).map { idx ->
+                member(
+                    idx.toUInt(),
+                    "aa0$idx",
+                    AppInvitePlanMemberStatusFfi.Failed(AppInvitePlanMemberFailureFfi.NoUsableRelay),
+                )
+            } +
+                member(
+                    5u,
+                    "aa05",
+                    AppInvitePlanMemberStatusFfi.Failed(AppInvitePlanMemberFailureFfi.MissingInboxRoute),
+                )
+        val projected =
+            projectInvitePlans(
+                plans = listOf(plan(id = "p-overflow", status = AppInvitePlanStatusFfi.FAILED, members = members)),
+                dismissedByPlanId = emptyMap(),
+                nowMs = NOW,
+            ) { "Person $it" }
+
+        val card = projected.cards.single()
+        assertEquals(MAX_VISIBLE_PLAN_FAILURES, card.failures.size)
+        assertEquals(1, card.hiddenFailureCount)
+        assertFalse(card.failures.any { it.copiesInboxInstructions })
+        assertTrue(card.hasMissingInboxRoute)
     }
 
     /** Exclusive observer lock prevents two overlapping lifecycles from running concurrent observers on one holder. */
@@ -256,9 +291,9 @@ class GroupInvitePlansTest {
             assertEquals(1, maxConcurrent)
         }
 
-    /** Dismissing hides finished cards up to their update timestamp, while newer finished plans still appear. */
+    /** Dismissing one finished plan hides only that card, keeping other finished cards and later updates visible. */
     @Test
-    fun dismissFinishedHidesShownTerminalPlansUntilANewerPlanFinishes() =
+    fun dismissFinishedHidesOnlyDismissedPlanUntilItUpdatesAgain() =
         runBlocking {
             val firstFinished =
                 plan(
@@ -274,11 +309,11 @@ class GroupInvitePlansTest {
                             ),
                         ),
                 )
-            val newerFinished =
+            val secondFinished =
                 plan(
                     id = "p-2",
                     status = AppInvitePlanStatusFfi.COMPLETED_WITH_FAILURES,
-                    updatedAtMs = NOW - 1_000L,
+                    updatedAtMs = NOW - 2_000L,
                     members =
                         listOf(
                             member(
@@ -288,7 +323,7 @@ class GroupInvitePlansTest {
                             ),
                         ),
                 )
-            var stored = listOf(firstFinished)
+            var stored = listOf(firstFinished, secondFinished)
             val holder =
                 GroupInvitePlans(
                     accountRef = ACCOUNT,
@@ -299,17 +334,18 @@ class GroupInvitePlansTest {
                 )
 
             holder.refresh()
-            assertEquals(listOf("p-1"), holder.presentation.cards.map { it.planId })
-            holder.dismissFinished()
-            assertTrue(holder.presentation.cards.isEmpty())
-            assertEquals(NOW - 5_000L, holder.dismissedThroughMs)
+            assertEquals(listOf("p-2", "p-1"), holder.presentation.cards.map { it.planId })
 
-            holder.refresh()
-            assertTrue(holder.presentation.cards.isEmpty())
+            holder.dismissFinished("p-1", NOW - 5_000L)
+            assertEquals(listOf("p-2"), holder.presentation.cards.map { it.planId })
+            assertEquals(mapOf("p-1" to (NOW - 5_000L)), holder.dismissedByPlanId)
 
-            stored = listOf(firstFinished, newerFinished)
             holder.refresh()
             assertEquals(listOf("p-2"), holder.presentation.cards.map { it.planId })
+
+            stored = listOf(firstFinished.copy(updatedAtMs = (NOW - 1_000L).toULong()), secondFinished)
+            holder.refresh()
+            assertEquals(listOf("p-1", "p-2"), holder.presentation.cards.map { it.planId })
         }
 
     /** Refresh drops results after ownership ends, retains state on read failure, and serializes concurrent reads. */
@@ -368,52 +404,6 @@ class GroupInvitePlansTest {
             failNext = true
             holder.refresh()
             assertEquals(listOf("p-newer"), holder.presentation.cards.map { it.planId })
-        }
-
-    /** Polling reads only while an active plan exists and stays completely idle with no active plans. */
-    @Test
-    fun pollWhileActivePollsOnlyWhenAnActivePlanExists() =
-        runTest {
-            val reads = AtomicInteger()
-            var currentPlans: List<AppInvitePlanFfi> = emptyList()
-            val holder =
-                GroupInvitePlans(
-                    accountRef = ACCOUNT,
-                    groupIdHex = GROUP,
-                    readPlans = {
-                        reads.incrementAndGet()
-                        currentPlans
-                    },
-                    present = { plans, dismissed -> projectInvitePlans(plans, dismissed, NOW) { it } },
-                    owns = { true },
-                )
-            val poller = launch { holder.pollWhileActive(POLL_MS) }
-            advanceTimeBy(POLL_MS * 10)
-            runCurrent()
-            assertEquals("idle group must not poll", 0, reads.get())
-
-            currentPlans = listOf(activePlan("p-run", ALICE))
-            holder.refresh()
-            Snapshot.sendApplyNotifications()
-            runCurrent()
-            assertEquals(1, reads.get())
-            assertTrue(holder.presentation.hasActivePlan)
-
-            advanceTimeBy(POLL_MS)
-            runCurrent()
-            assertEquals(2, reads.get())
-
-            currentPlans = emptyList()
-            advanceTimeBy(POLL_MS)
-            Snapshot.sendApplyNotifications()
-            runCurrent()
-            assertEquals(3, reads.get())
-            assertFalse(holder.presentation.hasActivePlan)
-
-            advanceTimeBy(POLL_MS * 10)
-            runCurrent()
-            assertEquals("polling stops once active plans finish", 3, reads.get())
-            poller.cancel()
         }
 
     /** Only GroupStateUpdated and InviteDeliveryChanged for the matching account and group trigger a refresh. */

@@ -43,21 +43,21 @@ class GroupInvitePlanScreenshotTest : ShotsComposeTest() {
 
     /** Dismiss and Copy instructions work without exposing plan IDs, cancel/retry buttons, or "sent" wording. */
     @Test fun failureCardActionsCopyGuidanceAndDismissWithoutFabricatedControls() {
-        var dismissed = 0
+        val dismissed = mutableListOf<Pair<String, Long>>()
         val copied = mutableListOf<String>()
         val presentation = failuresPresentation()
         composeRule.setContent {
             WhiteNoiseTheme {
                 GroupInvitePlanCardList(
                     presentation = presentation,
-                    onDismiss = { dismissed++ },
+                    onDismiss = { id, updated -> dismissed += id to updated },
                     onCopy = { copied += it },
                 )
             }
         }
         composeRule.onNodeWithTag("group-invite-plan.dismiss.0").performClick()
         composeRule.onNodeWithTag("group-invite-plan.copy-inbox.0").performClick()
-        assertEquals(1, dismissed)
+        assertEquals(listOf(PLAN_ID_SECRET to 0L), dismissed)
         assertEquals(listOf(app.getString(R.string.group_invite_inbox_instructions_no_inbox_terminal)), copied)
         composeRule.onNodeWithText(PLAN_ID_SECRET, substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("Cancel", substring = true, ignoreCase = true).assertDoesNotExist()
@@ -92,12 +92,49 @@ class GroupInvitePlanScreenshotTest : ShotsComposeTest() {
             )
         composeRule.setContent {
             WhiteNoiseTheme {
-                GroupInvitePlanCardList(presentation = presentation, onDismiss = {}, onCopy = {})
+                GroupInvitePlanCardList(presentation = presentation, onDismiss = { _, _ -> }, onCopy = {})
             }
         }
         val expected =
             app.getString(R.string.group_invite_plan_failed_no_relay, app.getString(R.string.someone))
         composeRule.onNodeWithText(expected).assertExists()
+    }
+
+    /** Copy instructions still appears when a MissingInboxRoute failure was truncated past the 5 visible lines. */
+    @Test fun copyInstructionsAppearsWhenMissingInboxFailureIsBeyondVisibleCap() {
+        val copied = mutableListOf<String>()
+        val presentation =
+            GroupInvitePlansPresentation(
+                cards =
+                    listOf(
+                        GroupInvitePlanCard(
+                            planId = "plan-hidden-inbox",
+                            phase = GroupInvitePlanPhase.FAILED,
+                            totalCount = 6,
+                            addedCount = 0,
+                            remainingCount = 0,
+                            failedCount = 6,
+                            failures =
+                                listOf(
+                                    GroupInvitePlanFailureLine(
+                                        memberIdHex = "aa01",
+                                        label = "Grace Hopper",
+                                        reasonRes = R.string.group_invite_plan_failed_no_relay,
+                                        copiesInboxInstructions = false,
+                                    ),
+                                ),
+                            hiddenFailureCount = 1,
+                            hasMissingInboxRoute = true,
+                        ),
+                    ),
+            )
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                GroupInvitePlanCardList(presentation = presentation, onDismiss = { _, _ -> }, onCopy = { copied += it })
+            }
+        }
+        composeRule.onNodeWithTag("group-invite-plan.copy-inbox.0").performClick()
+        assertEquals(listOf(app.getString(R.string.group_invite_inbox_instructions_no_inbox_terminal)), copied)
     }
 
     /** Renders [presentation] inside a fixed-width surface and captures its Roborazzi baseline. */
@@ -117,7 +154,7 @@ class GroupInvitePlanScreenshotTest : ShotsComposeTest() {
                 Surface(modifier = Modifier.width(360.dp).testTag(TAG)) {
                     GroupInvitePlanCardList(
                         presentation = presentation,
-                        onDismiss = {},
+                        onDismiss = { _, _ -> },
                         onCopy = {},
                     )
                 }

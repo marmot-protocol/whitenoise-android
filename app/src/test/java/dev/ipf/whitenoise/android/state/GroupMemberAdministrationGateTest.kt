@@ -616,6 +616,16 @@ private fun invitationFailureRuntime(
                 throw failure
             }
 
+            override suspend fun inviteMembersDetailedWithInitialAdmins(
+                accountRef: String,
+                groupIdHex: String,
+                memberRefs: List<String>,
+                initialAdminRefs: List<String>,
+            ): dev.ipf.marmotkit.GroupInviteResultFfi {
+                calls += "inviteMembersDetailedWithInitialAdmins"
+                throw failure
+            }
+
             override suspend fun inviteMembersWithPlan(
                 accountRef: String,
                 groupIdHex: String,

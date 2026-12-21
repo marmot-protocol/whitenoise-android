@@ -8,9 +8,9 @@
     <string name="group_invite_plan_title_partial_failure">Certains membres n’ont pas pu être ajoutés</string>
     <string name="group_invite_plan_title_failed">Impossible d’ajouter les membres</string>
     <plurals name="group_invite_plan_added">
-        <item quantity="one">%1$d personne ajoutée sur %2$d</item>
-        <item quantity="many">%1$d personnes ajoutées sur %2$d</item>
-        <item quantity="other">%1$d personnes ajoutées sur %2$d</item>
+        <item quantity="one">%1$d sur %2$d personne ajoutée</item>
+        <item quantity="many">%1$d sur %2$d personnes ajoutées</item>
+        <item quantity="other">%1$d sur %2$d personnes ajoutées</item>
     </plurals>
     <plurals name="group_invite_plan_remaining">
         <item quantity="one">%1$d restante</item>

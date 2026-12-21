@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -16,6 +15,7 @@ import dev.ipf.marmotkit.MarmotEventFfi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -68,6 +68,7 @@ internal data class GroupInvitePlanCard(
     @StringRes val groupWideFailureRes: Int? = null,
     val failures: List<GroupInvitePlanFailureLine> = emptyList(),
     val hiddenFailureCount: Int = 0,
+    val hasMissingInboxRoute: Boolean = false,
     val updatedAtMs: Long = 0L,
 )
 
@@ -87,21 +88,28 @@ internal const val MAX_VISIBLE_PLAN_FAILURES = 5
 /** A finished plan's failures stay on the Members screen this long unless dismissed first. */
 internal const val FINISHED_PLAN_VISIBLE_MS = 24L * 60 * 60 * 1000
 
+/** Initial backoff when the first invite-plan read fails before any snapshot has loaded. */
+internal const val INITIAL_PLAN_RETRY_BASE_MS = 2_000L
+
+/** Upper cap for exponential backoff when the initial invite-plan read keeps failing. */
+internal const val INITIAL_PLAN_RETRY_MAX_MS = 30_000L
+
 /**
  * Projects MDK's [plans] into cards. Active plans come first in MDK's order; the first one adds or is paused and later
  * ones without a batch in flight are queued. Finished plans with failures follow, newest first, while updated after
- * [dismissedThroughMs] and within [FINISHED_PLAN_VISIBLE_MS] of [nowMs]. [label] gives each failed person's name.
+ * their entry in [dismissedByPlanId] and within [FINISHED_PLAN_VISIBLE_MS] of [nowMs]. [label] gives each failed
+ * person's name.
  */
 internal fun projectInvitePlans(
     plans: List<AppInvitePlanFfi>,
-    dismissedThroughMs: Long,
+    dismissedByPlanId: Map<String, Long>,
     nowMs: Long,
     label: (String) -> String,
 ): GroupInvitePlansPresentation {
     val active = plans.filter { it.status == AppInvitePlanStatusFfi.ACTIVE }.sortedBy { it.createdAtMs }
     val finished =
         plans
-            .filter { it.showsFinishedFailures(dismissedThroughMs, nowMs) }
+            .filter { it.showsFinishedFailures(dismissedByPlanId, nowMs) }
             .sortedByDescending { it.updatedAtMs }
     val activeCards =
         active.mapIndexed { index, plan ->
@@ -137,11 +145,11 @@ internal fun projectInvitePlans(
 /** The plans [projectInvitePlans] shows a card for, so labels are resolved only for people a card can name. */
 internal fun shownInvitePlans(
     plans: List<AppInvitePlanFfi>,
-    dismissedThroughMs: Long,
+    dismissedByPlanId: Map<String, Long>,
     nowMs: Long,
 ): List<AppInvitePlanFfi> =
     plans.filter {
-        it.status == AppInvitePlanStatusFfi.ACTIVE || it.showsFinishedFailures(dismissedThroughMs, nowMs)
+        it.status == AppInvitePlanStatusFfi.ACTIVE || it.showsFinishedFailures(dismissedByPlanId, nowMs)
     }
 
 /** The people in [plans] whose failures a card may name, for resolving their labels before projection. */
@@ -154,13 +162,14 @@ private val AppInvitePlanMemberStatusFfi.stillAdding: Boolean
     get() = this == AppInvitePlanMemberStatusFfi.Pending || this == AppInvitePlanMemberStatusFfi.InFlight
 
 private fun AppInvitePlanFfi.showsFinishedFailures(
-    dismissedThroughMs: Long,
+    dismissedByPlanId: Map<String, Long>,
     nowMs: Long,
 ): Boolean {
     val updated = updatedAtMs.toLong()
+    val dismissedAt = dismissedByPlanId[planId] ?: 0L
     return (status == AppInvitePlanStatusFfi.COMPLETED_WITH_FAILURES || status == AppInvitePlanStatusFfi.FAILED) &&
         members.any { it.status is AppInvitePlanMemberStatusFfi.Failed } &&
-        updated > dismissedThroughMs &&
+        updated > dismissedAt &&
         nowMs - updated <= FINISHED_PLAN_VISIBLE_MS
 }
 
@@ -203,6 +212,7 @@ private fun AppInvitePlanFfi.toCard(
         groupWideFailureRes = groupWide,
         failures = visible,
         hiddenFailureCount = if (groupWide != null) 0 else (failures.size - visible.size).coerceAtLeast(0),
+        hasMissingInboxRoute = groupWide == null && failures.any { it.missingInboxRoute },
         updatedAtMs = updatedAtMs.toLong(),
     )
 }
@@ -219,15 +229,18 @@ internal class GroupInvitePlans(
     val accountRef: String,
     val groupIdHex: String,
     private val readPlans: suspend () -> List<AppInvitePlanFfi>,
-    private val present: suspend (List<AppInvitePlanFfi>, Long) -> GroupInvitePlansPresentation,
+    private val present: suspend (List<AppInvitePlanFfi>, Map<String, Long>) -> GroupInvitePlansPresentation,
     val owns: () -> Boolean,
+    private val clockMillis: () -> Long = System::currentTimeMillis,
 ) {
     var presentation by mutableStateOf(GroupInvitePlansPresentation())
         private set
 
-    var dismissedThroughMs by mutableLongStateOf(0L)
+    var dismissedByPlanId by mutableStateOf<Map<String, Long>>(emptyMap())
         private set
 
+    private var hasSuccessfulRead = false
+    private var needsInitialReadRetry by mutableStateOf(false)
     private val reads = Mutex()
     private val observerLock = Mutex()
 
@@ -236,29 +249,39 @@ internal class GroupInvitePlans(
         observerLock.withLock { block() }
     }
 
-    /** Re-reads the plans; a failed advisory read keeps what is shown. */
+    /** Re-reads the plans; a failed advisory read keeps what is shown and schedules retry if none succeeded yet. */
     @Suppress("TooGenericExceptionCaught") // Every non-cancellation native failure leaves the prior state.
     suspend fun refresh() {
         reads.withLock {
             if (!owns()) return
             val next =
                 try {
-                    present(readPlans(), dismissedThroughMs)
+                    present(readPlans(), dismissedByPlanId)
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (_: Throwable) {
+                    if (!hasSuccessfulRead) needsInitialReadRetry = true
                     return
                 }
             // A dismissal made while this read ran still applies to it.
-            if (owns()) presentation = next.withoutFinishedThrough(dismissedThroughMs)
+            if (owns()) {
+                hasSuccessfulRead = true
+                needsInitialReadRetry = false
+                presentation = next.withoutDismissed(dismissedByPlanId)
+            }
         }
     }
 
-    /** Hides every finished plan shown now; a plan MDK updates later appears again. */
-    fun dismissFinished() {
-        val newest = presentation.cards.filterNot { it.phase.active }.maxOfOrNull { it.updatedAtMs } ?: return
-        dismissedThroughMs = maxOf(dismissedThroughMs, newest)
-        presentation = presentation.withoutFinishedThrough(dismissedThroughMs)
+    /** Hides the finished plan identified by [planId] through [updatedAtMs]; other finished plans stay visible. */
+    fun dismissFinished(
+        planId: String,
+        updatedAtMs: Long,
+    ) {
+        val current = dismissedByPlanId[planId] ?: 0L
+        if (updatedAtMs > current) {
+            dismissedByPlanId = dismissedByPlanId + (planId to updatedAtMs)
+        }
+        presentation = presentation.withoutDismissed(dismissedByPlanId)
     }
 
     /**
@@ -284,21 +307,61 @@ internal class GroupInvitePlans(
     }
 
     /**
-     * Re-reads every [intervalMs] only while a plan is active, so held, retried or failed batches that raise no event
-     * still show. With no active plan it waits for one without reading. It reads MDK's local store and never sends.
+     * Re-reads every [intervalMs] while a plan is active, and retries a failed initial read with bounded exponential
+     * backoff until one succeeds. Successful empty reads never poll. Exits immediately once [owns] stops holding.
      */
-    suspend fun pollWhileActive(intervalMs: Long) {
+    suspend fun pollWhileActive(
+        intervalMs: Long,
+        initialRetryBaseMs: Long = INITIAL_PLAN_RETRY_BASE_MS,
+        maxRetryMs: Long = INITIAL_PLAN_RETRY_MAX_MS,
+    ) {
+        var retryDelayMs = initialRetryBaseMs
         while (owns()) {
-            snapshotFlow { presentation.hasActivePlan }.first { it }
-            delay(intervalMs)
+            snapshotFlow { !owns() || presentation.hasActivePlan || needsInitialReadRetry }.first { it }
+            if (!owns()) return
+            if (presentation.hasActivePlan) {
+                retryDelayMs = initialRetryBaseMs
+                delay(intervalMs)
+            } else {
+                delay(retryDelayMs)
+                retryDelayMs = (retryDelayMs * 2).coerceAtMost(maxRetryMs)
+            }
             refresh()
+        }
+    }
+
+    /**
+     * Drops finished cards locally once their 24-hour visibility window expires, without polling native storage while
+     * no active plan is running. Exits immediately once [owns] stops holding.
+     */
+    suspend fun expireFinishedCards() {
+        while (owns()) {
+            val earliestExpiryMs =
+                snapshotFlow {
+                    if (!owns()) {
+                        Long.MIN_VALUE
+                    } else {
+                        presentation.cards
+                            .filterNot { it.phase.active }
+                            .minOfOrNull { it.updatedAtMs + FINISHED_PLAN_VISIBLE_MS + 1L }
+                    }
+                }.mapNotNull { it }
+                    .first()
+            if (!owns() || earliestExpiryMs == Long.MIN_VALUE) return
+            val remainingMs = (earliestExpiryMs - clockMillis()).coerceAtLeast(0L)
+            if (remainingMs > 0L) delay(remainingMs)
+            if (owns()) presentation = presentation.withoutExpiredFinished(clockMillis())
         }
     }
 }
 
-/** Drops finished cards last updated at or before [throughMs]; active cards always stay. */
-internal fun GroupInvitePlansPresentation.withoutFinishedThrough(throughMs: Long): GroupInvitePlansPresentation =
-    copy(cards = cards.filter { it.phase.active || it.updatedAtMs > throughMs })
+/** Drops finished cards dismissed at or after their `updatedAtMs`; active cards and other plans always stay. */
+internal fun GroupInvitePlansPresentation.withoutDismissed(dismissed: Map<String, Long>) =
+    copy(cards = cards.filter { it.phase.active || it.updatedAtMs > (dismissed[it.planId] ?: 0L) })
+
+/** Drops finished cards whose 24-hour visibility window has elapsed at [nowMs]; active cards always stay. */
+internal fun GroupInvitePlansPresentation.withoutExpiredFinished(nowMs: Long): GroupInvitePlansPresentation =
+    copy(cards = cards.filter { it.phase.active || nowMs - it.updatedAtMs <= FINISHED_PLAN_VISIBLE_MS })
 
 /**
  * Whether [event] can change this group's invite plans: a group state update or an invitation delivery change for

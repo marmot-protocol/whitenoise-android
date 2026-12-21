@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="toast_invitation_batch_in_progress">Üyeler gruplar hâlinde ekleniyor</string>
+    <string name="toast_invitation_batch_in_progress">Üyeler kademeli olarak ekleniyor</string>
     <string name="toast_members_already_in_group">Seçilen kişiler zaten bu grupta</string>
-    <string name="group_invite_plan_title_active">Üyeler gruplar hâlinde ekleniyor</string>
+    <string name="group_invite_plan_title_active">Üyeler kademeli olarak ekleniyor</string>
     <string name="group_invite_plan_title_paused">Üye ekleme duraklatıldı</string>
     <string name="group_invite_plan_title_queued">Sırada başka üyeler var</string>
     <string name="group_invite_plan_title_partial_failure">Bazı üyeler eklenemedi</string>
@@ -21,7 +21,7 @@
     </plurals>
     <string name="group_invite_plan_hold_undelivered">Önceki bir değişiklik bekleniyor.</string>
     <string name="group_invite_plan_hold_catching_up">Grubun yetişmesi bekleniyor.</string>
-    <string name="group_invite_plan_queued_detail">Geçerli gruptan sonra başlar.</string>
+    <string name="group_invite_plan_queued_detail">Mevcut işlem bittikten sonra başlar.</string>
     <plurals name="group_invite_plan_more_failures">
         <item quantity="one">%1$d kişi daha eklenemedi</item>
         <item quantity="other">%1$d kişi daha eklenemedi</item>
@@ -33,6 +33,6 @@
     <string name="group_invite_plan_failed_not_admin">%1$s — yönetici izni gerekiyor</string>
     <string name="group_invite_plan_failed_group_unavailable">%1$s — grup artık kullanılamıyor</string>
     <string name="group_invite_plan_failed_prepare">%1$s — davet hazırlanamadı</string>
-    <string name="group_invite_plan_group_not_admin">Artık yönetici değilsin.</string>
+    <string name="group_invite_plan_group_not_admin">Artık yönetici değilsiniz.</string>
     <string name="group_invite_plan_group_unavailable">Bu gruba üye eklenemiyor.</string>
 </resources>

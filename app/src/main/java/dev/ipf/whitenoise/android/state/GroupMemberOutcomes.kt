@@ -66,11 +66,12 @@ internal fun List<MemberResolutionOutcomeFfi>.allSkippedGuidance(): Int =
         }.distinct()
         .singleOrNull() ?: R.string.error_no_group_members_selected_for
 
-/** Formats skipped recipients using [appState] names, submitted picker labels, and off-main npubs on cold caches. */
+/** Formats skipped recipients using [appState] names for [accountRef], submitted labels, and off-main npubs. */
 internal suspend fun List<MemberResolutionOutcomeFfi>.skippedGroupMembersDetailFor(
     appState: WhiteNoiseAppState,
     submittedLabels: Map<String, SubmittedMemberLabel> = emptyMap(),
-): AppText? = skippedInvitees().failedInviteesDetailFor(appState, map { it.accountIdHex }, submittedLabels)
+    accountRef: String? = appState.activeAccountRef,
+): AppText? = skippedInvitees().failedInviteesDetailFor(appState, map { it.accountIdHex }, submittedLabels, accountRef)
 
 /**
  * Formats every skipped recipient beside their typed resolution reason for a partial-success notice, preserving the

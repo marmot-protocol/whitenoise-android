@@ -65,9 +65,10 @@ internal suspend fun inviteeLabelLookup(
     failed: List<String>,
     cohort: List<String>,
     submittedLabels: Map<String, SubmittedMemberLabel> = emptyMap(),
+    accountRef: String? = appState.activeAccountRef,
 ): InviteeLabelLookup {
     val initialName: (String) -> String = { hex ->
-        appState.displayName(hex).trim().ifBlank {
+        appState.displayNameForAccount(accountRef, hex).trim().ifBlank {
             val hint = submittedLabels[hex.trim().lowercase(Locale.ROOT)]
             hint?.displayName?.trim().orEmpty().ifBlank {
                 val npub = hint?.npub?.takeIf(String::isNotBlank) ?: appState.npubForDisplay(hex)
@@ -119,14 +120,15 @@ internal suspend fun inviteeLabelLookup(
     )
 }
 
-/** Formats [this] failed invitees with [appState] labels; see [failedInviteesDetail]. */
+/** Formats [this] failed invitees with [appState] labels for [accountRef]; see [failedInviteesDetail]. */
 internal suspend fun List<FailedInvitee>.failedInviteesDetailFor(
     appState: WhiteNoiseAppState,
     cohort: List<String>,
     submittedLabels: Map<String, SubmittedMemberLabel> = emptyMap(),
+    accountRef: String? = appState.activeAccountRef,
 ): AppText? {
     if (isEmpty()) return null
-    val lookup = inviteeLabelLookup(appState, map { it.accountIdHex }, cohort, submittedLabels)
+    val lookup = inviteeLabelLookup(appState, map { it.accountIdHex }, cohort, submittedLabels, accountRef)
     return failedInviteesDetail(cohort, lookup.shortKey, lookup.displayName)
 }
 

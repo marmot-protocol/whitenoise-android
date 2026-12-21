@@ -175,14 +175,21 @@ internal fun ConversationController.canReconcileInviteReply(
 internal suspend fun ConversationController.reconcileInitialAdminInvite(
     refs: List<String>,
     admins: List<String>,
+    excludePlanIds: Set<String>? = emptySet(),
 ): List<String>? {
     val beforeRead = mutationPresentation.groupAuthorityEpoch
     if (!refreshManagementState() || mutationPresentation.groupAuthorityEpoch == beforeRead || !membersVerified) {
         return null
     }
-    val rostered = refs.filter { ref -> members.any { it.memberIdHex.equals(ref, ignoreCase = true) } }
-    val queued = queuedInPlans(refs - rostered.toSet(), admins)
-    val absent = refs.filterNot { it in rostered || it in queued }
+    var rostered = refs.filter { ref -> members.any { it.memberIdHex.equals(ref, ignoreCase = true) } }
+    val planMatch = queuedInPlans(refs - rostered.toSet(), admins, excludePlanIds)
+    if (planMatch.settledInPlan) {
+        val beforeRecheck = mutationPresentation.groupAuthorityEpoch
+        if (refreshManagementState() && mutationPresentation.groupAuthorityEpoch != beforeRecheck && membersVerified) {
+            rostered = refs.filter { ref -> members.any { it.memberIdHex.equals(ref, ignoreCase = true) } }
+        }
+    }
+    val absent = refs.filterNot { it in rostered || it in planMatch.queued }
     val rosteredAdmins = admins.filter { admin -> rostered.any { it.equals(admin, ignoreCase = true) } }
     val rolesMatch = rosteredAdmins.all { ref -> group.admins.any { it.equals(ref, ignoreCase = true) } }
     return absent.takeIf { it.size < refs.size && rolesMatch }

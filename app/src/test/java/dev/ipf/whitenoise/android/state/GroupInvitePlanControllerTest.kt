@@ -36,12 +36,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
 
-/** Controller tests for durable invite-plan execution, queueing, notices, and uncertain-reply reconciliation. */
+/** Controller tests for durable invite-plan execution, queueing, and concise notices. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GroupInvitePlanControllerTest {
     /** Runs [block] against this fixture and clears its controller afterwards. */
-    private inline fun Fixture.exercise(block: (Fixture) -> Unit) {
+    private inline fun GroupInvitePlanTestFixture.exercise(block: (GroupInvitePlanTestFixture) -> Unit) {
         try {
             block(this)
         } finally {
@@ -72,7 +72,7 @@ class GroupInvitePlanControllerTest {
                             ),
                         ),
                 )
-            Fixture(
+            GroupInvitePlanTestFixture(
                 planFactory = { _, _ -> plan },
                 selectedOverride = { listOf(PEER) },
                 outcomesOverride = { members ->
@@ -106,7 +106,7 @@ class GroupInvitePlanControllerTest {
                             planMember(1u, OTHER, initialAdmin = false, AppInvitePlanMemberStatusFfi.Pending),
                         ),
                 )
-            Fixture(
+            GroupInvitePlanTestFixture(
                 disposition = SendAcceptDispositionFfi.ACCEPTED_PENDING,
                 published = 1u,
                 planFactory = { _, _ -> plan },
@@ -139,7 +139,7 @@ class GroupInvitePlanControllerTest {
                     status = AppInvitePlanStatusFfi.ACTIVE,
                     members = listOf(planMember(0u, PEER, initialAdmin = false, AppInvitePlanMemberStatusFfi.Pending)),
                 )
-            Fixture(
+            GroupInvitePlanTestFixture(
                 disposition = SendAcceptDispositionFfi.ACCEPTED_PENDING,
                 published = 0u,
                 planFactory = { _, _ -> plan },
@@ -169,7 +169,7 @@ class GroupInvitePlanControllerTest {
                     members =
                         listOf(planMember(0u, PEER, initialAdmin = false, AppInvitePlanMemberStatusFfi.AlreadyMember)),
                 )
-            Fixture(
+            GroupInvitePlanTestFixture(
                 omitSummary = true,
                 planFactory = { _, _ -> plan },
                 selectedOverride = { emptyList() },
@@ -178,59 +178,6 @@ class GroupInvitePlanControllerTest {
                 assertTrue(fixture.controller.inviteMembers(listOf(PEER)))
                 assertInviteNotice(fixture, R.string.toast_members_already_in_group, TransientNoticeKind.Information)
                 assertNull(fixture.controller.lastMutationError)
-            }
-        }
-
-    /** Uncertain reply reconciliation counts matching-role active-plan invitees and refreshes the shared holder. */
-    @Test
-    fun uncertainReplyReconciliationTreatsActivePlanInviteesAsAccepted() =
-        runTest {
-            val activePlan =
-                testPlan(
-                    status = AppInvitePlanStatusFfi.ACTIVE,
-                    members =
-                        listOf(
-                            planMember(0u, PEER, initialAdmin = true, AppInvitePlanMemberStatusFfi.Confirmed("c1")),
-                            planMember(1u, OTHER, initialAdmin = true, AppInvitePlanMemberStatusFfi.Pending),
-                        ),
-                )
-            Fixture(
-                loseReply = true,
-                selectedOverride = { listOf(PEER) },
-                plansReader = { listOf(activePlan) },
-            ).exercise { fixture ->
-                fixture.controller.refreshManagementState()
-                assertTrue(
-                    fixture.controller.inviteMembers(listOf(PEER, OTHER), initialAdminRefs = listOf(PEER, OTHER)),
-                )
-                assertNull(fixture.state.currentPartialNotice())
-                assertInviteNotice(fixture, R.string.toast_invitation_unconfirmed, TransientNoticeKind.Information)
-                val activeIds =
-                    fixture.controller.invitePlans
-                        ?.presentation
-                        ?.activeInviteeIds
-                assertEquals(setOf(OTHER), activeIds)
-                assertReconciliationOutcomes(listOf("start", "success"))
-            }
-        }
-
-    /** An earlier ordinary-member active plan cannot satisfy reconciliation for an uncertain initial-admin invite. */
-    @Test
-    fun uncertainAdminInviteDoesNotAcceptEarlierOrdinaryQueuedPlan() =
-        runTest {
-            val ordinaryPlan =
-                testPlan(
-                    status = AppInvitePlanStatusFfi.ACTIVE,
-                    members = listOf(planMember(0u, OTHER, initialAdmin = false, AppInvitePlanMemberStatusFfi.Pending)),
-                )
-            Fixture(
-                loseReply = true,
-                selectedOverride = { emptyList() },
-                plansReader = { listOf(ordinaryPlan) },
-            ).exercise { fixture ->
-                fixture.controller.refreshManagementState()
-                assertFalse(fixture.controller.inviteMembers(listOf(OTHER), initialAdminRefs = listOf(OTHER)))
-                assertReconciliationOutcomes(listOf("start", "failure"))
             }
         }
 
@@ -251,7 +198,7 @@ class GroupInvitePlanControllerTest {
                             ),
                         ),
                 )
-            Fixture(
+            GroupInvitePlanTestFixture(
                 omitSummary = true,
                 planFactory = { _, _ -> failedPlan },
                 selectedOverride = { emptyList() },
@@ -289,7 +236,7 @@ class GroupInvitePlanControllerTest {
                             ),
                         ),
                 )
-            Fixture(
+            GroupInvitePlanTestFixture(
                 disposition = SendAcceptDispositionFfi.ACCEPTED_PENDING,
                 published = 1u,
                 planFactory = { _, _ -> plan },
@@ -308,7 +255,7 @@ class GroupInvitePlanControllerTest {
     fun postCommitSnapshotFailureStillReportsAcceptedPlanInvite() =
         runTest {
             var reads = 0
-            Fixture(
+            GroupInvitePlanTestFixture(
                 failSecondSnapshotRead = true,
                 onSnapshotRead = { reads++ },
             ).exercise { fixture ->
@@ -322,7 +269,7 @@ class GroupInvitePlanControllerTest {
 
     /** Verifies the active transient notice title and kind. */
     private fun assertInviteNotice(
-        fixture: Fixture,
+        fixture: GroupInvitePlanTestFixture,
         titleRes: Int,
         kind: TransientNoticeKind,
     ) {
@@ -331,96 +278,7 @@ class GroupInvitePlanControllerTest {
         assertEquals(kind, notice?.kind)
     }
 
-    /** Verifies recorded GroupCreation reconciliation log outcomes in order. */
-    private fun assertReconciliationOutcomes(outcomes: List<String>) {
-        val events = ShadowLog.getLogsForTag("GroupCreation").filter { it.msg.contains("phase=reconciliation") }
-        assertEquals(outcomes.size, events.size)
-        outcomes.zip(events).forEach { (outcome, event) -> assertTrue(event.msg.contains("outcome=$outcome")) }
-    }
-
-    private class Fixture(
-        private val loseReply: Boolean = false,
-        private val disposition: SendAcceptDispositionFfi = SendAcceptDispositionFfi.PUBLISHED,
-        private val published: UInt = 1u,
-        private val omitSummary: Boolean = false,
-        private val planFactory: (List<String>, List<String>) -> AppInvitePlanFfi? = { _, _ -> null },
-        private val selectedOverride: ((List<String>) -> List<String>)? = null,
-        private val outcomesOverride: ((List<String>) -> List<MemberResolutionOutcomeFfi>)? = null,
-        private val plansReader: suspend () -> List<AppInvitePlanFfi> = { emptyList() },
-        private val failSecondSnapshotRead: Boolean = false,
-        private val onSnapshotRead: () -> Unit = {},
-    ) {
-        init {
-            ShadowLog.clear()
-        }
-
-        var snapshotReads = 0
-        private var current = snapshot(listOf(SELF), listOf(SELF))
-        val state: WhiteNoiseAppState =
-            WhiteNoiseAppState(
-                context = ApplicationProvider.getApplicationContext(),
-                draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
-                accountIdHexResolver = { ref -> if (ref == ACCOUNT) SELF else ref },
-                accounts = listOf(AccountSummaryFfi(ACCOUNT, SELF, true, false, false, true, false)),
-                activeAccountRef = ACCOUNT,
-                npubPresentationReader = DefaultTestNpubPresentationReader,
-            )
-        val controller: ConversationController =
-            ConversationController(
-                appState = state,
-                initialGroup = conversationTimelineTestGroup(),
-                initialMemberSnapshot = conversationTimelineMemberSnapshot(),
-                groupSnapshotReader = { _, _ ->
-                    snapshotReads++
-                    onSnapshotRead()
-                    if (failSecondSnapshotRead && snapshotReads >= 2) error("local snapshot read failed")
-                    current
-                },
-                initialAdminInviteWriter = { _, _, members, admins ->
-                    val selected = selectedOverride?.invoke(members) ?: members
-                    current = snapshot(listOf(SELF) + selected, listOf(SELF) + admins.filter(selected::contains))
-                    if (loseReply) error("native response lost after commit")
-                    nativeInviteResult(members, selected)
-                },
-                invitePlansReader = { _, _ -> plansReader() },
-            )
-
-        /** Builds the native plan-invite report for the requested subset. */
-        private fun nativeInviteResult(
-            members: List<String>,
-            selected: List<String>,
-        ): InviteMembersWithPlanResultFfi {
-            val plan = planFactory(members, selected)
-            val summary =
-                if (omitSummary) {
-                    null
-                } else {
-                    SendSummaryFfi(
-                        published,
-                        emptyList(),
-                        disposition,
-                        SendMaintenanceDispositionFfi.READY,
-                    ).takeIf { selected.isNotEmpty() || plan != null }
-                }
-            val planMemberIds =
-                plan
-                    ?.members
-                    ?.mapTo(HashSet()) { it.accountIdHex }
-                    .orEmpty()
-            val outcomes =
-                outcomesOverride?.invoke(members)
-                    ?: members.map { member ->
-                        if (member in selected || member in planMemberIds) {
-                            MemberResolutionOutcomeFfi(member, MemberResolutionStatusFfi.SELECTED, 1u)
-                        } else {
-                            MemberResolutionOutcomeFfi(member, MemberResolutionStatusFfi.MISSING_KEY_PACKAGE, 0u)
-                        }
-                    }
-            return InviteMembersWithPlanResultFfi(InviteMembersResultFfi(summary, outcomes), plan)
-        }
-    }
-
-    private companion object {
+    internal companion object {
         const val ACCOUNT = "alice"
         val SELF = ConversationTimelineTestIds.ACCOUNT_ID
         val PEER = "cc".repeat(32)
@@ -428,10 +286,11 @@ class GroupInvitePlanControllerTest {
 
         /** Builds a minimal durable invite plan fixture. */
         fun testPlan(
+            id: String = "plan-1",
             status: AppInvitePlanStatusFfi,
             members: List<AppInvitePlanMemberFfi>,
         ) = AppInvitePlanFfi(
-            planId = "plan-1",
+            planId = id,
             groupIdHex = ConversationTimelineTestIds.GROUP_ID,
             source = AppInvitePlanSourceFfi.INVITE,
             status = status,
@@ -520,5 +379,121 @@ class GroupInvitePlanControllerTest {
                 )
             return GroupConversationSnapshotFfi(details, management)
         }
+    }
+}
+
+/** Shared controller fixture for durable invite-plan execution and reconciliation tests. */
+internal class GroupInvitePlanTestFixture(
+    private val loseReply: Boolean = false,
+    private val disposition: SendAcceptDispositionFfi = SendAcceptDispositionFfi.PUBLISHED,
+    private val published: UInt = 1u,
+    private val omitSummary: Boolean = false,
+    private val planFactory: (List<String>, List<String>) -> AppInvitePlanFfi? = { _, _ -> null },
+    private val selectedOverride: ((List<String>) -> List<String>)? = null,
+    private val outcomesOverride: ((List<String>) -> List<MemberResolutionOutcomeFfi>)? = null,
+    private val onInviteAttempt: () -> Unit = {},
+    private val plansReader: suspend () -> List<AppInvitePlanFfi> = { emptyList() },
+    private val failSecondSnapshotRead: Boolean = false,
+    private val onSnapshotRead: () -> Unit = {},
+) {
+    init {
+        ShadowLog.clear()
+    }
+
+    var snapshotReads = 0
+    private var current =
+        GroupInvitePlanControllerTest.snapshot(
+            listOf(GroupInvitePlanControllerTest.SELF),
+            listOf(GroupInvitePlanControllerTest.SELF),
+        )
+
+    /** Updates the authoritative snapshot returned by subsequent management reads. */
+    fun publishRoster(
+        ids: List<String>,
+        admins: List<String>,
+    ) {
+        current = GroupInvitePlanControllerTest.snapshot(ids, admins)
+    }
+
+    val state: WhiteNoiseAppState =
+        WhiteNoiseAppState(
+            context = ApplicationProvider.getApplicationContext(),
+            draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
+            accountIdHexResolver = { ref ->
+                if (ref == GroupInvitePlanControllerTest.ACCOUNT) GroupInvitePlanControllerTest.SELF else ref
+            },
+            accounts =
+                listOf(
+                    AccountSummaryFfi(
+                        GroupInvitePlanControllerTest.ACCOUNT,
+                        GroupInvitePlanControllerTest.SELF,
+                        true,
+                        false,
+                        false,
+                        true,
+                        false,
+                    ),
+                    AccountSummaryFfi("bob", "bb".repeat(32), false, false, false, true, false),
+                ),
+            activeAccountRef = GroupInvitePlanControllerTest.ACCOUNT,
+            npubPresentationReader = DefaultTestNpubPresentationReader,
+        )
+    val controller: ConversationController =
+        ConversationController(
+            appState = state,
+            initialGroup = conversationTimelineTestGroup(),
+            initialMemberSnapshot = conversationTimelineMemberSnapshot(),
+            groupSnapshotReader = { _, _ ->
+                snapshotReads++
+                onSnapshotRead()
+                if (failSecondSnapshotRead && snapshotReads >= 2) error("local snapshot read failed")
+                current
+            },
+            initialAdminInviteWriter = { _, _, members, admins ->
+                onInviteAttempt()
+                val selected = selectedOverride?.invoke(members) ?: members
+                current =
+                    GroupInvitePlanControllerTest.snapshot(
+                        listOf(GroupInvitePlanControllerTest.SELF) + selected,
+                        listOf(GroupInvitePlanControllerTest.SELF) + admins.filter(selected::contains),
+                    )
+                if (loseReply) error("native response lost after commit")
+                nativeInviteResult(members, selected)
+            },
+            invitePlansReader = { _, _ -> plansReader() },
+        )
+
+    /** Builds the native plan-invite report for the requested subset. */
+    private fun nativeInviteResult(
+        members: List<String>,
+        selected: List<String>,
+    ): InviteMembersWithPlanResultFfi {
+        val plan = planFactory(members, selected)
+        val summary =
+            if (omitSummary) {
+                null
+            } else {
+                SendSummaryFfi(
+                    published,
+                    emptyList(),
+                    disposition,
+                    SendMaintenanceDispositionFfi.READY,
+                ).takeIf { selected.isNotEmpty() || plan != null }
+            }
+        val planMemberIds =
+            plan
+                ?.members
+                ?.mapTo(HashSet()) { it.accountIdHex }
+                .orEmpty()
+        val outcomes =
+            outcomesOverride?.invoke(members)
+                ?: members.map { member ->
+                    if (member in selected || member in planMemberIds) {
+                        MemberResolutionOutcomeFfi(member, MemberResolutionStatusFfi.SELECTED, 1u)
+                    } else {
+                        MemberResolutionOutcomeFfi(member, MemberResolutionStatusFfi.MISSING_KEY_PACKAGE, 0u)
+                    }
+                }
+        return InviteMembersWithPlanResultFfi(InviteMembersResultFfi(summary, outcomes), plan)
     }
 }

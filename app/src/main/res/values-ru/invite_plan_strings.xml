@@ -8,10 +8,10 @@
     <string name="group_invite_plan_title_partial_failure">Некоторых участников не удалось добавить</string>
     <string name="group_invite_plan_title_failed">Не удалось добавить участников</string>
     <plurals name="group_invite_plan_added">
-        <item quantity="one">Добавлен %1$d из %2$d участника</item>
-        <item quantity="few">Добавлены %1$d из %2$d участников</item>
-        <item quantity="many">Добавлены %1$d из %2$d участников</item>
-        <item quantity="other">Добавлены %1$d из %2$d участников</item>
+        <item quantity="one">Добавлено %1$d из %2$d участника</item>
+        <item quantity="few">Добавлено %1$d из %2$d участников</item>
+        <item quantity="many">Добавлено %1$d из %2$d участников</item>
+        <item quantity="other">Добавлено %1$d из %2$d участников</item>
     </plurals>
     <plurals name="group_invite_plan_remaining">
         <item quantity="one">остался %1$d</item>
@@ -34,7 +34,7 @@
         <item quantity="many">Ещё %1$d не удалось добавить</item>
         <item quantity="other">Ещё %1$d не удалось добавить</item>
     </plurals>
-    <string name="group_invite_plan_failed_welcome_too_large">%1$s — приглашение слишком велико для их реле</string>
+    <string name="group_invite_plan_failed_welcome_too_large">%1$s — приглашение слишком велико для реле этого пользователя</string>
     <string name="group_invite_plan_failed_event_too_large">%1$s — изменение группы слишком велико для реле</string>
     <string name="group_invite_plan_failed_upload">%1$s — не удалось загрузить данные приглашения</string>
     <string name="group_invite_plan_failed_no_relay">%1$s — нет подходящего реле</string>

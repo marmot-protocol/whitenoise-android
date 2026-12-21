@@ -230,7 +230,7 @@ class PickersGroupsSearchPerfCoverageTest {
         val addMembersRoute = mainSource("ui/group/GroupDetailsAddMembersRoute.kt")
         assertTrue(
             "excludeAccountIdHexes must be remembered",
-            "remember(presentedMembers, pendingInviteMemberRefs)" in addMembersRoute,
+            "remember(presentedMembers, pendingInviteMemberRefs, planned)" in addMembersRoute,
         )
     }
 }

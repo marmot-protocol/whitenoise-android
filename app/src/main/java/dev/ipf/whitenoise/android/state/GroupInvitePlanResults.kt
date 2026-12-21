@@ -206,6 +206,7 @@ internal data class InviteNotice(
  */
 internal suspend fun InviteMembersWithPlanResultFfi.planInviteNotice(
     appState: WhiteNoiseAppState,
+    accountRef: String,
     submittedLabels: Map<String, SubmittedMemberLabel>,
 ): InviteNotice? {
     val plan = plan ?: return null
@@ -219,6 +220,7 @@ internal suspend fun InviteMembersWithPlanResultFfi.planInviteNotice(
                     appState,
                     cohort = plan.members.map { it.accountIdHex } + invite.memberOutcomes.map { it.accountIdHex },
                     submittedLabels = submittedLabels,
+                    accountRef = accountRef,
                 )
             else -> AppText.Resource(R.string.group_members_not_added_count, listOf(failures.size))
         }

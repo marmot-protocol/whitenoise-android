@@ -35,7 +35,6 @@ import androidx.core.text.BidiFormatter
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import dev.ipf.marmotkit.EventsSubscription
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
@@ -47,10 +46,10 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.changesInvitePlans
 import dev.ipf.whitenoise.android.state.planMemberKey
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.state.subscribeEventsOwned
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -80,26 +79,27 @@ internal fun rememberGroupInvitePlans(
             owner.runExclusiveObserver {
                 coroutineScope {
                     // Held, retried or failed batches raise no event of their own, so an active plan is also re-read.
-                    launch { owner.pollWhileActive(INVITE_PLAN_ACTIVE_POLL_MS) }
-                    while (owner.owns()) {
-                        // Kept inside IO so a cancellation cannot drop the native handle unreleased (#3718).
-                        var subscription: EventsSubscription? = null
-                        try {
-                            runCatchingCancellable { appState.marmotIo { subscription = subscribeEvents() } }
-                            val live = subscription
-                            if (live == null) {
-                                owner.refresh()
-                            } else {
-                                owner.observe({ withContext(Dispatchers.IO) { live.next() } }) { event ->
-                                    event.changesInvitePlans(owner.accountRef, owner.groupIdHex)
+                    val poller = launch { owner.pollWhileActive(INVITE_PLAN_ACTIVE_POLL_MS) }
+                    val expirer = launch { owner.expireFinishedCards() }
+                    try {
+                        while (owner.owns()) {
+                            val observed =
+                                withContext(Dispatchers.IO) {
+                                    runCatchingCancellable {
+                                        appState.subscribeEventsOwned().use { live ->
+                                            owner.observe({ live.next() }) { event ->
+                                                event.changesInvitePlans(owner.accountRef, owner.groupIdHex)
+                                            }
+                                        }
+                                        true
+                                    }.getOrDefault(false)
                                 }
-                            }
-                        } finally {
-                            subscription?.let {
-                                withContext(NonCancellable + Dispatchers.IO) { runCatching { it.destroy() } }
-                            }
+                            if (!observed) owner.refresh()
+                            delay(INVITE_PLAN_SUBSCRIPTION_RETRY_MS)
                         }
-                        delay(INVITE_PLAN_SUBSCRIPTION_RETRY_MS)
+                    } finally {
+                        poller.cancel()
+                        expirer.cancel()
                     }
                 }
             }
@@ -162,13 +162,13 @@ internal fun GroupInvitePlanCards(
 
 /**
  * Stacks one card per shown plan above the roster. Active plans show progress and why they wait; finished plans list
- * who could not be added and offer Dismiss. No card offers cancel or retry, and none shows a plan or commit id.
+ * who could not be added and offer Dismiss per card. No card offers cancel or retry, or shows a plan or commit id.
  */
 @Suppress("FunctionNaming")
 @Composable
 internal fun GroupInvitePlanCardList(
     presentation: GroupInvitePlansPresentation,
-    onDismiss: () -> Unit,
+    onDismiss: (planId: String, updatedAtMs: Long) -> Unit,
     onCopy: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -192,7 +192,7 @@ internal fun GroupInvitePlanCardList(
 private fun GroupInvitePlanCardView(
     index: Int,
     card: GroupInvitePlanCard,
-    onDismiss: () -> Unit,
+    onDismiss: (planId: String, updatedAtMs: Long) -> Unit,
     onCopy: (String) -> Unit,
 ) {
     val summary = invitePlanSummary(card)
@@ -205,7 +205,10 @@ private fun GroupInvitePlanCardView(
                 null
             } else {
                 {
-                    IconButton(onClick = onDismiss, modifier = Modifier.testTag("group-invite-plan.dismiss.$index")) {
+                    IconButton(
+                        onClick = { onDismiss(card.planId, card.updatedAtMs) },
+                        modifier = Modifier.testTag("group-invite-plan.dismiss.$index"),
+                    ) {
                         Icon(
                             painterResource(R.drawable.ic_close),
                             contentDescription = stringResource(R.string.dismiss),
@@ -259,7 +262,7 @@ private fun InvitePlanFailureLines(
             style = MaterialTheme.typography.bodyMedium,
         )
     }
-    if (card.failures.any { it.copiesInboxInstructions }) {
+    if (card.hasMissingInboxRoute || card.failures.any { it.copiesInboxInstructions }) {
         val instructions = stringResource(R.string.group_invite_inbox_instructions_no_inbox_terminal)
         TextButton(
             onClick = { onCopy(instructions) },

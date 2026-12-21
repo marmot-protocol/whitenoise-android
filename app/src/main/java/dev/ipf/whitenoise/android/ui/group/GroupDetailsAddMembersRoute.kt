@@ -43,7 +43,8 @@ internal fun GroupDetailsAddMembersRoute(
     val addReviewOpen = inputs.addMember.addReviewOpen
     val addSelection = inputs.addMember.addSelection
     val addAdminSelection = inputs.addMember.addAdminSelection
-    val inviteProjection = addMembersInviteProjection(inputs)
+    val invitePlans = rememberGroupInvitePlans(inputs.appState, controller)
+    val inviteProjection = addMembersInviteProjection(inputs, invitePlans)
 
     // The controller outlives recreation, which resets this screen's own record of the running invitation. Read at
     // use, so a Back in the same frame as Confirm sees the invitation it started.
@@ -64,8 +65,7 @@ internal fun GroupDetailsAddMembersRoute(
     }
 
     val reviewGroup = rememberAddMembersReviewGroup(inputs)
-    val excludeAccountIdHexes =
-        rememberAddMembersExcludedIds(controller, rememberGroupInvitePlans(inputs.appState, controller))
+    val excludeAccountIdHexes = rememberAddMembersExcludedIds(controller, invitePlans)
     inputs.detailsRoute {
         ContactPickerScreen(
             reviewGroup = reviewGroup,
@@ -168,15 +168,28 @@ private fun GroupDetailsAddMemberInputs.clearStaged() {
     addAdminSelection.clear()
 }
 
+/** Pending invitees counted toward the large-group warning: in-flight commits plus active invite-plan invitees. */
+internal fun addMembersPendingInviteIds(
+    pendingInviteMemberRefs: List<String>,
+    plans: GroupInvitePlans?,
+): List<String> =
+    pendingInviteMemberRefs +
+        plans
+            ?.presentation
+            ?.activeInviteeIds
+            .orEmpty()
+
 /** Projects whether inviting the staged recipients makes the group large enough to warn. */
-private fun addMembersInviteProjection(inputs: GroupDetailsSheetInputs) =
-    largeGroupInviteProjection(
-        rosterReady = inputs.addMember.rosterReady,
-        authoritativeMemberIds = inputs.controller.members.map { it.memberIdHex },
-        activeAccountIdHex = inputs.addMember.activeAccountIdHex,
-        pendingInviteMemberIds = inputs.controller.pendingInviteMemberRefs,
-        stagedRecipientIds = inputs.addMember.addSelection.map { it.accountIdHex },
-    )
+private fun addMembersInviteProjection(
+    inputs: GroupDetailsSheetInputs,
+    plans: GroupInvitePlans?,
+) = largeGroupInviteProjection(
+    rosterReady = inputs.addMember.rosterReady,
+    authoritativeMemberIds = inputs.controller.members.map { it.memberIdHex },
+    activeAccountIdHex = inputs.addMember.activeAccountIdHex,
+    pendingInviteMemberIds = addMembersPendingInviteIds(inputs.controller.pendingInviteMemberRefs, plans),
+    stagedRecipientIds = inputs.addMember.addSelection.map { it.accountIdHex },
+)
 
 /** The group header shown in the Add members review dialog. */
 @Composable
