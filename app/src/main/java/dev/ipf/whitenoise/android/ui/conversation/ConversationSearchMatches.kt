@@ -27,6 +27,14 @@ internal class ConversationSearchMatches(
     val scanStatus: ConversationSearchScanStatus,
 )
 
+private val EMPTY_CONVERSATION_SEARCH_MATCHES =
+    ConversationSearchMatches(
+        matches = emptyList(),
+        matchIds = emptyList(),
+        activeIndex = -1,
+        scanStatus = ConversationSearchScanStatus.IDLE,
+    )
+
 /**
  * Matches the open conversation's search query and filters against the loaded timeline for instant feedback, scans
  * the full local history behind it, and keeps the navigation state's pinned match on a real match.
@@ -41,6 +49,8 @@ internal fun rememberConversationSearchMatches(
     searchControls: ConversationSearchControls,
     renderedTimeline: List<TimelineMessage>,
 ): ConversationSearchMatches {
+    val hasSearchRequest = navigationState.searchQuery.isNotBlank() || conversationSearchState.messageFiltersActive
+    if (!navigationState.searchOpen && !hasSearchRequest) return EMPTY_CONVERSATION_SEARCH_MATCHES
     val searchConstraints =
         remember(
             conversationSearchState.senderFilters,
@@ -49,7 +59,6 @@ internal fun rememberConversationSearchMatches(
         ) {
             messageSearchConstraintsFor(conversationSearchState)
         }
-    val hasSearchRequest = navigationState.searchQuery.isNotBlank() || conversationSearchState.messageFiltersActive
     val historySearchResult =
         rememberConversationHistoryScan(
             appState = appState,
