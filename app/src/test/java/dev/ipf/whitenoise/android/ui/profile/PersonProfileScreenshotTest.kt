@@ -143,6 +143,36 @@ class PersonProfileScreenshotTest : ShotsComposeTest() {
 
     @Test fun membershipActionsLargeRtl() = membershipActions("large_rtl", rtl = true)
 
+    /** A pending removal occupies the selected row's overflow slot alongside an unchanged sibling. */
+    @Test fun membershipRemovalPending() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true) {
+                PersonGroupsInCommonContent(
+                    rows =
+                        listOf(
+                            sharedGroupRow(sharedGroupChat("friends", "Friends", "See you at eight", true)),
+                            sharedGroupRow(sharedGroupChat("neighbors", "Neighbors", "Thanks for the heads-up", true)),
+                        ),
+                    unresolved = false,
+                    onBack = {},
+                    onOpen = {},
+                    onAdd = {},
+                    onRetry = {},
+                    removeLabel = { "Remove River from ${it.title}" },
+                    onRemove = {},
+                    canRemove = { true },
+                    removingGroupId = "friends",
+                    appState = ChatRowPortFixtures.state(ApplicationProvider.getApplicationContext()),
+                )
+            }
+        }
+        // Capture the indeterminate indicator after its opening sweep has grown.
+        composeRule.mainClock.advanceTimeBy(400L)
+        composeRule.onNodeWithTag("groups_in_common.removing.friends", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/shared_group_membership_removal_pending.png")
+    }
+
     /** The production destructive confirmation names exact identities with accessible controls. */
     @Test fun membershipConfirmationLight() = membershipConfirmation("light")
 
