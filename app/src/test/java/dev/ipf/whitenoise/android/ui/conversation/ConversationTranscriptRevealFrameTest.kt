@@ -235,8 +235,8 @@ class ConversationTranscriptRevealFrameTest {
     }
 
     /** History long enough for the previous newest row to remain visible when newer messages are inserted. */
-    private fun overflowingHistory(): List<TimelineMessageRecordFfi> = (1..OVERFLOWING_ROWS).map {
-        timelineRecord(messageId(it), it.toULong(), "Row $it")
+    private fun overflowingHistory(): List<TimelineMessageRecordFfi> {
+        return (1..OVERFLOWING_ROWS).map { timelineRecord(messageId(it), it.toULong(), "Row $it") }
     }
 
     /** Counts the colors inside [bounds], more than one once text has painted over its bubble. */

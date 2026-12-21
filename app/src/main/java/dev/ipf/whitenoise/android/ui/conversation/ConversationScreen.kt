@@ -1633,17 +1633,7 @@ internal fun ConversationScreen(
     @Composable
     @Suppress("LongMethod", "CyclomaticComplexMethod")
     fun tailFollowAndFocusEffects() {
-        // Stable-key anchoring otherwise retains the old newest message and leaves
-        // the inserted row under the composer. The existing owner preserves history
-        // focus, navigation and foreground restoration while revealing this tail.
-        LaunchedEffect(controller, controller.pendingMembershipActivity?.id, transcriptReadyToReveal) {
-            if (controller.pendingMembershipActivity != null && transcriptReadyToReveal) {
-                scrollCoordinator.followTailIfAllowed(
-                    resolveTailIndex = { currentTailIndex },
-                    reason = ConversationScrollReason.NewMessage,
-                )
-            }
-        }
+        PendingMembershipTailFollowEffect(controller, transcriptReadyToReveal, scrollCoordinator) { currentTailIndex }
         // Survives the follow effect's restart within a burst, never a chat, account or runtime change.
         val incomingAppendLanding = remember(controller) { ConversationIncomingAppendLandingQueue(tailEntrance::snap) }
         val arrivalView = LocalView.current
@@ -1660,16 +1650,15 @@ internal fun ConversationScreen(
                 incomingAppendLanding.retire()
                 return@LaunchedEffect
             }
-            val latestId = renderedTimeline.lastOrNull()?.presentationId
             val previousId = navigationState.lastFollowedLatestId
             // A genuine append: the last id changed and the row we last followed is
             // still present. An older-page trim drops it and is therefore excluded.
             val isAppend =
                 previousId != null &&
-                    latestId != null &&
-                    latestId != previousId &&
+                    latestTimelineItemId != null &&
+                    latestTimelineItemId != previousId &&
                     timelineContainsPresentationIdFromTail(renderedTimeline, previousId)
-            navigationState.lastFollowedLatestId = latestId ?: previousId
+            navigationState.lastFollowedLatestId = latestTimelineItemId ?: previousId
             val arrivals =
                 arrivalBaseline.follow(
                     timeline = renderedTimeline,

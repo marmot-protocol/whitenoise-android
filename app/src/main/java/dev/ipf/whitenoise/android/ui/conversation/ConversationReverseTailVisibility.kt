@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,6 +90,25 @@ internal fun RequestTailOnFirstMeasure(
 private fun List<PendingCollectionRow>.hasInsertedTailAfter(previous: List<PendingCollectionRow>): Boolean {
     val tail = lastOrNull()?.key ?: return false
     return previous.lastOrNull()?.key != tail && previous.none { it.key == tail }
+}
+
+/** Keeps the newly inserted membership row visible after layout while the reader follows the live tail. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun PendingMembershipTailFollowEffect(
+    controller: ConversationController,
+    transcriptReadyToReveal: Boolean,
+    coordinator: ConversationScrollCoordinator,
+    resolveTailIndex: () -> Int,
+) {
+    LaunchedEffect(controller, controller.pendingMembershipActivity?.id, transcriptReadyToReveal) {
+        if (controller.pendingMembershipActivity != null && transcriptReadyToReveal) {
+            coordinator.followTailIfAllowed(
+                resolveTailIndex = resolveTailIndex,
+                reason = ConversationScrollReason.NewMessage,
+            )
+        }
+    }
 }
 
 /** The rows that sit at the reversed list's origin: the newest visible timeline row and any pending membership row. */
