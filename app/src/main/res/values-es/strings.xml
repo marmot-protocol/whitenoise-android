@@ -2271,8 +2271,9 @@
     <string name="group_recovery_review_invitation_from">Oferta de recuperación de %1$s</string>
     <string name="group_recovery_check_failed">No se pudo comprobar la recuperación del grupo. Inténtalo de nuevo.</string>
     <string name="group_convergence_parked">Este chat dejó de sincronizarse. Los mensajes que envíes esperarán hasta que se ponga al día.</string>
-    <string name="group_sync_delayed">Este chat va con retraso. Los mensajes nuevos pueden tardar en llegar.</string>
+    <string name="group_sync_details">Detalles de sincronización</string>
     <string name="group_sync_stalled">Este chat no puede ponerse al día ahora. Puede que falten mensajes o lleguen con retraso.</string>
+    <string name="group_sync_stalled_explanation">Este dispositivo no ha podido ponerse al día tras varios intentos. El aviso desaparece cuando el dispositivo alcanza una versión más reciente del grupo.</string>
     <string name="group_sync_may_be_missing">Puede que falten algunos mensajes en este chat.</string>
     <string name="group_convergence_retrying">Reintentando…</string>
     <string name="group_convergence_retry_still_parked">Este chat todavía no se sincroniza. Inténtalo de nuevo más tarde.</string>

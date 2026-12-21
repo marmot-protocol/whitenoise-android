@@ -22,11 +22,8 @@ internal enum class GroupSyncIndicator {
     /** A group-scoped history or recovery problem exists. */
     MayBeMissing,
 
-    /** MDK escalated an epoch stall this session: the group cannot catch up on its own. */
+    /** MDK escalated an epoch stall this session. */
     Stalled,
-
-    /** MDK recently refused an event because the group's deferred-message store is full. */
-    Delayed,
 }
 
 /** How often recovery notices are refreshed while MDK is still checking some group's history. */
@@ -35,30 +32,25 @@ internal const val GROUP_SYNC_REREAD_MS = 90_000L
 /** How long a failed read waits before trying again. */
 internal const val GROUP_SYNC_READ_RETRY_MS = 30_000L
 
-/**
- * How long one refusal keeps a group Behind. MDK redelivers a refused event about every five minutes while the group
- * stays at capacity (mdk#3591), so a still-full group is refused again well inside this window. If MDK stops
- * redelivering, Behind would clear after this window while the group is still full; recheck on MarmotKit updates.
- */
-internal const val GROUP_SYNC_REFUSAL_TTL_MS = 15 * 60_000L
-
-/** A flood of refusals for one group rewrites its timestamp at most this often. */
-internal const val GROUP_SYNC_REFUSAL_THROTTLE_MS = 10_000L
-
 /** MDK keeps one stall run going for a day; the escalation is not shown longer than that. */
 internal const val GROUP_SYNC_STALL_TTL_MS = 24 * 60 * 60_000L
+
+@Immutable
+internal data class GroupSyncStall(
+    val epoch: ULong,
+    val reportedAt: Long,
+)
 
 /**
  * One account's sync facts. [noticeGroups] and [catchingUp] come from MDK's recovery status read; [readRequest] is
  * the read request that read began at, so a caller can tell a read that began after its own request from an older
- * one. [refusedAt] and [stalledAt] come from one-time events. Group ids are lowercase hex. Times are
+ * one. [stalls] comes from one-time events. Group ids are lowercase hex. Times are
  * [SystemClock.elapsedRealtime].
  */
 @Immutable
 internal data class GroupSyncFacts(
     val noticeGroups: Set<String> = emptySet(),
-    val refusedAt: Map<String, Long> = emptyMap(),
-    val stalledAt: Map<String, Long> = emptyMap(),
+    val stalls: Map<String, GroupSyncStall> = emptyMap(),
     val catchingUp: Boolean = false,
     val readRequest: Long = NO_RECOVERY_READ,
 )
@@ -93,28 +85,21 @@ internal fun GroupSyncFacts?.messageRecovery(readFloor: Long?): MessageRecoveryE
 /** Whether the group has a group-scoped history notice in the latest successful read. */
 internal fun GroupSyncFacts?.hasNotice(group: String): Boolean = this != null && group.lowercase() in noticeGroups
 
-/** The group's recent stall or delivery delay at [now]. History notices are checked separately. */
+/** The group's unexpired stall at [now]. History notices are checked separately. */
 internal fun GroupSyncFacts?.activity(
     groupIdHex: String,
     now: Long,
 ): GroupSyncIndicator? {
-    val facts = this ?: return null
-    val group = groupIdHex.lowercase()
-    val stalled = facts.stalledAt[group]
-    val refused = facts.refusedAt[group]
-    return when {
-        stalled != null && now - stalled < GROUP_SYNC_STALL_TTL_MS -> GroupSyncIndicator.Stalled
-        refused != null && now - refused < GROUP_SYNC_REFUSAL_TTL_MS -> GroupSyncIndicator.Delayed
-        else -> null
-    }
+    val stall = this?.stalls?.get(groupIdHex.lowercase()) ?: return null
+    return GroupSyncIndicator.Stalled.takeIf { now - stall.reportedAt < GROUP_SYNC_STALL_TTL_MS }
 }
 
 /** The next moment after [now] at which [activity] can change without a new event or read. */
 internal fun GroupSyncFacts.nextDeadline(now: Long): Long? =
-    buildList {
-        refusedAt.values.forEach { add(it + GROUP_SYNC_REFUSAL_TTL_MS) }
-        stalledAt.values.forEach { add(it + GROUP_SYNC_STALL_TTL_MS) }
-    }.filter { it > now }.minOrNull()
+    stalls.values
+        .map { it.reportedAt + GROUP_SYNC_STALL_TTL_MS }
+        .filter { it > now }
+        .minOrNull()
 
 /**
  * Owns per-group sync facts for every signed-in account. Events arrive from the process-wide runtime event loop,
@@ -160,11 +145,31 @@ internal class GroupSyncStatus(
     /** Applies one runtime event from any account. Cheap and non-suspending; it runs on the shared event loop. */
     fun onRuntimeEvent(event: MarmotEventFfi) {
         when (event) {
-            is MarmotEventFfi.GroupEvent -> onGroupEvent(event.accountLabel, event.groupIdHex.lowercase(), event.event)
-            is MarmotEventFfi.EpochStallEscalated ->
-                update(event.accountLabel) { facts ->
-                    facts.copy(stalledAt = facts.stalledAt + (event.groupIdHex.lowercase() to clock()))
+            is MarmotEventFfi.GroupEvent -> {
+                val change = event.event
+                if (change is GroupEventKindFfi.EpochChanged) {
+                    val group = event.groupIdHex.lowercase()
+                    update(event.accountLabel) { facts ->
+                        val stall = facts.stalls[group]
+                        if (stall != null && change.to > stall.epoch) {
+                            facts.copy(stalls = facts.stalls - group)
+                        } else {
+                            facts
+                        }
+                    }
                 }
+            }
+            is MarmotEventFfi.EpochStallEscalated -> {
+                val group = event.groupIdHex.lowercase()
+                update(event.accountLabel) { facts ->
+                    val stall = facts.stalls[group]
+                    if (stall == null || event.stalledEpoch >= stall.epoch) {
+                        facts.copy(stalls = facts.stalls + (group to GroupSyncStall(event.stalledEpoch, clock())))
+                    } else {
+                        facts
+                    }
+                }
+            }
             is MarmotEventFfi.RecoveryStatusChanged -> {
                 requestRead(event.accountLabel)
                 relayEventsMutable.update { it + 1L }
@@ -173,32 +178,6 @@ internal class GroupSyncStatus(
             is MarmotEventFfi.AccountError,
             -> relayEventsMutable.update { it + 1L }
             is MarmotEventFfi.HistoryNoticesChanged -> requestRead(event.accountLabel)
-            else -> Unit
-        }
-    }
-
-    private fun onGroupEvent(
-        accountRef: String,
-        group: String,
-        kind: GroupEventKindFfi,
-    ) {
-        when (kind) {
-            is GroupEventKindFfi.TransportObjectResourceRefused -> {
-                val at = clock()
-                val last = factsFor(accountRef)?.refusedAt?.get(group)
-                if (last == null || at - last >= GROUP_SYNC_REFUSAL_THROTTLE_MS) {
-                    update(accountRef) { facts -> facts.copy(refusedAt = facts.refusedAt + (group to at)) }
-                }
-            }
-            // A new epoch means the group moved again; a group still full or stalled reports it again.
-            is GroupEventKindFfi.EpochChanged -> {
-                val current = factsFor(accountRef)
-                if (current != null && (group in current.refusedAt || group in current.stalledAt)) {
-                    update(accountRef) { facts ->
-                        facts.copy(refusedAt = facts.refusedAt - group, stalledAt = facts.stalledAt - group)
-                    }
-                }
-            }
             else -> Unit
         }
     }
