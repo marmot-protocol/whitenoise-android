@@ -2689,6 +2689,11 @@
     <string name="group_change_continue_anyway">Continua comunque</string>
     <string name="group_change_refused_title">Un relay ha rifiutato la tua ultima modifica</string>
     <string name="group_change_refused_message">Almeno un relay di questo gruppo ha rifiutato definitivamente la tua ultima modifica. Se continui, i membri che usano solo quel relay potrebbero non riceverla né riuscire a seguire il gruppo. Aspettare non risolverà il problema. Continuare chiude anche l’avviso in questa chat.</string>
+    <string name="group_pending_commit_sending_title">Invio modifica del gruppo</string>
+    <string name="group_pending_commit_sending_body">Le altre modifiche attendono il completamento.</string>
+    <string name="group_pending_commit_stuck_title">Modifica del gruppo in ritardo</string>
+    <string name="group_pending_commit_stuck_body">Nuovo tentativo in corso. Le altre modifiche attendono.</string>
+
     <string name="group_commit_refused_title">Modifica del gruppo rifiutata</string>
     <string name="group_commit_refused_relay_too_large">%1$s ha rifiutato una modifica del gruppo che hai fatto perché era troppo grande. I membri che usano solo quel relay potrebbero non riceverla.</string>
     <string name="group_commit_refused_relay">%1$s ha rifiutato una modifica del gruppo che hai fatto. I membri che usano solo quel relay potrebbero non riceverla.</string>

@@ -2775,6 +2775,11 @@
     <string name="group_change_continue_anyway">Jatka silti</string>
     <string name="group_change_refused_title">Rele hylkäsi viimeisimmän muutoksesi</string>
     <string name="group_change_refused_message">Ainakin yksi tämän ryhmän releistä hylkäsi viimeisimmän muutoksesi pysyvästi. Jos jatkat, jäsenet, jotka käyttävät vain sitä relettä, eivät ehkä saa muutosta tai pysy ryhmän mukana. Odottaminen ei korjaa tätä. Jatkaminen sulkee myös tämän keskustelun varoituksen.</string>
+    <string name="group_pending_commit_sending_title">Lähetetään ryhmän muutosta</string>
+    <string name="group_pending_commit_sending_body">Muut muutokset odottavat sen valmistumista.</string>
+    <string name="group_pending_commit_stuck_title">Ryhmän muutos viivästyy</string>
+    <string name="group_pending_commit_stuck_body">Yritetään edelleen. Muut muutokset odottavat valmistumista.</string>
+
     <string name="group_commit_refused_title">Ryhmämuutos hylättiin</string>
     <string name="group_commit_refused_relay_too_large">Rele %1$s hylkäsi tekemäsi ryhmämuutoksen, koska se oli liian suuri. Jäsenet, jotka käyttävät vain sitä relettä, eivät ehkä saa sitä.</string>
     <string name="group_commit_refused_relay">Rele %1$s hylkäsi tekemäsi ryhmämuutoksen. Jäsenet, jotka käyttävät vain sitä relettä, eivät ehkä saa sitä.</string>

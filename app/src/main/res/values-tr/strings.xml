@@ -2681,6 +2681,11 @@
     <string name="group_change_continue_anyway">Yine de devam et</string>
     <string name="group_change_refused_title">Bir röle son değişikliğinizi reddetti</string>
     <string name="group_change_refused_message">Bu grubun rölelerinden en az biri son değişikliğinizi kalıcı olarak reddetti. Devam ederseniz yalnızca o röleyi kullanan üyeler değişikliği alamayabilir ve grubu takip edemeyebilir. Beklemek bunu düzeltmez. Devam etmek bu sohbetteki uyarıyı da kapatır.</string>
+    <string name="group_pending_commit_sending_title">Grup değişikliği gönderiliyor</string>
+    <string name="group_pending_commit_sending_body">Diğer değişiklikler tamamlanana kadar bekler.</string>
+    <string name="group_pending_commit_stuck_title">Grup değişikliği gecikti</string>
+    <string name="group_pending_commit_stuck_body">Yeniden deneniyor. Diğer değişiklikler tamamlanana kadar bekler.</string>
+
     <string name="group_commit_refused_title">Grup değişikliği reddedildi</string>
     <string name="group_commit_refused_relay_too_large">%1$s yaptığınız bir grup değişikliğini çok büyük olduğu için reddetti. Yalnızca bu röleyi kullanan üyeler bu değişikliği alamayabilir.</string>
     <string name="group_commit_refused_relay">%1$s yaptığınız bir grup değişikliğini reddetti. Yalnızca bu röleyi kullanan üyeler bu değişikliği alamayabilir.</string>

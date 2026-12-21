@@ -2689,6 +2689,11 @@
     <string name="group_change_continue_anyway">Continuar de todos modos</string>
     <string name="group_change_refused_title">Un relé rechazó tu último cambio</string>
     <string name="group_change_refused_message">Al menos un relé de este grupo rechazó tu último cambio de forma definitiva. Si continúas, los miembros que solo usan ese relé podrían no recibirlo ni poder seguir el grupo. Esperar no lo solucionará. Continuar también descarta la advertencia en este chat.</string>
+    <string name="group_pending_commit_sending_title">Enviando cambio del grupo</string>
+    <string name="group_pending_commit_sending_body">Otros cambios esperan hasta que termine.</string>
+    <string name="group_pending_commit_stuck_title">Cambio del grupo retrasado</string>
+    <string name="group_pending_commit_stuck_body">Reintentando. Otros cambios esperan hasta que termine.</string>
+
     <string name="group_commit_refused_title">Cambio en el grupo rechazado</string>
     <string name="group_commit_refused_relay_too_large">%1$s rechazó un cambio que hiciste en el grupo porque era demasiado grande. Es posible que los miembros que solo usan ese relay no lo reciban.</string>
     <string name="group_commit_refused_relay">%1$s rechazó un cambio que hiciste en el grupo. Es posible que los miembros que solo usan ese relay no lo reciban.</string>

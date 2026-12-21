@@ -40,6 +40,13 @@ class BackgroundPresentationPollingCoverageTest {
         poll.assertStartedWork("controller.awaitWatchedPollExpiry(")
     }
 
+    /** A retained Group Info composition must stop pending-change polling when its lifecycle stops. */
+    @Test
+    fun pendingCommitWatchRunsOnlyWhileGroupInfoIsStarted() {
+        val notice = source("ui/group/GroupPendingCommitNotice.kt").functionBody("GroupPendingCommitNoticeHost")
+        notice.assertStartedWork("watch.follow()")
+    }
+
     /** Background-retained sheets, previews, seek bars, and forward timers suspend while the host is stopped. */
     @Test
     fun retainedSheetsAndMediaTimersAreInsideTheirStartedScope() {

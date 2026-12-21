@@ -244,6 +244,9 @@ private fun GroupDetailsNoticesSection(
             GroupMutationErrorBanner(error = error, onDismiss = { controller.clearLastMutationError() })
         }
     }
+    if (!inputs.sheets.isDm) {
+        GroupPendingCommitNoticeHost(controller, Modifier.padding(horizontal = Dimens.spaceLg).padding(top = 8.dp))
+    }
     inputs.leaveBlockedNotice(Modifier.padding(horizontal = Dimens.spaceLg).padding(top = 8.dp))
     ChatHistoryBackupHint(inputs.sheets.appState, controller)
     inputs.members.rosterLoadError()

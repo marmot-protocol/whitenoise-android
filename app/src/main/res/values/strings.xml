@@ -2899,6 +2899,11 @@
     <string name="group_change_continue_anyway">Continue anyway</string>
     <string name="group_change_refused_title">A relay refused your last change</string>
     <string name="group_change_refused_message">At least one of this group’s relays refused your last change for good. Members who use only that relay may not get it or be able to follow the group if you continue. Waiting won’t fix this. Continuing also dismisses the warning in this chat.</string>
+    <string name="group_pending_commit_sending_title">Sending group change</string>
+    <string name="group_pending_commit_sending_body">Other changes wait until it finishes.</string>
+    <string name="group_pending_commit_stuck_title">Group change delayed</string>
+    <string name="group_pending_commit_stuck_body">Still retrying. Other changes wait until it finishes.</string>
+
     <string name="group_commit_refused_title">Group change refused</string>
     <string name="group_commit_refused_relay_too_large">%1$s refused a group change you made because it was too large. Members who use only that relay may not get it.</string>
     <string name="group_commit_refused_relay">%1$s refused a group change you made. Members who use only that relay may not get it.</string>

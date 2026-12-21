@@ -2627,6 +2627,11 @@
     <string name="group_change_continue_anyway">仍然继续</string>
     <string name="group_change_refused_title">有中继拒绝了你的上一次更改</string>
     <string name="group_change_refused_message">此群组至少有一个中继永久拒绝了你的上一次更改。如果继续，只使用该中继的成员可能收不到它，也可能无法继续跟上群组。等待无法解决此问题。继续还会关闭此聊天中的警告。</string>
+    <string name="group_pending_commit_sending_title">正在发送群组更改</string>
+    <string name="group_pending_commit_sending_body">完成后才能进行其他更改。</string>
+    <string name="group_pending_commit_stuck_title">群组更改延迟</string>
+    <string name="group_pending_commit_stuck_body">仍在重试。完成后才能进行其他更改。</string>
+
     <string name="group_commit_refused_title">群组更改被拒绝</string>
     <string name="group_commit_refused_relay_too_large">%1$s 因你所做的群组更改过大而拒绝了它。仅使用该中继的成员可能收不到此更改。</string>
     <string name="group_commit_refused_relay">%1$s 拒绝了你所做的群组更改。仅使用该中继的成员可能收不到此更改。</string>

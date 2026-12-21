@@ -2801,6 +2801,11 @@
     <string name="group_change_continue_anyway">Всё равно продолжить</string>
     <string name="group_change_refused_title">Реле отклонило ваше последнее изменение</string>
     <string name="group_change_refused_message">Как минимум одно реле этой группы окончательно отклонило ваше последнее изменение. Если вы продолжите, участники, которые используют только это реле, могут не получить его и потерять связь с группой. Ожидание не поможет. Продолжение также скроет предупреждение в этом чате.</string>
+    <string name="group_pending_commit_sending_title">Отправка изменения группы</string>
+    <string name="group_pending_commit_sending_body">Другие изменения подождут до завершения.</string>
+    <string name="group_pending_commit_stuck_title">Изменение группы задерживается</string>
+    <string name="group_pending_commit_stuck_body">Повторная попытка. Другие изменения подождут до завершения.</string>
+
     <string name="group_commit_refused_title">Изменение группы отклонено</string>
     <string name="group_commit_refused_relay_too_large">%1$s отклонил ваше изменение группы, потому что оно слишком большое. Участники, которые используют только этот ретранслятор, могут его не получить.</string>
     <string name="group_commit_refused_relay">%1$s отклонил ваше изменение группы. Участники, которые используют только этот ретранслятор, могут его не получить.</string>

@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
@@ -27,6 +28,10 @@ internal class ConversationMutationPresentation(
     var invitationInFlight by mutableStateOf(false)
         private set
     var error by mutableStateOf<ErrorPresentation?>(null)
+        private set
+
+    /** Counts settled actions, so a start and finish inside one frame still leave an observable edge. */
+    var settledActions by mutableIntStateOf(0)
         private set
     var groupAuthorityEpoch = 0L
         private set
@@ -74,6 +79,7 @@ internal class ConversationMutationPresentation(
         } finally {
             inFlight = false
             invitationInFlight = false
+            settledActions++
         }
     }
 }

@@ -2689,6 +2689,11 @@
     <string name="group_change_continue_anyway">Continuar mesmo assim</string>
     <string name="group_change_refused_title">Um relay recusou sua última alteração</string>
     <string name="group_change_refused_message">Pelo menos um relay deste grupo recusou definitivamente sua última alteração. Se você continuar, membros que usam apenas esse relay podem não recebê-la nem conseguir acompanhar o grupo. Aguardar não vai resolver. Continuar também dispensa o aviso nesta conversa.</string>
+    <string name="group_pending_commit_sending_title">Enviando alteração do grupo</string>
+    <string name="group_pending_commit_sending_body">Outras alterações aguardam a conclusão.</string>
+    <string name="group_pending_commit_stuck_title">Alteração do grupo atrasada</string>
+    <string name="group_pending_commit_stuck_body">Tentando novamente. Outras alterações aguardam a conclusão.</string>
+
     <string name="group_commit_refused_title">Alteração do grupo recusada</string>
     <string name="group_commit_refused_relay_too_large">%1$s recusou uma alteração do grupo que você fez porque ela era grande demais. Membros que usam apenas esse relay podem não recebê-la.</string>
     <string name="group_commit_refused_relay">%1$s recusou uma alteração do grupo que você fez. Membros que usam apenas esse relay podem não recebê-la.</string>
