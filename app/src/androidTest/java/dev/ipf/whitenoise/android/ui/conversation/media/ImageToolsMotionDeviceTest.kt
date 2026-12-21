@@ -17,7 +17,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.test.ext.junit.rules.ActivityScenarioRule
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -46,7 +50,7 @@ import org.junit.runner.RunWith
 @ManualDeviceFixture
 @RunWith(AndroidJUnit4::class)
 class ImageToolsMotionDeviceTest {
-    @get:Rule val scenario = ActivityScenarioRule(BackOptInFixtureActivity::class.java)
+    @get:Rule val compose = createAndroidComposeRule<BackOptInFixtureActivity>()
 
     /** Run each dialog from the same window and verify its exit before opening the next one. */
     @Test
@@ -55,7 +59,7 @@ class ImageToolsMotionDeviceTest {
         val device = UiDevice.getInstance(instrumentation)
         val context = instrumentation.targetContext
         val rotate = By.desc(context.getString(R.string.photo_editor_rotate_clockwise))
-        scenario.scenario.onActivity { activity ->
+        compose.activityRule.scenario.onActivity { activity ->
             activity.enableEdgeToEdge()
             activity.setContent { WhiteNoiseTheme(darkTheme = true, amoled = true) { ImageTools() } }
         }
@@ -89,7 +93,7 @@ class ImageToolsMotionDeviceTest {
                 PendingMediaSlot("frame-$index", uri)
             }
         val photos = frames.mapIndexed { index, slot -> slot.id to preparedFrame(index) }.toMap()
-        scenario.scenario.onActivity { activity ->
+        compose.activityRule.scenario.onActivity { activity ->
             activity.enableEdgeToEdge()
             activity.setContent {
                 WhiteNoiseTheme(darkTheme = true, amoled = true) {
@@ -116,28 +120,29 @@ class ImageToolsMotionDeviceTest {
             }
         }
         device.settled(By.text("Review photos")).click()
-        val prepared = By.desc(context.getString(R.string.photo_editor_prepared))
-        device.holdPreparedFrame(frames.first(), prepared)
+        device.holdPreparedFrame(0)
         for (page in listOf(3, 0)) {
             device.settled(By.descContains(context.getString(R.string.media_preview_position_badge, page + 1))).click()
-            device.holdPreparedFrame(frames[page], prepared)
+            device.holdPreparedFrame(page)
         }
         device.settled(By.desc(context.getString(R.string.cancel_media_changes))).click()
         device.settled(By.text("Review photos"))
     }
 
     /** Check the page-specific inclusion control and a full-size image, excluding thumbnails and error cards. */
-    private fun UiDevice.holdPreparedFrame(
-        slot: PendingMediaSlot,
-        prepared: BySelector,
-    ) {
-        val label = requireNotNull(slot.uri.lastPathSegment)
-        val frame = By.desc(label)
-        settled(frame, timeoutMs = 10_000L)
+    private fun UiDevice.holdPreparedFrame(page: Int) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val onPage = hasAnyAncestor(hasTestTag("conversation.media.preview.image.$page"))
+        val photo = hasContentDescription(context.getString(R.string.reply_media_photo))
+        val inclusion = onPage and hasTestTag("conversation.media.inclusion.target") and photo
+        val prepared = onPage and hasContentDescription(context.getString(R.string.photo_editor_prepared))
         val minWidth = minOf(displayWidth, displayHeight) / 2
-        check(hasObject(frame) && findObjects(prepared).any { it.visibleBounds.width() > minWidth }) {
-            "Expected a prepared image for $label in the pager"
+        compose.waitUntil(timeoutMillis = 10_000) {
+            val frame = compose.onAllNodes(prepared).fetchSemanticsNodes().singleOrNull()
+            frame != null && frame.boundsInWindow.width > minWidth
         }
+        compose.onNode(inclusion).assertIsDisplayed()
+        compose.onNode(prepared).assertIsDisplayed()
     }
 
     /** The static landmark and changing page number identify restored pages and any missing intermediate images. */
@@ -158,11 +163,12 @@ class ImageToolsMotionDeviceTest {
         }
     }
 
-    /** Keep a short still interval between physical actions without advancing a test clock. */
+    /** Let Compose finish each dialog transition before finding the next physical touch target. */
     private fun UiDevice.settled(
         selector: BySelector,
         timeoutMs: Long = 5_000L,
     ): UiObject2 {
+        compose.waitForIdle()
         val node = checkNotNull(wait(Until.findObject(selector), timeoutMs)) { "Missing $selector" }
         SystemClock.sleep(650)
         return node
