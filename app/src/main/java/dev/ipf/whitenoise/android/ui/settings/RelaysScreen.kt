@@ -192,54 +192,15 @@ internal fun RelaysScreen(
         )
     }
     addingInboxOnly?.let { inboxOnly ->
-        var rejectedUrls by remember(account, feedbackRuntime) { mutableStateOf(emptyList<String>()) }
-        var suggestionError by remember(account, feedbackRuntime) { mutableStateOf<String?>(null) }
-
-        /** Sends one edit per missing role and leaves failures visible in this sheet instance. */
-        fun submitRelayAddition(
-            urls: List<String>,
-            roles: Set<AccountRelayRole>,
-            keepExistingInboxRelays: Boolean,
-            finishExit: () -> Unit,
-        ) {
-            runEdit {
-                rejectedUrls = emptyList()
-                suggestionError = null
-                val previousToast = appState.toast
-                var updated: AccountRelayListsFfi? = null
-                var allAdded = true
-                roles.forEach { role ->
-                    val missing = urls.filter { role in missingRelayRoles(relays, it, roles) }
-                    if (missing.isEmpty()) return@forEach
-                    val result = editor.add(role.kind, missing, keepExistingInboxRelays)
-                    if (result == null) allAdded = false else updated = result
-                }
-                if (allAdded) {
-                    finishExit()
-                } else {
-                    rejectedUrls = urls
-                    if (keepExistingInboxRelays) {
-                        val currentToast = appState.toast?.takeIf { it !== previousToast }
-                        suggestionError = currentToast?.detail?.resolve(appState.appContext)
-                    }
-                }
-                updated
-            }
-        }
-
-        AddRelaySheet(
-            existing = relays,
+        RelayAddition(
+            appState = appState,
+            editor = editor,
+            relays = relays,
             busy = busy,
-            rejectedUrls = rejectedUrls,
             ownerKey = account to feedbackRuntime,
-            initialRoles = if (inboxOnly) setOf(AccountRelayRole.Inbox) else AccountRelayRole.entries.toSet(),
-            suggestedInboxRelays = suggestedInboxRelays(relays),
-            suggestionError = suggestionError,
+            inboxOnly = inboxOnly,
+            runEdit = ::runEdit,
             onDismiss = { addingInboxOnly = null },
-            onAdd = { urls, roles, finishExit -> submitRelayAddition(urls, roles, false, finishExit) },
-            onAddSuggested = { urls, finishExit ->
-                submitRelayAddition(urls, setOf(AccountRelayRole.Inbox), true, finishExit)
-            },
         )
     }
     if (restoreDialog) {
@@ -258,6 +219,70 @@ internal fun RelaysScreen(
                 Modifier.explainOnLongPress(R.string.restore_defaults, R.string.explanation_relays_restore_confirm),
         )
     }
+}
+
+/** Owns the form state for manual relay entry and the optional Inbox repair. */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun RelayAddition(
+    appState: WhiteNoiseAppState,
+    editor: AccountRelayEditor,
+    relays: List<AccountRelay>,
+    busy: Boolean,
+    ownerKey: Any?,
+    inboxOnly: Boolean,
+    runEdit: (suspend () -> AccountRelayListsFfi?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var rejectedUrls by remember(ownerKey) { mutableStateOf(emptyList<String>()) }
+    var suggestionError by remember(ownerKey) { mutableStateOf<String?>(null) }
+
+    /** Sends one edit per missing role and leaves failures visible in this sheet instance. */
+    fun submitRelayAddition(
+        urls: List<String>,
+        roles: Set<AccountRelayRole>,
+        keepExistingInboxRelays: Boolean,
+        finishExit: () -> Unit,
+    ) {
+        runEdit {
+            rejectedUrls = emptyList()
+            suggestionError = null
+            val previousToast = appState.toast
+            var updated: AccountRelayListsFfi? = null
+            var allAdded = true
+            roles.forEach { role ->
+                val missing = urls.filter { role in missingRelayRoles(relays, it, roles) }
+                if (missing.isEmpty()) return@forEach
+                val result = editor.add(role.kind, missing, keepExistingInboxRelays)
+                if (result == null) allAdded = false else updated = result
+            }
+            if (allAdded) {
+                finishExit()
+            } else {
+                rejectedUrls = urls
+                if (keepExistingInboxRelays) {
+                    val currentToast = appState.toast?.takeIf { it !== previousToast }
+                    suggestionError = currentToast?.detail?.resolve(appState.appContext)
+                }
+            }
+            updated
+        }
+    }
+
+    AddRelaySheet(
+        existing = relays,
+        busy = busy,
+        rejectedUrls = rejectedUrls,
+        ownerKey = ownerKey,
+        initialRoles = if (inboxOnly) setOf(AccountRelayRole.Inbox) else AccountRelayRole.entries.toSet(),
+        suggestedInboxRelays = suggestedInboxRelays(relays),
+        suggestionError = suggestionError,
+        onDismiss = onDismiss,
+        onAdd = { urls, roles, finishExit -> submitRelayAddition(urls, roles, false, finishExit) },
+        onAddSuggested = { urls, finishExit ->
+            submitRelayAddition(urls, setOf(AccountRelayRole.Inbox), true, finishExit)
+        },
+    )
 }
 
 /** Loading frame or Retry fallback while [RelaysScreen] waits for a direct relay detail route's lists. */
