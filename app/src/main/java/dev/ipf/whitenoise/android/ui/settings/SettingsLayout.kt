@@ -74,7 +74,6 @@ internal val LocalSettingsList = staticCompositionLocalOf { false }
 internal val LocalSettingsNativeViewport = staticCompositionLocalOf<Any?> { null }
 
 /** Settings destination frame: low-container canvas, matching top bar, fields on the lowest surface. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun SettingsScaffold(
     title: String,
@@ -123,7 +122,7 @@ internal fun SettingsScaffold(
 }
 
 /** Lazy settings column with 8 dp top and peer spacing, 24 dp bottom clearance, 8 dp between roots in one item. */
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@Suppress("LongMethod")
 @Composable
 internal fun SettingsList(
     modifier: Modifier = Modifier,
@@ -207,7 +206,6 @@ private fun LazyListScope.emitSettingsListItems(
  * Section label above a settings group at the 32 dp heading line, announced as a heading. [trailing] ends on the
  * same line at the matching end inset.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsSection(
     title: String,
@@ -232,7 +230,6 @@ internal fun SettingsSection(
  * Helper copy beneath a group at the same 32 dp content line, in the quiet supporting style. [modifier] wraps the
  * text, so semantics meant for the copy itself must merge descendants to reach it.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsExplainer(
     text: String,
@@ -253,7 +250,6 @@ internal fun SettingsExplainer(
 }
 
 /** Centered version line that closes the Settings home; the version name is the only build detail shown here. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsVersionFooter(versionName: String) {
     val clipboard = rememberClipboardCopier()
@@ -297,7 +293,6 @@ internal fun SettingsVersionFooter(versionName: String) {
 }
 
 /** A callout at the screen margin inside a settings list; error callouts use the error container. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun SettingsCallout(
     text: String,
@@ -321,7 +316,6 @@ internal fun SettingsCallout(
  * Pinned action area above the navigation bar and keyboard, where a Save button lives. It takes the docked
  * tint unless [elevated] is false, for a page whose own colour already sets the area apart.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsBottomAction(
     modifier: Modifier = Modifier,
@@ -369,7 +363,6 @@ internal fun SettingsGroupPanel(
 }
 
 /** Free-form content on the group surface at the screen margin, for panels that are not a row list. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsPanel(
     modifier: Modifier = Modifier,
@@ -406,7 +399,6 @@ internal fun SettingsPanel(
  * stay aligned, and the row reads as one node for TalkBack and the icon audit. Holding a row with
  * [explanation] explains [title]. Optional [supporting] text sits under the value in the same style.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsValue(
     context: SettingsRowContext,

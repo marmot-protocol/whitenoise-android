@@ -60,7 +60,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** Sign out and wipe: teardown spinner, explanatory sheet and the typed confirmation, unchanged from before. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 internal fun AccountWipeFlow(
     appState: WhiteNoiseAppState,
@@ -163,7 +163,6 @@ private fun launchAccountWipe(
  * the defaults, and Erase all app data passes its own wording, keyword and button. Its title scrolls with the body
  * (see [ProfileKeyWipeConfirmationBody]) so only the actions stay fixed.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun ProfileKeyWipeConfirmationDialog(
     input: TextFieldState,
@@ -221,7 +220,6 @@ internal fun ProfileKeyWipeConfirmationDialog(
  * than the keyword field, so the field could never be fully on screen. The title keeps the title slot's style,
  * colour and 16 dp gap, so the dialog looks the same whenever nothing needs to scroll.
  */
-@Suppress("FunctionNaming")
 @Composable
 private fun ProfileKeyWipeConfirmationBody(
     title: String,
@@ -264,7 +262,6 @@ private fun ProfileKeyWipeConfirmationBody(
  * contained loading indicator over the window dim.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Suppress("FunctionNaming")
 @Composable
 internal fun SignOutProgressDialog() {
     Dialog(
@@ -332,7 +329,7 @@ internal fun signOutActiveAccount(
  * settings switch row, then performs the actual sign-out via [onConfirm].
  */
 @Composable
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 internal fun SignOutSheet(
     onConfirm: (deleteKeyPackages: Boolean) -> Unit,
     onDismiss: () -> Unit,

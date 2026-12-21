@@ -233,7 +233,6 @@ internal fun DataUsageScreen(
 }
 
 @Composable
-@Suppress("LongParameterList")
 private fun DataUsageDialogs(
     appState: WhiteNoiseAppState,
     matrix: MediaAutoDownloadMatrix,
@@ -488,7 +487,6 @@ private fun rememberConsentSaves(scope: CoroutineScope): ConsentSaves = remember
  * immediately, then [onSave] persists in the app-lived [saves] scope and a false result shows a save-failed notice.
  */
 @Composable
-@Suppress("LongParameterList")
 private fun DataUsageRemoteToggleRow(
     context: SettingsRowContext,
     appState: WhiteNoiseAppState,

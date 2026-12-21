@@ -54,7 +54,6 @@ internal fun developerBuildFacts(staging: Boolean): DeveloperBuildFacts {
  * the debugging surfaces the switch reveals, and the build this app was made from. Telemetry and audit logs
  * stay in Privacy & security — they are privacy controls, not developer tools.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun DeveloperScreen(
     appState: WhiteNoiseAppState,
@@ -121,7 +120,7 @@ internal fun DeveloperScreen(
  * The list itself. Debugging appears only while developer mode is on; Key packages never depends on it.
  * [onSeedConversationFixture] is null outside debuggable builds, and its row is then absent.
  */
-@Suppress("FunctionNaming", "LongParameterList", "LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun DeveloperContent(
     developerMode: Boolean,
@@ -433,7 +432,6 @@ private fun reviewDemoProblemText(problem: ReviewDemoProblem): String =
     )
 
 /** Retains the production variant badge beside build facts without changing the Settings home footer. */
-@Suppress("FunctionNaming")
 @Composable
 private fun DeveloperStagingBadge() {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {

@@ -146,7 +146,6 @@ internal fun SmartFolderEditor(
 
 /** Opening a group never rewrites its child order, match mode or negation. */
 @Composable
-@Suppress("LongParameterList") // Each level shares the draft and callbacks but owns its path and disclosure.
 private fun SmartFolderGroup(
     group: SmartFolderFilter.Group,
     path: List<Int>,

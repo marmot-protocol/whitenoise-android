@@ -45,7 +45,7 @@ internal fun rememberAuditDiagnosticsSettings(appState: WhiteNoiseAppState): Aud
 }
 
 /** Shows the device-wide status and offers an explicit retry only when delivery is paused. */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 internal fun AuditDeliverySection(
     settings: AuditDiagnosticsSettings,
@@ -149,7 +149,6 @@ private fun auditDeliveryLabel(
     }
 
 /** The age setting is editable with or without sharing; reducing the age requires confirmation. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun AuditRetentionRow(
     context: SettingsRowContext,
@@ -208,7 +207,6 @@ internal fun AuditRetentionRow(
 }
 
 /** Confirms local expiry before writing a shorter MDK retention period. */
-@Suppress("FunctionNaming")
 @Composable
 private fun ShorterAuditRetentionDialog(
     days: UInt,

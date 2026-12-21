@@ -34,7 +34,6 @@ internal const val LEARN_CLOSE_BUTTON_TAG = "learn.close"
 internal const val LEARN_NEXT_BUTTON_TAG = "learn.next"
 
 /** Settings entry for the tour. Before setup, only pages that work without an account open from it. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun LearnWhiteNoiseRoute(
     onBack: () -> Unit,
@@ -54,7 +53,6 @@ internal fun LearnWhiteNoiseRoute(
  * jumps to any screen, and Close or Android Back leaves from any page. [openSetting] returns the action that opens
  * a row's Settings page, or null where that page is unavailable, such as in the first-run tour.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun LearnWhiteNoiseScreen(
     onBack: () -> Unit,
@@ -109,7 +107,6 @@ internal fun LearnWhiteNoiseScreen(
 }
 
 /** Pairs the swipeable pages with the navigation shared by every lesson. */
-@Suppress("FunctionNaming")
 @Composable
 private fun LearnTourPages(
     pager: PagerState,

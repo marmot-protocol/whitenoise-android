@@ -28,7 +28,6 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** Synthetic sample; the screen retains simulation state without writing app or system preferences. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun AppearanceAccessibilitySample(
     state: AppearancePreviewState,
     theme: BubbleTheme,
@@ -66,7 +65,6 @@ internal fun AppearanceAccessibilitySample(
 }
 
 /** The preview is optional; its explanation and disclosure share the same compact group row. */
-@Suppress("FunctionNaming")
 @Composable
 private fun AppearancePreviewDisclosure(
     context: SettingsRowContext,
@@ -88,7 +86,6 @@ private fun AppearancePreviewDisclosure(
 }
 
 /** Existing sample behavior remains isolated from app preferences inside its group panel. */
-@Suppress("FunctionNaming")
 @Composable
 private fun AppearancePreviewContent(
     context: SettingsRowContext,

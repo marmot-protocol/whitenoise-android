@@ -168,7 +168,6 @@ internal fun rememberKeyFileExport(appState: WhiteNoiseAppState): KeyFileExportL
 
 /** Isolates lifecycle-state observation so root WhiteNoiseApp never recomposes on STARTED/RESUMED transitions. */
 @Composable
-@Suppress("FunctionNaming")
 private fun KeyFileExportFeedbackHost(
     appState: WhiteNoiseAppState,
     state: KeyFileExport,
@@ -204,7 +203,6 @@ private fun discardUnopenedKeyFile(
 
 /** Observe the returned URI, Activity and App Lock from the export host's lifetime. */
 @Composable
-@Suppress("FunctionNaming")
 private fun RetryKeyFileDelivery(
     appState: WhiteNoiseAppState,
     state: KeyFileExport,
@@ -294,7 +292,6 @@ private fun saveExport(
 }
 
 @Composable
-@Suppress("FunctionNaming")
 private fun KeyFileExportEffects(
     appState: WhiteNoiseAppState,
     state: KeyFileExport,

@@ -234,7 +234,6 @@ internal fun RawKeyExportAuthentication.authorize(
 }
 
 /** Reveal loading and expiry, copied-glyph reset, teardown cleanup, and hiding everything sensitive on stop. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ProfileKeysEffects(
     ui: ProfileKeysUiState,

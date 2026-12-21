@@ -14,7 +14,6 @@ import java.util.Locale
 
 /** Computes memoized folder management rows using a single precomputed muted-chat set instead of nested scans. */
 @Composable
-@Suppress("LongParameterList")
 internal fun rememberChatFolderManageItems(
     appState: WhiteNoiseAppState,
     accountRef: String?,

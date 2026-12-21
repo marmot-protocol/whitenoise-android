@@ -288,7 +288,7 @@ internal fun AccountKeysScreen(
 }
 
 /** The three prototype groups: public key, private key (local signing only) and export, then the wipe action. */
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@Suppress("LongMethod")
 @Composable
 private fun ProfileKeysList(
     identity: AccountKeysIdentity?,
@@ -429,7 +429,6 @@ private fun ProfileKeysList(
 }
 
 /** Masked or revealed private key with the visibility toggle; the value's semantics say which state it is in. */
-@Suppress("FunctionNaming")
 @Composable
 private fun PrivateKeyValueRow(
     context: SettingsRowContext,
@@ -471,7 +470,6 @@ private fun PrivateKeyValueRow(
  * middle-ellipsized line; with [fullPublicKey] the public key shows in full, grouped for comparison (#3321).
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun ProfileKeyValueRow(
     context: SettingsRowContext,
@@ -516,7 +514,6 @@ private fun ProfileKeyValueRow(
 }
 
 /** Copy button for the account public key row, disabled until the canonical npub has warmed. */
-@Suppress("FunctionNaming")
 @Composable
 private fun PublicKeyCopyButton(
     enabled: Boolean,

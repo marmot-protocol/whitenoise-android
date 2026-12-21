@@ -14,7 +14,7 @@ import dev.ipf.whitenoise.android.ui.profile.ProfileEditScreen
  * one-item page shows, and [onOpenItem] opens such a page for an item.
  */
 @Composable
-@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod", "LongParameterList")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 internal fun SettingsDetailRoute(
     appState: WhiteNoiseAppState,
     detail: SettingsDetail,

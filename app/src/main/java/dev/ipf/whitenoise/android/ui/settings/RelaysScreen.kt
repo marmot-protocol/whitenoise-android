@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
  * relay page passes its URL as [selectedUrl]. A relay that is no longer in the account's lists, as after Remove,
  * returns to the list.
  */
-@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod", "LongParameterList")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun RelaysScreen(
     appState: WhiteNoiseAppState,
@@ -222,7 +222,6 @@ internal fun RelaysScreen(
 }
 
 /** Owns the form state for manual relay entry and the optional Inbox repair. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun RelayAddition(
     appState: WhiteNoiseAppState,
@@ -286,7 +285,6 @@ private fun RelayAddition(
 }
 
 /** Loading frame or Retry fallback while [RelaysScreen] waits for a direct relay detail route's lists. */
-@Suppress("FunctionNaming")
 @Composable
 private fun RelayDetailsLoadingOrRetry(
     listsLoaded: Boolean,
@@ -317,7 +315,7 @@ private fun RelayDetailsLoadingOrRetry(
  * The list screen without any state ownership, so tests can render every projection. With [health], invitation delivery
  * leads the screen: MDK's inbox warnings, their repairs and Check inbox relays. Each relay row then carries its status.
  */
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@Suppress("LongMethod")
 @Composable
 internal fun RelaysContent(
     state: RelaysUiState,
@@ -405,7 +403,7 @@ internal fun RelaysContent(
 }
 
 /** One relay: host, full address, [health] as connection and delivery, its lists, Use-for switches and Remove. */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 internal fun RelayDetailsScreen(
     relay: AccountRelay,

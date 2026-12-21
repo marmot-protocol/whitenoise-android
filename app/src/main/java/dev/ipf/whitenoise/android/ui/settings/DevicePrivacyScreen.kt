@@ -38,7 +38,7 @@ internal const val WIPE_WHEN_UNLINKED_TAG = "privacy.wipe_when_unlinked"
  * Diagnostics & Improvements link with a truthful one-word summary. Screen security stays one combined control
  * because the app owns one secure-window flag (D05).
  */
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@Suppress("LongMethod")
 @Composable
 internal fun DevicePrivacyScreen(
     appState: WhiteNoiseAppState,

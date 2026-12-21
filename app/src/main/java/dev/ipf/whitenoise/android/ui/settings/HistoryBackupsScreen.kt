@@ -83,7 +83,6 @@ internal fun rememberHistoryBackupsController(appState: WhiteNoiseAppState): His
  * Settings → Data & storage → History backups (#3655). The whole screen blocks screenshots because it shows or takes
  * recovery words.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun HistoryBackupsScreen(
     appState: WhiteNoiseAppState,
@@ -103,7 +102,6 @@ internal fun HistoryBackupsScreen(
     }
 }
 
-@Suppress("FunctionNaming")
 @Composable
 internal fun HistoryBackupsContent(
     state: HistoryBackupsState,
@@ -169,7 +167,6 @@ internal fun HistoryBackupsContent(
 }
 
 /** Shows the restore form when opened or active, otherwise the button to open it. */
-@Suppress("FunctionNaming")
 @Composable
 private fun HistoryBackupsRestoreSlot(
     state: HistoryBackupsState,
@@ -193,7 +190,7 @@ private fun HistoryBackupsRestoreSlot(
 }
 
 /** Shows the backup status and actions available for the current account. */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 private fun HistoryBackupsStatusGroup(
     state: HistoryBackupsState,
@@ -288,7 +285,7 @@ private fun LazyListScope.historyBackupsCallouts(state: HistoryBackupsState) {
 }
 
 /** Shows restore input or progress with the matching actions. */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 private fun HistoryRestoreGroup(
     state: HistoryBackupsState,

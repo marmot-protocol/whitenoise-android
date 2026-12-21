@@ -142,7 +142,7 @@ internal fun KeyPackagesScreen(
 /** Owns one account generation so a switch cancels inventory loads and deletion work. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@Suppress("FunctionNaming", "LongMethod") // One account-keyed owner keeps mutation and reload cancellation atomic.
+@Suppress("LongMethod") // One account-keyed owner keeps mutation and reload cancellation atomic.
 private fun KeyPackagesScreenForAccount(
     appState: WhiteNoiseAppState,
     accountRef: String?,
@@ -294,7 +294,7 @@ private fun launchKeyPackageDeletion(
 
 /** Publication controls and real inventory in the prototype's Published and Retained Local Material groups. */
 @Composable
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 internal fun KeyPackagesContent(
     state: KeyPackagesState,
     packages: List<AccountKeyPackageFfi>,
@@ -375,7 +375,6 @@ internal fun KeyPackagesContent(
 
 /** Republish preserves the native material; the full-width tonal action asks production to rotate it. */
 @Composable
-@Suppress("FunctionNaming")
 private fun PublishingActions(
     state: KeyPackagesState,
     onRepublish: () -> Unit,

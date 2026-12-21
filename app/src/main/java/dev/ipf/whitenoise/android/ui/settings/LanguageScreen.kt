@@ -12,7 +12,6 @@ import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** App language as one radio group; a choice applies immediately and the screen stays open. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun LanguageScreen(
     appState: WhiteNoiseAppState,

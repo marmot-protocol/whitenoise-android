@@ -68,7 +68,6 @@ private val HeroMinHeight = 64.dp
  * The hero gives up height before the text does, so the page fits without scrolling at ordinary sizes. It scrolls
  * only when the text alone, with the smallest hero, is taller than the page, such as at very large font scales.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun LearnScreenPage(
     screen: LearnScreen,
@@ -99,7 +98,6 @@ internal fun LearnScreenPage(
  * Centers the hero above the body in a page [viewport] pixels tall. The body keeps its full height, and the hero
  * takes what is left, between [HeroMinHeight] and its own maximum. Taller content overflows into the scroll.
  */
-@Suppress("FunctionNaming")
 @Composable
 private fun LearnHeroLayout(
     viewport: Int,
@@ -123,7 +121,6 @@ private fun LearnHeroLayout(
 }
 
 /** Shows the lesson's heading and its lead or action rows. */
-@Suppress("FunctionNaming")
 @Composable
 private fun LearnScreenBody(
     screen: LearnScreen,
@@ -164,7 +161,6 @@ private val LightBackgroundArtwork =
     ColorFilter.colorMatrix(ColorMatrix().apply { setToScale(0.52f, 0.52f, 0.52f, 1f) })
 
 /** A screen's figurine artwork, dimmed on light backgrounds, or the White Noise mark in the text color. */
-@Suppress("FunctionNaming")
 @Composable
 private fun LearnArtwork(
     @DrawableRes artwork: Int,
@@ -199,7 +195,6 @@ private fun markedText(raw: String): AnnotatedString {
  * A row's action is, in order of preference, its practice chat, its Settings page or its web page. The leading icon
  * sits centered on the first line of text at any font scale, and the trailing icon names the kind of action.
  */
-@Suppress("FunctionNaming")
 @Composable
 private fun LearnRowLine(
     row: LearnRow,
@@ -243,7 +238,6 @@ private fun LearnRowLine(
 }
 
 /** Centers the leading icon on the first text line, including when a larger font wraps the row. */
-@Suppress("FunctionNaming")
 @Composable
 private fun LearnRowIcon(
     @DrawableRes icon: Int,

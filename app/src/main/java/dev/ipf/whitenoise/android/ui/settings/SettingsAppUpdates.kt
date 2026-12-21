@@ -14,7 +14,6 @@ import dev.ipf.whitenoise.android.updates.AppUpdateInfo
 
 /** Self-managed distribution only: one row that checks for or installs the latest release. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun AppUpdateGroup(
     info: AppUpdateInfo,
     onClick: () -> Unit,

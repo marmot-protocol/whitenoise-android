@@ -59,7 +59,7 @@ internal fun supportRelayState(lists: AccountRelayListsFfi?): SupportRelayState 
  * Explains the canonical support contact before the user explicitly opens an existing DM or the normal
  * profile flow.
  */
-@Suppress("FunctionNaming", "LongParameterList", "TooGenericExceptionCaught", "CyclomaticComplexMethod")
+@Suppress("TooGenericExceptionCaught", "CyclomaticComplexMethod")
 @Composable
 // Relay loading and tap-time account/chat checks belong to the same support-screen state owner.
 internal fun SupportScreen(
@@ -115,7 +115,7 @@ internal fun SupportScreen(
 }
 
 /** Keep the team introduction and start action together, with relay recovery when needed. */
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@Suppress("LongMethod")
 @Composable
 internal fun SupportContent(
     hasAccount: Boolean,

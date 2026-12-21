@@ -67,7 +67,7 @@ private val EmojiSetSpacing = 8.dp
  * opens a set's page by its coordinate, and that page passes the coordinate as [previewCoordinate]. Without them, as
  * in the share flow, the preview opens in place over the browser.
  */
-@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun EmojiSetsScreen(
     appState: WhiteNoiseAppState,
@@ -167,7 +167,6 @@ private fun rememberEmojiSetImages(
  * Pure presentation for the browser and preview, with only the editable query held in Compose. On a set's own page
  * ([previewPage]) the set's status shows until it loads, with [onRetryPreview] offered once a lookup is not running.
  */
-@Suppress("LongParameterList")
 @Composable
 internal fun EmojiSetsContent(
     state: EmojiSetsState,

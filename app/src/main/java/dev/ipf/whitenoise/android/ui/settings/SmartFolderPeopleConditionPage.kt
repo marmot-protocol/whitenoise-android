@@ -54,7 +54,7 @@ internal const val SMART_FOLDER_PEOPLE_PAGE_TAG = "folder.peoplePage"
  * the condition. Back leaves the folder draft untouched, and asks before discarding a changed condition.
  */
 @Composable
-@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod") // One staged form with its people list.
+@Suppress("LongMethod", "CyclomaticComplexMethod") // One staged form with its people list.
 internal fun SmartFolderPeopleConditionPage(
     initial: SmartFolderFilter.Condition,
     people: FolderPeople,

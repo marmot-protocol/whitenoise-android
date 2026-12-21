@@ -63,7 +63,7 @@ private enum class SpeechSetting { Engine, Voice, Rate, Volume }
  * radio dialogs and the voices a catalog page (#4094); every row carries its own availability, because a listed
  * voice can still be unselectable (M063, M064). The rate's Custom editor opens inside its dialog.
  */
-@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun TextToSpeechScreen(
     appState: WhiteNoiseAppState,
