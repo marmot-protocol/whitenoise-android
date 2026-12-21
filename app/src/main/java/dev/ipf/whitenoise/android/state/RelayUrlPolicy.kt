@@ -59,9 +59,12 @@ internal sealed interface RelayPublishValidation {
 }
 
 /** Canonicalizes secure public relay URLs without restricting them to White Noise-owned hosts. */
-internal fun normalizeRelayUrls(relays: Iterable<String>): List<String> =
+internal fun normalizeRelayUrls(
+    relays: Iterable<String>,
+    allowImportedPorts: Boolean = false,
+): List<String> =
     relays
-        .mapNotNull { canonicalRelayUrl(it) }
+        .mapNotNull { canonicalRelayUrl(it, allowImportedPorts = allowImportedPorts) }
         .distinct()
 
 /** Compares relay URLs independently of explicit default ports and equivalent root paths. */
