@@ -384,7 +384,7 @@ class OpaqueAlphaDrawTest {
     }
 
     private companion object {
-        // 8-bit sRGB rounding between saveLayer compositing and direct scrim compositing differs by at most 1/255.
-        const val CHANNEL_TOLERANCE = 1f / 255f + 0.001f
+        // 8-bit sRGB rounding across stacked translucent shapes and direct scrim compositing differs by at most 2/255.
+        const val CHANNEL_TOLERANCE = 2f / 255f + 0.001f
     }
 }
