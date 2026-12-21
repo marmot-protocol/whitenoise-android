@@ -332,3 +332,5 @@
 
 # The retained Chats viewport stays visible while Jump to top requests the head.
 *.ChatPinFollowToTopCoverageTest.jumpToTopWaitsAtTheCurrentPositionForTheTrueChatsHead
+*.AgentActivityDetailsRelevanceTest.groupOffersAgentActivityOnlyWithAKnownAgentMember
+*.AgentActivityDetailsRelevanceTest.directChatOffersAgentActivityOnlyWithAKnownAgentPeer
