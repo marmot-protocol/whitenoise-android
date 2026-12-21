@@ -55,15 +55,49 @@ internal fun uniformOpaqueBackplate(
         Color.Unspecified
     }
 
+/** Computes the outgoing frozen-body backdrop for this morph's active [leaving] frame and [bodyCoverage]. */
+@Suppress("LongParameterList")
+internal fun SettingsPageMorph.outgoingBackdrop(
+    incomingBodyVisible: Boolean,
+    interiors: Path,
+    header: Path,
+    host: Rect,
+    hostSize: Size,
+    uniformBackplate: Color,
+): Color {
+    val frame = leaving ?: return Color.Unspecified
+    val clipTop = (maxOf(frame.bodyTop, bodyTop) - host.top).coerceAtLeast(0f)
+    return outgoingSettingsBodyBackdrop(
+        incomingBodyVisible,
+        interiors,
+        header,
+        bodyCoverage,
+        clipTop,
+        hostSize,
+        uniformBackplate,
+    )
+}
+
 /**
- * Returns whether the outgoing frozen body can paint before live chrome/body so it runs over an
- * unmodified backplate without overwriting or dimming incoming header or bottom-bar pixels.
+ * Returns [uniformBackplate] for the outgoing frozen body only when the outgoing region below
+ * [clipTop] does not overlap the live [header] mask already painted on the canvas.
  */
-internal fun canDrawOutgoingBeforeLiveBody(
-    showOutgoing: Boolean,
-    showNativeBody: Boolean,
-    showUnoutlinedBody: Boolean,
-): Boolean = showOutgoing && !showNativeBody && !showUnoutlinedBody
+@Suppress("LongParameterList")
+internal fun outgoingSettingsBodyBackdrop(
+    incomingBodyVisible: Boolean,
+    interiors: Path,
+    header: Path,
+    bodyCoverage: Path,
+    clipTop: Float,
+    hostSize: Size,
+    uniformBackplate: Color,
+): Color {
+    if (incomingBodyVisible || !uniformBackplate.isSpecified || bodyCoverage.isEmpty) return Color.Unspecified
+    val belowHeader = Path().apply { addRect(Rect(0f, clipTop, hostSize.width, hostSize.height)) }
+    val activeOutgoing = Path().apply { op(interiors, belowHeader, PathOperation.Intersect) }
+    val overlap = Path().apply { op(activeOutgoing, header, PathOperation.Intersect) }
+    return if (overlap.isEmpty) uniformBackplate else Color.Unspecified
+}
 
 private const val SEAM_PIXEL_OFFSET = 0.5f
 

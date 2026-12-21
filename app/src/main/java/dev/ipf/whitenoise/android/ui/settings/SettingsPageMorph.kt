@@ -40,7 +40,7 @@ internal class SettingsPageMorph {
     private var externalSource: SettingsContour? = null
     private var externalPairs: List<SettingsContourPair>? = null
     private var bodyMask = Path()
-    private var bodyCoverage = Path()
+    internal var bodyCoverage = Path()
     private var unoutlinedBodyMask = Path()
     private val headerMaskCache = SettingsPageHeaderMaskCache()
     private var bodyReports: NativeFrame? = null
@@ -478,11 +478,11 @@ internal class SettingsPageMorph {
         val directBody = !showNativeBody || borderlessEntry || entryOnly || entryStart > 0f
         val bodyAlpha = if (directBody) 1f else settingsPageHandoffAlpha(opening, time, true)
         val uniformBackplate = uniformOpaqueBackplate(backplate, contours)
-        val outgoingFirst = canDrawOutgoingBeforeLiveBody(showOutgoing, showNativeBody, showUnoutlinedBody)
-        if (outgoingFirst) clipPath(interiors) { this@draw.drawOutgoingInk(host, time, uniformBackplate) }
         drawNativeLiveBody(live, mask, bodyAlpha, uniformBackplate) { header }
-        if (showOutgoing && !outgoingFirst) {
-            clipPath(interiors) { this@draw.drawOutgoingInk(host, time, Color.Unspecified) }
+        if (showOutgoing) {
+            val outBg =
+                outgoingBackdrop(showNativeBody || showUnoutlinedBody, interiors, header, host, size, uniformBackplate)
+            clipPath(interiors) { this@draw.drawOutgoingInk(host, time, outBg) }
         }
         contours.forEach { drawContinuousContour(it, host) }
     }

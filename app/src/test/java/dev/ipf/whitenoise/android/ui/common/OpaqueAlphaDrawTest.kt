@@ -21,10 +21,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import dev.ipf.whitenoise.android.ui.settings.PresentedFrame
 import dev.ipf.whitenoise.android.ui.settings.SettingsContainerColors
-import dev.ipf.whitenoise.android.ui.settings.canDrawOutgoingBeforeLiveBody
 import dev.ipf.whitenoise.android.ui.settings.drawContainer
 import dev.ipf.whitenoise.android.ui.settings.drawFrozenSettingsBody
 import dev.ipf.whitenoise.android.ui.settings.drawSettingsMorphPicture
+import dev.ipf.whitenoise.android.ui.settings.outgoingSettingsBodyBackdrop
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -160,50 +160,93 @@ class OpaqueAlphaDrawTest {
         assertEquals(0, layers)
     }
 
-    /** Verifies outgoing-first draw order runs only when no incoming body is visible. */
-    @Test fun canDrawOutgoingBeforeLiveBodyRequiresHiddenIncomingBody() {
-        assertTrue(
-            canDrawOutgoingBeforeLiveBody(showOutgoing = true, showNativeBody = false, showUnoutlinedBody = false),
+    /** Verifies outgoingSettingsBodyBackdrop falls back whenever live header or empty bodyCoverage overlaps. */
+    @Test fun outgoingSettingsBodyBackdropGuardsLiveHeaderAndBodyOverlap() {
+        val hostSize = Size(120f, 120f)
+        val bodyCoverage = Path().apply { addRect(Rect(0f, 20f, 120f, 100f)) }
+        val headerWithBottomBar =
+            Path().apply {
+                addRect(Rect(0f, 0f, 120f, 20f))
+                addRect(Rect(0f, 100f, 120f, 120f))
+            }
+        val disjoint = Path().apply { addRect(Rect(10f, 20f, 110f, 95f)) }
+        val overlapsBottom = Path().apply { addRect(Rect(10f, 20f, 110f, 115f)) }
+        val fullHost = Path().apply { addRect(Rect(0f, 0f, 120f, 120f)) }
+
+        assertEquals(
+            Color.Black,
+            outgoingSettingsBodyBackdrop(
+                false,
+                disjoint,
+                headerWithBottomBar,
+                bodyCoverage,
+                20f,
+                hostSize,
+                Color.Black,
+            ),
         )
-        assertFalse(
-            canDrawOutgoingBeforeLiveBody(showOutgoing = false, showNativeBody = false, showUnoutlinedBody = false),
+        assertEquals(
+            Color.Unspecified,
+            outgoingSettingsBodyBackdrop(
+                false,
+                overlapsBottom,
+                headerWithBottomBar,
+                bodyCoverage,
+                20f,
+                hostSize,
+                Color.Black,
+            ),
         )
-        assertFalse(
-            canDrawOutgoingBeforeLiveBody(showOutgoing = true, showNativeBody = true, showUnoutlinedBody = false),
+        assertEquals(
+            Color.Unspecified,
+            outgoingSettingsBodyBackdrop(false, disjoint, fullHost, Path(), 20f, hostSize, Color.Black),
         )
-        assertFalse(
-            canDrawOutgoingBeforeLiveBody(showOutgoing = true, showNativeBody = false, showUnoutlinedBody = true),
+        assertEquals(
+            Color.Unspecified,
+            outgoingSettingsBodyBackdrop(
+                true,
+                disjoint,
+                headerWithBottomBar,
+                bodyCoverage,
+                20f,
+                hostSize,
+                Color.Black,
+            ),
         )
     }
 
-    /** Verifies outgoing-first fade keeps incoming bottom bars crisp without saveLayer and overlap falls back. */
-    @Test fun drawFrozenSettingsBodyPreservesLiveBottomBarAndOverlappingIncomingInk() {
+    /** Verifies disjoint outgoing fades skip saveLayer while overlapping live content keeps grouped alpha. */
+    @Test fun drawFrozenSettingsBodyPreservesOverlappingLiveContentAndSkipsDisjointSaveLayer() {
         val frame = sampleFrozenBodyFrame()
-        val (outgoingFirst, fastLayers) =
+        val (disjointFast, fastLayers) =
             render(120, 120) {
                 drawRect(Color.Black)
+                drawRect(Color.White, Offset(0f, 0f), Size(120f, 20f))
                 drawFrozenSettingsBody(frame, Path(), alpha = 0.5f, clipTop = 20f, opaqueBackplate = Color.Black)
-                drawRect(Color.White, Offset(10f, 80f), Size(100f, 30f))
             }
-        val (outgoingRef, refLayers) =
+        val (disjointRef, refLayers) =
             render(120, 120) {
                 drawRect(Color.Black)
+                drawRect(Color.White, Offset(0f, 0f), Size(120f, 20f))
                 drawFrozenSettingsBody(frame, Path(), alpha = 0.5f, clipTop = 20f, opaqueBackplate = Color.Unspecified)
-                drawRect(Color.White, Offset(10f, 80f), Size(100f, 30f))
             }
         assertEquals(0, fastLayers)
         assertEquals(1, refLayers)
-        assertPixelsMatch(outgoingRef, outgoingFirst)
-        assertEquals(Color.White, outgoingFirst.toPixelMap()[50, 95])
+        assertPixelsMatch(disjointRef, disjointFast)
+        assertEquals(Color.White, disjointFast.toPixelMap()[60, 10])
 
+        // Overlapping live content inside the outgoing clip keeps live-first order and saveLayer compositing.
         val (overlap, overlapLayers) =
             render(120, 120) {
                 drawRect(Color.Black)
-                drawRect(Color.White, Offset(60f, 40f), Size(40f, 40f))
+                drawRect(Color.Red, Offset(10f, 30f), Size(80f, 60f))
                 drawFrozenSettingsBody(frame, Path(), alpha = 0.5f, clipTop = 20f, opaqueBackplate = Color.Unspecified)
             }
         assertEquals(1, overlapLayers)
-        assertEquals(Color.White, overlap.toPixelMap()[80, 60])
+        // Inside the live red region outside cyan picture ink, saveLayer leaves live red untouched.
+        assertEquals(Color.Red, overlap.toPixelMap()[70, 50])
+        // Inside the overlap of live red and cyan picture ink at alpha 0.5, both blend cleanly.
+        assertTrue(overlap.toPixelMap()[30, 50].red > 0.4f && overlap.toPixelMap()[30, 50].green > 0.4f)
     }
 
     /** Builds a simple frozen settings body frame with one cyan block inside the body clip. */
@@ -297,14 +340,29 @@ class OpaqueAlphaDrawTest {
         bitmap: android.graphics.Bitmap,
     ) : android.graphics.Canvas(bitmap) {
         var saveLayerCount = 0
+        private var countingDepth = 0
+
+        private inline fun trackSaveLayer(call: () -> Int): Int {
+            if (countingDepth == 0) saveLayerCount++
+            countingDepth++
+            return try {
+                call()
+            } finally {
+                countingDepth--
+            }
+        }
 
         override fun saveLayer(
             bounds: RectF?,
             paint: AndroidPaint?,
-        ): Int {
-            saveLayerCount++
-            return super.saveLayer(bounds, paint)
-        }
+        ): Int = trackSaveLayer { super.saveLayer(bounds, paint) }
+
+        @Suppress("DEPRECATION")
+        override fun saveLayer(
+            bounds: RectF?,
+            paint: AndroidPaint?,
+            saveFlags: Int,
+        ): Int = trackSaveLayer { super.saveLayer(bounds, paint, saveFlags) }
 
         override fun saveLayer(
             left: Float,
@@ -312,10 +370,17 @@ class OpaqueAlphaDrawTest {
             right: Float,
             bottom: Float,
             paint: AndroidPaint?,
-        ): Int {
-            saveLayerCount++
-            return super.saveLayer(left, top, right, bottom, paint)
-        }
+        ): Int = trackSaveLayer { super.saveLayer(left, top, right, bottom, paint) }
+
+        @Suppress("DEPRECATION", "LongParameterList")
+        override fun saveLayer(
+            left: Float,
+            top: Float,
+            right: Float,
+            bottom: Float,
+            paint: AndroidPaint?,
+            saveFlags: Int,
+        ): Int = trackSaveLayer { super.saveLayer(left, top, right, bottom, paint, saveFlags) }
     }
 
     private companion object {
