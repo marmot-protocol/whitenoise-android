@@ -33,6 +33,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentDownloadWorkName
 import dev.ipf.whitenoise.android.state.attachmentIntentStore
 import dev.ipf.whitenoise.android.state.downloadAttachmentPlaintextSource
+import dev.ipf.whitenoise.android.state.findNativeAttachment
 import dev.ipf.whitenoise.android.state.nativeProgress
 import dev.ipf.whitenoise.android.state.nativeTarget
 import dev.ipf.whitenoise.android.state.retainedAsset
@@ -46,6 +47,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -101,7 +103,9 @@ class AttachmentRecoveryDeviceTest {
                 assertTrue(downloadEntries(context, name).isEmpty())
                 retry(state, request)
                 assertFalse(state.automaticAttachmentDownloadSuppressed(request))
-                awaitFixtureCondition { state.retainedAsset(request)?.byteCount == payload.size.toULong() }
+                awaitFixtureCondition("Retry did not retain the complete attachment") {
+                    state.retainedAsset(request)?.byteCount == payload.size.toULong()
+                }
                 val attempts = server.requests
                 assertEquals("Retry must complete the second download before Save", 2, attempts.size)
                 saveAndAssertOnce(state, request, reference)
@@ -135,7 +139,6 @@ class AttachmentRecoveryDeviceTest {
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
             withContext(Dispatchers.Main.immediate) {
                 state.setAppInForeground(true)
-                state.bootstrap()
                 AttachmentDownloadWorker.enqueue(
                     context,
                     request,
@@ -143,12 +146,13 @@ class AttachmentRecoveryDeviceTest {
                     userVisible = true,
                 )
             }
-            awaitFixtureCondition {
-                request in AttachmentUserInitiatedDownloads.pendingRequests(context) && server.requests.isNotEmpty()
+            awaitFixtureCondition("Android did not register the user-initiated attachment job") {
+                request in AttachmentUserInitiatedDownloads.pendingRequests(context)
             }
+            awaitFixtureCondition("The job did not open the HTTP body") { server.requests.isNotEmpty() }
             assertNull("a held download must not be readable", state.retainedAsset(request))
             assertTrue(UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressHome())
-            awaitFixtureCondition { scenario.state == Lifecycle.State.CREATED }
+            awaitFixtureCondition("Home did not stop the Activity") { scenario.state == Lifecycle.State.CREATED }
             withContext(Dispatchers.Main.immediate) { state.setAppInForeground(false) }
             server.releaseFirstBody()
             withTimeout(60_000L) {
@@ -165,8 +169,12 @@ class AttachmentRecoveryDeviceTest {
     }
 
     /** Gives the platform a bounded interval to publish scheduler or lifecycle state. */
-    private suspend fun awaitFixtureCondition(condition: suspend () -> Boolean) {
-        withTimeout(15_000L) { while (!condition()) delay(25L) }
+    private suspend fun awaitFixtureCondition(
+        failure: String,
+        condition: suspend () -> Boolean,
+    ) {
+        val complete = withTimeoutOrNull(15_000L) { while (!condition()) delay(25L) }
+        assertNotNull(failure, complete)
     }
 
     /** Creates disposable accounts, a real received reference and a unique filename for one test. */
@@ -211,7 +219,19 @@ class AttachmentRecoveryDeviceTest {
                                 reference,
                             )
                         val state = session.state(peers.receiver.label)
-                        withBoundApplication(state, request) { exercise(state, request, reference, blob) }
+                        withBoundApplication(state, request) {
+                            state.bootstrap()
+                            assertTrue("The generated receiver did not complete app startup", state.bootstrapCompleted)
+                            check(state.marmot() === marmot) { "Startup replaced the generated attachment runtime" }
+                            assertEquals("Wrong receiver after startup", request.accountRef, state.activeAccountRef)
+                            val received =
+                                checkNotNull(state.findNativeAttachment(request.copy(sourceMessageIdHex = null))) {
+                                    "The receiver's attachment is missing from native history after startup"
+                                }
+                            assertEquals(request.nativeTarget(), received.target)
+                            assertEquals(name, received.reference.fileName)
+                            exercise(state, request, received.reference, blob)
+                        }
                     }
                 }
             }
