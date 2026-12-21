@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppBlobEndpointFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.GroupRosterLoadState
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -50,7 +51,7 @@ class GroupMediaServersScreenTest {
                 groupIdHex = GROUP,
                 endpoints = listOf(blossom(PRIMARY), blossom(SECONDARY)),
                 mediaEnabled = true,
-                rosterReady = true,
+                rosterState = GroupRosterLoadState.READY,
                 hasEditRights = false,
                 mutationsBlocked = false,
                 saving = false,
@@ -75,7 +76,7 @@ class GroupMediaServersScreenTest {
                 groupIdHex = GROUP,
                 endpoints = listOf(blossom("https://blossom.primal.net")),
                 mediaEnabled = true,
-                rosterReady = false,
+                rosterState = GroupRosterLoadState.LOADING,
                 hasEditRights = true,
                 mutationsBlocked = false,
                 saving = false,
@@ -89,6 +90,72 @@ class GroupMediaServersScreenTest {
         composeRule.onNodeWithTag(GROUP_MEDIA_SERVERS_EDIT_TAG).assertDoesNotExist()
     }
 
+    /** Failed and inconsistent roster states show the shared roster error + Retry and keep drafts across retry. */
+    @Test
+    fun failedAndInconsistentRosterShowsSharedRetryAndPreservesDraftAcrossRetry() {
+        val rosterState = mutableStateOf(GroupRosterLoadState.FAILED)
+        var retryCalls = 0
+        composeRule.setUiOtherContent {
+            GroupMediaServersScreen(
+                accountRef = ACCOUNT,
+                groupIdHex = GROUP,
+                endpoints = listOf(blossom(PRIMARY)),
+                mediaEnabled = true,
+                rosterState = rosterState.value,
+                hasEditRights = true,
+                mutationsBlocked = false,
+                saving = false,
+                defaultServers = DEFAULTS,
+                onRetryRoster = {
+                    retryCalls++
+                    rosterState.value = GroupRosterLoadState.LOADING
+                },
+                onSave = { _, _ -> },
+                onBack = {},
+            )
+        }
+        // FAILED in read mode shows shared error + Retry instead of the loading indicator.
+        composeRule.onNodeWithTag(GROUP_MEDIA_SERVERS_ROSTER_ERROR_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(GROUP_MEDIA_SERVERS_LOADING_TAG).assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(R.string.couldnt_load_conversation)).assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.retry)).performClick()
+        assertEquals(1, retryCalls)
+        composeRule.onNodeWithTag(GROUP_MEDIA_SERVERS_LOADING_TAG).assertIsDisplayed()
+
+        // INCONSISTENT also shows shared error + Retry, then recovers to READY.
+        rosterState.value = GroupRosterLoadState.INCONSISTENT
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(GROUP_MEDIA_SERVERS_ROSTER_ERROR_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(GROUP_MEDIA_SERVERS_LOADING_TAG).assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(R.string.retry)).performClick()
+        assertEquals(2, retryCalls)
+
+        // Transition to READY and start editing a draft.
+        rosterState.value = GroupRosterLoadState.READY
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(GROUP_MEDIA_SERVERS_EDIT_TAG).performClick()
+        composeRule.onNodeWithTag(GROUP_MEDIA_SERVERS_INPUT_TAG).performTextInput("draft.example")
+        composeRule.onNodeWithTag(GROUP_MEDIA_SERVERS_ADD_TAG).performClick()
+        composeRule.onNodeWithTag(GROUP_MEDIA_SERVERS_INPUT_TAG).performTextInput("pending.example")
+
+        // Entering INCONSISTENT while editing keeps the draft, disables controls, and offers Retry.
+        rosterState.value = GroupRosterLoadState.INCONSISTENT
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(GROUP_MEDIA_SERVERS_ROSTER_ERROR_TAG).assertIsDisplayed()
+        composeRule.onNodeWithText(formatLtrUrl("https://draft.example")).assertIsDisplayed()
+        composeRule.onNodeWithTag(GROUP_MEDIA_SERVERS_SAVE_TAG).assertIsNotEnabled()
+        composeRule.onNodeWithText(app.getString(R.string.retry)).performClick()
+        assertEquals(3, retryCalls)
+        composeRule.onNodeWithText(formatLtrUrl("https://draft.example")).assertIsDisplayed()
+
+        // Recovering back to READY keeps the draft intact and re-enables Save.
+        rosterState.value = GroupRosterLoadState.READY
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(GROUP_MEDIA_SERVERS_ROSTER_ERROR_TAG).assertDoesNotExist()
+        composeRule.onNodeWithText(formatLtrUrl("https://draft.example")).assertIsDisplayed()
+        composeRule.onNodeWithTag(GROUP_MEDIA_SERVERS_SAVE_TAG).assertIsEnabled()
+    }
+
     /** Text-only groups omit the tap-to-load note and edit controls. */
     @Test
     fun textOnlyGroupOmitsTapToLoadNoteAndEditControls() {
@@ -98,7 +165,7 @@ class GroupMediaServersScreenTest {
                 groupIdHex = GROUP,
                 endpoints = emptyList(),
                 mediaEnabled = false,
-                rosterReady = true,
+                rosterState = GroupRosterLoadState.READY,
                 hasEditRights = false,
                 mutationsBlocked = false,
                 saving = false,
@@ -123,7 +190,7 @@ class GroupMediaServersScreenTest {
                 groupIdHex = GROUP,
                 endpoints = emptyList(),
                 mediaEnabled = true,
-                rosterReady = true,
+                rosterState = GroupRosterLoadState.READY,
                 hasEditRights = false,
                 mutationsBlocked = false,
                 saving = false,
@@ -145,7 +212,7 @@ class GroupMediaServersScreenTest {
                 groupIdHex = GROUP,
                 endpoints = committed,
                 mediaEnabled = true,
-                rosterReady = true,
+                rosterState = GroupRosterLoadState.READY,
                 hasEditRights = true,
                 mutationsBlocked = false,
                 saving = false,
@@ -193,7 +260,7 @@ class GroupMediaServersScreenTest {
                 groupIdHex = GROUP,
                 endpoints = committed,
                 mediaEnabled = true,
-                rosterReady = true,
+                rosterState = GroupRosterLoadState.READY,
                 hasEditRights = true,
                 mutationsBlocked = false,
                 saving = false,
@@ -265,7 +332,7 @@ class GroupMediaServersScreenTest {
                 groupIdHex = GROUP,
                 endpoints = listOf(blossom(PRIMARY)),
                 mediaEnabled = true,
-                rosterReady = true,
+                rosterState = GroupRosterLoadState.READY,
                 hasEditRights = true,
                 mutationsBlocked = false,
                 saving = saving.value,
@@ -291,7 +358,7 @@ class GroupMediaServersScreenTest {
     /** Unhydrated !rosterReady state retains a restored edit draft without flashing text-only UI. */
     @Test
     fun unhydratedRestoreRetainsDraftAndAvoidsTextOnlyFlashUntilRosterReady() {
-        val rosterReady = mutableStateOf(false)
+        val rosterState = mutableStateOf(GroupRosterLoadState.LOADING)
         val hasEditRights = mutableStateOf(false)
         val mediaEnabled = mutableStateOf(false)
         val editorState =
@@ -305,7 +372,7 @@ class GroupMediaServersScreenTest {
                 groupIdHex = GROUP,
                 endpoints = listOf(blossom(PRIMARY)),
                 mediaEnabled = mediaEnabled.value,
-                rosterReady = rosterReady.value,
+                rosterState = rosterState.value,
                 hasEditRights = hasEditRights.value,
                 mutationsBlocked = false,
                 saving = false,
@@ -322,7 +389,7 @@ class GroupMediaServersScreenTest {
         composeRule.onNodeWithTag(GROUP_MEDIA_SERVERS_SAVE_TAG).assertIsNotEnabled()
 
         // Once hydrated with actual loss of rights, the draft drops cleanly.
-        rosterReady.value = true
+        rosterState.value = GroupRosterLoadState.READY
         composeRule.waitForIdle()
         assertFalse(editorState.isEditing)
         composeRule.onNodeWithTag(GROUP_MEDIA_SERVERS_TEXT_ONLY_TAG).assertIsDisplayed()
@@ -344,7 +411,7 @@ class GroupMediaServersScreenTest {
                 groupIdHex = GROUP,
                 endpoints = committed,
                 mediaEnabled = true,
-                rosterReady = true,
+                rosterState = GroupRosterLoadState.READY,
                 hasEditRights = true,
                 mutationsBlocked = false,
                 saving = false,
@@ -368,7 +435,7 @@ class GroupMediaServersScreenTest {
                 groupIdHex = GROUP,
                 endpoints = listOf(blossom("https://custom-only.example")),
                 mediaEnabled = true,
-                rosterReady = true,
+                rosterState = GroupRosterLoadState.READY,
                 hasEditRights = true,
                 mutationsBlocked = false,
                 saving = false,
@@ -393,14 +460,14 @@ class GroupMediaServersScreenTest {
     fun temporaryBlockRetainsDraftAndDisablesControlsWhileRightsLossDropsDraft() {
         val hasEditRights = mutableStateOf(true)
         val mutationsBlocked = mutableStateOf(false)
-        val rosterReady = mutableStateOf(true)
+        val rosterState = mutableStateOf(GroupRosterLoadState.READY)
         composeRule.setUiOtherContent {
             GroupMediaServersScreen(
                 accountRef = ACCOUNT,
                 groupIdHex = GROUP,
                 endpoints = listOf(blossom(PRIMARY)),
                 mediaEnabled = true,
-                rosterReady = rosterReady.value,
+                rosterState = rosterState.value,
                 hasEditRights = hasEditRights.value,
                 mutationsBlocked = mutationsBlocked.value,
                 saving = false,
@@ -423,13 +490,13 @@ class GroupMediaServersScreenTest {
         composeRule.onNodeWithTag(GROUP_MEDIA_SERVERS_INPUT_TAG).assertIsNotEnabled()
 
         // Temporary roster reload also keeps the draft.
-        rosterReady.value = false
+        rosterState.value = GroupRosterLoadState.LOADING
         composeRule.waitForIdle()
         composeRule.onNodeWithText(formatLtrUrl("https://draft.example")).assertIsDisplayed()
         composeRule.onNodeWithTag(GROUP_MEDIA_SERVERS_LOADING_TAG).assertDoesNotExist()
 
         // Clearing temporary blocks re-enables editing with the draft still intact.
-        rosterReady.value = true
+        rosterState.value = GroupRosterLoadState.READY
         mutationsBlocked.value = false
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(GROUP_MEDIA_SERVERS_SAVE_TAG).assertIsEnabled()
@@ -461,7 +528,7 @@ class GroupMediaServersScreenTest {
                 groupIdHex = GROUP,
                 endpoints = listOf(blossom(PRIMARY), custom),
                 mediaEnabled = true,
-                rosterReady = true,
+                rosterState = GroupRosterLoadState.READY,
                 hasEditRights = true,
                 mutationsBlocked = false,
                 saving = false,

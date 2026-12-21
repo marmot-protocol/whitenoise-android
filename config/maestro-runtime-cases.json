@@ -434,7 +434,7 @@
       "suite": "groups",
       "manual_ids": [
         "GRP-001",
-        "GRP-063"
+        "GRP-067"
       ],
       "assertions": "Group media servers screen opens from Group management, stages an added server, shows the confirmation dialog, and cancels cleanly without publishing a group commit.",
       "postcondition": "none"

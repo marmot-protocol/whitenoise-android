@@ -4,12 +4,14 @@ package dev.ipf.whitenoise.android.ui.group
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -19,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -48,6 +51,7 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.settings.SettingsSection
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import kotlinx.coroutines.launch
 
 /** Entry row inside Group management → group policy, directly below Relays. */
 internal fun SettingsGroupScope.groupMediaServersRow(
@@ -90,11 +94,11 @@ internal fun GroupMediaServersRoute(
     val appState = inputs.sheets.appState
     val reviewRuntime = inputs.sheets.review.reviewRuntime
     val activeMutation by inputs.sheets.activeMutationState
+    val scope = rememberCoroutineScope()
     val defaultServers by produceState(initialValue = emptyList<String>()) {
         value = defaultGroupMediaServers()
     }
     val encryptedMedia = controller.group.encryptedMedia
-    val rosterReady = controller.memberRosterState == GroupRosterLoadState.READY
     val hasEditRights = controller.canEditGroupSettings && encryptedMedia.required
     val saving = activeMutation?.action == GroupMutationAction.GroupMediaServers
     GroupMediaServersScreen(
@@ -102,11 +106,12 @@ internal fun GroupMediaServersRoute(
         groupIdHex = controller.group.groupIdHex,
         endpoints = encryptedMedia.defaultBlobEndpoints,
         mediaEnabled = encryptedMedia.required,
-        rosterReady = rosterReady,
+        rosterState = controller.memberRosterState,
         hasEditRights = hasEditRights,
         mutationsBlocked = inputs.sheets.review.mutationsBlocked,
         saving = saving,
         defaultServers = defaultServers,
+        onRetryRoster = { scope.launch { controller.retryMembers() } },
         onSave = { submitted, onSuccess ->
             val targetGroupIdHex = controller.group.groupIdHex
             actions.runMutation(
@@ -137,19 +142,21 @@ internal fun GroupMediaServersScreen(
     groupIdHex: String,
     endpoints: List<AppBlobEndpointFfi>,
     mediaEnabled: Boolean,
-    rosterReady: Boolean,
+    rosterState: GroupRosterLoadState,
     hasEditRights: Boolean,
     mutationsBlocked: Boolean,
     saving: Boolean,
     defaultServers: List<String>,
     onSave: (List<AppBlobEndpointFfi>, onSuccess: () -> Unit) -> Unit,
     onBack: () -> Unit,
+    onRetryRoster: () -> Unit = {},
     feedback: @Composable () -> Unit = {},
     editorState: GroupMediaServerEditorState =
         rememberGroupMediaServerEditorState(accountRef, groupIdHex, endpoints),
 ) {
+    val rosterReady = rosterState == GroupRosterLoadState.READY
     // Drop the draft only once roster hydration settles and the user actually lacks rights.
-    // Temporary blocks (unhydrated reload, mutationsBlocked, mutation errors) keep the draft and disable controls.
+    // Temporary blocks (unhydrated reload, failed roster retry, mutationsBlocked, mutation errors) keep the draft.
     LaunchedEffect(rosterReady, hasEditRights, editorState) {
         if (rosterReady && !hasEditRights && editorState.isEditing) editorState.cancelEdit(endpoints)
     }
@@ -180,10 +187,11 @@ internal fun GroupMediaServersScreen(
             editorState = editorState,
             endpoints = endpoints,
             mediaEnabled = mediaEnabled,
-            rosterReady = rosterReady,
+            rosterState = rosterState,
             hasEditRights = hasEditRights,
             controlsEnabled = controlsEnabled,
             defaultServers = defaultServers,
+            onRetryRoster = onRetryRoster,
             feedback = feedback,
         )
     }
@@ -202,25 +210,35 @@ internal fun GroupMediaServersScreen(
     }
 }
 
+private val GroupRosterLoadState.isFailure: Boolean
+    get() = this == GroupRosterLoadState.FAILED || this == GroupRosterLoadState.INCONSISTENT
+
 /** Scrollable body of [GroupMediaServersScreen]: intro, server list, editor form, and member callout. */
 @Composable
 private fun GroupMediaServersBody(
     editorState: GroupMediaServerEditorState,
     endpoints: List<AppBlobEndpointFfi>,
     mediaEnabled: Boolean,
-    rosterReady: Boolean,
+    rosterState: GroupRosterLoadState,
     hasEditRights: Boolean,
     controlsEnabled: Boolean,
     defaultServers: List<String>,
+    onRetryRoster: () -> Unit,
     feedback: @Composable () -> Unit,
 ) {
-    val displayed =
-        if (editorState.isEditing) editorState.draft.entries else GroupMediaServerDraft.fromEndpoints(endpoints).entries
+    val rosterReady = rosterState == GroupRosterLoadState.READY
+    val editing = editorState.isEditing
+    val displayed = if (editing) editorState.draft.entries else GroupMediaServerDraft.fromEndpoints(endpoints).entries
     Column(Modifier.fillMaxSize().testTag(GROUP_MEDIA_SERVERS_SCREEN_TAG)) {
-        if (editorState.isEditing) GroupMediaServerAnnouncementRegion(editorState.announcement)
+        if (editing) GroupMediaServerAnnouncementRegion(editorState.announcement)
         feedback()
+        if (editing && rosterState.isFailure) {
+            Box(Modifier.padding(top = WhiteNoiseSpacing.Related).testTag(GROUP_MEDIA_SERVERS_ROSTER_ERROR_TAG)) {
+                GroupRosterLoadStatus(state = rosterState, onRetry = onRetryRoster)
+            }
+        }
         SettingsList(modifier = Modifier.weight(1f)) {
-            if (mediaEnabled && (rosterReady || editorState.isEditing)) {
+            if (mediaEnabled && (rosterReady || editing)) {
                 item(key = "intro") {
                     Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
                         SettingsExplainer(stringResource(R.string.group_media_servers_intro))
@@ -231,51 +249,70 @@ private fun GroupMediaServersBody(
             item(key = "section") { SettingsSection(stringResource(R.string.group_media_servers_section)) }
             item(key = "servers") {
                 GroupMediaServersSectionContent(
-                    rosterReady = rosterReady,
+                    rosterState = rosterState,
                     mediaEnabled = mediaEnabled,
                     entries = displayed,
-                    isEditing = editorState.isEditing,
+                    isEditing = editing,
                     canRemove = editorState.draft::canRemove,
                     controlsEnabled = controlsEnabled,
                     onRemove = editorState::removeServer,
+                    onRetryRoster = onRetryRoster,
                 )
             }
-            if (editorState.isEditing && editorState.draft.entries.size <= 1) {
-                item(key = "last_server_note") {
-                    SettingsExplainer(
-                        stringResource(R.string.group_media_servers_last),
-                        Modifier.testTag(GROUP_MEDIA_SERVERS_LAST_NOTE_TAG),
-                    )
-                }
-            }
-            if (editorState.isEditing) {
-                item(key = "add_form") {
-                    GroupMediaServerAddForm(editorState, endpoints, defaultServers, controlsEnabled)
-                }
-            } else if (!hasEditRights && mediaEnabled && rosterReady) {
-                item(key = "member_callout") {
-                    SettingsCallout(
-                        text = stringResource(R.string.group_media_servers_member_detail),
-                        modifier = Modifier.testTag(GROUP_MEDIA_SERVERS_MEMBER_TAG),
-                        title = stringResource(R.string.group_media_servers_admin_title),
-                        icon = R.drawable.ic_admin_panel_settings,
-                    )
-                }
-            }
+            groupMediaServersFooter(
+                editorState = editorState,
+                endpoints = endpoints,
+                defaultServers = defaultServers,
+                controlsEnabled = controlsEnabled,
+                showMemberCallout = !hasEditRights && mediaEnabled && rosterReady,
+            )
         }
     }
 }
 
-/** Segmented settings group rendering the loading, text-only, or configured media-server rows. */
+/** Appends the last-server note, edit form, or read-only admin callout below the media-server list. */
+private fun LazyListScope.groupMediaServersFooter(
+    editorState: GroupMediaServerEditorState,
+    endpoints: List<AppBlobEndpointFfi>,
+    defaultServers: List<String>,
+    controlsEnabled: Boolean,
+    showMemberCallout: Boolean,
+) {
+    if (editorState.isEditing) {
+        if (editorState.draft.entries.size <= 1) {
+            item(key = "last_server_note") {
+                SettingsExplainer(
+                    stringResource(R.string.group_media_servers_last),
+                    Modifier.testTag(GROUP_MEDIA_SERVERS_LAST_NOTE_TAG),
+                )
+            }
+        }
+        item(key = "add_form") {
+            GroupMediaServerAddForm(editorState, endpoints, defaultServers, controlsEnabled)
+        }
+    } else if (showMemberCallout) {
+        item(key = "member_callout") {
+            SettingsCallout(
+                text = stringResource(R.string.group_media_servers_member_detail),
+                modifier = Modifier.testTag(GROUP_MEDIA_SERVERS_MEMBER_TAG),
+                title = stringResource(R.string.group_media_servers_admin_title),
+                icon = R.drawable.ic_admin_panel_settings,
+            )
+        }
+    }
+}
+
+/** Segmented settings group rendering the loading, roster-error, text-only, or configured media-server rows. */
 @Composable
 private fun GroupMediaServersSectionContent(
-    rosterReady: Boolean,
+    rosterState: GroupRosterLoadState,
     mediaEnabled: Boolean,
     entries: List<GroupMediaServerEntry>,
     isEditing: Boolean,
     canRemove: (Int) -> Boolean,
     controlsEnabled: Boolean,
     onRemove: (Int) -> Unit,
+    onRetryRoster: () -> Unit,
 ) {
     SettingsGroup(
         modifier = Modifier.testTag(GROUP_MEDIA_SERVERS_LIST_TAG),
@@ -283,7 +320,12 @@ private fun GroupMediaServersSectionContent(
         surface = "group-media-servers",
     ) {
         when {
-            !rosterReady && !isEditing -> row("loading") { context -> GroupMediaServerLoadingRow(context) }
+            !isEditing && rosterState.isFailure ->
+                row("roster_error") { context ->
+                    GroupMediaServerRosterErrorRow(context, rosterState, onRetryRoster)
+                }
+            !isEditing && rosterState == GroupRosterLoadState.LOADING ->
+                row("loading") { context -> GroupMediaServerLoadingRow(context) }
             !mediaEnabled && !isEditing -> row("text_only") { context -> GroupMediaServerTextOnlyRow(context) }
             entries.isEmpty() -> row("empty") { context -> GroupMediaServerEmptyRow(context) }
             else -> {
@@ -428,6 +470,20 @@ private fun GroupMediaServerLoadingRow(context: SettingsRowContext) {
     }
 }
 
+/** Recovery row shown when authoritative group details or roster fail or diverge. */
+@Composable
+private fun GroupMediaServerRosterErrorRow(
+    context: SettingsRowContext,
+    rosterState: GroupRosterLoadState,
+    onRetry: () -> Unit,
+) {
+    SettingsGroupPanel(context, Modifier.testTag(GROUP_MEDIA_SERVERS_ROSTER_ERROR_TAG)) {
+        Box(Modifier.padding(top = WhiteNoiseSpacing.Related + 4.dp, bottom = 4.dp)) {
+            GroupRosterLoadStatus(state = rosterState, onRetry = onRetry)
+        }
+    }
+}
+
 internal const val GROUP_MEDIA_SERVERS_SCREEN_TAG = "group_media_servers.screen"
 internal const val GROUP_MEDIA_SERVERS_LIST_TAG = "group_media_servers.list"
 internal const val GROUP_MEDIA_SERVERS_ROW_TAG_PREFIX = "group_media_servers.row."
@@ -435,6 +491,7 @@ internal const val GROUP_MEDIA_SERVERS_REMOVE_TAG_PREFIX = "group_media_servers.
 internal const val GROUP_MEDIA_SERVERS_TEXT_ONLY_TAG = "group_media_servers.text_only"
 internal const val GROUP_MEDIA_SERVERS_EMPTY_TAG = "group_media_servers.empty"
 internal const val GROUP_MEDIA_SERVERS_LOADING_TAG = "group_media_servers.loading"
+internal const val GROUP_MEDIA_SERVERS_ROSTER_ERROR_TAG = "group_media_servers.roster_error"
 internal const val GROUP_MEDIA_SERVERS_MEMBER_TAG = "group_media_servers.member_note"
 internal const val GROUP_MEDIA_SERVERS_LAST_NOTE_TAG = "group_media_servers.last_note"
 internal const val GROUP_MEDIA_SERVERS_INPUT_TAG = "group_media_servers.input"

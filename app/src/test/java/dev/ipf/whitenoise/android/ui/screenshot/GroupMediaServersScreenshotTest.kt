@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AppBlobEndpointFfi
+import dev.ipf.whitenoise.android.state.GroupRosterLoadState
 import dev.ipf.whitenoise.android.ui.group.BLOSSOM_LOCATOR_KIND_V1
 import dev.ipf.whitenoise.android.ui.group.GroupMediaServerDraft
 import dev.ipf.whitenoise.android.ui.group.GroupMediaServerEditorState
@@ -26,7 +27,7 @@ class GroupMediaServersScreenshotTest : ShotsComposeTest() {
                     groupIdHex = GROUP,
                     endpoints = DEFAULT_ENDPOINTS,
                     mediaEnabled = true,
-                    rosterReady = true,
+                    rosterState = GroupRosterLoadState.READY,
                     hasEditRights = false,
                     mutationsBlocked = false,
                     saving = false,
@@ -56,7 +57,7 @@ class GroupMediaServersScreenshotTest : ShotsComposeTest() {
                     groupIdHex = GROUP,
                     endpoints = DEFAULT_ENDPOINTS,
                     mediaEnabled = true,
-                    rosterReady = true,
+                    rosterState = GroupRosterLoadState.READY,
                     hasEditRights = true,
                     mutationsBlocked = false,
                     saving = false,
@@ -97,7 +98,7 @@ class GroupMediaServersScreenshotTest : ShotsComposeTest() {
                     groupIdHex = GROUP,
                     endpoints = DEFAULT_ENDPOINTS,
                     mediaEnabled = true,
-                    rosterReady = true,
+                    rosterState = GroupRosterLoadState.READY,
                     hasEditRights = true,
                     mutationsBlocked = false,
                     saving = false,
@@ -134,7 +135,7 @@ class GroupMediaServersScreenshotTest : ShotsComposeTest() {
                     groupIdHex = GROUP,
                     endpoints = DEFAULT_ENDPOINTS,
                     mediaEnabled = true,
-                    rosterReady = true,
+                    rosterState = GroupRosterLoadState.READY,
                     hasEditRights = true,
                     mutationsBlocked = false,
                     saving = false,

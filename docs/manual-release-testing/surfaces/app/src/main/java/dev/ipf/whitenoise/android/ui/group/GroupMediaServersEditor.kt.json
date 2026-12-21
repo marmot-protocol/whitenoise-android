@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersEditor.kt",
         "anchor": "fun rememberGroupMediaServerEditorState(",
         "test_ids": [
-          "GRP-063"
+          "GRP-067"
         ]
       },
       {
@@ -16,7 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersEditor.kt",
         "anchor": "fun GroupMediaServerAddForm(",
         "test_ids": [
-          "GRP-063"
+          "GRP-067"
         ]
       },
       {
@@ -24,7 +24,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersEditor.kt",
         "anchor": "fun GroupMediaServersBottomBar(",
         "test_ids": [
-          "GRP-063"
+          "GRP-067"
         ]
       },
       {
@@ -32,7 +32,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersEditor.kt",
         "anchor": "fun GroupMediaServersConfirmDialog(",
         "test_ids": [
-          "GRP-063"
+          "GRP-067"
         ]
       },
       {
@@ -40,7 +40,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersEditor.kt",
         "anchor": "fun GroupMediaServerAnnouncementRegion(",
         "test_ids": [
-          "GRP-063"
+          "GRP-067"
         ]
       }
     ],
@@ -50,7 +50,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersEditor.kt",
         "anchor": "R.string.group_media_servers_edit",
         "test_ids": [
-          "GRP-063"
+          "GRP-067"
         ]
       },
       {
@@ -58,7 +58,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersEditor.kt",
         "anchor": "R.string.group_media_servers_use_defaults",
         "test_ids": [
-          "GRP-063"
+          "GRP-067"
         ]
       }
     ],
@@ -68,7 +68,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersEditor.kt",
         "anchor": "R.string.cancel",
         "test_ids": [
-          "GRP-063"
+          "GRP-067"
         ]
       },
       {
@@ -76,7 +76,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersEditor.kt",
         "anchor": "R.string.group_media_servers_add",
         "test_ids": [
-          "GRP-063"
+          "GRP-067"
         ]
       },
       {
@@ -84,7 +84,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersEditor.kt",
         "anchor": "R.string.group_media_servers_address",
         "test_ids": [
-          "GRP-063"
+          "GRP-067"
         ]
       },
       {
@@ -92,7 +92,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersEditor.kt",
         "anchor": "R.string.group_media_servers_announced_added",
         "test_ids": [
-          "GRP-063"
+          "GRP-067"
         ]
       },
       {
@@ -100,7 +100,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersEditor.kt",
         "anchor": "R.string.group_media_servers_announced_removed",
         "test_ids": [
-          "GRP-063"
+          "GRP-067"
         ]
       },
       {
@@ -108,7 +108,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersEditor.kt",
         "anchor": "R.string.group_media_servers_confirm_added",
         "test_ids": [
-          "GRP-063"
+          "GRP-067"
         ]
       },
       {
@@ -116,7 +116,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersEditor.kt",
         "anchor": "R.string.group_media_servers_confirm_message",
         "test_ids": [
-          "GRP-063"
+          "GRP-067"
         ]
       },
       {
@@ -124,7 +124,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersEditor.kt",
         "anchor": "R.string.group_media_servers_confirm_removed",
         "test_ids": [
-          "GRP-063"
+          "GRP-067"
         ]
       },
       {
@@ -132,7 +132,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersEditor.kt",
         "anchor": "R.string.group_media_servers_confirm_reordered",
         "test_ids": [
-          "GRP-063"
+          "GRP-067"
         ]
       },
       {
@@ -140,7 +140,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersEditor.kt",
         "anchor": "R.string.group_media_servers_confirm_title",
         "test_ids": [
-          "GRP-063"
+          "GRP-067"
         ]
       },
       {
@@ -148,7 +148,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersEditor.kt",
         "anchor": "R.string.group_media_servers_error_duplicate",
         "test_ids": [
-          "GRP-063"
+          "GRP-067"
         ]
       },
       {
@@ -156,7 +156,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersEditor.kt",
         "anchor": "R.string.group_media_servers_error_https",
         "test_ids": [
-          "GRP-063"
+          "GRP-067"
         ]
       },
       {
@@ -164,7 +164,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersEditor.kt",
         "anchor": "R.string.group_media_servers_error_invalid",
         "test_ids": [
-          "GRP-063"
+          "GRP-067"
         ]
       },
       {
@@ -172,7 +172,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersEditor.kt",
         "anchor": "R.string.group_media_servers_limit",
         "test_ids": [
-          "GRP-063"
+          "GRP-067"
         ]
       },
       {
@@ -180,7 +180,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersEditor.kt",
         "anchor": "R.string.group_media_servers_saving",
         "test_ids": [
-          "GRP-063"
+          "GRP-067"
         ]
       },
       {
@@ -188,7 +188,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersEditor.kt",
         "anchor": "R.string.save",
         "test_ids": [
-          "GRP-063"
+          "GRP-067"
         ]
       }
     ]

@@ -2793,7 +2793,7 @@
           }
         }
       ],
-      "remaining": "Confirmed commit propagation, order-only confirmation copy, and error-recovery paths remain covered by Robolectric Compose tests and manual test GRP-063."
+      "remaining": "Confirmed commit propagation, order-only confirmation copy, and error-recovery paths remain covered by Robolectric Compose tests and manual test GRP-067."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
@@ -2810,7 +2810,7 @@
           }
         }
       ],
-      "remaining": "Live two-account propagation, media upload/tap-to-load on custom servers, member read-only view, text-only view, and RTL/200% font device checks remain covered by unit/Compose/Roborazzi tests and GRP-063."
+      "remaining": "Live two-account propagation, media upload/tap-to-load on custom servers, member read-only view, text-only view, and RTL/200% font device checks remain covered by unit/Compose/Roborazzi tests and GRP-067."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupRelaySettingsScreen.kt",
