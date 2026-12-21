@@ -1,0 +1,33 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MessageOutboundShare.kt",
+  "legacy_sha256": "d2642d937da51f8aa9ab55d7e5feaa60e2d9fee00384a3ee51f9ff4db9943a2f",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "A shared attachment reaches the receiving app under its own sanitized filename",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MessageOutboundShare.kt",
+        "anchor": "internal suspend fun stageMessageShareStreams(",
+        "test_ids": [
+          "MED-016"
+        ]
+      },
+      {
+        "surface": "Outbound multi-file sharing retains its separate aggregate size limit",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MessageOutboundShare.kt",
+        "anchor": "internal const val OUTBOUND_SHARE_MAX_BYTES",
+        "test_ids": [
+          "MED-016"
+        ]
+      },
+      {
+        "surface": "A shared voice note keeps its audio type and name",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MessageOutboundShare.kt",
+        "anchor": "internal suspend fun stageMessageShareStreams(",
+        "test_ids": [
+          "MED-096"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
