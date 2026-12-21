@@ -148,6 +148,33 @@ class MediaRetryRecoveryCoverageTest {
         )
     }
 
+    /** Composable transfer-state observers release on abandonment, and kept-card native feeds ignore cache churn. */
+    @Test
+    fun attachmentTransferObserversGuardAbandonmentAndKeptNativeProgressIgnoresCacheRevision() {
+        assertEquals(
+            "only the abandonment-guarded helper, controller facade, and LaunchedEffect acquire transfer state",
+            listOf(
+                "AttachmentTransferObserver.kt",
+                "ConversationController.kt",
+                "PersistedAttachmentDownloadEffect.kt",
+            ),
+            filesCalling("attachmentTransferState("),
+        )
+        val observer = appModuleSource("$MEDIA/AttachmentTransferObserver.kt")
+        assertTrue("observer helper must guard abandoned compositions", "RememberAbandonmentGuard(" in observer)
+        assertTrue("observer helper must dispose on guard retirement", "DisposableEffect(guard)" in observer)
+        val kept =
+            appModuleSource("$CONVERSATION/KeptAttachmentPresentations.kt")
+                .functionBody("rememberKeptAttachmentTransfer")
+        assertTrue("kept cards must use the guarded observer helper", "rememberAttachmentTransferStateFlow(" in kept)
+        val progressKeyStart = kept.indexOf("val native by remember(")
+        assertTrue("kept cards must remember native progress", progressKeyStart >= 0)
+        val progressKeys =
+            kept.kotlinBlockFrom(progressKeyStart + "val native by remember".length, "remember", '(', ')')
+        assertTrue("kept native progress must key on per-attachment availability", "observeNative" in progressKeys)
+        assertTrue("kept native progress must not restart on global cacheRevision", "cacheRevision" !in progressKeys)
+    }
+
     /** Main source files, by name, with a line that calls [call] rather than declaring it. */
     private fun filesCalling(call: String): List<String> =
         appMainKotlinFiles()

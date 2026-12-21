@@ -18,7 +18,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -184,12 +183,12 @@ internal fun rememberTileTransfer(
     val initiallyAvailable =
         remember(controller, key) { controller.hasCachedAttachmentInMemory(messageIdHex, attachmentIndex) }
     val hostFlow =
-        remember(controller, key, initiallyAvailable) {
-            controller.attachmentTransferState(messageIdHex, attachmentIndex, initiallyAvailable)
-        }
-    DisposableEffect(controller, key, initiallyAvailable) {
-        onDispose { controller.releaseAttachmentTransferState(messageIdHex, attachmentIndex) }
-    }
+        rememberAttachmentTransferStateFlow(
+            controller = controller,
+            messageIdHex = messageIdHex,
+            attachmentIndex = attachmentIndex,
+            initiallyAvailable = initiallyAvailable,
+        )
     val host by hostFlow.collectAsStateWithLifecycle()
     val cancellation by remember(controller, key) {
         controller.attachmentCancellationState(messageIdHex, attachmentIndex)

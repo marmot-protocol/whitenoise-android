@@ -28,6 +28,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -208,6 +209,42 @@ class KeptMediaLiveStateTest {
             // Native observation probes Android's main-thread cache again after the disk miss.
             presentation?.attachments?.singleOrNull()?.statusLabel == "Download failed. Open the original to retry"
         }
+        assertNoAcquisition(native)
+    }
+
+    /** Unrelated cache updates must not restart a kept card's passive native feed or flicker its status. */
+    @Test
+    fun unrelatedCacheRevisionDoesNotRestartReadOnlyNativeObservation() {
+        val surface = surface("video/mp4")
+        val native = KeptMediaNativeFixture(surface.appState, AttachmentTransferStateFfi.FAILED)
+        val unrelatedKey = mediaCacheKey(SWIPE_TEST_ACCOUNT_REF, SWIPE_TEST_GROUP_ID, "ff".repeat(32), 0)
+        var presentation: KeptMessagePresentation? = null
+        val observedAfterSettled = mutableListOf<String>()
+        var settled = false
+        composeRule.setThemed {
+            KeptMediaTestHost(
+                surface.item,
+                conversation = surface.controller,
+                onPresentation = { updated ->
+                    presentation = updated
+                    if (settled) {
+                        val label = updated?.attachments?.singleOrNull()?.statusLabel
+                        if (label != null) observedAfterSettled.add(label)
+                    }
+                },
+            )
+        }
+        awaitPresentation {
+            presentation?.attachments?.singleOrNull()?.statusLabel == "Download failed. Open the original to retry"
+        }
+        val opensBefore = native.calls.count { it == "subscribeAttachmentTransfers" }
+        assertEquals(1, opensBefore)
+        settled = true
+        composeRule.runOnIdle { surface.appState.cacheMediaPlaintext(unrelatedKey, byteArrayOf(7, 8, 9)) }
+        composeRule.runOnIdle { surface.appState.removeMediaMemoryCacheEntry(unrelatedKey) }
+        composeRule.waitForIdle()
+        assertEquals(1, native.calls.count { it == "subscribeAttachmentTransfers" })
+        assertTrue(observedAfterSettled.all { it == "Download failed. Open the original to retry" })
         assertNoAcquisition(native)
     }
 
