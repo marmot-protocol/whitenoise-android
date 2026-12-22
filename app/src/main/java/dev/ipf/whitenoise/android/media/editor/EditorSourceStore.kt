@@ -62,8 +62,13 @@ internal data class EditorSourceLease(
 )
 
 internal sealed interface EditorSourceStageResult {
-    data class Success(
+    /**
+     * The stored [lease] and the [sourceBytes] it holds, which a caller prepares from instead of reading the
+     * encrypted store back. A reused lease matched the same digest and size, so its payload equals these bytes.
+     */
+    class Success(
         val lease: EditorSourceLease,
+        val sourceBytes: ByteArray,
     ) : EditorSourceStageResult
 
     data object Empty : EditorSourceStageResult
@@ -125,7 +130,7 @@ internal class EditorSourceStore(
                         return EditorSourceStageResult.Unavailable
                     }
                     leases[existing.id] = retained
-                    return EditorSourceStageResult.Success(retained)
+                    return EditorSourceStageResult.Success(retained, bytes)
                 }
             val resident = leases.values.sumOf { it.plaintextBytes.toLong() }
             if (resident + bytes.size > maxTotalBytes) return EditorSourceStageResult.BudgetExceeded
@@ -144,7 +149,7 @@ internal class EditorSourceStore(
                 return EditorSourceStageResult.Unavailable
             }
             leases[lease.id] = lease
-            return EditorSourceStageResult.Success(lease)
+            return EditorSourceStageResult.Success(lease, bytes)
         }
     }
 
