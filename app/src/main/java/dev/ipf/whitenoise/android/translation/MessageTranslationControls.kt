@@ -60,35 +60,50 @@ internal fun rememberMessageTranslationSource(
     account: String?,
     group: String,
     automaticEligible: Boolean,
-    selectedTarget: String? = null,
     sourceRevision: String = "",
     incomingRecordedAt: ULong? = null,
 ): TranslationSource? {
     val session = LocalConversationTranslation.current
     val choice = account?.let { session?.incoming }
-    val target = selectedTarget ?: choice?.target
-    val source =
-        remember(messageId, text, target, sourceRevision, account, group, choice != null, incomingRecordedAt) {
+    val defaultSource =
+        remember(messageId, text, choice?.target, sourceRevision, account, group, choice != null, incomingRecordedAt) {
             choice
                 ?.takeIf { text.isNotBlank() && text.length <= MAX_TRANSLATION_TEXT }
-                ?.let { TranslationSource(messageId, text, target.orEmpty(), sourceRevision, incomingRecordedAt) }
+                ?.let { TranslationSource(messageId, text, it.target.orEmpty(), sourceRevision, incomingRecordedAt) }
         }
+    // An explicit Translate may have used the device-language fallback. Its request and result already use
+    // that target in the session, so the same key can recover the manual choice when the bubble returns.
+    val fallbackSource =
+        remember(defaultSource) {
+            defaultSource?.manualRequestSource()?.takeUnless { it == defaultSource }
+        }
+    val source =
+        fallbackSource?.takeIf {
+            session?.isPending(it) == true || session?.renditions?.containsKey(it) == true
+        } ?: defaultSource
     // Session epoch, failure and capacity are watched inside the effect rather than keyed in composition: every
     // bubble reads this, and one source's removal would otherwise recompose every visible message.
     val automaticEnabled = automaticEligible && choice?.enabled == true
     if (session != null) {
         SideEffect { session.replyLanguage.sourceChanged(messageId, source) }
     }
-    if (session != null && source != null && automaticEnabled) {
-        LaunchedEffect(source, session, choice) {
-            if (!OfflineTranslatorLanguageCatalog.supportsTarget(source.target)) return@LaunchedEffect
+    if (session != null && defaultSource != null && automaticEnabled) {
+        LaunchedEffect(defaultSource, session, choice) {
+            if (!OfflineTranslatorLanguageCatalog.supportsTarget(defaultSource.target)) return@LaunchedEffect
             snapshotFlow { Triple(session.epoch, session.failure, session.capacityRevision) }.collect {
-                session.request(source, automatic = true)
+                session.request(defaultSource, automatic = true)
             }
         }
     }
-    if (source != null && session != null) {
-        DisposableEffect(source, session) { onDispose { session.remove(source) } }
+    if (defaultSource != null && session != null) {
+        DisposableEffect(defaultSource, fallbackSource, session) {
+            session.rowEntered(defaultSource)
+            fallbackSource?.let(session::rowEntered)
+            onDispose {
+                session.rowExited(defaultSource)
+                fallbackSource?.let(session::rowExited)
+            }
+        }
     }
     return source
 }
@@ -274,8 +289,7 @@ internal const val MESSAGE_TRANSLATION_PENDING_TEST_TAG = "message-translation-p
  * failures surface as the conversation notice.
  */
 internal fun ConversationTranslationSession.translateMessage(source: TranslationSource): TranslationSource {
-    val target = source.target.takeIf(OfflineTranslatorLanguageCatalog::supportsTarget)
-    val request = source.copy(target = target ?: OfflineTranslatorLanguageCatalog.systemTarget())
+    val request = source.manualRequestSource()
     val rendition = renditions[request]
     if (rendition == null) {
         retry()

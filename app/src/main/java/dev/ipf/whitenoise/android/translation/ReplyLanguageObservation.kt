@@ -7,7 +7,10 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.publishedTimelineMatchesIndexRevision
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 /** A message body's translation identity: the native record epoch and its latest accepted edit. */
 internal fun translationSourceRevision(
@@ -70,12 +73,55 @@ internal suspend fun ConversationTranslationSession.observeReplyLanguage(control
         }
 }
 
-/** Runs [observeReplyLanguage] for the conversation route while [session] and [controller] stay the same. */
+/** Follows the loaded transcript, including rows outside the lazy list's composition window. */
+internal suspend fun ConversationTranslationSession.observeRenditions(controller: ConversationController) {
+    snapshotFlow { trackedSources() }.collectLatest { sources ->
+        if (sources.isNotEmpty()) observeTrackedRenditions(controller, sources)
+    }
+}
+
+/** Revalidates tracked keys when the timeline changes. A row's viewport and toggle changes keep the same keys. */
+private suspend fun ConversationTranslationSession.observeTrackedRenditions(
+    controller: ConversationController,
+    sources: Set<TranslationSource>,
+) {
+    val ids = sources.mapTo(HashSet(), TranslationSource::messageId)
+    snapshotFlow {
+        val timeline = controller.timeline
+        val indexed =
+            controller.publishedTimelineScanFlags.publishedTimeline === timeline &&
+                controller.publishedTimelineMatchesIndexRevision
+        val candidates =
+            if (indexed) {
+                ids.asSequence().mapNotNull(controller::retainedTimelineItem)
+            } else {
+                timeline.asSequence().filter { it.record.messageIdHex in ids }
+            }
+        val rows = candidates.associateBy { it.record.messageIdHex }
+        val removed = controller.pendingTimelineRemovedMessageIds
+        val deleted = controller.deletedMessageIds
+        val edits = controller.editsByTarget
+        sources.filter { source ->
+            val id = source.messageId
+            val row = rows[id] ?: return@filter true
+            val isRemoved = row.projected?.deleted == true || id in removed || MessageProjector.isDeleted(id, deleted)
+            if (isRemoved) return@filter true
+            val edit = edits[id]
+            source.revision != translationSourceRevision(row.record, edit) ||
+                source.text != (edit?.latestText ?: row.record.plaintext)
+        }
+    }.collect { stale -> stale.forEach(::remove) }
+}
+
+/** Watches both cached translations and reply evidence for the conversation route. */
 @Composable
 @Suppress("FunctionNaming")
-internal fun ReplyLanguageObservationEffect(
+internal fun TranslationObservationEffect(
     session: ConversationTranslationSession,
     controller: ConversationController,
 ) {
-    LaunchedEffect(session, controller) { session.observeReplyLanguage(controller) }
+    LaunchedEffect(session, controller) {
+        launch { session.observeReplyLanguage(controller) }
+        session.observeRenditions(controller)
+    }
 }

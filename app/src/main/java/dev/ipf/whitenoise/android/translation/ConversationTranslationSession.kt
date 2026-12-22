@@ -22,17 +22,27 @@ internal data class TranslationSource(
     val target: String,
     val revision: String = "",
     val incomingRecordedAt: ULong? = null,
-)
+) {
+    /** Use the manual action's configured target or the device language when none is supported. */
+    fun manualRequestSource(): TranslationSource =
+        if (OfflineTranslatorLanguageCatalog.supportsTarget(target)) {
+            this
+        } else {
+            copy(target = OfflineTranslatorLanguageCatalog.systemTarget())
+        }
+}
 
 internal data class TranslationRendition(
     val text: String,
     val showTranslation: Boolean = true,
     val sourceLanguage: String? = null,
+    val rowComposed: Boolean = true,
 )
 
 internal val LocalConversationTranslation = staticCompositionLocalOf<ConversationTranslationSession?> { null }
 
-/** This object belongs to one mounted account/group/runtime route, never an application singleton. */
+/** Owns translation requests, the bounded rendition cache and invalidation for one mounted account/group/runtime. */
+@Suppress("TooManyFunctions")
 internal class ConversationTranslationSession(
     private val scope: CoroutineScope,
     private val engine: suspend () -> TranslationEngine,
@@ -83,7 +93,7 @@ internal class ConversationTranslationSession(
         generation: Long,
     ): Boolean = generation == epoch && ownerCurrent() && pending[source] === currentCoroutineContext().job
 
-    /** Insert the current result within the same bounded window as the visible translations. */
+    /** Keep completed results in the bounded conversation cache. */
     private suspend fun publishRendition(
         source: TranslationSource,
         generation: Long,
@@ -132,11 +142,47 @@ internal class ConversationTranslationSession(
 
     fun isPending(source: TranslationSource): Boolean = source in pending
 
+    /** Sources that still have unfinished work or cached text. */
+    fun trackedSources(): Set<TranslationSource> = pending.keys + renditions.keys
+
+    /** Restore the visible row's eligibility to contribute a composer language suggestion. */
+    fun rowEntered(source: TranslationSource) {
+        renditions[source]?.takeUnless { it.rowComposed }?.let {
+            renditions[source] = it.copy(rowComposed = true)
+        }
+    }
+
+    /** Scrolling cancels unfinished work and keeps the finished result and toggle choice. */
+    fun rowExited(source: TranslationSource) {
+        cancelPending(source)
+        renditions[source]?.let {
+            replyLanguage.retain(source, it)
+            renditions[source] = it.copy(rowComposed = false)
+        }
+    }
+
+    /** Discard all work and cached text for an invalidated source. */
     fun remove(source: TranslationSource) {
-        pending.remove(source)?.cancel()
-        renditions.remove(source)?.let { replyLanguage.retain(source, it) }
+        cancelPending(source)
+        renditions.remove(source)
         renditionOrder.remove(source)
-        capacityRevision += 1L
+    }
+
+    /** Free a pending slot and wake visible rows waiting for capacity. */
+    private fun cancelPending(source: TranslationSource) {
+        pending.remove(source)?.let { job ->
+            job.cancel()
+            capacityRevision += 1L
+        }
+    }
+
+    /** Retire the cached plaintext and selected reply evidence before acknowledging an authoritative removal. */
+    fun retireRemovals(
+        messageIds: Set<String>,
+        acknowledge: (Set<String>) -> Unit,
+    ) {
+        trackedSources().filter { it.messageId in messageIds }.forEach(::remove)
+        replyLanguage.retireRemovals(messageIds, acknowledge)
     }
 
     fun toggle(source: TranslationSource) {
@@ -254,7 +300,7 @@ internal fun ConversationTranslationSession.suggestedTarget(
 ): String? {
     if (!isCurrent()) return null
     val recent = (nowSeconds - minOf(nowSeconds, SUGGESTION_MAX_AGE_SECONDS))..nowSeconds
-    val translatedIncoming = renditions.entries.filter { it.key.incomingRecordedAt != null }
+    val translatedIncoming = renditions.entries.filter { it.value.rowComposed && it.key.incomingRecordedAt != null }
     val replyLanguage =
         translatedIncoming
             .mapNotNull { (source, rendition) -> rendition.sourceLanguage.takeIf { source.messageId == replyId } }

@@ -83,7 +83,7 @@ internal fun rememberConversationTranslation(
         session.clear()
         ownedNotice?.let { appState.clearTransientNotice(it) }
     }
-    ReplyLanguageObservationEffect(session, controller)
+    TranslationObservationEffect(session, controller)
     return session
 }
 
