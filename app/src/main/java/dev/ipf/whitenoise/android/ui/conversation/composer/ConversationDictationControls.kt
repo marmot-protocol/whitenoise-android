@@ -140,7 +140,14 @@ internal fun ConversationDictationPersistentControl(
         modifier =
             modifier
                 .testTag(if (embedded) "composer-dictation-shell-control" else APP_DICTATION_CONTROL_TAG)
-                .persistentDictationChrome(fill, border, status, chromeVisibility, movingChromeSize),
+                .persistentDictationChrome(
+                    fill,
+                    border,
+                    status,
+                    chromeVisibility,
+                    movingChromeSize,
+                    announceStatusChanges = state.announcesStatusChanges,
+                ),
     ) {
         Layout(
             content = {
@@ -209,7 +216,7 @@ internal fun ConversationDictationCompactActions(
                     layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
                 }.testTag(COMPOSER_DICTATION_COMPACT_ACTIONS_TAG)
                 .semantics {
-                    liveRegion = LiveRegionMode.Polite
+                    if (state.announcesStatusChanges) liveRegion = LiveRegionMode.Polite
                     stateDescription = status
                 },
     ) {
@@ -418,15 +425,11 @@ private fun ConversationDictationDismissAction(
     }
 }
 
-/**
- * Maps controller phases to concise, localized live-region announcements.
- *
- * The Failed label is the control's persistent state, kept beside Cancel, Paste and Send with the retained
- * transcript until it is dismissed or acted on. A blocked send also raises one temporary banner at the top of the
- * owning screen through the controller's `onSendBlocked`, that banner is the notification of the event and times
- * out, this label is the recovery state, so the two are one event with its notice and its control, not a duplicate
- * presentation (#3312, manual case CON-034).
- */
+/** Keeps the recovery status accessible after the top notice announces the same failure. */
+private val ConversationDictationState.announcesStatusChanges: Boolean
+    get() = (this as? ConversationDictationState.Failed)?.blockedSendNoticePublished != true
+
+/** Maps controller phases to the localized status exposed by the controls. */
 @Composable
 private fun dictationStatusLabel(
     state: ConversationDictationState,

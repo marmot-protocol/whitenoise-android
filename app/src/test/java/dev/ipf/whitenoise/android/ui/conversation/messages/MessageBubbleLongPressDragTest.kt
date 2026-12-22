@@ -21,14 +21,13 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
-import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.ui.common.rememberedMessageBubbleTime
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.MsgMediaBubble
@@ -363,10 +362,7 @@ class MessageBubbleLongPressDragTest {
             )
         val media = releaseNotesAttachment()
         val projected =
-            TimelineMessageRecordFfi(
-                agentItem = null,
-                agentItemFirstEventMissing = false,
-                clientToken = null,
+            StateRecords.timelineRecord(
                 messageIdHex = record.messageIdHex,
                 sourceMessageIdHex = record.messageIdHex,
                 direction = record.direction,
@@ -378,27 +374,9 @@ class MessageBubbleLongPressDragTest {
                 tags = record.tags,
                 timelineAt = record.recordedAt,
                 receivedAt = record.receivedAt,
-                replyToMessageIdHex = null,
-                replyPreview = null,
-                mediaJson = null,
                 media = MessageAttachments.acceptedOutcomes(listOf(media)),
-                thread = null,
-                poll = null,
-                groupSystem = null,
-                hasReports = false,
-                edit = null,
                 reactions = TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
-                deleted = false,
-                deletionSource = DeletionSourceFfi.UNKNOWN,
-                deletedByMessageIdHex = null,
-                invalidationStatus = null,
                 sourceEpoch = record.sourceEpoch,
-                retentionSeconds = null,
-                retentionExpiresAt = null,
-                sticker = null,
-                importedFrom = null,
-                recipientConfirmed = false,
-                historyImportProvenance = null,
             )
         return TimelineMessage(
             id = "msg:${record.messageIdHex}",

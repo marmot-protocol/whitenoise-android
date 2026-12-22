@@ -452,24 +452,23 @@ internal fun ProfileEditScreen(
         remember(appState, activeAccountId) {
             activeAccountId?.let(cachedProfile)?.let(::profileEditDraft)
         }
-    val initialDraft = cachedDraft ?: ProfileEditDraft()
+    val fields = rememberProfileEditFields(appState, activeAccountId, cachedDraft)
     val saveState =
         remember(appState, activeAccountId) {
             ProfileEditSaveState().apply {
                 beginLoad(activeAccountId)
-                if (activeAccountId != null && cachedDraft != null) {
-                    completeLoad(activeAccountId, cachedDraft.metadata())
+                fields.loaded?.let { loaded ->
+                    if (activeAccountId != null) completeLoad(activeAccountId, loaded.metadata())
                 }
             }
         }
-    val fields = remember(appState, activeAccountId) { ProfileEditFields(initialDraft) }
     val displayName = fields.name.text.toString()
     val about = fields.about.text.toString()
-    var baselineDraft by remember(appState, activeAccountId) { mutableStateOf(initialDraft) }
+    var baselineDraft by fields::baseline
     var isEditing by rememberSaveable(activeAccountId) { mutableStateOf(openPictureActionsOnEntry) }
     var editRevision by remember(appState, activeAccountId) { mutableIntStateOf(0) }
     var acceptedSaveRevision by remember(appState, activeAccountId) { mutableIntStateOf(0) }
-    var imageDrafts by rememberProfileImageDrafts(activeAccountId, cachedDraft?.picture, cachedDraft?.banner)
+    var imageDrafts by rememberProfileImageDrafts(activeAccountId, fields.loaded?.picture, fields.loaded?.banner)
     val picture = imageDrafts.picture
     val banner = imageDrafts.banner
     val nip05 = fields.address.text.toString()
@@ -486,7 +485,7 @@ internal fun ProfileEditScreen(
     var pictureUploadJob by remember(activeAccountId) { mutableStateOf<Job?>(null) }
     var bannerUploading by remember(activeAccountId) { mutableStateOf(false) }
     var bannerUploadJob by remember(activeAccountId) { mutableStateOf<Job?>(null) }
-    var profileContentReady by remember(appState, activeAccountId) { mutableStateOf(cachedDraft != null) }
+    var profileContentReady by remember(appState, activeAccountId) { mutableStateOf(fields.loaded != null) }
     // Drives the avatar bottom sheet (pick-from-photos / paste-link / remove).
     // The picture URL no longer lives as a standalone editor row; it's edited
     // exclusively through this control so the editor reads like an app screen,
@@ -799,7 +798,6 @@ internal fun ProfileEditScreen(
     LaunchedEffect(activeAccountId) {
         val accountId = activeAccountId ?: return@LaunchedEffect
         val hostAttempt = appState.beginHostPerformance(HostPerformanceOperationFfi.PROFILE_LOAD)
-        val loadStartedWith = ProfileEditDraft(displayName, about, picture, banner, nip05, lud16)
         val loadSaveRevision = acceptedSaveRevision
         try {
             val profile = loadProfile(accountId)
@@ -812,28 +810,17 @@ internal fun ProfileEditScreen(
                 hostAttempt.cancel()
                 return@LaunchedEffect
             }
-            if (profile == null && cachedDraft != null) {
+            if (profile == null && fields.loaded != null) {
                 hostAttempt.unavailable()
                 return@LaunchedEffect
             }
 
             val refreshed = profileEditDraft(profile)
-            val current =
-                ProfileEditDraft(
-                    fields.name.text.toString(),
-                    fields.about.text.toString(),
-                    imageDrafts.picture,
-                    imageDrafts.banner,
-                    fields.address.text.toString(),
-                    fields.lightning.text.toString(),
-                )
-            val merged = current.mergeUntouchedFields(loadStartedWith, refreshed)
             if (!saveState.completeLoad(accountId, refreshed.metadata())) {
                 hostAttempt.cancel()
                 return@LaunchedEffect
             }
-            baselineDraft = refreshed
-            fields.restore(merged)
+            fields.rebase(refreshed)
             imageDrafts = imageDrafts.rebased(refreshed.picture, refreshed.banner)
             profileContentReady = true
             if (profile == null) hostAttempt.unavailable() else hostAttempt.success()

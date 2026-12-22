@@ -1,23 +1,19 @@
 package dev.ipf.whitenoise.android.core
 
 import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.marmotkit.ChatListMessagePreviewFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.state.ChatFolderRule
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.FolderField
 import dev.ipf.whitenoise.android.state.FolderMode
 import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.SmartFolderFilter
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.ui.settings.smartFolderUnresolvedCount
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -132,38 +128,15 @@ class SmartFolderAccountFactsMatchingTest {
         deliveryState: ChatListMessageDeliveryStateFfi?,
         mention: Boolean,
         unread: Boolean,
-    ) = ChatListRowFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        unreadMentionCount = if (mention) 1uL else 0uL,
-        unreadMention = mention,
+    ) = StateRecords.chatListRow(
         groupIdHex = groupIdHex,
-        archived = false,
-        pendingConfirmation = false,
         title = "Group $groupIdHex",
-        groupName = "",
-        avatarUrl = null,
-        avatar = null,
         lastMessage = deliveryState?.let(::preview),
         unreadCount = if (unread) 1uL else 0uL,
         hasUnread = unread,
-        firstUnreadMessageIdHex = null,
-        lastReadMessageIdHex = null,
-        lastReadTimelineAt = null,
-        conversationCreatedAt = 0uL,
-        activitySortAt = 0uL,
-        updatedAt = 1uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        manuallyMarkedUnread = false,
+        unreadMentionCount = if (mention) 1uL else 0uL,
+        unreadMention = mention,
         conversationKind = ChatConversationKindFfi.GROUP,
-        muted = false,
-        mutedUntilMs = null,
-        pinned = false,
-        pinnedPosition = null,
-        lifecycleState = GroupLifecycleStateFfi.STABLE,
-        disbanding = false,
-        disbandRequest = null,
     )
 
     /** Builds a preview fixture carrying [deliveryState]. */
@@ -189,46 +162,13 @@ class SmartFolderAccountFactsMatchingTest {
 
     /** Builds a minimal [AppGroupRecordFfi] fixture for [id]. */
     private fun group(id: String) =
-        AppGroupRecordFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
+        StateRecords.groupRecord(
             groupIdHex = id,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            profilePresent = false,
             endpoint = "endpoint-$id",
-            name = "",
-            description = "",
-            admins = emptyList(),
-            relays = emptyList(),
             nostrGroupIdHex = "nostr-$id",
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
             encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints =
-                        listOf(AppBlobEndpointFfi("blossom-v1", "https://blossom.primal.net")),
+                StateRecords.encryptedMedia(
+                    defaultBlobEndpoints = listOf(AppBlobEndpointFfi("blossom-v1", "https://blossom.primal.net")),
                 ),
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-            disappearingMessageSecs = 0uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbanded = false,
-            reinitialized = false,
-            successorGroupIdHex = null,
-            successorStatus = null,
-            disbandRequest = null,
         )
 }

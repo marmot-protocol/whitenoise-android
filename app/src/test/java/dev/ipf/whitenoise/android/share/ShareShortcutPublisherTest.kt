@@ -10,9 +10,6 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.CONVERSATION_SHARE_TARGET_CATEGORY
 import dev.ipf.whitenoise.android.notifications.CONVERSATION_SHORTCUT_ACCOUNT_SCOPE_EXTRA
@@ -25,6 +22,7 @@ import dev.ipf.whitenoise.android.notifications.directShareConversationShortcutI
 import dev.ipf.whitenoise.android.notifications.setEnabled
 import dev.ipf.whitenoise.android.notifications.stampShortcutPreview
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.StateRecords
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -641,37 +639,13 @@ internal fun chat(
 ): ChatListItem =
     ChatListItem(
         group =
-            AppGroupRecordFfi(
-                selfMembership = SelfMembershipFfi.MEMBER,
+            StateRecords.groupRecord(
                 groupIdHex = groupId,
-                protocolProfile = dev.ipf.marmotkit.AppProtocolProfileFfi.LEGACY,
-                profilePresent = false,
                 endpoint = "endpoint-$groupId",
                 name = name,
-                description = "",
-                admins = emptyList(),
-                relays = emptyList(),
                 nostrGroupIdHex = "nostr-$groupId",
-                avatarUrl = null,
-                avatarDim = null,
-                avatarThumbhash = null,
-                imageHashHex = null,
-                encryptedMedia = encryptedMedia(),
-                archived = false,
                 pendingConfirmation = pending,
-                unrecoverable = false,
-                welcomerAccountIdHex = null,
-                viaWelcomeMessageIdHex = null,
-                disappearingMessageSecs = 0uL,
-                leaveRequestPending = false,
-                leaveRequestedAtMs = null,
-                leaveBlocked = false,
-                disbanding = false,
-                disbanded = false,
-                reinitialized = false,
-                successorGroupIdHex = null,
-                successorStatus = null,
-                disbandRequest = null,
+                encryptedMedia = encryptedMedia(),
             ),
         latest = null,
         otherMemberAccount = null,
@@ -679,19 +653,11 @@ internal fun chat(
         memberSnapshot = null,
     )
 
+/** Keeps each shortcut group fixture on the same single Blossom endpoint. */
 private fun encryptedMedia() =
-    AppGroupEncryptedMediaComponentFfi(
-        componentId = 0x8008u,
-        component = "marmot.group.encrypted-media.v1",
-        required = true,
-        version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
-        mediaFormat = "encrypted-media-v1",
-        allowedLocatorKinds = listOf("blossom-v1"),
+    StateRecords.encryptedMedia(
         defaultBlobEndpoints =
             listOf(
-                AppBlobEndpointFfi(
-                    locatorKind = "blossom-v1",
-                    baseUrl = "https://blossom.primal.net",
-                ),
+                AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net"),
             ),
     )

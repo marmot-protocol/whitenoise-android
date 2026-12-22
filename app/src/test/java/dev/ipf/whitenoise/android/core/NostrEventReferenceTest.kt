@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.MarkdownNostrEntityFfi
 import dev.ipf.marmotkit.MarkdownNostrHrpFfi
 import dev.ipf.whitenoise.android.ui.autolinkFixture
 import dev.ipf.whitenoise.android.ui.linkFixture
+import dev.ipf.whitenoise.android.ui.mdDoc
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -176,7 +177,7 @@ class NostrEventReferenceTest {
         val summaryEntity = MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NOTE, summary)
         val bodyEntity = MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NOTE, body)
         val document =
-            MarkdownDocumentFfi(
+            mdDoc(
                 blocks =
                     listOf(
                         MarkdownBlockFfi.Details(
@@ -191,8 +192,6 @@ class NostrEventReferenceTest {
                             blankLinesBefore = byteArrayOf(),
                         ),
                     ),
-                truncated = false,
-                blankLinesBefore = byteArrayOf(),
             )
         assertEquals(
             listOf("event:${List(32) { 1 }.hexString()}", "event:${List(32) { 2 }.hexString()}"),

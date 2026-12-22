@@ -24,8 +24,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationDraftSnapshot
 import dev.ipf.whitenoise.android.audio.ConversationDictationPlatform
@@ -36,6 +34,7 @@ import dev.ipf.whitenoise.android.audio.VoiceRecordingSession
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import dev.ipf.whitenoise.android.state.ComposerVoicePlacement
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.testAccount
@@ -261,28 +260,12 @@ private fun Rect.contains(inner: Rect): Boolean {
     return withinWidth && inner.top >= top - 1f && inner.bottom <= bottom + 1f
 }
 
+/** Keeps the quoted parent visible while the recording controls change layout. */
 private fun replyRecord() =
-    AppMessageRecordFfi(
-        invalidated = false,
+    StateRecords.messageRecord(
         messageIdHex = "parent",
-        direction = "received",
-        groupIdHex = "group",
         sender = "alice",
         plaintext = "Parent message",
-        contentTokens =
-            MarkdownDocumentFfi(
-                truncated = false,
-                blocks = emptyList(),
-                blankLinesBefore = ByteArray(0),
-            ),
-        kind = 9uL,
-        tags = emptyList(),
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
-        recordedAt = 1uL,
-        receivedAt = 1uL,
-        sticker = null,
     )
 
 private fun fakeVoice(
