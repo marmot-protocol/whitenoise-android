@@ -51,9 +51,9 @@ import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatFolderPreferences
 import dev.ipf.whitenoise.android.state.ChatsController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupRecords
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.hasEarlierChats
 import dev.ipf.whitenoise.android.state.timelinePage
@@ -103,7 +103,7 @@ class ChatListContinuityAndroidTest {
             state =
                 WhiteNoiseAppState(
                     context = context,
-                    draftStore = DraftStore(DiscardedDrafts),
+                    draftStore = DraftStore(NoOpDraftPersistence),
                     accountIdHexResolver = { null },
                     accounts = listOf(AccountSummaryFfi(account, "a0".repeat(32), true, false, false, true, false)),
                     activeAccountRef = account,
@@ -638,14 +638,4 @@ class ChatListContinuityAndroidTest {
         updatedAt = activity,
         conversationKind = ChatConversationKindFfi.GROUP,
     )
-
-    /** The fixture cannot read or persist a personal draft. */
-    private object DiscardedDrafts : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 }

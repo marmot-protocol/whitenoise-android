@@ -30,10 +30,10 @@ import dev.ipf.whitenoise.android.media.isEphemeralPlaybackFileName
 import dev.ipf.whitenoise.android.media.purgeMessagePlaybackPlaintext
 import dev.ipf.whitenoise.android.media.setEphemeralPlaybackAppBackgrounded
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupRecords
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cacheMediaPlaintext
@@ -371,15 +371,4 @@ class EphemeralVideoReplayAndroidTest {
         const val VIDEO_FIXTURE_SHA256 = "83fbcd994ece32535285a0ea6505c681cb96c471736308316eabda90cced9f51"
         const val PLAYER_TIMEOUT_MS = 15_000L
     }
-}
-
-private object NoOpDraftPersistence : DraftPersistence {
-    /** Returns an empty draft map for local UI tests. */
-    override fun read(): Map<String, String> = emptyMap()
-
-    /** Ignores draft persistence writes in local UI tests. */
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
 }

@@ -10,8 +10,8 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.conversationTestGroup
 import kotlinx.coroutines.runBlocking
@@ -32,7 +32,7 @@ internal class AgentTranscriptHarness {
         val state =
             WhiteNoiseAppState(
                 context = context,
-                draftStore = DraftStore(EmptyDraftPersistence()),
+                draftStore = DraftStore(NoOpDraftPersistence),
                 accountIdHexResolver = { it },
                 accounts =
                     listOf(
@@ -116,17 +116,6 @@ internal class AgentTranscriptHarness {
             name = name,
             adminId = AgentRecordingFixtures.VIEWER_ID,
         )
-
-    private class EmptyDraftPersistence : DraftPersistence {
-        /** Starts with no saved drafts. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Drops draft writes. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "alice"

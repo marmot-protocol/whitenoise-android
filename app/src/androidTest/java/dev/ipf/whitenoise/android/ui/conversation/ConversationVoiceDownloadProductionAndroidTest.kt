@@ -58,12 +58,12 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationGroupStateSubscriptionHandle
 import dev.ipf.whitenoise.android.state.ConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ConversationTimelineSubscriptionHandle
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.GroupRecords
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.NotificationSuppression
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome.Advanced
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -687,7 +687,7 @@ internal fun instrumentedConversationFixture(
     val appState =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(InstrumentedDraftPersistence()),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { DEVICE_ACCOUNT_ID },
             accounts =
                 listOf(
@@ -1375,16 +1375,6 @@ private fun instrumentedRoster(): GroupRosterFfi =
         memberCount = 1u,
         lifecycleState = GroupLifecycleStateFfi.STABLE,
     )
-
-/** In-memory drafts keep instrumented conversation setup off persistent user storage. */
-private class InstrumentedDraftPersistence : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}
 
 private const val DEVICE_MESSAGE_COUNT = 36
 private const val DEVICE_HISTORY_VOICE_INDEX = 18

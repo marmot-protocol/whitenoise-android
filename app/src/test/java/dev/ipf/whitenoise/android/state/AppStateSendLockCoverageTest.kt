@@ -665,13 +665,16 @@ class AppStateSendLockCoverageTest {
         val visibility = conversationScreenSource().resolveSibling("AgentActivityProjection.kt").motionOwnerSource()
         val timelineViews =
             conversationScreenSource().resolveSibling("ConversationTimelineViews.kt").motionOwnerSource()
+        val unpublishedLocalHides = functionBodyIn(timelineViews, "unpublishedLocalHideIds")
+        val rowFilter = "row.record.messageIdHex !in unpublishedLocalHideIds() && conversationTimelineRowVisible(row)"
         assertTrue(
             "Voice autoplay skips background agent, edit, device-hidden and group-system rows",
             "ConversationVoiceAutoplayChainEffect(controller, chat.id, appState, groupTitleCopy, scope)" in screen &&
                 "nextVoiceAutoplayRow(controller, completedKey)" in effect &&
                 "!controller.isVisibleConversationRow(controller.timeline[nextIdx])" in autoChain &&
-                "row.record.messageIdHex !in batchDeletePresentation.pendingLocalHideIds.value" in timelineViews &&
-                "conversationTimelineRowVisible(row)" in timelineViews &&
+                rowFilter in timelineViews &&
+                "batchDeletePresentation.pendingLocalHideIds.value" in unpublishedLocalHides &&
+                "cachedHiddenMessageIdsInGroup(conversationAccountRef, group.groupIdHex)" in unpublishedLocalHides &&
                 "MessageProjector.isGroupSystem(controller.timeline[nextIdx].record)" in autoChain &&
                 "if (MessageProjector.isEdit(row.record)) return false" in visibility,
         )
