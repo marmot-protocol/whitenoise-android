@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -173,10 +174,10 @@ internal fun MarkdownMessageBody(
         LocalMarkdownLinkTextLayoutReporter provides onLinkTextLayoutChanged,
         LocalMarkdownLinkCopyHandler provides onCopyLink,
         LocalTtsSentenceActions provides ttsSentenceActions,
-        LocalTtsLeafHighlightResolver provides ttsLeafHighlightResolver,
+        LocalTtsLeafHighlightResolver provides rememberUpdatedState(ttsLeafHighlightResolver),
         LocalMessageSearchHighlight provides searchHighlight,
         LocalTtsReadAloudHighlightStyle provides ttsReadAloudHighlightStyle,
-        LocalTtsSentenceLayoutReporter provides ttsSentenceLayoutReporter,
+        LocalTtsSentenceLayoutReporter provides rememberTtsSentenceLayoutRelay(ttsSentenceLayoutReporter),
     ) {
         MarkdownBlockList(
             blocks = document.blocks,
@@ -265,9 +266,6 @@ internal val LocalSelectableTextLayoutReporter =
 internal val LocalTtsSentenceActions = staticCompositionLocalOf<TtsSentenceActions?> { null }
 
 internal val LocalMessageSearchHighlight = compositionLocalOf<MessageSearchHighlight?> { null }
-
-internal val LocalTtsLeafHighlightResolver =
-    compositionLocalOf<TtsLeafHighlightResolver?> { null }
 
 internal val LocalTtsReadAloudHighlightStyle =
     compositionLocalOf<TtsReadAloudHighlightStyle?> { null }

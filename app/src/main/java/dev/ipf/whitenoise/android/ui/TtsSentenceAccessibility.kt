@@ -7,6 +7,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -36,13 +37,16 @@ internal class TtsSentenceActions(
 ) {
     private val leafChoices = mutableStateMapOf<String, List<TtsSentenceChoice>>()
 
-    /** Every published leaf's sentences in reading order, for one paged chooser on a merged message row. */
-    val messageChoices: List<TtsSentenceChoice>
-        get() =
-            leafChoices.values
-                .flatten()
-                .sortedBy(TtsSentenceChoice::ordinal)
-                .distinctBy(TtsSentenceChoice::sentenceId)
+    /**
+     * Every published leaf's sentences in reading order, for one paged chooser on a merged message row. Kept until
+     * a leaf publishes or retracts, because every leaf asks for it again whenever it recomposes (#5955).
+     */
+    val messageChoices: List<TtsSentenceChoice> by derivedStateOf {
+        leafChoices.values
+            .flatten()
+            .sortedBy(TtsSentenceChoice::ordinal)
+            .distinctBy(TtsSentenceChoice::sentenceId)
+    }
 
     /** Records the sentences one rendered leaf currently offers. */
     fun publish(
@@ -113,10 +117,14 @@ private fun rowChooserActions(
             onDispose { owner.retract(leafId, choices) }
         }
     }
-    val messageChoices = owner?.messageChoices.orEmpty()
-    val first = messageChoices.firstOrNull()?.sentenceId
-    val hostsRow = choices.any { it.sentenceId == first }
-    return sentenceChooserActions(if (hostsRow) messageChoices else emptyList(), owner)
+    // Only the hosting leaf reads the merged list, so the others don't recompose when it changes.
+    val hostsRow by remember(owner, choices) {
+        derivedStateOf {
+            val first = owner?.messageChoices?.firstOrNull()?.sentenceId
+            choices.any { it.sentenceId == first }
+        }
+    }
+    return sentenceChooserActions(if (hostsRow) owner?.messageChoices.orEmpty() else emptyList(), owner)
 }
 
 /** Resolves one leaf's bounded sentence choices for the current owner and text. */

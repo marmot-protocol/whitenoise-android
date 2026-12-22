@@ -11,6 +11,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -36,6 +37,7 @@ import dev.ipf.whitenoise.android.ui.conversation.ConversationTtsSentenceLayoutR
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTtsSentenceLayoutReport
 import dev.ipf.whitenoise.android.ui.conversation.LocalPlaybackDialogBodyClickHost
 import dev.ipf.whitenoise.android.ui.conversation.conversationFollowTargetOrNull
+import dev.ipf.whitenoise.android.ui.conversation.messages.LocalReaderPreparationDispatcher
 import dev.ipf.whitenoise.android.ui.conversation.messages.RenderedTextHit
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsHighlightProjectionResolver
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsLinkTapCoordinator
@@ -49,6 +51,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.ttsSentenceBoundsInWi
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationTtsFollowPolicy
 import dev.ipf.whitenoise.android.ui.conversation.ttsSentenceWasRevealed
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
+import kotlinx.coroutines.withContext
 
 /** Reader-only view of the existing process-wide speech owner; it stores no second queue. */
 internal data class TextAttachmentPlayback(
@@ -350,18 +353,29 @@ private fun rememberReaderSentenceLayoutReporter(
         }
     }
 
-/** Keeps accessibility sentence actions stable across sentence advances within one document and session. */
+/**
+ * Keeps accessibility sentence actions stable across sentence advances within one document and session. They are
+ * offered once the document's sentence index is ready. It is built off the main thread, once per prepared document,
+ * and one that finishes after the document changed or playback stopped is dropped with its [resolver] (#5955).
+ */
 @Composable
 private fun rememberReaderSentenceActions(
     resolver: TtsHighlightProjectionResolver?,
     interactions: ReaderSpeechInteractions,
     target: ConversationTtsFollowTarget?,
     selecting: Boolean,
-): TtsSentenceActions? =
-    remember(resolver, interactions, target?.sessionId, target?.messageIdHex, target?.projectionId, selecting) {
-        if (resolver == null || target == null || selecting) {
+): TtsSentenceActions? {
+    val dispatcher = LocalReaderPreparationDispatcher.current
+    val indexed by produceState<TtsHighlightProjectionResolver?>(null, resolver, dispatcher) {
+        value = resolver?.takeIf { withContext(dispatcher) { it.sentencesByRenderedLeaf.isNotEmpty() } }
+    }
+    // produceState keeps the previous document's index until the next one is ready.
+    val ready = resolver?.takeIf { it === indexed }
+    return remember(ready, interactions, target?.sessionId, target?.messageIdHex, target?.projectionId, selecting) {
+        if (ready == null || target == null || selecting) {
             null
         } else {
-            TtsSentenceActions(choices = resolver::sentenceChoices, select = interactions::choose)
+            TtsSentenceActions(choices = ready::sentenceChoices, select = interactions::choose)
         }
     }
+}

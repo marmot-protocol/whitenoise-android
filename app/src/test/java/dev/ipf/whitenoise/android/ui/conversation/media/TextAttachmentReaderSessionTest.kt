@@ -7,8 +7,10 @@ import android.os.Looper
 import android.speech.tts.TextToSpeech
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
@@ -39,8 +41,11 @@ import dev.ipf.whitenoise.android.ui.TtsSentenceActions
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.NoDrafts
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.runningLocalAccount
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
+import dev.ipf.whitenoise.android.ui.conversation.messages.LocalReaderPreparationDispatcher
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsReadAloudSentenceHighlightRangeKey
 import dev.ipf.whitenoise.android.ui.ttsSentenceAccessibilityActions
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Runnable
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -58,6 +63,7 @@ import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.Locale
+import kotlin.coroutines.CoroutineContext
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -201,6 +207,8 @@ class TextAttachmentReaderSessionTest {
             val a11yActions = ttsSentenceAccessibilityActions("plain", source, ui.sentenceActions)
             Text(source, Modifier.semantics { customActions = a11yActions })
         }
+        // The sentence index is built off the main thread first.
+        composeRule.waitUntil(5_000) { latestActions != null }
         composeRule.waitForIdle()
         val initialActions = requireNotNull(latestActions)
         val customActions =
@@ -234,6 +242,60 @@ class TextAttachmentReaderSessionTest {
         assertNull(latestActions)
     }
 
+    /** An index that finishes after its document changed, or after playback stopped, offers no sentence (#5955). */
+    @Test
+    fun lateSentenceIndexIsDiscardedWhenTheDocumentChangesOrPlaybackStops() {
+        val pending = ArrayDeque<Runnable>()
+        val held =
+            object : CoroutineDispatcher() {
+                /** Keeps index work until the test runs it. */
+                override fun dispatch(
+                    context: CoroutineContext,
+                    block: Runnable,
+                ) {
+                    pending += block
+                }
+            }
+        val replacement = "Replacement sentence. Last sentence."
+        var text by mutableStateOf(source)
+        var speaking by mutableStateOf(true)
+        var latestActions: TtsSentenceActions? = null
+        composeRule.setThemed {
+            CompositionLocalProvider(LocalReaderPreparationDispatcher provides held) {
+                val preview = remember(text) { TextAttachmentPreview(candidate, text) }
+                val entry = remember(preview) { textAttachmentTtsEntry(preview, "alice", "Alice", "message", 0) }
+                val prepared = remember(entry) { entry.prepareSpeech(SpeechContext(Locale.US)) }
+                val state = if (speaking) readerSpeakingState(entry, 1L, 0) else TtsState.Idle()
+                val selection =
+                    rememberTextAttachmentSelectionController(candidate, TextAttachmentReaderState.Ready(preview))
+                val playback = TextAttachmentPlayback(entry, state, prepared, { true }, { _, _ -> null }, {})
+                latestActions = rememberTextAttachmentTtsUi(playback, selection, rememberScrollState()).sentenceActions
+            }
+        }
+        composeRule.waitForIdle()
+        val firstIndex = pending.removeFirst()
+        assertNull("no sentence is offered before the index is ready", latestActions)
+
+        composeRule.runOnIdle { text = replacement }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { firstIndex.run() }
+        composeRule.waitForIdle()
+        assertNull("the replaced document's index must not be used", latestActions)
+
+        composeRule.runOnIdle { speaking = false }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { while (pending.isNotEmpty()) pending.removeFirst().run() }
+        composeRule.waitForIdle()
+        assertNull("stopped playback must not regain actions", latestActions)
+
+        composeRule.runOnIdle { speaking = true }
+        composeRule.waitForIdle()
+        val offered = requireNotNull(latestActions).choices("plain", replacement).map { it.excerpt.trim() }
+        assertEquals(listOf("Replacement sentence.", "Last sentence."), offered)
+        assertTrue("the document's index is built only once", pending.isEmpty())
+    }
+
+    /** Playback state while sentence [sentenceIndex] of [entry] is spoken. */
     private fun readerSpeakingState(
         entry: dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry,
         sessionId: Long,
@@ -251,6 +313,7 @@ class TextAttachmentReaderSessionTest {
             passage = TtsPassage(entry.messageIdHex, sentenceIndex, projectionId = entry.projectionId),
         )
 
+    /** The same position as [readerSpeakingState], paused. */
     private fun readerPausedState(
         entry: dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry,
         sessionId: Long,

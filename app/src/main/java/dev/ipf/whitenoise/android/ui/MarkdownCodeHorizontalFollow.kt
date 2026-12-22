@@ -120,8 +120,7 @@ internal fun rememberMarkdownCodeHorizontalFollowReporter(
     layoutResult: TextLayoutResult?,
     viewportWidthPx: Int,
 ): TtsSentenceLayoutReporter? {
-    val highlightResolver = LocalTtsLeafHighlightResolver.current
-    val highlight = remember(highlightResolver, leafId, text) { highlightResolver?.invoke(leafId, text) }
+    val highlight = rememberTtsLeafHighlight(leafId, text)
     val fadePx = with(LocalDensity.current) { MARKDOWN_CODE_OVERFLOW_FADE_WIDTH.toPx() }
     var leafCoordinates by remember(leafId, text) { mutableStateOf<LayoutCoordinates?>(null) }
     val outerReporter = LocalTtsSentenceLayoutReporter.current

@@ -69,8 +69,7 @@ internal fun rememberMarkdownBodyTextHighlightModifier(
     tracker: MarkdownTextLayoutTracker,
     readHighlightLayoutVersion: () -> Int,
 ): Modifier {
-    val highlightResolver = LocalTtsLeafHighlightResolver.current
-    val highlight = remember(highlightResolver, leafId, leafText) { highlightResolver?.invoke(leafId, leafText) }
+    val highlight = rememberTtsLeafHighlight(leafId, leafText)
     val searchHighlight = LocalMessageSearchHighlight.current
     val searchRanges =
         remember(searchHighlight?.needle, leafText) {
