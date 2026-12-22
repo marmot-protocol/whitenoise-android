@@ -23,7 +23,7 @@ internal class LocationLookupOwner(
     private var request = 0
     private var job: Job? = null
 
-    /** The newest lookup's state. Only a lookup that ends by itself without a position is [LocationLookupState.NotFound]. */
+    /** The newest lookup's state, [LocationLookupState.NotFound] only when it ended by itself without a position. */
     var state by mutableStateOf(if (initiallyLocating) LocationLookupState.Locating else LocationLookupState.Idle)
         private set
 
