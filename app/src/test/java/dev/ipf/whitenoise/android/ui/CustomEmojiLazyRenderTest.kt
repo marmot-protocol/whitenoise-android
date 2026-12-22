@@ -9,12 +9,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
+import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
 import dev.ipf.whitenoise.android.ui.conversation.composer.rememberComposerEmojiPainters
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -40,6 +44,18 @@ class CustomEmojiLazyRenderTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    /** Decodes in process, so the test never depends on an isolated worker another test happened to leave set up. */
+    @Before
+    fun installInProcessDecoder() {
+        IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
+    }
+
+    /** Restores the default decode transport for later tests in the same JVM. */
+    @After
+    fun removeInProcessDecoder() {
+        IsolatedMediaDecoder.installTestTransport(null)
+    }
+
     /** Composing one saved emoji decodes only that emoji and reloads cleanly when its file is overwritten. */
     @Test
     fun composeDecodesOnlyRenderedEmojiAndReloadsOnOverwrite() {
@@ -59,7 +75,7 @@ class CustomEmojiLazyRenderTest {
                 observedPainters = rememberComposerEmojiPainters("hi :item_0:")
             }
         }
-        composeRule.waitUntil(timeoutMillis = 5_000L) {
+        composeRule.waitUntil(timeoutMillis = DECODE_WAIT_MS) {
             shadowOf(Looper.getMainLooper()).idle()
             store.cachedArtworkCount == 1 && ":item_0:" in observedPainters
         }
@@ -70,7 +86,7 @@ class CustomEmojiLazyRenderTest {
         runBlocking {
             assertEquals(CustomEmojiSaveResult.Saved, store.save("item_0", samplePng(Color.BLUE)))
         }
-        composeRule.waitUntil(timeoutMillis = 5_000L) {
+        composeRule.waitUntil(timeoutMillis = DECODE_WAIT_MS) {
             shadowOf(Looper.getMainLooper()).idle()
             val next = observedPainters[":item_0:"]
             next != null && next !== firstPainter
@@ -87,5 +103,10 @@ class CustomEmojiLazyRenderTest {
         } finally {
             bitmap.recycle()
         }
+    }
+
+    private companion object {
+        /** Off-main decodes on a loaded CI runner can take several seconds. */
+        const val DECODE_WAIT_MS = 15_000L
     }
 }
