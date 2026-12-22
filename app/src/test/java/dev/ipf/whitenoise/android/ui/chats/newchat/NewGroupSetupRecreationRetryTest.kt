@@ -2,9 +2,13 @@ package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
@@ -12,6 +16,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.AppProtocolProfileFfi
+import dev.ipf.marmotkit.CreateGroupOptionsFfi
 import dev.ipf.marmotkit.CreatedGroupFfi
 import dev.ipf.marmotkit.DetailedGroupCreationResultFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
@@ -106,6 +111,63 @@ class NewGroupSetupRecreationRetryTest {
         assertEquals(1, detailsCalls.get())
     }
 
+    /** Toggled co-admins cross the native create boundary, survive partial resolution, and lock on canonical retry. */
+    @Test
+    fun toggledInitialAdminsCrossNativeCreateAndLockAfterCanonicalRecreation() {
+        val lookupStarted = CompletableDeferred<Unit>()
+        val releaseLookup = CompletableDeferred<Unit>()
+        val createCalls = AtomicInteger()
+        val detailsCalls = AtomicInteger()
+        val capturedAdmins = CopyOnWriteArrayList<List<String>>()
+        val opened = CopyOnWriteArrayList<ChatListItem>()
+        val state =
+            appState(
+                native = nativeRuntime(createCalls, detailsCalls, capturedAdmins),
+                npubReader = gatedNpubReader(createCalls, lookupStarted, releaseLookup),
+            )
+        seedLocalDuplicateAlex(state)
+        val candidates =
+            listOf(
+                RecipientSearch.Candidate(PEER_A, "Alex", ""),
+                RecipientSearch.Candidate(PEER_B, "Alex", ""),
+            )
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            WhiteNoiseTheme {
+                NewGroupSetupScreen(
+                    appState = state,
+                    members = candidates,
+                    onBack = {},
+                    onCreateCompletedOpen = { item, _ -> opened += item },
+                )
+            }
+        }
+        composeRule.onNodeWithTag("group_setup.name").performTextReplacement("Co-Admin Crew")
+        composeRule.onNodeWithTag("group_setup.admin.$PEER_A", useUnmergedTree = true).performClick()
+        composeRule.onNodeWithTag("group_setup.create").performClick()
+        val openChat = context.getString(R.string.new_message_open_chat)
+        waitUntilMainIdle {
+            lookupStarted.isCompleted &&
+                composeRule.onAllNodesWithText(openChat).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(listOf(listOf(PEER_A)), capturedAdmins.toList())
+
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithTag("group_setup.create").assertTextContains(openChat)
+        composeRule
+            .onAllNodes(hasContentDescription("${context.getString(R.string.admin)}, Alex"))[0]
+            .assertIsOn()
+            .assertIsNotEnabled()
+        releaseLookup.complete(Unit)
+        composeRule.runOnIdle { ShadowLooper.idleMainLooper() }
+        composeRule.onNodeWithTag("group_setup.create").performClick()
+        waitUntilMainIdle { opened.isNotEmpty() }
+
+        assertEquals(listOf(GROUP_ID), opened.map { it.group.groupIdHex })
+        assertEquals(1, createCalls.get())
+        assertEquals(1, detailsCalls.get())
+    }
+
     /** Drains the Robolectric main looper while waiting for off-main continuations to resume UI state. */
     private fun waitUntilMainIdle(condition: () -> Boolean) {
         composeRule.waitUntil(5_000) {
@@ -167,6 +229,7 @@ class NewGroupSetupRecreationRetryTest {
     private fun nativeRuntime(
         createCalls: AtomicInteger,
         detailsCalls: AtomicInteger,
+        capturedAdmins: CopyOnWriteArrayList<List<String>> = CopyOnWriteArrayList(),
     ): MarmotInterface =
         Proxy.newProxyInstance(
             MarmotInterface::class.java.classLoader,
@@ -175,6 +238,7 @@ class NewGroupSetupRecreationRetryTest {
             when (method.name) {
                 "createGroupWithOptionsDetailed" -> {
                     createCalls.incrementAndGet()
+                    capturedAdmins += (args!![3] as CreateGroupOptionsFfi).initialAdmins
                     DetailedGroupCreationResultFfi(
                         created =
                             CreatedGroupFfi(

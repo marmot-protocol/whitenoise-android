@@ -46,11 +46,12 @@ internal fun NewGroupRecipientPickerScreen(
     scannerContent: @Composable (onDismiss: () -> Unit, onScan: (String) -> Unit) -> Unit = { dismiss, scan ->
         QrScannerDialog(onDismiss = dismiss, onScan = scan)
     },
+    onMemberRemoved: (String) -> Unit = {},
 ) {
     if (appState.signOutInProgress || appState.wipeInProgress) return
     key(appState.activeAccountRef, appState.runtimeGeneration) {
         ProvideLookalikeRows(appState) {
-            NewGroupRecipientAccountScreen(appState, selected, onBack, onConfirm, scannerContent)
+            NewGroupRecipientAccountScreen(appState, selected, onBack, onConfirm, scannerContent, onMemberRemoved)
         }
     }
 }
@@ -64,6 +65,7 @@ private fun NewGroupRecipientAccountScreen(
     onBack: () -> Unit,
     onConfirm: () -> Unit,
     scannerContent: @Composable (onDismiss: () -> Unit, onScan: (String) -> Unit) -> Unit,
+    onMemberRemoved: (String) -> Unit,
 ) {
     val followedLabel = stringResource(R.string.user_search_you_follow)
     val resultLabel = stringResource(R.string.user_search_result)
@@ -86,7 +88,7 @@ private fun NewGroupRecipientAccountScreen(
     val addressResultLabel = stringResource(R.string.user_search_address_result)
     val directoryQuery = query.takeIf { resolution.resolvedHex == null }.orEmpty()
     val search by rememberRecipientUserSearchState(directoryQuery, appState, retry)
-    val activeHex = appState.activeAccount?.accountIdHex
+    val activeHex = appState.accountHexForRef(account) ?: appState.activeAccount?.accountIdHex
     val candidates =
         remember(appState.chatListItems, activeHex, appState.profileRevisionForCompose) {
             deriveRecipientCandidates(appState, activeHex)
@@ -120,11 +122,8 @@ private fun NewGroupRecipientAccountScreen(
 
     /** Adds or removes a candidate, never the active account itself. */
     fun toggle(candidate: RecipientSearch.Candidate) {
-        if (!owner.isCurrent() || candidate.accountIdHex.equals(activeHex, true)) return
-        if (!selected.removeAll { it.accountIdHex.equals(candidate.accountIdHex, true) }) {
-            selected.add(candidate)
-            queryState.replaceRecipientText("")
-        }
+        if (!owner.isCurrent()) return
+        if (!toggleNewGroupRecipient(selected, candidate, activeHex, queryState, onMemberRemoved)) return
         if (!selectedFilter.value && queryState.text.isBlank()) listState.requestScrollToItem(0)
     }
 
@@ -185,6 +184,26 @@ private fun NewGroupRecipientAccountScreen(
             }
         }
     }
+}
+
+/** Toggles [candidate] in [selected], excluding [activeHex] and notifying [onMemberRemoved] on removal. */
+private fun toggleNewGroupRecipient(
+    selected: SnapshotStateList<RecipientSearch.Candidate>,
+    candidate: RecipientSearch.Candidate,
+    activeHex: String?,
+    queryState: TextFieldState,
+    onMemberRemoved: (String) -> Unit,
+): Boolean {
+    val key = canonicalMemberHex(candidate.accountIdHex)
+    val activeKey = activeHex?.let(::canonicalMemberHex)
+    if (key.isEmpty() || key == activeKey) return false
+    if (selected.removeAll { canonicalMemberHex(it.accountIdHex) == key }) {
+        onMemberRemoved(candidate.accountIdHex)
+    } else {
+        selected.add(candidate)
+        queryState.replaceRecipientText("")
+    }
+    return true
 }
 
 /** Memoizes merged directory matches so checkbox taps never re-merge or re-sort on Main. */
