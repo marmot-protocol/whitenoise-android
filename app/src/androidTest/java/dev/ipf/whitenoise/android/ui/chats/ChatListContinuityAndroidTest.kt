@@ -47,15 +47,13 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatFolderPreferences
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.GroupRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.hasEarlierChats
 import dev.ipf.whitenoise.android.state.timelinePage
@@ -631,38 +629,14 @@ class ChatListContinuityAndroidTest {
         groupId: String,
         name: String,
         activity: ULong,
-    ) = ChatListRowFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        unreadMentionCount = 0uL,
-        unreadMention = false,
+    ) = GroupRecords.chatListRow(
         groupIdHex = groupId,
-        archived = false,
-        pendingConfirmation = false,
         title = name,
         groupName = name,
-        avatarUrl = null,
-        avatar = null,
-        lastMessage = null,
-        unreadCount = 0uL,
-        hasUnread = false,
-        firstUnreadMessageIdHex = null,
-        lastReadMessageIdHex = null,
-        lastReadTimelineAt = null,
         conversationCreatedAt = activity,
         activitySortAt = activity,
         updatedAt = activity,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        manuallyMarkedUnread = false,
         conversationKind = ChatConversationKindFfi.GROUP,
-        muted = false,
-        mutedUntilMs = null,
-        pinned = false,
-        pinnedPosition = null,
-        lifecycleState = GroupLifecycleStateFfi.STABLE,
-        disbanding = false,
-        disbandRequest = null,
     )
 
     /** The fixture cannot read or persist a personal draft. */

@@ -28,10 +28,8 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatPinStateFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.ProductRecordResultFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.BackOptInFixtureActivity
 import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.R
@@ -40,6 +38,7 @@ import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.GroupRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.traceMotionFrames
 import dev.ipf.whitenoise.android.ui.navigation.FloatingDictationAnchor
@@ -319,38 +318,16 @@ private fun row(
     index: Int,
     activity: ULong = (ROW_COUNT - index).toULong(),
     unread: ULong = if (index == BADGE_INDEX) 3uL else 0uL,
-) = ChatListRowFfi(
-    selfMembership = SelfMembershipFfi.MEMBER,
-    unreadMentionCount = 0uL,
-    unreadMention = false,
+) = GroupRecords.chatListRow(
     groupIdHex = id(index),
-    archived = false,
-    pendingConfirmation = false,
     title = "Planning group ${index + 1}",
     groupName = "Planning group ${index + 1}",
-    avatarUrl = null,
-    avatar = null,
-    lastMessage = null,
     unreadCount = unread,
     hasUnread = unread > 0uL,
-    firstUnreadMessageIdHex = null,
-    lastReadMessageIdHex = null,
-    lastReadTimelineAt = null,
     conversationCreatedAt = START_SECONDS,
     activitySortAt = START_SECONDS + activity * 60uL,
     updatedAt = START_SECONDS + activity * 60uL,
-    leaveRequestPending = false,
-    leaveRequestedAtMs = null,
-    leaveBlocked = false,
-    manuallyMarkedUnread = false,
     conversationKind = ChatConversationKindFfi.GROUP,
-    muted = false,
-    mutedUntilMs = null,
-    pinned = false,
-    pinnedPosition = null,
-    lifecycleState = GroupLifecycleStateFfi.STABLE,
-    disbanding = false,
-    disbandRequest = null,
 )
 
 /** Stationary holds after a real long press exercise the frame-driven edge loop in both directions. */
