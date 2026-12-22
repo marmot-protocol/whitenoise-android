@@ -23,7 +23,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.ConversationAnchorKindFfi
-import dev.ipf.marmotkit.ConversationAnchorOutcomeFfi
 import dev.ipf.marmotkit.ConversationMessageReferencesFfi
 import dev.ipf.marmotkit.ConversationReactionsFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
@@ -38,7 +37,6 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.InstalledConversationWindow
-import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.awaitConversationCondition
@@ -210,6 +208,11 @@ class ConversationJumpToNewestRouteCoverageTest {
 
         val newest = routeRecord("d2".repeat(32), 400uL, "Newest unread message")
         emitLatest(newest, hasMoreBefore = true)
+        awaitConversationCondition {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
+            val tail = conversation.timeline.lastOrNull()
+            conversation.hasMoreBefore && tail?.record?.messageIdHex == newest.messageIdHex
+        }
         settle(30)
         assertTrue(checkNotNull(evidence.viewport).canScrollBackward)
         val parked = checkNotNull(scripted.installedWindow)
@@ -242,6 +245,11 @@ class ConversationJumpToNewestRouteCoverageTest {
         assertTrue("the parked window returns to live mode", conversation.window.followsLatest)
         val following = routeRecord("d3".repeat(32), 401uL, "First live arrival after the jump")
         emitLatest(following)
+        awaitConversationCondition {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
+            val tail = conversation.timeline.lastOrNull()
+            tail?.record?.messageIdHex == following.messageIdHex
+        }
         settle(30)
         assertTailShows(following)
     }
@@ -680,19 +688,6 @@ class ConversationJumpToNewestRouteCoverageTest {
         }
     }
 }
-
-/** This frame advanced [by] revisions with its MDK anchor outcome set to [kind]. */
-private fun dev.ipf.whitenoise.android.state.ConversationWindowFrame.next(
-    kind: ConversationAnchorKindFfi,
-    by: ULong = 1uL,
-) = copy(
-    revision = revision.copy(sequence = revision.sequence + by),
-    anchor = ConversationAnchorOutcomeFfi(kind, 0u),
-)
-
-/** A window sidecar whose MDK anchor outcome is [kind]. */
-private fun windowFrame(kind: ConversationAnchorKindFfi) =
-    MarmotWindowTestFakes.conversationFrame("Jump route").copy(anchor = ConversationAnchorOutcomeFfi(kind, 0u))
 
 /** Parses [text] as one paragraph with a soft break between its lines. */
 private fun jumpRouteParagraph(text: String): MarkdownDocumentFfi =

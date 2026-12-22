@@ -279,7 +279,6 @@ internal class ConversationVoiceDownloadAnchorScreenshotTest : ConversationVoice
                     chatId = fixture.chat.group.groupIdHex,
                     accountRef = requireNotNull(fixture.controller.boundAccountRef),
                     runtimeGeneration = 1,
-                    presentationKey = 1,
                     create = { fixture.controller },
                 )
             assertSame(fixture.controller, retainedController)
@@ -318,7 +317,6 @@ internal class ConversationVoiceDownloadAnchorScreenshotTest : ConversationVoice
                     chatId = fixture.chat.group.groupIdHex,
                     accountRef = requireNotNull(fixture.controller.boundAccountRef),
                     runtimeGeneration = 1,
-                    presentationKey = 1,
                     create = { error("same-process recreation must not replace the retained controller") },
                 )
             assertSame(fixture.controller, reusedController)

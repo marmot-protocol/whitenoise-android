@@ -64,7 +64,6 @@ import dev.ipf.whitenoise.android.ui.common.LocalRetainedGroupAvatarPixels
 import dev.ipf.whitenoise.android.ui.common.LocalWindowFolds
 import dev.ipf.whitenoise.android.ui.common.LocalWindowLayout
 import dev.ipf.whitenoise.android.ui.common.WindowSecureFlag
-import dev.ipf.whitenoise.android.ui.common.rememberConversationControllerCopy
 import dev.ipf.whitenoise.android.ui.common.rememberRetainedGroupAvatarPreparation
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScope
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScreen
@@ -1019,7 +1018,6 @@ internal fun MainShell(
         }
     }
 
-    val conversationControllerCopy = rememberConversationControllerCopy()
     // Pin an early notification open to the target while the account switch lands (#586).
     // Using that identity keeps the controller alive when the active account catches up.
     val accountOwnedExitingConversationContent =
@@ -1120,14 +1118,8 @@ internal fun MainShell(
                     chatId = openChat.id,
                     accountRef = accountRef,
                     runtimeGeneration = appState.runtimeGeneration,
-                    presentationKey = conversationControllerCopy.hashCode(),
                 ) {
-                    appState.openConversationController(
-                        openChat,
-                        chatsController,
-                        accountRef,
-                        conversationControllerCopy,
-                    )
+                    appState.openConversationController(openChat, chatsController, accountRef)
                 }
             }
         }

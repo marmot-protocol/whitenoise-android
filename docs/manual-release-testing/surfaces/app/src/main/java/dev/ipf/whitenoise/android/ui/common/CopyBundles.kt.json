@@ -540,22 +540,6 @@
         ]
       },
       {
-        "surface": "copy-bundle:toast_couldnt_add_member_duplicate_detail",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
-        "anchor": "R.string.toast_couldnt_add_member_duplicate_detail",
-        "test_ids": [
-          "PRO-005"
-        ]
-      },
-      {
-        "surface": "copy-bundle:toast_group_roster_changed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
-        "anchor": "R.string.toast_group_roster_changed",
-        "test_ids": [
-          "CHL-026"
-        ]
-      },
-      {
         "surface": "copy-bundle:unknown",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
         "anchor": "R.string.unknown",

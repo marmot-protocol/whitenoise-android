@@ -18,8 +18,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MarkdownAutolinkKindFfi
-import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
@@ -36,6 +34,8 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.autolinkFixture
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdParagraph
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Job
@@ -278,22 +278,17 @@ class ConversationTranscriptRevealFrameTest {
         val tail = " and a few more words"
         return timelineRecord(messageId, timelineAt, url + tail).copy(
             contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks =
+                mdDoc(
+                    mdParagraph(
                         listOf(
-                            MarkdownBlockFfi.Paragraph(
-                                listOf(
-                                    autolinkFixture(
-                                        url,
-                                        MarkdownAutolinkKindFfi.URI,
-                                        MarkdownLinkDestinationKindFfi.WEB,
-                                    ),
-                                    MarkdownInlineFfi.Text(tail),
-                                ),
+                            autolinkFixture(
+                                url,
+                                MarkdownAutolinkKindFfi.URI,
+                                MarkdownLinkDestinationKindFfi.WEB,
                             ),
+                            MarkdownInlineFfi.Text(tail),
                         ),
-                    blankLinesBefore = ByteArray(0),
+                    ),
                 ),
         )
     }

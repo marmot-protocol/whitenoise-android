@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.marmotkit.SendSummaryFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CompletableDeferred
@@ -176,12 +177,11 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
     @Test
     fun retentionHintSurvivesProjectionAndPageRefreshWhileExpiryIsPending() =
         runTest {
-            val recordedAt = (System.currentTimeMillis() / 1_000L).toULong()
-            val waitingProjection =
-                projectedMessage(recordedAt = recordedAt, retentionSeconds = null, retentionExpiresAt = null)
+            lateinit var waitingProjection: TimelineMessageRecordFfi
             lateinit var controller: ConversationController
             controller =
                 textController(group = group(disappearingMessageSecs = 30uL)) { _, _, _, _ ->
+                    waitingProjection = projectedMessage(recordedAt = controller.soleTimelineRecord.recordedAt)
                     applyProjection(controller, waitingProjection)
                     successfulSendSummary()
                 }
