@@ -255,6 +255,30 @@ class KeyPackagesDeletionFlowTest {
         assertEquals(AppText.Resource(R.string.toast_key_package_deleted), visit.appState.transientNotice?.title)
     }
 
+    /** A deletion acknowledged while nobody watched still makes the next visit reload from the network, once. */
+    @Test fun returningAfterTheDeletionEndedReloadsFromTheNetworkOnce() {
+        val lookup = CompletableDeferred<Array<InetAddress>?>().apply { complete(arrayOf(PUBLIC_ADDRESS)) }
+        val publish = CompletableDeferred<Unit>()
+        val visit = renderVisits(lookup, publish)
+        confirmDeletion()
+        awaitOnMain { visit.publishing.get() == 1 }
+
+        visit.open.value = false
+        composeRule.waitForIdle()
+        publish.complete(Unit)
+        awaitOnMain { visit.appState.transientNotice != null }
+        assertEquals(0, visit.networkLoads.get())
+
+        repeat(2) {
+            visit.open.value = true
+            awaitOnMain { visit.networkLoads.get() == 1 }
+            composeRule.waitForIdle()
+            visit.open.value = false
+            composeRule.waitForIdle()
+        }
+        assertEquals(1, visit.networkLoads.get())
+    }
+
     /** A deletion that fails after the screen is gone still tells the reader, wherever they are. */
     @Test fun failureAfterLeavingIsReported() {
         val lookup = CompletableDeferred<Array<InetAddress>?>().apply { complete(arrayOf(PUBLIC_ADDRESS)) }

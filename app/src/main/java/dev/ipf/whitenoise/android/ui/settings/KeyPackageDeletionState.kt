@@ -21,6 +21,9 @@ internal class KeyPackageDeletionState {
     var acknowledged by mutableIntStateOf(0)
         private set
 
+    /** The [acknowledged] count a finished reload covers, kept here so a visit after the deletion still catches up. */
+    var reloaded by mutableIntStateOf(0)
+
     /** Runs [delete] on [launcher] unless one is already running, and always releases the claim when it ends. */
     fun launch(
         launcher: (suspend () -> Unit) -> Unit,

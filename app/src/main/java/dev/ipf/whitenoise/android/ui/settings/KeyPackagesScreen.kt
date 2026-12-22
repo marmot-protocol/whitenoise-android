@@ -15,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -164,7 +163,6 @@ private fun KeyPackagesScreenForAccount(
     var loading by remember { mutableStateOf(false) }
     var publishing by remember { mutableStateOf(false) }
     val deletion = remember(appState, accountRef) { appState.keyPackageDeletionState(accountRef) }
-    var reloadedDeletions by remember { mutableIntStateOf(deletion.acknowledged) }
     var loaded by remember { mutableStateOf(false) }
     var refreshFailed by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<AccountKeyPackageFfi?>(null) }
@@ -196,8 +194,8 @@ private fun KeyPackagesScreenForAccount(
     // An acknowledged deletion replaces a load still in flight, whose result would list the deleted package.
     val acknowledgedDeletions = deletion.acknowledged
     LaunchedEffect(accountRef, acknowledgedDeletions) {
-        if (accountRef != null) reload(refreshFromNetwork = acknowledgedDeletions != reloadedDeletions)
-        reloadedDeletions = acknowledgedDeletions
+        if (accountRef != null) reload(refreshFromNetwork = acknowledgedDeletions != deletion.reloaded)
+        deletion.reloaded = acknowledgedDeletions
     }
 
     val records = inventory.map { it.record }
@@ -206,7 +204,7 @@ private fun KeyPackagesScreenForAccount(
             hasActiveAccount = accountRef != null,
             loaded = loaded,
             loading = loading,
-            working = publishing || deletion.running || acknowledgedDeletions != reloadedDeletions,
+            working = publishing || deletion.running || acknowledgedDeletions != deletion.reloaded,
             packageCount = records.relayBacked().size,
             refreshFailed = refreshFailed,
             deleting = deletion.running,
