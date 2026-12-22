@@ -307,8 +307,10 @@ internal fun MarmotInterface.consumeSentDraftFiles(
 /**
  * Removes what an accepted, journaled send left in the selected draft, in one revision-checked save: the original
  * attachment IDs in [accepted], and the caption [caption] was captured from while the draft is still that exact save.
- * A reply's record also removes the reply it sent from that exact save. A draft saved since keeps its text and reply,
- * whatever they say. [onCaptionCleared] runs once the caption is gone.
+ * A source that recorded its file name, as a reply's rows do, also needs the draft row's file name and MIME type to
+ * match. Records written before reply rows carried a file name keep the ID, backing and size match. A reply's record
+ * settles the reply target as [restartReplyTarget] says. A draft saved since keeps its text, whatever it says.
+ * [onCaptionCleared] runs once the caption is gone.
  */
 internal fun MarmotInterface.consumeCollectionDraftFiles(
     operation: AttachmentCollectionOperation,
@@ -326,20 +328,37 @@ internal fun MarmotInterface.consumeCollectionDraftFiles(
                 val sameDescriptor =
                     source != null &&
                         source.fileBacked == draft.fileBacked &&
-                        source.byteCount == draft.plaintextSize.toLong()
+                        source.byteCount == draft.plaintextSize.toLong() &&
+                        (source.fileName == null || source.fileName == draft.fileName) &&
+                        (source.fileName == null || source.mediaType == draft.mediaType)
                 val account = operation.accountRef
                 sameDescriptor && (draft.fileBacked || holdsInlineBody(account, revision, draft.id, source))
             },
             consumeText = { draft -> caption != null && draft.isSaveOf(caption) },
-            consumeReply = { draft ->
-                operation.isReplyDraftCleanup &&
-                    caption != null &&
-                    draft.isSaveOf(caption) &&
-                    draft.replyToMessageIdHex == caption.replyTarget
+            keptReply = { draft ->
+                if (operation.isReplyDraftCleanup) restartReplyTarget(draft, caption) else draft.replyToMessageIdHex
             },
         )
     if (cleanup?.clearedText == true) onCaptionCleared()
     return cleanup != null
+}
+
+/**
+ * The reply target a restart leaves in [draft] after an accepted reply journaled with [caption]. The exact staged save
+ * loses the target it sent. A newer save still carrying a target staging injected gets the prior target back, as live
+ * cleanup does. Any other target is the user's own choice and stays.
+ */
+private fun restartReplyTarget(
+    draft: SelectedMessageDraftContentFfi,
+    caption: CollectionSentCaption?,
+): String? {
+    val current = draft.replyToMessageIdHex
+    if (caption == null || current == null || current != caption.replyTarget) return current
+    return when {
+        draft.isSaveOf(caption) -> null
+        caption.replyTargetInjected -> caption.priorReplyTarget
+        else -> current
+    }
 }
 
 /** Whether the selected draft is still the save [caption] was read from, so its text is the accepted caption. */
@@ -363,8 +382,9 @@ private data class SentDraftCleanup(
 )
 
 /**
- * Revision-checks removal of matched files, claimed text and a claimed reply, preserving everything unmatched. Returns
- * null when the draft could not be read or written, so callers that can retry after admission do.
+ * Revision-checks removal of matched files and claimed text, and sets the reply target [keptReply] returns, preserving
+ * everything unmatched. By default the draft keeps its own target. Returns null when the draft could not be read or
+ * written, so callers that can retry after admission do.
  */
 @Suppress("ReturnCount", "SwallowedException") // Each failure is reported as null; a lost race reads again.
 private fun MarmotInterface.consumeSelectedDraftFiles(
@@ -372,7 +392,7 @@ private fun MarmotInterface.consumeSelectedDraftFiles(
     group: String,
     matches: (SelectedMessageDraftAttachmentFfi, MessageDraftRevisionFfi) -> Boolean,
     consumeText: (SelectedMessageDraftContentFfi) -> Boolean = { false },
-    consumeReply: (SelectedMessageDraftContentFfi) -> Boolean = { false },
+    keptReply: (SelectedMessageDraftContentFfi) -> String? = { it.replyToMessageIdHex },
 ): SentDraftCleanup? {
     repeat(MAX_SENT_DRAFT_CONSUME_ATTEMPTS) {
         val selected = selectedDraftOrNull(account, group) ?: return null
@@ -380,11 +400,12 @@ private fun MarmotInterface.consumeSelectedDraftFiles(
         try {
             val sent = draft.mediaAttachments.filter { matches(it, selected.revision) }.mapTo(HashSet()) { it.id }
             val clearsText = draft.content.isNotBlank() && consumeText(draft)
-            val clearsReply = draft.replyToMessageIdHex != null && consumeReply(draft)
-            if (sent.isEmpty() && !clearsText && !clearsReply) return SentDraftCleanup(clearedText = false)
+            val reply = keptReply(draft)
+            if (sent.isEmpty() && !clearsText && reply == draft.replyToMessageIdHex) {
+                return SentDraftCleanup(clearedText = false)
+            }
             val kept = draft.mediaAttachments.filterNot { it.id in sent }
             val text = if (clearsText) "" else draft.content
-            val reply = draft.replyToMessageIdHex.takeUnless { clearsReply }
             if (kept.isEmpty() && text.isBlank() && reply == null) {
                 clearMessageDraftIfRevision(account, selected.revision)
             } else {

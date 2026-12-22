@@ -129,19 +129,23 @@ internal suspend fun WhiteNoiseAppState.reconcileDraftSends(
 /**
  * Original draft IDs the composer shelf must not offer: those covered by a collection or awaiting a single-send
  * acceptance lookup, and those a send of this chat still owns in this process. A reply keeps its picks on the shelf
- * until acceptance, so its cleanup record hides none of them.
+ * until acceptance, so its cleanup record hides only originals MDK accepted and Android has not yet removed.
  */
 internal fun WhiteNoiseAppState.collectionOwnedDraftIds(
     account: String,
     group: String,
 ): Set<String> =
     attachmentCollections.operations.value.values
-        .filter { it.accountRef == account && it.groupIdHex == group && !it.isReplyDraftCleanup }
+        .filter { it.accountRef == account && it.groupIdHex == group }
         .flatMapTo(HashSet()) { operation ->
-            operation.items.mapNotNull { item ->
-                item.storedDraft?.attachmentId.takeUnless {
-                    item.state == CollectionItemState.SKIPPED ||
-                        item.state == CollectionItemState.CANCELLED
+            if (operation.isReplyDraftCleanup) {
+                operation.pendingDraftFiles.map { it.attachmentId }
+            } else {
+                operation.items.mapNotNull { item ->
+                    item.storedDraft?.attachmentId.takeUnless {
+                        item.state == CollectionItemState.SKIPPED ||
+                            item.state == CollectionItemState.CANCELLED
+                    }
                 }
             }
         } + sendOwnedDraftIds(account, group)

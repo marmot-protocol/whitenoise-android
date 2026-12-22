@@ -26,8 +26,9 @@ internal val AttachmentCollectionOperation.isReplyDraftCleanup: Boolean
  * consumes that draft at admission only while it is unchanged and every pick has its own row. Otherwise Android removes
  * the sent rows and caption afterwards, and this record lets a restart finish that removal if the process stopped
  * first. The record names the sent rows by fingerprint and the staged save by its stamp, so a newer edit survives.
- * Null when the reply staged nothing into the draft. A reply's picks stay on the shelf until acceptance, so the record
- * hides none of them, see `collectionOwnedDraftIds`.
+ * It also notes the reply target the draft held before staging, so a restart can put it back as live cleanup does.
+ * Null when the reply staged nothing into the draft. A reply's picks stay on the shelf until acceptance and are hidden
+ * after it until removed, see `collectionOwnedDraftIds`.
  */
 internal suspend fun ConversationController.recordReplyDraftAdmission(
     account: String,
@@ -40,7 +41,17 @@ internal suspend fun ConversationController.recordReplyDraftAdmission(
     val items = staged.stagedAttachmentFingerprints.map { (id, sent) -> sentReplyRow(id, sent) }
     val now = appState.attachmentCollections.now()
     val chunk = CollectionChunk(token, 0, items.map { it.id }, false, token, CollectionChunkState.UPLOADING)
-    val caption = CollectionSentCaption(token, save.createdAtMs, save.updatedAtMs, staged.stagedReplyTarget)
+    val prior = staged.previous?.replyToMessageIdHex
+    val injected = staged.stagedReplyTarget != null && staged.stagedReplyTarget != prior
+    val caption =
+        CollectionSentCaption(
+            token,
+            save.createdAtMs,
+            save.updatedAtMs,
+            staged.stagedReplyTarget,
+            replyTargetInjected = injected,
+            priorReplyTarget = prior,
+        )
     val record =
         AttachmentCollectionOperation(
             "$REPLY_DRAFT_ID_PREFIX$token",
@@ -57,14 +68,23 @@ internal suspend fun ConversationController.recordReplyDraftAdmission(
 }
 
 /**
- * A staged reply row the record can remove after acceptance: the same id, size and, for an inline row, the same body.
+ * A staged reply row the record can remove after acceptance: the same id, size, file name and MIME type and, for an
+ * inline row, the same body.
  */
 private fun sentReplyRow(
     id: String,
     sent: StagedAttachmentFingerprint,
 ): CollectionItem {
     val inlineSha256 = sent.sha256.takeUnless { sent.fileBacked || it.isEmpty() }
-    val source = CollectionStoredDraft(id, sent.byteCount, sent.mediaType, sent.fileBacked, inlineSha256 = inlineSha256)
+    val source =
+        CollectionStoredDraft(
+            id,
+            sent.byteCount,
+            sent.mediaType,
+            sent.fileBacked,
+            inlineSha256 = inlineSha256,
+            fileName = sent.fileName,
+        )
     return CollectionItem(id, "", CollectionItemKind.DOCUMENT, CollectionItemState.UPLOADING, source)
 }
 

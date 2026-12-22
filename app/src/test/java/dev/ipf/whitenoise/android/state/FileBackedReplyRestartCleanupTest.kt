@@ -63,6 +63,55 @@ class FileBackedReplyRestartCleanupTest {
             assertEquals(TARGET, draft.replyToMessageIdHex)
         }
 
+    /**
+     * A reply started from a draft with no reply target injects the sent target. A caption typed after the send carries
+     * that target forward, and the restart cleanup removes it while keeping the newer caption.
+     */
+    @Test
+    fun restartCleanupRemovesInjectedTargetCarriedByNewerCaption() =
+        runTest {
+            val engine = duplicateReplyEngine(storedTarget = null)
+            stopAfterAcceptance(engine) { engine.saveExternal("newer words", TARGET) }
+
+            restartAndReconcile(engine)
+
+            val draft = checkNotNull(engine.currentDraft) { "the newer caption must stay" }
+            assertEquals("newer words", draft.content)
+            assertTrue("the sent document must be removed", draft.mediaAttachments.isEmpty())
+            assertNull("the injected reply target must not outlive the send", draft.replyToMessageIdHex)
+        }
+
+    /** A reply target the user selects after the send is their own choice, and the restart cleanup keeps it. */
+    @Test
+    fun restartCleanupKeepsTargetSelectedAfterAcceptance() =
+        runTest {
+            val engine = duplicateReplyEngine(storedTarget = null)
+            stopAfterAcceptance(engine) { engine.saveExternal("newer words", OTHER_TARGET) }
+
+            restartAndReconcile(engine)
+
+            val draft = checkNotNull(engine.currentDraft) { "the newer caption must stay" }
+            assertEquals("newer words", draft.content)
+            assertEquals(OTHER_TARGET, draft.replyToMessageIdHex)
+        }
+
+    /**
+     * A file the user puts in the draft after the send under the sent row's ID, with the same size but another name,
+     * is not the sent file, and the restart cleanup keeps it.
+     */
+    @Test
+    fun restartCleanupKeepsReplacementFileReusingTheSentId() =
+        runTest {
+            val engine = duplicateReplyEngine()
+            val replacement = storedDescriptor(DOC_ID, "other.bin", "application/octet-stream", BODY.size.toULong())
+            stopAfterAcceptance(engine) { engine.replaceExternal("newer words", TARGET, listOf(replacement)) }
+
+            restartAndReconcile(engine)
+
+            val draft = checkNotNull(engine.currentDraft) { "the replacement file must stay" }
+            assertEquals(listOf(replacement), draft.mediaAttachments)
+        }
+
     /** When Android's own cleanup succeeds, the reply leaves no journal record behind. */
     @Test
     fun completedReplyCleanupLeavesNoJournalRecord() =
@@ -74,10 +123,10 @@ class FileBackedReplyRestartCleanupTest {
             assertTrue(journal.read(ACCOUNT_REF, GROUP_ID).isEmpty())
         }
 
-    /** A draft holding one stored document under [TARGET], with the caption "two copies". */
-    private fun duplicateReplyEngine(): FileBackedReplyEngine {
+    /** A draft holding one stored document under [storedTarget], with the caption "two copies". */
+    private fun duplicateReplyEngine(storedTarget: String? = TARGET): FileBackedReplyEngine {
         val desc = storedDescriptor(DOC_ID, "spec.bin", "application/octet-stream", BODY.size.toULong())
-        return FileBackedReplyEngine(draftContent("two copies", TARGET, desc), mapOf(DOC_ID to BODY))
+        return FileBackedReplyEngine(draftContent("two copies", storedTarget, desc), mapOf(DOC_ID to BODY))
     }
 
     /**
@@ -157,6 +206,7 @@ class FileBackedReplyRestartCleanupTest {
 
     private companion object {
         val TARGET = "e6".repeat(32)
+        val OTHER_TARGET = "a7".repeat(32)
         const val DOC_ID = "${DOCUMENT_ATTACHMENT_ID_PREFIX}shared-1"
         val BODY = ByteArray(1024) { 3 }
     }

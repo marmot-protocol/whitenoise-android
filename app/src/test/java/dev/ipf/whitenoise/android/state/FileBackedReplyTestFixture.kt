@@ -127,6 +127,16 @@ internal class FileBackedReplyEngine(
         revision = nativeHandleStub(MessageDraftRevisionFfi::class.java)
     }
 
+    /** Simulates an external draft save that replaces every attachment with [attachments]. */
+    fun replaceExternal(
+        content: String,
+        replyTo: String?,
+        attachments: List<SelectedMessageDraftAttachmentFfi>,
+    ) {
+        currentDraft = SelectedMessageDraftContentFfi(GROUP_ID, content, replyTo, attachments, 1L, nextSaveAt())
+        revision = nativeHandleStub(MessageDraftRevisionFfi::class.java)
+    }
+
     /** Enforces MDK's `sendPreparedMediaReplyWithClientToken` draft-consumption equivalence contract. */
     private fun validateConsumingReplyDraft(
         targetMessageId: String,
