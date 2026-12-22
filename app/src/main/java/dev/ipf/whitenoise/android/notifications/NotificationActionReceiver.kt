@@ -179,16 +179,17 @@ class NotificationActionReceiver : BroadcastReceiver() {
         }
     }
 
+    /**
+     * Queues a typed reply. While App Lock refuses it, the queued work only saves the text to the chat's draft
+     * (#5977), and that work shows the notice, so the refusal shows one here only when there is no such work.
+     */
     private suspend fun enqueueReplyAction(
         appContext: Context,
         action: NotificationAction,
         intent: Intent,
     ) {
         val application = appContext as? WhiteNoiseApplication ?: return
-        if (!notificationActionsAllowed(application)) {
-            surfaceNotificationReplyFailure(appContext, action, R.string.notification_action_unlock_required)
-            return
-        }
+        val sendAllowed = notificationActionsAllowed(application)
         val reply =
             RemoteInput
                 .getResultsFromIntent(intent)
@@ -196,9 +197,10 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 ?.toString()
                 ?.trim()
                 .orEmpty()
-        if (reply.isBlank()) return
+        if (reply.isBlank() && sendAllowed) return
         val refusalNotice =
             when {
+                reply.isBlank() -> R.string.notification_action_unlock_required
                 // Refused before queueing: an over-limit reply is never stored and may not fit in work input.
                 exceedsOutgoingMessageLimit(reply) -> R.string.toast_message_too_long
                 // Refused before queueing: a private key requires the in-app confirmation dialog.
@@ -209,8 +211,15 @@ class NotificationActionReceiver : BroadcastReceiver() {
             surfaceNotificationReplyFailure(appContext, action, refusalNotice)
             return
         }
-        val enqueued = withContext(Dispatchers.IO) { NotificationReplyWorker.enqueue(appContext, action, reply) }
-        if (!enqueued) showNotificationActionToast(appContext, R.string.toast_send_failed)
+        val enqueued =
+            withContext(Dispatchers.IO) {
+                NotificationReplyWorker.enqueue(appContext, action, reply, draftOnly = !sendAllowed)
+            }
+        when {
+            enqueued -> Unit
+            sendAllowed -> showNotificationActionToast(appContext, R.string.toast_send_failed)
+            else -> surfaceNotificationReplyFailure(appContext, action, R.string.notification_action_unlock_required)
+        }
     }
 
     private suspend fun enqueueReactionAction(
