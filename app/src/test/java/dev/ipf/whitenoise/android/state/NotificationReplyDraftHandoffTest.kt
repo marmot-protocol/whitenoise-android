@@ -441,7 +441,8 @@ private class DraftHandoffFixture(
     var failures = 0
 }
 
-private class HandoffDraftGateway : MessageDraftGateway {
+/** An in-memory draft store whose reads and saves can be made to fail. */
+internal class HandoffDraftGateway : MessageDraftGateway {
     val drafts = mutableMapOf<Pair<String, String>, MessageDraftFfi>()
     var saves = 0
     var failAfterSave = false

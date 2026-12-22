@@ -1225,6 +1225,7 @@
     </plurals>
     <string name="toast_couldnt_publish_profile">Couldn\'t publish profile</string>
     <string name="notification_action_unlock_required">Unlock White Noise and try again.</string>
+    <string name="notification_reply_saved_as_draft">Not sent. Your reply is saved as a draft in the chat.</string>
     <string name="notification_action_device_unlock_required">Unlock your device and try again.</string>
     <string name="notification_mark_read_app_unlock_required">Open and unlock White Noise to mark this chat as read.</string>
     <string name="toast_send_failed">Send failed</string>

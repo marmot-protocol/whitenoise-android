@@ -1,0 +1,324 @@
+package dev.ipf.whitenoise.android.notifications
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.os.Looper
+import androidx.annotation.StringRes
+import androidx.core.app.RemoteInput
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
+import androidx.work.ListenableWorker
+import androidx.work.ListenableWorker.Result
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.WorkerFactory
+import androidx.work.WorkerParameters
+import androidx.work.impl.WorkManagerImpl
+import androidx.work.testing.SynchronousExecutor
+import androidx.work.testing.TestListenableWorkerBuilder
+import androidx.work.testing.WorkManagerTestInitHelper
+import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.LocalSendAcceptanceFfi
+import dev.ipf.marmotkit.LocalSendStatusFfi
+import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.MessageDraftAttachmentFfi
+import dev.ipf.marmotkit.MessageDraftFfi
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.audio.awaitCondition
+import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
+import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
+import dev.ipf.whitenoise.android.media.editor.NoOpEditorStringStore
+import dev.ipf.whitenoise.android.state.FORWARD_PUBLISH_ADMISSION_MILLIS
+import dev.ipf.whitenoise.android.state.FORWARD_PUBLISH_STATUS_POLL_MILLIS
+import dev.ipf.whitenoise.android.state.HandoffDraftGateway
+import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
+import dev.ipf.whitenoise.android.state.NotificationReplyHandoffTiming
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowToast
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * A notification reply that will not be sent ends in its chat's draft, once, and only the user can send it (#5977).
+ * Runs the real receiver, WorkManager queue, worker and draft writer over a fake draft store.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = dev.ipf.whitenoise.android.WorkerHostTestApplication::class)
+class NotificationReplySavedAsDraftTest {
+    private lateinit var context: Context
+    private lateinit var fixture: NotificationBootstrapTestFixture
+    private lateinit var host: NotificationWorkerTestApplication
+    private val drafts = HandoffDraftGateway()
+    private val action = testNotificationAction(NotificationActionKind.REPLY)
+    private val chat = action.target.accountRef to action.target.groupIdHex
+
+    @Volatile
+    private var sendFailure: Throwable? = null
+
+    @Volatile
+    private var sendStatus: LocalSendStatusFfi? = null
+
+    /** Runs queued work against the fixture app, with shade and handoff waits shortened. */
+    @Before
+    fun setUp() {
+        NotificationReplyDismissTiming.retryDelayMillis = 1L
+        NotificationReplyDismissTiming.settleMillis = 1L
+        NotificationReplyHandoffTiming.pollMillis = 1L
+        NotificationReplyHandoffTiming.timeoutMillis = 20L
+        ShadowToast.reset()
+        context = ApplicationProvider.getApplicationContext()
+        seedNotificationReplyCipherForTests()
+        fixture = appFixture()
+        host = NotificationWorkerTestApplication(context, fixture.appState)
+        WorkManagerTestInitHelper.initializeTestWorkManager(
+            context,
+            Configuration
+                .Builder()
+                .setExecutor(SynchronousExecutor())
+                .setWorkerFactory(
+                    object : WorkerFactory() {
+                        override fun createWorker(
+                            appContext: Context,
+                            workerClassName: String,
+                            workerParameters: WorkerParameters,
+                        ): ListenableWorker = NotificationReplyWorker(host, workerParameters)
+                    },
+                ).build(),
+        )
+    }
+
+    /** Restores process-wide timing and cancels queued work. */
+    @After
+    fun tearDown() {
+        NotificationReplyDismissTiming.retryDelayMillis = REPLY_DISMISS_RETRY_DELAY_MS
+        NotificationReplyDismissTiming.settleMillis = REPLY_DISMISS_SETTLE_MS
+        NotificationReplyHandoffTiming.pollMillis = FORWARD_PUBLISH_STATUS_POLL_MILLIS
+        NotificationReplyHandoffTiming.timeoutMillis = FORWARD_PUBLISH_ADMISSION_MILLIS
+        fixture.close()
+        WorkManager.getInstance(context).cancelAllWork()
+    }
+
+    /** App Lock refuses the send, and the text joins what the chat's draft already holds, without a network. */
+    @Test
+    fun appLockRefusalAddsTheReplyToTheExistingDraftWithoutSending() =
+        runTest {
+            val attachment =
+                MessageDraftAttachmentFfi(
+                    "file",
+                    "note.txt",
+                    "text/plain",
+                    byteArrayOf(1),
+                    null,
+                    null,
+                    null,
+                    emptyList(),
+                )
+            drafts.drafts[chat] =
+                MessageDraftFfi(chat.second, "already here", "quoted", listOf(attachment), 1L, 2L)
+            fixture.appState.setAppLockScreenVisibleForTest(true)
+
+            submitReply("typed in the shade")
+            awaitQueuedReply()
+
+            val saved = drafts.drafts.getValue(chat)
+            assertEquals("already here\ntyped in the shade", saved.content)
+            assertEquals("quoted", saved.replyToMessageIdHex)
+            assertEquals(listOf(attachment), saved.mediaAttachments)
+            assertEquals(1, drafts.saves)
+            assertEquals(0, fixture.sendTextCalls.get())
+            assertNotice(R.string.notification_reply_saved_as_draft)
+        }
+
+    /** A process that dies after the save and before its receipt does not add the text again. */
+    @Test
+    fun replayInANewProcessKeepsOneCopy() =
+        runTest {
+            fixture.appState.setAppLockScreenVisibleForTest(true)
+            submitReply("only once")
+            val finished = awaitQueuedReply()
+            NotificationReplyCompletionStore
+                .create(context)
+                .forget(listOf(NotificationReplyWorker.notificationReplyCompletionKey(finished)))
+
+            appFixture().use { restarted ->
+                restarted.appState.setAppLockScreenVisibleForTest(true)
+                val replay =
+                    TestListenableWorkerBuilder
+                        .from<NotificationReplyWorker>(
+                            NotificationWorkerTestApplication(context, restarted.appState),
+                            NotificationReplyWorker::class.java,
+                        ).setId(finished)
+                        .setRunAttemptCount(1)
+                        .setInputData(queuedInput(finished))
+                        .build()
+                pumpingMainLooper { replay.doWork() }
+            }
+
+            assertEquals("only once", drafts.drafts.getValue(chat).content)
+            assertEquals(1, drafts.saves)
+        }
+
+    /** When the draft cannot be saved, the user still gets the unlock instruction. */
+    @Test
+    fun failedSaveKeepsTheUnlockNotice() =
+        runTest {
+            drafts.failBeforeSaveCount = Int.MAX_VALUE
+            fixture.appState.setAppLockScreenVisibleForTest(true)
+
+            submitReply("typed in the shade")
+            awaitQueuedReply()
+
+            assertTrue(drafts.drafts.isEmpty())
+            assertNotice(R.string.notification_action_unlock_required)
+        }
+
+    /** A private key is dropped before anything is queued, also while App Lock refuses the send. */
+    @Test
+    fun refusedReplyWithAPrivateKeyIsNeverStored() =
+        runTest {
+            fixture.appState.setAppLockScreenVisibleForTest(true)
+
+            submitReply("nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5")
+
+            assertTrue(queuedReplies().isEmpty())
+            assertTrue(drafts.drafts.isEmpty())
+            assertNotice(R.string.notification_reply_secret_blocked)
+        }
+
+    /** An accepted reply that MDK rejects for good is kept the same way. */
+    @Test
+    fun finallyRejectedReplyMovesToTheDraft() =
+        runTest {
+            fixture.bootstrap()
+            sendFailure = MarmotKitException.Publish("rejected")
+            sendStatus = LocalSendStatusFfi.RefusedNewMembers
+
+            assertEquals(Result.failure(), runAcceptedReply("never sent"))
+
+            assertEquals("never sent", drafts.drafts.getValue(chat).content)
+            assertNotice(R.string.notification_reply_saved_as_draft)
+        }
+
+    /** A reply that may have been delivered is not offered again. */
+    @Test
+    fun unconfirmedDeliveryLeavesTheDraftAlone() =
+        runTest {
+            fixture.bootstrap()
+            sendStatus = LocalSendStatusFfi.Queued("ab".repeat(32))
+            val workId = UUID.randomUUID()
+
+            val results = List(NOTIFICATION_ACTION_MAX_ATTEMPTS) { runAcceptedReply("maybe sent", workId) }
+
+            assertEquals(Result.failure(), results.last())
+            assertNull(drafts.drafts[chat])
+            assertNotice(R.string.delivery_not_confirmed)
+        }
+
+    /** One app process over the shared draft store. */
+    private fun appFixture() =
+        NotificationBootstrapTestFixture(
+            context = context,
+            accounts =
+                listOf(
+                    AccountSummaryFfi(
+                        label = "account-a",
+                        accountIdHex = "aa".repeat(32),
+                        localSigning = true,
+                        externalSigning = false,
+                        signedOut = false,
+                        running = true,
+                        unlinked = false,
+                    ),
+                ),
+            emitStartupNotification = false,
+            onSendTextWithClientToken = { _, _, _, token ->
+                sendFailure?.let { throw it }
+                LocalSendAcceptanceFfi(token, "ab".repeat(32))
+            },
+            onLocalSendStatus = { _, _, _ -> sendStatus },
+            messageDraftRepository =
+                MessageDraftRepository(drafts, EditorSessionStore(NoOpEditorStringStore), Dispatchers.IO),
+        )
+
+    /** Delivers a direct reply from an unlocked phone through the production receiver. */
+    private fun submitReply(text: String) {
+        val intent = Intent(context, NotificationActionReceiver::class.java)
+        NotificationActions.applyToIntent(
+            intent,
+            action.kind,
+            NotificationActionTarget(action.target, action.notificationTag, action.notificationId),
+        )
+        val key = NotificationActions.KEY_TEXT_REPLY
+        RemoteInput.addResultsToIntent(
+            arrayOf(RemoteInput.Builder(key).build()),
+            intent,
+            Bundle().apply { putCharSequence(key, text) },
+        )
+        val finishes = AtomicInteger(0)
+        NotificationActionReceiver().launchActionOrchestration(
+            appContext = host,
+            action = action,
+            intent = intent,
+            finish = { finishes.incrementAndGet() },
+            deviceLocked = { false },
+        )
+        awaitCondition {
+            shadowOf(Looper.getMainLooper()).idle()
+            finishes.get() == 1
+        }
+    }
+
+    /** Waits for the single queued reply to end and returns its id. */
+    private suspend fun awaitQueuedReply(): UUID {
+        assertEquals("the refused reply must be queued", 1, queuedReplies().size)
+        awaitWorkerCondition("the queued reply must finish") { queuedReplies().single().state.isFinished }
+        return queuedReplies().single().id
+    }
+
+    /** Every reply request in the queue, finished or not. */
+    private fun queuedReplies(): List<WorkInfo> {
+        val replies = WorkManager.getInstance(context).getWorkInfosByTag(NotificationReplyWorker::class.java.name)
+        return replies.get()
+    }
+
+    /** The user was last told [notice], which never contains the reply text. */
+    private fun assertNotice(
+        @StringRes notice: Int,
+    ) = assertEquals(context.getString(notice), ShadowToast.getTextOfLatestToast())
+
+    /** The input WorkManager stored for [id], as a restarted process would read it. */
+    private fun queuedInput(id: UUID) =
+        checkNotNull(
+            WorkManagerImpl.getInstance(context).workDatabase.workSpecDao().getWorkSpec(id.toString()),
+        ).input
+
+    /** Runs one attempt of a reply that was accepted while the app was unlocked. */
+    private suspend fun runAcceptedReply(
+        text: String,
+        id: UUID = UUID.randomUUID(),
+    ): Result {
+        val worker =
+            TestListenableWorkerBuilder
+                .from<NotificationReplyWorker>(host, NotificationReplyWorker::class.java)
+                .setId(id)
+                .setInputData(
+                    NotificationReplyWorker.notificationReplyInputData(
+                        action,
+                        NotificationReplyCipher.create().encrypt(text, id, action),
+                    ),
+                ).build()
+        return pumpingMainLooper { worker.doWork() }
+    }
+}

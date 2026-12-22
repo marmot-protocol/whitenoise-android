@@ -905,6 +905,7 @@
     <string name="toast_chat_still_loading">Este chat todavía se está cargando. Inténtalo de nuevo en un momento.</string>
     <string name="toast_send_membership_verifying">Verificando tu pertenencia al grupo — tu mensaje no se envió. Se conservó en el cuadro de texto; inténtalo de nuevo en un momento.</string>
     <string name="notification_action_unlock_required">Desbloquea White Noise e inténtalo de nuevo.</string>
+    <string name="notification_reply_saved_as_draft">No se envió. Tu respuesta está guardada como borrador en el chat.</string>
     <string name="notification_action_device_unlock_required">Desbloquea el dispositivo e inténtalo de nuevo.</string>
     <string name="notification_mark_read_app_unlock_required">Abre y desbloquea White Noise para marcar este chat como leído.</string>
     <string name="toast_reaction_failed">La reacción falló</string>

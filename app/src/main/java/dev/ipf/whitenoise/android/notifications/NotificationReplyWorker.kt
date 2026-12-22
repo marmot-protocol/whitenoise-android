@@ -11,9 +11,11 @@ import androidx.work.await
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ensureNotificationActionRuntimeReady
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.state.saveUnsentNotificationReply
 import dev.ipf.whitenoise.android.state.sendNotificationReply
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -36,9 +38,10 @@ internal sealed interface NotificationReplyInput {
     data object Malformed : NotificationReplyInput
 }
 
-/** The decoded action plus the completion and retry state shared by every step of one reply attempt. */
+/** The decoded action and reply plus the completion and retry state shared by every step of one reply attempt. */
 private class ReplyAttemptContext(
     val action: NotificationAction,
+    val reply: String,
     val containsLegacyPlaintext: Boolean,
     val completionStore: NotificationReplyCompletionStore,
     val completionKey: String,
@@ -85,6 +88,7 @@ class NotificationReplyWorker(
         val attempt =
             ReplyAttemptContext(
                 action,
+                reply,
                 containsLegacyPlaintext,
                 completionStore,
                 completionKey,
@@ -104,17 +108,32 @@ class NotificationReplyWorker(
         }
         when (completionStore.abandonedOutcome(completionKey)) {
             NotificationReplyAbandonedOutcome.Success -> return Result.success().also { retryStore.clear(retryKey) }
-            NotificationReplyAbandonedOutcome.Failure -> {
-                // Crash recovery: the abandon marker persisted but the process
-                // died before the failure was surfaced. Re-surface it here so
-                // the replay doesn't swallow the user's only failure signal.
-                surfaceNotificationReplyFailure(applicationContext, action, R.string.toast_send_failed)
-                return Result.failure().also { retryStore.clear(retryKey) }
-            }
+            NotificationReplyAbandonedOutcome.Failure -> return resurfacedFailureResult(attempt)
             null -> Unit
         }
-        return executeReplyAttempt(application, attempt, reply)
+        return if (inputData.getBoolean(KEY_DRAFT_ONLY, false)) {
+            refusedReplyResult(attempt)
+        } else {
+            executeReplyAttempt(application, attempt, reply)
+        }
     }
+
+    /**
+     * Crash recovery: the abandon marker persisted but the process died before the failure was surfaced.
+     * Re-surfaces it so the replay doesn't swallow the user's only failure signal.
+     */
+    private suspend fun resurfacedFailureResult(attempt: ReplyAttemptContext): Result {
+        surfaceNotificationReplyFailure(applicationContext, attempt.action, R.string.toast_send_failed)
+        return Result.failure().also { attempt.retryStore.clear(attempt.retryKey) }
+    }
+
+    /** Ends a reply that App Lock refused: it goes to the chat's draft and is never sent from here (#5977). */
+    private suspend fun refusedReplyResult(attempt: ReplyAttemptContext): Result =
+        finalizeReplyFailure(
+            attempt = attempt,
+            failureReason = "app lock refused the reply",
+            notice = R.string.notification_action_unlock_required,
+        )
 
     @Suppress("CyclomaticComplexMethod", "ReturnCount")
     /** Runs one send attempt for an already decoded reply, honoring App Lock, the attempt budget, and recovery. */
@@ -294,7 +313,13 @@ class NotificationReplyWorker(
                 NotificationReplySendOutcome.ContainsSecret -> R.string.notification_reply_secret_blocked
                 else -> R.string.toast_send_failed
             }
-        return finalizeReplyFailure(attempt, failureReason = reason, notice = notice)
+        // A legacy attempt can end while its commit state is still unknown.
+        val recovery = attempt.completionStore.recoveryLookup(attempt.completionKey)
+        val knownUnsent =
+            outcome != NotificationReplySendOutcome.RetryableFailure ||
+                recovery is NotificationReplyRecoveryLookup.TokenAttempt ||
+                recovery is NotificationReplyRecoveryLookup.NotStarted
+        return finalizeReplyFailure(attempt, failureReason = reason, notice = notice, knownUnsent = knownUnsent)
     }
 
     /** Defers encrypted work while locked and retires a terminal receipt only after resolving prior acceptance. */
@@ -314,16 +339,23 @@ class NotificationReplyWorker(
                     attempt = attempt,
                     failureReason = "app lock prevented send",
                     notice = R.string.notification_action_unlock_required,
+                    knownUnsent = true,
                 )
             }
         }
 
-    /** Records the reply as abandoned, then restores the card with [notice] so the user can try again. */
+    /**
+     * Gives up on sending: puts a [knownUnsent] reply in the chat's draft, records it as abandoned, then restores
+     * the card. The card says where the text is, or shows [notice] when it could not be saved. A reply with a started
+     * attempt may have been sent, so it is not offered again unless the caller has ruled that out.
+     */
     private suspend fun finalizeReplyFailure(
         attempt: ReplyAttemptContext,
         failureReason: String? = null,
         @StringRes notice: Int = R.string.toast_send_failed,
+        knownUnsent: Boolean = !attempt.completionStore.hasStarted(attempt.completionKey),
     ): Result {
+        val savedAsDraft = knownUnsent && saveReplyAsDraft(attempt)
         // Only persist the abandon marker once we're actually giving up (off the
         // worker thread); if it can't be recorded, retry encrypted work to preserve crash recovery.
         val persisted =
@@ -342,8 +374,27 @@ class NotificationReplyWorker(
             "group=${attempt.action.target.groupIdHex.take(8)}"
         }
         attempt.retryStore.clear(attempt.retryKey)
-        surfaceNotificationReplyFailure(applicationContext, attempt.action, notice)
+        surfaceNotificationReplyFailure(
+            applicationContext,
+            attempt.action,
+            if (savedAsDraft) R.string.notification_reply_saved_as_draft else notice,
+        )
         return Result.failure()
+    }
+
+    /** Puts the unsent reply in its chat's draft. A reply holding a private key is dropped, never stored. */
+    private suspend fun saveReplyAsDraft(attempt: ReplyAttemptContext): Boolean {
+        val application = applicationContext as? WhiteNoiseApplication
+        if (application == null || OutgoingSecretDetector.detect(attempt.reply) != null) return false
+        return runCatchingCancellable {
+            application.appState.saveUnsentNotificationReply(
+                target = attempt.action.target,
+                requestKey = attempt.completionKey,
+                text = attempt.reply,
+                replayed = runAttemptCount > 0,
+            )
+        }.onFailure { Log.w(TAG, "notification_reply_draft_save_failed") }
+            .getOrDefault(false)
     }
 
     /** Clears Android's direct-reply lifetime extension via same-generation re-post, then cancels matching cards. */
@@ -396,19 +447,22 @@ class NotificationReplyWorker(
         private const val KEY_LEGACY_REPLY = "reply"
         private const val KEY_REPLY_IV = "reply_iv"
         private const val KEY_REPLY_CIPHERTEXT = "reply_ciphertext"
+        private const val KEY_DRAFT_ONLY = "reply_draft_only"
         private const val COMPLETION_KEY_PREFIX = "notification_reply_"
 
+        /** Queues [reply], sealed for this request, to be sent, or only saved to the chat's draft if [draftOnly]. */
         suspend fun enqueue(
             context: Context,
             action: NotificationAction,
             reply: String,
+            draftOnly: Boolean = false,
         ): Boolean =
             enqueueNotificationAction(TAG, "notification_reply_enqueue_failed") {
                 val requestId = UUID.randomUUID()
                 val encryptedReply = NotificationReplyCipher.create().encrypt(reply, requestId, action)
                 WorkManager
                     .getInstance(context.applicationContext)
-                    .enqueue(notificationReplyRequest(action, requestId, encryptedReply))
+                    .enqueue(notificationReplyRequest(action, requestId, encryptedReply, draftOnly))
                     .await()
                 true
             }
@@ -450,20 +504,28 @@ class NotificationReplyWorker(
             operationFailureAttempt: Int,
         ): Boolean = shouldRetryNotificationCryptoFailure(failure, operationFailureAttempt)
 
+        /** The work for one reply. Saving a draft is local, so [draftOnly] work does not wait for a network. */
         internal fun notificationReplyRequest(
             action: NotificationAction,
             requestId: UUID,
             encryptedReply: EncryptedNotificationReply,
+            draftOnly: Boolean = false,
         ) = notificationActionWorkRequest<NotificationReplyWorker>(
             action = action,
-            input = notificationReplyInputData(action, encryptedReply),
+            input = notificationReplyInputData(action, encryptedReply, draftOnly),
             requestId = requestId,
+            requireNetwork = !draftOnly,
         )
 
+        /** Encodes one sealed reply, marking work that may only save it as a draft. */
         internal fun notificationReplyInputData(
             action: NotificationAction,
             encryptedReply: EncryptedNotificationReply,
-        ): Data = NotificationActionWorkData.encodeEncrypted(action, KEY_REPLY_IV, KEY_REPLY_CIPHERTEXT, encryptedReply)
+            draftOnly: Boolean = false,
+        ): Data =
+            NotificationActionWorkData.encodeEncrypted(action, KEY_REPLY_IV, KEY_REPLY_CIPHERTEXT, encryptedReply) {
+                if (draftOnly) putBoolean(KEY_DRAFT_ONLY, true)
+            }
 
         internal fun notificationReplyFromInput(data: Data): NotificationReplyInput {
             val encrypted = NotificationActionWorkData.decodeEncrypted(data, KEY_REPLY_IV, KEY_REPLY_CIPHERTEXT)
