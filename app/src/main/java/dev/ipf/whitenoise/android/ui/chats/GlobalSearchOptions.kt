@@ -107,10 +107,7 @@ internal fun rememberChatListSearchFilterOptions(
     selfLabel: String,
     onGlobalSearchStateChange: ((GlobalSearchState) -> GlobalSearchState) -> Unit,
 ): GlobalSearchFilterOptions {
-    val folders =
-        remember(accountFolders) {
-            accountFolders.map { GlobalSearchFolderOption(it.id, chatFolderDisplayName(it)) }
-        }
+    val folders = accountFolders.map { GlobalSearchFolderOption(it.id, chatFolderDisplayName(it)) }
     val chatChoices =
         remember(sourceList, globalSearchState.chatTypeFilters, effectiveFolderChatIds) {
             restrictToChatIds(

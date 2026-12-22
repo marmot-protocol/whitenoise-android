@@ -144,14 +144,20 @@ class ChatsAndSearchHotPathPerfTest {
         assertEquals(listOf(wantedId), observed.map { it.group.groupIdHex })
     }
 
-    /** The first populated Chats frame skips message search presentation until Search opens. */
+    /** The first populated Chats frame skips Search options, complete scope, and message results until Search opens. */
     @Test
     fun firstChatsFrameSkipsClosedSearchPresentation() {
         val model = OffWindowActionFixture(scope).also { fixture = it }
         model.controller.applyChatListRow(model.row.get())
         val search = mutableStateOf(GlobalSearchState())
+        val searchComposables =
+            setOf(
+                "rememberChatListSearchFilterOptions",
+                "rememberGlobalSearchCompleteScope",
+                "globalSearchMessagePresentation",
+            )
         val closedRuns =
-            countComposableRuns("globalSearchMessagePresentation") {
+            countComposableRuns(searchComposables) {
                 rule.setContent {
                     if (mounted.value) {
                         WhiteNoiseTheme {
@@ -169,13 +175,17 @@ class ChatsAndSearchHotPathPerfTest {
                 rule.onNodeWithTag("chat.row.$ACTION_SURVIVOR").assertIsDisplayed()
                 rule.onNodeWithTag("chat.row.$ACTION_TARGET").assertIsDisplayed()
             }
-        assertEquals(0, closedRuns)
+        closedRuns.forEach { (name, runs) ->
+            assertEquals("Closed Search must skip $name on the first populated frame", 0, runs)
+        }
         val openedRuns =
-            countComposableRuns("globalSearchMessagePresentation") {
+            countComposableRuns(searchComposables) {
                 rule.runOnIdle { search.value = GlobalSearchTransitions.openSearch(search.value) }
                 rule.waitForIdle()
             }
-        assertTrue("opening Search must prepare its message result presentation", openedRuns > 0)
+        openedRuns.forEach { (name, runs) ->
+            assertTrue("Opening Search must run $name", runs > 0)
+        }
     }
 
     /** Switching folders and closing search reuse the prepared account-wide unread snapshot without extra FFI reads. */
