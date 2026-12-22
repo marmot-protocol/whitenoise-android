@@ -24,6 +24,15 @@ internal data class TranslationSource(
     val incomingRecordedAt: ULong? = null,
 )
 
+/** Names a message, its revision and the target without its text, so it may be remembered after the message expires. */
+private data class TranslationAttempt(
+    val messageId: String,
+    val revision: String,
+    val target: String,
+) {
+    constructor(source: TranslationSource) : this(source.messageId, source.revision, source.target)
+}
+
 internal data class TranslationRendition(
     val text: String,
     val showTranslation: Boolean = true,
@@ -52,7 +61,7 @@ internal class ConversationTranslationSession(
     private val explicit = mutableSetOf<TranslationSource>()
 
     // Messages whose language the translator could not detect, so their rows do not ask again on their own.
-    private val undetectable = LinkedHashSet<TranslationSource>()
+    private val undetectable = LinkedHashSet<TranslationAttempt>()
     private val slots = Semaphore(2)
     var epoch by mutableStateOf(0L)
         private set
@@ -72,7 +81,7 @@ internal class ConversationTranslationSession(
         val occupied = source in pending || source in renditions || pending.size >= pendingLimit
         // Automatic work also stops while the translator is failing, and never repeats an undetectable message.
         val translatorFailed = failure != null && failure != TranslationFailure.DETECTION
-        val declined = automatic && (translatorFailed || source in undetectable)
+        val declined = automatic && (translatorFailed || TranslationAttempt(source) in undetectable)
         val admitted = ownerCurrent() && !occupied && !declined
         if (!automatic && (admitted || source in pending)) explicit += source
         if (!admitted) return
@@ -145,7 +154,8 @@ internal class ConversationTranslationSession(
             failure = cause
             return
         }
-        if (undetectable.add(source) && undetectable.size > MAX_UNDETECTABLE) undetectable.remove(undetectable.first())
+        undetectable.add(TranslationAttempt(source))
+        if (undetectable.size > MAX_UNDETECTABLE) undetectable.remove(undetectable.first())
         if (source in explicit && failure == null) failure = cause
     }
 
