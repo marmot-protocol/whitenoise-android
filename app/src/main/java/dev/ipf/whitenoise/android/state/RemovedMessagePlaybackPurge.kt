@@ -56,6 +56,7 @@ internal suspend fun WhiteNoiseAppState.purgeRemovedMessagePlayback(
         val removed = messageIdsHex + purged.map { it.messageIdHex }
         val removedHashes = ciphertextSha256 + purged.mapNotNull { it.ciphertextSha256 }
         purgeMessageSharedPlaintext(appContext, removed, removedHashes)
+        attachmentHandoffs.retireMessages(accountRef, removed, removedHashes)
         withContext(Dispatchers.Main.immediate) {
             val source = VoicePlaybackController.state.value.source
             if (shouldStopVoicePlaybackOnRemoval(source, accountRef, groupIdHex, removed)) {
@@ -179,6 +180,7 @@ internal fun ConversationController.rebindPendingSharedMedia(
     if (tempMessageIdHex.equals(confirmedMessageIdHex, ignoreCase = true) && references.isEmpty()) return
     val hashes = references.map { it.ciphertextSha256 }
     recordPendingSharedMediaRebind(tempMessageIdHex, confirmedMessageIdHex, hashes)
+    appState.attachmentHandoffs.rebindMessageId(tempMessageIdHex, confirmedMessageIdHex, hashes)
     appState.mutationsScope.launch {
         rebindSharedMediaMessageId(appState.appContext, tempMessageIdHex, confirmedMessageIdHex, hashes)
     }
@@ -198,6 +200,7 @@ internal suspend fun ConversationController.rebindPendingSharedMediaNow(
     if (tempMessageIdHex.equals(confirmedMessageIdHex, ignoreCase = true) && references.isEmpty()) return
     val hashes = references.map { it.ciphertextSha256 }
     recordPendingSharedMediaRebind(tempMessageIdHex, confirmedMessageIdHex, hashes)
+    appState.attachmentHandoffs.rebindMessageId(tempMessageIdHex, confirmedMessageIdHex, hashes)
     withContext(NonCancellable) {
         rebindSharedMediaMessageId(appState.appContext, tempMessageIdHex, confirmedMessageIdHex, hashes)
     }

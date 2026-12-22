@@ -59,17 +59,28 @@ internal class AgentTranscriptHarness {
         return state
     }
 
-    /** A chat with the agent alone, or a group where another person is present too. */
+    /**
+     * A chat with the agent alone, or a group where another person is present too. A [direct] chat with the agent alone
+     * is unnamed, so it presents as a direct message.
+     */
     fun controller(
         appState: WhiteNoiseAppState,
         group: Boolean,
+        direct: Boolean = false,
     ): ConversationController {
         val memberIds =
             listOfNotNull(AgentRecordingFixtures.VIEWER_ID, AgentRecordingFixtures.AGENT_ID, OTHER_ID.takeIf { group })
         val controller =
             ConversationController(
                 appState = appState,
-                initialGroup = group(if (group) "whitenoise-android" else "Agent"),
+                initialGroup =
+                    group(
+                        when {
+                            group -> "whitenoise-android"
+                            direct -> ""
+                            else -> "Agent"
+                        },
+                    ),
                 groupRosterReader = { _, _ -> roster(memberIds.map(::member)) },
             )
         runBlocking { controller.retryMembers() }

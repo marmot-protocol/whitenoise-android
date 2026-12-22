@@ -61,10 +61,10 @@ internal fun MediaVideoGridTile(
 ) {
     val context = LocalContext.current
     val epoch = reference.sourceEpoch
+    val probe = rememberOwnedVideoProbe(controller, cacheFileProbe, videoFileResolver)
     val cacheAvailability =
-        rememberCachedVideoAttachmentFileState(context, messageIdHex, attachmentIndex, reference, cacheFileProbe)
+        rememberCachedVideoAttachmentFileState(context, messageIdHex, attachmentIndex, reference, probe)
     var localFile by cacheAvailability.file
-    val openingLabel = stringResource(R.string.media_opening)
     val tapScope = rememberCoroutineScope()
     val automaticDownloadsPaused = controller.automaticEncryptedAttachmentDownloadsPaused(sender.ifBlank { null })
     val load =
@@ -167,7 +167,7 @@ internal fun MediaVideoGridTile(
                 failed = state.failed,
                 cacheProbeReady = load.cacheProbeReady,
                 startDownload = load.startDownload,
-                openingLabel = openingLabel,
+                openingLabel = stringResource(R.string.media_opening),
                 modifier = Modifier.align(Alignment.Center),
             )
         }

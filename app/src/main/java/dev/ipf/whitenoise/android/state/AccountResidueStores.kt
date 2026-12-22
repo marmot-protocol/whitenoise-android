@@ -92,7 +92,11 @@ internal class AccountResidueMatch private constructor(
 /** One device-local store with entries keyed by account. */
 internal class AccountResidueStore(
     val removeAccounts: (AccountResidueMatch) -> Unit,
-)
+    val removeAccountsIfCurrent: ((AccountResidueMatch, () -> Boolean) -> Unit)?,
+) {
+    /** Creates a residue store whose cleanup runs inside the account-list lifetime guard. */
+    constructor(removeAccounts: (AccountResidueMatch) -> Unit) : this(removeAccounts, null)
+}
 
 /**
  * Every store keyed by account that has no cleanup of its own. Sign Out & Wipe clears the departing account here,
@@ -103,6 +107,10 @@ internal class AccountResidueStore(
  */
 internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore> =
     listOf(
+        AccountResidueStore(
+            removeAccounts = { attachmentRemovalJournal.removeAccounts(it) },
+            removeAccountsIfCurrent = { match, isCurrent -> attachmentRemovalJournal.removeAccounts(match, isCurrent) },
+        ),
         AccountResidueStore { chatFolderPreferences.removeAccounts(it::trimmedLabel) },
         AccountResidueStore { chatMutePreferences.removeAccounts(remove = it::trimmedLabel) },
         AccountResidueStore { defaultDisappearingMessagesPreferences.removeAccounts(it::trimmedLabel) },

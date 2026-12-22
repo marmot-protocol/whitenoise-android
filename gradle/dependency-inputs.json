@@ -11,11 +11,6 @@
     ":app project coreLibraryDesugaring",
     ":app project detekt",
     ":app project detektPlugins",
-    ":app project devPlayBenchmarkReleaseAndroidTestAnnotationProcessorClasspath",
-    ":app project devPlayBenchmarkReleaseAndroidTestCompileClasspath",
-    ":app project devPlayBenchmarkReleaseAndroidTestImplementationDependenciesMetadata",
-    ":app project devPlayBenchmarkReleaseAndroidTestLintChecksClasspath",
-    ":app project devPlayBenchmarkReleaseAndroidTestRuntimeClasspath",
     ":app project devPlayBenchmarkReleaseAnnotationProcessorClasspath",
     ":app project devPlayBenchmarkReleaseCompileClasspath",
     ":app project devPlayBenchmarkReleaseImplementationDependenciesMetadata",
@@ -54,11 +49,6 @@
     ":app project devPlayNonMinifiedReleaseUnitTestImplementationDependenciesMetadata",
     ":app project devPlayNonMinifiedReleaseUnitTestLintChecksClasspath",
     ":app project devPlayNonMinifiedReleaseUnitTestRuntimeClasspath",
-    ":app project devZapstoreBenchmarkReleaseAndroidTestAnnotationProcessorClasspath",
-    ":app project devZapstoreBenchmarkReleaseAndroidTestCompileClasspath",
-    ":app project devZapstoreBenchmarkReleaseAndroidTestImplementationDependenciesMetadata",
-    ":app project devZapstoreBenchmarkReleaseAndroidTestLintChecksClasspath",
-    ":app project devZapstoreBenchmarkReleaseAndroidTestRuntimeClasspath",
     ":app project devZapstoreBenchmarkReleaseAnnotationProcessorClasspath",
     ":app project devZapstoreBenchmarkReleaseCompileClasspath",
     ":app project devZapstoreBenchmarkReleaseImplementationDependenciesMetadata",
@@ -103,7 +93,6 @@
     ":app project kotlinCompilerClasspath",
     ":app project kotlinCompilerPluginClasspath",
     ":app project kotlinCompilerPluginClasspathDevPlayBenchmarkRelease",
-    ":app project kotlinCompilerPluginClasspathDevPlayBenchmarkReleaseAndroidTest",
     ":app project kotlinCompilerPluginClasspathDevPlayBenchmarkReleaseUnitTest",
     ":app project kotlinCompilerPluginClasspathDevPlayDebug",
     ":app project kotlinCompilerPluginClasspathDevPlayDebugAndroidTest",
@@ -111,7 +100,6 @@
     ":app project kotlinCompilerPluginClasspathDevPlayNonMinifiedRelease",
     ":app project kotlinCompilerPluginClasspathDevPlayNonMinifiedReleaseUnitTest",
     ":app project kotlinCompilerPluginClasspathDevZapstoreBenchmarkRelease",
-    ":app project kotlinCompilerPluginClasspathDevZapstoreBenchmarkReleaseAndroidTest",
     ":app project kotlinCompilerPluginClasspathDevZapstoreBenchmarkReleaseUnitTest",
     ":app project kotlinCompilerPluginClasspathDevZapstoreDebug",
     ":app project kotlinCompilerPluginClasspathDevZapstoreDebugAndroidTest",
@@ -361,15 +349,15 @@
   ],
   "files": {
     "app/buildscript-gradle.lockfile": "e4a6c3491a87c07fba697ac1da0e01cc29dde400f5d3a08031a0c7b46961f9f9",
-    "app/gradle.lockfile": "ddc81459eaf33fdb1aac3b70379e43de3335180f01be69fcfa987697f878ac82",
+    "app/gradle.lockfile": "a118dd42cf9655bb6f2de7e4fd6c2c33154f8469ce7c3f3c6c714b5406c07ce9",
     "benchmark/buildscript-gradle.lockfile": "e4a6c3491a87c07fba697ac1da0e01cc29dde400f5d3a08031a0c7b46961f9f9",
     "benchmark/gradle.lockfile": "769618d256d46f0908eb42693eafcd53a6dcbdad80dc6c5d5b5202235d813c7b",
     "buildscript-gradle.lockfile": "93771c01972909e291477f5d2f17fe2f1dff0acb59cd9315bf2816ecf53a602f",
     "cryptoBenchmark/buildscript-gradle.lockfile": "e4a6c3491a87c07fba697ac1da0e01cc29dde400f5d3a08031a0c7b46961f9f9",
     "cryptoBenchmark/gradle.lockfile": "75ae3de59a4d66742afcc30581068efaf15be90bab2fa55fc3fb5d58d1cf6567",
     "fuzz/buildscript-gradle.lockfile": "e4a6c3491a87c07fba697ac1da0e01cc29dde400f5d3a08031a0c7b46961f9f9",
-    "fuzz/gradle.lockfile": "31404e13b187ab20c17e19bedf12066b25823c23e8670147c4ea46c65ae4cbd0",
-    "gradle/verification-metadata.xml": "53a822b4717c30e2f06984e1b74c5f504404e3ae2cd9d5b04cf68ab6294d532a",
+    "fuzz/gradle.lockfile": "febbbb91b87db13502e8b7aad0ee5f9a3c0f49ee5dd3e77427518cf893b7454e",
+    "gradle/verification-metadata.xml": "4b5cc201aac590434798e26f45e7b2c19fbaa4894e0ef36b6373737e5438b5a0",
     "settings-gradle.lockfile": "e58bb2ed80db9f829601a658d7c33b9802eb7d2191c31e79c28e01f14c225926"
   },
   "post_lock_selection": [
@@ -901,13 +889,13 @@
     }
   ],
   "reviewed_from": {
-    "evidence": "https://github.com/marmot-protocol/whitenoise-android/actions/runs/49593753907/artifacts/16905488971",
+    "evidence": "https://github.com/marmot-protocol/whitenoise-android/actions/runs/50938609581/artifacts/17497917039",
     "repository": "marmot-protocol/whitenoise-android",
     "retained": {
       "path": "gradle/dependency-evidence/capture.json",
-      "sha256": "8ac6b4459dbc05e8f9633dd22e0388027c1efa57b66454c7c6f4653b4ecc960d"
+      "sha256": "8e0831d36bb39a1a37694a63d33e09550ff8d5d76f64e9cb7a8d76a4e7ec650c"
     },
-    "source_sha": "9e7dd5d928d6ca120b083ea88b13833035964b75"
+    "source_sha": "b05970b294f10d9d1f2898cf5c1f79103a6df931"
   },
   "schema": 1,
   "supplemental_tools": {
@@ -4111,6 +4099,8 @@
     "org.jlleitschuh.gradle:ktlint-gradle:15.0.1/ktlint-gradle-15.0.1.pom": "https://plugins.gradle.org/m2/org/jlleitschuh/gradle/ktlint-gradle/15.0.1/ktlint-gradle-15.0.1.pom",
     "org.json:json:20260814/json-20260814.jar": "https://repo.maven.apache.org/maven2/org/json/json/20260814/json-20260814.jar",
     "org.json:json:20260814/json-20260814.pom": "https://repo.maven.apache.org/maven2/org/json/json/20260814/json-20260814.pom.sha256",
+    "org.json:json:20261213/json-20261213.jar": "https://repo.maven.apache.org/maven2/org/json/json/20261213/json-20261213.jar",
+    "org.json:json:20261213/json-20261213.pom": "https://repo.maven.apache.org/maven2/org/json/json/20261213/json-20261213.pom.sha256",
     "org.jsoup:jsoup:1.24.1/jsoup-1.24.1.jar": "https://repo.maven.apache.org/maven2/org/jsoup/jsoup/1.24.1/jsoup-1.24.1.jar",
     "org.jsoup:jsoup:1.24.1/jsoup-1.24.1.pom": "https://repo.maven.apache.org/maven2/org/jsoup/jsoup/1.24.1/jsoup-1.24.1.pom.sha256",
     "org.jspecify:jspecify:0.3.0/jspecify-0.3.0.jar": "https://repo.maven.apache.org/maven2/org/jspecify/jspecify/0.3.0/jspecify-0.3.0.jar.sha256",

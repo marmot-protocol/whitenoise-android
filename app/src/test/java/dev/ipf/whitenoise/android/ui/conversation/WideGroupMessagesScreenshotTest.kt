@@ -95,13 +95,13 @@ class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
         captureChatsSettings("wide_group_messages_chats_settings_light", dark = false, amoled = false, enabled = true)
     }
 
-    /** The per-group inline switch and reset action on AMOLED. */
+    /** The per-group inline switch and its in-row reset button on AMOLED. */
     @Test
     fun perGroupSwitchAndResetAmoled() {
         capturePerGroupSwitchReset("wide_group_messages_switch_reset_amoled", dark = true, amoled = true)
     }
 
-    /** The per-group inline switch and reset action in the light theme. */
+    /** The per-group inline switch and its in-row reset button in the light theme. */
     @Test
     fun perGroupSwitchAndResetLight() {
         capturePerGroupSwitchReset("wide_group_messages_switch_reset_light", dark = false, amoled = false)
@@ -207,7 +207,7 @@ class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** Captures a group override with its switch and reset action. */
+    /** Captures a group override with its switch and in-row reset button. */
     private fun capturePerGroupSwitchReset(
         name: String,
         dark: Boolean,

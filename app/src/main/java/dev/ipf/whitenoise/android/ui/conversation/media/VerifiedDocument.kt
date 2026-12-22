@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import android.content.Context
+import android.net.Uri
 import dev.ipf.marmotkit.AttachmentDeclaredMatchFfi
 import dev.ipf.marmotkit.AttachmentKindFfi
 import dev.ipf.marmotkit.AttachmentLocalAssetFfi
@@ -7,16 +9,84 @@ import dev.ipf.marmotkit.AttachmentOpenClassFfi
 import dev.ipf.marmotkit.AttachmentVerificationFfi
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.verifiedMime
+import dev.ipf.whitenoise.android.state.OwnedAttachmentHandoff
 import java.io.File
 
 /**
  * Carries the original native verdict to Save and Open, including a delayed installer permission return.
  * Only a non-sensitive, generated path goes on disk. The sender's name is never a path component.
  */
-internal class VerifiedDocument(
+internal open class VerifiedDocument(
     file: File,
     val verification: AttachmentVerificationFfi,
 ) : File(file.path)
+
+/**
+ * Verified MDK attachment handoff lease carried through external open, confirmation, and installer flows
+ * without copying plaintext into `shared_media/`.
+ */
+internal class AttachmentHandoffFile(
+    val handoff: OwnedAttachmentHandoff,
+) : VerifiedDocument(handoff.file, handoff.verification)
+
+/** Releases an undispatched handoff lease when an open flow exits before external activity launch. */
+internal fun File?.releaseHandoffIfUndispatched() {
+    (this as? AttachmentHandoffFile)?.handoff?.releaseIfUndispatched()
+}
+
+/** Validates either a live MDK handoff lease (including empty files) or a legacy shared-cache file. */
+internal fun validatedOpenAttachmentSource(source: File): File? =
+    if (source is AttachmentHandoffFile) {
+        source.takeIf { it.handoff.isActive() && it.isFile && it.length() == it.handoff.byteCount }
+    } else {
+        validatedAttachmentCacheFile(source)
+    }
+
+/** Resolves the opaque-token handoff provider URI for leases or the legacy FileProvider URI for fallbacks. */
+internal fun openAttachmentContentUri(
+    context: Context,
+    source: File,
+): Uri? =
+    if (source is AttachmentHandoffFile) {
+        source.handoff.uri.takeIf { source.handoff.isActive() }
+    } else {
+        fileProviderUri(context.applicationContext, source)
+    }
+
+/** Transfers handoff lease ownership to the coordinator once external launch succeeds. */
+internal fun markOpenAttachmentDispatched(
+    source: File,
+    result: OpenAttachmentResult,
+) {
+    if (result == OpenAttachmentResult.Opened && source is AttachmentHandoffFile) {
+        source.handoff.markDispatched()
+    }
+}
+
+/** Verifies [source] is a ZIP archive containing a binary AndroidManifest.xml with matching declared size. */
+internal fun isValidAndroidPackageArchive(source: File): Boolean =
+    runCatching {
+        java.util.zip.ZipFile(source).use { archive ->
+            val manifest = archive.getEntry("AndroidManifest.xml")?.takeUnless { it.isDirectory } ?: return@use false
+            val header = ByteArray(ANDROID_BINARY_XML_HEADER_BYTES)
+            java.io.DataInputStream(archive.getInputStream(manifest)).use { input ->
+                input.readFully(header)
+            }
+            val declaredSize =
+                (header[4].toLong() and 0xffL) or
+                    ((header[5].toLong() and 0xffL) shl 8) or
+                    ((header[6].toLong() and 0xffL) shl 16) or
+                    ((header[7].toLong() and 0xffL) shl 24)
+            header[0] == 0x03.toByte() &&
+                header[1] == 0x00.toByte() &&
+                header[2] == 0x08.toByte() &&
+                header[ANDROID_BINARY_XML_VERSION_HIGH_INDEX] == 0x00.toByte() &&
+                declaredSize == manifest.size
+        }
+    }.getOrDefault(false)
+
+private const val ANDROID_BINARY_XML_HEADER_BYTES = 8
+private const val ANDROID_BINARY_XML_VERSION_HIGH_INDEX = 3
 
 /** Uses the native extension even when the sender named the file for another application. */
 internal fun File.forVerifiedDocument(verification: AttachmentVerificationFfi?): File {

@@ -891,7 +891,7 @@ class ConversationController(
             },
         )
     internal val inviteStreamScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val attachmentPresentation =
+    internal val attachmentPresentation =
         ConversationAttachmentPresentation(
             appState,
             conversationAccountRef,
@@ -2094,14 +2094,24 @@ class ConversationController(
             requestedMaxEdgePx,
         )
 
-    /** Stores a decoded thumbnail under the pinned cache identity. */
-    fun cacheThumbnail(
+    /** Stores a decoded thumbnail under the pinned cache identity using a pre-read body fence token. */
+    @Suppress("LongParameterList")
+    internal fun cacheThumbnail(
         messageIdHex: String,
         attachmentIndex: Int,
         bitmap: android.graphics.Bitmap,
         maxEdgePx: Int = dev.ipf.whitenoise.android.media.MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
+        bodyToken: dev.ipf.whitenoise.android.media.AttachmentBodyFence.Token?,
         durationMs: Long = 0L,
-    ): Unit = attachmentPresentation.cacheThumbnail(messageIdHex, attachmentIndex, bitmap, maxEdgePx, durationMs)
+    ): Boolean =
+        attachmentPresentation.cacheThumbnail(
+            messageIdHex,
+            attachmentIndex,
+            bitmap,
+            maxEdgePx,
+            bodyToken,
+            durationMs,
+        )
 
     /** Resolves interactive attachment bytes through the bounded presentation owner. */
     suspend fun downloadAttachment(
@@ -2110,14 +2120,7 @@ class ConversationController(
         reference: MediaAttachmentReferenceFfi,
     ): ByteArray = downloadAttachment(messageIdHex, attachmentIndex, reference, AttachmentDownloadPriority.Interactive)
 
-    /**
-     * Every pending attachment in the optimistic album, ordered by attachment
-     * index. Empty when no upload is queued under the temp id. Used by the
-     * upload placeholder so the sender sees the same grid/file-pill shape
-     * during upload as the post-upload bubble — the placeholder needs the
-     * filename + MIME alongside the bytes so non-image attachments render
-     * with their original name instead of a generic preview.
-     */
+    /** Pending attachments in the optimistic album under [messageIdHex], ordered by attachment index. */
     fun pendingAttachmentsList(messageIdHex: String): List<PendingAttachment> =
         retainedMediaUploads
             .get("msg:$messageIdHex")
@@ -2133,21 +2136,8 @@ class ConversationController(
         return retained.uploadProgress
     }
 
-    /**
-     * Drop all retained outgoing JPEG bytes. Called when leaving the
-     * conversation so account A's decrypted outgoing media doesn't linger in
-     * memory (e.g. before a sign-out), matching the app-cache hygiene.
-     */
+    /** Drops idle retained outgoing upload bytes when leaving the conversation, skipping mid-flight uploads. */
     fun clearRetainedUploads() {
-        // Skip entries whose upload is mid-flight. `sendStagedAttachments`
-        // hands off to `mutationsScope` (app-scoped), so the upload loop
-        // survives the conversation screen's `DisposableEffect.onDispose`
-        // that calls this. Wiping the bytes for an in-flight slot turns
-        // `performMediaUpload`'s `retainedMediaUploads.get(key)` into a
-        // null and flips the bubble to Failed (re-attach to retry). The
-        // privacy guarantee still holds: successful sends clean their own
-        // bytes (line ~1614), and a future dispose drains any
-        // failed-and-never-retried entries that are no longer in flight.
         retainedMediaUploads.keysSnapshot().forEach { key ->
             if (key !in activeUploadKeys) retainedMediaUploads.remove(key)
         }

@@ -179,6 +179,7 @@ private fun groupHeroDescription(inputs: GroupDetailsOverviewInputs): String =
         inputs.sheets.controller.group.description
     }
 
+/** Shows identity and actions for the current conversation, including capability only for an active group. */
 @Composable
 private fun GroupDetailsHeroSection(inputs: GroupDetailsOverviewInputs) {
     val appState = inputs.sheets.appState
@@ -216,6 +217,8 @@ private fun GroupDetailsHeroSection(inputs: GroupDetailsOverviewInputs) {
                 },
             descriptionCopyValue = inputs.dmPeerNpub.takeIf { isDm },
             onNameBottom = { nameBottom = it },
+            accountDevicesActivation =
+                inputs.accountDevicesReadiness?.activation.takeUnless { isDm || inputs.groupTerminal },
         )
     }
     ChatInfoQuickActions(
