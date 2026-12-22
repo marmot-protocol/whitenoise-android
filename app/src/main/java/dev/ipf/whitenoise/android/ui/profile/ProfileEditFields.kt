@@ -72,8 +72,9 @@ internal class ProfileEditFields(
 }
 
 /**
- * The profile editor's text for [accountId]. App Lock and Activity recreation restore it with the profile it started
- * from, then [cached] becomes its baseline, so a later read still tells typed fields from untouched ones.
+ * The profile editor's text for [accountId], starting from [cached]. App Lock and Activity recreation restore it with
+ * the profile it started from, so a later read still tells typed fields from untouched ones. [cached] is used
+ * then only if the editor had read no profile, because it can be older than the last one read.
  */
 @Composable
 internal fun rememberProfileEditFields(
@@ -101,7 +102,7 @@ private fun profileEditFieldsSaver(
             } else {
                 ProfileEditFields(drafts.getOrNull(1)).also { fields ->
                     fields.restore(drafts.first())
-                    cached?.let(fields::rebase)
+                    if (fields.loaded == null) cached?.let(fields::rebase)
                 }
             }
         },

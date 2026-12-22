@@ -468,7 +468,7 @@ internal fun ProfileEditScreen(
     var isEditing by rememberSaveable(activeAccountId) { mutableStateOf(openPictureActionsOnEntry) }
     var editRevision by remember(appState, activeAccountId) { mutableIntStateOf(0) }
     var acceptedSaveRevision by remember(appState, activeAccountId) { mutableIntStateOf(0) }
-    var imageDrafts by rememberProfileImageDrafts(activeAccountId, cachedDraft?.picture, cachedDraft?.banner)
+    var imageDrafts by rememberProfileImageDrafts(activeAccountId, fields.loaded?.picture, fields.loaded?.banner)
     val picture = imageDrafts.picture
     val banner = imageDrafts.banner
     val nip05 = fields.address.text.toString()

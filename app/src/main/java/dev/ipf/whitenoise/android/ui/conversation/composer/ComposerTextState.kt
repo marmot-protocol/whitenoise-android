@@ -49,7 +49,8 @@ internal class ComposerTextState(
 
     /**
      * The tap and the composition fallback can both enter. Never overwrite typing between them. A revision typed
-     * before the lock or a recreated Activity took the composer away continues instead of [text].
+     * before the lock or a recreated Activity took the composer away continues instead of [text]. The opening text
+     * is kept too, because a returning composer can start before the edited message is loaded again.
      */
     fun beginEdit(
         id: String,
@@ -57,8 +58,8 @@ internal class ComposerTextState(
     ) {
         if (editOwnerId == id) return
         if (preEditState.value == null) preEditState.value = valueState.value
-        updateValue(unsavedEdits.messageRevision(id) ?: TextFieldValue(text, TextRange(text.length)))
         editOwnerId = id
+        updateValue(unsavedEdits.messageRevision(id) ?: TextFieldValue(text, TextRange(text.length)))
         focusRequestedForEdit = false
     }
 

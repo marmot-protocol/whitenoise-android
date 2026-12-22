@@ -1,8 +1,10 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.conversationAppState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -54,12 +56,26 @@ class ConversationUnsavedEditsTest {
         assertNull(edits.messageRevision("one"))
     }
 
-    /** Reopening the mounted editor keeps its opened values, so another admin's change is not mistaken for ours. */
-    @Test fun anOpenGroupEditKeepsTheValuesItOpenedWith() {
+    /** A composer that returns before the edited message is loaded shows its opening text, not an empty field. */
+    @Test fun anUntouchedEditReturnsBeforeItsMessageIsLoaded() {
+        edits.messageId = "one"
+        composer().beginEdit("one", "First")
+        val remounted = composer()
+        remounted.beginEdit("one", "")
+        assertEquals("First", remounted.valueState.value.text)
+    }
+
+    /** A returning group editor keeps its opened values, so another admin's change does not look like an edit. */
+    @Test fun aReturningGroupEditorKeepsTheValuesItOpenedWith() {
         val opened = conversationTimelineTestGroup().copy(description = "Opened")
-        val draft = GroupEditDraft(opened)
-        assertEquals("Opened", draft.openedDescription)
-        assertEquals("Opened", draft.description.text.toString())
+        val controller = ConversationController(appState = conversationAppState("account"), initialGroup = opened)
+        controller.openGroupEdit().name.setTextAndPlaceCursorAtEnd("Typed name")
+        controller.group = opened.copy(description = "Changed by another admin")
+        val returned = controller.openGroupEdit()
+        assertEquals("Typed name", returned.name.text.toString())
+        assertEquals("Opened", returned.openedDescription)
+        assertEquals("Opened", returned.description.text.toString())
+        controller.onCleared()
     }
 
     /** A composer over the same kept edits, starting from the ordinary draft. */

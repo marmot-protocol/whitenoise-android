@@ -454,8 +454,8 @@ internal fun GroupDetailsScreen(
             return@PreparedGroupAvatarContent
         }
         val canShowEditAction = !isDm && canEdit
-        LaunchedEffect(canShowEditAction) {
-            if (!canShowEditAction) showEditGroup = false
+        LaunchedEffect(controller.refusesGroupEdit(canShowEditAction)) {
+            if (controller.refusesGroupEdit(canShowEditAction)) showEditGroup = false
         }
         val chatNotificationState by appState.chatMutePreferences.state.collectAsState()
         val vibrationSelections by appState.conversationVibrationPreferences.state.collectAsState()

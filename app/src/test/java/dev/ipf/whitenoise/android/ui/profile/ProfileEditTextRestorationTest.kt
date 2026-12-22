@@ -64,12 +64,29 @@ class ProfileEditTextRestorationTest {
     @Test fun aProfileChangedWhileAwayBecomesTheBaseline() {
         show()
         typeNameAndRemovePicture()
-        cached = profilePortTestMetadata("Renamed elsewhere", "Fresh biography")
+        refresh = CompletableDeferred(profilePortTestMetadata("Renamed elsewhere", "Fresh biography"))
         restoration.emulateSavedInstanceStateRestore()
         field("name").assertTextContains("Typed name")
         field("about").assertTextContains("Fresh biography")
         composeRule.onNodeWithContentDescription("Back").performClick()
         field("name").assertTextContains("Renamed elsewhere")
+    }
+
+    /** The cached profile can be older than the last read, so text typed to match it is still an edit. */
+    @Test fun textTypedBackToAnOlderCachedNameIsStillAnEdit() {
+        val latest = profilePortTestMetadata("Published name").copy(picture = "https://example.com/latest.jpg")
+        refresh = CompletableDeferred(latest)
+        show()
+        field("name").assertTextContains("Published name")
+        composeRule.onNodeWithTag("profile.edit").performClick()
+        field("name").performTextReplacement("Alice")
+        refresh = CompletableDeferred()
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithTag("profile.save").performClick()
+        composeRule.waitUntil { published.isNotEmpty() }
+        val saved = published.remove()
+        assertEquals("Alice", saved.displayName)
+        assertEquals("the untouched picture is the last one read", latest.picture, saved.picture)
     }
 
     /** Without a cached profile or a successful read, the restored edit still knows what it started from. */

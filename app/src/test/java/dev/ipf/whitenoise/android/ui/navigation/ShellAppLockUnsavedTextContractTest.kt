@@ -1,7 +1,11 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
+import android.content.res.Configuration
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
@@ -20,12 +24,15 @@ import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_EDIT_CANCEL_TAG
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.Locale
 
 /** Text typed in an editor is hidden by the lock screen and is there again, in the same editor, after unlocking. */
 @RunWith(RobolectricTestRunner::class)
@@ -85,6 +92,41 @@ class ShellAppLockUnsavedTextContractTest {
         }
     }
 
+    /** A new system language rebuilds the open conversation, which continues both of its edits. */
+    @Test fun typedConversationEditsReturnInANewLanguage() {
+        val spanish = Configuration(composeRule.activity.resources.configuration)
+        spanish.setLocale(Locale.forLanguageTag("es"))
+        val translated = composeRule.activity.createConfigurationContext(spanish).resources
+        // A plain field, so only the recreated composition reads the new language, as with a recreated Activity.
+        var changed = false
+        val fixture = messageFixture(opens = 2)
+        shell.withMountedShell(
+            width = mutableStateOf(660.dp),
+            fixture = fixture,
+            shell = { holder ->
+                CompositionLocalProvider(
+                    LocalConfiguration provides if (changed) spanish else LocalConfiguration.current,
+                    LocalResources provides if (changed) translated else LocalResources.current,
+                ) { MainShell(appState = fixture.appState, stateHolder = holder) }
+            },
+        ) { _, holder ->
+            shell.openTarget(fixture, holder)
+            shell.awaitCondition { app.reads(MESSAGE_TEXT) }
+            val original = fixture.appState.attachedConversationControllers().single()
+            beginEdit(original)
+            composeRule.onNode(hasSetTextAction()).performTextReplacement(REVISION)
+            openGroupEditor(shell::awaitCondition)
+            descriptionField().performTextReplacement(TYPED)
+            changed = true
+            shell.recreate()
+            assertNotSame(original, fixture.appState.attachedConversationControllers().single())
+            assertTrue("the group editor returns with its description", app.reads(TYPED))
+            app.systemBack()
+            app.systemBack()
+            composeRule.onNode(hasSetTextAction() and hasText(REVISION)).assertExists()
+        }
+    }
+
     /**
      * A sent message's revision comes back while it is still being edited. Cancelling drops it and returns the
      * ordinary draft, so editing the same message again starts from its published text.
@@ -131,6 +173,20 @@ class ShellAppLockUnsavedTextContractTest {
         }
     }
 
+    /** Losing the right to edit the group closes the open editor and drops its text. */
+    @Test fun aGroupEditIsDroppedWhenItsEditorIsNoLongerAnAdmin() {
+        app.withMountedApp(messageFixture()) { fixture, holder ->
+            app.openTarget(fixture, holder)
+            openGroupEditor(app::awaitCondition)
+            descriptionField().performTextReplacement(TYPED)
+            val controller = fixture.appState.attachedConversationControllers().single()
+            composeRule.runOnIdle { controller.group = controller.group.copy(admins = listOf("ab".repeat(32))) }
+            app.awaitCondition { app.shown(DETAILS_TAG) }
+            assertFalse(app.reads(TYPED))
+            assertNull(controller.unsavedEdits.group)
+        }
+    }
+
     /** Edits the fixture's one message through the owner its Edit action calls. */
     private fun beginEdit(controller: ConversationController) {
         composeRule.runOnIdle { controller.beginMessageEdit(MESSAGE_ID) }
@@ -139,7 +195,7 @@ class ShellAppLockUnsavedTextContractTest {
 
     /** Opens the target chat's details and its editor from the group name. */
     private fun openGroupEditor(await: (() -> Boolean) -> Unit) {
-        await { app.reads(MESSAGE_TEXT) }
+        await { app.reads(MESSAGE_TEXT) || app.shown(COMPOSER_EDIT_CANCEL_TAG) }
         composeRule.onNode(conversationHeader()).performClick()
         await { app.shown(DETAILS_TAG) }
         composeRule.onNode(hasText(GROUP_NAME) and hasClickAction()).performClick()
@@ -152,12 +208,14 @@ class ShellAppLockUnsavedTextContractTest {
     /** The group editor's second text field. */
     private fun descriptionField() = composeRule.onAllNodes(hasSetTextAction())[1]
 
-    /** A conversation with one own message to edit. */
-    private fun messageFixture(): ReturnFixture {
+    /** A conversation with one own message to edit, which can be opened [opens] times. */
+    private fun messageFixture(opens: Int = 1): ReturnFixture {
         val message =
             timelineRecord(MESSAGE_ID, 1uL, MESSAGE_TEXT)
                 .copy(direction = "sent", sender = ConversationTimelineTestIds.ACCOUNT_ID)
-        return ReturnFixture(timelineScripts = listOf(ScriptedConversationTimelineSubscription(timelinePage(message))))
+        return ReturnFixture(
+            timelineScripts = List(opens) { ScriptedConversationTimelineSubscription(timelinePage(message)) },
+        )
     }
 
     private companion object {
@@ -167,6 +225,7 @@ class ShellAppLockUnsavedTextContractTest {
         const val MESSAGE_TEXT = "published text of the edited message"
         const val ORDINARY_DRAFT = "ordinary draft"
         const val TYPED = "typed before the lock"
+        const val REVISION = "revised message text"
         val MESSAGE_ID = ConversationTimelineTestIds.MESSAGE_A
         val PROFILE_FIELDS =
             mapOf(

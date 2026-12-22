@@ -133,7 +133,10 @@ internal class MainShellProcessState(
     /** Pauses the retained chat list's visible publication while no shell Activity is started. */
     fun observeChatListHost(lifecycle: Lifecycle) = chatListHosts.observe(lifecycle)
 
-    /** Reuses a conversation only within its captured media session, retaining its route and scroll hints. */
+    /**
+     * Reuses a conversation only within its captured media session, retaining its route and scroll hints. A new
+     * [presentationKey], as after a language change, replaces the controller, which continues its unsaved edits.
+     */
     fun conversationController(
         chatId: String,
         accountRef: String,
@@ -171,7 +174,12 @@ internal class MainShellProcessState(
         }
         val key = ConversationControllerKey(chatId, accountRef, runtimeGeneration, presentationKey)
         return conversationControllers.getOrPut(key) {
-            create().also { controller -> chatListHosts.anyStarted?.let(controller::setConversationHostStarted) }
+            val replaced =
+                conversationControllers.entries.lastOrNull { it.key.copy(presentationKey = presentationKey) == key }
+            create().also { controller ->
+                chatListHosts.anyStarted?.let(controller::setConversationHostStarted)
+                replaced?.let { controller.unsavedEdits.continueFrom(it.value.unsavedEdits) }
+            }
         }
     }
 
