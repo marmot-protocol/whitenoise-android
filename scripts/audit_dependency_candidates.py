@@ -12,9 +12,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 if __package__:
-    from .check_dependency_inputs import validate_verification, unique_object
+    from .check_dependency_inputs import published_filename, validate_verification, unique_object
 else:
-    from check_dependency_inputs import validate_verification, unique_object
+    from check_dependency_inputs import published_filename, validate_verification, unique_object
 
 REPOSITORIES = ('https://dl.google.com/dl/android/maven2/',
                 'https://repo.maven.apache.org/maven2/', 'https://plugins.gradle.org/m2/')
@@ -81,7 +81,7 @@ def verify_one(record, output, retain, module_hashes):
     """Accept a publisher checksum or independently downloaded payload, never a mismatch."""
     coordinate, name, expected = record
     group, module, version = coordinate.split(':')
-    segments = [*group.split('.'), module, version, name]
+    segments = [*group.split('.'), module, version, published_filename(coordinate, name)]
     suffix = '/'.join(urllib.parse.quote(part, safe='-._') for part in segments)
     for repository in REPOSITORIES:
         url = repository + suffix

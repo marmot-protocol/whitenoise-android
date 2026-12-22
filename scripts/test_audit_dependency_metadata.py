@@ -51,6 +51,22 @@ class MetadataAncestryTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'Missing referenced parent/BOM POM'):
                     audit_metadata(metadata, review)
 
+    def test_multi_release_jar_is_checked_against_the_published_jar(self):
+        """The packaging suffix changes only the filename; different supplier bytes still fail."""
+        name = 'library-1.0.multi-release-jar'
+        jar = 'https://repo.maven.apache.org/maven2/example/library/1.0/library-1.0.jar'
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary); (output / 'downloads').mkdir()
+
+            def supplier(url, destination=None):
+                """Serve only the ordinary jar, as Maven Central does."""
+                return ('a' * 64, b'', 1) if url == jar else None
+            with mock.patch.object(audit, 'download', side_effect=supplier):
+                result = audit.verify_one(('example:library:1.0', name, 'a' * 64), output, False, {})
+                self.assertEqual((name, jar), (result['name'], result['source']))
+                with self.assertRaisesRegex(ValueError, 'Official payload differs'):
+                    audit.verify_one(('example:library:1.0', name, 'b' * 64), output, False, {})
+
     def test_cyclic_parent_chain_fails_closed(self):
         """Malformed inherited metadata cannot loop or invent a usable version."""
         root = ET.fromstring('<project><parent><groupId>example</groupId><artifactId>same</artifactId>'
