@@ -12,6 +12,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.state.AgentAnswerWrites
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ConversationUnsavedEdits
 import dev.ipf.whitenoise.android.state.agentAnswerWrites
 import dev.ipf.whitenoise.android.state.captureAnswerDraft
 
@@ -28,6 +29,7 @@ internal class ComposerTextState(
     initial: TextFieldValue,
     internal val answerWrites: AgentAnswerWrites = AgentAnswerWrites(),
     internal val captureAnswerDraft: (String) -> () -> Boolean = { { true } },
+    private val unsavedEdits: ConversationUnsavedEdits = ConversationUnsavedEdits(),
 ) {
     private var contentRevision = 0L
     internal val contentGeneration: Long get() = contentRevision
@@ -45,23 +47,26 @@ internal class ComposerTextState(
         private set
     var focusRequestedForEdit = false
 
-    /** The tap and the composition fallback can both enter. Never overwrite typing between them. */
+    /**
+     * The tap and the composition fallback can both enter. Never overwrite typing between them. A revision typed
+     * before the lock or a recreated Activity took the composer away continues instead of [text].
+     */
     fun beginEdit(
         id: String,
         text: String,
     ) {
         if (editOwnerId == id) return
         if (preEditState.value == null) preEditState.value = valueState.value
-        updateValue(TextFieldValue(text, TextRange(text.length)))
+        updateValue(unsavedEdits.continueMessageRevision(id, this) ?: TextFieldValue(text, TextRange(text.length)))
         editOwnerId = id
         focusRequestedForEdit = false
     }
 
     /** Restore the original selection even after switching directly between two edits. */
     fun finishEdit() {
+        editOwnerId = null
         preEditState.value?.let(::updateValue)
         preEditState.value = null
-        editOwnerId = null
         focusRequestedForEdit = false
     }
 
@@ -127,6 +132,7 @@ internal class ComposerTextState(
             collapseFlight = null
         }
         valueState.value = value
+        editOwnerId?.let { unsavedEdits.keepMessageRevision(it, this, value) }
     }
 
     /** Applies an editor-originated value, preserving a shared explicit intent signal across both composer surfaces. */
@@ -168,7 +174,7 @@ internal fun ConversationController.rememberConversationComposerTextState(
     val account = boundAccountRef
     val groupId = group.groupIdHex
     return remember(this, composerDraftOwnerKey(account, groupId), externalRevision) {
-        ComposerTextState(initialDraft, agentAnswerWrites(), ::captureAnswerDraft)
+        ComposerTextState(initialDraft, agentAnswerWrites(), ::captureAnswerDraft, unsavedEdits)
     }
 }
 
