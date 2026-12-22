@@ -182,15 +182,19 @@ private class CountingEditorPayloads : EditorEncryptedPayloadStore {
     var gets = 0
     var failPuts = false
 
+    /** Prepares the in-memory delegate. */
     override fun prepare() = delegate.prepare()
 
+    /** Answers from the index without counting a read, as the disk store does. */
     override fun contains(key: String): Boolean = delegate.contains(key)
 
+    /** Counts one decrypting read, then returns the stored copy. */
     override fun get(key: String): ByteArray? {
         gets += 1
         return delegate.get(key)
     }
 
+    /** Counts one encrypting write, which fails while [failPuts] is set. */
     override fun put(
         key: String,
         bytes: ByteArray,
@@ -199,7 +203,9 @@ private class CountingEditorPayloads : EditorEncryptedPayloadStore {
         return !failPuts && delegate.put(key, bytes)
     }
 
+    /** Removes the stored payload. */
     override fun remove(key: String) = delegate.remove(key)
 
+    /** Removes every stored payload. */
     override fun clear() = delegate.clear()
 }

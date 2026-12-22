@@ -116,6 +116,10 @@ internal class EditorSourceStore(
         return stageBytes(bytes)
     }
 
+    /**
+     * Stores [bytes] encrypted under a new lease, or adds a reference to a lease with the same digest and size, and
+     * returns them with the lease. A write the store cannot confirm fails rather than returning bytes it does not hold.
+     */
     fun stageBytes(bytes: ByteArray): EditorSourceStageResult {
         if (bytes.isEmpty()) return EditorSourceStageResult.Empty
         if (bytes.size > maxSourceBytes) return EditorSourceStageResult.TooLarge

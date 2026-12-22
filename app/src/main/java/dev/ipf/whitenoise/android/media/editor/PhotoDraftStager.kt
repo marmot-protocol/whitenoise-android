@@ -98,6 +98,10 @@ internal class PhotoDraftStager(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val alternateAttachmentId: (String, String, String, Uri) -> String? = { _, _, _, _ -> null },
 ) {
+    /**
+     * Stages the photo at [uri] into [attachmentSlotId]'s draft entry, recovering an entry the draft already holds.
+     * A new pick stores its source once and is prepared from the bytes just stored, never from a decrypted reread.
+     */
     suspend fun stage(
         uri: Uri,
         attachmentSlotId: String,
