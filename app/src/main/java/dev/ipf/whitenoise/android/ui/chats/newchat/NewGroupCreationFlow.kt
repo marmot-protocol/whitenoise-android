@@ -74,7 +74,14 @@ private fun NewGroupAccountFlow(
         rememberNewGroupDraft(
             initialRetentionSeconds = appState.defaultDisappearingMessagesSeconds(account),
         )
+    val preparedImage = rememberNewGroupPreparedImageController(appState, account, ::current)
     var setupOpen by rememberSaveable { mutableStateOf(false) }
+
+    /** Marks the flow inactive and notifies the caller to close it. */
+    fun closeFlow() {
+        active = false
+        onClose()
+    }
     SettingsRouteMotion(
         target = setupOpen,
         depth = if (setupOpen) 1 else 0,
@@ -86,19 +93,18 @@ private fun NewGroupAccountFlow(
                 appState = appState,
                 members = selected,
                 draft = draft,
+                preparedImage = preparedImage,
                 onRemoveMember = { accountId ->
                     removeUnacceptedGroupMember(current(), draft.retryGroupIdHex, selected, accountId)
                 },
                 onBack = {
-                    if (current()) {
-                        onCreateFlowSuperseded()
-                        if (draft.retryGroupIdHex != null) {
-                            active = false
-                            onClose()
-                        } else {
-                            setupOpen = false
-                        }
-                    }
+                    handleNewGroupSetupBack(
+                        current = current(),
+                        retryGroupIdHex = draft.retryGroupIdHex,
+                        onCreateFlowSuperseded = onCreateFlowSuperseded,
+                        onCloseFlow = ::closeFlow,
+                        onReturnToPicker = { setupOpen = false },
+                    )
                 },
                 onCreateCompletedOpen = { item, token ->
                     if (current()) {
@@ -112,16 +118,24 @@ private fun NewGroupAccountFlow(
             NewGroupRecipientPickerScreen(
                 appState = appState,
                 selected = selected,
-                onBack = {
-                    if (current()) {
-                        active = false
-                        onClose()
-                    }
-                },
+                onBack = { if (current()) closeFlow() },
                 onConfirm = { if (current()) setupOpen = true },
             )
         }
     }
+}
+
+/** Closes the flow after a committed canonical retry or returns to recipient selection otherwise. */
+private fun handleNewGroupSetupBack(
+    current: Boolean,
+    retryGroupIdHex: String?,
+    onCreateFlowSuperseded: () -> Unit,
+    onCloseFlow: () -> Unit,
+    onReturnToPicker: () -> Unit,
+) {
+    if (!current) return
+    onCreateFlowSuperseded()
+    if (retryGroupIdHex != null) onCloseFlow() else onReturnToPicker()
 }
 
 /** Edits only a still-owned, unaccepted founding roster; accepted native membership is immutable here. */

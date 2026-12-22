@@ -35,7 +35,6 @@ import dev.ipf.whitenoise.android.media.ProfilePictureDraftProcessor
 import dev.ipf.whitenoise.android.media.renderIdentityImageDraft
 import dev.ipf.whitenoise.android.state.ChatCreateOpenTiming
 import dev.ipf.whitenoise.android.state.ChatListItem
-import dev.ipf.whitenoise.android.state.MarmotTraceSection
 import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -61,120 +60,12 @@ import dev.ipf.whitenoise.android.ui.rememberRecentEmojiRecentsOwner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-private fun WhiteNoiseAppState.abandonGroupCreateTiming(stage: String) {
-    abandonChatCreateOpenTiming(stage)
-}
-
-/** Create once with all founding options, or recover the accepted native group ID before reading its projection. */
-@Suppress("LongParameterList") // Native owner, immutable submission and stage/error delivery belong to this operation.
-private suspend fun createOrRecoverNewGroup(
-    appState: WhiteNoiseAppState,
-    account: String,
-    submission: NewGroupSubmission,
-    onStage: (NewGroupCreateStage?) -> Unit,
-    onCreateError: (Throwable) -> Unit,
-    owner: GroupCreationSession,
-    diagnostic: DmCreationAttempt,
-): String? =
-    runCatchingCancellable {
-        diagnostic.record(DmCreationPhase.CREATE, DmCreationOutcome.START)
-        onStage(NewGroupCreateStage.Creating)
-        if (owner.isCurrent()) {
-            appState.markChatCreateOpenStage(ChatCreateOpenTiming.STAGE_MDK_CREATE_START)
-        }
-        submission
-            .createWith { name, members, options ->
-                val result =
-                    appState.marmotIo(MarmotTraceSection.CREATE_GROUP) {
-                        owner.ensureCurrent()
-                        createGroupWithOptionsDetailed(account, name, members, options)
-                    }
-                owner.acceptCreatedGroup(result)
-            }.also {
-                diagnostic.record(DmCreationPhase.CREATE, DmCreationOutcome.SUCCESS)
-                if (owner.isCurrent()) {
-                    appState.markChatCreateOpenStage(ChatCreateOpenTiming.STAGE_MDK_CREATE_RETURN)
-                }
-            }
-    }.getOrElse { failure ->
-        createdGroupIdAfterProjectionUnavailable(failure)?.also {
-            diagnostic.record(DmCreationPhase.CREATE, DmCreationOutcome.SUCCESS)
-            diagnostic.record(DmCreationPhase.PROJECTION, DmCreationOutcome.START)
-            diagnostic.failed(DmCreationPhase.PROJECTION, failure)
-            if (owner.isCurrent()) {
-                appState.markChatCreateOpenStage(ChatCreateOpenTiming.STAGE_MDK_CREATE_RETURN)
-            }
-        } ?: run {
-            diagnostic.failed(DmCreationPhase.CREATE, failure)
-            if (owner.isCurrent()) {
-                appState.abandonGroupCreateTiming(ChatCreateOpenTiming.STAGE_CREATE_FAILED)
-            }
-            onCreateError(failure)
-            null
-        }
-    }
-
-/** Runs the canonical group creation with its staged image and members, reporting each stage. */
-private suspend fun runNewGroupCreateMutation(
-    appState: WhiteNoiseAppState,
-    account: String,
-    submission: NewGroupSubmission,
-    retryLoadGroupIdHex: String?,
-    isRetryLoad: Boolean,
-    createRequestToken: Long,
-    onStage: (NewGroupCreateStage?) -> Unit,
-    onRetryGroupId: (String) -> Unit,
-    onCreateError: (Throwable) -> Unit,
-    onCreateCompletedOpen: (ChatListItem, Long) -> Unit,
-    onRetryGroupIdCleared: () -> Unit,
-    onAuthoritativeReadFailed: (Throwable) -> Unit,
-    owner: GroupCreationSession,
-) {
-    val diagnostic = owner.diagnostics.nextAttempt()
-    try {
-        runGroupCreationStages(
-            owner = owner,
-            createOrRetry = {
-                retryLoadGroupIdHex ?: createOrRecoverNewGroup(
-                    appState,
-                    account,
-                    submission,
-                    onStage,
-                    onCreateError,
-                    owner,
-                    diagnostic,
-                )
-            },
-            openCurrentChat = { groupIdHex ->
-                onRetryGroupId(groupIdHex)
-                onStage(null)
-                openCreatedGroupAfterCanonicalCreate(
-                    appState = appState,
-                    accountRef = account,
-                    groupIdHex = groupIdHex,
-                    submission = submission,
-                    showCreatedToast = !isRetryLoad,
-                    createRequestToken = createRequestToken,
-                    onCreateCompletedOpen = onCreateCompletedOpen,
-                    onRetryGroupIdCleared = onRetryGroupIdCleared,
-                    onAuthoritativeReadFailed = onAuthoritativeReadFailed,
-                    owner = owner,
-                    diagnostic = diagnostic,
-                )
-            },
-        )
-    } catch (cancelled: CancellationException) {
-        diagnostic.failed(DmCreationPhase.OWNER, cancelled)
-        if (owner.isCurrent()) appState.abandonGroupCreateTiming(ChatCreateOpenTiming.STAGE_CANCELLED)
-        throw cancelled
-    }
-}
-
 /**
  * Opens the created group once the canonical create confirms, or reports the recovery state. Without MDK's member
  * report, the people missing from the created roster are shown as not added.
  */
-private suspend fun openCreatedGroupAfterCanonicalCreate(
+@Suppress("LongParameterList") // Carries projection, toast, retry, and open callbacks for canonical recovery.
+internal suspend fun openCreatedGroupAfterCanonicalCreate(
     appState: WhiteNoiseAppState,
     accountRef: String,
     groupIdHex: String,
@@ -209,7 +100,9 @@ private suspend fun openCreatedGroupAfterCanonicalCreate(
         onCreateCompletedOpen(item, createRequestToken)
     }.onFailure {
         diagnostic.failed(DmCreationPhase.PROJECTION, it)
-        if (owner.isCurrent()) appState.abandonGroupCreateTiming(ChatCreateOpenTiming.STAGE_AUTHORITATIVE_READ_FAILED)
+        if (owner.isCurrent()) {
+            appState.abandonChatCreateOpenTiming(ChatCreateOpenTiming.STAGE_AUTHORITATIVE_READ_FAILED)
+        }
         onAuthoritativeReadFailed(it)
     }
 }
@@ -231,6 +124,7 @@ internal fun NewGroupSetupScreen(
     draft: NewGroupDraft? = null,
     prepareRemoteImage: suspend (String) -> ImageUploadDraft = GroupImageDraftProcessor::fromGroupRemoteUrl,
     onRemoveMember: (String) -> Unit = {},
+    preparedImage: NewGroupPreparedImageController? = null,
 ) {
     if (appState.signOutInProgress || appState.wipeInProgress) return
     key(appState, appState.activeAccountRef, appState.runtimeGeneration) {
@@ -251,6 +145,7 @@ internal fun NewGroupSetupScreen(
             ),
             prepareRemoteImage,
             onRemoveMember,
+            preparedImage,
         )
     }
 }
@@ -268,6 +163,7 @@ private fun NewGroupSetupAccountScreen(
     draft: NewGroupDraft,
     prepareRemoteImage: suspend (String) -> ImageUploadDraft,
     onRemoveMember: (String) -> Unit,
+    suppliedPreparedImage: NewGroupPreparedImageController?,
 ) {
     val accountRef = appState.activeAccountRef
     val runtime = remember { appState.runtimeGeneration }
@@ -282,6 +178,8 @@ private fun NewGroupSetupAccountScreen(
             }
         }
     DisposableEffect(owner) { onDispose { owner.dispose() } }
+    val preparedImage =
+        suppliedPreparedImage ?: rememberNewGroupPreparedImageController(appState, accountRef, owner::isCurrent)
     val groupName = TextFieldValue(draft.name.text.toString(), draft.name.selection)
     var imageGeneration by remember { mutableIntStateOf(0) }
     var imageError by remember { mutableStateOf(false) }
@@ -367,6 +265,7 @@ private fun NewGroupSetupAccountScreen(
     LaunchedEffect(detailsEditable) {
         if (!detailsEditable) showEmojiPicker = false
     }
+    syncNewGroupPreparedImage(preparedImage, imageDraft, retentionSecs == 0L && retryGroupIdHex == null)
 
     /** Starts (or retries) the group creation mutation. */
     @Suppress("ReturnCount") // Early exits preserve route ownership and reject invalid or superseded actions.
@@ -377,17 +276,14 @@ private fun NewGroupSetupAccountScreen(
         if (!owner.isCurrent() || !canStartNewGroupCreateAttempt(busy, canCreateNow, retryLoadGroupIdHex)) return
         val account = appState.activeAccountRef ?: return
         val isRetryLoad = retryLoadGroupIdHex != null
-        val submittedRetention = retentionSecs
         val submittedMembers = members.toList()
-        val submission = captureNewGroupSubmission(draft, submittedMembers, imageDraft, submittedRetention)
+        val baseSubmission = captureNewGroupSubmission(draft, submittedMembers, imageDraft, retentionSecs)
         val submittedAttempt = ++attempt
         recovery = null
         busy = true
         createStage = null
         error = null
-        if (!isRetryLoad) {
-            createRequestToken = onCreateSubmitted()
-        }
+        if (!isRetryLoad) createRequestToken = onCreateSubmitted()
         if (!owner.isCurrent()) return
         appState.beginChatCreateOpenTiming()
         appState.launchMutation {
@@ -395,7 +291,8 @@ private fun NewGroupSetupAccountScreen(
                 runNewGroupCreateMutation(
                     appState = appState,
                     account = account,
-                    submission = submission,
+                    baseSubmission = baseSubmission,
+                    preparedImage = preparedImage,
                     retryLoadGroupIdHex = retryLoadGroupIdHex,
                     isRetryLoad = isRetryLoad,
                     createRequestToken = createRequestToken,
@@ -405,17 +302,14 @@ private fun NewGroupSetupAccountScreen(
                         if (owner.isCurrent() && attempt == submittedAttempt) {
                             val captured = groupCreationRecovery(failure, submittedAttempt, submittedMembers)
                             recovery = captured
-                            val detail =
-                                groupCreateSelectionFailureDetail(
-                                    failure,
-                                    captured.recipient?.displayName,
-                                ) { ref ->
+                            error =
+                                groupCreateSelectionFailureDetail(failure, captured.recipient?.displayName) { ref ->
                                     submittedMembers
                                         .firstOrNull { it.accountIdHex.equals(ref, ignoreCase = true) }
                                         ?.let { selectedMemberDisplayName(it, appState) }
                                         .orEmpty()
-                                }
-                            error = detail.resolve(context)
+                                }.resolve(context)
+                            if (retentionSecs == 0L && retryGroupIdHex == null) preparedImage.retryUpload()
                         }
                     },
                     onCreateCompletedOpen = { item, token ->

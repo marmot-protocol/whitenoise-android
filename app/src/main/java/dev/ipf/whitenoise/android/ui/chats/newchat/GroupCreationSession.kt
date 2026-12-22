@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.DetailedGroupCreationResultFfi
+import dev.ipf.marmotkit.GroupCreationResultFfi
 import dev.ipf.marmotkit.MemberResolutionOutcomeFfi
 import dev.ipf.whitenoise.android.diagnostics.CreationOperation
 import dev.ipf.whitenoise.android.diagnostics.DmCreationInteraction
@@ -45,6 +46,17 @@ internal class GroupCreationSession(
         val groupId = result.created?.groupIdHex ?: throw groupMemberSelectionFailure(result.memberOutcomes)
         ensureCurrent()
         createdRow = result.created?.chatListRow?.takeIf { it.groupIdHex == groupId }
+        memberOutcomes = result.memberOutcomes
+        skippedMembers = null
+        memberReportCaptured = true
+        return groupId
+    }
+
+    /** Records MDK's prepared-image create result (without a projection row) and raw member report. */
+    fun acceptCreatedGroup(result: GroupCreationResultFfi): String {
+        val groupId = result.groupIdHex ?: throw groupMemberSelectionFailure(result.memberOutcomes)
+        ensureCurrent()
+        createdRow = null
         memberOutcomes = result.memberOutcomes
         skippedMembers = null
         memberReportCaptured = true
