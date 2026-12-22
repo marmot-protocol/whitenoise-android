@@ -255,6 +255,7 @@ internal class NotificationBootstrapTestFixture(
     val clearedPushRegistrations = CopyOnWriteArrayList<String>()
     val upsertedPushRegistrations = CopyOnWriteArrayList<String>()
     val upsertedPushTokens = CopyOnWriteArrayList<String>()
+    val upsertedPushKemPublicKeys = CopyOnWriteArrayList<ByteArray?>()
     val markdownParseCalls = AtomicInteger(0)
     val notificationTimelineCalls = AtomicInteger(0)
     val notificationMessageHistoryCalls = AtomicInteger(0)
@@ -383,7 +384,7 @@ internal class NotificationBootstrapTestFixture(
                     clearedPushRegistrations += accountRef
                     onClearPushRegistration?.invoke(accountRef) ?: stateBShareOutcome()
                 }
-                "upsertPushRegistration" -> handleUpsertPushRegistration(arguments!!)
+                "upsertPushRegistrationV2" -> handleUpsertPushRegistrationV2(arguments!!)
                 "setChatManuallyUnread" -> {
                     val marked = arguments!![2] as Boolean
                     manualUnreadWrites += Triple(arguments.str(0), arguments.str(1), marked)
@@ -589,10 +590,12 @@ internal class NotificationBootstrapTestFixture(
         }
     }
 
-    private fun handleUpsertPushRegistration(arguments: Array<Any?>): Any {
+    /** Records a v2 push registration upsert and returns a synthetic completed share outcome. */
+    private fun handleUpsertPushRegistrationV2(arguments: Array<Any?>): Any {
         val accountRef = arguments.str(0)
         upsertedPushRegistrations += accountRef
         upsertedPushTokens += arguments.str(2)
+        upsertedPushKemPublicKeys += (arguments[4] as ByteArray?)?.copyOf()
         // A failing hook resumes the call with its error, as the binding does, so callers see its type.
         runCatching { onUpsertPushRegistration?.invoke(accountRef) }
             .exceptionOrNull()
@@ -604,7 +607,7 @@ internal class NotificationBootstrapTestFixture(
                 PushPlatformFfi.FCM,
                 arguments.str(2),
                 arguments.str(3),
-                arguments[4] as String?,
+                arguments[5] as String?,
                 0L,
                 0L,
                 null,

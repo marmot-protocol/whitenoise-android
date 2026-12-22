@@ -20,7 +20,27 @@ internal data class PushFingerprint(
     val token: String,
     val serverPubkeyHex: String,
     val relayHint: String?,
-)
+    val serverKemPublicKeyDigestHex: String? = null,
+) {
+    /** Formats this fingerprint for diagnostics without exposing the raw push token. */
+    override fun toString(): String =
+        "PushFingerprint(platform=$platform, tokenLength=${token.length}, " +
+            "serverPubkeyHex=$serverPubkeyHex, relayHint=$relayHint, " +
+            "serverKemPublicKeyDigestHex=$serverKemPublicKeyDigestHex)"
+}
+
+/** Builds the canonical FCM registration fingerprint for [token] and [config]. */
+internal fun fcmPushFingerprint(
+    token: String,
+    config: PushServerConfig,
+): PushFingerprint =
+    PushFingerprint(
+        platform = PushPlatformFfi.FCM,
+        token = token,
+        serverPubkeyHex = config.serverPubkeyHex,
+        relayHint = config.relayHint,
+        serverKemPublicKeyDigestHex = config.serverKemPublicKeyDigestHex,
+    )
 
 /** Account and runtime generation that own one capability-loss reconciliation. */
 internal data class NativePushFallbackOwner(
