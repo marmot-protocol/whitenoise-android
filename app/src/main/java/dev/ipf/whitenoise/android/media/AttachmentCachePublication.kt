@@ -142,12 +142,14 @@ internal object AttachmentCachePublication {
     }
 
     /** Commits one closeable plaintext source behind the captured wipe and invalidation fence. */
-    @Suppress("ReturnCount", "ThrowsCount")
+    @Suppress("ReturnCount", "ThrowsCount", "LongParameterList")
     internal fun publishSourceWithPermit(
         attachmentKey: String,
         finalFile: File,
         source: AttachmentPlaintext,
         permit: Permit,
+        bodyToken: AttachmentBodyFence.Token? = null,
+        bodyAccount: String? = null,
     ): Boolean {
         if (source.size <= 0L) throw IOException("refusing to publish an empty attachment cache ${finalFile.name}")
         AttachmentPlaintextCache.requireEntryWithinLimit(finalFile, source.size)
@@ -160,28 +162,30 @@ internal object AttachmentCachePublication {
             val published =
                 synchronized(stripe) {
                     var accepted = false
-                    wipeLifetime.runIfCurrent(permit.wipeGeneration) {
-                        if (!permitStillValid(attachmentKey, stripe, permit)) {
-                            runCatching { tmp.delete() }
-                            return@runIfCurrent
-                        }
-                        val renamed =
-                            try {
-                                renameFileForTests?.invoke(tmp, finalFile) ?: tmp.renameTo(finalFile)
-                            } catch (throwable: Throwable) {
+                    publishAttachmentBodyIfCurrent(bodyToken, bodyAccount) {
+                        wipeLifetime.runIfCurrent(permit.wipeGeneration) {
+                            if (!permitStillValid(attachmentKey, stripe, permit)) {
                                 runCatching { tmp.delete() }
-                                throw IOException("failed to publish attachment cache ${finalFile.name}", throwable)
+                                return@runIfCurrent
                             }
-                        if (!renamed) {
-                            runCatching { tmp.delete() }
-                            if (!permitStillValid(attachmentKey, stripe, permit)) return@runIfCurrent
-                            throw IOException("failed to publish attachment cache ${finalFile.name}")
+                            val renamed =
+                                try {
+                                    renameFileForTests?.invoke(tmp, finalFile) ?: tmp.renameTo(finalFile)
+                                } catch (throwable: Throwable) {
+                                    runCatching { tmp.delete() }
+                                    throw IOException("failed to publish attachment cache ${finalFile.name}", throwable)
+                                }
+                            if (!renamed) {
+                                runCatching { tmp.delete() }
+                                if (!permitStillValid(attachmentKey, stripe, permit)) return@runIfCurrent
+                                throw IOException("failed to publish attachment cache ${finalFile.name}")
+                            }
+                            if (!permitStillValid(attachmentKey, stripe, permit)) {
+                                deleteFinalFile(finalFile)
+                                return@runIfCurrent
+                            }
+                            accepted = true
                         }
-                        if (!permitStillValid(attachmentKey, stripe, permit)) {
-                            deleteFinalFile(finalFile)
-                            return@runIfCurrent
-                        }
-                        accepted = true
                     }
                     if (!accepted) runCatching { tmp.delete() }
                     accepted

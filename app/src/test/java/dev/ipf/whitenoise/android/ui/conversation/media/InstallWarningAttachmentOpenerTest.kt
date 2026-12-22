@@ -27,6 +27,7 @@ import dev.ipf.whitenoise.android.media.DiskByteCacheLease
 import dev.ipf.whitenoise.android.media.verifiedMime
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.cacheKey
+import dev.ipf.whitenoise.android.state.cacheMediaPlaintext
 import dev.ipf.whitenoise.android.state.evictCachedAttachment
 import dev.ipf.whitenoise.android.state.resolveAttachmentPlaintext
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled

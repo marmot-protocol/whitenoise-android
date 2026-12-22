@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
+import dev.ipf.whitenoise.android.media.SharedMediaOwnership
 import dev.ipf.whitenoise.android.state.OwnedAttachmentHandoff
 import dev.ipf.whitenoise.android.ui.conversation.media.OutboundShareAttachment
 import dev.ipf.whitenoise.android.ui.conversation.media.ShareSourceReadException
@@ -158,6 +159,7 @@ internal suspend fun shareSelectedPhotos(
     chooserTitle: String,
     currentPhotos: suspend () -> List<SharedMediaTile>?,
     acquireHandoff: (suspend (SharedMediaTile) -> OwnedAttachmentHandoff?)? = null,
+    ownership: suspend (SharedMediaTile) -> SharedMediaOwnership? = { null },
     source: suspend (SharedMediaTile) -> AttachmentPlaintext,
 ) {
     require(photos.isNotEmpty()) { "No photos selected" }
@@ -177,6 +179,7 @@ internal suspend fun shareSelectedPhotos(
                         messageIdHex = photo.messageIdHex,
                         attachmentIndex = photo.attachmentIndex,
                         acquireHandoff = acquireHandoff?.let { acquire -> { readPhotoHandoff(photo, acquire) } },
+                        ownership = ownership(photo),
                     ) { readPhoto(photo, source) }
                 },
             chooserTitle = chooserTitle,

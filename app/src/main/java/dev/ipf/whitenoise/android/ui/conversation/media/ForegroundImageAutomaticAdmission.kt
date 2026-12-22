@@ -293,6 +293,7 @@ internal fun recordDecodedStaticThumbnail(
     decoded: DecodedAttachmentPresentation,
     requestedMaxEdgePx: Int,
     decodeRequest: ThumbnailDecodeRequest,
+    bodyToken: dev.ipf.whitenoise.android.media.AttachmentBodyFence.Token?,
 ) {
     if (decoded !is DecodedAttachmentPresentation.Static) return
     if (!decoded.animationDeferred) {
@@ -301,6 +302,7 @@ internal fun recordDecodedStaticThumbnail(
             target.attachmentIndex,
             decoded.bitmap,
             requestedMaxEdgePx,
+            bodyToken,
         )
     }
     decodeRequest.onDecodedSize(decoded.bitmap.width, decoded.bitmap.height)

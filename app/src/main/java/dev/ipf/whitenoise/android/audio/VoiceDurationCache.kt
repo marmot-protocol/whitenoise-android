@@ -47,6 +47,7 @@ internal class VoiceDurationCache {
     fun captureGeneration(): Long = generation.get()
 
     /** Stores [durationMs] for [key] only when positive and [capturedGeneration] is still current. */
+    @Synchronized
     fun putIfCurrent(
         key: String,
         durationMs: Int,
@@ -69,9 +70,25 @@ internal class VoiceDurationCache {
     }
 
     /** Advances the generation counter and evicts all cached clip durations. */
+    @Synchronized
     fun clear() {
         generation.incrementAndGet()
         entries.evictAll()
+    }
+
+    /** Invalidates probes before removing durations derived from removed playback paths or matching logical keys. */
+    @Synchronized
+    fun forgetPaths(
+        paths: Set<String>,
+        matchesKey: (String) -> Boolean = { false },
+    ) {
+        generation.incrementAndGet()
+        paths.forEach(entries::remove)
+        entries
+            .snapshot()
+            .keys
+            .filter(matchesKey)
+            .forEach(entries::remove)
     }
 
     /** Returns the cached duration for [file] in tests, or null if absent. */
@@ -99,4 +116,32 @@ internal fun VoicePlaybackSource?.samePlaybackSource(other: VoicePlaybackSource?
 internal fun VoicePlaybackPlayer.positiveDurationOr(fallbackMs: Int): Int {
     val reported = runCatching { duration }.getOrNull()
     return reported?.takeIf { it > 0 } ?: fallbackMs
+}
+
+/** Stops the removed active input and invalidates cached durations for both paths and logical duration keys. */
+internal fun VoicePlaybackController.retireAttachmentPlayback(
+    paths: Set<String>,
+    account: String,
+    messageIdsHex: Set<String>,
+    attachmentIndex: Int?,
+) {
+    if (ephemeralHold.ownsAny(paths)) stop()
+    durationCache.forgetPaths(paths) { key -> matchesVoiceDurationKey(key, account, messageIdsHex, attachmentIndex) }
+}
+
+/** Matches logical `#5832` duration keys (`$account:$message#$index...`) scoped to [account] and slot. */
+private fun matchesVoiceDurationKey(
+    key: String,
+    account: String,
+    messageIdsHex: Set<String>,
+    attachmentIndex: Int?,
+): Boolean {
+    val prefix = "$account:"
+    if (!key.startsWith(prefix)) return false
+    if (attachmentIndex == null) return true
+    val rest = key.substring(prefix.length)
+    return messageIdsHex.any { messageId ->
+        val slot = "$messageId#$attachmentIndex"
+        rest.startsWith("$slot:", ignoreCase = true) || rest.startsWith("$slot#", ignoreCase = true)
+    }
 }

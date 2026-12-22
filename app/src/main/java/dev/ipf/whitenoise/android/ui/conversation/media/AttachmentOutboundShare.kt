@@ -6,6 +6,7 @@ import android.content.Context
 import android.net.Uri
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
+import dev.ipf.whitenoise.android.media.SharedMediaOwnership
 import dev.ipf.whitenoise.android.share.OutboundShareStream
 import dev.ipf.whitenoise.android.share.launchOutboundShare
 import dev.ipf.whitenoise.android.share.outboundShareChooser
@@ -30,11 +31,12 @@ internal suspend fun shareAttachmentExternally(
     isCurrent: suspend () -> Boolean,
     messageIdHex: String? = null,
     acquireHandoff: (suspend () -> OwnedAttachmentHandoff?)? = null,
+    ownership: SharedMediaOwnership? = null,
     plaintext: suspend () -> AttachmentPlaintext,
 ) = shareStagedAttachments(
     context = context,
     accountRef = accountRef,
-    sources = listOf(MessageShareAttachmentSource.Confirmed(attachmentIndex, reference, messageIdHex)),
+    sources = listOf(MessageShareAttachmentSource.Confirmed(attachmentIndex, reference, messageIdHex, ownership)),
     chooserTitle = chooserTitle,
     beforeLaunch = { if (!isCurrent()) throw CancellationException("shared attachment owner changed") },
     acquireHandoff = acquireHandoff?.let { acquire -> { acquire() } },
@@ -44,8 +46,9 @@ internal suspend fun shareAttachmentExternally(
 internal class OutboundShareAttachment(
     val reference: MediaAttachmentReferenceFfi,
     val messageIdHex: String? = null,
-    val attachmentIndex: Int? = null,
+    val attachmentIndex: Int = 0,
     val acquireHandoff: (suspend () -> OwnedAttachmentHandoff?)? = null,
+    val ownership: SharedMediaOwnership? = null,
     val plaintext: suspend () -> AttachmentPlaintext,
 )
 
@@ -63,10 +66,16 @@ internal suspend fun shareAttachmentsExternally(
 ) = shareStagedAttachments(
     context = context,
     accountRef = accountRef,
-    // A source's index is its position in [attachments] for lookup; each closure captures its original MDK slot index.
+    // The list position selects its reader; durable ownership and handoff closures retain the original MDK slot.
     sources =
         attachments.mapIndexed { position, attachment ->
-            MessageShareAttachmentSource.Confirmed(position, attachment.reference, attachment.messageIdHex)
+            MessageShareAttachmentSource.Confirmed(
+                position,
+                attachment.reference,
+                attachment.messageIdHex,
+                attachment.ownership,
+                attachment.attachmentIndex,
+            )
         },
     chooserTitle = chooserTitle,
     beforeLaunch = beforeLaunch,

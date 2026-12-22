@@ -157,7 +157,14 @@ internal suspend fun publishEphemeralPlaybackSource(
             loadSource().use { source ->
                 source.requirePreview(previewMediaType)
                 val published =
-                    AttachmentCachePublication.publishSourceWithPermit(attachmentKey, entry.file, source, permit) &&
+                    AttachmentCachePublication.publishSourceWithPermit(
+                        attachmentKey,
+                        entry.file,
+                        source,
+                        permit,
+                        slot.bodyToken,
+                        slot.owner?.account,
+                    ) &&
                         EphemeralPlaybackStore.commitPublication(entry)
                 if (!published) {
                     throw staleOrBackgroundFencedException(
@@ -416,6 +423,7 @@ internal fun ReceivedVoiceBubbleTranscription(
             attachmentKey = pillKey,
             toggle = audioTranscription,
             completedInFooter = completedTranscriptInFooter,
+            fallbackScope = rememberVoiceTranscription(request.controller.appState, request.controller),
             locallyAvailable = locallyAvailable,
             rematerializeForTranscription = {
                 rematerializeLocalVoiceForTranscription(request, runtime, retainedPlaintextOnEntry)
@@ -440,6 +448,8 @@ internal suspend fun rematerializeLocalVoiceForTranscription(
                 request.messageIdHex,
                 request.attachmentIndex,
                 request.reference,
+                request.controller.boundAccountRef.orEmpty(),
+                request.controller.group.groupIdHex,
             )
         }
     return if (existing != null) {

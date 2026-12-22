@@ -283,6 +283,7 @@ internal fun WhiteNoiseAppState.onAccountSwitchPublished(
         launchPostPublishSwitchAvatarPrewarm(label, snapshot.presentedRows, generation)
     }
     snapshot?.let { refreshSwitchPreviewMentionNames(label, it.previewMentionAccountIds.values) }
+    scheduleAttachmentRemovalDrain()
     if (switchingAccounts) scheduleShortcutAccountSwitchWarmup()
 }
 

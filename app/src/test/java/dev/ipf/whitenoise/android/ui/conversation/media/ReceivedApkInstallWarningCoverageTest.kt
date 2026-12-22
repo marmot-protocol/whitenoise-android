@@ -100,9 +100,10 @@ class ReceivedApkInstallWarningCoverageTest {
         assertTrue("verification?.exportMime" in confirmation)
         assertTrue("AttachmentPlaintextCache.protectPublicationFile(source)" in confirmation)
         val externalOpen = appModuleSource("$MAIN/$EXTERNAL_OPEN")
-        assertTrue("if (requireVerification && verification == null)" in externalOpen)
-        assertTrue("source.requireDocumentVerification(requireVerification)" in externalOpen)
-        assertTrue("documentMaterializationFlightKey(file, requireVerification)" in externalOpen)
+        val documentMaterialization = appModuleSource("$MAIN/$DOCUMENT_MATERIALIZATION")
+        assertTrue("if (requireVerification && verification == null)" in documentMaterialization)
+        assertTrue("source.requireDocumentVerification(requireVerification)" in documentMaterialization)
+        assertTrue("documentMaterializationFlightKey(file, requireVerification)" in documentMaterialization)
         val fileAccess = appModuleSource("$MAIN/$FILE_ACCESS")
         assertTrue("requireVerification: Boolean = retained == null," in fileAccess)
         assertTrue("requireVerification = requireVerification," in fileAccess)
@@ -128,6 +129,7 @@ class ReceivedApkInstallWarningCoverageTest {
         const val LAUNCHERS = "ui/conversation/media/AttachmentPlatformLaunchers.kt"
         const val EXTERNAL_CONFIRMATION = "ui/conversation/media/ExternalAttachmentOpenConfirmation.kt"
         const val EXTERNAL_OPEN = "ui/conversation/media/AttachmentExternalOpen.kt"
+        const val DOCUMENT_MATERIALIZATION = "ui/conversation/media/AttachmentDocumentMaterialization.kt"
         const val FILE_ACCESS = "ui/conversation/media/MediaFileAccess.kt"
         const val INSTALLER_HANDOFF = "ui/conversation/media/AttachmentInstallerHandoffEffect.kt"
         const val RESOLVER = "state/AttachmentPlaintextResolver.kt"
