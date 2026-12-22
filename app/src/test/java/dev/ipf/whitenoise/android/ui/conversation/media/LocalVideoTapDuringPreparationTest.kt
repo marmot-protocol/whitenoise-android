@@ -36,7 +36,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * picture (#5974). A tap during that copy must open the viewer at once and leave the running copy alone: promoting the
  * tile to an interactive download would restart its copy effect and write the whole clip a second time. Covers the
  * chat bubble and the album and Shared media grid tile, over a real controller whose MDK holds the clip's bytes, with
- * only the copy itself held open by a counting resolver.
+ * only the tile's copy held open by a counting resolver. The viewer is not composed here: that it joins the tile's
+ * copy rests on the materialization `SingleFlight` being keyed by the playback slot rather than by priority.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h800dp-mdpi")
@@ -67,7 +68,7 @@ class LocalVideoTapDuringPreparationTest {
         fixture.close()
     }
 
-    /** A tap on a chat bubble while its local clip is being copied opens the viewer, and the clip is copied once. */
+    /** A tap on a chat bubble while its local clip is being copied opens the viewer, and the tile copies it once. */
     @Test
     fun aBubbleTapDuringLocalPreparationOpensTheViewerAndCopiesOnce() {
         composeRule.setContent { WhiteNoiseTheme { VideoBubble() } }
@@ -85,7 +86,7 @@ class LocalVideoTapDuringPreparationTest {
         }
     }
 
-    /** Waits for the automatic copy to start, taps, and checks the open and the single copy before and after it ends. */
+    /** Waits for the tile's copy to start, taps, and checks the open and the tile's single copy before and after. */
     private fun tapDuringPreparationAndAssertOneCopy(tap: () -> Unit) {
         composeRule.waitUntil(WAIT_MILLIS) {
             composeRule.waitForIdle()
