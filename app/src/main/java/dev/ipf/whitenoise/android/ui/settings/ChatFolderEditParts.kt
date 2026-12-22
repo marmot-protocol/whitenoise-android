@@ -48,6 +48,7 @@ internal data class ChatFolderEditFormState(
     val showWhenEmpty: Boolean = false,
     val sort: ChatFolderSort = ChatFolderSort.RECENT,
     val includeAll: Boolean = false,
+    val pendingSendsHydrated: Boolean = false,
 )
 
 /** Everything an existing folder autosaves, compared with what the store last accepted. */

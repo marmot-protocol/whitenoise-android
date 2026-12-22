@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.ChatListConditionFfi.PINNED
 import dev.ipf.marmotkit.ChatListConditionFfi.UNREAD
 import dev.ipf.marmotkit.ChatListFilterNodeFfi
 import dev.ipf.marmotkit.ChatListViewFfi
+import dev.ipf.whitenoise.android.core.SmartFolderAccountFacts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -118,7 +119,6 @@ class ChatFolderQueryTest {
                 FolderField.PINNED to "PINNED",
                 FolderField.ARCHIVED to "ARCHIVED",
                 FolderField.DRAFT to "HAS_DRAFT",
-                FolderField.PENDING_SEND to "PENDING_SEND",
                 FolderField.ACCEPTED to "All[Not[PENDING_INVITE], Not[LEFT], Not[PENDING_LEAVE], Not[DISBANDING]]",
             )
         fields.forEach { (field, node) ->
@@ -138,6 +138,70 @@ class ChatFolderQueryTest {
         val titled = SmartFolderFilter.Group(children = listOf(title))
         val titleRule = ChatFolderRule(smartFilter = SmartFolderCodec.encode(titled))
         assertNull("a title-only match stays on loaded rows", local(titleRule))
+    }
+
+    /** Pending-send rules stay local until hydrated, then combine native preview checks with hydrated MDK IDs. */
+    @Test fun pendingSendMapsToHydratedGroupIdsAndStaysLocalWhileUnhydrated() {
+        val pending = SmartFolderFilter.Condition(FolderField.PENDING_SEND)
+        val pendingRule =
+            ChatFolderRule(smartFilter = SmartFolderCodec.encode(SmartFolderFilter.Group(children = listOf(pending))))
+        assertNull("unhydrated pending-send rule stays on loaded rows", local(pendingRule))
+        val hydrated = SmartFolderAccountFacts.of(pendingSends = listOf("BB", "aa"))
+        assertEquals(
+            "All[Any[All[Any[PENDING_SEND, Ids(aa,bb)]]]]",
+            requireNotNull(chatFolderQuery(pendingRule, emptySet(), emptySet(), hydrated)).render(),
+        )
+        val none = SmartFolderFilter.Condition(FolderField.PENDING_SEND, FolderMode.NONE)
+        val noneRule =
+            ChatFolderRule(smartFilter = SmartFolderCodec.encode(SmartFolderFilter.Group(children = listOf(none))))
+        assertNull("unhydrated NONE pending-send rule cannot falsely match natively", local(noneRule))
+        assertEquals(
+            "All[Any[All[Not[Any[PENDING_SEND, Ids(aa,bb)]]]]]",
+            requireNotNull(chatFolderQuery(noneRule, emptySet(), emptySet(), hydrated)).render(),
+        )
+        val empty = SmartFolderAccountFacts.of(pendingSends = emptyList())
+        assertEquals(
+            "All[Any[All[PENDING_SEND]]]",
+            requireNotNull(chatFolderQuery(pendingRule, emptySet(), emptySet(), empty)).render(),
+        )
+        assertEquals(
+            "All[Any[All[Not[PENDING_SEND]]]]",
+            requireNotNull(chatFolderQuery(noneRule, emptySet(), emptySet(), empty)).render(),
+        )
+        val oversized = SmartFolderAccountFacts.of(pendingSends = (0 until 501).map { "%064x".format(it) })
+        assertNull(
+            "more than 500 pending-send IDs fall back to loaded rows",
+            chatFolderQuery(pendingRule, emptySet(), emptySet(), oversized),
+        )
+    }
+
+    /** Refreshing hydrated pending-send IDs keeps logical folder and select-all scope identity stable. */
+    @Test fun pendingSendIdRefreshPreservesLogicalFolderAndSelectAllScope() {
+        val pending = SmartFolderFilter.Condition(FolderField.PENDING_SEND)
+        val rule =
+            ChatFolderRule(smartFilter = SmartFolderCodec.encode(SmartFolderFilter.Group(children = listOf(pending))))
+        val onePending = SmartFolderAccountFacts.of(listOf("aa"))
+        val twoPending = SmartFolderAccountFacts.of(listOf("aa", "bb"))
+        val nonePending = SmartFolderAccountFacts.of(emptyList())
+        val first = requireNotNull(chatFolderQuery(rule, emptySet(), emptySet(), onePending))
+        val second = requireNotNull(chatFolderQuery(rule, emptySet(), emptySet(), twoPending))
+        val empty = requireNotNull(chatFolderQuery(rule, emptySet(), emptySet(), nonePending))
+        val otherRule =
+            ChatFolderRule(
+                smartFilter =
+                    SmartFolderCodec.encode(
+                        SmartFolderFilter.Group(children = listOf(SmartFolderFilter.Condition(FolderField.MENTIONS))),
+                    ),
+            )
+        val mentions = requireNotNull(chatFolderQuery(otherRule, emptySet(), emptySet(), onePending))
+
+        assertTrue(first.sameLogicalFolder(second))
+        assertTrue(first.sameLogicalFolder(empty))
+        assertTrue(first.unread().sameLogicalFolder(second.unread()))
+        assertEquals(ChatListSelectAllScope.of(first).logicalKey, ChatListSelectAllScope.of(second).logicalKey)
+        assertEquals(ChatListSelectAllScope.of(first).logicalKey, ChatListSelectAllScope.of(empty).logicalKey)
+        assertTrue(!first.sameLogicalFolder(mentions))
+        assertEquals("All[Any[All[MENTION]]]", mentions.render())
     }
 
     /** Nested any/negated groups keep their shape, and an incomplete filter with an empty group stays manual-only. */
