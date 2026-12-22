@@ -40,9 +40,9 @@ import dev.ipf.marmotkit.SelectedChatPreviewFfi
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.core.ChatRowAvatarPixels
 import dev.ipf.whitenoise.android.state.ChatsController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupRecords
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.state.replacePresentedChatRows
@@ -86,7 +86,7 @@ class ChatListAvatarFirstFrameDeviceTest {
             state =
                 WhiteNoiseAppState(
                     context = context,
-                    draftStore = DraftStore(DiscardedDrafts),
+                    draftStore = DraftStore(NoOpDraftPersistence),
                     accountIdHexResolver = { null },
                     accounts = listOf(AccountSummaryFfi(ACCOUNT, "a0".repeat(32), true, false, false, true, false)),
                     activeAccountRef = ACCOUNT,
@@ -399,16 +399,6 @@ class ChatListAvatarFirstFrameDeviceTest {
         updatedAt = activity,
         conversationKind = ChatConversationKindFfi.GROUP,
     )
-
-    /** The fixture cannot read or persist a personal draft. */
-    private object DiscardedDrafts : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT = "avatar-first-frame-device"

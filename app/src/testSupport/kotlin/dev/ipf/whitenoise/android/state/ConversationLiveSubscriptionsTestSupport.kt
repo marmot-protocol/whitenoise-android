@@ -466,16 +466,7 @@ private fun emptyMarkdown(): MarkdownDocumentFfi =
     )
 
 /** Keeps fixture draft writes disposable and independent of the device app database. */
-internal class ConversationTimelineTestDraftPersistence : DraftPersistence {
-    /** Starts each fixture without a retained draft from another test. */
-    override fun read(): Map<String, String> = emptyMap()
-
-    /** Accepts editor writes without storing synthetic draft text on the device. */
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}
+internal class ConversationTimelineTestDraftPersistence : DraftPersistence by NoOpDraftPersistence
 
 internal data class ConversationTimelineReconnectFixtures(
     val firstSubscription: ScriptedConversationTimelineSubscription,

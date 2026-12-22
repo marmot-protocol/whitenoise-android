@@ -37,10 +37,10 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.purgeMessagePlaybackPlaintext
 import dev.ipf.whitenoise.android.media.setEphemeralPlaybackAppBackgrounded
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupRecords
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cacheMediaPlaintext
@@ -547,7 +547,7 @@ class ConversationVideoRotationAndroidTest {
     private fun createAppState(context: Context) =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(EmptyDraftPersistence),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { null },
             accounts = emptyList(),
             activeAccountRef = ACCOUNT_REF,
@@ -650,15 +650,3 @@ private data class OwnerChainOpenResult(
     val sessionId: Long,
     val player: Player,
 )
-
-/** No-op draft boundary that keeps the device fixture local and independent of account storage. */
-private object EmptyDraftPersistence : DraftPersistence {
-    /** Starts the device test without composer drafts. */
-    override fun read(): Map<String, String> = emptyMap()
-
-    /** Ignores unrelated lifecycle draft writes during playback assertions. */
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}

@@ -91,7 +91,7 @@ class NostrEventPreviewProcessRecreationFfiIntegrationTest {
                     val app =
                         WhiteNoiseAppState(
                             context = context,
-                            draftStore = DraftStore(EmptyDraftPersistence),
+                            draftStore = DraftStore(NoOpDraftPersistence),
                             accountIdHexResolver = { label ->
                                 listOf(accounts.first, accounts.second).firstOrNull { it.label == label }?.accountIdHex
                             },
@@ -286,17 +286,6 @@ class NostrEventPreviewProcessRecreationFfiIntegrationTest {
 
         /** Nothing to release, the stream holds no resources. */
         override fun close() = Unit
-    }
-
-    private object EmptyDraftPersistence : DraftPersistence {
-        /** Starts every run with no persisted drafts. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Discards draft writes, this test never reads them back. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     private companion object {
