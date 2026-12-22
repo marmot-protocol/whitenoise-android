@@ -50,6 +50,7 @@ class MessageDraftAttachmentBodyReadsTest {
         runTest {
             val photos = (0 until PHOTOS).map(::photo)
             photos.dropLast(1).forEach { drafts.addAttachment(ACCOUNT, GROUP, it) }
+            native.calls.clear()
             native.conflictNextSave = true
 
             assertTrue(drafts.addAttachment(ACCOUNT, GROUP, photos.last()) is MessageDraftMutationResult.Success)
