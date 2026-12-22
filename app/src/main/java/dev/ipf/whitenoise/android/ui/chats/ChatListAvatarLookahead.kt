@@ -35,6 +35,7 @@ import dev.ipf.whitenoise.android.state.prepareFolderDisplayAvatars
 import dev.ipf.whitenoise.android.ui.common.LocalAvatarLoadsAllowed
 import dev.ipf.whitenoise.android.ui.common.LocalChatRowAvatarEdgePx
 import dev.ipf.whitenoise.android.ui.common.RetainedGroupAvatarPreparation
+import dev.ipf.whitenoise.android.ui.conversation.warmConversationOpenOnce
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -90,6 +91,7 @@ internal fun WhiteNoiseAppState.observeChatListAvatarLookahead(
                 residency.value = ChatRowAvatarWindow(window.rows, window.first, window.last, window.forward)
                 if (!window.scrolling) {
                     delay(IDLE_AVATAR_START_MS)
+                    warmConversationOpenOnce()
                     val generation = displayAvatars.generation(account)
                     val nearby = avatarLookaheadIndices(window.first, window.last, window.rows.size, window.forward)
                     backfillChatListDisplayAvatars(generation, nearby.map(window.rows::get), attempted, retained, owns)
