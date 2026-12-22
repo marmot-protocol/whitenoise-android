@@ -1,15 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-/** No-op [DraftPersistence] for tests that keep drafts in memory or ignore persistence. */
-internal object NoOpDraftPersistence : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}
-
 /**
  * In-memory [DraftPersistence] backed by a map, with an optional [onWrite] hook for write-ordering
  * and reentrancy tests.

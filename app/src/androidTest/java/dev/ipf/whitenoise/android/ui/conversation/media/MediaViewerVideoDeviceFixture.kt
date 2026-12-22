@@ -29,9 +29,9 @@ import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import dev.ipf.whitenoise.android.media.purgeMessagePlaybackPlaintext
 import dev.ipf.whitenoise.android.media.setEphemeralPlaybackAppBackgrounded
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupRecords
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.LocalShellPlaybackHost
 import dev.ipf.whitenoise.android.ui.conversation.ShellPlaybackHost
@@ -434,7 +434,7 @@ internal class EdgeClipViewerFixture(
     private fun localAppState(accounts: List<AccountSummaryFfi>) =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(DiscardedEdgeClipDrafts),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { null },
             accounts = accounts,
             activeAccountRef = accounts.firstOrNull()?.label.orEmpty(),
@@ -511,18 +511,6 @@ private fun edgeClipGroup() =
                 defaultBlobEndpoints = emptyList(),
             ),
     )
-
-/** No-op draft boundary, so the viewer fixture never reads or writes composer drafts. */
-private object DiscardedEdgeClipDrafts : DraftPersistence {
-    /** Starts without drafts. */
-    override fun read(): Map<String, String> = emptyMap()
-
-    /** Ignores draft writes. */
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}
 
 internal const val TIME_BAR = "time bar"
 internal const val PLAY_PAUSE = "play/pause"

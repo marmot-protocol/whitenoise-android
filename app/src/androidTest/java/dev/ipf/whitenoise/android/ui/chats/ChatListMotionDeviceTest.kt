@@ -36,9 +36,9 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupRecords
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.traceMotionFrames
 import dev.ipf.whitenoise.android.ui.navigation.FloatingDictationAnchor
@@ -263,7 +263,7 @@ private fun localState(
     pin: Boolean,
 ) = WhiteNoiseAppState(
     context = context,
-    draftStore = DraftStore(NoDrafts),
+    draftStore = DraftStore(NoOpDraftPersistence),
     accountIdHexResolver = { ACCOUNT_ID },
     accounts = listOf(AccountSummaryFfi(ACCOUNT, ACCOUNT_ID, true, false, false, true, false)),
     activeAccountRef = ACCOUNT,
@@ -303,15 +303,6 @@ private fun pinResult(): MarmotInterface =
             else -> error("Unexpected list recording call ${method.name}")
         }
     } as MarmotInterface
-
-private object NoDrafts : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}
 
 /** The same projection shape as ChatListContinuityAndroidTest with a stable key and changing activity. */
 private fun row(
