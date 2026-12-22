@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.unit.IntSize
+import dev.ipf.whitenoise.android.state.TimelineMessage
 
 /** The durable reading intent behind the conversation's transient list geometry. */
 internal sealed interface ConversationScrollMode {
@@ -67,6 +68,22 @@ internal data class ConversationScrollAnchor(
     val messageId: String?,
 )
 
+/** Captures the first visible logical message from [renderedTimeline] without copying full ID lists. */
+internal fun conversationScrollAnchor(
+    listState: LazyListState,
+    renderedTimeline: List<TimelineMessage>,
+    trailingRowCount: Int = 0,
+    timelineViewport: ConversationTimelineViewport? = null,
+): ConversationScrollAnchor =
+    conversationScrollAnchor(
+        listState = listState,
+        timelineSize = renderedTimeline.size,
+        trailingRowCount = trailingRowCount,
+        timelineViewport = timelineViewport,
+        itemIdAt = { renderedTimeline[it].presentationId },
+        messageIdAt = { renderedTimeline[it].record.messageIdHex },
+    )
+
 /** Captures the first visible logical message while excluding non-message structural rows. */
 internal fun conversationScrollAnchor(
     listState: LazyListState,
@@ -74,16 +91,35 @@ internal fun conversationScrollAnchor(
     renderedMessageIds: List<String>,
     trailingRowCount: Int = 0,
     timelineViewport: ConversationTimelineViewport? = null,
+): ConversationScrollAnchor =
+    conversationScrollAnchor(
+        listState = listState,
+        timelineSize = renderedItemIds.size,
+        trailingRowCount = trailingRowCount,
+        timelineViewport = timelineViewport,
+        inBounds = { it in renderedItemIds.indices && it in renderedMessageIds.indices },
+        itemIdAt = { renderedItemIds[it] },
+        messageIdAt = { renderedMessageIds[it] },
+    )
+
+/** Resolves the newest visible transcript row once and extracts IDs only for that selected row. */
+private inline fun conversationScrollAnchor(
+    listState: LazyListState,
+    timelineSize: Int,
+    trailingRowCount: Int,
+    timelineViewport: ConversationTimelineViewport?,
+    inBounds: (Int) -> Boolean = { it in 0 until timelineSize },
+    itemIdAt: (Int) -> String,
+    messageIdAt: (Int) -> String,
 ): ConversationScrollAnchor {
     // The transcript is reversed, so the lowest visible index is the newest row
     // on screen and is also what `scrollToItem` positions against the composer.
     // Anchoring on it keeps capture and restore describing the same edge.
-    val timelineSize = renderedItemIds.size
     val visibleTimelineRow =
         (timelineViewport?.readingLayoutInfo() ?: listState.layoutInfo).visibleItemsInfo.firstOrNull { visible ->
             val timelineIndex =
                 conversationTimelineIndexForListIndex(visible.index, timelineSize, trailingRowCount)
-            timelineIndex in renderedItemIds.indices && timelineIndex in renderedMessageIds.indices
+            inBounds(timelineIndex)
         }
     if (visibleTimelineRow != null) {
         val timelineIndex =
@@ -91,8 +127,8 @@ internal fun conversationScrollAnchor(
         return ConversationScrollAnchor(
             listIndex = visibleTimelineRow.index,
             pixelOffset = -visibleTimelineRow.offset,
-            itemId = renderedItemIds[timelineIndex],
-            messageId = renderedMessageIds[timelineIndex],
+            itemId = itemIdAt(timelineIndex),
+            messageId = messageIdAt(timelineIndex),
         )
     }
     return ConversationScrollAnchor(

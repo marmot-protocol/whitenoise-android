@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.diagnostics.PerformanceLayer
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
+import dev.ipf.whitenoise.android.media.AttachmentBodyFence
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.media.readWithin
@@ -103,6 +104,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
     val diagnostics = AttachmentFetchDiagnostics.begin(priority)
     val openNative = nativeAttachmentOpener(nativeReadBudget)
     val cacheKey = request.run { mediaCacheKey(accountRef, groupIdHex, messageIdHex, attachmentIndex) }
+    val bodyToken = AttachmentBodyFence.capture(request.accountRef)
     val ticket = attachmentUserActions.ticket()
     promoteQueuedAttachmentAcquisition(cacheKey, priority, demandIntent, ticket)
     return diagnostics.recordAttachmentFetchOutcome {
@@ -118,7 +120,9 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
                     loadAttachmentDiskPlaintext(cacheKey, cancellationCheck, onAcquired)
                 }
             },
-            cacheMemory = { bytes -> withContext(Dispatchers.Main.immediate) { cacheMediaPlaintext(cacheKey, bytes) } },
+            cacheMemory = { bytes ->
+                withContext(Dispatchers.Main.immediate) { cacheMediaPlaintext(cacheKey, bytes, bodyToken) }
+            },
             clearInteractiveIntent = {
                 clearInteractiveAttachmentIntentAfterSuccess(request, priority, persistInteractiveIntent)
             },

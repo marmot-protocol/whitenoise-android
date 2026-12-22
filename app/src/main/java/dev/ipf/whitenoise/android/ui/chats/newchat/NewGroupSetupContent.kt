@@ -330,7 +330,6 @@ private fun GroupSetupPhotoStatus(
 
 /** Placeholder for an unnamed group with no chosen photo. */
 @Composable
-@Suppress("FunctionNaming")
 private fun GroupSetupEmptyAvatar(photoDescription: String) {
     Surface(
         shape = androidx.compose.foundation.shape.CircleShape,
@@ -426,7 +425,6 @@ internal fun GroupCreationBottomAction(
 
 /** Pre-creation recovery never offers founding-member edits once a canonical group exists. */
 @Composable
-@Suppress("FunctionNaming")
 private fun GroupSetupRecovery(
     state: NewGroupSetupPresentation,
     actions: NewGroupSetupActions,

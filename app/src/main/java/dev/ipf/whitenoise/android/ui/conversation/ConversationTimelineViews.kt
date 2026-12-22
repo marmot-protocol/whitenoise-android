@@ -1,10 +1,13 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.timelineMayContainHiddenRows
+import dev.ipf.whitenoise.android.state.timelineMayHaveRetentionExpiries
 
 /**
  * Returns the transcript-visible rows of [timeline], reusing [timeline] directly in O(1) when the
@@ -83,3 +86,26 @@ internal fun timelineRetentionExpiries(
     } else {
         rows.mapNotNull { it.record.retentionExpiresAt?.takeIf { expiry -> expiry > 0uL } }
     }
+
+/** Returns positive retention expiries for this controller's timeline, skipping the scan when none exist. */
+internal fun ConversationController.timelineRetentionExpiries(): List<ULong> =
+    timelineRetentionExpiries(
+        rows = timeline,
+        mayHaveExpiries = timelineMayHaveRetentionExpiries,
+    )
+
+/** Retires the frozen entry unread marker once this device sends past it, staying idle when no marker is active. */
+@Composable
+internal fun EntryUnreadDividerRetirementEffect(
+    controller: ConversationController,
+    firstUnreadMessageId: String?,
+    retiredState: MutableState<Boolean>,
+) {
+    val boundaryTimeline = controller.timeline.takeIf { firstUnreadMessageId != null && !retiredState.value }
+    LaunchedEffect(controller, firstUnreadMessageId, boundaryTimeline) {
+        val activeTimeline = boundaryTimeline ?: return@LaunchedEffect
+        if (hasSentMessageAfterUnreadBoundary(activeTimeline, firstUnreadMessageId)) {
+            retiredState.value = true
+        }
+    }
+}

@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
+import dev.ipf.whitenoise.android.core.SmartFolderAccountFacts
 import dev.ipf.whitenoise.android.core.chatFolderChatIds
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.state.ChatFolder
@@ -10,6 +11,7 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatFolderSource
 import dev.ipf.whitenoise.android.state.nativeFolderMembership
+import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
 import java.util.Locale
 
 /** Computes memoized folder management rows using a single precomputed muted-chat set instead of nested scans. */
@@ -26,6 +28,7 @@ internal fun rememberChatFolderManageItems(
     val archivedChats = appState.archivedChatListItems
     val activeAccountIdHex = appState.activeAccount?.accountIdHex
     val nativeFolders = appState.chatFolderMembership?.folders
+    val smartFolderFacts = appState.smartFolderAccountFacts(accountRef)
     val mutedIds = remember(activeChats, archivedChats) { precomputeMutedChatIds(activeChats, archivedChats) }
     return remember(
         folders,
@@ -37,6 +40,7 @@ internal fun rememberChatFolderManageItems(
         profileRevision,
         groupTitleCopy,
         nativeFolders,
+        smartFolderFacts,
         mutedIds,
     ) {
         folders.map { folder ->
@@ -50,6 +54,7 @@ internal fun rememberChatFolderManageItems(
                         appState = appState,
                         accountRef = accountRef,
                         mutedIds = mutedIds,
+                        accountFacts = smartFolderFacts,
                         displayTitle = { chatListItemDisplayTitle(it, appState, groupTitleCopy) },
                     ),
                 canMoveUp = folders.firstOrNull()?.id != folder.id,
@@ -71,11 +76,13 @@ internal fun precomputeMutedChatIds(
     }
 
 /** Number of chats the folder currently holds: MarmotKit's count over every chat, or the loaded rows it matches. */
+@Suppress("LongParameterList")
 private fun folderChatCount(
     folder: ChatFolder,
     appState: WhiteNoiseAppState,
     accountRef: String?,
     mutedIds: Set<String>,
+    accountFacts: SmartFolderAccountFacts,
     displayTitle: (ChatListItem) -> String,
 ): Int {
     if (accountRef == null) return 0
@@ -91,6 +98,7 @@ private fun folderChatCount(
                 activeAccountIdHex = appState.activeAccount?.accountIdHex,
                 isMuted = { groupIdHex -> groupIdHex in mutedIds },
                 displayTitle = displayTitle,
+                accountFacts = accountFacts,
             )
         source.count { it.group.groupIdHex.lowercase(Locale.ROOT) in ids }
     }

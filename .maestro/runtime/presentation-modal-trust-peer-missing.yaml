@@ -1,0 +1,50 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: presentation-modal-trust-peer-missing
+---
+- runFlow: ../fixtures/emulator-interruption.yaml
+- assertVisible:
+    id: "peer.key.header.warning"
+- tapOn:
+    id: "peer.key.header.warning"
+- assertVisible:
+    text: "Key could not be verified"
+- assertVisible:
+    text: "White Noise didn’t see the quantum-safe key it previously had for .*Ada.*"
+- assertVisible:
+    text: "Accepting continues without quantum-safe protection.*"
+- assertVisible:
+    text: "Accept only if you’ve independently confirmed this was expected.*"
+- assertVisible:
+    id: "confirmation.confirm"
+    containsChild:
+      text: "^Accept change$"
+- assertNotVisible:
+    text: "Retry checking keys"
+- tapOn:
+    id: "confirmation.cancel"
+- assertNotVisible:
+    text: "Key could not be verified"
+- tapOn:
+    id: "peer.key.header.warning"
+- scrollUntilVisible:
+    element:
+      text: "^Hide warning$"
+    direction: DOWN
+- tapOn:
+    text: "^Hide warning$"
+- assertVisible:
+    text: "Hide this warning for npub1.*"
+- assertVisible:
+    id: "confirmation.confirm"
+    containsChild:
+      text: "^Hide warning$"
+- tapOn:
+    id: "confirmation.cancel"
+- assertVisible:
+    id: "peer.key.header.warning"
+- tapOn:
+    id: "peer.key.header.warning"
+- tapOn:
+    id: "confirmation.confirm"
+- assertVisible:
+    id: "presentation.complete"

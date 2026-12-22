@@ -159,7 +159,6 @@ internal fun NewMessageContent(
 
 /** Prototype quick links open People you follow, group creation, the shared QR connection route and invitation. */
 @Composable
-@Suppress("FunctionNaming")
 private fun NewMessageActionGroup(
     actions: NewMessageActions,
     connectQrEnabled: Boolean,
@@ -212,7 +211,7 @@ private fun NewMessageActionGroup(
 
 /** Native interactive row with prototype segmented surfaces and the existing followed state. */
 @Composable
-@Suppress("FunctionNaming", "LongParameterList", "LongMethod")
+@Suppress("LongMethod")
 internal fun NewMessagePersonRow(
     person: NewMessagePerson,
     index: Int,

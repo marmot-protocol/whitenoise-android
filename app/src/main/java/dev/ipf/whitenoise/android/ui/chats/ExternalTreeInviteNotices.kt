@@ -110,7 +110,6 @@ private suspend fun <T> WhiteNoiseAppState.externalTreeInviteCall(
 
 /** A reminder card for the oldest pending invite; answering it brings up the next. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun ExternalTreeInviteNotices(
     appState: WhiteNoiseAppState,
     owner: PendingExternalTreeInvites,
@@ -134,7 +133,6 @@ internal fun ExternalTreeInviteNotices(
  * a quick return to an earlier invite cannot skip the cooldown.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun ExternalTreeInviteCard(
     invite: PendingExternalTreeInviteFfi,
     senderName: String?,

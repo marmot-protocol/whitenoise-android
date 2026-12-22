@@ -166,7 +166,6 @@ internal fun rememberProjectedGlobalSearchFilterOptions(
  */
 @Composable
 @NonRestartableComposable
-@Suppress("FunctionNaming")
 internal fun GlobalSearchOptionEffects(
     controller: ChatsController,
     isOpen: Boolean,

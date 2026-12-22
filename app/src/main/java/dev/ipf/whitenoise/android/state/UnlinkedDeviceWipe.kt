@@ -206,11 +206,15 @@ internal enum class UnlinkedWipe {
  */
 private suspend fun WhiteNoiseAppState.wipeUnlinkedAccount(accountRef: String): UnlinkedWipe {
     val wasListed = accounts.any { it.label == accountRef }
+    var transitioned = false
     val result =
         try {
-            runCatchingCancellable { removeUnlinkedAccountForOutcome(accountRef) }
+            runCatchingCancellable { removeUnlinkedAccountForOutcome(accountRef) }.also {
+                transitioned = it.getOrNull() != null || (wasListed && accounts.none { a -> a.label == accountRef })
+            }
         } finally {
             wipeInProgress = false
+            if (transitioned) scheduleAttachmentRemovalDrain()
             // Wakes a wipe waiting for this one even while no screen is drawn to deliver state changes.
             Snapshot.sendApplyNotifications()
         }

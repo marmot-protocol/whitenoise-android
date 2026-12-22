@@ -41,7 +41,7 @@ import java.util.Locale
  *     from rule matches; manual members are the user's explicit choice and
  *     are never filtered here.
  */
-@Suppress("ReturnCount") // Invalid/unsupported payloads must reject the whole automatic rule before evaluation.
+@Suppress("LongParameterList", "ReturnCount") // Invalid/unsupported payloads must reject the automatic rule first.
 internal fun chatFolderChatIds(
     items: List<ChatListItem>,
     manualChatIds: Set<String>,
@@ -50,6 +50,7 @@ internal fun chatFolderChatIds(
     isMuted: (groupIdHex: String) -> Boolean,
     displayTitle: (ChatListItem) -> String,
     excludedChatIds: Set<String> = emptySet(),
+    accountFacts: SmartFolderAccountFacts = SmartFolderAccountFacts.UNKNOWN,
 ): Set<String> {
     if (rule == null) return manualChatIds - excludedChatIds
     rule.smartFilter?.let { payload ->
@@ -63,6 +64,7 @@ internal fun chatFolderChatIds(
                         smartFolderMatches(
                             filter,
                             it,
+                            accountFacts,
                             displayTitle,
                         ) == FolderTruth.TRUE
                     }.map {
@@ -96,6 +98,7 @@ private data class FolderRuleCriteria(
     val ciKeyword: String?,
 )
 
+/** Evaluates a legacy [ChatFolderRule] against one chat-list row. */
 private fun chatFolderRuleMatches(
     criteria: FolderRuleCriteria,
     item: ChatListItem,
@@ -201,11 +204,13 @@ internal fun ChatFolderRule?.referencesDisplayTitle(): Boolean =
     }
 
 /** Missing rosters matter only for unread rows whose other folder constraints can still match. */
+@Suppress("LongParameterList")
 internal fun ChatFolderRule?.unreadMemberCandidateIds(
     items: List<ChatListItem>,
     manualChatIds: Set<String>,
     excludedChatIds: Set<String>,
     activeAccountIdHex: String?,
+    accountFacts: SmartFolderAccountFacts = SmartFolderAccountFacts.UNKNOWN,
     displayTitle: (ChatListItem) -> String,
 ): Set<String> =
     memberCandidateIds(
@@ -213,6 +218,7 @@ internal fun ChatFolderRule?.unreadMemberCandidateIds(
         manualChatIds,
         excludedChatIds,
         activeAccountIdHex,
+        accountFacts,
         displayTitle,
     )
 
@@ -220,11 +226,13 @@ internal fun ChatFolderRule?.unreadMemberCandidateIds(
  * Chats of [unread] (any row set the folder is evaluated over) whose participant rule cannot be decided without
  * a roster: those the folder's other constraints can still match, minus chats it already decides.
  */
+@Suppress("LongParameterList")
 internal fun ChatFolderRule?.memberCandidateIds(
     unread: List<ChatListItem>,
     manualChatIds: Set<String>,
     excludedChatIds: Set<String>,
     activeAccountIdHex: String?,
+    accountFacts: SmartFolderAccountFacts = SmartFolderAccountFacts.UNKNOWN,
     displayTitle: (ChatListItem) -> String,
 ): Set<String> {
     val advanced = this?.smartFilter?.let(SmartFolderCodec::decode)
@@ -239,11 +247,12 @@ internal fun ChatFolderRule?.memberCandidateIds(
             { it in muted },
             displayTitle,
             excludedChatIds,
+            accountFacts,
         )
     val possible =
         if (advanced != null) {
             unread
-                .filter { smartFolderMatches(advanced, it, displayTitle) != FolderTruth.FALSE }
+                .filter { smartFolderMatches(advanced, it, accountFacts, displayTitle) != FolderTruth.FALSE }
                 .mapTo(hashSetOf()) { it.foldedId }
         } else {
             chatFolderChatIds(
@@ -258,6 +267,7 @@ internal fun ChatFolderRule?.memberCandidateIds(
                 { it in muted },
                 displayTitle,
                 excludedChatIds,
+                accountFacts,
             )
         }
     return possible - known - manualChatIds - excludedChatIds

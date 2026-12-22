@@ -49,7 +49,6 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
  * [onSelect] alone a row is chosen and the caller closes; without it the rows only read. [onDone] pins a Done button.
  * Items that carry a [WhiteNoisePickerItem.chat] draw the chat list's own row through [appState].
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 fun WhiteNoiseEntityPickerSheet(
     title: String,
@@ -88,7 +87,6 @@ fun WhiteNoiseEntityPickerSheet(
 /** Shared search and dismissal for both title-filtered entities and pre-ranked member rows. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@Suppress("FunctionNaming")
 internal fun WhiteNoiseEntityPickerSheet(
     search: MutableState<String>,
     title: String,
@@ -150,7 +148,6 @@ internal fun WhiteNoiseEntityPickerSheet(
 }
 
 /** The scrolling rows of the sheet; a single choice reports the chosen id immediately while closing the sheet. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun ColumnScope.WhiteNoiseEntityPickerList(
     visible: List<WhiteNoisePickerItem>,
@@ -194,7 +191,6 @@ private fun ColumnScope.WhiteNoiseEntityPickerList(
 }
 
 /** A chat item with [appState] draws the chat list's current row; any other item draws a [WhiteNoisePickerRow]. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun WhiteNoiseEntityPickerItemRow(
     item: WhiteNoisePickerItem,
@@ -227,7 +223,6 @@ private fun WhiteNoiseEntityPickerItemRow(
  * One full-width row with, for multi-select, a leading checkbox, then an avatar and title. Shared by this sheet and by
  * pages that list people inline, such as the smart-folder people filter, so both rows read and toggle alike.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun WhiteNoisePickerRow(
     item: WhiteNoisePickerItem,

@@ -1,0 +1,115 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "PeerKeyMissingReview",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
+        "anchor": "fun PeerKeyMissingReview(",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "PeerKeyMissingIdentity",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
+        "anchor": "fun PeerKeyMissingIdentity(",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "Short contact ID before compact unnamed confirmation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
+        "anchor": "if (shortIdentityBeforeConfirm) PeerKeyMissingIdentity(shortIdentity)",
+        "test_ids": [
+          "SEC-025"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "R.string.peer_key_review_missing_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
+        "anchor": "R.string.peer_key_review_missing_title",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_review_missing_named",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
+        "anchor": "R.string.peer_key_review_missing_named",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_review_missing_unnamed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
+        "anchor": "R.string.peer_key_review_missing_unnamed",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_review_missing_consequence",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
+        "anchor": "R.string.peer_key_review_missing_consequence",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_review_missing_requirement",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
+        "anchor": "R.string.peer_key_review_missing_requirement",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_review_unseen_named",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
+        "anchor": "R.string.peer_key_review_unseen_named",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_review_unseen_unnamed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
+        "anchor": "R.string.peer_key_review_unseen_unnamed",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_review_missing_wait_to_join",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
+        "anchor": "R.string.peer_key_review_missing_wait_to_join",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_review_missing_accept",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
+        "anchor": "R.string.peer_key_review_missing_accept",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_hide_warning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
+        "anchor": "R.string.peer_key_hide_warning",
+        "test_ids": [
+          "SEC-025"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

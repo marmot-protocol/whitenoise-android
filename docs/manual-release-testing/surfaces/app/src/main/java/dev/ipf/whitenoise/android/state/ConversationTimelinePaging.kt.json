@@ -28,7 +28,7 @@
         ]
       },
       {
-        "surface": "An upward page reports the reader's oldest visible row as the window anchor before paging",
+        "surface": "Automatic older paging reports the oldest visible row before paging and defers refreshing its unchanged event card until the older-page command has run",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationTimelinePaging.kt",
         "anchor": "fun ConversationController.pageOlderIfActive(",
         "test_ids": [

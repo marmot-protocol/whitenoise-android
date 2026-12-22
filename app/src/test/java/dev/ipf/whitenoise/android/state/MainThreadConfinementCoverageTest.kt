@@ -55,7 +55,8 @@ class MainThreadConfinementCoverageTest {
             Regex("""appState\.mediaThumbnailCache\b""").containsMatchIn(source),
         )
         mapOf(
-            "performMediaUpload" to listOf("cacheUploadedAttachment", "cacheMediaThumbnail"),
+            "performMediaUpload" to listOf("seedUploadedMediaCache"),
+            "seedUploadedMediaCache" to listOf("cacheUploadedAttachment", "cacheMediaThumbnail"),
             "evictExpiredMediaCaches" to listOf("removeMediaMemoryCacheEntry"),
             "hasCachedAttachment" to listOf("cachedMediaPlaintext"),
             "evictCachedAttachment" to listOf("removeMediaMemoryCacheEntry"),
@@ -378,6 +379,23 @@ class MainThreadConfinementCoverageTest {
         assertFalse("ttsSentenceAccessibilityActions(leafId" in body)
     }
 
+    /** Account-wide Smart Folder pending-send FFI reads stay off Main (#5968). */
+    @Test
+    fun smartFolderSummaryFfiReadsStayOffMain() {
+        val subscriptions = sourceFile("ChatListLiveSubscriptions.kt").readText().functionSection("bind")
+        assertTrue(
+            "folderPendingSends binding must run through marmotIo",
+            "appState.marmotIo(MarmotTraceSection.CHAT_LIST_READ) { folderPendingSends(account) }" in subscriptions,
+        )
+        val summary = sourceFile("SmartFolderSummary.kt").readText()
+        assertTrue(
+            "SmartFolderSummary must default ioDispatcher to Dispatchers.IO",
+            "ioDispatcher: CoroutineDispatcher = Dispatchers.IO" in summary,
+        )
+        val readBody = summary.functionSection("readFactsOffMain")
+        assertTrue("readFactsOffMain must dispatch to ioDispatcher", "withContext(ioDispatcher)" in readBody)
+    }
+
     private fun appStateSource(): File = sourceFile("AppState.kt")
 
     private fun widgetSource(name: String) = mainSource("widget/$name")
@@ -391,6 +409,7 @@ class MainThreadConfinementCoverageTest {
             conversationControllerSource(),
             sourceFile("AttachmentControllerCache.kt").readText(),
             sourceFile("ConversationAttachmentPresentation.kt").readText(),
+            sourceFile("ConversationUploadedMediaCache.kt").readText(),
         ).joinToString(separator = "\n")
 
     private fun sourceFile(name: String): File = mainSourceFile("state/$name")

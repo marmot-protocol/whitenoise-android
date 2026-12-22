@@ -148,7 +148,7 @@ class GroupAdvancedSettingsIconsTest {
         assertLeadingIcon(hasTestTag(chatSettingRowTag(TRANSLATION_TARGET)), TRANSLATION_TARGET.icon)
     }
 
-    /** The same row icons identify account defaults, customized switches, and their reset action. */
+    /** The same row icons identify account defaults and customized switches; each reset button stays inside its row. */
     @Test
     @Config(qualifiers = "en-w360dp-h1200dp-mdpi")
     fun accountRowsKeepTheirLeadingIconsWhenCustomized() {
@@ -158,22 +158,20 @@ class GroupAdvancedSettingsIconsTest {
             assertLeadingIcon(hasTestTag(chatDefaultsRowTag(setting)), setting.icon)
         }
 
-        val resets =
-            listOf(
-                TTS_AUTO_READ to R.drawable.ic_replay,
-                LONG_MESSAGE_COLLAPSE to R.drawable.ic_settings_backup_restore,
-                WIDE_GROUP_MESSAGES to R.drawable.ic_editor_undo,
-            )
+        val switches = listOf(TTS_AUTO_READ, LONG_MESSAGE_COLLAPSE, WIDE_GROUP_MESSAGES)
         val thisAccount = hasText(context.getString(R.string.setting_this_account), substring = true)
-        resets.forEach { (spec, _) ->
+        switches.forEach { spec ->
             val row = hasTestTag(chatDefaultsRowTag(spec))
             composeRule.onNode(row).performScrollTo().performClick()
             composeRule.awaitSavedSettingUi(row and thisAccount)
         }
-        resets.forEach { (spec, icon) ->
+        switches.forEach { spec ->
             val tag = chatDefaultsRowTag(spec)
             assertLeadingIcon(hasTestTag(tag), spec.icon)
-            assertLeadingIcon(hasTestTag(scopedSettingResetTag(tag)), icon)
+            composeRule
+                .onNodeWithTag(scopedSettingResetTag(tag))
+                .assert(hasAnyAncestor(hasTestTag(tag)))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
         }
     }
 

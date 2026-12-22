@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 /** The chat screen's bottom bar: the selection actions while chats are selected, otherwise nothing. */
 @Composable
 @NonRestartableComposable
-@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 internal fun ChatsBottomBarSlot(
     inputs: ChatListSelectionBarInputs,
     actions: ChatsScreenActions,

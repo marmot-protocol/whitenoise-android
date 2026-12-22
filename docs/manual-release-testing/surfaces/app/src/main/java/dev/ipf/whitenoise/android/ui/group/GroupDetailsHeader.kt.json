@@ -28,9 +28,26 @@
         ]
       },
       {
+        "surface": "GroupHeaderDescription",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsHeader.kt",
+        "anchor": "fun GroupHeaderDescription(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-042"
+        ]
+      },
+      {
         "surface": "GroupHeaderMetadata",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsHeader.kt",
         "anchor": "fun GroupHeaderMetadata(",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "GroupLinkedDevicesStatus",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsHeader.kt",
+        "anchor": "fun GroupLinkedDevicesStatus(",
         "test_ids": [
           "GRP-001"
         ]
@@ -57,6 +74,14 @@
         "surface": "string:edit_group_name_and_description",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsHeader.kt",
         "anchor": "R.string.edit_group_name_and_description",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:group_account_devices_enabled",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsHeader.kt",
+        "anchor": "R.string.group_account_devices_enabled",
         "test_ids": [
           "GRP-001"
         ]

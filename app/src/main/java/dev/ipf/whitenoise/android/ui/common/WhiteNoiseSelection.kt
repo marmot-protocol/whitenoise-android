@@ -46,7 +46,6 @@ import dev.ipf.whitenoise.android.ui.theme.Dimens
  * The enclosing row owns toggle semantics, so this mark is decorative and never a second focus stop
  * or touch target.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun WhiteNoiseSelectionCheckbox(
     state: ToggleableState,
@@ -105,7 +104,6 @@ internal fun WhiteNoiseSelectionCheckbox(
 }
 
 /** Two-state form of [WhiteNoiseSelectionCheckbox]. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun WhiteNoiseSelectionCheckbox(
     checked: Boolean,
@@ -124,7 +122,6 @@ internal fun WhiteNoiseSelectionCheckbox(
  * reviewed and unchecked in place; it replaces summary cards and picked-item chips. Nothing shows until something is
  * selected, and the caller returns to All when the selection empties.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun WhiteNoiseSelectedFilter(
     selectedCount: Int,
@@ -188,7 +185,6 @@ internal fun selectionConfirmLabel(
  * The pinned full-width confirm button of a multi-select list, above the keyboard and navigation bar, with an optional
  * leading [icon]. Its label carries the selected count, so no separate counter or summary is needed.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun WhiteNoiseSelectionConfirmBar(
     label: String,

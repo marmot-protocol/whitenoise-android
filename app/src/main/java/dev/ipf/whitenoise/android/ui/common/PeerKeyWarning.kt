@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.state.PeerKeyNotice
 import dev.ipf.whitenoise.android.state.PeerKeyOwner
 import dev.ipf.whitenoise.android.state.PeerKeyReadResult
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.blocksInvite
 import dev.ipf.whitenoise.android.state.peerKeyNoticeFromAlerts
 import dev.ipf.whitenoise.android.state.peerKeyOwner
 import dev.ipf.whitenoise.android.state.peerKeyRuntimeReady
@@ -45,7 +46,6 @@ import kotlinx.coroutines.launch
 private enum class PeerKeyReadState { IDLE, RETRYING, FAILED }
 
 /** Destroy the dialog and its pending callbacks when the route or signing account changes. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun PeerKeyWarning(
     appState: WhiteNoiseAppState,
@@ -53,21 +53,44 @@ internal fun PeerKeyWarning(
     group: String? = null,
     peer: String? = null,
 ) {
-    val owner = appState.peerKeyOwner(accountRef) ?: return
-    key(appState, owner, group, peer) {
+    PeerKeyWarningCard(rememberPeerKeyWarning(appState, accountRef, group, peer))
+}
+
+internal class PeerKeyWarningState(
+    val presentation: Pair<PeerKeyNotice, String>?,
+    val contactName: String?,
+    val busy: Boolean,
+    val readFailed: Boolean,
+    val readChecking: Boolean,
+    val decisionFailed: Boolean,
+    val retry: () -> Unit,
+    val decide: (PeerKeyDecision, () -> Unit) -> Unit,
+) {
+    val missing: Boolean get() = presentation?.first?.let { it.alert.observedPqKeyHashHex == null } == true
+}
+
+/** Read once per route, even when search or selection temporarily replaces the normal header. */
+@Composable
+internal fun rememberPeerKeyWarning(
+    appState: WhiteNoiseAppState,
+    accountRef: String?,
+    group: String? = null,
+    peer: String? = null,
+): PeerKeyWarningState? {
+    val owner = appState.peerKeyOwner(accountRef) ?: return null
+    return key(appState, owner, group, peer) {
         PeerKeyObserver(appState, owner, group, peer)
     }
 }
 
 /** Only a successful read clears an existing warning. A failed mutation never grants trust locally. */
-@Suppress("FunctionNaming")
 @Composable
 private fun PeerKeyObserver(
     appState: WhiteNoiseAppState,
     owner: PeerKeyOwner,
     group: String?,
     peer: String?,
-) {
+): PeerKeyWarningState {
     val revision by appState.peerKeyChanges.changes.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var presentation by remember { mutableStateOf<Pair<PeerKeyNotice, String>?>(null) }
@@ -85,34 +108,64 @@ private fun PeerKeyObserver(
         }
     }
     val current = presentation
+    val decisionTarget = current?.takeIf { it.second.isNotEmpty() }
+    var decisionFailed by remember(current) { mutableStateOf(false) }
+    val peerId = current?.first?.alert?.accountIdHex
+    if (peerId != null) {
+        LaunchedEffect(peerId) { appState.profiles.ensureProfileMaterialized(peerId) }
+    }
+    return PeerKeyWarningState(
+        current,
+        peerId?.let { appState.contactDisplayNameCachedOrNull(owner.label, it) },
+        busy,
+        readState == PeerKeyReadState.FAILED,
+        readState == PeerKeyReadState.RETRYING,
+        decisionFailed,
+        appState.peerKeyChanges::invalidate,
+    ) { decision, onSuccess ->
+        if (decisionTarget != null && !busy && decisionTarget == presentation) {
+            busy = true
+            scope.launch {
+                try {
+                    val result =
+                        runCatchingCancellable { appState.resolvePeerKey(owner, decisionTarget.first, decision) }
+                    if (presentation == decisionTarget) {
+                        decisionFailed = result.getOrNull() != true
+                        if (!decisionFailed) onSuccess()
+                    }
+                    appState.peerKeyChanges.invalidate()
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
+}
+
+/** Keep an inline review on routes that cannot use the header, and offer Retry after a failed initial read. */
+@Composable
+internal fun PeerKeyWarningCard(
+    warning: PeerKeyWarningState?,
+    pendingInviteGroup: String? = null,
+) {
+    if (warning == null) return
+    val current = warning.presentation
     if (current == null) {
-        if (readState != PeerKeyReadState.IDLE) {
-            PeerKeyReadFailureCallout(
-                checking = readState == PeerKeyReadState.RETRYING,
-                onRetry = appState.peerKeyChanges::invalidate,
-            )
+        if (warning.readFailed || warning.readChecking) {
+            PeerKeyReadFailureCallout(checking = warning.readChecking, onRetry = warning.retry)
         }
         return
     }
     key(current) {
-        var decisionFailed by remember { mutableStateOf(false) }
-        val peerId = current.first.alert.accountIdHex
-        LaunchedEffect(peerId) { appState.profiles.ensureProfileMaterialized(peerId) }
-        val name = appState.contactDisplayNameCachedOrNull(owner.label, peerId)
-        val failed = readState == PeerKeyReadState.FAILED || decisionFailed
-        PeerKeyCard(current.first, current.second, busy, failed, name) { decision ->
-            if (!busy && current == presentation) {
-                busy = true
-                scope.launch {
-                    try {
-                        val result = runCatchingCancellable { appState.resolvePeerKey(owner, current.first, decision) }
-                        if (presentation == current) decisionFailed = result.getOrNull() != true
-                        appState.peerKeyChanges.invalidate()
-                    } finally {
-                        busy = false
-                    }
-                }
-            }
+        PeerKeyCard(
+            current.first,
+            current.second,
+            warning.busy,
+            warning.readFailed || warning.decisionFailed,
+            warning.contactName,
+            blocksJoin = pendingInviteGroup != null && current.first.alert.blocksInvite(pendingInviteGroup),
+        ) {
+            warning.decide(it) {}
         }
     }
 }
@@ -141,7 +194,6 @@ private suspend fun loadPeerKeyPresentation(
 }
 
 /** Explains an exhausted key-check failure and provides recovery without alarming like a key change. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun PeerKeyReadFailureCallout(
     checking: Boolean,
@@ -187,15 +239,21 @@ private const val WARNING_NAME_LIMIT = 24
 
 /** Treat a local nickname or cached profile as a display hint only. Isolate its direction from the warning. */
 @Composable
-private fun peerKeyTitle(
+internal fun peerKeyTitle(
     missing: Boolean,
     contactName: String?,
 ): String {
     val generic = stringResource(if (missing) R.string.peer_key_missing else R.string.peer_key_changed)
-    val name = ProfileSanitizer.displayName(contactName)?.warningName() ?: return generic
+    val name = warningDisplayName(contactName) ?: return generic
     val format = if (missing) R.string.peer_key_missing_named else R.string.peer_key_changed_named
-    val message = stringResource(format, "\u2068$name\u2069")
+    val message = stringResource(format, name)
     return "\u2068$message\u2069"
+}
+
+/** Sanitize and isolate the display hint before inserting it in localized warning copy. */
+internal fun warningDisplayName(contactName: String?): String? {
+    val name = ProfileSanitizer.displayName(contactName)?.warningName() ?: return null
+    return "\u2068$name\u2069"
 }
 
 /** Bound the fixed header without cutting a grapheme or showing a lone ellipsis. */
@@ -206,7 +264,6 @@ private fun String.warningName(): String? {
 }
 
 /** Keep hiding a notice separate from accepting a changed or absent proof. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun PeerKeyCard(
     notice: PeerKeyNotice,
@@ -214,6 +271,7 @@ internal fun PeerKeyCard(
     busy: Boolean,
     failed: Boolean,
     contactName: String? = null,
+    blocksJoin: Boolean = false,
     decide: (PeerKeyDecision) -> Unit,
 ) {
     var choice by remember(notice) { mutableStateOf<PeerKeyDecision?>(null) }
@@ -238,15 +296,28 @@ internal fun PeerKeyCard(
         }
     }
     choice?.let { selected ->
-        PeerKeyDialog(notice, npub, selected, onDismiss = { choice = null }) {
+        val onDismiss = { choice = null }
+        val onConfirm = {
             choice = null
             decide(selected)
+        }
+        if (missing && selected == PeerKeyDecision.CONFIRM) {
+            PeerKeyMissingReview(
+                notice = notice,
+                npub = npub,
+                contactName = contactName,
+                onDismiss = onDismiss,
+                onConfirm = onConfirm,
+                confirmEnabled = !busy && npub.isNotEmpty(),
+                blocksJoin = blocksJoin,
+            )
+        } else {
+            PeerKeyDialog(notice, npub, selected, onDismiss = onDismiss, onConfirm = onConfirm)
         }
     }
 }
 
-/** Present the exact observed fingerprint. A missing proof explicitly asks to proceed without it. */
-@Suppress("FunctionNaming")
+/** Keep the changed-fingerprint comparison and the inline hide confirmation unchanged. */
 @Composable
 private fun PeerKeyDialog(
     notice: PeerKeyNotice,
@@ -258,10 +329,10 @@ private fun PeerKeyDialog(
     val hash = notice.alert.observedPqKeyHashHex
     val dismiss = selected == PeerKeyDecision.DISMISS
     val message =
-        when {
-            dismiss -> stringResource(R.string.peer_key_hide, npub)
-            hash == null -> stringResource(R.string.peer_key_verify_missing, npub)
-            else -> stringResource(R.string.peer_key_verify, npub, hash)
+        if (dismiss) {
+            stringResource(R.string.peer_key_hide, npub)
+        } else {
+            stringResource(R.string.peer_key_verify, npub, requireNotNull(hash))
         }
     // The dialog title does not scroll. Keep the exact identity and fingerprint in the scrollable body.
     ConfirmDialog(

@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
+import dev.ipf.whitenoise.android.core.SmartFolderAccountFacts
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceOperation
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
@@ -61,7 +62,6 @@ internal class UnreadSnapshotPreparationTiming(
  * result was composed (#3586). A result prepared before activation reports `success`. One that the filter
  * had to wait for reports `pending`, so a slow first frame is attributable to a missing snapshot.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun RecordUnreadFilterFirstResultFrame(
     active: Boolean,
@@ -97,6 +97,7 @@ internal data class UnreadSnapshotTrigger(
     val folders: Map<String, ChatFolderAccountState>,
     val openRowRevision: Long?,
     val selectedFolderId: String? = null,
+    val accountFacts: SmartFolderAccountFacts = SmartFolderAccountFacts.UNKNOWN,
 ) {
     /** Whether the only change since [previous] is the filter closing, which needs no fresh read. */
     fun closesFilterAfter(previous: UnreadSnapshotTrigger?): Boolean =

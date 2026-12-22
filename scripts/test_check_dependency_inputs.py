@@ -288,6 +288,23 @@ class DependencyInputsTest(unittest.TestCase):
         retained = destination / 'gradle/dependency-evidence/default-capture/artifact-evidence.json.gz'
         self.assertEqual(gzip.decompress(retained.read_bytes()), path.read_bytes())
 
+    def test_assembly_matches_a_multi_release_jar_to_its_captured_filename(self):
+        """The captured jar name maps to the packaging record, but its bytes must still agree."""
+        from scripts.assemble_dependency_inputs import validate_capture_artifacts
+        capture = self.root / 'capture'; capture.mkdir()
+        key = ('example:library:1.0', 'library-1.0.multi-release-jar')
+        records, known = {key: 'a' * 64}, {key: {'sha256': 'a' * 64}}
+        for name, sha, accepted in [('library-1.0.jar', 'a' * 64, True), ('library-1.0.jar', 'b' * 64, False),
+                                    ('library-1.0-sources.jar', 'a' * 64, False)]:
+            with self.subTest(name=name, sha=sha[0]):
+                (capture / 'artifact-evidence.json').write_text(json.dumps({'schema': 1, 'artifacts': [{
+                    'coordinate': key[0], 'name': name, 'sha256': sha}]}))
+                if accepted:
+                    validate_capture_artifacts([capture], records, known)
+                else:
+                    with self.assertRaisesRegex(ValueError, 'lacks reviewed verification'):
+                        validate_capture_artifacts([capture], records, known)
+
     def test_assembly_rejects_unsafe_retained_paths_before_writing_anything(self):
         """Traversal, absolute, foreign-prefix and symlinked retained paths fail before any file is written.
 
@@ -473,6 +490,21 @@ class DependencyInputsTest(unittest.TestCase):
                            ('other.aar', 'library-android-1.0.aar')]:
             with self.subTest(name=name, file=file), self.assertRaisesRegex(ValueError, 'without authenticated mapping'):
                 self.use_artifact('example:library-android:1.0', name, directory + file)
+                inputs.validate_bundle(self.root)
+
+    def test_multi_release_jar_packaging_may_cite_only_the_canonical_jar(self):
+        """Gradle's packaging suffix resolves to the coordinate's own jar and nothing else."""
+        directory = 'https://repo.maven.apache.org/maven2/example/library/1.0/'
+        name = 'library-1.0.multi-release-jar'
+        self.use_artifact('example:library:1.0', name, directory + 'library-1.0.jar')
+        self.assertEqual((10, 1), inputs.validate_bundle(self.root))
+        for name, source in [(name, directory + 'library-1.0-sources.jar'),
+                             (name, directory + 'library-1.0.aar'),
+                             (name, directory.replace('/1.0/', '/1.1/') + 'library-1.0.jar'),
+                             ('library-1.0-sources.multi-release-jar', directory + 'library-1.0.jar'),
+                             ('library-1.0.other-jar', directory + 'library-1.0.jar')]:
+            with self.subTest(name=name, source=source), self.assertRaisesRegex(ValueError, 'without authenticated mapping'):
+                self.use_artifact('example:library:1.0', name, source)
                 inputs.validate_bundle(self.root)
 
     def test_metadata_bypasses_and_malformed_records_fail(self):

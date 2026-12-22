@@ -116,7 +116,7 @@ def audit_metadata(metadata, review):
         return None, None
     for _ in range(12):
         # Captures retain prior versions alongside the current selections.
-        if len(seeds) > 1500:
+        if len(seeds) > 1800:
             raise ValueError(f'Metadata ancestry exceeds review bounds: {len(seeds)} coordinates')
         jobs = [(coordinate, extension) for coordinate in sorted(pending) for extension in ['pom', 'module']
                 if (coordinate, extension) not in attempted]

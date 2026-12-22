@@ -15,8 +15,11 @@ internal class ConversationPagePosition {
     var hasMoreAfter by mutableStateOf(false)
 
     /** Publishes a page and reports whether the newest boundary moved or gained more history. */
-    fun publish(page: TimelinePageFfi): Boolean {
-        val nextIds = page.messages.map(TimelineMessageRecordFfi::messageIdHex)
+    fun publish(
+        page: TimelinePageFfi,
+        precomputedMessageIds: List<String>? = null,
+    ): Boolean {
+        val nextIds = precomputedMessageIds ?: page.messages.map(TimelineMessageRecordFfi::messageIdHex)
         val newerEdgeChanged = nextIds.lastOrNull() != messageIds.lastOrNull() || (page.hasMoreAfter && !hasMoreAfter)
         messageIds = nextIds
         hasMoreBefore = page.hasMoreBefore
@@ -31,8 +34,10 @@ internal class ConversationPagePosition {
 }
 
 /** Records the committed position and renews forward demand only for a changed edge or generation. */
+@Suppress("LongParameterList")
 internal fun ConversationController.commitPagePosition(
     page: TimelinePageFfi,
+    prepared: PreparedWindowApply,
     updatePagination: Boolean,
     replaceWindow: Boolean,
     previousFrame: ConversationWindowFrame?,
@@ -40,6 +45,6 @@ internal fun ConversationController.commitPagePosition(
 ) {
     val revision = nextFrame?.revision
     val newWindow = revision != null && revision.generation != previousFrame?.revision?.generation
-    val newerEdgeChanged = updatePagination && window.pagePosition.publish(page)
+    val newerEdgeChanged = updatePagination && window.pagePosition.publish(page, prepared.rawMessageIds)
     automaticPaging.onPageApplied(replaceWindow, revision, renewNewerDemand = newWindow || newerEdgeChanged)
 }

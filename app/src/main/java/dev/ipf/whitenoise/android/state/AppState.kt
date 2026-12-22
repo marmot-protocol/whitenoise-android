@@ -67,9 +67,11 @@ import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnosticStage
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.StartupPerformanceDiagnostics
+import dev.ipf.whitenoise.android.media.AttachmentBodyFence
 import dev.ipf.whitenoise.android.media.ImageSearchCache
 import dev.ipf.whitenoise.android.media.MediaInventory
 import dev.ipf.whitenoise.android.media.MediaThumbnail
+import dev.ipf.whitenoise.android.media.attachmentCacheAccount
 import dev.ipf.whitenoise.android.media.editor.CoalescingMessageDraftWriter
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
 import dev.ipf.whitenoise.android.media.editor.EditorSourceStore
@@ -464,11 +466,11 @@ class WhiteNoiseAppState private constructor(
      * fetched this session. Bounded in bytes; see [dev.ipf.whitenoise.android.media.ByteSizeLruCache].
      * staleness-exempt: this observable cache-mutation version is consumed by attachment UI.
      */
-    private val mediaCacheRevisionState = MutableStateFlow(0L)
+    internal val mediaCacheRevisionState = MutableStateFlow(0L)
     internal val mediaCacheRevision: StateFlow<Long> = mediaCacheRevisionState.asStateFlow()
 
     /** Decoded-thumbnail membership changes independently of plaintext availability. */
-    private val mediaThumbnailRevisionState = MutableStateFlow(0L)
+    internal val mediaThumbnailRevisionState = MutableStateFlow(0L)
     internal val mediaThumbnailRevision: StateFlow<Long> = mediaThumbnailRevisionState.asStateFlow()
 
     /** Publishes one observable revision for an L1, encrypted-L2 or native attachment availability mutation. */
@@ -476,29 +478,17 @@ class WhiteNoiseAppState private constructor(
         mediaCacheRevisionState.update { it + 1L }
     }
 
+    /**
+     * Plaintext and decoded-thumbnail L1 caches are private and main-confined.
+     * Evicted bitmaps stay unrecycled while composed bubbles may draw them; GC reclaims unreferenced pixels.
+     */
     private val mediaPlaintextCache =
         dev.ipf.whitenoise.android.media.ByteSizeLruCache<String, ByteArray>(
             maxBytes = MEDIA_PLAINTEXT_CACHE_MAX_BYTES,
             maxEntryBytes = MEDIA_PLAINTEXT_CACHE_MAX_ENTRY_BYTES,
             sizeOf = { it.size },
         )
-
-    /** UI leases prevent trimming a kept card's only decoded pixels; explicit removal still wins. */
     private val mediaThumbnailHolds = mutableMapOf<String, MutableSet<Any>>()
-
-    /**
-     * App-lifetime cache of *decoded* attachment thumbnails (sampled bitmaps),
-     * keyed identically to [mediaPlaintextCache]. Lets a bubble render its
-     * image on the first frame — no decode spinner — for anything already
-     * fetched/sent this session. Bounded by total and per-entry bytes.
-     *
-     * Evicted bitmaps are NOT recycle()'d on purpose: the cached instance is the
-     * same Bitmap the UI draws via `asImageBitmap()` (no copy), so recycling on
-     * evict/clear/replace would crash a still-composed bubble with "trying to
-     * use a recycled bitmap". On the minSdk bitmaps live on the native heap and
-     * are GC-reclaimed once unreferenced, so the caps bound retention and GC
-     * frees the rest — no recycle() needed, and adding one back is unsafe.
-     */
     private val mediaThumbnailCache =
         dev.ipf.whitenoise.android.media.ByteSizeLruCache<String, dev.ipf.whitenoise.android.media.MediaThumbnail>(
             maxBytes = MEDIA_THUMBNAIL_CACHE_MIN_BYTES,
@@ -506,54 +496,60 @@ class WhiteNoiseAppState private constructor(
             sizeOf = ::mediaThumbnailByteCount,
         )
 
+    /** Reads plaintext only while account reconciliation permits cache reads. */
     internal fun cachedMediaPlaintext(cacheKey: String): ByteArray? {
         assertMainThread { "cachedMediaPlaintext" }
-        return mediaPlaintextCache.get(cacheKey)
+        val account = attachmentCacheAccount(cacheKey)
+        return if (AttachmentBodyFence.capture(account) == null) null else mediaPlaintextCache.get(cacheKey)
     }
 
+    /** Publishes under the generation captured before the producer obtained its bytes. */
     internal fun cacheMediaPlaintext(
         cacheKey: String,
         plaintext: ByteArray,
+        bodyToken: AttachmentBodyFence.Token?,
     ): Boolean {
         assertMainThread { "cacheMediaPlaintext" }
-        val previous = mediaPlaintextCache.put(cacheKey, plaintext)
-        val retained = mediaPlaintextCache.get(cacheKey) === plaintext
-        // Rejected oversized entries can still remove a previous value. Only
-        // publish when cache membership actually changed; a no-op rejection
-        // must not restart every visible attachment's availability probe.
-        if (retained || previous != null) bumpMediaCacheRevision()
+        var retained = false
+        AttachmentBodyFence.publishMemoryFor(bodyToken, attachmentCacheAccount(cacheKey)) {
+            val previous = mediaPlaintextCache.put(cacheKey, plaintext)
+            retained = mediaPlaintextCache.get(cacheKey) === plaintext
+            if (retained || previous != null) bumpMediaCacheRevision()
+        }
         return retained
     }
-
-    internal val outgoingAttachmentCachePublications by lazy { OutgoingAttachmentCachePublications(mutationsScope) }
 
     /** Registers encrypted disk publication before a confirmed own-file card can observe an oversized L1 miss. */
     internal fun cacheUploadedAttachment(
         cacheKey: String,
         plaintext: ByteArray,
         ciphertextTag: String?,
+        bodyToken: AttachmentBodyFence.Token?,
     ) {
-        cacheMediaPlaintext(cacheKey, plaintext)
-        // Disk expiry is hash-scoped; an untagged durable entry could outlive its retention window.
+        if (!AttachmentBodyFence.isCurrentFor(bodyToken, attachmentCacheAccount(cacheKey))) return
+        cacheMediaPlaintext(cacheKey, plaintext, bodyToken)
         if (ciphertextTag == null) return
         val token = diskMediaCache.capturePublicationToken()
         outgoingAttachmentCachePublications.publish(cacheKey, listOf(token, ciphertextTag)) {
-            withContext(Dispatchers.IO) { diskMediaCache.put(cacheKey, plaintext, token, ciphertextTag) }
+            withContext(Dispatchers.IO) { diskMediaCache.put(cacheKey, plaintext, token, ciphertextTag, bodyToken) }
         }
     }
 
     /** Returns a placeholder or legacy thumbnail without asserting that it satisfies a larger image request. */
     internal fun cachedMediaThumbnail(cacheKey: String): android.graphics.Bitmap? {
         assertMainThread { "cachedMediaThumbnail" }
-        return mediaThumbnailCache.get(cacheKey)?.bitmap
+        val account = attachmentCacheAccount(cacheKey)
+        return if (AttachmentBodyFence.capture(account) == null) null else mediaThumbnailCache.get(cacheKey)?.bitmap
     }
 
     /** Retains decode provenance so a thumbnail cannot silently satisfy a larger presentation request. */
     internal fun cachedMediaThumbnailEntry(
         cacheKey: String,
         requestedMaxEdgePx: Int,
-    ): MediaThumbnail? {
+    ): dev.ipf.whitenoise.android.media.MediaThumbnail? {
         assertMainThread { "cachedMediaThumbnailEntry" }
+        val account = attachmentCacheAccount(cacheKey)
+        if (AttachmentBodyFence.capture(account) == null) return null
         return mediaThumbnailCache.get(cacheKey)?.takeIf { it.satisfies(requestedMaxEdgePx) }
     }
 
@@ -562,41 +558,21 @@ class WhiteNoiseAppState private constructor(
         cacheKey: String,
         thumbnail: android.graphics.Bitmap,
         maxEdgePx: Int = dev.ipf.whitenoise.android.media.MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
+        bodyToken: AttachmentBodyFence.Token?,
         durationMs: Long = 0L,
-    ) {
+    ): Boolean {
         assertMainThread { "cacheMediaThumbnail" }
-        val entry = mediaThumbnailCache.get(cacheKey).mergeThumbnailUpdate(thumbnail, maxEdgePx, durationMs) ?: return
-        val previous = mediaThumbnailCache.put(cacheKey, entry)
-        if (mediaThumbnailCache.get(cacheKey) === entry || previous != null) {
-            mediaThumbnailRevisionState.update { it + 1L }
+        var retained = false
+        AttachmentBodyFence.publishMemoryFor(bodyToken, attachmentCacheAccount(cacheKey)) {
+            val entry =
+                mediaThumbnailCache.get(cacheKey).mergeThumbnailUpdate(thumbnail, maxEdgePx, durationMs)
+                    ?: return@publishMemoryFor
+            val previous = mediaThumbnailCache.put(cacheKey, entry)
+            retained = mediaThumbnailCache.get(cacheKey) === entry
+            if (retained || previous != null) mediaThumbnailRevisionState.update { it + 1L }
         }
+        return retained
     }
-
-    /**
-     * Releases expendable L1 references on the main thread. Displayed bitmaps remain valid and existing
-     * transfer/upload owners, retained retry bytes, account fences and durable L2/native media survive.
-     */
-    internal fun trimPresentationMemory(trim: dev.ipf.whitenoise.android.media.PresentationMemoryTrim) {
-        assertMainThread { "trimPresentationMemory" }
-        val plaintextRemoved = mediaPlaintextCache.trimToSize(targetBytes = 0L)
-        val thumbnailsRemoved =
-            mediaThumbnailCache.trimToSize(
-                targetBytes = mediaThumbnailTrimTargetBytes(trim),
-                keep = mediaThumbnailHolds::containsKey,
-            )
-        if (plaintextRemoved > 0) bumpMediaCacheRevision()
-        if (thumbnailsRemoved > 0) mediaThumbnailRevisionState.update { it + 1L }
-        publicJpegPreviewLoader.trimMemory(trim)
-        stickers.trimMemory(trim)
-        emojiSetLibrary.clearCache()
-        shortcutSwitchWarmCache.trimMemory(trim)
-    }
-
-    /** Every account's sticker packs and images; the images share one budget. Main-confined. */
-    private val stickers = AccountStickerRegistry(this)
-
-    /** The sticker packs and images of [account], shared by its conversations, kept until the account is removed. */
-    internal fun stickersFor(account: String?) = stickers.forAccount(account)
 
     /** Holds an actively displayed kept thumbnail through cache trims, never through explicit invalidation. */
     internal fun retainMediaThumbnail(cacheKey: String): AutoCloseable {
@@ -610,6 +586,7 @@ class WhiteNoiseAppState private constructor(
         }
     }
 
+    /** Drops both presentation tiers and retires matching queued thumbnail work. */
     internal fun removeMediaMemoryCacheEntry(cacheKey: String) {
         assertMainThread { "removeMediaMemoryCacheEntry" }
         displayThumbnails.retirePending(cacheKey)
@@ -624,9 +601,33 @@ class WhiteNoiseAppState private constructor(
         return (mediaPlaintextCache.keysSnapshot() + mediaThumbnailCache.keysSnapshot()).toSet()
     }
 
+    internal val outgoingAttachmentCachePublications by lazy { OutgoingAttachmentCachePublications(mutationsScope) }
+
+    /** Releases expendable L1 references on Main while keeping displayed bitmaps, transfer owners, and L2 media. */
+    internal fun trimPresentationMemory(trim: dev.ipf.whitenoise.android.media.PresentationMemoryTrim) {
+        assertMainThread { "trimPresentationMemory" }
+        if (mediaPlaintextCache.trimToSize(targetBytes = 0L) > 0) bumpMediaCacheRevision()
+        val target = mediaThumbnailTrimTargetBytes(trim)
+        if (mediaThumbnailCache.trimToSize(target, keep = mediaThumbnailHolds::containsKey) > 0) {
+            mediaThumbnailRevisionState.update { it + 1L }
+        }
+        publicJpegPreviewLoader.trimMemory(trim)
+        stickers.trimMemory(trim)
+        emojiSetLibrary.clearCache()
+        shortcutSwitchWarmCache.trimMemory(trim)
+    }
+
+    /** Every account's sticker packs and images; the images share one budget. Main-confined. */
+    private val stickers = AccountStickerRegistry(this)
+
+    /** The sticker packs and images of [account], shared by its conversations, kept until the account is removed. */
+    internal fun stickersFor(account: String?) = stickers.forAccount(account)
+
     /** Encrypted retained originals, separate from the bounded display derivatives. */
     internal val diskMediaCache = createOriginalMediaCache(appContext, ::bumpMediaCacheRevision)
     internal val displayThumbnails = createDisplayThumbnailCache(appContext)
+    internal val attachmentRemovalCursors by lazy { AttachmentRemovalCursorStore(appContext.noBackupFilesDir) }
+    internal val attachmentRemovalJournal by lazy { createAttachmentRemovalJournal() }
     internal val displayAvatars = createDisplayAvatarCache(appContext)
 
     /** Serializes presentation-owned encoders whose queued bitmap references are weak and cancellable. */
@@ -902,7 +903,7 @@ class WhiteNoiseAppState private constructor(
     internal val shortcutSwitchWarmCache = ShortcutAccountSwitchWarmCache()
     internal val wipeJournalIndex = AccountWipeJournalIndex()
     internal val accountUnreadStore = AccountUnreadStore(shortcutSwitchWarmCache::invalidate)
-    internal val runtimeMirrors = RuntimeMirrors()
+    internal val runtimeMirrors = RuntimeMirrors(currentRuntimeGeneration = { runtimeGeneration })
     internal val freshGroupCreations = FreshGroupCreationRegistry()
 
     var activeAccountRef by mutableStateOf(initialActiveAccountRef ?: preferences.getString(ACTIVE_ACCOUNT_KEY, null))
@@ -2529,6 +2530,7 @@ class WhiteNoiseAppState private constructor(
             }
             bootstrapCompleted = true
             scheduleDisplayThumbnailReconciliation()
+            scheduleAttachmentRemovalDrain()
             wipeAccountsUnlinkedWhileAway()
         } catch (error: Throwable) {
             if (error !is CancellationException) appStateDebug(error) { "bootstrap failed: ${error.readableMessage()}" }
@@ -2829,8 +2831,7 @@ class WhiteNoiseAppState private constructor(
     ) = accountSession.publishCreatedIdentity(summary.label) {
         if (!mayPublish()) throw CancellationException("Creating runtime was replaced")
         if (summary.label != activeAccountRef) {
-            clearInMemoryMediaCaches()
-            clearCrossAccountCaches()
+            clearStateForCreatedIdentity(summary.label)
         }
         accountListLifetime.advance {
             accounts = accountSummariesWithCreatedIdentity(accounts, summary)
@@ -2840,6 +2841,7 @@ class WhiteNoiseAppState private constructor(
         preferences.edit().putString(ACTIVE_ACCOUNT_KEY, summary.label).apply()
         notificationDelivery.localNotificationSettings = null
         settings.reloadMediaAutoDownloadMatrix()
+        scheduleAttachmentRemovalDrain()
     }
 
     /** Runs post-create enrichment without delaying the accepted identity or actionable route. */
@@ -3177,20 +3179,15 @@ class WhiteNoiseAppState private constructor(
     internal fun recordStartupSystemSplashHandoff() = performanceTrace.recordStartupSystemSplashHandoff()
 
     /**
-     * Wipe per-account in-memory media caches on account switch. The
-     * URL-keyed avatar LRU stays put — it is already byte-budgeted, holds
-     * no per-account secret material, and the same URL points at the same
-     * bytes regardless of the active account, so re-fetching every group
-     * and profile picture on every switch is gratuitous network + battery
-     * cost. The L2 disk cache is also deliberately preserved. [endedAccount]
-     * signed out or was wiped. [preserveRetainedAccountRef] is the incoming account
-     * whose early-opened controller keeps its live collections.
+     * Wipes per-account L1 media caches on account switch, keeping the avatar LRU and L2 disk cache.
+     * [endedAccount] signed out or was wiped; [preserveRetainedAccountRef] keeps the incoming account's collections.
      */
     internal fun clearInMemoryMediaCaches(
         endedAccount: String? = null,
         preserveRetainedAccountRef: String? = null,
     ) {
         assertMainThread { "clearInMemoryMediaCaches" }
+        attachmentRemovalJournal.deactivate()
         displayThumbnails.retirePending()
         pendingSendDiagnostics.clear()
         mediaPlaintextCache.clear()
@@ -3390,7 +3387,10 @@ class WhiteNoiseAppState private constructor(
                             owned.selectionGeneration,
                             request,
                             beforePrepare = { generation -> !routePendingAccountSetup(request, generation) },
-                            onActivated = { phase = AppPhase.Ready },
+                            onActivated = {
+                                phase = AppPhase.Ready
+                                scheduleAttachmentRemovalDrain(allowDuringTransition = true)
+                            },
                             ownerIsCurrent = { marmotRuntime === runtime && runtimeGeneration == runtimeEpoch },
                         )
                     }
@@ -3755,9 +3755,7 @@ class WhiteNoiseAppState private constructor(
                 }.apply()
             settings.reloadMediaAutoDownloadMatrix()
             phase = if (next == null) AppPhase.Onboarding else AppPhase.Ready
-            next?.let { label ->
-                refreshedAccounts.firstOrNull { it.label == label }?.accountIdHex?.let { profiles.warmProfile(it) }
-            }
+            activatePostWipeAccount(next, refreshedAccounts)
             networkNotificationRecoverySuppressed = false
             if (restartNotifications) startNotificationListener()
             notificationNetworkRecovery.resumeIfPending()
@@ -4059,6 +4057,7 @@ class WhiteNoiseAppState private constructor(
         if (foreground) {
             // Resolve app lock before any automatic microphone recovery can start capture.
             appLock.onAppForegrounded()
+            scheduleAttachmentRemovalDrain()
             if (appLock.screenVisible) notificationOpenPriority.releaseRoute()
             dictationDiagnosticLifecycle.foreground { conversationDictation }
             NotificationStreamForegroundService.onAppForegrounded(initializedConversationDictation())

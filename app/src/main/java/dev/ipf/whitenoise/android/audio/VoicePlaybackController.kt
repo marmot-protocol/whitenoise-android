@@ -89,7 +89,7 @@ object VoicePlaybackController {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private val durationCache = VoiceDurationCache()
+    internal val durationCache = VoiceDurationCache()
 
     private var player: VoicePlaybackPlayer? = null
     private var applicationContext: Context? = null
@@ -105,7 +105,7 @@ object VoicePlaybackController {
     // requested target until this player confirms it.
     private var pendingSeek: VoicePendingSeek? = null
     private val playbackRequests = StalenessGuard()
-    private val ephemeralHold = VoicePlaybackEphemeralHold()
+    internal val ephemeralHold = VoicePlaybackEphemeralHold()
 
     // play() suspends while isolated voice playback prepares on IO; serialize callers.
     private val playSerializer = VoicePlaybackRequestSerializer()

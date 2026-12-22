@@ -37,14 +37,19 @@ internal fun rememberSubagentBar(
     controller: ConversationController,
     waiting: List<AgentItem>,
 ): AgentSubagentBar {
-    val timeline = controller.timeline
     val account = controller.conversationAccountRef
     val blocks = controller.appState.runtimeMirrors.blocks
     val agentRows = controller.agentTimeline.rows
     val rawTasks = remember(agentRows) { agentRows.subagentTasks() }
     val tasks = rawTasks.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
     val allowedWaiting = waiting.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
-    val waitingTasks = remember(timeline, allowedWaiting) { timeline.subagentWaiting(allowedWaiting) }
+    val waitingTasks =
+        if (allowedWaiting.isEmpty()) {
+            emptyList()
+        } else {
+            val timeline = controller.timeline
+            remember(timeline, allowedWaiting) { timeline.subagentWaiting(allowedWaiting) }
+        }
     return remember(tasks, waitingTasks) {
         AgentSubagentBar(
             subagentBarState(tasks, waitingTasks.map { it.second }),
@@ -61,6 +66,7 @@ private fun List<AgentTimelineRow>.subagentTasks(): List<AgentItem> =
 
 /** Pairs each waiting request that sits in a subagent thread with its task id, in the order of [waiting]. */
 private fun List<TimelineMessage>.subagentWaiting(waiting: List<AgentItem>): List<Pair<String, String>> {
+    if (waiting.isEmpty()) return emptyList()
     val rows = associateBy { it.record.messageIdHex }
     return waiting.mapNotNull { item ->
         val projected = rows[item.rowId]?.projected

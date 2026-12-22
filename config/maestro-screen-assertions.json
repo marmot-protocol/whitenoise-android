@@ -1301,7 +1301,7 @@
           },
           "scope": "Actual sync details sheet with a supplied stalled indicator and parked recovery card closes through its header; no native recovery, retry or opening from the conversation sync line.",
           "entry_assertion": {
-            "text": "Details"
+            "text": "Sync details"
           },
           "visible_on_entry": true
         }
@@ -7910,19 +7910,68 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyHeaderWarning.kt",
+      "symbol": "PeerKeyHeaderDialog",
+      "bindings": [
+        {
+          "case": "presentation-modal-trust-peer-missing",
+          "selector": {
+            "id": "confirmation.confirm",
+            "containsChild": {
+              "text": "^Hide warning$"
+            }
+          },
+          "scope": "Open the separate Hide warning dialog from the actual header review and cancel without invoking a trust decision.",
+          "entry_assertion": {
+            "text": "Hide this warning for npub1.*"
+          },
+          "opened_by": {
+            "text": "^Hide warning$"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
+      "symbol": "PeerKeyMissingReview",
+      "bindings": [
+        {
+          "case": "presentation-modal-trust-peer-missing",
+          "selector": {
+            "id": "confirmation.confirm",
+            "containsChild": {
+              "text": "^Accept change$"
+            }
+          },
+          "scope": "Open the real header triangle, read the named observation and consequence, cancel and reopen, then invoke explicit acceptance once through a disposable presentation callback.",
+          "entry_assertion": {
+            "text": "Key could not be verified"
+          },
+          "opened_by": {
+            "id": "peer.key.header.warning"
+          }
+        }
+      ],
+      "remaining": "The Android device flow covers the header presentation. Mounted JVM fixtures cover profile and held invitation entry and the absent-pin variant. SEC-025 covers the real device and accessibility checks."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyWarning.kt",
       "symbol": "PeerKeyDialog",
       "bindings": [
         {
           "case": "presentation-modal-trust-peer",
           "selector": {
-            "text": "I verified this",
-            "id": "confirmation.confirm"
+            "id": "confirmation.confirm",
+            "containsChild": {
+              "text": "^I verified this$"
+            }
           },
           "scope": "Review a changed contact key, cancel without granting trust, reopen and confirm only the observed key in a disposable callback.",
           "entry_assertion": {
-            "text": "I verified this",
-            "id": "confirmation.confirm"
+            "id": "confirmation.confirm",
+            "containsChild": {
+              "text": "^I verified this$"
+            }
           },
           "opened_by": {
             "text": "Review"

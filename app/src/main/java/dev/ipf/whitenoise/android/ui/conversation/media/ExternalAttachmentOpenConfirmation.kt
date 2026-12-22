@@ -35,7 +35,8 @@ import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
-import dev.ipf.whitenoise.android.media.verifiedMime
+import dev.ipf.whitenoise.android.media.exportFileName
+import dev.ipf.whitenoise.android.media.exportMime
 import dev.ipf.whitenoise.android.state.AppHostSettings
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionCheckbox
@@ -154,10 +155,10 @@ internal suspend fun resolveExternalOpenConfirmationPrompt(
             isSplitAndroidPackageFileName(fileName) ||
             verification?.canOpenDocument(requestedInstaller = false) == false
     val completeSource =
-        if (skipPrompt) null else withContext(Dispatchers.IO) { validatedAttachmentCacheFile(source) }
+        if (skipPrompt) null else withContext(Dispatchers.IO) { validatedOpenAttachmentSource(source) }
     return completeSource?.let { validated ->
-        val resolvedName = verification?.fileName ?: fileName
-        val resolvedMime = verification?.verifiedMime ?: mediaType
+        val resolvedName = verification?.exportFileName ?: fileName
+        val resolvedMime = verification?.exportMime ?: mediaType
         val classification =
             withContext(Dispatchers.IO) {
                 classifyAttachmentOpen(

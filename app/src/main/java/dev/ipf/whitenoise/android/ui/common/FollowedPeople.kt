@@ -179,7 +179,6 @@ private suspend fun readFollowedPeople(
  * wrap that clipped node here rather than passing the account into it.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun FollowedPersonAvatarFrame(
     accountIdHex: String?,
     avatarSize: Dp,
@@ -197,7 +196,6 @@ internal fun FollowedPersonAvatarFrame(
 
 /** Draws a decorative person-and-check marker with light and dark boundary contrast. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun FollowedPersonBadge(
     modifier: Modifier = Modifier,
     size: Dp = FOLLOWED_PERSON_BADGE_SIZE,

@@ -10,9 +10,11 @@ import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentDispatchGuard
 import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentOpener
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentDestinationCancelledException
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback
+import dev.ipf.whitenoise.android.ui.conversation.media.acquireMediaFileForExternalOpen
 import dev.ipf.whitenoise.android.ui.conversation.media.attachmentExportOwnerCheck
 import dev.ipf.whitenoise.android.ui.conversation.media.captureAttachmentRemovalFence
 import dev.ipf.whitenoise.android.ui.conversation.media.presentMediaSaveOutcome
+import dev.ipf.whitenoise.android.ui.conversation.media.releaseHandoffIfUndispatched
 import dev.ipf.whitenoise.android.ui.conversation.media.saveDocumentWithFallback
 import dev.ipf.whitenoise.android.ui.conversation.media.trackAttachmentSave
 import java.io.File
@@ -58,6 +60,21 @@ internal suspend fun saveLibraryFile(
     )
 }
 
+/** Acquires a shared-media file for external open via MDK handoff lease (or legacy fallback for optimistic bytes). */
+internal suspend fun fetchLibraryFileForOpen(
+    context: Context,
+    controller: ConversationController,
+    row: SharedMediaRow,
+): File =
+    acquireMediaFileForExternalOpen(
+        context = context,
+        controller = controller,
+        messageIdHex = row.messageIdHex,
+        attachmentIndex = row.attachmentIndex,
+        reference = row.reference,
+        mine = row.mine,
+    )
+
 /** Opens a cached shared-media file with a message-removal fence captured before materialization. */
 internal suspend fun openLibraryFileRow(
     appState: WhiteNoiseAppState,
@@ -71,14 +88,18 @@ internal suspend fun openLibraryFileRow(
             .onFailure { error ->
                 appState.presentFailure(R.string.media_couldnt_open, "MEDIA_LIBRARY_FILE_OPEN", error)
             }.getOrNull()
-    if (file != null && removalFence.isCurrent()) {
-        val guard = AttachmentDispatchGuard(canDispatch = removalFence::isCurrent, removalFence = removalFence)
-        runCatchingCancellable {
-            openAttachment(file, row.reference.mediaType, row.reference.fileName, null, guard)
-        }.onSuccess { outcome ->
-            if (removalFence.isCurrent()) appState.presentLibraryFileOpenOutcome(outcome)
-        }.onFailure { error ->
-            appState.presentFailure(R.string.media_couldnt_open, "MEDIA_LIBRARY_FILE_OPEN", error)
+    try {
+        if (file != null && removalFence.isCurrent()) {
+            val guard = AttachmentDispatchGuard(canDispatch = removalFence::isCurrent, removalFence = removalFence)
+            runCatchingCancellable {
+                openAttachment(file, row.reference.mediaType, row.reference.fileName, null, guard)
+            }.onSuccess { outcome ->
+                if (removalFence.isCurrent()) appState.presentLibraryFileOpenOutcome(outcome)
+            }.onFailure { error ->
+                appState.presentFailure(R.string.media_couldnt_open, "MEDIA_LIBRARY_FILE_OPEN", error)
+            }
         }
+    } finally {
+        file.releaseHandoffIfUndispatched()
     }
 }
