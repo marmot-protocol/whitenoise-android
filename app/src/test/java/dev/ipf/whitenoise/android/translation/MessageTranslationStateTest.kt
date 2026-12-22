@@ -402,7 +402,7 @@ class MessageTranslationStateTest {
             runCurrent()
             assertEquals(listOf("👍"), requested)
 
-            session.request(emoji.copy(text = "🎉"), automatic = true)
+            session.request(emoji.copy(text = "🎉", revision = "edited"), automatic = true)
             runCurrent()
             assertEquals(listOf("👍", "🎉"), requested)
 
@@ -410,6 +410,27 @@ class MessageTranslationStateTest {
             session.request(emoji, automatic = true)
             runCurrent()
             assertEquals(listOf("👍", "🎉", "👍"), requested)
+        }
+
+    /** The skipped message is remembered without its text, which may belong to a message that has since expired. */
+    @Test
+    fun undetectableMessageIsRememberedWithoutItsText() =
+        runTest {
+            val requested = mutableListOf<String>()
+            val session = detectingSession(backgroundScope, requested)
+            val emoji = source.copy(text = "👍")
+            session.translateMessage(emoji)
+            runCurrent()
+            session.remove(emoji)
+            session.retry()
+
+            session.request(emoji.copy(text = "🎉"), automatic = true)
+            runCurrent()
+            assertEquals("the message, revision and target identify it", listOf("👍"), requested)
+
+            session.request(emoji.copy(target = "fr"), automatic = true)
+            runCurrent()
+            assertEquals("another target asks again", listOf("👍", "👍"), requested)
         }
 
     /** Tapping Translate on the skipped message tries again and says why it failed, and the chat keeps translating. */
