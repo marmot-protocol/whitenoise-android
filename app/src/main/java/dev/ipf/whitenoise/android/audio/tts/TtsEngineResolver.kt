@@ -278,6 +278,10 @@ class TtsEngineResolver(
     /**
      * Connects to [enginePackage] without starting any other engine, or returns null when it is not installed. When
      * it is installed but cannot be used, the result still lists every engine, so the user can choose another one.
+     *
+     * If Android itself cannot bind [enginePackage], it may connect its default or first-ranked system engine and
+     * report success. Its public API can neither turn that off nor name the engine it reached, so such a connection
+     * goes by [enginePackage] with [TtsEngineHandle.connectedPackageVerified] false. A reported substitute is refused.
      */
     suspend fun resolveInstalled(enginePackage: String): TtsResolutionResult? {
         val installed = runCatching { androidTtsEngineChoice(appContext) }.getOrNull()

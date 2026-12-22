@@ -143,6 +143,34 @@ class AppReadAloudTest {
             assertEquals(DEFAULT_ENGINE, choice.defaultPackage)
         }
 
+    /** An engine Android reports in place of the saved one is not used, and the user can still choose. */
+    @Test
+    fun reportedSubstituteIsNotUsedForTheSavedEngine() =
+        withInstalledEngines(DEFAULT_ENGINE, SAVED_ENGINE, reached = DEFAULT_ENGINE) { requested ->
+            readAloud.ttsEnginePreferences.setSelectedEngine(SAVED_ENGINE)
+            readAloud.refreshTtsAvailability()
+
+            assertEquals(listOf<String?>(SAVED_ENGINE), requested)
+            assertNull(readAloud.attachedTtsHandle)
+            assertTrue(readAloud.ttsCanOfferPlayback)
+        }
+
+    /**
+     * When Android cannot bind the saved engine it may connect its default instead, and its public API does not say
+     * so. The connection then goes by the saved engine's name, but it stays unverified and vouches for no other one.
+     */
+    @Test
+    fun unreportedSubstituteLeavesTheSavedEngineUnverified() =
+        withInstalledEngines(DEFAULT_ENGINE, SAVED_ENGINE) {
+            readAloud.ttsEnginePreferences.setSelectedEngine(SAVED_ENGINE)
+            readAloud.refreshTtsAvailability()
+
+            val handle = requireNotNull(readAloud.attachedTtsHandle)
+            assertEquals(SAVED_ENGINE, handle.enginePackage)
+            assertFalse(handle.connectedPackageVerified)
+            assertNull(handle.voiceCatalogue)
+        }
+
     /** Without a saved engine, or after it was uninstalled, Android's default engine is used. */
     @Test
     fun missingSavedEngineFallsBackToTheDefault() =
@@ -158,10 +186,12 @@ class AppReadAloudTest {
     /**
      * Runs [test] with [engines] installed, the first being Android's default. It receives the package each opened
      * connection asked for, null meaning Android's default. The [failing] engine reports an initialization error.
+     * Every connection reports that it [reached] that engine, or as on Android, does not say.
      */
     private fun withInstalledEngines(
         vararg engines: String,
         failing: String? = null,
+        reached: String? = null,
         test: suspend (List<String?>) -> Unit,
     ) = runBlocking {
         shadowOf(context.packageManager).addResolveInfoForIntent(
@@ -177,7 +207,7 @@ class AppReadAloudTest {
                 CountingVoiceTextToSpeech(Voice("Offline", Locale.US, 300, 100, false, emptySet()))
                     .also { listener.onInit(if (failed) TextToSpeech.ERROR else TextToSpeech.SUCCESS) }
             }
-        val resolver = TtsEngineResolver(context, factory, installedEngineCatalog(*engines))
+        val resolver = TtsEngineResolver(context, factory, installedEngineCatalog(*engines, reached = reached))
         readAloud = AppReadAloud(context, host, ttsEngineResolver = resolver)
         host.readAloud = readAloud
         try {
@@ -199,8 +229,11 @@ class AppReadAloudTest {
                 }
         }
 
-    /** What a connection reports about the installed [engines], the first being Android's default. */
-    private fun installedEngineCatalog(vararg engines: String) =
+    /** What a connection that [reached] an engine reports about the installed [engines], Android's default first. */
+    private fun installedEngineCatalog(
+        vararg engines: String,
+        reached: String?,
+    ) =
         object : TtsEngineCatalog {
             /** Every installed engine. */
             override fun installedEngines(tts: TextToSpeech) =
@@ -214,11 +247,11 @@ class AppReadAloudTest {
             /** Android's default engine. */
             override fun defaultEnginePackage(tts: TextToSpeech): String = engines.first()
 
-            /** Android does not say which engine a connection reached. */
+            /** Android itself does not say which engine a connection reached. */
             override fun connectedEnginePackage(
                 tts: TextToSpeech,
                 requestedPackage: String?,
-            ): String? = null
+            ): String? = reached
         }
 
     /** Refresh keeps a live same-package adapter but replaces it once its catalogue call stalls. */
