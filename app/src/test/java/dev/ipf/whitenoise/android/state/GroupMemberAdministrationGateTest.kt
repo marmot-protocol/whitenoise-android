@@ -287,6 +287,22 @@ class GroupMemberAdministrationGateTest {
             }
         }
 
+    /** Adding someone who is already in the group names them, in the language the message is shown in. */
+    @Test
+    fun duplicateMemberInviteNamesThePerson() =
+        runBlocking {
+            val failure = IllegalStateException("CreateCommitError(ProposalValidationError(DuplicateSignatureKey))")
+            val state = appState(initialMarmotRuntime = invitationFailureRuntime(failure, mutableListOf()))
+            state.setContactNickname(invitee, "Carol")
+
+            assertFalse(readyController(state).inviteMembers(listOf(invitee)))
+
+            assertEquals(
+                AppText.Resource(R.string.toast_couldnt_add_member_duplicate_detail, listOf("Carol")),
+                state.toast?.detail,
+            )
+        }
+
     /** One canonicalization failure retains its typed cause instead of emitting a second unknown failure. */
     @Test
     fun recipientResolutionEmitsExactlyOneTypedFailure() =
@@ -468,7 +484,7 @@ class GroupMemberAdministrationGateTest {
         title: Int,
     ) {
         assertEquals(
-            AppText.Plain(ConversationControllerCopy().groupRosterChanged),
+            AppText.Resource(R.string.toast_group_roster_changed),
             controller.lastMutationError?.message,
         )
         assertEquals(
