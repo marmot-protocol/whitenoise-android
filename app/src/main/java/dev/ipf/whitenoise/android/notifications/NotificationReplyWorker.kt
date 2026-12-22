@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ensureNotificationActionRuntimeReady
+import dev.ipf.whitenoise.android.state.isLocalSendKnownUnsent
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.saveUnsentNotificationReply
 import dev.ipf.whitenoise.android.state.sendNotificationReply
@@ -50,6 +51,20 @@ private class ReplyAttemptContext(
     val retryStore: NotificationActionRetryStore,
     val retryKey: String,
 )
+
+/** No attempt reached MDK, or MDK itself says that it does not hold the reply. */
+private suspend fun ReplyAttemptContext.isKnownUnsent(context: Context): Boolean =
+    when (val recovery = completionStore.recoveryLookup(completionKey)) {
+        NotificationReplyRecoveryLookup.NotStarted -> true
+        is NotificationReplyRecoveryLookup.TokenAttempt ->
+            withContext(Dispatchers.Main.immediate) {
+                (context as WhiteNoiseApplication)
+                    .appState
+                    .isLocalSendKnownUnsent(action.target.accountRef, action.target.groupIdHex, recovery.clientToken)
+            }
+        // Attempts from before client tokens cannot be looked up.
+        NotificationReplyRecoveryLookup.Indeterminate, is NotificationReplyRecoveryLookup.Ready -> false
+    }
 
 /** Puts the unsent reply in its chat's draft. A reply holding a private key is dropped, never stored. */
 private suspend fun ReplyAttemptContext.saveReplyAsDraft(
@@ -123,7 +138,10 @@ class NotificationReplyWorker(
         }
         when (completionStore.abandonedOutcome(completionKey)) {
             NotificationReplyAbandonedOutcome.Success -> return Result.success().also { retryStore.clear(retryKey) }
-            NotificationReplyAbandonedOutcome.Failure -> return resurfacedFailureResult(attempt)
+            // Crash recovery: the abandon marker persisted but the process died before the failure was surfaced.
+            NotificationReplyAbandonedOutcome.Failure -> return abandonedReplyResult(attempt, keepDraft = false)
+            NotificationReplyAbandonedOutcome.DraftPending ->
+                return abandonedReplyResult(attempt, keepDraft = true, replayed = true)
             null -> Unit
         }
         if (inputData.getBoolean(KEY_DRAFT_ONLY, false)) return refusedReplyResult(attempt)
@@ -131,12 +149,24 @@ class NotificationReplyWorker(
     }
 
     /**
-     * Crash recovery: the abandon marker persisted but the process died before the failure was surfaced.
-     * Re-surfaces it so the replay doesn't swallow the user's only failure signal.
+     * Ends a reply already recorded as abandoned, so nothing here can send it any more. Puts the text in the chat's
+     * draft if [keepDraft], then restores the card. The card says where the text is, or shows [notice] when it was
+     * not saved.
      */
-    private suspend fun resurfacedFailureResult(attempt: ReplyAttemptContext): Result {
-        surfaceNotificationReplyFailure(applicationContext, attempt.action, R.string.toast_send_failed)
-        return Result.failure().also { attempt.retryStore.clear(attempt.retryKey) }
+    private suspend fun abandonedReplyResult(
+        attempt: ReplyAttemptContext,
+        keepDraft: Boolean,
+        replayed: Boolean = false,
+        @StringRes notice: Int = R.string.toast_send_failed,
+    ): Result {
+        val saved = keepDraft && attempt.saveReplyAsDraft(applicationContext, replayed)
+        attempt.retryStore.clear(attempt.retryKey)
+        surfaceNotificationReplyFailure(
+            applicationContext,
+            attempt.action,
+            if (saved) R.string.notification_reply_saved_as_draft else notice,
+        )
+        return Result.failure()
     }
 
     /** Ends a reply that App Lock refused: it goes to the chat's draft and is never sent from here (#5977). */
@@ -325,13 +355,7 @@ class NotificationReplyWorker(
                 NotificationReplySendOutcome.ContainsSecret -> R.string.notification_reply_secret_blocked
                 else -> R.string.toast_send_failed
             }
-        // A legacy attempt can end while its commit state is still unknown.
-        val recovery = attempt.completionStore.recoveryLookup(attempt.completionKey)
-        val knownUnsent =
-            outcome != NotificationReplySendOutcome.RetryableFailure ||
-                recovery is NotificationReplyRecoveryLookup.TokenAttempt ||
-                recovery is NotificationReplyRecoveryLookup.NotStarted
-        return finalizeReplyFailure(attempt, failureReason = reason, notice = notice, knownUnsent = knownUnsent)
+        return finalizeReplyFailure(attempt, failureReason = reason, notice = notice)
     }
 
     /** Defers encrypted work while locked and retires a terminal receipt only after resolving prior acceptance. */
@@ -351,29 +375,31 @@ class NotificationReplyWorker(
                     attempt = attempt,
                     failureReason = "app lock prevented send",
                     notice = R.string.notification_action_unlock_required,
-                    knownUnsent = true,
                 )
             }
         }
 
     /**
-     * Gives up on sending: puts a [knownUnsent] reply in the chat's draft, records it as abandoned, then restores
-     * the card. The card says where the text is, or shows [notice] when it could not be saved. A reply with a started
-     * attempt may have been sent, so it is not offered again unless the caller has ruled that out.
+     * Gives up on sending: records the reply as abandoned, then keeps it as a draft and restores the card. A reply
+     * that may have been sent is not offered again, so its text is kept only when it is known to be unsent.
      */
     private suspend fun finalizeReplyFailure(
         attempt: ReplyAttemptContext,
         failureReason: String? = null,
         @StringRes notice: Int = R.string.toast_send_failed,
-        knownUnsent: Boolean = !attempt.completionStore.hasStarted(attempt.completionKey),
     ): Result {
-        val savedAsDraft = knownUnsent && attempt.saveReplyAsDraft(applicationContext, replayed = runAttemptCount > 0)
+        // Asked first, because recording the reply as abandoned forgets its token.
+        val knownUnsent = attempt.isKnownUnsent(applicationContext)
         // Only persist the abandon marker once we're actually giving up (off the
         // worker thread); if it can't be recorded, retry encrypted work to preserve crash recovery.
-        val persisted =
-            withContext(Dispatchers.IO) {
-                attempt.completionStore.markAbandoned(attempt.completionKey, NotificationReplyAbandonedOutcome.Failure)
+        val outcome =
+            if (knownUnsent) {
+                NotificationReplyAbandonedOutcome.DraftPending
+            } else {
+                NotificationReplyAbandonedOutcome.Failure
             }
+        val persisted =
+            withContext(Dispatchers.IO) { attempt.completionStore.markAbandoned(attempt.completionKey, outcome) }
         if (!persisted && !attempt.containsLegacyPlaintext) return Result.retry()
         val reason =
             failureReason ?: if (attempt.containsLegacyPlaintext) {
@@ -385,13 +411,7 @@ class NotificationReplyWorker(
         notificationWarning(TAG, "reply failed ($reason) attempts=$count") {
             "group=${attempt.action.target.groupIdHex.take(8)}"
         }
-        attempt.retryStore.clear(attempt.retryKey)
-        surfaceNotificationReplyFailure(
-            applicationContext,
-            attempt.action,
-            if (savedAsDraft) R.string.notification_reply_saved_as_draft else notice,
-        )
-        return Result.failure()
+        return abandonedReplyResult(attempt, keepDraft = knownUnsent, notice = notice)
     }
 
     /** Clears Android's direct-reply lifetime extension via same-generation re-post, then cancels matching cards. */

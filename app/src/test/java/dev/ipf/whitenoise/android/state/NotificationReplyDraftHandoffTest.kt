@@ -452,6 +452,7 @@ internal class HandoffDraftGateway : MessageDraftGateway {
     var failBeforeSaveCount = 0
     var attempts = 0
     var onNextRead: (() -> Unit)? = null
+    var onSaved: () -> Unit = {}
 
     override fun read(
         accountRef: String,
@@ -486,6 +487,7 @@ internal class HandoffDraftGateway : MessageDraftGateway {
         saves += 1
         val draft = MessageDraftFfi(groupIdHex, content, replyToMessageIdHex, mediaAttachments, 1L, 2L)
         drafts[accountRef to groupIdHex] = draft
+        onSaved()
         if (failAfterSave) {
             failAfterSave = false
             if (failReadAfterCommit) failReads = 1

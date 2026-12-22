@@ -8,14 +8,12 @@ import androidx.annotation.StringRes
 import androidx.core.app.RemoteInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
-import androidx.work.Data
 import androidx.work.ListenableWorker
 import androidx.work.ListenableWorker.Result
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
-import androidx.work.impl.WorkManagerImpl
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -27,6 +25,7 @@ import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.MessageDraftFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.awaitCondition
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
 import dev.ipf.whitenoise.android.media.editor.NoOpEditorStringStore
@@ -36,6 +35,8 @@ import dev.ipf.whitenoise.android.state.HandoffDraftGateway
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.NotificationReplyHandoffTiming
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -49,6 +50,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -70,6 +72,9 @@ class NotificationReplySavedAsDraftTest {
 
     @Volatile
     private var sendStatus: LocalSendStatusFfi? = null
+
+    @Volatile
+    private var onSent: () -> Unit = {}
 
     /** Runs queued work against the fixture app, with shade and handoff waits shortened. */
     @Before
@@ -142,33 +147,42 @@ class NotificationReplySavedAsDraftTest {
             assertNotice(R.string.notification_reply_saved_as_draft)
         }
 
-    /** A process that dies after the save and before its receipt does not add the text again. */
+    /**
+     * A reply queued before App Lock gives up after the lock wait. If the work stops right after the save, a rerun in
+     * an unlocked new process neither sends the reply nor adds it again.
+     */
     @Test
-    fun replayInANewProcessKeepsOneCopy() =
+    fun workStoppedAfterTheSaveNeverSendsOrRepeatsTheReply() =
         runTest {
+            fixture.bootstrap()
             fixture.appState.setAppLockScreenVisibleForTest(true)
-            submitReply("only once")
-            val finished = awaitQueuedReply()
-            NotificationReplyCompletionStore
-                .create(context)
-                .forget(listOf(NotificationReplyWorker.notificationReplyCompletionKey(finished)))
+            val workId = UUID.randomUUID()
+            expireLockWait(workId)
+            val saved = CountDownLatch(1)
+            val stopped = CountDownLatch(1)
+            drafts.onSaved = {
+                saved.countDown()
+                stopped.awaitSignal()
+            }
+            val firstRun = async(Dispatchers.Default) { acceptedReplyWorker(host, "only once", workId).doWork() }
+            awaitCondition("the reply must reach the draft") {
+                shadowOf(Looper.getMainLooper()).idle()
+                saved.count == 0L
+            }
+            pumpingMainLooper { firstRun.cancelAndJoin() }
+            stopped.countDown()
 
             appFixture().use { restarted ->
-                restarted.appState.setAppLockScreenVisibleForTest(true)
-                val replay =
-                    TestListenableWorkerBuilder
-                        .from<NotificationReplyWorker>(
-                            NotificationWorkerTestApplication(context, restarted.appState),
-                            NotificationReplyWorker::class.java,
-                        ).setId(finished)
-                        .setRunAttemptCount(1)
-                        .setInputData(queuedInput(finished))
-                        .build()
-                pumpingMainLooper { replay.doWork() }
+                restarted.bootstrap()
+                val newProcess = NotificationWorkerTestApplication(context, restarted.appState)
+                val rerun = acceptedReplyWorker(newProcess, "only once", workId)
+                assertEquals(Result.failure(), pumpingMainLooper { rerun.doWork() })
+                assertEquals(0, restarted.sendTextCalls.get())
             }
 
             assertEquals("only once", drafts.drafts.getValue(chat).content)
             assertEquals(1, drafts.saves)
+            assertNotice(R.string.notification_reply_saved_as_draft)
         }
 
     /** When the draft cannot be saved, the user still gets the unlock instruction. */
@@ -227,6 +241,23 @@ class NotificationReplySavedAsDraftTest {
             assertNotice(R.string.delivery_not_confirmed)
         }
 
+    /** MDK took the reply on the last attempt, so a receipt that could not be stored does not make it unsent. */
+    @Test
+    fun acceptedReplyWithoutAReceiptLeavesTheDraftAlone() =
+        runTest {
+            fixture.bootstrap()
+            val workId = UUID.randomUUID()
+            sendFailure = RuntimeException("connection refused")
+            repeat(NOTIFICATION_ACTION_MAX_ATTEMPTS - 1) { runAcceptedReply("sent", workId) }
+            sendFailure = null
+            onSent = { sendStatus = LocalSendStatusFfi.EngineOwned("not a message id") }
+
+            assertEquals(Result.failure(), runAcceptedReply("sent", workId))
+
+            assertNull(drafts.drafts[chat])
+            assertNotice(R.string.toast_send_failed)
+        }
+
     /** One app process over the shared draft store. */
     private fun appFixture() =
         NotificationBootstrapTestFixture(
@@ -246,6 +277,7 @@ class NotificationReplySavedAsDraftTest {
             emitStartupNotification = false,
             onSendTextWithClientToken = { _, _, _, token ->
                 sendFailure?.let { throw it }
+                onSent()
                 LocalSendAcceptanceFfi(token, "ab".repeat(32))
             },
             onLocalSendStatus = { _, _, _ -> sendStatus },
@@ -281,11 +313,10 @@ class NotificationReplySavedAsDraftTest {
         }
     }
 
-    /** Waits for the single queued reply to end and returns its id. */
-    private suspend fun awaitQueuedReply(): UUID {
+    /** Waits for the single queued reply to end. */
+    private suspend fun awaitQueuedReply() {
         assertEquals("the refused reply must be queued", 1, queuedReplies().size)
         awaitWorkerCondition("the queued reply must finish") { queuedReplies().single().state.isFinished }
-        return queuedReplies().single().id
     }
 
     /** Every reply request in the queue, finished or not. */
@@ -299,10 +330,12 @@ class NotificationReplySavedAsDraftTest {
         @StringRes notice: Int,
     ) = assertEquals(context.getString(notice), ShadowToast.getTextOfLatestToast())
 
-    /** The input WorkManager stored for [id], as a restarted process would read it. */
-    private fun queuedInput(id: UUID): Data {
-        val database = WorkManagerImpl.getInstance(context).workDatabase
-        return checkNotNull(database.workSpecDao().getWorkSpec(id.toString())).input
+    /** Dates the start of [workId]'s lock wait far enough back that its next locked run gives up. */
+    private fun expireLockWait(workId: UUID) {
+        val wait = NotificationActionRetryStore.MAXIMUM_LOCK_WAIT_MILLIS
+        val preferences = context.getSharedPreferences("whitenoise.notification_action_retries", Context.MODE_PRIVATE)
+        val longAgo = System.currentTimeMillis() - wait - 60_000L
+        NotificationActionRetryStore(preferences) { longAgo }.shouldDeferForLock(workId.toString(), wait)
     }
 
     /** Runs one attempt of a reply that was accepted while the app was unlocked. */
@@ -310,16 +343,21 @@ class NotificationReplySavedAsDraftTest {
         text: String,
         id: UUID = UUID.randomUUID(),
     ): Result {
-        val worker =
-            TestListenableWorkerBuilder
-                .from<NotificationReplyWorker>(host, NotificationReplyWorker::class.java)
-                .setId(id)
-                .setInputData(
-                    NotificationReplyWorker.notificationReplyInputData(
-                        action,
-                        NotificationReplyCipher.create().encrypt(text, id, action),
-                    ),
-                ).build()
+        val worker = acceptedReplyWorker(host, text, id)
         return pumpingMainLooper { worker.doWork() }
+    }
+
+    /** The worker for a reply that was accepted while the app was unlocked, running in [app]. */
+    private fun acceptedReplyWorker(
+        app: NotificationWorkerTestApplication,
+        text: String,
+        id: UUID,
+    ): NotificationReplyWorker {
+        val sealed = NotificationReplyCipher.create().encrypt(text, id, action)
+        return TestListenableWorkerBuilder
+            .from<NotificationReplyWorker>(app, NotificationReplyWorker::class.java)
+            .setId(id)
+            .setInputData(NotificationReplyWorker.notificationReplyInputData(action, sealed))
+            .build()
     }
 }

@@ -20,8 +20,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Adds an unsent notification reply to its chat's draft, once per [requestKey], and reports whether it is there.
- * A [replayed] request may have saved the text before its process died. Receipts end with the process, so a replay
- * first looks for the reply at the end of the stored draft, where the merge puts it.
+ * A [replayed] request may have saved the text before it was stopped. Receipts end with the process, so a replay first
+ * looks for the reply at the end of the stored draft, where the merge puts it.
  */
 internal suspend fun WhiteNoiseAppState.saveUnsentNotificationReply(
     target: NotificationTarget,
