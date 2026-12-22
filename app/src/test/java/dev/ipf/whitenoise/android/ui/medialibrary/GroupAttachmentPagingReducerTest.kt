@@ -52,6 +52,30 @@ class GroupAttachmentPagingReducerTest {
             assertAllHandlesClosed(source)
         }
 
+    /** A new head observed after an interrupted restore must appear on the wakeup that announced it. */
+    @Test fun additionsRefreshResumesPreviousExtentAndShowsNewHead() =
+        runTest {
+            val rows = (700 downTo 1).map { historyEntry(it) }
+            val source = GroupAttachmentFixture(rows, size = 100)
+            source.beforePage = { if (source.calls == 2) source.failNext = true }
+            GroupAttachmentPager(source, resume = GroupAttachmentExtent(300, rows[299].slotKey())).use { pager ->
+                pager.refresh()
+                assertTrue(pager.state.failed)
+                assertEquals(rows.take(100), pager.state.entries)
+
+                val added = historyEntry(701)
+                source.rows = listOf(added) + rows
+                source.additions++
+                pager.refresh()
+
+                assertFalse(pager.state.failed)
+                val first = pager.state.entries.first()
+                assertEquals(added.messageIdHex, first.messageIdHex)
+                assertTrue(pager.state.entries.containsAll(rows.take(300)))
+            }
+            assertAllHandlesClosed(source)
+        }
+
     /** A 350-message corpus has no recent attachments and includes albums on both sides of the chat cap. */
     @Test fun completeSparseHistoryPreservesNativeOrderAndAlbumIndexes() =
         runTest {

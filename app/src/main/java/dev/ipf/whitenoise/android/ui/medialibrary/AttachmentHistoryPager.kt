@@ -61,11 +61,11 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
             if (!holding) publishState()
         }
 
-    /** Continues an interrupted restore or probes for changes to the settled range. */
+    /** Probes for changes and completes any interrupted restoration. */
     suspend fun refresh() =
         operation {
             val previous = baseline
-            if (hasPendingRestore || previous == null || !work.initialized) {
+            if (previous == null || !work.initialized) {
                 restoreRange()
             } else {
                 retryProbe = true
@@ -74,13 +74,17 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
                 retryProbe = false
                 if (change != AttachmentHistoryChangeFfi.UNCHANGED) {
                     val additions = change == AttachmentHistoryChangeFfi.ADDITIONS
-                    restoreThrough = if (additions) work.entries.lastOrNull()?.let(slotKey) else null
-                    restoreCount = work.entries.size
-                    restoreLimit = null
+                    if (!hasPendingRestore) {
+                        restoreThrough = if (additions) work.entries.lastOrNull()?.let(slotKey) else null
+                        restoreCount = work.entries.size
+                        restoreLimit = null
+                    } else if (!additions) {
+                        restoreThrough = null
+                    }
                     holding = change in heldRowChanges
                     clearCollection(keepBaseline = keepBaselineOnAdditions && additions, additions = additions)
-                    restoreRange()
                 }
+                if (change != AttachmentHistoryChangeFfi.UNCHANGED || hasPendingRestore) restoreRange()
             }
         }
 
