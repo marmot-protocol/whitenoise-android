@@ -457,7 +457,7 @@ class KeyPackagesDeletionFlowTest {
         expected: Int,
         loadCount: AtomicInteger,
     ) {
-        composeRule.waitUntil(timeoutMillis = 5_000) { expected <= loadCount.get() }
+        awaitOnMain { expected <= loadCount.get() }
     }
 
     /** Supplies the signed-in owner used by both inventory and deletion callbacks. */
