@@ -1,19 +1,36 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
+import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.ProductRecordResultFfi
+import dev.ipf.marmotkit.RuntimeProjectionUpdateFfi
+import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.marmotkit.TimelineProjectionUpdateFfi
+import dev.ipf.marmotkit.TimelineRemoveReasonFfi
+import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
+import dev.ipf.whitenoise.android.state.RuntimeEventStream
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import kotlinx.coroutines.channels.Channel
+import org.json.JSONArray
+import org.json.JSONObject
 import java.lang.reflect.Proxy
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
- * A native timeline holding [rows], answering the per-agent latest session and turn reads by sender. While [failing],
- * every read throws as a native failure would. Any other native call is refused.
+ * A native timeline holding [rows] in canonical order, oldest first, answering reads by sender, time and cursor in
+ * pages as MDK does, and keeping every query it answers. While [failing], every read throws as a native failure would.
+ * Any other native call is refused.
  */
 internal class FakeAgentTimeline(
-    rows: List<TimelineMessage>,
+    rows: List<TimelineMessage> = emptyList(),
 ) {
     @Volatile
     var records: List<TimelineMessageRecordFfi> = rows.mapNotNull { it.projected }
@@ -21,10 +38,60 @@ internal class FakeAgentTimeline(
     @Volatile
     var failing = false
 
-    /** Reads refused while [failing]. */
+    /** Whether reads that page back from an earlier message fail, as when only a long search breaks. */
+    @Volatile
+    var failingOlderPages = false
+
+    /** Agents whose every read fails. */
+    val failingSenders: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** Agents whose reads wait for their latch. */
+    val heldSenders = ConcurrentHashMap<String, CountDownLatch>()
+
+    /** Reads refused by any of the failures above. */
     @Volatile
     var failures = 0
         private set
+
+    /** Every query, in the order they arrived. */
+    val queries = CopyOnWriteArrayList<TimelineMessageQueryFfi>()
+
+    /** How many reads paged back from an earlier message, for [sender] alone when given. */
+    fun olderPages(sender: String? = null): Int {
+        val older = queries.filter { it.beforeMessageId != null }
+        return older.count { sender == null || it.sender == sender }
+    }
+
+    private val streams = CopyOnWriteArrayList<EventStream>()
+
+    /** Opens a stream of the changes made with [put] and [remove]. */
+    fun openEvents(): RuntimeEventStream = EventStream().also { streams += it }
+
+    /** Adds [row] at [index], the newest place by default, or replaces its earlier version where it is. */
+    fun put(
+        row: TimelineMessageRecordFfi,
+        index: Int = records.size,
+    ) {
+        val existing = records.indexOfFirst { it.messageIdHex == row.messageIdHex }
+        records =
+            records.toMutableList().apply { if (existing >= 0) set(existing, row) else add(index, row) }
+        report(row, TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.AGENT_ITEM, row))
+    }
+
+    /** Takes [row] out of the history. */
+    fun remove(row: TimelineMessageRecordFfi) {
+        records = records.filterNot { it.messageIdHex == row.messageIdHex }
+        report(row, TimelineMessageChangeFfi.Remove(row.messageIdHex, TimelineRemoveReasonFfi.entries.first()))
+    }
+
+    /** Sends one change to [row]'s chat to every open stream. */
+    private fun report(
+        row: TimelineMessageRecordFfi,
+        change: TimelineMessageChangeFfi,
+    ) {
+        val event = agentProjectionEvent(row.groupIdHex, change)
+        streams.forEach { it.events.trySend(event) }
+    }
 
     /** A native interface backed by this timeline. */
     fun marmot(): MarmotInterface =
@@ -37,19 +104,139 @@ internal class FakeAgentTimeline(
                 "hashCode" -> System.identityHashCode(proxy)
                 "equals" -> proxy === args?.firstOrNull()
                 "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
-                "timelineMessages" -> page(args!![1] as TimelineMessageQueryFfi)
+                "timelineMessages" -> read(args!![1] as TimelineMessageQueryFfi)
                 else -> throw UnsupportedOperationException(name)
             }
         } as MarmotInterface
 
-    /** The rows from the query's sender, or all of them, or a failure while [failing]. */
-    private fun page(query: TimelineMessageQueryFfi): TimelinePageFfi {
-        if (failing) {
+    /** Answers [query] with the rows on one side of its cursor, nearest the cursor first and never over its limit. */
+    fun read(query: TimelineMessageQueryFfi): TimelinePageFfi {
+        queries += query
+        heldSenders[query.sender]?.await(HOLD_SECONDS, TimeUnit.SECONDS)
+        if (fails(query)) {
             failures++
             error("native read failed")
         }
-        val sender = query.sender
-        val rows = records.filter { sender == null || it.sender.equals(sender, ignoreCase = true) }
-        return TimelinePageFfi(rows, hasMoreBefore = false, hasMoreAfter = false)
+        val rows = records.filter { query.covers(it) }
+        val end = query.beforeMessageId?.let { rows.cursor(it) } ?: rows.size
+        val start = query.afterMessageId?.let { rows.cursor(it) + 1 } ?: 0
+        val side = rows.subList(start, end)
+        val limit = query.limit?.toInt() ?: side.size
+        val page = if (query.afterMessageId != null) side.take(limit) else side.takeLast(limit)
+        val first = page.firstOrNull()?.let(rows::indexOf) ?: start
+        return TimelinePageFfi(
+            page,
+            hasMoreBefore = first > 0,
+            hasMoreAfter = first + page.size < rows.size,
+        )
     }
+
+    /** Whether one of the failures above refuses [query]. */
+    private fun fails(query: TimelineMessageQueryFfi): Boolean {
+        val olderPageFails = failingOlderPages && query.beforeMessageId != null
+        return failing || olderPageFails || query.sender in failingSenders
+    }
+
+    /** Whether [row] is from the asked sender and lands inside the asked time range. */
+    private fun TimelineMessageQueryFfi.covers(row: TimelineMessageRecordFfi): Boolean {
+        val from = since ?: ULong.MIN_VALUE
+        val senderMatches = sender == null || row.sender.equals(sender, ignoreCase = true)
+        return senderMatches && row.timelineAt >= from && (until?.let { row.timelineAt < it } ?: true)
+    }
+
+    /** The place of a cursor row, or the plain runtime error MDK gives for one that has left the history. */
+    private fun List<TimelineMessageRecordFfi>.cursor(messageIdHex: String): Int =
+        indexOfFirst { it.messageIdHex == messageIdHex }
+            .takeIf { it >= 0 } ?: throw MarmotKitException.Runtime("timeline cursor not found")
+
+    /** One open stream of this timeline's changes. */
+    private inner class EventStream : RuntimeEventStream {
+        val events = Channel<MarmotEventFfi>(Channel.UNLIMITED)
+
+        /** Waits for the next change. */
+        override suspend fun next(): MarmotEventFfi? = events.receiveCatching().getOrNull()
+
+        /** Stops hearing of changes. */
+        override fun destroy() {
+            streams -= this
+            events.close()
+        }
+    }
+
+    private companion object {
+        const val HOLD_SECONDS = 20L
+    }
+}
+
+/** The runtime event for one [change] to [group]'s timeline, in the transcript harness's account. */
+internal fun agentProjectionEvent(
+    group: String,
+    change: TimelineMessageChangeFfi,
+) = MarmotEventFfi.ProjectionUpdated(
+    RuntimeProjectionUpdateFfi(
+        AgentRecordingFixtures.VIEWER_ID,
+        "alice",
+        TimelineProjectionUpdateFfi(
+            group,
+            emptyList(),
+            listOf(change),
+            null,
+            ChatListUpdateTriggerFfi.SNAPSHOT_REFRESH,
+        ),
+    ),
+)
+
+/** Session, turn and message rows of one agent, for histories longer than a recording. */
+internal class AgentHistoryRows(
+    val sender: String = AgentRecordingFixtures.AGENT_ID,
+) {
+    private val recorded =
+        AgentRecordingFixtures.load("codex_approval_allowed", events = 3).mapNotNull { it.projected }
+    private val session = recorded.first { it.agentItem?.itemType == "session" }.copy(sender = sender)
+    private val turn = recorded.first { it.agentItem?.itemType == "turn" }.copy(sender = sender)
+
+    /** Makes ids of this sender's rows that no other sender's share. */
+    private fun id(name: Any) = "$name-${sender.take(8)}"
+
+    /** The usable row of session [name], which landed at [at], reporting [model] when given. */
+    fun session(
+        name: String,
+        at: Int,
+        model: String? = null,
+        version: Int = 1,
+    ): TimelineMessageRecordFfi {
+        val item = checkNotNull(session.agentItem)
+        val fields = JSONObject(item.fieldsJson)
+        val settings = JSONArray()
+        model?.let { settings.put(JSONObject().put("id", AGENT_MODEL_SETTING_ID).put("value", it)) }
+        fields.getJSONObject("body").put("settings", settings)
+        return session.copy(
+            messageIdHex = id(name),
+            timelineAt = at.toULong(),
+            agentItem = item.copy(session = name, fieldsJson = fields.toString(), version = version.toULong()),
+        )
+    }
+
+    /** The usable row of turn [name] in session [session], which landed at [at]. */
+    fun turn(
+        name: String,
+        session: String,
+        at: Int,
+        version: Int = 1,
+    ): TimelineMessageRecordFfi =
+        turn.copy(
+            messageIdHex = id(name),
+            timelineAt = at.toULong(),
+            agentItem = turn.agentItem?.copy(session = session, turn = name, version = version.toULong()),
+        )
+
+    /** [count] ordinary messages of the agent, the first at [from]. */
+    fun messages(
+        count: Int,
+        from: Int,
+    ): List<TimelineMessageRecordFfi> =
+        List(count) { index ->
+            val at = from + index
+            turn.copy(messageIdHex = id(at), timelineAt = at.toULong(), agentItem = null)
+        }
 }

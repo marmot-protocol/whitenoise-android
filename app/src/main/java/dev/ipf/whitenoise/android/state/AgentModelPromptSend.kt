@@ -22,14 +22,11 @@ internal fun AgentRequestProgress.modelChangesForPrompt(
     return recipients.filter { members == null || it in members }.mapNotNull(::modelChange)
 }
 
-/** Reads the agent's open session and active turn natively, or null when none is open. */
-internal fun MarmotInterface.readAgentModelSession(
-    account: String,
-    group: String,
-    agent: String,
-): AgentModelSession? =
-    latestAgentSession(account, group, agent)
-        ?.currentAgentModelSession(latestAgentTurn(account, group, agent))
+/** The agent's open session with its active turn, or null when none is open. */
+internal fun AgentRowLookup.Look.modelSession(): AgentModelSession? {
+    val session = newest(AGENT_SESSION_ITEM) ?: return null
+    return session.currentAgentModelSession(newest(AGENT_TURN_ITEM))
+}
 
 /** Selects prompt holds using verified chat membership and the current reply selection. */
 internal fun ConversationController.modelChangesForPrompt(
@@ -157,7 +154,7 @@ private suspend fun WhiteNoiseAppState.resolveModelPromptSession(
                         val replay = AgentRequestReplay(setOf(id), mapOf(id to selected))
                         agentNativeRequestHistory(account, group, listOf(selected.target), replay)
                     }
-                readAgentModelSession(account, group, selected.target.agent) to history
+                lookUpAgent(this, account, group, selected.target.agent) { modelSession() } to history
             }
         }.getOrNull() ?: return null
     val (session, history) = current
