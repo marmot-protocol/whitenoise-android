@@ -233,26 +233,25 @@ class AppReadAloudTest {
     private fun installedEngineCatalog(
         vararg engines: String,
         reached: String?,
-    ) =
-        object : TtsEngineCatalog {
-            /** Every installed engine. */
-            override fun installedEngines(tts: TextToSpeech) =
-                engines.map { engine ->
-                    TextToSpeech.EngineInfo().apply {
-                        name = engine
-                        label = engine
-                    }
+    ) = object : TtsEngineCatalog {
+        /** Every installed engine. */
+        override fun installedEngines(tts: TextToSpeech) =
+            engines.map { engine ->
+                TextToSpeech.EngineInfo().apply {
+                    name = engine
+                    label = engine
                 }
+            }
 
-            /** Android's default engine. */
-            override fun defaultEnginePackage(tts: TextToSpeech): String = engines.first()
+        /** Android's default engine. */
+        override fun defaultEnginePackage(tts: TextToSpeech): String = engines.first()
 
-            /** Android itself does not say which engine a connection reached. */
-            override fun connectedEnginePackage(
-                tts: TextToSpeech,
-                requestedPackage: String?,
-            ): String? = reached
-        }
+        /** Android itself does not say which engine a connection reached. */
+        override fun connectedEnginePackage(
+            tts: TextToSpeech,
+            requestedPackage: String?,
+        ): String? = reached
+    }
 
     /** Refresh keeps a live same-package adapter but replaces it once its catalogue call stalls. */
     @Test
