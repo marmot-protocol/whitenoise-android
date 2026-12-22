@@ -169,7 +169,7 @@ class FreshSweepCoverageTest {
     @Test
     fun mediaCacheFileProbesRunOffTheComposeThread() {
         val video = mediaVideoSources()
-        val voice = source("ui/conversation/media/MediaVoice.kt")
+        val voice = mediaVoiceSources()
 
         assertFalse(Regex("remember\\([^)]*\\) \\{\\s*cachedVideoAttachmentFile").containsMatchIn(video))
         assertFalse(Regex("remember\\([^)]*\\) \\{\\s*cachedVoiceAttachmentFile").containsMatchIn(voice))
@@ -394,6 +394,12 @@ class FreshSweepCoverageTest {
     private fun mediaVideoSources(): String =
         listOf("MediaVideo.kt", "MediaVideoGridTile.kt", "MediaVideoCache.kt", "MediaVideoViewer.kt")
             .joinToString("\n") { source("ui/conversation/media/$it") }
+
+    /** Reads the attachment-voice sources split across the bubble and cache files. */
+    private fun mediaVoiceSources(): String {
+        val files = listOf("MediaVoice.kt", "MediaVoiceCache.kt")
+        return files.joinToString("\n") { source("ui/conversation/media/$it") }
+    }
 
     private fun String.section(
         start: String,

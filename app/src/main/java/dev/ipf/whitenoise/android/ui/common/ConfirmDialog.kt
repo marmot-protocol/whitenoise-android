@@ -33,7 +33,7 @@ import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
  * [compactNotice] supplies the short-window content that must precede the scrollable confirmation. Cancel stays
  * available below it.
  */
-@Suppress("FunctionNaming", "LongParameterList", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 internal fun ConfirmDialog(
     title: String,
@@ -132,7 +132,6 @@ internal fun ConfirmDialog(
 }
 
 /** Keep the compact notice and its confirmation in the same scroll order, with the identity below them. */
-@Suppress("FunctionNaming")
 @Composable
 private fun ConfirmationBody(
     title: String?,
@@ -164,7 +163,6 @@ private fun ConfirmationBody(
 }
 
 /** Preserve the caller's choice of plain text for fixed notices and authored emoji elsewhere. */
-@Suppress("FunctionNaming")
 @Composable
 private fun ConfirmText(
     text: String,

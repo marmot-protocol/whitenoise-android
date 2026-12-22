@@ -69,6 +69,7 @@ import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.NotificationSuppression
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome.Advanced
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.cacheMediaPlaintext
 import dev.ipf.whitenoise.android.state.mediaCacheKey
 import dev.ipf.whitenoise.android.ui.conversation.media.LocalVoiceAttachmentPresentationRuntime
 import dev.ipf.whitenoise.android.ui.conversation.media.VoiceAttachmentMaterializationRequest

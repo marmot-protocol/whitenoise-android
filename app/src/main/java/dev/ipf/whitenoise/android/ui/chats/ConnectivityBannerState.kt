@@ -279,7 +279,6 @@ private val INLINE_CONNECTIVITY_ICON_GAP = 6.dp
  * its glyph while keeping the full accessible label.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Suppress("FunctionNaming")
 @Composable
 internal fun ChatListInlineConnectivityIndicator(
     state: ConnectivityBannerState,
@@ -351,7 +350,6 @@ private fun connectivityIndicatorLabelColor(state: ConnectivityBannerState) =
 
 /** Renders the icon or expressive loading glyph for a visible connectivity state. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Suppress("FunctionNaming")
 @Composable
 private fun ConnectivityIndicatorGlyph(state: ConnectivityBannerState) {
     when (state) {

@@ -39,7 +39,6 @@ private const val DISABLED_CONTENT_ALPHA = 0.38f
  * Primary task button: 56 dp tall, 24/8 dp padding, optional in-progress state that keeps the filled look and
  * replaces the content with a spinner and [loadingLabel] announced politely.
  */
-@Suppress("FunctionNaming")
 @Composable
 fun WhiteNoiseButton(
     onClick: () -> Unit,
@@ -110,7 +109,6 @@ object WhiteNoiseButtonDefaults {
 }
 
 /** Secondary task button with the same 56 dp metrics. */
-@Suppress("FunctionNaming")
 @Composable
 fun WhiteNoiseOutlinedButton(
     onClick: () -> Unit,
@@ -128,7 +126,6 @@ fun WhiteNoiseOutlinedButton(
 }
 
 /** Tonal task button with the same 56 dp metrics and the AMOLED outline. */
-@Suppress("FunctionNaming")
 @Composable
 fun WhiteNoiseFilledTonalButton(
     onClick: () -> Unit,
@@ -147,7 +144,6 @@ fun WhiteNoiseFilledTonalButton(
 }
 
 /** A primary action with Material's compact metrics and the shared AMOLED outline. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun WhiteNoiseCompactButton(
     onClick: () -> Unit,
@@ -169,7 +165,6 @@ internal fun WhiteNoiseCompactButton(
 }
 
 /** A primary icon action that uses an outline and opaque surface on AMOLED. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun WhiteNoiseFilledIconButton(
     onClick: () -> Unit,

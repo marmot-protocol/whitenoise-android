@@ -53,6 +53,14 @@ internal class IsolatedAttachmentPlayer(
                 },
         )
 
+    private val detachAttachmentRemoval =
+        uri.path?.takeIf { uri.scheme == "file" }?.let { path ->
+            dev.ipf.whitenoise.android.media.EphemeralPlaybackStore.onAttachmentRemoved(java.io.File(path)) {
+                engine.close()
+                invalidateState()
+            }
+        }
+
     /** Samples the engine-owned AudioTrack from the bounded instrumentation driver, outside Main. */
     internal fun observeAudio() = engine.observeAudio()
 
@@ -195,6 +203,7 @@ internal class IsolatedAttachmentPlayer(
     /** Revokes listener publication and releases the engine once through the Player lifecycle. */
     override fun handleRelease(): ListenableFuture<*> {
         released = true
+        detachAttachmentRemoval?.invoke()
         engine.close()
         return done()
     }

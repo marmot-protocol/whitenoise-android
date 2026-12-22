@@ -364,6 +364,12 @@ private suspend fun acquireOrMaterializeInstallerFile(
         messageIdHex = request.transfer.messageIdHex,
         attachmentIndex = request.transfer.attachmentIndex,
         reference = reference,
+        ownership =
+            dev.ipf.whitenoise.android.media.SharedMediaOwnership(
+                request.transfer.accountRef,
+                request.transfer.groupIdHex,
+                request.transfer.sourceMessageIdHex ?: request.transfer.messageIdHex,
+            ),
         requireVerification = true,
         resolveSource = {
             appState.downloadAttachmentPlaintextSource(

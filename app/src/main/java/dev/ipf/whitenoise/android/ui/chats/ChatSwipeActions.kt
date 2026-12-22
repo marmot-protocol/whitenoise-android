@@ -61,7 +61,6 @@ internal fun rememberOwner(vararg parts: Any?): List<Any?> = remember(*parts) { 
 
 /** Entire row participates only when opted in; the normal tap, hold and selection content remains intact. */
 @Composable
-@Suppress("FunctionNaming", "LongParameterList")
 internal fun ChatSwipeActions(
     owner: Any?,
     settings: SwipePreferenceState,
@@ -128,7 +127,6 @@ internal fun ChatSwipeActions(
 
 /** Shows the next command using the same icons and localized labels as the chat context menu. */
 @Composable
-@Suppress("FunctionNaming")
 private fun BoxScope.ChatSwipeCue(
     action: SwipeAction,
     direction: Int,

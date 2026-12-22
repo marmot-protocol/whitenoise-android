@@ -7,13 +7,24 @@ import dev.ipf.marmotkit.DiagnosticsExporterStatusFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.ProductAnalyticsActivityFfi
 import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /** Observable projection of MDK's receipt; there is no Android-owned persistent consent flag. */
-internal class UsageDiagnosticsController {
+internal class UsageDiagnosticsController(
+    private val flushTimeoutMs: Long = BACKGROUND_FLUSH_TIMEOUT_MS,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
     var snapshot by mutableStateOf<UsageDiagnosticsSnapshot?>(null)
         private set
     private var writing by mutableStateOf(false)
@@ -22,10 +33,15 @@ internal class UsageDiagnosticsController {
         private set
     val observations = ProductObservationGate()
     private val mutex = Mutex()
+
+    @Volatile
     private var runtime: MarmotInterface? = null
     private var revision = 0L
+
+    @Volatile
     private var foreground = false
     private var pendingChoice by mutableStateOf<Boolean?>(null)
+    private val backgroundFlusher = BackgroundAnalyticsFlusher(flushTimeoutMs, ioDispatcher)
 
     /**
      * Whether the row must present work in place of a settled control.
@@ -51,6 +67,8 @@ internal class UsageDiagnosticsController {
     fun setForeground(value: Boolean) {
         foreground = value
         observations.reset(value && granted && snapshot?.status?.productAnalytics == DiagnosticsExporterStatusFfi.READY)
+        // Mutate state before invalidating so stale background requests cannot survive bg->fg->bg.
+        if (value) backgroundFlusher.invalidate()
     }
 
     /** Resets stale UI/observation state before a replacement runtime can start. */
@@ -62,6 +80,8 @@ internal class UsageDiagnosticsController {
         pendingChoice = null
         failed = false
         observations.reset()
+        // Mutate state before invalidating so any concurrent post-CAS recheck observes it.
+        backgroundFlusher.invalidate()
     }
 
     /** Refreshes exporter status without allowing a stale read to overwrite a newer user decision. */
@@ -80,6 +100,7 @@ internal class UsageDiagnosticsController {
         revision += 1
         pendingChoice = enabled
         observations.reset()
+        backgroundFlusher.invalidate()
         return update(engine, enabled)
     }
 
@@ -110,7 +131,7 @@ internal class UsageDiagnosticsController {
             try {
                 val result =
                     runCatchingCancellable {
-                        withContext(Dispatchers.IO) {
+                        withContext(ioDispatcher) {
                             if (choice == null) {
                                 engine.usageDiagnosticsSnapshot()
                             } else {
@@ -125,9 +146,10 @@ internal class UsageDiagnosticsController {
                 if (result.isSuccess) pendingChoice = null
                 val ready = granted && snapshot?.status?.productAnalytics == DiagnosticsExporterStatusFfi.READY
                 if (choice != null || observations.ticket() == null || !ready) observations.reset(ready && foreground)
+                if (!ready) backgroundFlusher.invalidate()
                 if (ready) {
                     runCatchingCancellable {
-                        withContext(Dispatchers.IO) {
+                        withContext(ioDispatcher) {
                             engine.setProductAnalyticsActivity(
                                 foregroundActivity(),
                             )
@@ -141,32 +163,117 @@ internal class UsageDiagnosticsController {
         }
     }
 
-    /** Sends lifecycle edges off-main; MDK bounds its background flush and no Android queue is created. */
+    /**
+     * Sends lifecycle edges off-main under [mutex], then runs MDK's explicit background flush outside
+     * [mutex] with a bounded timeout so rapid foreground returns or consent updates are not stalled.
+     */
     suspend fun activity(
         engine: MarmotInterface,
         activity: ProductAnalyticsActivityFfi,
     ) {
-        mutex.withLock {
-            if (runtime !== engine || !granted) return
-            if (snapshot?.status?.productAnalytics != DiagnosticsExporterStatusFfi.READY) return
-            val currentActivity =
-                if (activity == ProductAnalyticsActivityFfi.ACCOUNT_CHANGED) {
-                    activity
-                } else if (foreground) {
-                    ProductAnalyticsActivityFfi.FOREGROUND
+        val flushToken =
+            mutex.withLock {
+                if (runtime !== engine || !granted) return
+                if (snapshot?.status?.productAnalytics != DiagnosticsExporterStatusFfi.READY) return
+                val capturedGeneration = backgroundFlusher.currentGeneration()
+                val currentActivity =
+                    if (activity == ProductAnalyticsActivityFfi.ACCOUNT_CHANGED) {
+                        activity
+                    } else if (foreground) {
+                        ProductAnalyticsActivityFfi.FOREGROUND
+                    } else {
+                        ProductAnalyticsActivityFfi.BACKGROUND
+                    }
+                val result =
+                    runCatchingCancellable {
+                        withContext(ioDispatcher) { engine.setProductAnalyticsActivity(currentActivity) }
+                    }
+                val backgroundSucceeded =
+                    result.isSuccess && currentActivity == ProductAnalyticsActivityFfi.BACKGROUND
+                if (backgroundSucceeded && canFlushBackground(engine, capturedGeneration)) {
+                    capturedGeneration
                 } else {
-                    ProductAnalyticsActivityFfi.BACKGROUND
+                    null
                 }
-            runCatchingCancellable {
-                withContext(Dispatchers.IO) { engine.setProductAnalyticsActivity(currentActivity) }
             }
+        if (flushToken != null) {
+            backgroundFlusher.flush(engine, flushToken) { canFlushBackground(engine, flushToken) }
         }
     }
+
+    /** Whether [engine] is still bound, backgrounded in [generation], consented, and ready to flush. */
+    private fun canFlushBackground(
+        engine: MarmotInterface,
+        generation: Long,
+    ): Boolean =
+        runtime === engine &&
+            backgroundFlusher.isCurrent(generation) &&
+            !foreground &&
+            granted &&
+            snapshot?.status?.productAnalytics == DiagnosticsExporterStatusFfi.READY
 
     /** Resolves the latest Activity state, avoiding delayed foreground work after backgrounding. */
     private fun foregroundActivity(): ProductAnalyticsActivityFfi =
         if (foreground) ProductAnalyticsActivityFfi.FOREGROUND else ProductAnalyticsActivityFfi.BACKGROUND
 }
+
+/** Single-flight, bounded, cancellable runner for MDK's explicit background product-analytics flush. */
+private class BackgroundAnalyticsFlusher(
+    private val timeoutMs: Long,
+    private val ioDispatcher: CoroutineDispatcher,
+) {
+    private val generation = AtomicLong(0L)
+    private val activeFlush = AtomicReference<Job?>(null)
+
+    /** Returns the current background-flush lifecycle generation. */
+    fun currentGeneration(): Long = generation.get()
+
+    /** Whether [capturedGeneration] has not been invalidated by a later lifecycle or consent edge. */
+    fun isCurrent(capturedGeneration: Long): Boolean = generation.get() == capturedGeneration
+
+    /** Invalidates pending and in-flight flushes; callers must publish invalidating state first. */
+    fun invalidate() {
+        generation.incrementAndGet()
+        activeFlush.getAndSet(null)?.cancel()
+    }
+
+    /** Runs one bounded flush off-main without holding the controller mutex or cancelling callers. */
+    suspend fun flush(
+        engine: MarmotInterface,
+        capturedGeneration: Long,
+        canFlush: () -> Boolean,
+    ) {
+        coroutineScope {
+            val job =
+                launch(start = CoroutineStart.LAZY) {
+                    withTimeoutOrNull(timeoutMs) {
+                        runCatchingCancellable {
+                            withContext(ioDispatcher) {
+                                if (!isCurrent(capturedGeneration) || !canFlush()) return@withContext
+                                engine.flushProductAnalytics()
+                            }
+                        }
+                    }
+                }
+            if (!activeFlush.compareAndSet(null, job)) {
+                job.cancel()
+                return@coroutineScope
+            }
+            try {
+                // Every invalidator writes state and advances generation before cancelling, closing the race.
+                if (!isCurrent(capturedGeneration) || !canFlush()) return@coroutineScope
+                job.start()
+                job.join()
+            } finally {
+                job.cancel()
+                activeFlush.compareAndSet(job, null)
+            }
+        }
+    }
+}
+
+/** Upper bound on Android's explicit background flush, above MDK's 2-second internal flush timeout. */
+private const val BACKGROUND_FLUSH_TIMEOUT_MS = 3_000L
 
 /** Hex digits of a receipt revision a debug log may carry, enough to tell two revisions apart. */
 private const val RECEIPT_REVISION_LOG_PREFIX = 12

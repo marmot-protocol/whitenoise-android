@@ -75,7 +75,7 @@ private object WhiteNoiseTextFieldDefaults {
  * higher-contrast tonal rest surface, transparent rest border, and 2 dp focus/error ring.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@Suppress("LongMethod")
 @Composable
 internal fun WhiteNoiseTextField(
     state: TextFieldState,
@@ -183,7 +183,7 @@ internal fun WhiteNoiseTextField(
  * label and supporting text.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@Suppress("LongMethod")
 @Composable
 internal fun WhiteNoiseSecureTextField(
     state: TextFieldState,
@@ -284,7 +284,6 @@ private fun whiteNoiseTextFieldColors(containerColor: Color): TextFieldColors {
 
 /** Shared decorator and container chrome for [WhiteNoiseTextField] and [WhiteNoiseSecureTextField]. */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("LongParameterList")
 @Composable
 private fun whiteNoiseFieldDecorator(
     state: TextFieldState,

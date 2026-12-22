@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -52,6 +53,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.AttachmentSpeechException
 import dev.ipf.whitenoise.android.audio.AttachmentSpeechFailure
 import dev.ipf.whitenoise.android.audio.transcribeAttachment
+import dev.ipf.whitenoise.android.media.AttachmentBodyFence
 import dev.ipf.whitenoise.android.translation.MessageSideDisc
 import dev.ipf.whitenoise.android.translation.MessageSideDiscProgress
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_CLOSE_MILLIS
@@ -172,11 +174,12 @@ internal fun ReceivedAudioTranscription(
     attachmentKey: String,
     toggle: AudioTranscriptionToggleState,
     completedInFooter: Boolean = false,
+    fallbackScope: VoiceTranscriptionScope? = null,
     locallyAvailable: Boolean = false,
     rematerializeForTranscription: (suspend () -> EphemeralMaterializationResult?)? = null,
 ) {
     val context = LocalContext.current
-    val provided = LocalVoiceTranscription.current
+    val provided = LocalVoiceTranscription.current ?: fallbackScope
     val scope = toggle.scope(provided)
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val started = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
@@ -198,22 +201,22 @@ internal fun ReceivedAudioTranscription(
     }
     DisposableEffect(toggle) { onDispose { toggle.unregister(slotKey) } }
 
+    val reconciliationChange by AttachmentBodyFence.reconciliationChanges.collectAsState()
     val canRecognize = shown && complete == null && hasAudioSource && started
-    LaunchedEffect(scope, attachmentKey, canRecognize, explicit, file, attempt) {
+    LaunchedEffect(scope, attachmentKey, canRecognize, explicit, file, attempt, reconciliationChange) {
         listingFailed = false
-        if (!canRecognize) {
-            pending = null
-            return@LaunchedEffect
-        }
-        pending = AudioTranscriptUi(AudioTranscriptPhase.WORKING)
-        val result = loadAudioTranscript(context, file, scope, rematerializeForTranscription)
-        coroutineContext.ensureActive()
-        if (result?.phase == AudioTranscriptPhase.COMPLETE) {
-            scope.storeResult(attachmentKey, result)
-            pending = null
-        } else {
-            pending = result
-        }
+        pending =
+            if (canRecognize) {
+                runRecognizedTranscriptEffect(
+                    file = file,
+                    attachmentKey = attachmentKey,
+                    scope = scope,
+                    onPending = { pending = it },
+                    load = { loadAudioTranscript(context, file, scope, rematerializeForTranscription) },
+                )
+            } else {
+                null
+            }
     }
 
     AudioTranscriptBody(

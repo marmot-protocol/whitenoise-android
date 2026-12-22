@@ -158,7 +158,6 @@ internal fun globalSearchResultsContent(
  * chain.
  */
 @Composable
-@Suppress("FunctionNaming")
 private fun GlobalSearchResultsRecheckEffects(
     appState: WhiteNoiseAppState,
     account: String,

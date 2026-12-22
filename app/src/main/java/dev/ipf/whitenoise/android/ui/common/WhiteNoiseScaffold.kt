@@ -55,7 +55,6 @@ internal val LocalScaffoldBodyInputBlocked = staticCompositionLocalOf<State<Bool
  * screen that already places its own slot below its bars, as the conversation does, turns this one off.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 fun WhiteNoiseScaffold(
     modifier: Modifier = Modifier,

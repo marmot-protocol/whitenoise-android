@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.state.StorageUsage
 import dev.ipf.whitenoise.android.state.StoredAttachment
 import dev.ipf.whitenoise.android.state.StoredAttachmentsUiState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.cacheMediaThumbnail
 import dev.ipf.whitenoise.android.state.mediaCacheKey
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveDestinationMode
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveDestinationPreference

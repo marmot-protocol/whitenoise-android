@@ -7916,15 +7916,17 @@
         {
           "case": "presentation-modal-trust-peer-missing",
           "selector": {
-            "text": "Hide warning",
-            "id": "confirmation.confirm"
+            "id": "confirmation.confirm",
+            "containsChild": {
+              "text": "^Hide warning$"
+            }
           },
           "scope": "Open the separate Hide warning dialog from the actual header review and cancel without invoking a trust decision.",
           "entry_assertion": {
             "text": "Hide this warning for npub1.*"
           },
           "opened_by": {
-            "text": "Hide warning"
+            "text": "^Hide warning$"
           }
         }
       ]
@@ -7936,8 +7938,10 @@
         {
           "case": "presentation-modal-trust-peer-missing",
           "selector": {
-            "text": "Accept change",
-            "id": "confirmation.confirm"
+            "id": "confirmation.confirm",
+            "containsChild": {
+              "text": "^Accept change$"
+            }
           },
           "scope": "Open the real header triangle, read the named observation and consequence, cancel and reopen, then invoke explicit acceptance once through a disposable presentation callback.",
           "entry_assertion": {
@@ -7957,13 +7961,17 @@
         {
           "case": "presentation-modal-trust-peer",
           "selector": {
-            "text": "I verified this",
-            "id": "confirmation.confirm"
+            "id": "confirmation.confirm",
+            "containsChild": {
+              "text": "^I verified this$"
+            }
           },
           "scope": "Review a changed contact key, cancel without granting trust, reopen and confirm only the observed key in a disposable callback.",
           "entry_assertion": {
-            "text": "I verified this",
-            "id": "confirmation.confirm"
+            "id": "confirmation.confirm",
+            "containsChild": {
+              "text": "^I verified this$"
+            }
           },
           "opened_by": {
             "text": "Review"

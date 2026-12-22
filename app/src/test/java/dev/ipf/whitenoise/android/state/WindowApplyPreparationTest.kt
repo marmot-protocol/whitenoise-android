@@ -301,7 +301,10 @@ class WindowApplyPreparationTest {
                 assertTrue(prepared.rows.any { it.record.edit != null })
                 assertTrue(prepared.rows.any { it.record.deleted })
                 assertTrue(prepared.rows.any { it.record.clientToken != null })
-                assertEquals(replacement.map { it.messageIdHex }, prepared.rows.map { it.actionRecord.messageIdHex })
+                assertEquals(
+                    replacement.map { it.messageIdHex },
+                    prepared.rows.map { requireNotNull(it.actionRecord).messageIdHex },
+                )
             } finally {
                 dispatcher.close()
                 worker.shutdownNow()

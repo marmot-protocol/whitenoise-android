@@ -128,10 +128,14 @@ internal class ConversationEventCardPresentation(
      * [LATER_PAGE_EVENT_CARD_WARM_BUDGET_MILLIS] in all, or when a read fails, the window is returned with whatever
      * was parsed and its other cards resolve themselves as before. Callers run this before their `TIMELINE_APPLY`
      * timing starts.
+     *
+     * [skipUnchangedAnchor] lets automatic older paging defer refreshing the visible [anchorMessageId] until the
+     * page command has run. The intermediate window still warms new and edited rows before it is applied.
      */
     suspend fun warmLaterPageEventCards(
         page: TimelinePageFfi,
         anchorMessageId: String? = null,
+        skipUnchangedAnchor: Boolean = false,
     ): TimelinePageFfi {
         val scope = currentScope() ?: return page
         val startedAt = SystemClock.elapsedRealtime()
@@ -140,8 +144,10 @@ internal class ConversationEventCardPresentation(
         val parsed = mutableListOf<TimelineMessageRecordFfi>()
         var target = page
         var reading = true
+        val unchangedVisibleAnchor = anchorMessageId.takeIf { skipUnchangedAnchor }
         while (reading) {
-            val (window, candidates, order) = laterPageCardCandidates(page, read, anchorMessageId)
+            val (window, candidates, order) =
+                laterPageCardCandidates(page, read, anchorMessageId, unchangedVisibleAnchor)
             target = window
             val remaining = LATER_PAGE_EVENT_CARD_WARM_BUDGET_MILLIS - (SystemClock.elapsedRealtime() - startedAt)
             candidates.mapTo(read) { it.messageIdHex to it.plaintext }
@@ -175,6 +181,7 @@ internal class ConversationEventCardPresentation(
         page: TimelinePageFfi,
         read: Set<Pair<String, String>>,
         anchorMessageId: String?,
+        unchangedVisibleAnchor: String?,
     ): LaterPageCardCandidates {
         val (window, ready, shown) =
             withContext(Dispatchers.Main.immediate) {
@@ -196,7 +203,7 @@ internal class ConversationEventCardPresentation(
         return withContext(Dispatchers.Default) {
             val candidates =
                 window.messages.filter { record ->
-                    isLaterPageCardCandidate(record, shown, read)
+                    isLaterPageCardCandidate(record, shown, read, unchangedVisibleAnchor)
                 }
             if (candidates.isEmpty()) return@withContext LaterPageCardCandidates(window, emptyList(), NEWEST_FIRST)
             val anchor = anchorMessageId?.let { id -> window.messages.firstOrNull { it.messageIdHex == id } }
@@ -207,13 +214,14 @@ internal class ConversationEventCardPresentation(
 
     /**
      * True when [record] still needs a later-page event-card read. Runs off the main thread over
-     * an immutable snapshot of shown rows, never caching plaintext or skipping edited records, and
-     * rechecking decoder and [eventCardSnapshots] presence so cache eviction always re-warms.
+     * an immutable snapshot of shown rows, rechecking decoder and [eventCardSnapshots] presence so
+     * cache eviction re-warms unless the row is the [unchangedVisibleAnchor].
      */
     private fun isLaterPageCardCandidate(
         record: TimelineMessageRecordFfi,
         shown: Map<String, TimelineMessageRecordFfi>,
         read: Set<Pair<String, String>>,
+        unchangedVisibleAnchor: String?,
     ): Boolean =
         when {
             !mayRenderNostrEventCard(record) -> false
@@ -221,12 +229,16 @@ internal class ConversationEventCardPresentation(
             else -> {
                 val shownMatch =
                     shown[record.messageIdHex]?.takeIf { !it.deleted && it.plaintext == record.plaintext }
-                shownMatch == null ||
-                    needsTimelineMarkdownHydration(shownMatch) ||
-                    hasUncachedNostrEventReference(shownMatch.contentTokens) ||
-                    nostrEventReferencesCached(shownMatch.contentTokens)
-                        .take(MAX_CARDS_PER_MESSAGE)
-                        .any { !eventCardSnapshots.isKnown(it.reference.stableId) }
+                when {
+                    shownMatch == null -> true
+                    record.messageIdHex == unchangedVisibleAnchor -> false
+                    else ->
+                        needsTimelineMarkdownHydration(shownMatch) ||
+                            hasUncachedNostrEventReference(shownMatch.contentTokens) ||
+                            nostrEventReferencesCached(shownMatch.contentTokens)
+                                .take(MAX_CARDS_PER_MESSAGE)
+                                .any { !eventCardSnapshots.isKnown(it.reference.stableId) }
+                }
             }
         }
 

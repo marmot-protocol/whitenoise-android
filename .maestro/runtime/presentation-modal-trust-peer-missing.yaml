@@ -15,8 +15,9 @@ name: presentation-modal-trust-peer-missing
 - assertVisible:
     text: "Accept only if you’ve independently confirmed this was expected.*"
 - assertVisible:
-    text: "Accept change"
     id: "confirmation.confirm"
+    containsChild:
+      text: "^Accept change$"
 - assertNotVisible:
     text: "Retry checking keys"
 - tapOn:
@@ -27,15 +28,16 @@ name: presentation-modal-trust-peer-missing
     id: "peer.key.header.warning"
 - scrollUntilVisible:
     element:
-      text: "Hide warning"
+      text: "^Hide warning$"
     direction: DOWN
 - tapOn:
-    text: "Hide warning"
+    text: "^Hide warning$"
 - assertVisible:
     text: "Hide this warning for npub1.*"
 - assertVisible:
-    text: "Hide warning"
     id: "confirmation.confirm"
+    containsChild:
+      text: "^Hide warning$"
 - tapOn:
     id: "confirmation.cancel"
 - assertVisible:

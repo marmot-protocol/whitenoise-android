@@ -25,7 +25,6 @@ internal fun groupPickerPerson(
 
 /** Checked rows lead with the shared checkbox and keep long-press profile preview; setup rows are read-only. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun GroupCreationPersonRow(
     person: NewMessagePerson,
     index: Int,
@@ -57,7 +56,6 @@ internal fun GroupCreationPersonRow(
 
 /** Memoizes [NewMessagePerson] rows so unrelated recompositions skip re-mapping the directory. */
 @Composable
-@Suppress("LongParameterList")
 internal fun rememberNewMessagePeople(
     appState: WhiteNoiseAppState,
     identifierQuery: Boolean,

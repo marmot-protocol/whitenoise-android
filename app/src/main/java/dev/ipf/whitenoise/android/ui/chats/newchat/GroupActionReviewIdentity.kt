@@ -41,7 +41,6 @@ import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 /** Public identity without repeating technical labels or exposing operational references. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun GroupReviewPersonIdentity(
     appState: WhiteNoiseAppState,
     member: RecipientSearch.Candidate,
@@ -100,7 +99,6 @@ internal fun rememberGroupReviewPerson(
  * copy target unless [copyable] is false because an enclosing [GroupReviewCopyRow] already copies it.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun GroupReviewPersonText(
     person: GroupReviewPerson,
     role: String,
@@ -133,7 +131,6 @@ internal fun GroupReviewPersonText(
 
 /** Compact captured actor; the full canonical npub remains accessible and copyable. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun GroupActingAccountIdentity(
     appState: WhiteNoiseAppState,
     accountRef: String? = appState.activeAccountRef,
@@ -180,7 +177,6 @@ internal fun groupReviewPersonDescription(
 
 /** A small visible label with a full-size copy target and complete spoken identity. */
 @Composable
-@Suppress("FunctionNaming")
 private fun GroupReviewNpub(
     npub: String,
     role: String,
@@ -204,7 +200,6 @@ private fun GroupReviewNpub(
 }
 
 @Composable
-@Suppress("FunctionNaming")
 private fun GroupReviewKeyText(
     npub: String,
     compact: Boolean = false,
@@ -221,7 +216,6 @@ private fun GroupReviewKeyText(
  * The merged description replaces the children's text, so it must name everything the row shows.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun GroupReviewCopyRow(
     npub: String,
     description: String,
@@ -244,7 +238,6 @@ internal fun GroupReviewCopyRow(
 
 /** Separate destinations retain exact hidden keys without displaying group IDs. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun GroupReviewDestinationIdentity(
     group: MemberReviewGroup,
     actionLabel: String? = null,

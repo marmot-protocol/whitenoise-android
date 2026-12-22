@@ -12,7 +12,6 @@ import dev.ipf.whitenoise.android.ui.common.chatRowCompatibilityAvatarSelection
 
 /** Connects chat-row avatar selection and compatibility sources, and the fling probe, to the visible list. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun PreparedChatListAvatarContent(
     appState: WhiteNoiseAppState,
     rows: List<ChatListItem>,

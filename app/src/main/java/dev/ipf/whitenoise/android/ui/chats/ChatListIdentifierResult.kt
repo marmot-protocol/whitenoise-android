@@ -31,7 +31,6 @@ import dev.ipf.whitenoise.android.ui.search.GlobalPersonRow
  * reach here — they keep filtering the list as before.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun ChatListIdentifierResult(
     resolution: IdentifierResolution,
     appState: WhiteNoiseAppState,

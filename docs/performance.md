@@ -110,10 +110,13 @@ one-second card budget, or failed, after which the page was applied anyway and
 each card resolved itself; a dropped read is still recorded once its binding
 call returns, so its `duration_ms` shows how long the binding work really took.
 The read runs before the `TIMELINE_APPLY` host timing starts, so that timing
-stays the apply alone, and outside the paging lock, except for a visible-row
-report and the anchor before an older page, which already run under it: their
-read happens only when the re-centred window brings card rows not on screen,
-typically 23 to 36 ms on a Pixel 9a and at most the budget. Live windows
+stays the apply alone. The warm for the intermediate anchor window before an
+older page runs inside the paging lock. Automatic older paging leaves the
+unchanged visible anchor out of that warm, so an expired or evicted card can
+refresh with the actual older page after its command runs. New and edited
+rows still warm before the anchor window applies. Earlier Pixel 9a traces
+recorded 23 to 36 ms for that re-centred window warm, with the same one-second
+budget. A visible-row report warms outside the paging lock. Live windows
 arriving meanwhile queue behind the one being read, as they queue behind any
 apply.
 

@@ -354,7 +354,6 @@ private fun rememberUnreadFilterRows(
 
 /** Explicit filter dismissal restores the head; normal live pin changes retain their existing policy. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun ChatListUnreadTopResetEffect(
     listState: LazyListState,
     datasetKey: ChatListDatasetKey,

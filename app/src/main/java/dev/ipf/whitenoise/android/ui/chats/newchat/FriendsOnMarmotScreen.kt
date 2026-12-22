@@ -31,7 +31,6 @@ import java.text.Collator
  * message.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun FriendsOnMarmotRoute(
     appState: WhiteNoiseAppState,
     discovery: FriendsOnMarmotDiscovery,
@@ -66,7 +65,6 @@ internal fun FriendsOnMarmotRoute(
  * unless a tapped person's chat is being created.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun FriendsOnMarmotVisit(
     discovery: FriendsOnMarmotDiscovery,
     ready: Boolean,
@@ -117,7 +115,6 @@ private fun friendsOnMarmotPeople(
  * the list so its recovery stays reachable.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun FriendsOnMarmotContent(
     state: FriendsOnMarmotState,
     people: List<NewMessagePerson>,
@@ -143,7 +140,6 @@ internal fun FriendsOnMarmotContent(
 
 /** Any error or Try again callout, then the ready heading with its progress, the ready rows and the explainer. */
 @Composable
-@Suppress("FunctionNaming")
 private fun FriendsOnMarmotList(
     state: FriendsOnMarmotState,
     people: List<NewMessagePerson>,

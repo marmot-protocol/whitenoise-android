@@ -33,7 +33,6 @@ import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
  * A persistent error inside content: [WhiteNoiseCallout] in its error tone with the shared Copy, Retry and Dismiss
  * actions. [report] is the privacy-safe diagnostic text Copy puts on the clipboard; without it there is no Copy.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun ErrorCallout(
     message: String?,
@@ -84,7 +83,6 @@ internal fun ErrorCallout(
 }
 
 /** Keeps a loaded surface visible while exposing copy and optional retry actions. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun InlineErrorBanner(
     error: ErrorPresentation,
@@ -105,7 +103,6 @@ internal fun InlineErrorBanner(
 }
 
 /** Informational notices share a quiet surface; actions and live announcements belong to callers. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 fun WhiteNoiseCallout(
     modifier: Modifier = Modifier,

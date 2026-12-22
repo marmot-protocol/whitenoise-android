@@ -42,7 +42,6 @@ internal val groupAvatarAnimationPermits = Semaphore(MAX_PLAYING_GROUP_AVATARS)
  * fourth and later visible groups stay static until an existing source owner becomes inactive.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun AnimatedGroupAvatarOverlay(
     animation: GroupAvatarAnimation,
     modifier: Modifier = Modifier,
@@ -57,7 +56,6 @@ internal fun AnimatedGroupAvatarOverlay(
 
 /** Keeps static pixels on decoder refusal and releases the source permit when playback becomes inactive. */
 @Composable
-@Suppress("FunctionNaming")
 private fun GroupAvatarPlayback(
     animation: GroupAvatarAnimation,
     modifier: Modifier,

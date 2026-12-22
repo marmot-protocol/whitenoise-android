@@ -118,6 +118,9 @@ private fun ConversationController.discardInitialTimelineSeedForFailure(preserve
             nextTimeline = emptyList(),
             mayContainHiddenRows = false,
             mayHaveRetentionExpiries = false,
+            mayContainAgentItems = false,
+            mayContainAgentSettlements = false,
+            mayContainEmojiSources = false,
         )
     }
     // Failure is an authoritative resolution of the initial presentation:

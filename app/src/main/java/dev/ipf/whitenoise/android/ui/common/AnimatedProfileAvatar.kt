@@ -143,7 +143,6 @@ internal suspend fun decodeAnimatedGroupThumbnail(
  * the source with the rest of the cache. [firstFrame] re-reads the source once a pending load lands.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun AnimatedProfileAvatarOverlay(
     url: String?,
     firstFrame: ImageBitmap?,
@@ -228,7 +227,6 @@ internal fun AnimatedProfileAvatarLayer(
 
 /** Renders and disposes the existing raw-pixel drawable without owning retry or source state. */
 @Composable
-@Suppress("FunctionNaming")
 private fun AnimatedAvatarPixels(
     drawable: Drawable?,
     contentScale: ContentScale,

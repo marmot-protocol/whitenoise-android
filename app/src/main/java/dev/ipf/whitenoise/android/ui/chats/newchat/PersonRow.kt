@@ -88,7 +88,7 @@ import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 internal fun PersonRow(
     title: String,
     subtitle: String?,
@@ -216,7 +216,6 @@ internal fun PersonRow(
 }
 
 /** Draws the row's avatar with its declared worker domain and remote-fetch policy. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun PersonRowAvatar(
     title: String,
@@ -242,7 +241,6 @@ private fun PersonRowAvatar(
 }
 
 /** Headline text with optional Ready-to-chat marker, official badge, and AI agent badge. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun PersonRowHeadline(
     title: String,
@@ -289,7 +287,6 @@ private fun PersonRowHeadline(
 }
 
 /** Renders the row's display name or copyable key alongside an optional compact official badge. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun PersonRowTitleContent(
     title: String,
@@ -340,7 +337,6 @@ private fun PersonRowTitleContent(
 private const val PERSON_ROW_COMPACT_BADGE_FONT_SCALE = 1.5f
 
 /** The shared selection checkbox, when the row has one, then the [avatar] with its followed badge. */
-@Suppress("FunctionNaming")
 @Composable
 private fun PersonRowLeading(
     selectionIndicator: ToggleableState?,
@@ -413,7 +409,6 @@ internal fun Modifier.nativeOutlineDestination(
  * whole key on its own tap (and by keyboard when [keyboardFocusable]), and anything else is plain text.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun ContactRowSubtitle(
     subtitle: String,
     stateOnly: Boolean,
