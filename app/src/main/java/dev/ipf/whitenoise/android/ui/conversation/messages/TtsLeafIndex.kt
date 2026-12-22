@@ -4,8 +4,7 @@ import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSentence
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSpeechMessage
 
 /** Every rendered leaf this source leaf belongs to, see [belongsToRenderedLeaf]: itself and each parent path. */
-internal fun String.renderedLeafIds(): List<String> =
-    indices.filter { this[it] == '/' }.map { substring(0, it) } + this
+internal fun String.renderedLeafIds(): List<String> = indices.filter { this[it] == '/' }.map { substring(0, it) } + this
 
 /**
  * Finds the sentences each rendered leaf offers in one pass over the document, instead of searching every sentence
@@ -15,7 +14,8 @@ internal fun String.renderedLeafIds(): List<String> =
 internal fun PreparedSpeechMessage.sentencesByRenderedLeaf(): Map<String, List<PreparedSentence>> {
     val sourcesBySentence =
         sentences.map { sentence ->
-            sentence to sentence.utterance.originRuns.flatMap { it.sources }.groupBy { it.leafId }
+            val sources = sentence.utterance.originRuns.flatMap { it.sources }
+            sentence to sources.groupBy { it.leafId }
         }
     val sentencesBySourceLeaf = HashMap<String, MutableList<PreparedSentence>>()
     for ((sentence, sources) in sourcesBySentence) {
