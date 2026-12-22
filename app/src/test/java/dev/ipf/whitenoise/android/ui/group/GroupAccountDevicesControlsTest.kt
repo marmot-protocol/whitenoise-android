@@ -11,15 +11,29 @@ import dev.ipf.marmotkit.AccountDevicesActivationFfi
 import dev.ipf.marmotkit.AccountDevicesBlockFfi
 import dev.ipf.marmotkit.AccountDevicesBlockerFfi
 import dev.ipf.marmotkit.AccountDevicesReadinessFfi
+import dev.ipf.marmotkit.AppExpiredInvitationFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.AppGroupMlsStateFfi
+import dev.ipf.marmotkit.AppInvitePlanFfi
+import dev.ipf.marmotkit.AttachmentHistoryCursor
+import dev.ipf.marmotkit.AttachmentHistoryVersion
+import dev.ipf.marmotkit.AttachmentPageReadFfi
+import dev.ipf.marmotkit.BackupHistoryAvailabilityFfi
+import dev.ipf.marmotkit.ChatNotificationSettingsFfi
+import dev.ipf.marmotkit.EventsSubscription
 import dev.ipf.marmotkit.GroupLeaveFailureFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
+import dev.ipf.marmotkit.InviteDeliveryFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.NoPointer
+import dev.ipf.marmotkit.PendingWelcomeDeliveryFfi
+import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.editor.nativeHandleStub
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -34,11 +48,13 @@ import dev.ipf.whitenoise.android.state.failureDetail
 import dev.ipf.whitenoise.android.state.groupConversationSnapshotFixture
 import dev.ipf.whitenoise.android.state.wipeReport
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.medialibrary.GroupAttachmentFixture
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -67,12 +83,6 @@ class GroupAccountDevicesControlsTest {
         val self = ConversationTimelineTestIds.ACCOUNT_ID
         var snapshot = groupConversationSnapshotFixture("Weekend hikers", admin = false)
         val group = snapshot.details.group
-        val enabled = AccountDevicesReadinessFfi(AccountDevicesActivationFfi.ALREADY_ENABLED, null, emptyList())
-        val api = MarmotInterface::class.java
-        val runtime =
-            Proxy.newProxyInstance(api.classLoader, arrayOf(api)) { _, method, _ ->
-                if (method.name == "accountDevicesActivation") enabled else null
-            } as MarmotInterface
         val state =
             WhiteNoiseAppState(
                 context = context,
@@ -81,7 +91,7 @@ class GroupAccountDevicesControlsTest {
                 accounts = listOf(UiOtherFixtures.account(account, self)),
                 activeAccountRef = account,
                 profileReader = { null },
-                initialMarmotRuntime = AppMarmotRuntime("linked-device-overview-test", runtime),
+                initialMarmotRuntime = overviewRuntime(self) { snapshot.details.mlsState },
                 marmotIoDispatcher = Dispatchers.Unconfined,
             )
         val localMember = AppGroupMemberRecordFfi(memberIdHex = self, account = account, local = true)
@@ -388,4 +398,77 @@ class GroupAccountDevicesControlsTest {
         groupsLeftToSiblings = groupsLeftToSiblings,
         siblingsNotReached = siblingsNotReached,
     )
+}
+
+/** Supplies the local reads and event streams that stay mounted around the linked-device status. */
+private fun overviewRuntime(
+    self: String,
+    readMlsState: () -> AppGroupMlsStateFfi,
+): AppMarmotRuntime {
+    val enabled = AccountDevicesReadinessFfi(AccountDevicesActivationFfi.ALREADY_ENABLED, null, emptyList())
+    val api = MarmotInterface::class.java
+    val native =
+        Proxy.newProxyInstance(api.classLoader, arrayOf(api)) { proxy, method, args ->
+            when (val name = method.name.substringBefore('-')) {
+                "equals" -> proxy === args?.firstOrNull()
+                "hashCode" -> System.identityHashCode(proxy)
+                "toString" -> "linked-device-overview-test"
+                "accountDevicesActivation" -> enabled
+                "expiredInvitations" -> emptyList<AppExpiredInvitationFfi>()
+                "groupMlsState" -> readMlsState()
+                "groupPendingCommit" -> null
+                "inviteDeliveries" -> emptyList<InviteDeliveryFfi>()
+                "invitePlans" -> emptyList<AppInvitePlanFfi>()
+                "pendingWelcomeDeliveries" -> emptyList<PendingWelcomeDeliveryFfi>()
+                "timelineMessages" ->
+                    TimelinePageFfi(
+                        messages = emptyList(),
+                        hasMoreBefore = false,
+                        hasMoreAfter = false,
+                    )
+                else -> error("Unexpected Group Info native call: $name")
+            }
+        } as MarmotInterface
+    val attachments = GroupAttachmentFixture(emptyList())
+    val runtime =
+        object : MarmotInterface by native {
+            /** There are no history backups to offer in this fixture. */
+            override suspend fun backupHistoryAvailability(
+                accountRef: String,
+                groupIdHex: String,
+            ): List<BackupHistoryAvailabilityFfi> = emptyList()
+
+            /** Supplies the default notification settings for the mounted chat. */
+            override fun chatNotificationSettings(
+                accountRef: String,
+                groupIdHex: String,
+            ): ChatNotificationSettingsFfi = ChatNotificationSettingsFfi(accountRef, self, groupIdHex, false, null, 0L)
+
+            /** Keeps the mounted observer open until its scope closes. */
+            override fun subscribeEvents(): EventsSubscription = nativeHandleStub(IdleOverviewEvents::class.java)
+
+            /** Provides the empty, versioned media history used by Group Info. */
+            override suspend fun attachmentHistoryPage(
+                accountRef: String,
+                groupIdHex: String,
+                limit: UInt,
+                cursor: AttachmentHistoryCursor?,
+            ): AttachmentPageReadFfi = attachments.page(cursor)
+
+            /** Uses the same version as the page so the mounted reader can reconcile them. */
+            override suspend fun attachmentHistoryVersion(
+                accountRef: String,
+                groupIdHex: String,
+            ): AttachmentHistoryVersion = attachments.version()
+        }
+    return AppMarmotRuntime("linked-device-overview-test", runtime)
+}
+
+/** Stays open until the lifecycle observer is cancelled, with no native handle to release. */
+private class IdleOverviewEvents : EventsSubscription(NoPointer) {
+    override suspend fun next(): MarmotEventFfi? = awaitCancellation()
+
+    override fun destroy() = Unit
+
+    override fun close() = Unit
 }
