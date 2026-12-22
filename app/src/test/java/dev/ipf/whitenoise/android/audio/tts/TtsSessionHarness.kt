@@ -2,9 +2,9 @@ package dev.ipf.whitenoise.android.audio.tts
 
 import android.speech.tts.TextToSpeech
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.audio.FakeNoisyRoutes
 import dev.ipf.whitenoise.android.audio.awaitSignal
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.canonicalTimelineRecords
 import dev.ipf.whitenoise.android.state.localTimelineMessage
 import dev.ipf.whitenoise.android.state.projectedTimelineMessage
@@ -173,27 +173,11 @@ internal class SessionHarness(
         id: String,
         plaintext: String,
     ): AppMessageRecordFfi =
-        AppMessageRecordFfi(
-            invalidated = false,
+        StateRecords.messageRecord(
             messageIdHex = id,
-            direction = "received",
-            groupIdHex = "group",
             sender = "s-$id",
             plaintext = plaintext,
-            contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = byteArrayOf(),
-                ),
-            kind = 9uL,
-            tags = emptyList(),
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
             recordedAt = timelinePosition(id),
-            receivedAt = 1uL,
-            sticker = null,
         )
 
     // Fake ids carry their timeline order in their digits, so recovery
