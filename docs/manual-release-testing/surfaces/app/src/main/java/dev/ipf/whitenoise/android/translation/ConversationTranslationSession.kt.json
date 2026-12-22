@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ConversationTranslationSession.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "A message without a detectable language never pauses the chat",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ConversationTranslationSession.kt",
+        "anchor": "private fun recordFailure(",
+        "test_ids": [
+          "SET-033"
+        ]
+      },
+      {
+        "surface": "Automatic translation skips what it could not detect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ConversationTranslationSession.kt",
+        "anchor": "val declined = automatic &&",
+        "test_ids": [
+          "SET-033"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
