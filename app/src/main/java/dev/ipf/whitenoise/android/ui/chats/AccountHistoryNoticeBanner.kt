@@ -78,7 +78,6 @@ internal fun rememberAccountHistoryNotices(appState: WhiteNoiseAppState): Accoun
  * complete. Only the user may dismiss it; the chat list stays fully usable.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun AccountHistoryNoticeBanner(
     dismissing: Boolean,
     onDismiss: () -> Unit,

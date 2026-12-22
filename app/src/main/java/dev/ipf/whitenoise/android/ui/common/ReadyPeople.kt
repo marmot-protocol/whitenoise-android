@@ -214,7 +214,6 @@ internal fun rememberReadyPeopleSource(
  * glyph with Ready to chat as its content description, separate from the followed badge.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun ReadyToChatIcon(
     size: Dp,
     modifier: Modifier = Modifier,
@@ -232,7 +231,6 @@ internal fun ReadyToChatIcon(
  * identically when readiness changes, and the icon stays aligned with the first line.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun NameWithReadyToChat(
     ready: Boolean,
     nameStyle: TextStyle,

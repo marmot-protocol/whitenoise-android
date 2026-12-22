@@ -82,7 +82,6 @@ internal inline fun TransientNoticeKind.canShowBubble(
 
 /** Anchors a visual-only bubble below the slot without giving its height to the content below it. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun AnchoredConfirmationBubble(
     notice: TransientNotice?,
     modifier: Modifier = Modifier,
@@ -130,7 +129,6 @@ internal fun AnchoredConfirmationBubble(
 }
 
 @Composable
-@Suppress("FunctionNaming")
 private fun BubbleNotice(
     notice: TransientNotice,
     current: Boolean,
@@ -154,7 +152,6 @@ private fun BubbleNotice(
 
 /** The same compact surface is used by the active app screen and full-screen media hosts. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun ConfirmationBubble(
     title: String,
     modifier: Modifier = Modifier,

@@ -135,7 +135,7 @@ internal class ChatDepartureActions(
 
 /** The same captured selection drives single-row and bulk departure, with per-group skip and scoped retry. */
 @Composable
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 internal fun ChatDepartureBatchDialog(
     request: PendingChatDeparture,
     appState: WhiteNoiseAppState,
@@ -248,7 +248,6 @@ private fun PendingChatDeparture.actionLabel(): Int =
  * direct chat means when [forgetsDm].
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun ChatDepartureReview(
     abandonmentTargets: List<GroupAbandonmentTarget>?,
     targetCount: Int,
@@ -360,7 +359,6 @@ private suspend fun removeChatDepartureTarget(
 
 /** Show only current successors and check the same choice again after the confirmation closes. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun ChatDepartureSuccessor(
     ui: ChatDepartureUi,
     appState: WhiteNoiseAppState,
@@ -411,7 +409,6 @@ internal fun ChatDepartureSuccessor(
 
 /** Keep a role refresh tied to the picker that requested it, including its exit animation. */
 @Composable
-@Suppress("FunctionNaming")
 private fun ChatDeparturePicker(
     ui: ChatDepartureUi,
     appState: WhiteNoiseAppState,
@@ -454,7 +451,6 @@ private fun ChatDeparturePicker(
  * batch reports each unfinished chat in abandonment wording, since it has no leave or handover stages.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun ChatDepartureResultContent(
     result: ChatDepartureBatchResult,
     targets: List<ChatDepartureTarget>,
@@ -488,7 +484,6 @@ private fun departureOutcomeDetail(
     }
 
 @Composable
-@Suppress("FunctionNaming")
 private fun ChatDepartureReviewTargets(
     request: PendingChatDeparture,
     appState: WhiteNoiseAppState,

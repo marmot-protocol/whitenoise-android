@@ -27,7 +27,7 @@ import dev.ipf.whitenoise.android.state.SwipeAction
  */
 @Composable
 @NonRestartableComposable
-@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 internal fun LazyItemScope.ChatListRowContent(
     item: ChatListItem,
     targetIndex: Int,
@@ -327,7 +327,6 @@ internal fun LazyItemScope.ChatListRowContent(
 
 /** Mounts the row's popup only while opening or until Material finishes its exit. */
 @Composable
-@Suppress("FunctionNaming")
 private fun BoxScope.ChatContextMenuLayout(
     token: Any?,
     expanded: Boolean,

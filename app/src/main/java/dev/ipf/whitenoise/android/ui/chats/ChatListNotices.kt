@@ -14,7 +14,6 @@ import dev.ipf.whitenoise.android.ui.devices.SignInAlertChatListNotice
  * Search and attachment browsing hide these notices. [chatNavigation] opens chats from the Devices overlay
  * with the same return position as the visible list.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ChatListPersistentNotices(
     appState: WhiteNoiseAppState,

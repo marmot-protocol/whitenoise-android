@@ -67,7 +67,7 @@ internal data class GroupReviewDestinationRoles(
 
 /** Destination and acting account head one compact row per member; actions stay outside the scrolling body. */
 @Composable
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 // Keep ticket ownership, exit completion, and conditional dialog slots together at the confirmation boundary.
 internal fun GroupMembersReviewDialog(
     appState: WhiteNoiseAppState,
@@ -207,7 +207,6 @@ internal fun groupReviewAddMembersLabel(memberCount: Int): Int {
  * Large text or a narrow dialog moves both pictures above the headline so it keeps the full width.
  */
 @Composable
-@Suppress("FunctionNaming")
 private fun GroupMembersReviewTitle(
     appState: WhiteNoiseAppState,
     title: String,
@@ -264,7 +263,6 @@ private fun GroupMembersReviewTitle(
  * without one it is a plain picture, so it never offers an action that does nothing.
  */
 @Composable
-@Suppress("FunctionNaming")
 private fun GroupReviewActingAvatar(
     appState: WhiteNoiseAppState,
     actingAccount: String?,
@@ -309,7 +307,7 @@ private fun GroupReviewActingAvatar(
 
 /** Shows one public identity beside its destinations; arrows are reserved for invitations. */
 @Composable
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@Suppress("LongMethod")
 internal fun GroupMemberReviewPair(
     appState: WhiteNoiseAppState,
     group: MemberReviewGroup,
@@ -380,7 +378,6 @@ internal fun GroupMemberReviewPair(
 
 /** Preserve each frozen destination and its order, even when names are identical. */
 @Composable
-@Suppress("FunctionNaming")
 private fun GroupReviewDestinations(groups: List<MemberReviewGroup>) {
     Column(
         Modifier.testTag("group.members.review.destination"),

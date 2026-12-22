@@ -108,7 +108,6 @@ internal fun friendsOnMarmotEntry(discovery: FriendsOnMarmotDiscovery?): Friends
 
 /** The People you follow row of the New message action group. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun FriendsOnMarmotEntryLink(
     context: SettingsRowContext,
     entry: FriendsOnMarmotEntry,

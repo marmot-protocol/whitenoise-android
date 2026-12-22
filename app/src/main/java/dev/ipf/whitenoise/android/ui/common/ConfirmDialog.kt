@@ -25,7 +25,7 @@ import dev.ipf.whitenoise.android.ui.EmojiLabel
  * chat or person name. The tags, [confirmModifier] and [closeOnConfirm] exist for the few flows that keep the dialog
  * open while they run.
  */
-@Suppress("FunctionNaming", "LongParameterList", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 internal fun ConfirmDialog(
     title: String,
@@ -96,7 +96,6 @@ internal fun ConfirmDialog(
     )
 }
 
-@Suppress("FunctionNaming")
 @Composable
 private fun ConfirmText(
     text: String,

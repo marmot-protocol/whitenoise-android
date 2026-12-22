@@ -200,7 +200,6 @@ private fun Modifier.animateSnackbarHeight(enabled: Boolean): Modifier =
 
 /** Measures actionable/status notices and layers a compact confirmation above the destination. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun TopNoticeRegion(
     slot: TopNoticeSlotState,
     modifier: Modifier = Modifier,

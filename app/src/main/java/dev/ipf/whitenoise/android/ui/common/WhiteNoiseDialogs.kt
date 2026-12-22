@@ -78,7 +78,6 @@ internal object ChoiceDialogDefaults {
  * choice's text and [accessibilityLabel] replaces what TalkBack reads for that choice.
  * [introductoryText] appears before the choices in visual and accessibility order. [rowModifier] identifies a choice.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun <T> ChoiceDialog(
     title: String,
@@ -145,7 +144,6 @@ internal fun <T> ChoiceDialog(
  * Extends the shared choice row into the dialog content padding, leaving an 8 dp gutter. [trailing] is an optional
  * separate action at the row's end, such as a preview button; it keeps its own target and label.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun WhiteNoiseDialogChoiceRow(
     title: String,
@@ -180,7 +178,6 @@ internal fun WhiteNoiseDialogChoiceRow(
  * [trailing] is an optional separate action after the text, such as a preview button, with its own target and label.
  * [horizontalContentPadding] is inside the selection shape. The parent owns any gutter outside the row.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun WhiteNoiseChoiceRow(
     title: String,
@@ -263,7 +260,6 @@ internal enum class DialogToggleControl(
  * [subtitleMaxLines] and [subtitleOverflow] let a row keep a long file name on one line; holding a row with
  * [explanation] explains [title].
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun WhiteNoiseDialogToggleRow(
     title: String,
@@ -345,7 +341,6 @@ private fun dialogSelectionColor(): Color =
  * the lowest container for any text field inside. A nested step can handle Back and outside taps with
  * [onDismissStep] while the window stays open. Change [closeKey] to withdraw a pending answer.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun WhiteNoiseAlertDialog(
     onDismissRequest: () -> Unit,
@@ -393,7 +388,6 @@ internal fun WhiteNoiseAlertDialog(
 }
 
 /** The dialog surface every White Noise dialog sits on, for content that lays out its own actions. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun WhiteNoiseDialogSurface(
     modifier: Modifier = Modifier,
@@ -437,7 +431,7 @@ internal class SpeechChoiceEditor(
  * engine or voice can be listed while it cannot be chosen (not installed, network-only, ambiguous identity). A tap
  * applies and closes, except a [SpeechChoice.keepOpen] row, which opens [editor] in the same dialog.
  */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 internal fun SpeechChoiceDialog(
     title: String,
@@ -501,7 +495,6 @@ internal fun SpeechChoiceDialog(
  * choices on a [WhiteNoiseChoicePage] with Back, where a tap runs the choice and returns to the opener. Rows keep
  * the dialog's `speech.choice.<index>` tags.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SpeechChoicePage(
     title: String,
@@ -530,7 +523,6 @@ internal fun SpeechChoicePage(
 private val SpeechChoiceDialogMaxHeight = 400.dp
 
 /** Prototype check row for dialogs: dialog-owned insets, one toggle target, the checkbox itself silent. */
-@Suppress("FunctionNaming")
 @Composable
 fun WhiteNoiseDialogCheckRow(
     title: String,

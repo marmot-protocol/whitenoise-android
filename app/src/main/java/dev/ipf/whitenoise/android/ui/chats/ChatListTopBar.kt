@@ -124,7 +124,7 @@ internal class ChatListAccountSheets {
 
 /** Chat list header: the account avatars and quick switch, or the search field with its filter action. */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("LongMethod", "LongParameterList", "CyclomaticComplexMethod", "UnusedParameter", "FunctionNaming")
+@Suppress("LongMethod", "CyclomaticComplexMethod", "UnusedParameter")
 @Composable
 internal fun ChatListTopBar(
     appState: WhiteNoiseAppState,
@@ -393,7 +393,6 @@ internal fun ChatListTopBar(
 }
 
 /** The prototype's filter entry beside the search field: the menu opens with the keyboard dismissed. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ChatListSearchFilterAction(
     state: GlobalSearchState,
@@ -575,7 +574,6 @@ private fun conversationSearchStatusText(
     }
 
 /** Keeps native caller state stable while the visual row follows the shared folder-pill composition. */
-@Suppress("LongParameterList", "FunctionNaming")
 @Composable
 internal fun ChatListFilterChips(
     chips: List<ChatFolderChipModel>,

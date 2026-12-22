@@ -66,7 +66,7 @@ private val ChatRowMinimumHeight = 72.dp
 
 /** Native prototype list item with the production selection and metadata visibility contract. */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@Suppress("LongMethod")
 @Composable
 internal fun ChatRowLayout(
     title: String,
@@ -148,7 +148,7 @@ internal fun ChatRowLayout(
  * two-line search snippet grow past it on its measured height rather than an inherited baseline.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 private fun ChatRowTextLayout(
     title: @Composable () -> Unit,
@@ -220,7 +220,6 @@ private fun ChatRowTextLayout(
 }
 
 /** Trailing metadata of a row: time, unread or marked-unread badge, invitation or failed-delivery badge. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ChatRowSupportingMetadata(
     pendingConfirmation: Boolean,
@@ -257,7 +256,6 @@ internal fun ChatRowSupportingMetadata(
  * check disc once sent. Reused rather than redrawn so a row and its conversation never disagree about
  * what a message's state looks like.
  */
-@Suppress("FunctionNaming")
 @Composable
 private fun ChatRowDeliveryGlyph(indicator: OutgoingMessageIndicator) {
     Box(Modifier.size(chatRowBadgeDiameter()), contentAlignment = Alignment.Center) {
@@ -266,7 +264,6 @@ private fun ChatRowDeliveryGlyph(indicator: OutgoingMessageIndicator) {
 }
 
 /** The row owns toggle semantics; its leading circular mark is decorative and never a second target. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ChatRowSelectionIndicator(selected: Boolean) {
     WhiteNoiseSelectionCheckbox(checked = selected, tag = CHAT_ROW_SELECTION_INDICATOR_TAG)
@@ -274,7 +271,6 @@ internal fun ChatRowSelectionIndicator(selected: Boolean) {
 
 /** Only the measured leading strip moves; the real row owns selection semantics from the first frame. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun ChatRowSelectionStrip(
     selectionMode: Boolean,
     selected: Boolean,

@@ -88,7 +88,6 @@ internal fun Modifier.animatePublicKeyExpansion(expanded: Boolean): Modifier {
  * with the theme's focus highlight, Enter, D-pad centre or Space copies the key, and its widened touch margin still
  * copies, since no row action owns that margin.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun PublicKeyCopyText(
     label: String,

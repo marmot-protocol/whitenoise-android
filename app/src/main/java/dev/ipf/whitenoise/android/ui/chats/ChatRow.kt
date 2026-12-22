@@ -444,7 +444,6 @@ internal fun ChatRow(
  * One-line preview with native attachment decoration; direction belongs to the whole assembled text.
  * First-strong direction applies equally to captions with and without profile references.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ChatRowPreviewLine(
     preview: AnnotatedString,
@@ -510,7 +509,6 @@ internal fun ChatRowPreviewLine(
  * Deliberately a tonal label rather than a [Badge]: the accent colours next to
  * it carry unread alerts, and this is a settled state, not something to act on.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun EvictedLabel(modifier: Modifier = Modifier) {
     val description = stringResource(R.string.chat_row_removed_description)
