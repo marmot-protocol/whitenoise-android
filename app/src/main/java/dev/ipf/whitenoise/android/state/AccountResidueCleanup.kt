@@ -143,7 +143,12 @@ internal fun WhiteNoiseAppState.scheduleAccountResidueReconciliation(
         }
         accountResidueStores().forEach { store ->
             attemptResidueCleanup("account choice retention") {
-                accountListLifetime.runIfCurrent(accountListToken) { store.removeAccounts(absent) }
+                val outsideLock = store.removeAccountsIfCurrent
+                if (outsideLock != null) {
+                    outsideLock(absent) { accountListLifetime.isCurrent(accountListToken) }
+                } else {
+                    accountListLifetime.runIfCurrent(accountListToken) { store.removeAccounts(absent) }
+                }
             }
         }
         // Outside runIfCurrent: holding its monitor while waiting for the commit lock could deadlock Main.

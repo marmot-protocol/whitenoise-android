@@ -48,7 +48,6 @@ import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.state.cacheThumbnail
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.localTimelineMessage
-import dev.ipf.whitenoise.android.state.removeMediaMemoryCacheEntry
 import dev.ipf.whitenoise.android.state.timelineAppMessage
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.enableAutomaticImages
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController

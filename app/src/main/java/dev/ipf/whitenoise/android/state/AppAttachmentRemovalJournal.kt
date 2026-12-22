@@ -17,11 +17,12 @@ internal fun WhiteNoiseAppState.createAttachmentRemovalJournal(): AttachmentRemo
     )
 
 /** Activates or requests catch-up independently of display-thumbnail maintenance's foreground throttle. */
-internal fun WhiteNoiseAppState.scheduleAttachmentRemovalDrain() {
+internal fun WhiteNoiseAppState.scheduleAttachmentRemovalDrain(allowDuringTransition: Boolean = false) {
     assertMainThread { "scheduleAttachmentRemovalDrain" }
     val account = accounts.firstOrNull { it.label == activeAccountRef && it.isSignedInSigningAccount() }
     val runtime = captureHostPerformanceRuntimeOwner()
-    if (account == null || runtime == null || !manageStorageEligible(account.label)) {
+    val eligible = account != null && (allowDuringTransition || manageStorageEligible(account.label))
+    if (!eligible || runtime == null) {
         attachmentRemovalJournal.deactivate()
         return
     }
@@ -51,10 +52,15 @@ internal fun WhiteNoiseAppState.clearSignedOutAttachmentRemovalCursors(
     listed: List<AccountSummaryFfi>,
     accountListToken: Long,
 ) {
-    accountListLifetime.runIfCurrent(accountListToken) {
-        listed.filterNot { it.isSignedInSigningAccount() }.forEach { account ->
-            attachmentRemovalJournal.removeAccounts(AccountResidueMatch.departing(account.label, account.accountIdHex))
-        }
+    // Check staleness without holding accountListLifetime.publicationLock across cursors.fileLock disk I/O.
+    val isCurrent = { accountListLifetime.isCurrent(accountListToken) }
+    if (!isCurrent()) return
+    listed.filterNot { it.isSignedInSigningAccount() }.forEach { account ->
+        if (!isCurrent()) return
+        attachmentRemovalJournal.removeAccounts(
+            AccountResidueMatch.departing(account.label, account.accountIdHex),
+            isCurrent = isCurrent,
+        )
     }
 }
 
@@ -66,7 +72,7 @@ internal fun WhiteNoiseAppState.activatePostWipeAccount(
     next?.let { label ->
         refreshedAccounts.firstOrNull { it.label == label }?.accountIdHex?.let { profiles.warmProfile(it) }
     }
-    scheduleAttachmentRemovalDrain()
+    scheduleAttachmentRemovalDrain(allowDuringTransition = true)
 }
 
 /** Suspends while attempting a platform app-data erase. */

@@ -56,7 +56,7 @@ private class VoiceMaterializationFlightKey(
  * the still-retained source bytes from the pending-attachments list while
  * the Blossom upload is in flight.
  */
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "MissingUseCall") // materializeVoiceAttachmentSource closes the returned lease.
 internal suspend fun materializeVoiceAttachment(
     context: android.content.Context,
     controller: ConversationController,
@@ -248,9 +248,15 @@ internal suspend fun clearVoiceAttachmentCacheAfterPlaybackFailure(
             sourceEpoch = reference.sourceEpoch,
         )
     val slot = voiceEphemeralSlot(context, messageIdHex, attachmentIndex, reference)
+    val account = controller.boundAccountRef
     val cacheFile =
-        EphemeralPlaybackStore.detachForInvalidation(slot)
-            ?: EphemeralPlaybackStore.allocateFile(context.cacheDir, MediaCacheDirs.VOICE)
+        (
+            if (account != null) {
+                EphemeralPlaybackStore.detachOwnedForInvalidation(slot, account, controller.group.groupIdHex)
+            } else {
+                EphemeralPlaybackStore.detachForInvalidation(slot)
+            }
+        ) ?: EphemeralPlaybackStore.allocateFile(context.cacheDir, MediaCacheDirs.VOICE)
     withContext(NonCancellable) {
         AttachmentCachePublication.invalidateAttachmentCache(
             attachmentKey = attachmentKey,

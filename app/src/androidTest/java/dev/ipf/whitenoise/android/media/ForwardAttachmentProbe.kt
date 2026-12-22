@@ -19,7 +19,6 @@ import dev.ipf.whitenoise.android.state.ForwardOperationSnapshot
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cacheKey
-import dev.ipf.whitenoise.android.state.cachedMediaPlaintext
 import dev.ipf.whitenoise.android.state.downloadAttachmentPlaintextSource
 import dev.ipf.whitenoise.android.state.hasNativeAttachment
 import dev.ipf.whitenoise.android.state.isForwardOwnerSignedIn

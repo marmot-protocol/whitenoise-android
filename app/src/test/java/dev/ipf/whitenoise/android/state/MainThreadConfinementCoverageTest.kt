@@ -55,7 +55,8 @@ class MainThreadConfinementCoverageTest {
             Regex("""appState\.mediaThumbnailCache\b""").containsMatchIn(source),
         )
         mapOf(
-            "performMediaUpload" to listOf("cacheUploadedAttachment", "cacheMediaThumbnail"),
+            "performMediaUpload" to listOf("seedUploadedMediaCache"),
+            "seedUploadedMediaCache" to listOf("cacheUploadedAttachment", "cacheMediaThumbnail"),
             "evictExpiredMediaCaches" to listOf("removeMediaMemoryCacheEntry"),
             "hasCachedAttachment" to listOf("cachedMediaPlaintext"),
             "evictCachedAttachment" to listOf("removeMediaMemoryCacheEntry"),
@@ -391,6 +392,7 @@ class MainThreadConfinementCoverageTest {
             conversationControllerSource(),
             sourceFile("AttachmentControllerCache.kt").readText(),
             sourceFile("ConversationAttachmentPresentation.kt").readText(),
+            sourceFile("ConversationUploadedMediaCache.kt").readText(),
         ).joinToString(separator = "\n")
 
     private fun sourceFile(name: String): File = mainSourceFile("state/$name")

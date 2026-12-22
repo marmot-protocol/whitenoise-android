@@ -31,6 +31,7 @@ private val documentGrantNamespace = UUID.randomUUID()
  * multi-megabyte byte-array-to-file copy after an attachment was downloaded.
  */
 @VisibleForTesting
+@Suppress("MissingUseCall") // materializeDocumentAttachmentSource closes the returned AttachmentPlaintext.
 internal suspend fun materializeDocumentAttachment(
     context: Context,
     accountRef: String,

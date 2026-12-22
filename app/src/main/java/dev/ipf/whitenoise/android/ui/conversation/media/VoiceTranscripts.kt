@@ -333,18 +333,18 @@ internal class VoiceTranscriptionScope(
     /** Captures admission before recognition or a local audio lease is acquired. */
     fun captureBodyToken(): AttachmentBodyFence.Token? = AttachmentBodyFence.capture(account)
 
-    /** Publishes recognition output atomically with account-body retirement. */
+    /** Publishes recognition output atomically with account-body retirement without blocking on disk I/O. */
     fun publishBody(
         token: AttachmentBodyFence.Token,
         publish: () -> Unit,
-    ): Boolean = AttachmentBodyFence.publish(token) { if (active) publish() }
+    ): Boolean = AttachmentBodyFence.publishMemory(token) { if (active) publish() }
 
     /** Links visibility and result keys to an exact source slot, including source aliases when available. */
     fun registerAttachment(
         key: String,
         owner: PlaybackAttachmentOwner? = null,
     ) {
-        val parts = key.split('#')
+        val parts = key.split('#').takeIf { it.size >= 2 } ?: key.split(':')
         val index = parts.getOrNull(1)?.toIntOrNull() ?: return
         val message = parts.first()
         val identity = owner ?: PlaybackAttachmentOwner(account, group, message, message, index)
@@ -359,12 +359,12 @@ internal class VoiceTranscriptionScope(
         job: Job?,
         bodyToken: AttachmentBodyFence.Token,
     ): Boolean {
-        val parts = key.split('#')
-        val index = parts.getOrNull(1)?.toIntOrNull() ?: return false
+        val parts = key.split('#').takeIf { it.size >= 2 } ?: key.split(':')
+        val index = parts.getOrNull(1)?.toIntOrNull() ?: -1
         val message = parts.first()
         val identity = owner ?: PlaybackAttachmentOwner(account, group, message, message, index)
         var admitted = false
-        AttachmentBodyFence.publishFor(bodyToken, account) {
+        AttachmentBodyFence.publishMemoryFor(bodyToken, account) {
             admitted =
                 transcripts.registerAndBeginRecognition(
                     attachmentKey = attachmentKey(key),
@@ -383,6 +383,7 @@ internal class VoiceTranscriptionScope(
 }
 
 /** Captures the body fence, tracks the active recognition job atomically, and publishes only if still current. */
+@Suppress("SuspendFunSwallowedCancellation") // Clears WORKING state before immediately rethrowing cancellation.
 internal suspend fun runRecognizedTranscriptEffect(
     file: java.io.File?,
     attachmentKey: String,

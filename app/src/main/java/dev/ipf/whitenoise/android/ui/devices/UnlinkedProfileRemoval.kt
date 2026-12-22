@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AccountWipeCompletion
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.removeUnlinkedAccountForOutcome
+import dev.ipf.whitenoise.android.state.scheduleAttachmentRemovalDrain
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.settings.runAccountWipeMutation
 
@@ -81,7 +82,10 @@ internal fun launchUnlinkedProfileRemoval(
     appState.launchMutation {
         runAccountWipeMutation(
             onUnconfirmed = { appState.present(R.string.toast_wipe_outcome_unconfirmed, copyable = true) },
-            onFinished = { appState.wipeInProgress = false },
+            onFinished = {
+                appState.wipeInProgress = false
+                appState.scheduleAttachmentRemovalDrain()
+            },
         ) {
             val outcome = appState.removeUnlinkedAccountForOutcome(label, expectedRuntime, requireInView)
             reportUnlinkedProfileRemoval(appState, outcome)

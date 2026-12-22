@@ -41,7 +41,6 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cacheMediaPlaintext
 import dev.ipf.whitenoise.android.state.mediaCacheKey
-import dev.ipf.whitenoise.android.state.removeMediaMemoryCacheEntry
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After

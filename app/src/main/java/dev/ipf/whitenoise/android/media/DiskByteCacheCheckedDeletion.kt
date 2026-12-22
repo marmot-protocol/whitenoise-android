@@ -5,9 +5,10 @@ import java.io.FileOutputStream
 import java.io.IOException
 
 /** File suffixes wiped during a full cache clear or checked clear. */
-internal val DISK_CACHE_CLEAR_SUFFIXES = listOf(".enc", ".bin", ".tmp", DISK_CACHE_LEGACY_TAG_SUFFIX)
+internal val DISK_CACHE_CLEAR_SUFFIXES = listOf(".enc", ".bin", ".tmp", ".idx", DISK_CACHE_LEGACY_TAG_SUFFIX)
 
 /** Opens a fresh sibling `.tmp` file inside [cacheDir] for a staged encrypted put, returning null on I/O fault. */
+@Suppress("MissingUseCall") // Caller owns closing the returned FileOutputStream.
 internal fun openDiskCachePutTempFile(
     cacheDir: File,
     hashed: String,
@@ -24,14 +25,6 @@ internal fun openDiskCachePutTempFile(
         }
     return tmp to output
 }
-
-/** Holds immutable cache-level parameters for fenced `.tmp` creation and checked sweeping. */
-internal class DiskByteCacheTempPolicy(
-    val cacheDir: File,
-    val suffix: String,
-    val tmpSuffix: String,
-    val bodyFenceAccount: ((String) -> String)?,
-)
 
 /** Opens a sibling `.tmp` file under [policy]'s body fence so retired writers never stage bytes on disk. */
 internal fun openFencedDiskCachePutTempFile(
@@ -80,19 +73,22 @@ internal fun checkedDeleteDiskCacheEntry(
     return checkedDeleteDiskCacheFiles(indexedFiles + pending, deleteFile)
 }
 
-/** Fences only the final rename so slow encryption and directory syncing never hold the account monitor. */
+/** Fences only the final rename and owner recording so slow encryption never holds the account monitor. */
 @Suppress("LongParameterList")
 internal fun publishDiskCacheRename(
     temporary: File,
     target: File,
     key: String,
     bodyToken: AttachmentBodyFence.Token?,
-    bodyFenceAccount: ((String) -> String)?,
+    policy: DiskByteCacheTempPolicy,
     renameFile: (File, File) -> Boolean,
 ): Boolean {
-    val account = bodyFenceAccount?.invoke(key) ?: return renameFile(temporary, target)
+    val account = policy.bodyFenceAccount?.invoke(key) ?: return renameFile(temporary, target)
     var renamed = false
-    AttachmentBodyFence.publishFor(bodyToken, account) { renamed = renameFile(temporary, target) }
+    AttachmentBodyFence.publishFor(bodyToken, account) {
+        policy.accountOwners?.record(target.name, account)
+        renamed = renameFile(temporary, target)
+    }
     return renamed
 }
 
@@ -166,6 +162,16 @@ internal class DiskByteCacheCheckedScan(
             if (!visited) complete = false
         }
         (tracked - diskEntries).forEach { hashed -> if (!removeEntry(hashed, true)) complete = false }
+        return complete
+    }
+
+    /** Clears entries matched by [removeForAccount] while leaving other accounts' attributed entries untouched. */
+    fun clearAccount(removeForAccount: (String) -> Boolean): Boolean {
+        val tracked = trackedSnapshot()
+        val files = checkedDiskCacheFiles(policy.cacheDir) ?: return false
+        var complete = sweepTempFiles()
+        val diskEntries = files.filter { it.name.endsWith(policy.suffix) }.mapTo(LinkedHashSet()) { it.name }
+        (tracked + diskEntries).forEach { hashed -> if (!removeForAccount(hashed)) complete = false }
         return complete
     }
 }

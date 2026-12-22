@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import dev.ipf.whitenoise.android.media.AttachmentBodyFence
+import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.SharedMediaOwnership
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.nativeAttachmentSourceId
@@ -21,3 +23,17 @@ internal fun ConversationController.sharedAttachmentOwnership(messageIdHex: Stri
 
 /** Cancels outbound staging when the owning attachment body is retired or under reconciliation. */
 internal fun cancelStagedShare(reason: String): Nothing = throw CancellationException(reason)
+
+/** Cancels share staging if [source] was removed or its account body fence retired. */
+internal fun requireShareSourceCurrent(
+    messageFence: Long,
+    source: MessageShareAttachmentSource,
+    bodyToken: AttachmentBodyFence.Token,
+) {
+    if (!AttachmentCachePublication.isMessageFenceCurrent(messageFence, source.messageIdHex, source.ciphertextSha256)) {
+        throw CancellationException("shared message was removed")
+    }
+    if (!AttachmentBodyFence.isCurrent(bodyToken)) {
+        cancelStagedShare("shared attachment was removed")
+    }
+}

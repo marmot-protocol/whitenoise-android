@@ -5,6 +5,7 @@ package dev.ipf.whitenoise.android.media
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -61,7 +62,8 @@ internal class PersistentDisplayThumbnails(
                 revision = revision,
                 capturedRevision = revision.get(),
                 admitted =
-                    fence.isGlobalActive() &&
+                    bodyToken != null &&
+                        fence.isGlobalActive() &&
                         source.attachmentKey !in removingKeys &&
                         removingMessages.keys.none { source.attachmentKey.startsWith(it, ignoreCase = true) } &&
                         source.ciphertextTag !in removingTags &&
@@ -94,7 +96,8 @@ internal class PersistentDisplayThumbnails(
 
     /** Suspends a retired loader until matching cleanup permits a new request, without polling native state. */
     suspend fun awaitRemovals(source: DisplayThumbnailSource) {
-        removalsCompleted.first { captureGeneration(source).admitted }
+        combine(removalsCompleted, AttachmentBodyFence.reconciliationChanges) { _, _ -> }
+            .first { captureGeneration(source).admitted }
     }
 
     /** Hydrates the lightweight disk index off main; source header indexing runs lazily on first reconciliation. */

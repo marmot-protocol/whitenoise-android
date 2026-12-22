@@ -198,37 +198,7 @@ internal suspend fun shareMediaViewerAttachment(
     val retainedBytes =
         retainedMediaFileBytes(controller, request.messageIdHex, request.attachmentIndex, request.mine)
     if (MediaReferenceSupport.isVideoMedia(request.reference) && retainedBytes != null) {
-        val bodyToken =
-            AttachmentBodyFence.capture(accountRef)
-                ?: throw CancellationException("shared attachment cleanup is in progress")
-        val ownership = controller.sharedAttachmentOwnership(request.messageIdHex)
-        val messageFence = AttachmentCachePublication.captureMessageFence()
-        val writePermit = captureSharedPlaintextWrite(accountRef)
-        withMaterializedVideoFile(
-            context,
-            controller,
-            request.messageIdHex,
-            request.attachmentIndex,
-            request.reference,
-            request.mine,
-        ) { video ->
-            shareVideo(
-                context = context,
-                source = video.file,
-                fileName = video.fileName,
-                mediaType = video.mediaType,
-                chooserTitle = chooserTitle,
-                accountRef = accountRef,
-                messageIdHex = request.messageIdHex,
-                ciphertextSha256 = request.reference.ciphertextSha256,
-                messageFence = messageFence,
-                writePermit = writePermit,
-                beforeLaunch = video.publishGate(requireOwner),
-                ownership = ownership,
-                attachmentIndex = request.attachmentIndex,
-                bodyToken = bodyToken,
-            ).getOrThrow()
-        }
+        shareRetainedMediaViewerVideo(context, controller, accountRef, request, chooserTitle, requireOwner)
     } else {
         shareAttachmentExternally(
             context = context,
@@ -257,6 +227,48 @@ internal suspend fun shareMediaViewerAttachment(
                 request.mine,
             )
         }
+    }
+}
+
+@Suppress("LongParameterList")
+private suspend fun shareRetainedMediaViewerVideo(
+    context: android.content.Context,
+    controller: ConversationController,
+    accountRef: String,
+    request: MediaViewerShareRequest,
+    chooserTitle: String,
+    requireOwner: () -> Unit,
+) {
+    val bodyToken =
+        AttachmentBodyFence.capture(accountRef)
+            ?: throw CancellationException("shared attachment cleanup is in progress")
+    val ownership = controller.sharedAttachmentOwnership(request.messageIdHex)
+    val messageFence = AttachmentCachePublication.captureMessageFence()
+    val writePermit = captureSharedPlaintextWrite(accountRef)
+    withMaterializedVideoFile(
+        context,
+        controller,
+        request.messageIdHex,
+        request.attachmentIndex,
+        request.reference,
+        request.mine,
+    ) { video ->
+        shareVideo(
+            context = context,
+            source = video.file,
+            fileName = video.fileName,
+            mediaType = video.mediaType,
+            chooserTitle = chooserTitle,
+            accountRef = accountRef,
+            messageIdHex = request.messageIdHex,
+            ciphertextSha256 = request.reference.ciphertextSha256,
+            messageFence = messageFence,
+            writePermit = writePermit,
+            beforeLaunch = video.publishGate(requireOwner),
+            ownership = ownership,
+            attachmentIndex = request.attachmentIndex,
+            bodyToken = bodyToken,
+        ).getOrThrow()
     }
 }
 

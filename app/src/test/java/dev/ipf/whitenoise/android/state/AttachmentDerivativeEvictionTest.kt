@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.MediaThumbnail
 import dev.ipf.whitenoise.android.media.PlaybackAttachmentOwner
+import dev.ipf.whitenoise.android.media.attachmentCacheAccount
 import dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptPhase
 import dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptUi
 import dev.ipf.whitenoise.android.ui.conversation.media.VoiceTranscriptionScope
@@ -228,6 +229,139 @@ class AttachmentDerivativeEvictionTest {
         val controller = ConversationController(state, group, accountRefOverride = null)
         val failure = runCatching { controller.sharedAttachmentOwnership("msg-1") }.exceptionOrNull()
         assertTrue(failure is kotlinx.coroutines.CancellationException)
+    }
+
+    /** Reconciling one account with no cursor clears its disk originals while preserving another account's original. */
+    @Test
+    fun reconcilingAccountWithoutCursorPreservesOtherAccountsCachedOriginal() {
+        MediaDownloadIntegrationFixture(diskBodyFenceAccount = ::attachmentCacheAccount).use { fixture ->
+            val state = fixture.state
+            val accountA = "acct-iso-a-${UUID.randomUUID()}"
+            val accountB = "acct-iso-b-${UUID.randomUUID()}"
+            val keyA = mediaCacheKey(accountA, "grp", "msg-a", 0)
+            val keyB = mediaCacheKey(accountB, "grp", "msg-b", 0)
+            val tokenA = checkNotNull(AttachmentBodyFence.capture(accountA))
+            val tokenB = checkNotNull(AttachmentBodyFence.capture(accountB))
+            state.diskMediaCache.put(
+                keyA,
+                byteArrayOf(11, 22, 33),
+                state.diskMediaCache.capturePublicationToken(),
+                bodyToken = tokenA,
+            )
+            state.diskMediaCache.put(
+                keyB,
+                byteArrayOf(44, 55, 66),
+                state.diskMediaCache.capturePublicationToken(),
+                bodyToken = tokenB,
+            )
+
+            runWithMainLooper {
+                state.evictAttachmentBodies(accountB, removals = null) { true }
+            }
+
+            assertNull(state.diskMediaCache.get(keyB))
+            val preserved = state.diskMediaCache.get(keyA)
+            assertNotNull(preserved)
+            assertTrue(checkNotNull(preserved).contentEquals(byteArrayOf(11, 22, 33)))
+        }
+    }
+
+    /** Successor account's journal activates after sign-out and wipe even before the UI clears transition flags. */
+    @Test
+    fun successorAccountJournalActivatesAfterSignOutAndWipeTransitions() {
+        MediaDownloadIntegrationFixture().use { fixture ->
+            val successor = "acct-succ-${UUID.randomUUID()}"
+            val accountId = "ab".repeat(32)
+            val drainCount =
+                java.util.concurrent.atomic
+                    .AtomicInteger(0)
+            val fakeMarmot =
+                java.lang.reflect.Proxy.newProxyInstance(
+                    dev.ipf.marmotkit.MarmotInterface::class.java.classLoader,
+                    arrayOf(dev.ipf.marmotkit.MarmotInterface::class.java),
+                ) { _, method, _ ->
+                    if (method.name.startsWith("attachmentRemovals")) {
+                        drainCount.incrementAndGet()
+                        dev.ipf.marmotkit.AttachmentBodyRemovalPageFfi(emptyList(), "cursor-1", false, false)
+                    } else {
+                        null
+                    }
+                } as dev.ipf.marmotkit.MarmotInterface
+            val summary =
+                dev.ipf.marmotkit.AccountSummaryFfi(
+                    label = successor,
+                    accountIdHex = accountId,
+                    localSigning = true,
+                    externalSigning = false,
+                    signedOut = false,
+                    running = true,
+                    unlinked = false,
+                )
+            val state =
+                WhiteNoiseAppState(
+                    context = fixture.state.appContext,
+                    draftStore = DraftStore(NoOpDraftPersistence),
+                    accountIdHexResolver = { accountId },
+                    accounts = listOf(summary),
+                    activeAccountRef = successor,
+                    initialMarmotRuntime = AppMarmotRuntime("/tmp/test", fakeMarmot),
+                )
+            try {
+                state.wipeInProgress = true
+                state.activatePostWipeAccount(successor, listOf(summary))
+                awaitWithMainLooper { drainCount.get() >= 1 }
+
+                state.attachmentRemovalJournal.deactivate()
+                state.signOutInProgress = true
+                state.scheduleAttachmentRemovalDrain(allowDuringTransition = true)
+                awaitWithMainLooper { drainCount.get() >= 2 }
+
+                state.attachmentRemovalJournal.deactivate()
+                state.wipeInProgress = false
+                state.signOutInProgress = false
+                state.scheduleAttachmentRemovalDrain()
+                awaitWithMainLooper { drainCount.get() >= 3 }
+            } finally {
+                state.attachmentRemovalJournal.deactivate()
+                state.clearInMemoryMediaCaches()
+            }
+        }
+    }
+
+    /** Pumps the Robolectric Main looper until [condition] holds or times out. */
+    private fun awaitWithMainLooper(condition: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (!condition() && System.nanoTime() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+        assertTrue("condition did not become true within timeout", condition())
+    }
+
+    /** Main-thread memory publication never waits on an IO thread holding AttachmentBodyFence.ioLock. */
+    @Test
+    fun memoryPublishDoesNotBlockOnConcurrentIoFencePublication() {
+        val account = "acct-nonblock-${UUID.randomUUID()}"
+        val token = checkNotNull(AttachmentBodyFence.capture(account))
+        val ioEntered = java.util.concurrent.CountDownLatch(1)
+        val ioRelease = java.util.concurrent.CountDownLatch(1)
+        val ioThread =
+            Thread {
+                AttachmentBodyFence.publishFor(token, account) {
+                    ioEntered.countDown()
+                    ioRelease.await(5, TimeUnit.SECONDS)
+                }
+            }
+        ioThread.start()
+        assertTrue(ioEntered.await(5, TimeUnit.SECONDS))
+        try {
+            var ran = false
+            assertTrue(AttachmentBodyFence.publishMemoryFor(token, account) { ran = true })
+            assertTrue(ran)
+        } finally {
+            ioRelease.countDown()
+            ioThread.join(5_000)
+        }
     }
 
     /** Executes an IO-launched suspending block while pumping the Robolectric Main looper for Main.immediate hops. */

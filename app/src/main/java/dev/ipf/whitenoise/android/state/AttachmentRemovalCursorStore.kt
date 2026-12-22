@@ -77,12 +77,13 @@ internal class AttachmentRemovalCursorStore(
         val temporary = File.createTempFile("checkpoint-", ".tmp", directory)
         try {
             FileOutputStream(temporary).use { output ->
-                val record = DataOutputStream(output)
-                record.writeUTF(owner.label)
-                record.writeUTF(owner.accountIdHex)
-                record.writeUTF(cursor)
-                record.flush()
-                output.fd.sync()
+                DataOutputStream(output).use { record ->
+                    record.writeUTF(owner.label)
+                    record.writeUTF(owner.accountIdHex)
+                    record.writeUTF(cursor)
+                    record.flush()
+                    output.fd.sync()
+                }
             }
             check(current()) { "attachment removal session retired" }
             replace(temporary, file(owner))
@@ -100,10 +101,13 @@ internal class AttachmentRemovalCursorStore(
     /** Removes checkpoints for departed labels or owner pairs absent from the accepted account inventory. */
     fun removeAccounts(
         match: AccountResidueMatch,
+        isCurrent: () -> Boolean = { true },
         beforeDelete: () -> Unit = {},
     ) = synchronized(fileLock) {
+        if (!isCurrent()) return@synchronized
         beforeDelete()
         files().filter { it.extension == "cursor" || it.extension == "tmp" }.forEach { file ->
+            if (!isCurrent()) return@synchronized
             val owner = readOrDiscard(file)?.first
             if (owner != null && match.owner(owner.label, owner.accountIdHex)) delete(file)
         }
@@ -136,11 +140,13 @@ internal class AttachmentRemovalCursorStore(
 
     /** Reads an owner-bound checkpoint and rejects malformed/trailing data. */
     private fun readRecord(file: File): Pair<AttachmentRemovalOwner, String> =
-        DataInputStream(file.inputStream()).use { input ->
-            val owner = AttachmentRemovalOwner(input.readUTF(), input.readUTF())
-            val cursor = input.readUTF()
-            check(input.read() == -1) { "attachment removal cursor has trailing data" }
-            owner to cursor
+        file.inputStream().use { stream ->
+            DataInputStream(stream).use { input ->
+                val owner = AttachmentRemovalOwner(input.readUTF(), input.readUTF())
+                val cursor = input.readUTF()
+                check(input.read() == -1) { "attachment removal cursor has trailing data" }
+                owner to cursor
+            }
         }
 
     /** Length-prefixes the exact components before hashing so delimiter-containing labels remain distinct. */

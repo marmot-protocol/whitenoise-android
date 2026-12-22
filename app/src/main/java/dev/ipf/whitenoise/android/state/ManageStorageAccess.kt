@@ -238,7 +238,7 @@ internal class NativeManageStorageAccess(
             try {
                 block()
             } finally {
-                if (scheduleDrain) requestDrain()
+                if (scheduleDrain) withContext(NonCancellable) { requestDrain() }
             }
         }
     }

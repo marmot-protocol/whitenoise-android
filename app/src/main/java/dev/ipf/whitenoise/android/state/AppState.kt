@@ -67,15 +67,18 @@ import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnosticStage
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.StartupPerformanceDiagnostics
+import dev.ipf.whitenoise.android.media.AttachmentBodyFence
 import dev.ipf.whitenoise.android.media.ImageSearchCache
 import dev.ipf.whitenoise.android.media.MediaInventory
 import dev.ipf.whitenoise.android.media.MediaThumbnail
+import dev.ipf.whitenoise.android.media.attachmentCacheAccount
 import dev.ipf.whitenoise.android.media.editor.CoalescingMessageDraftWriter
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
 import dev.ipf.whitenoise.android.media.editor.EditorSourceStore
 import dev.ipf.whitenoise.android.media.editor.MarmotMessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftMutationResult
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
+import dev.ipf.whitenoise.android.media.mergeThumbnailUpdate
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationRouting
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPreferences
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
@@ -475,52 +478,139 @@ class WhiteNoiseAppState private constructor(
         mediaCacheRevisionState.update { it + 1L }
     }
 
-    internal val mediaPlaintextCache =
+    /**
+     * Plaintext and decoded-thumbnail L1 caches are private and main-confined.
+     * Evicted bitmaps stay unrecycled while composed bubbles may draw them; GC reclaims unreferenced pixels.
+     */
+    private val mediaPlaintextCache =
         dev.ipf.whitenoise.android.media.ByteSizeLruCache<String, ByteArray>(
             maxBytes = MEDIA_PLAINTEXT_CACHE_MAX_BYTES,
             maxEntryBytes = MEDIA_PLAINTEXT_CACHE_MAX_ENTRY_BYTES,
             sizeOf = { it.size },
         )
-
-    /** UI leases prevent trimming a kept card's only decoded pixels; explicit removal still wins. */
-    internal val mediaThumbnailHolds = mutableMapOf<String, MutableSet<Any>>()
-
-    /**
-     * App-lifetime cache of *decoded* attachment thumbnails (sampled bitmaps),
-     * keyed identically to [mediaPlaintextCache]. Lets a bubble render its
-     * image on the first frame — no decode spinner — for anything already
-     * fetched/sent this session. Bounded by total and per-entry bytes.
-     *
-     * Evicted bitmaps are NOT recycle()'d on purpose: the cached instance is the
-     * same Bitmap the UI draws via `asImageBitmap()` (no copy), so recycling on
-     * evict/clear/replace would crash a still-composed bubble with "trying to
-     * use a recycled bitmap". On the minSdk bitmaps live on the native heap and
-     * are GC-reclaimed once unreferenced, so the caps bound retention and GC
-     * frees the rest — no recycle() needed, and adding one back is unsafe.
-     */
-    internal val mediaThumbnailCache =
+    private val mediaThumbnailHolds = mutableMapOf<String, MutableSet<Any>>()
+    private val mediaThumbnailCache =
         dev.ipf.whitenoise.android.media.ByteSizeLruCache<String, dev.ipf.whitenoise.android.media.MediaThumbnail>(
             maxBytes = MEDIA_THUMBNAIL_CACHE_MIN_BYTES,
             maxEntryBytes = MEDIA_THUMBNAIL_CACHE_MIN_BYTES,
             sizeOf = ::mediaThumbnailByteCount,
         )
 
+    /** Reads plaintext only while account reconciliation permits cache reads. */
+    internal fun cachedMediaPlaintext(cacheKey: String): ByteArray? {
+        assertMainThread { "cachedMediaPlaintext" }
+        val account = attachmentCacheAccount(cacheKey)
+        return if (AttachmentBodyFence.capture(account) == null) null else mediaPlaintextCache.get(cacheKey)
+    }
+
+    /** Publishes under the generation captured before the producer obtained its bytes. */
+    internal fun cacheMediaPlaintext(
+        cacheKey: String,
+        plaintext: ByteArray,
+        bodyToken: AttachmentBodyFence.Token?,
+    ): Boolean {
+        assertMainThread { "cacheMediaPlaintext" }
+        var retained = false
+        AttachmentBodyFence.publishMemoryFor(bodyToken, attachmentCacheAccount(cacheKey)) {
+            val previous = mediaPlaintextCache.put(cacheKey, plaintext)
+            retained = mediaPlaintextCache.get(cacheKey) === plaintext
+            if (retained || previous != null) bumpMediaCacheRevision()
+        }
+        return retained
+    }
+
+    /** Registers encrypted disk publication before a confirmed own-file card can observe an oversized L1 miss. */
+    internal fun cacheUploadedAttachment(
+        cacheKey: String,
+        plaintext: ByteArray,
+        ciphertextTag: String?,
+        bodyToken: AttachmentBodyFence.Token?,
+    ) {
+        if (!AttachmentBodyFence.isCurrentFor(bodyToken, attachmentCacheAccount(cacheKey))) return
+        cacheMediaPlaintext(cacheKey, plaintext, bodyToken)
+        if (ciphertextTag == null) return
+        val token = diskMediaCache.capturePublicationToken()
+        outgoingAttachmentCachePublications.publish(cacheKey, listOf(token, ciphertextTag)) {
+            withContext(Dispatchers.IO) { diskMediaCache.put(cacheKey, plaintext, token, ciphertextTag, bodyToken) }
+        }
+    }
+
+    /** Returns a placeholder or legacy thumbnail without asserting that it satisfies a larger image request. */
+    internal fun cachedMediaThumbnail(cacheKey: String): android.graphics.Bitmap? {
+        assertMainThread { "cachedMediaThumbnail" }
+        val account = attachmentCacheAccount(cacheKey)
+        return if (AttachmentBodyFence.capture(account) == null) null else mediaThumbnailCache.get(cacheKey)?.bitmap
+    }
+
+    /** Retains decode provenance so a thumbnail cannot silently satisfy a larger presentation request. */
+    internal fun cachedMediaThumbnailEntry(
+        cacheKey: String,
+        requestedMaxEdgePx: Int,
+    ): dev.ipf.whitenoise.android.media.MediaThumbnail? {
+        assertMainThread { "cachedMediaThumbnailEntry" }
+        val account = attachmentCacheAccount(cacheKey)
+        if (AttachmentBodyFence.capture(account) == null) return null
+        return mediaThumbnailCache.get(cacheKey)?.takeIf { it.satisfies(requestedMaxEdgePx) }
+    }
+
+    /** Keeps at most one resolution per attachment, preserving larger decodes and positive video durations. */
+    internal fun cacheMediaThumbnail(
+        cacheKey: String,
+        thumbnail: android.graphics.Bitmap,
+        maxEdgePx: Int = dev.ipf.whitenoise.android.media.MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
+        bodyToken: AttachmentBodyFence.Token?,
+        durationMs: Long = 0L,
+    ): Boolean {
+        assertMainThread { "cacheMediaThumbnail" }
+        var retained = false
+        AttachmentBodyFence.publishMemoryFor(bodyToken, attachmentCacheAccount(cacheKey)) {
+            val entry =
+                mediaThumbnailCache.get(cacheKey).mergeThumbnailUpdate(thumbnail, maxEdgePx, durationMs)
+                    ?: return@publishMemoryFor
+            val previous = mediaThumbnailCache.put(cacheKey, entry)
+            retained = mediaThumbnailCache.get(cacheKey) === entry
+            if (retained || previous != null) mediaThumbnailRevisionState.update { it + 1L }
+        }
+        return retained
+    }
+
+    /** Holds an actively displayed kept thumbnail through cache trims, never through explicit invalidation. */
+    internal fun retainMediaThumbnail(cacheKey: String): AutoCloseable {
+        assertMainThread { "retainMediaThumbnail" }
+        val token = Any()
+        mediaThumbnailHolds.getOrPut(cacheKey) { mutableSetOf() }.add(token)
+        return AutoCloseable {
+            assertMainThread { "releaseMediaThumbnail" }
+            val holds = mediaThumbnailHolds[cacheKey]
+            if (holds?.remove(token) == true && holds.isEmpty()) mediaThumbnailHolds.remove(cacheKey)
+        }
+    }
+
+    /** Drops both presentation tiers and retires matching queued thumbnail work. */
+    internal fun removeMediaMemoryCacheEntry(cacheKey: String) {
+        assertMainThread { "removeMediaMemoryCacheEntry" }
+        displayThumbnails.retirePending(cacheKey)
+        mediaPlaintextCache.remove(cacheKey)
+        if (mediaThumbnailCache.remove(cacheKey) != null) mediaThumbnailRevisionState.update { it + 1L }
+        bumpMediaCacheRevision()
+    }
+
+    /** Every key currently resident in either in-memory tier, for group-scoped eviction. */
+    internal fun mediaMemoryCacheKeysSnapshot(): Set<String> {
+        assertMainThread { "mediaMemoryCacheKeysSnapshot" }
+        return (mediaPlaintextCache.keysSnapshot() + mediaThumbnailCache.keysSnapshot()).toSet()
+    }
+
     internal val outgoingAttachmentCachePublications by lazy { OutgoingAttachmentCachePublications(mutationsScope) }
 
-    /**
-     * Releases expendable L1 references on the main thread. Displayed bitmaps remain valid and existing
-     * transfer/upload owners, retained retry bytes, account fences and durable L2/native media survive.
-     */
+    /** Releases expendable L1 references on Main while keeping displayed bitmaps, transfer owners, and L2 media. */
     internal fun trimPresentationMemory(trim: dev.ipf.whitenoise.android.media.PresentationMemoryTrim) {
         assertMainThread { "trimPresentationMemory" }
-        val plaintextRemoved = mediaPlaintextCache.trimToSize(targetBytes = 0L)
-        val thumbnailsRemoved =
-            mediaThumbnailCache.trimToSize(
-                targetBytes = mediaThumbnailTrimTargetBytes(trim),
-                keep = mediaThumbnailHolds::containsKey,
-            )
-        if (plaintextRemoved > 0) bumpMediaCacheRevision()
-        if (thumbnailsRemoved > 0) mediaThumbnailRevisionState.update { it + 1L }
+        if (mediaPlaintextCache.trimToSize(targetBytes = 0L) > 0) bumpMediaCacheRevision()
+        val target = mediaThumbnailTrimTargetBytes(trim)
+        if (mediaThumbnailCache.trimToSize(target, keep = mediaThumbnailHolds::containsKey) > 0) {
+            mediaThumbnailRevisionState.update { it + 1L }
+        }
         publicJpegPreviewLoader.trimMemory(trim)
         stickers.trimMemory(trim)
         emojiSetLibrary.clearCache()
@@ -3089,14 +3179,8 @@ class WhiteNoiseAppState private constructor(
     internal fun recordStartupSystemSplashHandoff() = performanceTrace.recordStartupSystemSplashHandoff()
 
     /**
-     * Wipe per-account in-memory media caches on account switch. The
-     * URL-keyed avatar LRU stays put — it is already byte-budgeted, holds
-     * no per-account secret material, and the same URL points at the same
-     * bytes regardless of the active account, so re-fetching every group
-     * and profile picture on every switch is gratuitous network + battery
-     * cost. The L2 disk cache is also deliberately preserved. [endedAccount]
-     * signed out or was wiped. [preserveRetainedAccountRef] is the incoming account
-     * whose early-opened controller keeps its live collections.
+     * Wipes per-account L1 media caches on account switch, keeping the avatar LRU and L2 disk cache.
+     * [endedAccount] signed out or was wiped; [preserveRetainedAccountRef] keeps the incoming account's collections.
      */
     internal fun clearInMemoryMediaCaches(
         endedAccount: String? = null,
@@ -3303,7 +3387,10 @@ class WhiteNoiseAppState private constructor(
                             owned.selectionGeneration,
                             request,
                             beforePrepare = { generation -> !routePendingAccountSetup(request, generation) },
-                            onActivated = { phase = AppPhase.Ready },
+                            onActivated = {
+                                phase = AppPhase.Ready
+                                scheduleAttachmentRemovalDrain(allowDuringTransition = true)
+                            },
                             ownerIsCurrent = { marmotRuntime === runtime && runtimeGeneration == runtimeEpoch },
                         )
                     }

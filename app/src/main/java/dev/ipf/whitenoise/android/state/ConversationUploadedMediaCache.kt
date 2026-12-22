@@ -65,38 +65,44 @@ internal fun ConversationController.handoffOwnMediaCacheOnReconcile(
     val retained = retainedMediaUploads.get(optimisticKey)
     val boundRefs = projectedReferences.ifEmpty { retained?.uploadedReferences.orEmpty() }
     rebindPendingSharedMedia(optimisticKey.removePrefix("msg:"), projectedMessageIdHex, boundRefs)
-    val bodyToken = retained?.bodyPublicationToken ?: return
-    val account = conversationAccountRef?.takeIf(::mediaUploadSessionStillCurrent) ?: return
-    // Seed every attachment under its own (messageId, attachmentIndex)
-    // key so the projected album bubble's per-tile cache lookups all
-    // hit immediately on reconcile.
-    retained.attachments.forEachIndexed { index, attachment ->
-        if (!mediaUploadSessionStillCurrent(account)) return@forEachIndexed
-        // MDK retains a file-backed item's own copy; only in-memory bytes seed the host cache.
-        val bytes = attachment.inMemoryBytes ?: return@forEachIndexed
-        val cacheKey = mediaCacheKey(account, projectedMessageIdHex, index)
-        appState.cacheUploadedAttachment(
-            cacheKey,
-            bytes,
-            retained.uploadedReferences?.getOrNull(index)?.ciphertextSha256,
-            bodyToken,
-        )
-        // Register local publication before yielding, including files beyond L1 admission,
-        // so a confirmed card waits for its disk copy instead of re-downloading from Blossom.
-        // Offload the multi-MB ARGB thumbnail decode off this main-thread
-        // reconcile. The main-confined thumbnail-cache put resumes on Main
-        // via launchMutation's Main.immediate scope. Mirrors the
-        // receive/render path in WhiteNoiseApp.
-        val posterSource = attachment
-        appState.launchMutation {
-            val decoded = decodeMediaThumbnailOffMain(posterSource)
-            if (decoded != null && mediaUploadSessionStillCurrent(account)) {
-                appState.cacheMediaThumbnail(cacheKey, decoded, bodyToken = bodyToken)
+    if (retained == null) return
+    try {
+        val bodyToken = retained.bodyPublicationToken
+        val account = conversationAccountRef?.takeIf(::mediaUploadSessionStillCurrent)
+        if (bodyToken != null && account != null) {
+            // Seed every attachment under its own (messageId, attachmentIndex)
+            // key so the projected album bubble's per-tile cache lookups all
+            // hit immediately on reconcile.
+            retained.attachments.forEachIndexed { index, attachment ->
+                if (!mediaUploadSessionStillCurrent(account)) return@forEachIndexed
+                // MDK retains a file-backed item's own copy; only in-memory bytes seed the host cache.
+                val bytes = attachment.inMemoryBytes ?: return@forEachIndexed
+                val cacheKey = mediaCacheKey(account, projectedMessageIdHex, index)
+                appState.cacheUploadedAttachment(
+                    cacheKey,
+                    bytes,
+                    retained.uploadedReferences?.getOrNull(index)?.ciphertextSha256,
+                    bodyToken,
+                )
+                // Register local publication before yielding, including files beyond L1 admission,
+                // so a confirmed card waits for its disk copy instead of re-downloading from Blossom.
+                // Offload the multi-MB ARGB thumbnail decode off this main-thread
+                // reconcile. The main-confined thumbnail-cache put resumes on Main
+                // via launchMutation's Main.immediate scope. Mirrors the
+                // receive/render path in WhiteNoiseApp.
+                val posterSource = attachment
+                appState.launchMutation {
+                    val decoded = decodeMediaThumbnailOffMain(posterSource)
+                    if (decoded != null && mediaUploadSessionStillCurrent(account)) {
+                        appState.cacheMediaThumbnail(cacheKey, decoded, bodyToken = bodyToken)
+                    }
+                }
             }
         }
-    }
-    if (retained.acceptedPending) {
-        retainedMediaUploads.remove(optimisticKey)
-        activeUploadKeys.remove(optimisticKey)
+    } finally {
+        if (retained.acceptedPending) {
+            retainedMediaUploads.remove(optimisticKey)
+            activeUploadKeys.remove(optimisticKey)
+        }
     }
 }

@@ -48,6 +48,7 @@ import dev.ipf.whitenoise.android.state.SignOutCompletion
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.rethrowIfCancellation
 import dev.ipf.whitenoise.android.state.retireDeviceUnlinkedNotice
+import dev.ipf.whitenoise.android.state.scheduleAttachmentRemovalDrain
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
@@ -131,7 +132,10 @@ private fun launchAccountWipe(
                 Log.w("AccountWipe", "Wipe outcome could not be confirmed: ${error.javaClass.simpleName}")
                 appState.present(R.string.toast_wipe_outcome_unconfirmed, copyable = true)
             },
-            onFinished = { appState.wipeInProgress = false },
+            onFinished = {
+                appState.wipeInProgress = false
+                appState.scheduleAttachmentRemovalDrain()
+            },
         ) {
             if (appState.activeAccountRef != requested || appState.runtimeGeneration != epoch) {
                 return@runAccountWipeMutation
@@ -318,6 +322,7 @@ internal fun signOutActiveAccount(
             }
         } finally {
             appState.signOutInProgress = false
+            appState.scheduleAttachmentRemovalDrain()
         }
     }
 }

@@ -124,6 +124,7 @@ internal fun messageShareAttachmentSetIsComplete(
 ): Boolean = protocolAttachmentCount == 0 || protocolAttachmentCount == projectedAttachmentCount
 
 /** Stages a message's text and attachments for Android's share sheet, re-reading retained state at tap time. */
+@Suppress("MissingUseCall") // stageMessageShareStreams owns and closes the returned AttachmentPlaintext.
 internal suspend fun shareMessageExternally(
     context: Context,
     controller: ConversationController,
@@ -182,13 +183,7 @@ internal suspend fun shareMessageExternally(
             when (source) {
                 is MessageShareAttachmentSource.Confirmed ->
                     // Fallback when MDK has no retained body yet (e.g., optimistic local bytes).
-                    attachmentSource(
-                        controller = controller,
-                        messageIdHex = messageIdHex,
-                        attachmentIndex = source.attachmentIndex,
-                        reference = source.reference,
-                        mine = mine,
-                    )
+                    attachmentSource(controller, messageIdHex, source.attachmentIndex, source.reference, mine)
                 // A file-backed item has no in-memory copy; its message becomes shareable once confirmed.
                 is MessageShareAttachmentSource.Retained ->
                     AttachmentPlaintext.Bytes(
@@ -304,40 +299,25 @@ internal suspend fun stageMessageShareStreams(
                 val handoff = acquireHandoff?.invoke(source)
                 if (handoff != null) {
                     acquiredHandoffs += handoff
-                    if (!AttachmentCachePublication.isMessageFenceCurrent(
-                            messageFence,
-                            source.messageIdHex,
-                            source.ciphertextSha256,
-                        )
-                    ) {
-                        throw CancellationException("shared message was removed")
-                    }
-                    if (!AttachmentBodyFence.isCurrent(bodyToken)) {
-                        cancelStagedShare("shared attachment was removed")
-                    }
+                    requireShareSourceCurrent(messageFence, source, bodyToken)
                     totalBytes = boundedShareTotal(totalBytes, handoff.byteCount)
                     OutboundShareStream(handoff.uri, handoff.verifiedMime)
                 } else {
                     val plaintext = resolveSource(source)
-                    // Cleanup is owned from the moment the source is acquired, so a cancellation before the IO switch
-                    // still closes it. A file lease stats its size and deletes itself on close, so both stay off the
-                    // main thread, and the close runs exactly once even when the share is cancelled.
                     try {
                         withSharedPlaintextWrite(writePermit) {
                             currentCoroutineContext().ensureActive()
-                            if (!AttachmentCachePublication.isMessageFenceCurrent(
-                                    messageFence,
-                                    source.messageIdHex,
-                                    source.ciphertextSha256,
-                                )
-                            ) {
-                                throw CancellationException("shared message was removed")
-                            }
+                            requireShareSourceCurrent(messageFence, source, bodyToken)
                             totalBytes = boundedShareTotal(totalBytes, plaintext.size)
-                            if (!AttachmentBodyFence.isCurrent(bodyToken)) {
-                                cancelStagedShare("shared attachment was removed")
-                            }
-                            stageShareFile(context, accountRef, source, plaintext, messageFence, protectedFiles, bodyToken)
+                            stageShareFile(
+                                context,
+                                accountRef,
+                                source,
+                                plaintext,
+                                messageFence,
+                                protectedFiles,
+                                bodyToken,
+                            )
                         }
                     } finally {
                         withContext(NonCancellable + Dispatchers.IO) { plaintext.close() }

@@ -302,12 +302,35 @@ internal object EphemeralPlaybackStore {
      */
     fun detachForInvalidation(slot: EphemeralPlaybackSlot): File? =
         synchronized(lock) {
-            committedByKey.remove(slot.key)?.also { entry ->
-                val path = entry.file.absolutePath
-                if (liveByPath[path] === entry) liveByPath.remove(path)
-                retiredPurgeIdentities.remove(path)
-            }
+            detachKeyLocked(slot.key)?.file
+        }
+
+    /**
+     * Detaches and returns the committed ephemeral file for [slot] owned by [account] and [group], falling back to
+     * an unowned slot entry when present.
+     */
+    fun detachOwnedForInvalidation(
+        slot: EphemeralPlaybackSlot,
+        account: String,
+        group: String,
+    ): File? =
+        synchronized(lock) {
+            val matchedKey =
+                committedByKey.keys.firstOrNull { key ->
+                    key.owner?.account == account &&
+                        key.owner.groupIdHex.equals(group, true) &&
+                        key.copy(owner = null) == slot.key.copy(owner = null)
+                } ?: slot.key
+            detachKeyLocked(matchedKey)
         }?.file
+
+    /** Removes [key] from live tracking while holding [lock]. */
+    private fun detachKeyLocked(key: EphemeralPlaybackKey): EphemeralPlaybackEntry? =
+        committedByKey.remove(key)?.also { entry ->
+            val path = entry.file.absolutePath
+            if (liveByPath[path] === entry) liveByPath.remove(path)
+            retiredPurgeIdentities.remove(path)
+        }
 
     /** True while [file] is tracked as a live or pending ephemeral playback file in this process. */
     fun isTrackedFile(file: File): Boolean = synchronized(lock) { liveByPath.containsKey(file.absolutePath) }

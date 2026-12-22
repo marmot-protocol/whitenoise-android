@@ -17,7 +17,6 @@ import dev.ipf.whitenoise.android.media.sandbox.AutomaticAvDomain
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaProbe
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.cacheThumbnail
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -140,7 +139,7 @@ private fun materializedVideoPosterEffect(
                 }
             }
         var published = false
-        AttachmentBodyFence.publishFor(bodyToken, account) {
+        AttachmentBodyFence.publishMemoryFor(bodyToken, account) {
             if (durationMs > 0L) {
                 state.durationMs = durationMs
                 if (bitmap == null) state.recordCachedDuration(binding, durationMs, bodyToken)

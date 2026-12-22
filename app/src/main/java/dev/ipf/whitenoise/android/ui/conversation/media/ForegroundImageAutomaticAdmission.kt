@@ -22,7 +22,6 @@ import dev.ipf.whitenoise.android.state.appliedState
 import dev.ipf.whitenoise.android.state.appliedStateFlow
 import dev.ipf.whitenoise.android.state.automaticAttachmentDownloadSuppressed
 import dev.ipf.whitenoise.android.state.automaticAttachmentHoldForMessage
-import dev.ipf.whitenoise.android.state.cacheThumbnail
 import dev.ipf.whitenoise.android.state.isAutomaticPolicyDeferral
 import dev.ipf.whitenoise.android.state.isNativeNotAdmitted
 import dev.ipf.whitenoise.android.state.mediaCacheKey

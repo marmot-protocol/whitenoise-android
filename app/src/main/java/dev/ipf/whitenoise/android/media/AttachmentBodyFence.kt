@@ -1,5 +1,9 @@
 package dev.ipf.whitenoise.android.media
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -7,6 +11,10 @@ import java.util.concurrent.atomic.AtomicLong
 /** Per-account body lifetimes shared by every host cache and its deferred producers. */
 internal object AttachmentBodyFence {
     private val accounts = ConcurrentHashMap<String, Account>()
+    private val reconciliationChangesState = MutableStateFlow(0L)
+
+    /** Increments whenever an account reconciliation finishes so suspended thumbnail loaders resume cleanly. */
+    val reconciliationChanges: StateFlow<Long> = reconciliationChangesState.asStateFlow()
 
     /** A capture belongs to one account and cannot become current again after its generation advances. */
     internal class Token internal constructor(
@@ -18,10 +26,17 @@ internal object AttachmentBodyFence {
             get() = account.accountRef
     }
 
-    /** State remains monotonic for this process, including across sign-out and a later sign-in. */
+    /**
+     * State remains monotonic for this process, including across sign-out and a later sign-in.
+     *
+     * Lock order: [ioLock] before [memoryLock]. Main-thread publishers acquire only [memoryLock] and never wait on
+     * disk I/O or fsync held under [ioLock].
+     */
     internal class Account(
         internal val accountRef: String,
     ) {
+        val ioLock = Any()
+        val memoryLock = Any()
         val generation = AtomicLong()
         val reconciling = AtomicBoolean()
     }
@@ -45,44 +60,74 @@ internal object AttachmentBodyFence {
         account: String,
     ): Boolean = token != null && token.accountRef == account && isCurrent(token)
 
-    /** Retires existing producers atomically with respect to their final publication. */
+    /** Retires existing IO and memory producers atomically with respect to their final publication. */
     fun advance(account: String) {
         val state = accounts.getOrPut(account) { Account(account) }
-        synchronized(state) { state.generation.incrementAndGet() }
+        synchronized(state.ioLock) {
+            synchronized(state.memoryLock) {
+                state.generation.incrementAndGet()
+            }
+        }
     }
 
     /** Claims one nonblocking reconciliation owner and retires earlier captures before enumeration. */
     fun beginReconciliation(account: String): Boolean {
         val state = accounts.getOrPut(account) { Account(account) }
-        return synchronized(state) {
-            if (!state.reconciling.compareAndSet(false, true)) return@synchronized false
-            state.generation.incrementAndGet()
-            true
+        return synchronized(state.ioLock) {
+            synchronized(state.memoryLock) {
+                if (!state.reconciling.compareAndSet(false, true)) return@synchronized false
+                state.generation.incrementAndGet()
+                true
+            }
         }
     }
 
     /** Releases admission in the reconciliation owner's finally block, including after failed deletion. */
     fun endReconciliation(account: String) {
-        accounts[account]?.let { state -> synchronized(state) { state.reconciling.set(false) } }
+        val state = accounts[account] ?: return
+        synchronized(state.ioLock) {
+            synchronized(state.memoryLock) {
+                state.reconciling.set(false)
+            }
+        }
+        reconciliationChangesState.update { it + 1L }
     }
 
-    /** Checks and publishes under the same monitor used to retire the account's generation. */
+    /** Checks and publishes IO/disk work under [Account.ioLock], never contending with Main memory writes. */
     fun publish(
         token: Token,
         block: () -> Unit,
     ): Boolean =
-        synchronized(token.account) {
+        synchronized(token.account.ioLock) {
             if (!isCurrent(token)) return@synchronized false
             block()
             true
         }
 
-    /** Publishes only when [token] is non-null, belongs to [account], and remains current. */
+    /** Publishes IO/disk work only when [token] is non-null, belongs to [account], and remains current. */
     fun publishFor(
         token: Token?,
         account: String,
         block: () -> Unit,
     ): Boolean = token != null && token.accountRef == account && publish(token, block)
+
+    /** Checks and publishes fast in-memory/UI state under [Account.memoryLock], never blocked by disk I/O. */
+    fun publishMemory(
+        token: Token,
+        block: () -> Unit,
+    ): Boolean =
+        synchronized(token.account.memoryLock) {
+            if (!isCurrent(token)) return@synchronized false
+            block()
+            true
+        }
+
+    /** Publishes fast in-memory/UI state only when [token] is non-null, belongs to [account], and remains current. */
+    fun publishMemoryFor(
+        token: Token?,
+        account: String,
+        block: () -> Unit,
+    ): Boolean = token != null && token.accountRef == account && publishMemory(token, block)
 }
 
 /** Number of pipe-delimited trailing segments (`group|message|index`) appended to a media cache key. */

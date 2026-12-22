@@ -47,31 +47,10 @@ import kotlin.concurrent.read
 import kotlin.concurrent.write
 
 /**
- * Bounded on-disk AES-256-GCM byte cache. Persists across process restarts so re-opening a chat doesn't
- * re-download every visible image.
- *
- * Sits as L2 behind an in-memory L1 ([ByteSizeLruCache]):
- *
- *   `controller.downloadAttachment` → L1 hit → return
- *                                   → L2 hit → hydrate L1, return
- *                                   → FFI download → store in both, return
- *
- * Files live under [cacheDir] — typically `context.cacheDir/decrypted-media/` which Android does not back up to
- * cloud by default. Each entry is a versioned AES-256-GCM envelope under `sha256(namespace + key).enc`; the
- * key is not recoverable from disk (no stable account/group/messageId leak via `ls`).
- *
- * The envelope optionally embeds the attachment's ciphertext SHA-256 so the disappearing-message sweep can evict
- * an expired attachment by hash even when its message isn't currently loaded (the in-memory hash→key map only
- * covers loaded rows). The hash is non-secret metadata bound into the GCM AAD.
- *
- * The index monitor (`this`) protects memory only, so [contains] skips disk waits.
- * [publicationLock] guards rename, publication and same-key deletion.
- * [directoryMutationLock] fences file creation and publication throughout [clear].
- * Lock order: `hydrationLock` and `directoryMutationLock` before `publicationLock`, then `this`
- * (pure-memory index monitor; never holds disk I/O) and `fileNameMemo`.
- *
- * Eviction follows LRU access order via `LinkedHashMap(accessOrder=true)`.
- * Index hydration uses file `lastModified` as its initial recency estimate.
+ * Bounded on-disk AES-256-GCM byte cache persisted across restarts as L2 behind [ByteSizeLruCache].
+ * Entries live under [cacheDir] as `sha256(namespace + key).enc` with optional authenticated ciphertext tags.
+ * Lock order: `hydrationLock` and `directoryMutationLock` before `publicationLock`, then `this` (memory-only)
+ * and `fileNameMemo`. Eviction uses LRU access order hydrated from file `lastModified`.
  */
 internal class DiskByteCache(
     private val cacheDir: File,
@@ -108,7 +87,7 @@ internal class DiskByteCache(
     // Hydration-time transient failures leave envelopes outside the index until restart.
     private val unresolvedEnvelopes = mutableSetOf<String>()
     private val activeTempFiles = HashMap<String, AttachmentBodyFence.Token?>()
-    private val tempPolicy = DiskByteCacheTempPolicy(cacheDir, SUFFIX, TMP_SUFFIX, bodyFenceAccount)
+    private val tempPolicy = DiskByteCacheTempPolicy.create(cacheDir, SUFFIX, TMP_SUFFIX, bodyFenceAccount, keyProvider)
     private var hydrationEnumerationFailed = false
     private var residentBytes: Long = 0L
     private var hydrated = false
@@ -491,10 +470,7 @@ internal class DiskByteCache(
         bodyToken: AttachmentBodyFence.Token?,
     ): List<Pair<String, List<File>>>? =
         withFilePublication {
-            // A concurrent clear() (sign-out / account switch) or expiry sweep may
-            // have run while we were writing — abort and drop temp artifacts
-            // rather than re-persisting plaintext for a wiped session. See #154,
-            // #1033.
+            // Abort if a concurrent clear() or expiry sweep superseded this write (#154, #1033).
             val canPublish =
                 synchronized(this) {
                     publicationTokenIsCurrent(token) &&
@@ -503,7 +479,7 @@ internal class DiskByteCache(
                 }
             val renamed =
                 canPublish &&
-                    publishDiskCacheRename(putContext.tmp, file, key, bodyToken, bodyFenceAccount, renameFile)
+                    publishDiskCacheRename(putContext.tmp, file, key, bodyToken, tempPolicy, renameFile)
             if (!renamed) {
                 abortPut(putContext.tmp)
                 return@withFilePublication null
@@ -527,12 +503,7 @@ internal class DiskByteCache(
         bytes: ByteArray,
     ) = put(key, bytes, capturePublicationToken())
 
-    /**
-     * Drop a single entry — delete its backing file and index row. Used by the
-     * disappearing-message sweep to evict an expired attachment's encrypted
-     * bytes once the engine reports it secure-deleted, so it isn't recoverable
-     * from the L2 cache after expiry. No-op if absent.
-     */
+    /** Drops one entry's backing file and index row; no-op if absent. */
     fun remove(key: String) = removeStoredEntry(fileNameFor(key))
 
     /** Deletes one logical entry only when every file is gone; failure preserves its retry inventory. */
@@ -542,11 +513,13 @@ internal class DiskByteCache(
     fun checkedRemoveStoredEntry(
         hashed: String,
         onlyIfPrimaryMissing: Boolean = false,
+        onlyIfOwnedByOrUnmapped: String? = null,
     ): Boolean {
         ensureHydrated()
         val removed =
             withFilePublication {
                 if (onlyIfPrimaryMissing && File(cacheDir, hashed).exists()) return@withFilePublication true
+                if (!tempPolicy.matchesRemovalAccount(hashed, onlyIfOwnedByOrUnmapped)) return@withFilePublication true
                 val entry = synchronized(this) { index[hashed] }
                 val files = entry?.let(::filesFor) ?: filesForUnresolved(hashed)
                 if (!checkedDeleteDiskCacheEntry(cacheDir, hashed, files, deleteFile)) return@withFilePublication false
@@ -554,9 +527,10 @@ internal class DiskByteCache(
                     if (entry != null) detachEntryLocked(hashed, entry)
                     unresolvedEnvelopes.remove(hashed)
                 }
+                tempPolicy.accountOwners?.remove(hashed)
                 true
             }
-        if (removed && !onlyIfPrimaryMissing) onMutation()
+        if (removed && !onlyIfPrimaryMissing && onlyIfOwnedByOrUnmapped == null) onMutation()
         return removed
     }
 
@@ -564,19 +538,30 @@ internal class DiskByteCache(
     fun checkedForEachStoredEntry(visit: (String, ByteArray) -> Boolean): Boolean {
         ensureHydrated()
         val generation = cacheLifetime.capture()
-        val sweep = {
-            withFilePublication {
-                val active = synchronized(this) { activeTempFiles.toMap() }
-                checkedSweepDiskCacheTempFiles(tempPolicy, active, deleteFile)
-            }
-        }
-        val tracked = { synchronized(this) { (index.keys + unresolvedEnvelopes).toSet() } }
-        val read = { h: String ->
-            synchronized(this) { index[h] }?.let { runCatching { readEncrypted(it, h) }.getOrNull() }
-        }
-        val scan = DiskByteCacheCheckedScan(tempPolicy, tracked, sweep, read, ::checkedRemoveStoredEntry)
-        return scan.forEach(visit) && cacheLifetime.isCurrent(generation)
+        return checkedScan.forEach(visit) && cacheLifetime.isCurrent(generation)
     }
+
+    /** Clears entries attributed to [account] plus unmapped/legacy entries while preserving other accounts. */
+    fun checkedClearAccount(account: String): Boolean {
+        ensureHydrated()
+        return checkedScan.clearAccount { checkedRemoveStoredEntry(it, onlyIfOwnedByOrUnmapped = account) }.also {
+            onMutation()
+        }
+    }
+
+    private val checkedScan =
+        DiskByteCacheCheckedScan(
+            tempPolicy,
+            { synchronized(this) { (index.keys + unresolvedEnvelopes).toSet() } },
+            {
+                withFilePublication {
+                    val active = synchronized(this) { activeTempFiles.toMap() }
+                    checkedSweepDiskCacheTempFiles(tempPolicy, active, deleteFile)
+                }
+            },
+            { h -> synchronized(this) { index[h] }?.let { runCatching { readEncrypted(it, h) }.getOrNull() } },
+            { hashed, missingOnly -> checkedRemoveStoredEntry(hashed, onlyIfPrimaryMissing = missingOnly) },
+        )
 
     /** Removes an opaque slot returned by [forEachStoredEntry], preserving concurrent publication fencing. */
     private fun removeStoredEntry(hashed: String) {
@@ -599,15 +584,7 @@ internal class DiskByteCache(
         onMutation()
     }
 
-    /**
-     * Evict every entry whose ciphertext tag is in [ciphertextTags] — deleting
-     * its backing file and index row. Unlike [remove], this matches
-     * by the persisted ciphertext hash rather than the cache key, so the
-     * disappearing-message sweep can wipe expired attachments from disk even
-     * when their message isn't currently loaded (and thus has no entry in the
-     * in-memory hash→key reference map). Fails closed on unresolved envelopes.
-     * Returns the number of entries removed.
-     */
+    /** Evicts every entry whose ciphertext tag is in [ciphertextTags], failing closed on unresolved envelopes. */
     fun removeByCiphertextTags(ciphertextTags: Set<String>): Int {
         if (ciphertextTags.isEmpty()) return 0
         ensureHydrated()
@@ -704,6 +681,7 @@ internal class DiskByteCache(
                     }
                 }
             wipeDiskCacheDirectory(cacheDir, files, DISK_CACHE_CLEAR_SUFFIXES, onFailure)
+            tempPolicy.accountOwners?.clear()
         }
         onMutation()
     }
@@ -719,12 +697,18 @@ internal class DiskByteCache(
                             index.values.flatMap(::filesFor) + unresolvedEnvelopes.flatMap(::filesForUnresolved)
                         }
                     checkedClearDiskCacheDirectory(cacheDir, indexed, DISK_CACHE_CLEAR_SUFFIXES, deleteFile).also {
-                        if (it) synchronized(this) { resetIndexLocked() }
+                        if (it) resetAfterCheckedClear()
                     }
                 }
             }
         onMutation()
         return removed
+    }
+
+    /** Clears in-memory accounting and account-owner index after all files are gone. */
+    private fun resetAfterCheckedClear() {
+        synchronized(this) { resetIndexLocked() }
+        tempPolicy.accountOwners?.clear()
     }
 
     /** Revokes readers, writers and memoized keys before clearing index state. Caller holds `this`. */

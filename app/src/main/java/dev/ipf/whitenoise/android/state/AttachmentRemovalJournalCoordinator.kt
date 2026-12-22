@@ -64,8 +64,11 @@ internal class AttachmentRemovalJournalCoordinator(
         }
 
     /** Retires only a matched active account and atomically removes its persisted checkpoints off Main. */
-    fun removeAccounts(match: AccountResidueMatch) {
-        cursors.removeAccounts(match) {
+    fun removeAccounts(
+        match: AccountResidueMatch,
+        isCurrent: () -> Boolean = { true },
+    ) {
+        cursors.removeAccounts(match, isCurrent) {
             synchronized(stateLock) {
                 active?.owner?.let { owner ->
                     if (match.owner(owner.label, owner.accountIdHex)) {

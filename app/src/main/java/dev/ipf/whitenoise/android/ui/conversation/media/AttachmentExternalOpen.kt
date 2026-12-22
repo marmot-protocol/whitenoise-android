@@ -10,7 +10,8 @@ import android.net.Uri
 import android.os.Build
 import androidx.annotation.VisibleForTesting
 import dev.ipf.whitenoise.android.BuildConfig
-import dev.ipf.whitenoise.android.media.verifiedMime
+import dev.ipf.whitenoise.android.media.exportFileName
+import dev.ipf.whitenoise.android.media.exportMime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException

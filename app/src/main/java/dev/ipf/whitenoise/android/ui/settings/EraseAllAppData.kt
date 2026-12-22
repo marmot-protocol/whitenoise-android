@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.state.forgetEraseAllFinishing
 import dev.ipf.whitenoise.android.state.markEraseAllFinishing
 import dev.ipf.whitenoise.android.state.readPendingEraseCleanup
 import dev.ipf.whitenoise.android.state.savePendingEraseCleanup
+import dev.ipf.whitenoise.android.state.scheduleAttachmentRemovalDrain
 
 internal const val ERASE_ALL_APP_DATA_TAG = "settings.erase_all_app_data"
 internal const val ERASE_ALL_APP_DATA_CONTINUE_TAG = "settings.erase_all_app_data.continue"
@@ -174,6 +175,7 @@ internal fun launchEraseAllAppData(
                 // list keeps the mark, and the next launch reads the list again before it clears anything.
                 if (!keepMark) appState.forgetEraseAllFinishing()
                 appState.wipeInProgress = false
+                appState.scheduleAttachmentRemovalDrain()
                 erase.running = false
             },
         ) {

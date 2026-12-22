@@ -337,25 +337,6 @@ internal class ConversationAttachmentPresentation(
     }
 }
 
-/** Stores a decoded thumbnail under the pinned cache identity using a pre-read body fence token. */
-@Suppress("LongParameterList")
-internal fun ConversationController.cacheThumbnail(
-    messageIdHex: String,
-    attachmentIndex: Int,
-    bitmap: android.graphics.Bitmap,
-    maxEdgePx: Int = dev.ipf.whitenoise.android.media.MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
-    bodyToken: dev.ipf.whitenoise.android.media.AttachmentBodyFence.Token?,
-    durationMs: Long = 0L,
-): Boolean =
-    attachmentPresentation.cacheThumbnail(
-        messageIdHex,
-        attachmentIndex,
-        bitmap,
-        maxEdgePx,
-        bodyToken,
-        durationMs,
-    )
-
 /** Captures a pre-read body token from [request], or from the bound account only when [request] is absent. */
 internal fun ConversationController.captureThumbnailBodyToken(request: DisplayThumbnailRequest?) =
     if (request != null) {

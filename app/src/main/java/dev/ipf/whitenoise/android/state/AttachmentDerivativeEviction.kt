@@ -46,9 +46,10 @@ internal suspend fun WhiteNoiseAppState.evictAttachmentBodies(
         withContext(Dispatchers.IO) {
             requireRemovalSession(current)
             if (identities == null) {
-                check(diskMediaCache.checkedClear()) { "attachment originals could not be removed" }
+                check(diskMediaCache.checkedClearAccount(account)) { "attachment originals could not be removed" }
                 purgeAttachmentPlayback(account)
                 resetSharedAttachmentBodies(appContext, account)
+                check(attachmentHandoffs.retireAccountAndAwait(account)) { "attachment handoffs could not be retired" }
             } else {
                 removeIncrementalBodies(account, requireNotNull(removals), identities, matchedSources, current)
             }
@@ -59,12 +60,16 @@ internal suspend fun WhiteNoiseAppState.evictAttachmentBodies(
         }
     } finally {
         AttachmentBodyFence.endReconciliation(account)
-        withContext(NonCancellable + Dispatchers.Main.immediate) {
-            bumpMediaCacheRevision()
-            mediaThumbnailRevisionState.update { it + 1L }
-        }
+        withContext(NonCancellable) { bumpAttachmentEvictionRevisions() }
     }
 }
+
+/** Publishes post-reconciliation cache revision bumps on Main after [AttachmentBodyFence.endReconciliation]. */
+private suspend fun WhiteNoiseAppState.bumpAttachmentEvictionRevisions() =
+    withContext(Dispatchers.Main.immediate) {
+        bumpMediaCacheRevision()
+        mediaThumbnailRevisionState.update { it + 1L }
+    }
 
 /** Stops active decoders before dropping L1 references, including sources whose indexed files already disappeared. */
 private suspend fun WhiteNoiseAppState.stopRemovalProducers(
@@ -129,6 +134,8 @@ private suspend fun WhiteNoiseAppState.removeIncrementalBodies(
     removeSharedAttachmentBodies(appContext, account, removals) { removal ->
         aliasesBySlot[removal.groupIdHex.lowercase() to removal.attachmentIndex.toInt()].orEmpty()
     }
+    val removedMessages = identities.flatMapTo(HashSet()) { it.messages }
+    check(attachmentHandoffs.retireMessages(account, removedMessages)) { "attachment handoffs could not be retired" }
 }
 
 /** Matches both native aliases and authenticated source provenance, preserving other owners and source slots. */

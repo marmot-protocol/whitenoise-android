@@ -411,9 +411,15 @@ internal suspend fun clearVideoAttachmentCacheAfterPlaybackFailure(
             sourceEpoch = resolvedReference.sourceEpoch,
         )
     val slot = videoEphemeralSlot(context, messageIdHex, attachmentIndex, resolvedReference)
+    val account = controller.boundAccountRef
     val detached =
-        EphemeralPlaybackStore.detachForInvalidation(slot)
-            ?: EphemeralPlaybackStore.allocateFile(context.cacheDir, MediaCacheDirs.VIDEO)
+        (
+            if (account != null) {
+                EphemeralPlaybackStore.detachOwnedForInvalidation(slot, account, controller.group.groupIdHex)
+            } else {
+                EphemeralPlaybackStore.detachForInvalidation(slot)
+            }
+        ) ?: EphemeralPlaybackStore.allocateFile(context.cacheDir, MediaCacheDirs.VIDEO)
     invalidateVideoAttachmentCacheAfterPlaybackFailure(
         attachmentKey = attachmentKey,
         file = detached,

@@ -211,6 +211,7 @@ private suspend fun WhiteNoiseAppState.wipeUnlinkedAccount(accountRef: String): 
             runCatchingCancellable { removeUnlinkedAccountForOutcome(accountRef) }
         } finally {
             wipeInProgress = false
+            scheduleAttachmentRemovalDrain()
             // Wakes a wipe waiting for this one even while no screen is drawn to deliver state changes.
             Snapshot.sendApplyNotifications()
         }
