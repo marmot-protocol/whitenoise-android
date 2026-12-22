@@ -29,23 +29,45 @@ internal suspend fun ChatsController.runFolderWindows(
 ) {
     val open = liveSubscriptions.openChatListQueryWindow ?: return
     var owned: ChatListWindowSet? = null
+    var ownedQuery: ChatFolderQuery? = null
     try {
         folderSource.folder.collectLatest { query ->
-            clearOwnedFolderWindows(owned)
-            owned = null
-            if (ownsPlain(plain)) applyChatListWindowRows(account, plain)
+            val keepUntilReplaced = query != null && query.sameLogicalFolder(ownedQuery)
+            if (!keepUntilReplaced) {
+                clearOwnedFolderWindows(owned)
+                owned = null
+                ownedQuery = null
+                if (ownsPlain(plain)) applyChatListWindowRows(account, plain)
+            }
             if (query != null) {
                 keepFolderWindowsOpen(
                     account = account,
                     plain = plain,
                     folder = ChatFolderWindows(query, open),
                     ioDispatcher = ioDispatcher,
-                    onInstalled = { owned = it },
+                    onInstalled = { installed ->
+                        val previous = owned
+                        owned = installed
+                        ownedQuery = query
+                        if (previous != null && previous !== installed && folderWindows !== previous) {
+                            previous.close()
+                        }
+                    },
                     onCleared = { cleared ->
                         clearOwnedFolderWindows(cleared)
-                        if (owned === cleared) owned = null
+                        if (owned === cleared) {
+                            owned = null
+                            ownedQuery = null
+                        }
                     },
                 )
+                // If opening a same-folder replacement was refused, drop the now-unwatched previous windows.
+                if (owned != null && ownedQuery != query) {
+                    clearOwnedFolderWindows(owned)
+                    owned = null
+                    ownedQuery = null
+                    if (ownsPlain(plain)) applyChatListWindowRows(account, plain)
+                }
             }
         }
     } finally {

@@ -61,6 +61,15 @@ internal fun seedNotificationReplyCipherForTests(): NotificationReplyCipher {
 }
 
 /**
+ * Advances the paused main looper by [millis], and lets as much real time pass. The looper's clock only moves here, so
+ * without the pause a timeout on the main dispatcher could end within moments, before real background work is done.
+ */
+private fun pumpMainLooper(millis: Long) {
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
+    Thread.sleep(millis)
+}
+
+/**
  * Runs [block] off the Robolectric main thread while pumping the paused main
  * looper so production `Dispatchers.Main` work (bootstrap, worker mutations)
  * can progress; mirrors NotificationBootstrapTestFixture's bootstrap driver.
@@ -70,7 +79,7 @@ internal suspend fun <T> pumpingMainLooper(block: suspend () -> T): T =
         val call = async(Dispatchers.Default) { block() }
         try {
             while (!call.isCompleted) {
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1L))
+                pumpMainLooper(1L)
                 delay(1L)
             }
             shadowOf(Looper.getMainLooper()).idle()
@@ -87,7 +96,7 @@ internal suspend fun awaitWorkerCondition(
 ) {
     withTimeout(10_000L) {
         while (!condition()) {
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(5L))
+            pumpMainLooper(5L)
             delay(5L)
         }
     }

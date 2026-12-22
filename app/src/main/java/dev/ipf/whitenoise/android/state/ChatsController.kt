@@ -543,8 +543,10 @@ class ChatsController private constructor(
 
     internal val folderSource = ChatFolderLiveSource()
 
+    internal val folderMembershipLazy = lazy { newChatFolderMembership() }
+
     /** Folder memberships MarmotKit computes over every chat, refreshed as the list and folders change (#3652). */
-    internal val folderMembership by lazy { ChatFolderMembership(recomputeScope, liveSubscriptions.chatListQueryIds) }
+    internal val folderMembership: ChatFolderMembership by folderMembershipLazy
 
     /** The selected folder's own windows, open beside [chatListWindows] while a folder is selected (#3652). */
     @Volatile
@@ -664,7 +666,7 @@ class ChatsController private constructor(
         val chatListLoad = appState.beginHostPerformance(HostPerformanceOperationFfi.CHAT_LIST_LOAD)
         val archivedChatListLoad = appState.beginHostPerformance(HostPerformanceOperationFfi.ARCHIVED_CHAT_LIST_LOAD)
         try {
-            appState.refreshDraftSummaries(accountRef)
+            refreshBoundAccountSummaries(accountRef)
             val catchUpGate = ChatListCatchUpGate()
             var retryDelayMs = LIVE_SUBSCRIPTION_INITIAL_RETRY_DELAY_MS
             var localFramePresented = preserveLoadedContent && seededLocalSnapshot == null && keepLoadedContent
@@ -1542,6 +1544,7 @@ class ChatsController private constructor(
             }
         jobToCancel?.cancel()
         connectionOwner.clear()
+        clearSmartFolderSummary()
         pendingInitialLocalSnapshot = null
         resetBackingState()
         items = emptyList()
@@ -1629,10 +1632,7 @@ class ChatsController private constructor(
         chatsDebug {
             "recompute visible=${items.size} archived=${archivedItems.size} total=${visible.size + archived.size}"
         }
-        if (scheduleBackgroundEnrichment) {
-            memberFetches.schedulePendingMemberFetches()
-            previewEnrichment.schedule(chatRows, accountRef, bindEpoch)
-        }
+        if (scheduleBackgroundEnrichment) scheduleRecomputeEnrichment(unreadAccountRef)
     }
 
     /**

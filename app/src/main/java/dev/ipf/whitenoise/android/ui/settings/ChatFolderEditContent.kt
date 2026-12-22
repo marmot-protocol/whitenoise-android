@@ -78,7 +78,13 @@ internal fun ChatFolderEditContent(
             onShowWhenEmptyChange,
         ) {
             SmartFolderRulePanel(
-                state = SmartFolderPanelState(state.advancedRules, state.smartRoot, state.hasSimpleRules()),
+                state =
+                    SmartFolderPanelState(
+                        state.advancedRules,
+                        state.smartRoot,
+                        state.hasSimpleRules(),
+                        state.pendingSendsHydrated,
+                    ),
                 people = people,
                 onChange = onRulesChange,
                 onIncludeAll = { onIncludeAllChange(true) },

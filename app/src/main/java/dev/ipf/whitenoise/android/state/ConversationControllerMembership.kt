@@ -11,7 +11,6 @@ import dev.ipf.whitenoise.android.diagnostics.DmCreationInteraction
 import dev.ipf.whitenoise.android.diagnostics.DmCreationOutcome
 import dev.ipf.whitenoise.android.diagnostics.DmCreationPhase
 import dev.ipf.whitenoise.android.diagnostics.invitationFailed
-import dev.ipf.whitenoise.android.diagnostics.projectionFinished
 import dev.ipf.whitenoise.android.diagnostics.traceInvitation
 import kotlinx.coroutines.CancellationException
 
@@ -92,19 +91,15 @@ suspend fun ConversationController.inviteMembers(
                             acceptedReply = inviteResult
                             diagnostic.record(DmCreationPhase.CREATE, DmCreationOutcome.SUCCESS)
                             diagnostic.record(DmCreationPhase.PROJECTION, DmCreationOutcome.START)
-                            publishPlanInviteResult(inviteResult, runtimeGeneration)
-                            diagnostic.projectionFinished(
-                                appState.runtimeGeneration == runtimeGeneration &&
-                                    !controllerCleared &&
-                                    !isAccountTeardownRequested(),
-                            )
-                            optimisticGroupRosterMutation.settleMembershipActivity(activityId)
+                            refreshPlanInviteRoster(inviteResult, runtimeGeneration)
                             GroupAdministrationCommitOutcome.COMMITTED
                         }
                     if (outcome == GroupAdministrationCommitOutcome.ROSTER_CHANGED) {
                         return@track inviteRosterChanged(diagnostic)
                     }
                     val reply = checkNotNull(acceptedReply)
+                    refreshPlanInvitePresentation(account, runtimeGeneration, reply, diagnostic)
+                    optimisticGroupRosterMutation.settleMembershipActivity(activityId)
                     presentInviteResult(account, runtimeGeneration, reply, memberLabels)
                     reply.succeeded
                 } catch (cancelled: CancellationException) {

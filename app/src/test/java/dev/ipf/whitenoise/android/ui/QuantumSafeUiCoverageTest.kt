@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -30,6 +31,7 @@ import dev.ipf.whitenoise.android.ui.group.ChatEncryptionStatus
 import dev.ipf.whitenoise.android.ui.group.ChatEncryptionStatusSection
 import dev.ipf.whitenoise.android.ui.group.GroupMlsDiagnosticsPanel
 import dev.ipf.whitenoise.android.ui.group.MLS_REQUIRED_COMPONENTS_TAG
+import dev.ipf.whitenoise.android.ui.settings.DeviceSecurityReadOutcome
 import dev.ipf.whitenoise.android.ui.settings.KeyPackagesContent
 import dev.ipf.whitenoise.android.ui.settings.QuantumSafeReadyFooter
 import dev.ipf.whitenoise.android.ui.settings.SETTINGS_QUANTUM_READY_FOOTER_TAG
@@ -75,6 +77,7 @@ class QuantumSafeUiCoverageTest {
         composeRule.onNodeWithText(app.getString(R.string.quantum_safe_ready_details)).assertDoesNotExist()
     }
 
+    /** A read device status lists its current slots first and labels a previous key further down. */
     @Test fun keyPackagesShowsCurrentDeviceSlotsAndPreviousKeyLabelWhenSecurityStatusPresent() {
         val pqEvent = "aa".repeat(32)
         val fixture = keyPackageFixture(pqEvent = pqEvent)
@@ -92,7 +95,7 @@ class QuantumSafeUiCoverageTest {
                     packages = fixture.inventory.map { it.record },
                     inventory = fixture.inventory,
                     relayEvents = fixture.relayHistory,
-                    deviceSecurityStatus = fixture.status,
+                    deviceStatus = DeviceSecurityReadOutcome(fixture.status, failed = false),
                     onBack = {},
                     onRefresh = {},
                     onRepublish = {},
@@ -104,6 +107,9 @@ class QuantumSafeUiCoverageTest {
 
         composeRule.onNodeWithText(app.getString(R.string.key_package_current_slots)).assertIsDisplayed()
         composeRule.onNodeWithTag("key_packages.slot.0020").assertExists()
+        composeRule
+            .onNode(hasScrollToNodeAction())
+            .performScrollToNode(hasTestTag("key_packages.slot.0001"))
         composeRule.onNodeWithTag("key_packages.slot.0001").assertExists()
         composeRule.onNodeWithTag("key_packages.published.$pqEvent").assertDoesNotExist()
         composeRule.onAllNodesWithText(app.getString(R.string.key_package_local_state_current))[0].assertExists()

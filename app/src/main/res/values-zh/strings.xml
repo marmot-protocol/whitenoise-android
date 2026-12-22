@@ -559,7 +559,7 @@
     <string name="settings">设置</string>
     <string name="account">个人资料</string>
     <string name="key_packages">密钥包管理</string>
-    <string name="key_packages_settings_subtitle">已发布的密钥包和轮换</string>
+    <string name="key_packages_settings_subtitle">检查此设备是否已准备好进行抗量子安全聊天</string>
     <string name="notifications">通知</string>
     <string name="require_app_unlock">应用锁</string>
     <string name="app_lock_delay_immediately">立即</string>
@@ -614,6 +614,7 @@
     <string name="seed_fixture_no_groups">此账号没有可填充的聊天。</string>
     <string name="seed_fixture_stopped">已停止 · 已发送 %1$d/%2$d</string>
     <string name="developer_testing_only_detail">可能暴露技术信息并改变应用行为。</string>
+    <string name="review_demo_warning">仅用于测试。会创建第二个个人资料，并向你的中继器发送真实事件。</string>
     <string name="developer_debugging">调试</string>
     <string name="diagnostics">诊断</string>
     <string name="diagnostics_settings_subtitle">中继器健康状况和 MLS 内部结构</string>
@@ -885,6 +886,7 @@
     <string name="toast_chat_still_loading">此聊天仍在加载中，稍后再试。</string>
     <string name="toast_send_membership_verifying">正在确认群组成员身份 — 消息未发送。文字已保留在输入框中，请稍后重试。</string>
     <string name="notification_action_unlock_required">请解锁 White Noise 后重试。</string>
+    <string name="notification_reply_saved_as_draft">未发送。您的回复已在聊天中保存为草稿。</string>
     <string name="notification_action_device_unlock_required">请解锁设备后重试。</string>
     <string name="notification_mark_read_app_unlock_required">请打开并解锁 White Noise，将此聊天标记为已读。</string>
     <string name="toast_reaction_failed">反应失败</string>
@@ -1185,6 +1187,7 @@
     <string name="share_contact_title">分享联系人</string>
     <string name="share_location_title">分享位置</string>
     <string name="location_use_current">使用当前位置</string>
+    <string name="location_not_found">找不到你的位置。请移动地图或重试。</string>
     <string name="location_send_this">发送此位置</string>
     <string name="location_open_in_maps">在地图中打开</string>
     <string name="contact_field_phone">电话</string>
@@ -2273,9 +2276,9 @@
     <string name="profile_lightning_address">Lightning 地址</string>
     <string name="profile_image_failed">无法加载此图片。请选择其他图片或重试。</string>
     <string name="profile_publish_failed">您的配置文件无法保存 。 检查你的细节再试一次</string>
-    <string name="developer_republish_help">重新发布当前本地材料，不进行轮换。</string>
+    <string name="developer_republish_help">将此设备当前的密钥包重新发送到你的中继器。密钥包本身不会改变。</string>
     <string name="developer_publish_new">发布新 密钥软件包</string>
-    <string name="developer_rotate_help">为今后的邀请创建新材料。现有材料会保留。</string>
+    <string name="developer_rotate_help">创建新的密钥包并发布，用于今后的邀请。现有密钥包会保留。</string>
     <string name="developer_not_published">没有已发布的密钥包。发布一个才能接收群组邀请。</string>
     <string name="developer_seen_on">看见了</string>
     <string name="developer_delete_package">删除密钥包</string>

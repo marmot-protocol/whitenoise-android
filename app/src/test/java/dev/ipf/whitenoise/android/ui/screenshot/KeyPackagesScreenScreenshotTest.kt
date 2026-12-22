@@ -6,6 +6,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AccountKeyPackageFfi
 import dev.ipf.marmotkit.AccountKeyPackageRelayEventFfi
+import dev.ipf.marmotkit.DeviceSecurityStatusFfi
+import dev.ipf.whitenoise.android.ui.settings.DeviceSecurityReadOutcome
 import dev.ipf.whitenoise.android.ui.settings.KEY_PACKAGES_CONTENT_TAG
 import dev.ipf.whitenoise.android.ui.settings.KeyPackagesContent
 import dev.ipf.whitenoise.android.ui.settings.keyPackagesState
@@ -45,6 +47,17 @@ class KeyPackagesScreenScreenshotTest : ShotsComposeTest() {
                 ),
             path = "src/test/snapshots/key_packages_refresh_failure_dark.png",
             refreshFailed = true,
+            deviceStatus = DeviceSecurityReadOutcome(status = null, failed = true),
+        )
+
+    /** The first load answers with a check in progress, never with a claim about this device. */
+    @Test fun keyPackagesCheckingLight() =
+        capture(
+            packages = emptyList(),
+            path = "src/test/snapshots/key_packages_checking_light.png",
+            look = ShotsLook.Light,
+            loading = true,
+            deviceStatus = null,
         )
 
     /** Relay history as one settings group: the current event first, then a superseded one, on its card. */
@@ -66,20 +79,23 @@ class KeyPackagesScreenScreenshotTest : ShotsComposeTest() {
         capture(emptyList(), "src/test/snapshots/key_packages_empty_rtl_large_font.png", look = ShotsLook.DarkLargeRtl)
     }
 
+    /** Records the whole page for one inventory, one load state and one device status. */
     private fun capture(
         packages: List<AccountKeyPackageFfi>,
         path: String,
         look: ShotsLook = ShotsLook.Dark,
         refreshFailed: Boolean = false,
         relayEvents: List<AccountKeyPackageRelayEventFfi> = emptyList(),
+        loading: Boolean = false,
+        deviceStatus: DeviceSecurityReadOutcome? = DeviceSecurityReadOutcome(statusWithoutSlots, failed = false),
     ) {
         composeRule.setScaledSurface(look, modifier = Modifier.fillMaxSize()) {
             KeyPackagesContent(
                 state =
                     keyPackagesState(
                         hasActiveAccount = true,
-                        loaded = true,
-                        loading = false,
+                        loaded = !loading,
+                        loading = loading,
                         working = false,
                         packageCount = packages.count { it.relay },
                         refreshFailed = refreshFailed,
@@ -91,10 +107,15 @@ class KeyPackagesScreenScreenshotTest : ShotsComposeTest() {
                 onPublishNew = {},
                 onDelete = {},
                 relayEvents = relayEvents,
+                deviceStatus = deviceStatus,
             )
         }
         composeRule.onNodeWithTag(KEY_PACKAGES_CONTENT_TAG).captureRoboImage(path)
     }
+
+    /** A device whose status was read and holds no published key package. */
+    private val statusWithoutSlots =
+        DeviceSecurityStatusFfi(deviceGroup = null, accountPqKeyHashHex = null, keyPackageSlots = emptyList())
 
     private fun relayEvents() =
         listOf(

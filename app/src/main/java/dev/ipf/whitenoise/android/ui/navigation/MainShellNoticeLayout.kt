@@ -1,6 +1,10 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -17,6 +21,7 @@ import dev.ipf.whitenoise.android.ui.common.ControlMorphSurface
 import dev.ipf.whitenoise.android.ui.common.LocalFinishControlMorph
 import dev.ipf.whitenoise.android.ui.common.MeasuredControlHandoffHost
 import dev.ipf.whitenoise.android.ui.common.accountActionColors
+import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlHandoff
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.LocalShellPlaybackHost
@@ -98,18 +103,7 @@ internal fun MainShellNoticeLayout(
         }
     LaunchedEffect(dictationMotion, dictationRequest) { dictationMotion.animatePrepared(dictationRequest) }
     val handoff = rememberComposerFabHandoff(handoffOwner to appLockScreenVisible, handoffDestination)
-    CompositionLocalProvider(
-        LocalShellPlaybackHost provides playbackHost,
-        LocalFloatingDictationAnchor provides anchor,
-        LocalShellDictationControls provides anchor,
-        LocalDictationLauncherOrigin provides launcherOrigin,
-        LocalDictationControlHandoff provides dictationMotion,
-        LocalComposerFabHandoff provides handoff,
-        LocalFinishControlMorph provides {
-            handoff.finish()
-            dictationMotion.finish()
-        },
-    ) {
+    val shell: @Composable () -> Unit = {
         FloatingDictationLayout(
             anchor = anchor,
             content = {
@@ -124,17 +118,6 @@ internal fun MainShellNoticeLayout(
                         notice = notice,
                         persistentTopContent = persistentTopContent,
                         persistentTopContentConsumesStatusBars = persistentTopContentConsumesStatusBars,
-                        persistentBottomContent = {
-                            if (!appLockScreenVisible) {
-                                if (dictationController.hasDurableSession &&
-                                    dictationController.completionControlsRequired
-                                ) {
-                                    Box(Modifier.floatingDictationAnchor()) {
-                                        ConversationDictationNotificationNotice()
-                                    }
-                                }
-                            }
-                        },
                         content = { ProvideProfileQrTracking { content(dictationControlOwner) } },
                     )
                 }
@@ -192,6 +175,46 @@ internal fun MainShellNoticeLayout(
             controlMotion = dictationMotion,
             composerFabMotion = handoff,
         )
+    }
+    CompositionLocalProvider(
+        LocalShellPlaybackHost provides playbackHost,
+        LocalFloatingDictationAnchor provides anchor,
+        LocalShellDictationControls provides anchor,
+        LocalDictationLauncherOrigin provides launcherOrigin,
+        LocalDictationControlHandoff provides dictationMotion,
+        LocalComposerFabHandoff provides handoff,
+        LocalFinishControlMorph provides {
+            handoff.finish()
+            dictationMotion.finish()
+        },
+    ) {
+        val showNotice =
+            !appLockScreenVisible &&
+                dictationController.hasDurableSession &&
+                dictationController.completionControlsRequired
+        DictationNoticeRegion(showNotice, shell)
+    }
+}
+
+// Keep at least two thirds of a short window for the capture controls and the current destination.
+private const val NOTICE_HEIGHT_DIVISOR = 3
+
+/** Measure the capsule and actions together in the space left above the scrollable notification notice. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun DictationNoticeRegion(
+    showNotice: Boolean,
+    content: @Composable () -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) { content() }
+        if (showNotice) {
+            BoxWithConstraints {
+                ConversationDictationNotificationNotice(
+                    modifier = Modifier.heightIn(max = maxHeight / NOTICE_HEIGHT_DIVISOR).fadingVerticalScroll(),
+                )
+            }
+        }
     }
 }
 
