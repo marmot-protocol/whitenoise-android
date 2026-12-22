@@ -37,11 +37,16 @@ internal class ProfileEditFields(
             loaded = value
         }
 
-    /** The profile as the fields show it, with the images of [baseline], whose drafts are kept separately. */
-    fun shown(): ProfileEditDraft =
-        baseline.copy(
+    /** Snapshots the current text with the supplied images, which are kept in a separate draft. */
+    fun shown(
+        picture: String = baseline.picture,
+        banner: String = baseline.banner,
+    ): ProfileEditDraft =
+        ProfileEditDraft(
             displayName = name.text.toString(),
             about = about.text.toString(),
+            picture = picture,
+            banner = banner,
             nip05 = address.text.toString(),
             lud16 = lightning.text.toString(),
         )
@@ -73,16 +78,18 @@ internal class ProfileEditFields(
 /**
  * The profile editor's text for [accountId], starting from [cached]. App Lock and Activity recreation restore it with
  * the profile it started from, so a later read still tells typed fields from untouched ones. [cached] is used
- * then only if the editor had read no profile, because it can be older than the last one read.
+ * then only if the editor had read no profile, because it can be older than the last one read. [initialDraft]
+ * can seed a fresh editor with a rejected save while [cached] remains the comparison baseline.
  */
 @Composable
 internal fun rememberProfileEditFields(
     appState: WhiteNoiseAppState,
     accountId: String?,
     cached: ProfileEditDraft?,
+    initialDraft: ProfileEditDraft,
 ): ProfileEditFields =
     rememberSaveable(appState, accountId, saver = profileEditFieldsSaver(accountId, cached)) {
-        ProfileEditFields(cached)
+        ProfileEditFields(cached).apply { restore(initialDraft) }
     }
 
 /**

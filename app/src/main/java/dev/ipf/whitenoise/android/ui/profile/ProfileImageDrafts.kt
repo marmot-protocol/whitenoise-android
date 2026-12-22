@@ -74,10 +74,11 @@ internal fun rememberProfileImageDrafts(
     accountId: String?,
     nativePicture: String?,
     nativeBanner: String?,
+    initialDraft: ProfileImageDrafts = ProfileImageDrafts(nativePicture.orEmpty(), nativeBanner.orEmpty()),
 ): MutableState<ProfileImageDrafts> {
     val saved =
         rememberSaveable(accountId, stateSaver = ProfileImageDraftsSaver) {
-            mutableStateOf(ProfileImageDrafts(nativePicture.orEmpty(), nativeBanner.orEmpty()))
+            mutableStateOf(initialDraft)
         }
     return remember(saved, nativePicture, nativeBanner) {
         RebasedProfileImageDrafts(saved, nativePicture, nativeBanner)

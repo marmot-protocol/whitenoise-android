@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppBlobEndpointFfi
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
@@ -16,6 +17,9 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 /** Shared builders for the UI tests outside the conversation packages. */
 internal object UiOtherFixtures {
     object NoDrafts : DraftPersistence by NoOpDraftPersistence
+
+    /** A successful publishUserProfile proxy returns the submitted metadata. */
+    fun publishedProfile(args: Array<out Any?>): UserProfileMetadataFfi = args[1] as UserProfileMetadataFfi
 
     /** Copy the result to change a signing or lifecycle flag. */
     fun account(
