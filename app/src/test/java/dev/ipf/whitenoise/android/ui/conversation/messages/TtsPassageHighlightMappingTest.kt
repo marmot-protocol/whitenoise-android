@@ -51,6 +51,35 @@ class TtsPassageHighlightMappingTest {
         assertEquals(emptyList<TtsSentenceChoice>(), resolver.sentenceChoices("b1/m0", "•"))
     }
 
+    /** Leaves look only at their own spans. The whole document is read once for a sentence, however many leaves ask. */
+    @Test
+    fun leavesShareOneDocumentScanPerSentence() {
+        val texts = List(20) { "Paragraph number $it." }
+        val original = markdownDocumentToSpeakableProjection(markdownDocumentOf(*texts.map(::paragraph).toTypedArray()))
+        val spans = CountingList(original.spans)
+        val resolver = TtsHighlightProjectionResolver(original.copy(spans = spans), preparedHighlightSpeech(original))
+        spans.scans = 0
+
+        texts.forEachIndexed { index, text ->
+            assertEquals(listOf(index), resolver.sentenceChoices("b$index", text).map { it.ordinal })
+        }
+        assertEquals("choices never read the whole document", 0, spans.scans)
+
+        val covered = texts.indices.filter { resolver.sentenceLayoutFor(3, "b$it", texts[it]) != null }
+        assertEquals(listOf(3), covered)
+        assertEquals("one sentence reads the document once", 1, spans.scans)
+    }
+
+    /** Counts how often the whole list is read. */
+    private class CountingList<T>(
+        private val items: List<T>,
+    ) : List<T> by items {
+        var scans = 0
+
+        /** Starts one more pass over the list. */
+        override fun iterator(): Iterator<T> = items.iterator().also { scans++ }
+    }
+
     @Test
     fun activeMixedMarkdownListRowHighlightsItsWordAndNoMarker() {
         val document =
