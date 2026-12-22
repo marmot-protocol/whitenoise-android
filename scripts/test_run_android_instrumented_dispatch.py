@@ -488,6 +488,14 @@ class InstrumentedDispatchTest(unittest.TestCase):
         self.assertIn("timeout --signal=INT --kill-after=30s 25m", (ROOT / "scripts/run-android-instrumented-tests.sh").read_text())
         self.assertIn("required-cases", output)
         self.assertNotIn(":cryptoBenchmark:", output)
+        required = (ROOT / "config/instrumented-required-cases.txt").read_text().splitlines()
+        test_directory = ROOT / "app/src/androidTest/java"
+        for source in test_directory.rglob("*.kt"):
+            if "\n@ResponsivenessDeviceAcceptance\n" in source.read_text():
+                cases = [line for line in required if f".{source.stem}#" in line]
+                self.assertTrue(cases, f"{source.stem} has no required responsiveness case")
+                for case in cases:
+                    self.assertIn(case, output)
         with self.assertRaises(subprocess.CalledProcessError):
             self.run_dispatch("workflow_dispatch", "false", "false", "true", fail_required=True)
         with self.assertRaises(subprocess.CalledProcessError):
