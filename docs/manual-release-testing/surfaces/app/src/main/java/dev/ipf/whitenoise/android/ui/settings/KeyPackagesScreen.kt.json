@@ -210,6 +210,14 @@
         "test_ids": [
           "SET-056"
         ]
+      },
+      {
+        "surface": "R.string.key_package_current_slots",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",
+        "anchor": "R.string.key_package_current_slots",
+        "test_ids": [
+          "SET-102"
+        ]
       }
     ]
   },

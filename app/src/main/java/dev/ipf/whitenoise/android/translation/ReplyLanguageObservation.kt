@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.publishedTimelineMatchesIndexRevision
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -75,10 +76,35 @@ internal suspend fun ConversationTranslationSession.observeReplyLanguage(control
 
 /** Follows the loaded transcript, including rows outside the lazy list's composition window. */
 internal suspend fun ConversationTranslationSession.observeRenditions(controller: ConversationController) {
-    snapshotFlow { trackedSources() }.collectLatest { sources ->
+    snapshotFlow { trackedSources }.collectLatest { sources ->
         if (sources.isNotEmpty()) observeTrackedRenditions(controller, sources)
     }
 }
+
+private enum class TranslationDiscardReason {
+    LEFT_WINDOW,
+    INVALIDATED,
+}
+
+/** Use the loaded row's version and authoritative removals to distinguish a window change from invalidation. */
+private fun TranslationSource.discardReason(
+    row: TimelineMessage?,
+    edit: EditState?,
+    removed: Boolean,
+    retainedRowGone: () -> Boolean,
+): TranslationDiscardReason? =
+    when {
+        removed || row?.projected?.deleted == true -> TranslationDiscardReason.INVALIDATED
+        row == null ->
+            if (edit == null && !retainedRowGone()) {
+                TranslationDiscardReason.LEFT_WINDOW
+            } else {
+                TranslationDiscardReason.INVALIDATED
+            }
+        revision != translationSourceRevision(row.record, edit) ||
+            text != (edit?.latestText ?: row.record.plaintext) -> TranslationDiscardReason.INVALIDATED
+        else -> null
+    }
 
 /** Revalidates tracked keys when the timeline changes. A row's viewport and toggle changes keep the same keys. */
 private suspend fun ConversationTranslationSession.observeTrackedRenditions(
@@ -101,16 +127,26 @@ private suspend fun ConversationTranslationSession.observeTrackedRenditions(
         val removed = controller.pendingTimelineRemovedMessageIds
         val deleted = controller.deletedMessageIds
         val edits = controller.editsByTarget
-        sources.filter { source ->
-            val id = source.messageId
-            val row = rows[id] ?: return@filter true
-            val isRemoved = row.projected?.deleted == true || id in removed || MessageProjector.isDeleted(id, deleted)
-            if (isRemoved) return@filter true
-            val edit = edits[id]
-            source.revision != translationSourceRevision(row.record, edit) ||
-                source.text != (edit?.latestText ?: row.record.plaintext)
+        buildMap {
+            sources.forEach { source ->
+                val id = source.messageId
+                val reason =
+                    source.discardReason(
+                        rows[id],
+                        edits[id],
+                        removed = id in removed || MessageProjector.isDeleted(id, deleted),
+                    ) { controller.isRetainedRowGone(id) }
+                if (reason != null) put(source, reason)
+            }
         }
-    }.collect { stale -> stale.forEach(::remove) }
+    }.collect { stale ->
+        stale.forEach { (source, reason) ->
+            if (reason == TranslationDiscardReason.LEFT_WINDOW) {
+                renditions[source]?.let { replyLanguage.retain(source, it) }
+            }
+            remove(source)
+        }
+    }
 }
 
 /** Watches both cached translations and reply evidence for the conversation route. */

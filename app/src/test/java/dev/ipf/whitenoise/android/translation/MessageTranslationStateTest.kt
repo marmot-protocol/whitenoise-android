@@ -258,8 +258,8 @@ class MessageTranslationStateTest {
                 session.replyLanguage.select(replyId)
                 session.request(replySource)
                 runCurrent()
-                session.rowExited(replySource)
                 backgroundScope.launch { session.observeReplyLanguage(controller) }
+                backgroundScope.launch { session.observeRenditions(controller) }
                 controller.replyingTo = controller.timeline.first { it.record.messageIdHex == replyId }.record
                 Snapshot.sendApplyNotifications()
                 runCurrent()
@@ -268,7 +268,9 @@ class MessageTranslationStateTest {
                 controller.applyTimelinePage(timelinePage(other), replaceWindow = true, updatePagination = true)
                 Snapshot.sendApplyNotifications()
                 runCurrent()
+                assertNull(session.renditions[replySource])
                 assertEquals("fr", session.suggestedTarget(replyId, now))
+                session.rowExited(replySource)
                 controller.applyTimelinePage(timelinePage(reply, other), replaceWindow = true, updatePagination = true)
                 Snapshot.sendApplyNotifications()
                 runCurrent()
@@ -284,6 +286,35 @@ class MessageTranslationStateTest {
             } finally {
                 controller.onCleared()
             }
+        }
+
+    @Test
+    fun fullCacheEvictsTheOldestOffscreenRenditionBeforeAVisibleOne() =
+        runTest {
+            val session = session(backgroundScope) { "Translation" }
+            val sources = List(66) { source.copy(messageId = "message-$it") }
+            sources.take(64).forEach {
+                session.request(it)
+                runCurrent()
+            }
+            sources.subList(1, 64).forEach(session::rowExited)
+            session.toggle(sources[0])
+
+            session.request(sources[64])
+            runCurrent()
+
+            assertEquals(64, session.renditions.size)
+            assertFalse(session.renditions.getValue(sources[0]).showTranslation)
+            assertFalse(sources[1] in session.renditions)
+            assertTrue(sources[64] in session.renditions)
+
+            sources.subList(2, 64).forEach(session::rowEntered)
+            session.request(sources[65])
+            runCurrent()
+
+            assertEquals(64, session.renditions.size)
+            assertFalse(sources[0] in session.renditions)
+            assertTrue(sources[65] in session.renditions)
         }
 
     @Test
@@ -374,15 +405,15 @@ class MessageTranslationStateTest {
             val pending = source.copy(messageId = "pending")
             session.request(pending)
             runCurrent()
-            assertTrue(session.isPending(pending))
+            assertTrue(pending in session.pendingSources)
             session.rowExited(pending)
-            assertFalse(session.isPending(pending))
+            assertFalse(pending in session.pendingSources)
             lateResponse.complete("Late translation")
             runCurrent()
             assertEquals(setOf(source), session.renditions.keys)
 
             session.clear()
-            assertTrue(session.trackedSources().isEmpty())
+            assertTrue(session.trackedSources.isEmpty())
         }
 
     /** Row visibility and display changes do not walk the loaded timeline again. */
@@ -523,7 +554,7 @@ class MessageTranslationStateTest {
             runCurrent()
             assertEquals(2, requests)
             session.clear()
-            assertFalse(session.isPending(source.copy(messageId = "0")))
+            assertFalse(source.copy(messageId = "0") in session.pendingSources)
         }
 
     @Test
@@ -533,12 +564,12 @@ class MessageTranslationStateTest {
             val session = session(backgroundScope) { response.await() }
             repeat(16) { session.request(source.copy(messageId = "automatic-$it"), automatic = true) }
             runCurrent()
-            assertEquals(15, (0 until 16).count { session.isPending(source.copy(messageId = "automatic-$it")) })
+            assertEquals(15, (0 until 16).count { source.copy(messageId = "automatic-$it") in session.pendingSources })
             val manual = source.copy(messageId = "manual", target = "fr")
             session.request(manual, from = "en")
-            assertTrue(session.isPending(manual))
+            assertTrue(manual in session.pendingSources)
             session.request(source.copy(messageId = "extra-automatic"), automatic = true)
-            assertFalse(session.isPending(source.copy(messageId = "extra-automatic")))
+            assertFalse(source.copy(messageId = "extra-automatic") in session.pendingSources)
             response.complete("translated")
             runCurrent()
             assertEquals("translated", session.renditions[manual]?.text)

@@ -93,26 +93,13 @@ internal fun KeyPackageKindBadge(
     }
 }
 
-/** Emits this device's current slots, other published packages, relay history, and retained local material. */
+/** Emits the published packages beyond this device's own, relay history, and retained local material. */
 internal fun LazyListScope.keyPackageInventoryItems(
     state: KeyPackagesState,
     presentation: KeyPackagesPresentation,
     relayEvents: List<AccountKeyPackageRelayEventFfi>,
     onDelete: (AccountKeyPackageFfi) -> Unit,
 ) {
-    if (presentation.hasCurrentSlots) {
-        item { SettingsSection(stringResource(R.string.key_package_current_slots)) }
-        itemsIndexed(
-            presentation.currentSlots,
-            key = { index, slot -> "slot-${slot.ciphersuite}:$index" },
-        ) { _, slot ->
-            CurrentKeyPackageSlotCard(
-                slot = slot,
-                actionsEnabled = state.packageActionsEnabled,
-                onDelete = onDelete,
-            )
-        }
-    }
     if (!presentation.hasCurrentSlots || presentation.otherPublished.isNotEmpty()) {
         val headerRes = if (presentation.hasCurrentSlots) R.string.key_package_other_relay else R.string.published
         item { SettingsSection(stringResource(headerRes)) }

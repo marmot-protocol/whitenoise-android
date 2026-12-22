@@ -60,7 +60,7 @@ internal class MembershipVisitState(
     var failedGroups by mutableStateOf<Set<String>>(emptySet())
     var controllerLoads by mutableStateOf<Map<String, Any>>(emptyMap())
     var retriesByGroup by mutableStateOf<Map<String, Int>>(emptyMap())
-    var busy by mutableStateOf(false)
+    var removingGroupId by mutableStateOf<String?>(null)
     var confirmId by mutableStateOf<String?>(null)
     var confirmRequest by mutableIntStateOf(0)
 
@@ -130,13 +130,13 @@ internal fun PersonGroupsMembershipContent(
         appState = appState,
         removeLabel = { labelTemplate.format(personName, it.title) },
         onRemove = { id ->
-            if (state.owner.canAct() && !state.busy) {
+            if (state.owner.canAct() && state.removingGroupId == null) {
                 state.confirmRequest += 1
                 state.confirmId = id
             }
         },
         canRemove = { state.canRemove(it, personHex) },
-        busy = state.busy,
+        removingGroupId = state.removingGroupId,
     )
     membershipRemovalContext(state, rows, account, personHex)?.let { context ->
         MembershipRemovalConfirmation(appState, state, context, personName, labelTemplate) {
@@ -293,7 +293,7 @@ internal fun MembershipRemovalConfirmation(
             if (showGroupId) Text(context.row.id)
         },
         confirmLabel = stringResource(R.string.remove_from_group),
-        confirmEnabled = !state.busy,
+        confirmEnabled = state.removingGroupId == null,
         destructive = true,
         onDismiss = {
             if (state.owner.canAct() &&
@@ -306,8 +306,8 @@ internal fun MembershipRemovalConfirmation(
         onConfirm = {
             if (state.confirmRequest == request && state.confirmId == context.row.id) {
                 state.confirmId = null
-                if (state.owner.canAct() && !state.busy && state.canRemove(context.row.id, context.person)) {
-                    state.busy = true
+                if (state.removingGroupId == null && state.canRemove(context.row.id, context.person)) {
+                    state.removingGroupId = context.row.id
                     onConfirm()
                 }
             }
@@ -385,7 +385,11 @@ internal suspend fun completeMembershipRemoval(
     onRetry: () -> Unit,
 ) {
     // The parent profile owns its account-wide refresh even after this child visit has retired.
-    if (removed) onMembershipChanged()
+    try {
+        if (removed) onMembershipChanged()
+    } finally {
+        if (state.owner.canAct()) state.removingGroupId = null
+    }
     if (state.owner.canAct()) {
         val feedback =
             if (removed) {
@@ -394,7 +398,6 @@ internal suspend fun completeMembershipRemoval(
                 personProfileFeedback(previousToast, appState.toast)
             }
         onFeedback(feedback)
-        state.busy = false
         state.retry++
         onRetry()
     }

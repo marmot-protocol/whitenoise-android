@@ -15,7 +15,9 @@ import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.audio.awaitSignal
+import dev.ipf.whitenoise.android.state.FORWARD_PUBLISH_ADMISSION_MILLIS
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
+import dev.ipf.whitenoise.android.state.NotificationReplyHandoffTiming
 import dev.ipf.whitenoise.android.state.handoffDraftRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
@@ -86,10 +88,12 @@ class NotificationReplyWorkerTest {
         workerContext = NotificationWorkerTestApplication(realContext, fixture.appState)
     }
 
+    /** Restores process-wide timing. */
     @After
     fun tearDown() {
         NotificationReplyDismissTiming.retryDelayMillis = REPLY_DISMISS_RETRY_DELAY_MS
         NotificationReplyDismissTiming.settleMillis = REPLY_DISMISS_SETTLE_MS
+        NotificationReplyHandoffTiming.timeoutMillis = FORWARD_PUBLISH_ADMISSION_MILLIS
         // The fixture unpaces the process-wide notification pacer until it is closed.
         if (::fixture.isInitialized) fixture.close()
     }
@@ -327,10 +331,12 @@ class NotificationReplyWorkerTest {
             )
         }
 
+    /** A send that never settles is retried, once the wait for it runs out. */
     @Test
     fun aDroppedReplyIsNeverReportedAsSuccess() =
         runTest {
             fixture.bootstrap()
+            NotificationReplyHandoffTiming.timeoutMillis = 20L
             sendSummary = sentSummary(messageIds = emptyList())
             val workId = UUID.randomUUID()
             val worker = buildWorker(inputData = encryptedInput(workId), id = workId)

@@ -5,6 +5,14 @@
     <string name="quantum_safe_badge">抗量子安全</string>
     <string name="classical_badge">经典</string>
     <string name="key_package_current_slots">此设备</string>
+    <string name="key_package_device_checking">正在检查此设备…</string>
+    <string name="key_package_device_ready_detail">他人可以邀请此设备加入抗量子安全聊天。</string>
+    <string name="key_package_device_not_published">没有已发布的抗量子安全密钥包</string>
+    <string name="key_package_device_not_published_detail">在发布之前，他人无法邀请此设备加入抗量子安全聊天。</string>
+    <string name="key_package_device_unavailable">设备状态不可用</string>
+    <string name="key_package_device_failed">无法检查此设备</string>
+    <string name="key_package_device_refresh_detail">刷新以重新检查。</string>
+    <string name="key_package_device_help">已发布的密钥包仅用于新的邀请，不会升级现有聊天。要检查某个聊天，请打开它并点按其名称。如果该聊天使用抗量子安全加密，会在那里显示。</string>
     <string name="key_package_other_relay">其他密钥包</string>
     <string name="key_package_status_published">已发布</string>
     <string name="key_package_status_not_published">未发布</string>

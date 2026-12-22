@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.core.agent
 
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Parses an agent item's fields JSON: `{"type": ..., "body": {...}}`. Unknown fields are ignored. */
@@ -150,7 +151,8 @@ internal object AgentItemBodyParser {
                     .objectSequence()
                     .mapNotNull(::parseAskedQuestion)
                     .take(MAX_AGENT_QUESTIONS)
-                    .toList(),
+                    .toList()
+                    .withOneSecrecyPerId(body.optJSONArray("questions")),
             answers =
                 body.optJSONArray("answer")?.let { array ->
                     array
@@ -176,6 +178,19 @@ internal object AgentItemBodyParser {
                         }.toList()
                 },
         )
+
+    /**
+     * Questions sharing an id share one answer, so if any of them is secret they all are, even one past the limit.
+     * Only the id and secrecy of the [asked] entries are read here, so entries past the limit stay cheap.
+     */
+    private fun List<AgentQuestion>.withOneSecrecyPerId(asked: JSONArray?): List<AgentQuestion> {
+        val secretIds =
+            asked
+                .objectSequence()
+                .filter { it.optBoolean("secret") }
+                .mapNotNullTo(HashSet()) { AgentItemSanitizer.identifierOrNull(it.stringOrNull("id")) }
+        return map { if (it.id in secretIds) it.copy(secret = true) else it }
+    }
 
     private fun parseAskedQuestion(asked: JSONObject): AgentQuestion? {
         val id = AgentItemSanitizer.identifierOrNull(asked.stringOrNull("id")) ?: return null

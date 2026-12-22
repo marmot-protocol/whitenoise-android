@@ -42,7 +42,6 @@ internal data class TranslationRendition(
 internal val LocalConversationTranslation = staticCompositionLocalOf<ConversationTranslationSession?> { null }
 
 /** Owns translation requests, the bounded rendition cache and invalidation for one mounted account/group/runtime. */
-@Suppress("TooManyFunctions")
 internal class ConversationTranslationSession(
     private val scope: CoroutineScope,
     private val engine: suspend () -> TranslationEngine,
@@ -70,22 +69,15 @@ internal class ConversationTranslationSession(
         from: String = "",
         automatic: Boolean = false,
     ) {
-        if (!canRequest(source, automatic)) return
-        val requestGeneration = epoch
-        val job = scope.launch(start = CoroutineStart.LAZY) { performRequest(source, from, requestGeneration) }
-        pending[source] = job
-        job.start()
-    }
-
-    private fun canRequest(
-        source: TranslationSource,
-        automatic: Boolean,
-    ): Boolean {
         // Automatic window work leaves one bounded queue entry for an explicit user action.
         val pendingLimit = if (automatic) MAX_PENDING_REQUESTS - 1 else MAX_PENDING_REQUESTS
         val occupied = source in pending || source in renditions || pending.size >= pendingLimit
         val paused = automatic && failure != null
-        return ownerCurrent() && !occupied && !paused
+        if (!ownerCurrent() || occupied || paused) return
+        val requestGeneration = epoch
+        val job = scope.launch(start = CoroutineStart.LAZY) { performRequest(source, from, requestGeneration) }
+        pending[source] = job
+        job.start()
     }
 
     private suspend fun currentRequest(
@@ -101,7 +93,10 @@ internal class ConversationTranslationSession(
     ) {
         if (!currentRequest(source, generation)) return
         if (renditions.size >= MAX_RENDITIONS) {
-            renditionOrder.firstOrNull()?.let { oldest ->
+            val eviction =
+                renditionOrder.firstOrNull { renditions[it]?.rowComposed == false }
+                    ?: renditionOrder.firstOrNull()
+            eviction?.let { oldest ->
                 renditionOrder.remove(oldest)
                 renditions.remove(oldest)?.let { replyLanguage.retain(oldest, it) }
             }
@@ -140,17 +135,10 @@ internal class ConversationTranslationSession(
 
     fun isCurrent(): Boolean = ownerCurrent()
 
-    fun isPending(source: TranslationSource): Boolean = source in pending
+    val pendingSources: Set<TranslationSource> get() = pending.keys
 
     /** Sources that still have unfinished work or cached text. */
-    fun trackedSources(): Set<TranslationSource> = pending.keys + renditions.keys
-
-    /** Restore the visible row's eligibility to contribute a composer language suggestion. */
-    fun rowEntered(source: TranslationSource) {
-        renditions[source]?.takeUnless { it.rowComposed }?.let {
-            renditions[source] = it.copy(rowComposed = true)
-        }
-    }
+    val trackedSources: Set<TranslationSource> get() = pending.keys + renditions.keys
 
     /** Scrolling cancels unfinished work and keeps the finished result and toggle choice. */
     fun rowExited(source: TranslationSource) {
@@ -181,12 +169,8 @@ internal class ConversationTranslationSession(
         messageIds: Set<String>,
         acknowledge: (Set<String>) -> Unit,
     ) {
-        trackedSources().filter { it.messageId in messageIds }.forEach(::remove)
+        trackedSources.filter { it.messageId in messageIds }.forEach(::remove)
         replyLanguage.retireRemovals(messageIds, acknowledge)
-    }
-
-    fun toggle(source: TranslationSource) {
-        renditions[source]?.let { renditions[source] = it.copy(showTranslation = !it.showTranslation) }
     }
 
     fun retry() {

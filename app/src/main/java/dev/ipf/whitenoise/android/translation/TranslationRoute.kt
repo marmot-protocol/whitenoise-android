@@ -112,7 +112,6 @@ internal fun TranslationOwnerResetEffect(
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val reset by rememberUpdatedState(onReset)
-    val dispose by rememberUpdatedState(onDispose)
     DisposableEffect(owner, lifecycle) {
         val observer =
             LifecycleEventObserver { _, event ->
@@ -140,7 +139,7 @@ internal fun TranslationOwnerResetEffect(
         onDispose {
             lifecycle.removeObserver(observer)
             context.unregisterReceiver(receiver)
-            dispose()
+            onDispose.invoke()
         }
     }
 }

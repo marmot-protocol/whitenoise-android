@@ -5,6 +5,14 @@
     <string name="quantum_safe_badge">Квантовая защита</string>
     <string name="classical_badge">Классический</string>
     <string name="key_package_current_slots">Это устройство</string>
+    <string name="key_package_device_checking">Проверяем это устройство…</string>
+    <string name="key_package_device_ready_detail">Другие могут приглашать это устройство в квантово-безопасные чаты.</string>
+    <string name="key_package_device_not_published">Квантово-безопасный пакет ключей не опубликован</string>
+    <string name="key_package_device_not_published_detail">Пока он не опубликован, другие не могут приглашать это устройство в квантово-безопасные чаты.</string>
+    <string name="key_package_device_unavailable">Статус устройства недоступен</string>
+    <string name="key_package_device_failed">Не удалось проверить это устройство</string>
+    <string name="key_package_device_refresh_detail">Обновите, чтобы проверить ещё раз.</string>
+    <string name="key_package_device_help">Опубликованный пакет ключей используется только для новых приглашений. Существующие чаты он не обновляет. Чтобы проверить чат, откройте его и нажмите на его название. Там показано квантово-безопасное шифрование, если чат его использует.</string>
     <string name="key_package_other_relay">Другие пакеты ключей</string>
     <string name="key_package_status_published">Опубликован</string>
     <string name="key_package_status_not_published">Не опубликован</string>

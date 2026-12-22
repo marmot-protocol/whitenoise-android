@@ -79,7 +79,7 @@ internal fun rememberMessageTranslationSource(
         }
     val source =
         fallbackSource?.takeIf {
-            session?.isPending(it) == true || session?.renditions?.containsKey(it) == true
+            session?.pendingSources?.contains(it) == true || session?.renditions?.containsKey(it) == true
         } ?: defaultSource
     // Session epoch, failure and capacity are watched inside the effect rather than keyed in composition: every
     // bubble reads this, and one source's removal would otherwise recompose every visible message.
@@ -131,7 +131,7 @@ internal fun MessageTranslationToggle(
     val session = LocalConversationTranslation.current
     if (session == null || source == null) return
     val rendition = session.renditions[source]
-    if (session.isPending(source)) {
+    if (source in session.pendingSources) {
         MessageSidePendingRing(
             description = stringResource(R.string.translation_loading),
             modifier = modifier.testTag(MESSAGE_TRANSLATION_PENDING_TEST_TAG),

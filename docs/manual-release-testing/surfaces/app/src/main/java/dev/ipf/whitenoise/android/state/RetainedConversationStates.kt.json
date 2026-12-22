@@ -43,6 +43,14 @@
         "test_ids": [
           "MED-087"
         ]
+      },
+      {
+        "surface": "Unfinished agent answers outside the media session reset",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/RetainedConversationStates.kt",
+        "anchor": "val questionDrafts = AgentQuestionDrafts()",
+        "test_ids": [
+          "CON-110"
+        ]
       }
     ]
   },

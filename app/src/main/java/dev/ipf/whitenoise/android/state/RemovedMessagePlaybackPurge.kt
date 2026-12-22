@@ -111,7 +111,8 @@ internal suspend fun WhiteNoiseAppState.residentMessageMediaKeys(
 /**
  * Removes a message deleted for everyone from every local media tier: its voice playback and playback copies, the
  * encrypted originals this device can still name (resident in memory, behind a stored display thumbnail, or behind
- * a playback copy), then its display thumbnails. [residentKeys] carries memory keys read before an earlier fence.
+ * a playback copy), then its display thumbnails. An unfinished answer to it as an agent's question goes first.
+ * [residentKeys] carries memory keys read before an earlier fence.
  */
 internal suspend fun WhiteNoiseAppState.removeDeletedMessageMedia(
     account: String,
@@ -119,6 +120,7 @@ internal suspend fun WhiteNoiseAppState.removeDeletedMessageMedia(
     messageIdHex: String,
     residentKeys: Set<String> = emptySet(),
 ) {
+    retainedConversationStates.questionDrafts.forgetQuestion(account, groupIdHex, messageIdHex)
     withContext(NonCancellable) {
         val prefix = messageMediaKeyPrefix(account, groupIdHex, messageIdHex)
         val resident = residentKeys + residentMessageMediaKeys(account, groupIdHex, messageIdHex)

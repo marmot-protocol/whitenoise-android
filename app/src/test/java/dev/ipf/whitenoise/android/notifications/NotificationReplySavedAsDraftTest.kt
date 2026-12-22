@@ -74,13 +74,12 @@ class NotificationReplySavedAsDraftTest {
     @Volatile
     private var onSent: () -> Unit = {}
 
-    /** Runs queued work against the fixture app, with shade and handoff waits shortened. */
+    /** Runs queued work against the fixture app, with shade waits and handoff polls shortened. */
     @Before
     fun setUp() {
         NotificationReplyDismissTiming.retryDelayMillis = 1L
         NotificationReplyDismissTiming.settleMillis = 1L
         NotificationReplyHandoffTiming.pollMillis = 1L
-        NotificationReplyHandoffTiming.timeoutMillis = 20L
         ShadowToast.reset()
         context = ApplicationProvider.getApplicationContext()
         seedNotificationReplyCipherForTests()
@@ -273,6 +272,8 @@ class NotificationReplySavedAsDraftTest {
     fun unconfirmedDeliveryLeavesTheDraftAlone() =
         runTest {
             fixture.bootstrap()
+            // Only this reply never settles. For the others a short limit could end the wait on a slow machine.
+            NotificationReplyHandoffTiming.timeoutMillis = 20L
             sendStatus = LocalSendStatusFfi.Queued("ab".repeat(32))
             val workId = UUID.randomUUID()
 
