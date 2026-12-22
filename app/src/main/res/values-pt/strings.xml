@@ -1210,6 +1210,7 @@
     <string name="share_contact_title">Compartilhar contato</string>
     <string name="share_location_title">Compartilhar localização</string>
     <string name="location_use_current">Usar localização atual</string>
+    <string name="location_not_found">Não foi possível encontrar sua localização. Mova o mapa ou tente novamente.</string>
     <string name="location_send_this">Enviar esta localização</string>
     <string name="location_open_in_maps">Abrir no Mapas</string>
     <string name="contact_field_phone">Telefone</string>

@@ -8,6 +8,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+/** What the location picker's device-position lookup is doing. */
+internal enum class LocationLookupState { Idle, Locating, NotFound }
+
 /**
  * Lets only the newest current-location lookup move the picker. A newer locate request or a manual
  * pan retires the older lookup, so a late fix can neither replace the user's selection nor clear
@@ -20,8 +23,8 @@ internal class LocationLookupOwner(
     private var request = 0
     private var job: Job? = null
 
-    /** Whether the current request is still looking up the device location. */
-    var locating by mutableStateOf(initiallyLocating)
+    /** The newest lookup's state. Only a lookup that ends by itself without a position is [LocationLookupState.NotFound]. */
+    var state by mutableStateOf(if (initiallyLocating) LocationLookupState.Locating else LocationLookupState.Idle)
         private set
 
     /** Cancels the outstanding lookup, if any; whatever it returns later is ignored. */
@@ -29,7 +32,7 @@ internal class LocationLookupOwner(
         request += 1
         job?.cancel()
         job = null
-        locating = false
+        state = LocationLookupState.Idle
     }
 
     /**
@@ -42,13 +45,13 @@ internal class LocationLookupOwner(
     ) {
         retire()
         val owned = request
-        locating = true
+        state = LocationLookupState.Locating
         job =
             scope.launch {
                 val found = runCatchingCancellable { lookup() }.getOrNull()
                 if (owned != request) return@launch
                 found?.let(publish)
-                locating = false
+                state = if (found == null) LocationLookupState.NotFound else LocationLookupState.Idle
             }
     }
 }
