@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.settings
 import android.content.Context
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -439,10 +440,14 @@ class KeyPackagesDeletionFlowTest {
         composeRule.onNodeWithText(context.getString(R.string.delete)).performClick()
     }
 
-    /** Waits for work of the app mutation scope, whose main-looper hops the compose clock alone never runs. */
+    /**
+     * Waits for work of the app mutation scope, whose main-looper hops the compose clock alone never runs. State it
+     * writes is applied here, because the process-wide publisher may still belong to an earlier test's looper.
+     */
     private fun awaitOnMain(condition: () -> Boolean) {
         composeRule.waitUntil(timeoutMillis = 5_000) {
             ShadowLooper.idleMainLooper()
+            Snapshot.sendApplyNotifications()
             condition()
         }
     }
