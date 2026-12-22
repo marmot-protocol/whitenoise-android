@@ -7,12 +7,12 @@
     <string name="key_package_current_slots">Questo dispositivo</string>
     <string name="key_package_device_checking">Controllo di questo dispositivo…</string>
     <string name="key_package_device_ready_detail">Gli altri possono invitare questo dispositivo nelle chat a sicurezza quantistica.</string>
-    <string name="key_package_device_not_published">Nessun pacchetto di chiavi a sicurezza quantistica pubblicato</string>
+    <string name="key_package_device_not_published">Nessun pacchetto chiavi a sicurezza quantistica pubblicato</string>
     <string name="key_package_device_not_published_detail">Finché non ne viene pubblicato uno, gli altri non possono invitare questo dispositivo nelle chat a sicurezza quantistica.</string>
     <string name="key_package_device_unavailable">Stato del dispositivo non disponibile</string>
     <string name="key_package_device_failed">Impossibile controllare questo dispositivo</string>
     <string name="key_package_device_refresh_detail">Aggiorna per controllare di nuovo.</string>
-    <string name="key_package_device_help">Un pacchetto di chiavi pubblicato serve solo per i nuovi inviti. Non aggiorna le chat esistenti. Per controllare una chat, aprila e tocca il suo nome. Lì viene mostrata la crittografia a sicurezza quantistica quando la chat la usa.</string>
+    <string name="key_package_device_help">Un pacchetto chiavi pubblicato serve solo per i nuovi inviti. Non aggiorna le chat esistenti. Per controllare una chat, aprila e tocca il suo nome. Lì viene mostrata la crittografia a sicurezza quantistica quando la chat la usa.</string>
     <string name="key_package_other_relay">Altri pacchetti chiavi</string>
     <string name="key_package_status_published">Pubblicato</string>
     <string name="key_package_status_not_published">Non pubblicato</string>
