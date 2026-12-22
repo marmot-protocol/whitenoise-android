@@ -47,6 +47,8 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
     private var restoreCount = initialRestoreCount.coerceAtLeast(0)
     private var restoreLimit = initialRestoreLimit
     private var retryProbe = false
+    private val hasPendingRestore: Boolean
+        get() = restoreThrough != null || restoreCount > 0
 
     /** Changes when the screen must discard projections of the previously published rows. */
     protected var projectionGeneration = 0
@@ -59,11 +61,11 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
             if (!holding) publishState()
         }
 
-    /** Probes the change token, rebuilding the loaded range after native additions or invalidation. */
+    /** Continues an interrupted restore or probes for changes to the settled range. */
     suspend fun refresh() =
         operation {
             val previous = baseline
-            if (previous == null || !work.initialized) {
+            if (hasPendingRestore || previous == null || !work.initialized) {
                 restoreRange()
             } else {
                 retryProbe = true
@@ -88,7 +90,7 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
             refresh()
         } else {
             operation {
-                if (restoreThrough != null || restoreCount > 0) {
+                if (hasPendingRestore) {
                     restoreRange()
                 } else if (!work.initialized || work.hasMore) {
                     readStep()
@@ -231,7 +233,7 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
                 restoreCount = 0
                 restoreLimit = null
             }
-        } while (restoreThrough != null || restoreCount > 0)
+        } while (hasPendingRestore)
         holding = false
         work = work.copy(resuming = false)
     }

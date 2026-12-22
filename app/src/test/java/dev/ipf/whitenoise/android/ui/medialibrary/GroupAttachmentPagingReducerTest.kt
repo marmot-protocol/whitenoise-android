@@ -32,6 +32,26 @@ class GroupAttachmentPagingReducerTest {
             assertAllHandlesClosed(source)
         }
 
+    /** A native wakeup resumes a failed later restore page even if the collection version stayed the same. */
+    @Test fun refreshResumesPreviousExtentAfterLaterPageFailure() =
+        runTest {
+            val rows = (700 downTo 1).map { historyEntry(it) }
+            val source = GroupAttachmentFixture(rows, size = 100)
+            source.beforePage = { if (source.calls == 2) source.failNext = true }
+            GroupAttachmentPager(source, resume = GroupAttachmentExtent(300, rows[299].slotKey())).use { pager ->
+                pager.refresh()
+                assertTrue(pager.state.failed)
+                assertEquals(rows.take(100), pager.state.entries)
+
+                pager.refresh()
+                assertFalse(pager.state.failed)
+                assertFalse(pager.state.resuming)
+                assertEquals(rows.take(300), pager.state.entries)
+                assertTrue(pager.state.hasMore)
+            }
+            assertAllHandlesClosed(source)
+        }
+
     /** A 350-message corpus has no recent attachments and includes albums on both sides of the chat cap. */
     @Test fun completeSparseHistoryPreservesNativeOrderAndAlbumIndexes() =
         runTest {
