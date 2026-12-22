@@ -194,6 +194,16 @@
           "MED-038"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "One retry for a different audio copy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscription.kt",
+        "anchor": "private class TriedAudioCopy",
+        "test_ids": [
+          "MED-038"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []
