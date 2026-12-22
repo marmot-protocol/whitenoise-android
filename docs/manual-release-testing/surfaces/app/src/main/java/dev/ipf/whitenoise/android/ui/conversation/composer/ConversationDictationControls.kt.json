@@ -4,30 +4,6 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "ConversationDictationEmptyRecognitionStatus",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
-        "anchor": "R.string.dictation_no_speech",
-        "test_ids": [
-          "DIC-002"
-        ]
-      },
-      {
-        "surface": "ConversationDictationAudioBufferFull",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
-        "anchor": "R.string.dictation_audio_buffer_full",
-        "test_ids": [
-          "DIC-002"
-        ]
-      },
-      {
-        "surface": "ConversationDictationProviderAccessRejected",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
-        "anchor": "R.string.dictation_provider_access_rejected",
-        "test_ids": [
-          "DIC-002"
-        ]
-      },
-      {
         "surface": "ConversationDictationActiveActions",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
         "anchor": "fun ConversationDictationActiveActions(",
@@ -93,14 +69,6 @@
         ]
       },
       {
-        "surface": "ConversationDictationDraftWriteDeferred",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
-        "anchor": "R.string.dictation_waiting_for_unlock",
-        "test_ids": [
-          "DIC-002"
-        ]
-      },
-      {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
         "surface": "Holding a dictation control explains it",
         "anchor": "R.string.explanation_conversation_dictation_cancel",
@@ -115,34 +83,9 @@
         "test_ids": [
           "DIC-019"
         ]
-      },
-      {
-        "surface": "string:dictation_failed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
-        "anchor": "R.string.dictation_failed",
-        "test_ids": [
-          "DIC-002"
-        ]
-      },
-      {
-        "surface": "string:dictation_provider_unavailable",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
-        "anchor": "R.string.dictation_provider_unavailable",
-        "test_ids": [
-          "DIC-001",
-          "DIC-002"
-        ]
       }
     ],
     "settings_controls": [
-      {
-        "surface": "string:dictation_interrupted",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
-        "anchor": "R.string.dictation_interrupted",
-        "test_ids": [
-          "DIC-002"
-        ]
-      },
       {
         "surface": "string:dictation_send_blocked",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
@@ -161,24 +104,6 @@
         ]
       },
       {
-        "surface": "string:delivery_not_confirmed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
-        "anchor": "R.string.delivery_not_confirmed",
-        "test_ids": [
-          "DIC-001",
-          "DIC-002"
-        ]
-      },
-      {
-        "surface": "string:dictation_audio_focus_unavailable",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
-        "anchor": "R.string.dictation_audio_focus_unavailable",
-        "test_ids": [
-          "DIC-007",
-          "DIC-002"
-        ]
-      },
-      {
         "surface": "string:dictation_listening",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
         "anchor": "R.string.dictation_listening",
@@ -191,24 +116,6 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
         "anchor": "R.string.dictation_processing",
         "test_ids": [
-          "DIC-002"
-        ]
-      },
-      {
-        "surface": "string:dictation_provider_missing",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
-        "anchor": "R.string.dictation_provider_missing",
-        "test_ids": [
-          "DIC-001",
-          "DIC-002"
-        ]
-      },
-      {
-        "surface": "string:dictation_provider_setup_needed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
-        "anchor": "R.string.dictation_provider_setup_needed",
-        "test_ids": [
-          "DIC-001",
           "DIC-002"
         ]
       },
@@ -236,23 +143,6 @@
         "anchor": "R.string.send",
         "test_ids": [
           "DIC-001",
-          "DIC-002"
-        ]
-      },
-      {
-        "surface": "string:dictation_microphone_muted",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
-        "anchor": "R.string.dictation_microphone_muted",
-        "test_ids": [
-          "DIC-001",
-          "DIC-002"
-        ]
-      },
-      {
-        "surface": "string:toast_draft_save_failed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
-        "anchor": "R.string.toast_draft_save_failed",
-        "test_ids": [
           "DIC-002"
         ]
       }

@@ -133,7 +133,7 @@ internal fun ConversationDictationController.fail(
             ConversationDictationDraftRecovery.Result.Unavailable
         }
     if (state.sessionId != sessionId) return
-    val blockedSendNoticePublished = publishBlockedSendNotice(sessionId, retainedTranscript, failure)
+    val blockedSendNoticePublished = publishBlockedSendNotice(sessionId, retainedTranscript, reason)
     val recoverable = failure != ConversationDictationFailure.DeliveryUnknown && !retainedTranscript.isNullOrBlank()
     clearRecognitionSession(
         cancel = captureEnd != DictationFailureCapture.Complete,
@@ -193,16 +193,24 @@ internal fun ConversationDictationController.protectFailedTranscript(
 internal fun ConversationDictationController.publishBlockedSendNotice(
     sessionId: Long,
     transcript: String?,
-    failure: ConversationDictationFailure? = null,
+    reason: ConversationDictationFailure,
 ): Boolean {
     val publish = onSendBlocked ?: return false
-    if (failure == ConversationDictationFailure.DeliveryUnknown ||
+    if (reason == ConversationDictationFailure.DeliveryUnknown ||
         !explicitSendRequested ||
         transcript.isNullOrBlank()
     ) {
         return false
     }
-    return completion.dispatch.publishBlockedNoticeOnce(sessionId, publish)
+    val cause =
+        when (reason) {
+            ConversationDictationFailure.SendBlocked,
+            ConversationDictationFailure.Unknown,
+            ConversationDictationFailure.ProviderDisconnected,
+            -> null
+            else -> reason
+        }
+    return completion.dispatch.publishBlockedNoticeOnce(sessionId) { publish(cause) }
 }
 
 /** Send failures retain the explicit send choice while uncertain delivery keeps its separate warning. */
