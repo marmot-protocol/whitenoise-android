@@ -382,7 +382,8 @@ class MessageTranslationStateTest {
             }
 
             assertEquals(messages.map { it.text }, requested)
-            assertEquals(setOf("first message", "last message"), session.renditions.keys.map { it.text }.toSet())
+            val translated = session.renditions.keys.map { it.text }
+            assertEquals(setOf("first message", "last message"), translated.toSet())
             assertNull(session.failure)
         }
 
@@ -674,7 +675,6 @@ class MessageTranslationStateTest {
         )
     }
 
-    /** Builds a session over an engine whose every translation runs [translate]. */
     /** A session whose translator, like the offline engine, recognises no language in text without words. */
     private fun detectingSession(
         scope: CoroutineScope,

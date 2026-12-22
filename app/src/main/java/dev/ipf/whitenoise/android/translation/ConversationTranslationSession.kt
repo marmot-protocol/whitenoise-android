@@ -67,26 +67,19 @@ internal class ConversationTranslationSession(
         from: String = "",
         automatic: Boolean = false,
     ) {
-        val admitted = canRequest(source, automatic)
+        // Automatic window work leaves one bounded queue entry for an explicit user action.
+        val pendingLimit = if (automatic) MAX_PENDING_REQUESTS - 1 else MAX_PENDING_REQUESTS
+        val occupied = source in pending || source in renditions || pending.size >= pendingLimit
+        // Automatic work also stops while the translator is failing, and never repeats an undetectable message.
+        val translatorFailed = failure != null && failure != TranslationFailure.DETECTION
+        val declined = automatic && (translatorFailed || source in undetectable)
+        val admitted = ownerCurrent() && !occupied && !declined
         if (!automatic && (admitted || source in pending)) explicit += source
         if (!admitted) return
         val requestGeneration = epoch
         val job = scope.launch(start = CoroutineStart.LAZY) { performRequest(source, from, requestGeneration) }
         pending[source] = job
         job.start()
-    }
-
-    /** Automatic work also stops while the translator is failing, and never repeats an undetectable message. */
-    private fun canRequest(
-        source: TranslationSource,
-        automatic: Boolean,
-    ): Boolean {
-        // Automatic window work leaves one bounded queue entry for an explicit user action.
-        val pendingLimit = if (automatic) MAX_PENDING_REQUESTS - 1 else MAX_PENDING_REQUESTS
-        val occupied = source in pending || source in renditions || pending.size >= pendingLimit
-        val translatorFailed = failure != null && failure != TranslationFailure.DETECTION
-        val declined = automatic && (translatorFailed || source in undetectable)
-        return ownerCurrent() && !occupied && !declined
     }
 
     private suspend fun currentRequest(
