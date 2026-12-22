@@ -588,10 +588,10 @@ class ConversationTopBarSemanticsTest {
                             appState,
                             controller,
                             OPEN_DETAILS_DESCRIPTION,
-                            compactHeight,
-                            frozen.value,
-                            onOpenDetails,
-                            actions,
+                            compactHeight = compactHeight,
+                            frozen = frozen.value,
+                            onOpenDetails = onOpenDetails,
+                            actions = actions,
                         )
                     }
                 }
