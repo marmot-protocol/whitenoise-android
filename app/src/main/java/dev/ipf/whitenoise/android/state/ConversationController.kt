@@ -92,14 +92,6 @@ internal fun <T> newestMatchingController(
     matches: (T) -> Boolean,
 ): T? = controllers.lastOrNull(matches)
 
-data class ConversationControllerCopy(
-    val couldntAddMemberDuplicateFormat: String =
-        "Couldn't add %1\$s. They're already a member, or their signing key conflicts with an existing member.",
-    val groupRosterChanged: String = "Group membership changed. Review the group and try again.",
-) {
-    fun couldntAddMemberDuplicate(name: String): String = String.format(couldntAddMemberDuplicateFormat, name)
-}
-
 /**
  * Whether [detail] is the MLS "duplicate signature key" commit rejection
  * (issue #899). The engine surfaces this as a raw enum path, e.g.
@@ -223,7 +215,6 @@ class ConversationController(
     // active account catches up.
     accountRefOverride: String? = null,
     private val startOnConstruction: Boolean = false,
-    internal val copy: ConversationControllerCopy = ConversationControllerCopy(),
     internal val groupRosterReader: suspend (String, String) -> GroupRosterFfi = { account, groupIdHex ->
         appState.marmotIo(MarmotTraceSection.REFRESH_GROUP_ROSTER) {
             groupRoster(account, groupIdHex)

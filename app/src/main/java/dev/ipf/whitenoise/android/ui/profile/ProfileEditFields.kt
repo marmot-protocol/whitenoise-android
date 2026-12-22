@@ -8,7 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.core.Nip05Address
@@ -86,35 +85,45 @@ internal fun rememberProfileEditFields(
         ProfileEditFields(cached)
     }
 
-/** Saves the text with its account, so a page restored under another account starts from that account's profile. */
+/**
+ * Saves the text with its account, so a page restored under another account starts from that account's profile. Text
+ * over [MAX_SAVED_CHARACTERS] is not saved, because Android stops an app whose saved state is too large.
+ */
 private fun profileEditFieldsSaver(
     accountId: String?,
     cached: ProfileEditDraft?,
 ): Saver<ProfileEditFields, Any> =
-    listSaver(
+    Saver(
         save = { fields ->
-            listOf(accountId.orEmpty()) + fields.shown().toSaved() + fields.loaded?.toSaved().orEmpty()
+            val typed = listOf(fields.name, fields.about, fields.address, fields.lightning).map { it.text.toString() }
+            val saved = listOf(accountId.orEmpty()) + typed + fields.loaded?.toSaved().orEmpty()
+            ArrayList(saved).takeIf { saved.sumOf(String::length) <= MAX_SAVED_CHARACTERS }
         },
-        restore = { saved ->
-            val drafts = saved.drop(1).chunked(SAVED_DRAFT_SIZE, ::savedDraft)
+        restore = { value ->
+            val saved = (value as List<*>).map { it as String }
             if (saved.first() != accountId.orEmpty()) {
                 null
             } else {
-                ProfileEditFields(drafts.getOrNull(1)).also { fields ->
-                    fields.restore(drafts.first())
-                    if (fields.loaded == null) cached?.let(fields::rebase)
+                val fields = ProfileEditFields(savedDraft(saved.drop(1 + TYPED_FIELDS)))
+                val typed = saved.drop(1).iterator()
+                listOf(fields.name, fields.about, fields.address, fields.lightning).forEach { field ->
+                    field.setTextAndPlaceCursorAtEnd(typed.next())
                 }
+                if (fields.loaded == null) cached?.let(fields::rebase)
+                fields
             }
         },
     )
 
-private const val SAVED_DRAFT_SIZE = 6
+private const val TYPED_FIELDS = 4
+private const val MAX_SAVED_CHARACTERS = 65_536
 
 /** The draft as a flat list that Android can save. */
 private fun ProfileEditDraft.toSaved(): List<String> = listOf(displayName, about, picture, banner, nip05, lud16)
 
-/** Reads back what [toSaved] wrote. */
-private fun savedDraft(saved: List<String>): ProfileEditDraft {
+/** Reads back what [toSaved] wrote, or null when no profile had been read. */
+private fun savedDraft(saved: List<String>): ProfileEditDraft? {
+    if (saved.isEmpty()) return null
     val text = saved.iterator()
     return ProfileEditDraft(
         displayName = text.next(),

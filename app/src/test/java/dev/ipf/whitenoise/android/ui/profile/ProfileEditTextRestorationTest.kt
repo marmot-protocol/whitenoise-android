@@ -101,6 +101,15 @@ class ProfileEditTextRestorationTest {
         composeRule.onNodeWithTag("profile.save").assertIsEnabled()
     }
 
+    /** A paste too large for Android's saved state is left out of it, so the page starts from the profile again. */
+    @Test fun anOversizedEditIsNotSaved() {
+        show()
+        composeRule.onNodeWithTag("profile.edit").performClick()
+        field("about").performTextReplacement("x".repeat(65_536))
+        restoration.emulateSavedInstanceStateRestore()
+        field("about").assertTextContains("A public biography")
+    }
+
     /** Text saved for one account is not restored when the screen returns under another account. */
     @Test fun anotherAccountStartsFromItsOwnProfile() {
         show()

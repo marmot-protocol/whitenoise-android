@@ -24,8 +24,8 @@ import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_EDIT_CANCEL_TAG
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -92,14 +92,14 @@ class ShellAppLockUnsavedTextContractTest {
         }
     }
 
-    /** A new system language rebuilds the open conversation, which continues both of its edits. */
+    /** A new system language recreates the screen but keeps the open conversation, so nothing it holds is lost. */
     @Test fun typedConversationEditsReturnInANewLanguage() {
         val spanish = Configuration(composeRule.activity.resources.configuration)
         spanish.setLocale(Locale.forLanguageTag("es"))
         val translated = composeRule.activity.createConfigurationContext(spanish).resources
         // A plain field, so only the recreated composition reads the new language, as with a recreated Activity.
         var changed = false
-        val fixture = messageFixture(opens = 2)
+        val fixture = messageFixture()
         shell.withMountedShell(
             width = mutableStateOf(660.dp),
             fixture = fixture,
@@ -119,7 +119,7 @@ class ShellAppLockUnsavedTextContractTest {
             descriptionField().performTextReplacement(TYPED)
             changed = true
             shell.recreate()
-            assertNotSame(original, fixture.appState.attachedConversationControllers().single())
+            assertSame(original, fixture.appState.attachedConversationControllers().single())
             assertTrue("the group editor returns with its description", app.reads(TYPED))
             app.systemBack()
             app.systemBack()
@@ -208,14 +208,12 @@ class ShellAppLockUnsavedTextContractTest {
     /** The group editor's second text field. */
     private fun descriptionField() = composeRule.onAllNodes(hasSetTextAction())[1]
 
-    /** A conversation with one own message to edit, which can be opened [opens] times. */
-    private fun messageFixture(opens: Int = 1): ReturnFixture {
+    /** A conversation with one own message to edit. */
+    private fun messageFixture(): ReturnFixture {
         val message =
             timelineRecord(MESSAGE_ID, 1uL, MESSAGE_TEXT)
                 .copy(direction = "sent", sender = ConversationTimelineTestIds.ACCOUNT_ID)
-        return ReturnFixture(
-            timelineScripts = List(opens) { ScriptedConversationTimelineSubscription(timelinePage(message)) },
-        )
+        return ReturnFixture(timelineScripts = listOf(ScriptedConversationTimelineSubscription(timelinePage(message))))
     }
 
     private companion object {

@@ -68,6 +68,14 @@
         ]
       },
       {
+        "surface": "R.string.toast_couldnt_add_member_duplicate_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerAdministration.kt",
+        "anchor": "R.string.toast_couldnt_add_member_duplicate_detail",
+        "test_ids": [
+          "PRO-005"
+        ]
+      },
+      {
         "surface": "setting:toast_couldnt_add_members",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerAdministration.kt",
         "anchor": "R.string.toast_couldnt_add_members",

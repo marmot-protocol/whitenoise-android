@@ -56,15 +56,6 @@ class ConversationUnsavedEditsTest {
         assertNull(edits.messageRevision("one"))
     }
 
-    /** A composer that returns before the edited message is loaded shows its opening text, not an empty field. */
-    @Test fun anUntouchedEditReturnsBeforeItsMessageIsLoaded() {
-        edits.messageId = "one"
-        composer().beginEdit("one", "First")
-        val remounted = composer()
-        remounted.beginEdit("one", "")
-        assertEquals("First", remounted.valueState.value.text)
-    }
-
     /** A returning group editor keeps its opened values, so another admin's change does not look like an edit. */
     @Test fun aReturningGroupEditorKeepsTheValuesItOpenedWith() {
         val opened = conversationTimelineTestGroup().copy(description = "Opened")

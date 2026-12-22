@@ -11,7 +11,7 @@ import dev.ipf.marmotkit.AppGroupRecordFfi
 /**
  * Text typed in one conversation's editors that has not been sent or saved. It lives in memory with the conversation
  * controller, which App Lock and Activity recreation keep while they take the screen away. One controller serves one
- * account and group, so an edit can never appear in another. A controller rebuilt for a new language takes them over.
+ * account and group, so an edit can never appear in another.
  */
 internal class ConversationUnsavedEdits {
     private var editedMessageId by mutableStateOf<String?>(null)
@@ -27,13 +27,6 @@ internal class ConversationUnsavedEdits {
 
     /** The open Edit Group form, or null while that editor is closed, so closing it drops what was typed. */
     var group by mutableStateOf<GroupEditDraft?>(null)
-
-    /** Takes over the edits of [previous], the controller this one replaces for the same open conversation. */
-    fun continueFrom(previous: ConversationUnsavedEdits) {
-        editedMessageId = previous.editedMessageId
-        messageRevision = previous.messageRevision
-        group = previous.group
-    }
 
     /** Keeps what the composer shows for the edit of [id], unless that edit has already ended. */
     fun keepMessageRevision(
