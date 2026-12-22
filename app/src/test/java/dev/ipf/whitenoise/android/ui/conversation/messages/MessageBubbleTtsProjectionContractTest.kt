@@ -1,11 +1,9 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
-import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.audio.tts.TtsPassage
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.appMessageRecord
+import dev.ipf.whitenoise.android.ui.mdParagraphDoc
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -155,12 +153,7 @@ class MessageBubbleTtsProjectionContractTest {
             sender = "alice",
             plaintext = "Hello **world**",
             contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blankLinesBefore = byteArrayOf(),
-                    blocks =
-                        listOf(MarkdownBlockFfi.Paragraph(inlines = listOf(MarkdownInlineFfi.Text("Hello **world**")))),
-                ),
+                mdParagraphDoc("Hello **world**"),
         )
 
     private companion object {
