@@ -155,7 +155,8 @@ private fun KeyPackagesScreenForAccount(
     val scope = rememberCoroutineScope()
     var inventory by remember { mutableStateOf<List<AccountKeyPackageInventoryEntryFfi>>(emptyList()) }
     var relayEvents by remember { mutableStateOf<List<AccountKeyPackageRelayEventFfi>>(emptyList()) }
-    var deviceStatus by remember { mutableStateOf<DeviceSecurityReadOutcome?>(null) }
+    // Without an account no read ever starts, so the readiness is unavailable from the start and never "checking".
+    var deviceStatus by remember { mutableStateOf(NoDeviceStatus.takeIf { accountRef == null }) }
     var loading by remember { mutableStateOf(false) }
     var working by remember { mutableStateOf(false) }
     var loaded by remember { mutableStateOf(false) }

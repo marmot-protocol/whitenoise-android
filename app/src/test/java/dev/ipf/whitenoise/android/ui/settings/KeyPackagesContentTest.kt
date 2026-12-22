@@ -24,6 +24,7 @@ import dev.ipf.marmotkit.DeviceSecurityStatusFfi
 import dev.ipf.marmotkit.KeyPackageSlotStatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -200,6 +201,18 @@ class KeyPackagesContentTest {
         composeRule.runOnIdle { assertEquals(2, actions) }
         composeRule.onNodeWithText(app.getString(R.string.key_package_other_relay)).assertExists()
         composeRule.onNodeWithContentDescription(app.getString(R.string.delete_key_package)).assertExists()
+    }
+
+    /** An account still being set up is not active, so nothing is read and the page must not claim to be checking. */
+    @Test fun deviceReadinessIsUnavailableWithoutAnActiveAccount() {
+        val appState = UiOtherFixtures.appState(app, activeAccountRef = null)
+        composeRule.setUiOtherContent {
+            Surface { KeyPackagesScreen(appState, onBack = {}, loadKeyPackages = { error("nothing to load") }) }
+        }
+        composeRule
+            .onNodeWithTag("key_packages.device_readiness")
+            .assert(hasText(app.getString(R.string.key_package_device_unavailable)))
+        composeRule.onNodeWithText(app.getString(R.string.key_package_device_checking)).assertDoesNotExist()
     }
 
     /** One device status holding [slots]. */
