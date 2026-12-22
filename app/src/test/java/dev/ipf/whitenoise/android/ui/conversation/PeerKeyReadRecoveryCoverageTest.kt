@@ -202,7 +202,9 @@ class PeerKeyReadRecoveryCoverageTest {
         )
     }
 
-    /** Verifies [PeerKeyObserver] reads through [loadPeerKeyPresentation] and [PeerKeyWarningCard] renders the callout. */
+    /**
+     * Verifies [PeerKeyObserver] reads through [loadPeerKeyPresentation] and [PeerKeyWarningCard] renders the callout.
+     */
     private fun verifyPeerKeyObserver(
         observerBody: String,
         loaderBody: String,
