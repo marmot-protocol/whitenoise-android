@@ -26,6 +26,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
+private const val TAG = "DMReplyWorker"
+
 internal sealed interface NotificationReplyInput {
     data class Encrypted(
         val reply: EncryptedNotificationReply,
@@ -48,6 +50,19 @@ private class ReplyAttemptContext(
     val retryStore: NotificationActionRetryStore,
     val retryKey: String,
 )
+
+/** Puts the unsent reply in its chat's draft. A reply holding a private key is dropped, never stored. */
+private suspend fun ReplyAttemptContext.saveReplyAsDraft(
+    context: Context,
+    replayed: Boolean,
+): Boolean {
+    val application = context as? WhiteNoiseApplication
+    if (application == null || OutgoingSecretDetector.detect(reply) != null) return false
+    return runCatchingCancellable {
+        application.appState.saveUnsentNotificationReply(action.target, completionKey, reply, replayed)
+    }.onFailure { Log.w(TAG, "notification_reply_draft_save_failed") }
+        .getOrDefault(false)
+}
 
 class NotificationReplyWorker(
     appContext: Context,
@@ -111,11 +126,8 @@ class NotificationReplyWorker(
             NotificationReplyAbandonedOutcome.Failure -> return resurfacedFailureResult(attempt)
             null -> Unit
         }
-        return if (inputData.getBoolean(KEY_DRAFT_ONLY, false)) {
-            refusedReplyResult(attempt)
-        } else {
-            executeReplyAttempt(application, attempt, reply)
-        }
+        if (inputData.getBoolean(KEY_DRAFT_ONLY, false)) return refusedReplyResult(attempt)
+        return executeReplyAttempt(application, attempt, reply)
     }
 
     /**
@@ -355,7 +367,7 @@ class NotificationReplyWorker(
         @StringRes notice: Int = R.string.toast_send_failed,
         knownUnsent: Boolean = !attempt.completionStore.hasStarted(attempt.completionKey),
     ): Result {
-        val savedAsDraft = knownUnsent && saveReplyAsDraft(attempt)
+        val savedAsDraft = knownUnsent && attempt.saveReplyAsDraft(applicationContext, replayed = runAttemptCount > 0)
         // Only persist the abandon marker once we're actually giving up (off the
         // worker thread); if it can't be recorded, retry encrypted work to preserve crash recovery.
         val persisted =
@@ -380,21 +392,6 @@ class NotificationReplyWorker(
             if (savedAsDraft) R.string.notification_reply_saved_as_draft else notice,
         )
         return Result.failure()
-    }
-
-    /** Puts the unsent reply in its chat's draft. A reply holding a private key is dropped, never stored. */
-    private suspend fun saveReplyAsDraft(attempt: ReplyAttemptContext): Boolean {
-        val application = applicationContext as? WhiteNoiseApplication
-        if (application == null || OutgoingSecretDetector.detect(attempt.reply) != null) return false
-        return runCatchingCancellable {
-            application.appState.saveUnsentNotificationReply(
-                target = attempt.action.target,
-                requestKey = attempt.completionKey,
-                text = attempt.reply,
-                replayed = runAttemptCount > 0,
-            )
-        }.onFailure { Log.w(TAG, "notification_reply_draft_save_failed") }
-            .getOrDefault(false)
     }
 
     /** Clears Android's direct-reply lifetime extension via same-generation re-post, then cancels matching cards. */
@@ -443,7 +440,6 @@ class NotificationReplyWorker(
     }
 
     companion object {
-        private const val TAG = "DMReplyWorker"
         private const val KEY_LEGACY_REPLY = "reply"
         private const val KEY_REPLY_IV = "reply_iv"
         private const val KEY_REPLY_CIPHERTEXT = "reply_ciphertext"

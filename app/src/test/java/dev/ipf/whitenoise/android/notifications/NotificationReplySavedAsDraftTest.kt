@@ -8,6 +8,7 @@ import androidx.annotation.StringRes
 import androidx.core.app.RemoteInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
+import androidx.work.Data
 import androidx.work.ListenableWorker
 import androidx.work.ListenableWorker.Result
 import androidx.work.WorkInfo
@@ -299,10 +300,10 @@ class NotificationReplySavedAsDraftTest {
     ) = assertEquals(context.getString(notice), ShadowToast.getTextOfLatestToast())
 
     /** The input WorkManager stored for [id], as a restarted process would read it. */
-    private fun queuedInput(id: UUID) =
-        checkNotNull(
-            WorkManagerImpl.getInstance(context).workDatabase.workSpecDao().getWorkSpec(id.toString()),
-        ).input
+    private fun queuedInput(id: UUID): Data {
+        val database = WorkManagerImpl.getInstance(context).workDatabase
+        return checkNotNull(database.workSpecDao().getWorkSpec(id.toString())).input
+    }
 
     /** Runs one attempt of a reply that was accepted while the app was unlocked. */
     private suspend fun runAcceptedReply(
