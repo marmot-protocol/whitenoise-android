@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.settings
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,6 +68,7 @@ internal data class KeyPackagesState(
     val actionsEnabled: Boolean,
     val packageActionsEnabled: Boolean,
     val showLoadingIndicator: Boolean,
+    val showDeletingIndicator: Boolean = false,
     val showRefreshError: Boolean = false,
     val packageCount: Int,
 )
@@ -78,6 +81,7 @@ internal fun keyPackagesState(
     working: Boolean,
     packageCount: Int,
     refreshFailed: Boolean = false,
+    deleting: Boolean = false,
 ): KeyPackagesState =
     KeyPackagesState(
         sections =
@@ -90,6 +94,7 @@ internal fun keyPackagesState(
         actionsEnabled = hasActiveAccount && !loading && !working,
         packageActionsEnabled = !working,
         showLoadingIndicator = loading,
+        showDeletingIndicator = deleting,
         showRefreshError = refreshFailed,
         packageCount = packageCount,
     )
@@ -139,10 +144,10 @@ internal fun KeyPackagesScreen(
     }
 }
 
-/** Owns one account generation so a switch cancels inventory loads and deletion work. */
+/** Owns one account generation so a switch cancels inventory loads, while mutations run in the app scope. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@Suppress("LongMethod") // One account-keyed owner keeps mutation and reload cancellation atomic.
+@Suppress("LongMethod") // One account-keyed owner keeps mutation state and reloads together.
 private fun KeyPackagesScreenForAccount(
     appState: WhiteNoiseAppState,
     accountRef: String?,
@@ -157,7 +162,9 @@ private fun KeyPackagesScreenForAccount(
     var relayEvents by remember { mutableStateOf<List<AccountKeyPackageRelayEventFfi>>(emptyList()) }
     var deviceSecurityStatus by remember { mutableStateOf<DeviceSecurityStatusFfi?>(null) }
     var loading by remember { mutableStateOf(false) }
-    var working by remember { mutableStateOf(false) }
+    var publishing by remember { mutableStateOf(false) }
+    val deletion = remember(appState, accountRef) { appState.keyPackageDeletionState(accountRef) }
+    var reloadedDeletions by remember { mutableIntStateOf(deletion.acknowledged) }
     var loaded by remember { mutableStateOf(false) }
     var refreshFailed by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<AccountKeyPackageFfi?>(null) }
@@ -186,11 +193,24 @@ private fun KeyPackagesScreenForAccount(
         }
     }
 
-    LaunchedEffect(accountRef) { if (accountRef != null) reload() }
+    // An acknowledged deletion replaces a load still in flight, whose result would list the deleted package.
+    val acknowledgedDeletions = deletion.acknowledged
+    LaunchedEffect(accountRef, acknowledgedDeletions) {
+        if (accountRef != null) reload(refreshFromNetwork = acknowledgedDeletions != reloadedDeletions)
+        reloadedDeletions = acknowledgedDeletions
+    }
 
     val records = inventory.map { it.record }
     val state =
-        keyPackagesState(accountRef != null, loaded, loading, working, records.relayBacked().size, refreshFailed)
+        keyPackagesState(
+            hasActiveAccount = accountRef != null,
+            loaded = loaded,
+            loading = loading,
+            working = publishing || deletion.running || acknowledgedDeletions != reloadedDeletions,
+            packageCount = records.relayBacked().size,
+            refreshFailed = refreshFailed,
+            deleting = deletion.running,
+        )
     KeyPackagesContent(
         state = state,
         packages = records,
@@ -200,12 +220,12 @@ private fun KeyPackagesScreenForAccount(
         onBack = onBack,
         onRefresh = { scope.launch { reload(refreshFromNetwork = true) } },
         onRepublish = {
-            appState.launchKeyPackagePublication(accountRef, scope, { working = it }, ::reload) {
+            appState.launchKeyPackagePublication(accountRef, scope, { publishing = it }, ::reload) {
                 appState.republishKeyPackage(it)
             }
         },
         onPublishNew = {
-            appState.launchKeyPackagePublication(accountRef, scope, { working = it }, ::reload) {
+            appState.launchKeyPackagePublication(accountRef, scope, { publishing = it }, ::reload) {
                 appState.publishNewKeyPackage(it)
             }
         },
@@ -213,34 +233,45 @@ private fun KeyPackagesScreenForAccount(
     )
 
     pendingDelete?.let { kp ->
-        ConfirmDialog(
-            title = stringResource(R.string.delete_key_package_question),
-            message = stringResource(R.string.delete_key_package_help),
-            confirmLabel = stringResource(R.string.delete),
+        DeleteKeyPackageDialog(
+            kp = kp,
             onConfirm = {
-                launchKeyPackageDeletion(
-                    target = pendingDelete,
-                    accountRef = accountRef,
-                    scope = scope,
-                    clearPending = { pendingDelete = null },
-                    setWorking = { working = it },
-                    deleteKeyPackage = deleteKeyPackage,
-                    reload = { reload(refreshFromNetwork = true) },
-                )
+                pendingDelete = null
+                if (accountRef != null) {
+                    deletion.launch(appState::launchMutation) {
+                        deleteKeyPackage(accountRef, kp.eventIdHex, kp.sourceRelays)
+                    }
+                }
             },
             onDismiss = { pendingDelete = null },
-            destructive = true,
-            confirmModifier =
-                Modifier.explainOnLongPress(R.string.delete, R.string.explanation_relays_key_package_delete_confirm),
-            identity = {
-                Text(
-                    stringResource(R.string.event_value, IdentityFormatter.short(kp.eventIdHex)),
-                    fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            },
         )
     }
+}
+
+/** Asks for confirmation before [kp] is deleted from its relays. */
+@Composable
+private fun DeleteKeyPackageDialog(
+    kp: AccountKeyPackageFfi,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ConfirmDialog(
+        title = stringResource(R.string.delete_key_package_question),
+        message = stringResource(R.string.delete_key_package_help),
+        confirmLabel = stringResource(R.string.delete),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        destructive = true,
+        confirmModifier =
+            Modifier.explainOnLongPress(R.string.delete, R.string.explanation_relays_key_package_delete_confirm),
+        identity = {
+            Text(
+                stringResource(R.string.event_value, IdentityFormatter.short(kp.eventIdHex)),
+                fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        },
+    )
 }
 
 /** Concurrent reload outcome combining KeyPackage inventory, device security status, and relay events. */
@@ -266,31 +297,6 @@ private suspend fun loadKeyPackagesSnapshot(
         val events = async { runCatchingCancellable { loadRelayEvents(refreshFromNetwork) } }
         KeyPackagesReloadSnapshot(inventory.await(), status.await(), events.await())
     }
-
-/** Runs validated relay KeyPackage deletion and reloads the screen upon confirmed removal. */
-private fun launchKeyPackageDeletion(
-    target: AccountKeyPackageFfi?,
-    accountRef: String?,
-    scope: CoroutineScope,
-    clearPending: () -> Unit,
-    setWorking: (Boolean) -> Unit,
-    deleteKeyPackage: suspend (accountRef: String, eventIdHex: String, sourceRelays: List<String>) -> Boolean,
-    reload: suspend () -> Unit,
-) {
-    val validated = target?.takeIf { it.isRelayDeletionTarget() } ?: return
-    val owner = accountRef ?: return
-    clearPending()
-    setWorking(true)
-    scope.launch {
-        try {
-            if (deleteKeyPackage(owner, validated.eventIdHex, validated.sourceRelays)) {
-                reload()
-            }
-        } finally {
-            setWorking(false)
-        }
-    }
-}
 
 /** Publication controls and real inventory in the prototype's Published and Retained Local Material groups. */
 @Composable
@@ -347,29 +353,36 @@ internal fun KeyPackagesContent(
         SettingsList {
             item { SettingsSection(stringResource(R.string.publishing)) }
             item(key = "search.KeyPackages.publishing") { PublishingActions(state, onRepublish, onPublishNew) }
+            if (state.showDeletingIndicator) {
+                item { KeyPackagesProgress(R.string.delete_key_package, "key_packages.deleting") }
+            }
             if (state.showLoadingIndicator) {
-                item {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Text(
-                            stringResource(
-                                R.string.developer_work_status,
-                                stringResource(R.string.developer_refresh_packages),
-                                stringResource(R.string.developer_work_running),
-                            ),
-                            modifier =
-                                Modifier
-                                    .testTag("key_packages.loading")
-                                    .semantics { liveRegion = LiveRegionMode.Polite },
-                        )
-                    }
-                }
+                item { KeyPackagesProgress(R.string.developer_refresh_packages, "key_packages.loading") }
             }
             if (state.showRefreshError) {
                 item { SettingsExplainer(stringResource(R.string.key_packages_refresh_failed_preserved)) }
             }
             keyPackageInventoryItems(state, presentation, relayEvents, onDelete)
         }
+    }
+}
+
+/** Shows that the work named [label] is running, and announces it to screen readers. */
+@Composable
+private fun KeyPackagesProgress(
+    @StringRes label: Int,
+    tag: String,
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)) {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        Text(
+            stringResource(
+                R.string.developer_work_status,
+                stringResource(label),
+                stringResource(R.string.developer_work_running),
+            ),
+            modifier = Modifier.testTag(tag).semantics { liveRegion = LiveRegionMode.Polite },
+        )
     }
 }
 

@@ -42,6 +42,24 @@
         ]
       },
       {
+        "surface": "DeleteKeyPackageDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",
+        "anchor": "fun DeleteKeyPackageDialog(",
+        "test_ids": [
+          "ACC-016",
+          "ACC-018"
+        ]
+      },
+      {
+        "surface": "KeyPackagesProgress",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",
+        "anchor": "fun KeyPackagesProgress(",
+        "test_ids": [
+          "ACC-016",
+          "ACC-018"
+        ]
+      },
+      {
         "surface": "PublishingActions",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",
         "anchor": "fun PublishingActions(",
@@ -209,6 +227,14 @@
         "anchor": "R.string.explanation_relays_key_packages_republish",
         "test_ids": [
           "SET-056"
+        ]
+      },
+      {
+        "surface": "R.string.delete_key_package",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",
+        "anchor": "R.string.delete_key_package",
+        "test_ids": [
+          "ACC-018"
         ]
       }
     ]
