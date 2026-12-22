@@ -42,9 +42,9 @@
         ]
       },
       {
-        "surface": "DeleteKeyPackageDialog",
+        "surface": "KeyPackageEventLabel",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",
-        "anchor": "fun DeleteKeyPackageDialog(",
+        "anchor": "fun KeyPackageEventLabel(",
         "test_ids": [
           "ACC-016",
           "ACC-018"

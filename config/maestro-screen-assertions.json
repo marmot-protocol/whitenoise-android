@@ -5217,12 +5217,6 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",
-      "symbol": "DeleteKeyPackageDialog",
-      "bindings": [],
-      "remaining": "No Maestro flow opens the KeyPackage delete confirmation. Its confirm action deletes from real relays. KeyPackagesDeletionFlowTest drives it with a fake deletion, and ACC-016 and ACC-018 keep the manual checks."
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",
       "symbol": "KeyPackagesScreen",
       "bindings": [
         {

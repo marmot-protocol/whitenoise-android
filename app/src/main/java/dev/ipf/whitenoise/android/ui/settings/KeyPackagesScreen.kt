@@ -169,9 +169,8 @@ private fun KeyPackagesScreenForAccount(
 
     /** Reloads all three reads concurrently, keeps prior data on failure and drops a result a newer reload replaced. */
     suspend fun reload(refreshFromNetwork: Boolean = false) {
-        val turn = reloads.begin()
-        try {
-            val loadedSnapshot =
+        val loadedSnapshot =
+            reloads.runNewest {
                 loadKeyPackagesSnapshot(
                     refreshFromNetwork,
                     deviceSecurityStatus,
@@ -179,17 +178,14 @@ private fun KeyPackagesScreenForAccount(
                     loadDeviceSecurityStatus,
                     loadRelayEvents,
                 )
-            if (!reloads.isNewest(turn)) return
-            loadedSnapshot.inventory.onSuccess {
-                inventory = it
-                loaded = true
-            }
-            deviceSecurityStatus = loadedSnapshot.status.status
-            loadedSnapshot.events.onSuccess { relayEvents = it }
-            refreshFailed = loadedSnapshot.failed
-        } finally {
-            reloads.end(turn)
+            } ?: return
+        loadedSnapshot.inventory.onSuccess {
+            inventory = it
+            loaded = true
         }
+        deviceSecurityStatus = loadedSnapshot.status.status
+        loadedSnapshot.events.onSuccess { relayEvents = it }
+        refreshFailed = loadedSnapshot.failed
     }
 
     // An acknowledged deletion replaces any load still in flight, whose result would list the deleted package.
@@ -232,44 +228,32 @@ private fun KeyPackagesScreenForAccount(
     )
 
     pendingDelete?.let { kp ->
-        DeleteKeyPackageDialog(
-            kp = kp,
+        ConfirmDialog(
+            title = stringResource(R.string.delete_key_package_question),
+            message = stringResource(R.string.delete_key_package_help),
+            confirmLabel = stringResource(R.string.delete),
             onConfirm = {
                 pendingDelete = null
-                if (accountRef != null) {
-                    deletion.launch(appState::launchMutation) {
-                        deleteKeyPackage(accountRef, kp.eventIdHex, kp.sourceRelays)
-                    }
+                deletion.launch(appState::launchMutation) {
+                    accountRef != null && deleteKeyPackage(accountRef, kp.eventIdHex, kp.sourceRelays)
                 }
             },
             onDismiss = { pendingDelete = null },
+            destructive = true,
+            confirmModifier =
+                Modifier.explainOnLongPress(R.string.delete, R.string.explanation_relays_key_package_delete_confirm),
+            identity = { KeyPackageEventLabel(kp) },
         )
     }
 }
 
-/** Asks for confirmation before [kp] is deleted from its relays. */
+/** Names the published event the delete confirmation is about. */
 @Composable
-private fun DeleteKeyPackageDialog(
-    kp: AccountKeyPackageFfi,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    ConfirmDialog(
-        title = stringResource(R.string.delete_key_package_question),
-        message = stringResource(R.string.delete_key_package_help),
-        confirmLabel = stringResource(R.string.delete),
-        onConfirm = onConfirm,
-        onDismiss = onDismiss,
-        destructive = true,
-        confirmModifier =
-            Modifier.explainOnLongPress(R.string.delete, R.string.explanation_relays_key_package_delete_confirm),
-        identity = {
-            Text(
-                stringResource(R.string.event_value, IdentityFormatter.short(kp.eventIdHex)),
-                fontFamily = FontFamily.Monospace,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        },
+private fun KeyPackageEventLabel(kp: AccountKeyPackageFfi) {
+    Text(
+        stringResource(R.string.event_value, IdentityFormatter.short(kp.eventIdHex)),
+        fontFamily = FontFamily.Monospace,
+        style = MaterialTheme.typography.bodySmall,
     )
 }
 
@@ -281,18 +265,15 @@ private class KeyPackagesReloads {
     var loading by mutableStateOf(false)
         private set
 
-    /** Starts a reload that replaces every earlier one, and returns its turn. */
-    fun begin(): Int {
+    /** Runs [load] in place of every earlier reload, and returns null when a later one replaced it meanwhile. */
+    suspend fun <T : Any> runNewest(load: suspend () -> T): T? {
+        val turn = ++newest
         loading = true
-        return ++newest
-    }
-
-    /** Tells whether no later reload began after [turn]. */
-    fun isNewest(turn: Int): Boolean = turn == newest
-
-    /** Ends the loading state unless a later reload is still running. */
-    fun end(turn: Int) {
-        if (isNewest(turn)) loading = false
+        try {
+            return load().takeIf { turn == newest }
+        } finally {
+            if (turn == newest) loading = false
+        }
     }
 }
 
