@@ -394,13 +394,20 @@ private fun ConversationController.logGroupRosterInvariant(
     )
 }
 
-/** Only valid full details can acknowledge profile edits. A members-only refresh has no profile of its own. */
+/** An agreeing point read cannot rule out older records still queued on the group-state stream. */
 private fun ConversationController.resolveGroupDetails(details: GroupDetailsFfi): GroupRosterResolution {
     val resolution = resolveAuthoritativeGroupRoster(details, conversationAccountIdHex)
     if (resolution.invariant != null) return resolution
     val applied = resolution.applied
-    val profile = reconcileLocalGroupProfile(applied.group)
-    return if (profile === applied.group) resolution else resolution.copy(applied = applied.copy(group = profile))
+    val group = applied.group
+    val name = localGroupNames.reconcileRecord(group.groupIdHex, group.name)
+    val description = localGroupDescriptions.reconcileRecord(group.groupIdHex, group.description)
+    return if (name == group.name && description == group.description) {
+        resolution
+    } else {
+        val profile = group.copy(name = name, description = description)
+        resolution.copy(applied = applied.copy(group = profile))
+    }
 }
 
 /** Returns whether committed details were applied, invalidating any roster refresh launched earlier. */

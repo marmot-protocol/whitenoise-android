@@ -191,25 +191,43 @@ class GroupRenameChatListProjectionTest {
             conversation.refreshMembers()
             assertTrue(conversation.membersVerified)
             assertTrue(conversation.refreshManagementState())
-            flushChatListRecompute()
-            assertEquals(NEW_NAME, conversation.group.name)
-            assertEquals("New details", conversation.group.description)
-            val edited = chats.items.single().group
-            assertEquals(NEW_NAME, edited.name)
-            assertEquals("New details", edited.description)
+            assertProfile(conversation, chats, NEW_NAME, "New details")
             assertEquals(snapshot.managementState, conversation.managementState)
+
+            val saved = conversation.group
+            snapshot = snapshot.copy(details = details.copy(group = saved))
+            assertTrue(conversation.refreshManagementState())
+            conversation.applyGroupStateForTest(old)
+            conversation.refreshMembers()
+            assertProfile(conversation, chats, NEW_NAME, "New details")
+
+            // After stream agreement even an intentional remote revert must win.
+            conversation.applyGroupStateForTest(saved)
+            conversation.applyGroupStateForTest(old)
+            conversation.refreshMembers()
+            assertProfile(conversation, chats, OLD_NAME, "Old details")
 
             val remote = old.copy(name = REMOTE_NAME, description = "Remote details")
             snapshot = snapshot.copy(details = details.copy(group = remote))
             assertTrue(conversation.refreshManagementState())
-            flushChatListRecompute()
-            assertEquals(REMOTE_NAME, conversation.group.name)
-            assertEquals("Remote details", conversation.group.description)
-            val refreshed = chats.items.single().group
-            assertEquals(REMOTE_NAME, refreshed.name)
-            assertEquals("Remote details", refreshed.description)
+            assertProfile(conversation, chats, REMOTE_NAME, "Remote details")
             chats.onCleared()
         }
+
+    /** Checks both surfaces after the chat list has projected the latest conversation update. */
+    private fun assertProfile(
+        conversation: ConversationController,
+        chats: ChatsController,
+        name: String,
+        description: String,
+    ) {
+        flushChatListRecompute()
+        assertEquals(name, conversation.group.name)
+        assertEquals(description, conversation.group.description)
+        val projected = chats.items.single().group
+        assertEquals(name, projected.name)
+        assertEquals(description, projected.description)
+    }
 
     /** A pre-rename snapshot still in flight cannot restore the old name in either surface. */
     @Test

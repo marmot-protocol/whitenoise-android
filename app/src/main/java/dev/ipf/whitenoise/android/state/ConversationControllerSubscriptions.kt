@@ -419,16 +419,11 @@ private suspend fun ConversationController.settleInitialGroupMetadata(
     return groupStream
 }
 
-/** Applies pending edits only to native profile readbacks, never to a roster reusing the displayed profile. */
-internal fun ConversationController.reconcileLocalGroupProfile(incoming: AppGroupRecordFfi): AppGroupRecordFfi {
-    val named = localGroupNames.reconciled(incoming)
-    val description = localGroupDescriptions.reconcile(named.groupIdHex, named.description)
-    return if (description == named.description) named else named.copy(description = description)
-}
-
 /** Applies a canonical group update while retaining only a still-unresolved stale action fence. */
 internal fun ConversationController.applyGroupState(incoming: AppGroupRecordFfi) {
-    val update = reconcileLocalGroupProfile(incoming)
+    val named = localGroupNames.reconciled(incoming)
+    val description = localGroupDescriptions.reconcile(named.groupIdHex, named.description)
+    val update = if (description == named.description) named else named.copy(description = description)
     val previousGroup = group
     if (update.leaveBlocked) observedBlockedLeave = true
     if (update.selfMembership.isGroupEviction()) {
