@@ -46,10 +46,11 @@ internal fun ObserveAgentSettlements(
 ) {
     val account = controller.conversationAccountRef ?: return
     val group = controller.group.groupIdHex
+    ClearClosedQuestionDrafts(controller, account, rows)
     val taskInputs =
         remember(rows) {
             rows.mapNotNull { row ->
-                if (row.agentItem?.state in OPEN_STATES) row.subagentTaskInput() else null
+                if (row.agentItem?.state in OPEN_AGENT_STATES) row.subagentTaskInput() else null
             }
         }
     val subagentIds =
@@ -231,7 +232,7 @@ private fun requestTarget(
     isSubagent: (TimelineMessageRecordFfi) -> Boolean,
 ): AgentRequestTarget? {
     val unavailable = row.deleted || row.invalidationStatus != null
-    val item = row.agentItem?.takeUnless { unavailable || it.state !in OPEN_STATES } ?: return null
+    val item = row.agentItem?.takeUnless { unavailable || it.state !in OPEN_AGENT_STATES } ?: return null
     val canAct =
         when (item.itemType) {
             "session" -> !item.session.isNullOrBlank()
@@ -247,7 +248,7 @@ private fun ConversationController.presentAgentDeliveryFailure() {
     presentConversationTransient(R.string.agent_request_failed, TransientNoticeKind.Information)
 }
 
-private val OPEN_STATES = setOf(AgentItemStateFfi.RUNNING, AgentItemStateFfi.WAITING)
+internal val OPEN_AGENT_STATES = setOf(AgentItemStateFfi.RUNNING, AgentItemStateFfi.WAITING)
 private const val STREAM_RETRY_MS = 1_000L
 private const val MAX_STREAM_RETRY_MS = 8_000L
 private const val AGENT_DELIVERY_CHECK_MILLIS = 15_000L

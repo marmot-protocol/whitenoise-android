@@ -1,0 +1,35 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionDrafts.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "rememberQuestionDraft",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionDrafts.kt",
+        "anchor": "fun rememberQuestionDraft(",
+        "test_ids": [
+          "CON-110"
+        ]
+      },
+      {
+        "surface": "ClearClosedQuestionDrafts",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionDrafts.kt",
+        "anchor": "fun ClearClosedQuestionDrafts(",
+        "test_ids": [
+          "CON-110"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Kept answers end with their account or chat",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionDrafts.kt",
+        "anchor": "fun forgetAccount(",
+        "test_ids": [
+          "CON-110"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

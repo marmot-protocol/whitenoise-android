@@ -56,9 +56,10 @@ internal fun AgentQuestionCard(
     modifier: Modifier = Modifier,
 ) {
     val question = item.body as? AgentItemBody.Question ?: return
-    val selections = rememberQuestionSelections(item.rowId, question)
+    val draft = actions.questionDraft ?: remember(item.rowId) { AgentQuestionDraft() }
+    val selections = rememberQuestionSelections(item.rowId, question, draft)
     val selected = selections.selected
-    val fields = rememberQuestionFields(item.rowId, question)
+    val fields = rememberQuestionFields(item.rowId, question, draft)
     val typed = fields.mapValues { (_, field) -> field.text.toString() }
     val mode = agentQuestionCardMode(question, actions)
     if (mode.hasSecretTextInput) SecureSecretSurface()
