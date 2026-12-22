@@ -7,6 +7,8 @@ import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.marmotkit.MarkdownListItemFfi
 import dev.ipf.marmotkit.MarkdownListKindFfi
 import dev.ipf.whitenoise.android.ui.linkFixture
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdParagraphDoc
 
 /** Mirrors the shapes a tester actually reads aloud: a heading, emphasis, inline code, a link, a list, and a quote. */
 internal fun richPaintDocument() =
@@ -66,24 +68,10 @@ internal fun richPaintDocument() =
     )
 
 /** Keeps tokenized and untokenized production-row fixtures on the same document shapes. */
-internal fun emptyPaintDocument() =
-    MarkdownDocumentFfi(
-        truncated = false,
-        blankLinesBefore = byteArrayOf(),
-        blocks = emptyList(),
-    )
+internal fun emptyPaintDocument() = mdDoc()
 
-internal fun plainPaintDocument(text: String) =
-    MarkdownDocumentFfi(
-        truncated = false,
-        blankLinesBefore = byteArrayOf(),
-        blocks =
-            listOf(
-                MarkdownBlockFfi.Paragraph(
-                    inlines = listOf(MarkdownInlineFfi.Text(text)),
-                ),
-            ),
-    )
+/** Supplies the single text block used to locate spoken ranges on a production row. */
+internal fun plainPaintDocument(text: String) = mdParagraphDoc(text)
 
 /** Builds a received message record whose plain-text body is painted as a speakable document. */
 internal fun speakablePaintRecord(

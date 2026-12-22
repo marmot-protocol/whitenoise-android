@@ -85,6 +85,31 @@ class ChatListInlineConnectivityLayoutTest {
         composeRule.onNodeWithText(context.getString(R.string.connectivity_connecting)).assertIsDisplayed()
     }
 
+    /** Each visible status centers its glyph and label together across the full bar. */
+    @Test fun visibleConnectivityStatesCenterAcrossTheBarWithOneAccount() {
+        val connectivityState = mutableStateOf(ConnectivityBannerState.Hidden)
+        composeRule.setUiOtherContent {
+            ChatListTopBarConnectivityHarness(
+                connectivityState = connectivityState.value,
+                appState = remember { testAppState() },
+            )
+        }
+        val statusLabels =
+            mapOf(
+                ConnectivityBannerState.Connecting to R.string.connectivity_connecting,
+                ConnectivityBannerState.CatchingUp to R.string.connectivity_catching_up,
+                ConnectivityBannerState.JustConnected to R.string.connectivity_connected,
+                ConnectivityBannerState.Offline to R.string.connectivity_offline,
+            )
+        val bar = composeRule.onNodeWithTag(CHAT_LIST_TOP_BAR_TAG).fetchSemanticsNode().boundsInRoot
+        for ((state, label) in statusLabels) {
+            composeRule.runOnUiThread { connectivityState.value = state }
+            composeRule.onNodeWithText(context.getString(label)).assertIsDisplayed()
+            val status = composeRule.onNodeWithTag(CHAT_LIST_INLINE_CONNECTIVITY_TAG).fetchSemanticsNode().boundsInRoot
+            assertEquals(state.name, bar.center.x, status.center.x, POSITION_TOLERANCE)
+        }
+    }
+
     @Test fun connectingIndicatorKeepsMinimumGapAfterSingleAccountAvatar() {
         renderConnectingTopBar(accountCount = 1)
         val activeAccountAvatar =
@@ -159,6 +184,18 @@ class ChatListInlineConnectivityLayoutTest {
         assertTrue("connectivity must not overlap search", connectivityBounds.right <= searchBounds.left)
     }
 
+    /** A narrow pane keeps the glyph accessible when its visible label no longer fits. */
+    @Test
+    @Config(qualifiers = "w220dp-h780dp-mdpi")
+    fun narrowPaneShowsConnectivityGlyphWithAccessibleLabel() {
+        renderConnectingTopBar(accountCount = 5)
+        val label = context.getString(R.string.connectivity_connecting)
+        composeRule.onNodeWithContentDescription(label).assertIsDisplayed()
+        composeRule.onNodeWithText(label).assertDoesNotExist()
+        val avatars = composeRule.onNodeWithTag(QUICK_SWITCH_TAG).fetchSemanticsNode().boundsInRoot
+        assertMinimumAvatarConnectivityGap(avatars.right)
+    }
+
     @Test fun offlineStateRendersInlineWithoutShiftingContentBelowTopBar() {
         val connectivityState = mutableStateOf(ConnectivityBannerState.Hidden)
         composeRule.setUiOtherContent {
@@ -205,6 +242,12 @@ class ChatListInlineConnectivityLayoutTest {
                 .assertIsDisplayed()
                 .fetchSemanticsNode()
                 .boundsInRoot
+        val avatarBounds =
+            composeRule
+                .onNodeWithTag(QUICK_SWITCH_TAG)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .boundsInRoot
         val searchBounds =
             composeRule
                 .onNodeWithContentDescription(context.getString(R.string.chat_list_search_open))
@@ -212,10 +255,12 @@ class ChatListInlineConnectivityLayoutTest {
                 .fetchSemanticsNode()
                 .boundsInRoot
         composeRule.onNodeWithText(context.getString(R.string.connectivity_offline)).assertIsDisplayed()
-        val indicatorsAreDisjoint =
-            offlineBounds.right <= searchBounds.left ||
-                offlineBounds.left >= searchBounds.right
-        assertTrue("offline status must not overlap search", indicatorsAreDisjoint)
+        val minimumGap = with(composeRule.density) { 12.dp.toPx() }
+        assertTrue("offline status must not overlap search", searchBounds.right <= offlineBounds.left)
+        assertTrue(
+            "RTL avatar cluster must keep at least 12.dp before connectivity status",
+            avatarBounds.left - offlineBounds.right >= minimumGap - POSITION_TOLERANCE,
+        )
     }
 
     @Test fun hidingConnectivityRetainsLastVisibleLabelWhileFadingOut() {

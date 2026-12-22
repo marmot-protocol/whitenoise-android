@@ -1146,9 +1146,10 @@ internal fun MainShell(
         selectedConversationSurfaceState,
         selectedChatOpenContext.notificationOpenRequestId,
     )
-    val searchNavigationOwner = {
-        shellStateHolder.shellNavigator.searchOwner(chatListOwner(), globalSearch, selectedConversationSurfaceState)
-    }
+    // Chat-list callbacks read the open chat through these: capturing it would compose the list on every open (#5987).
+    val latestSurfaceState by rememberUpdatedState(selectedConversationSurfaceState)
+    val searchNavigationOwner =
+        shellStateHolder.shellNavigator.rememberSearchOwner(::chatListOwner, globalSearch, latestSurfaceState)
     val conversationTimelineVisibility = remember { ConversationTimelineVisibilityOwner<ConversationController>() }
     val currentConversationTimelineOwner by rememberUpdatedState(selectedConversationController)
     val currentConversationTimelineRequestId by
@@ -1458,6 +1459,7 @@ internal fun MainShell(
                 withFrameNanos { }
                 displacedConversationControllers.removeAll(displacedControllers)
             }
+            val latestTransitionContent by rememberUpdatedState(transitionContent)
             // One movable list route, so its screen state survives moving between the side pane and the
             // full-width slot when the window crosses the two-pane width.
             val mainRoute: @Composable () -> Unit = {
@@ -1574,13 +1576,11 @@ internal fun MainShell(
                                         if (chatListOwner() != null && (!sameConversation || focusMessageId != null)) {
                                             if (sameConversation) {
                                                 // Reveal the transcript while keeping the open chat's read ownership.
-                                                selectedConversationSurfaceState.showDetails.value = false
-                                                selectedConversationSurfaceState.showComposerSettings.value = false
-                                                shellNav(ShellNavEvent.CloseChatDetailsScreens)
+                                                latestSurfaceState.revealTranscript(shellStateHolder)
                                                 val traceId = selectedChatOpenContext.notificationRouteTraceRequestId
                                                 finishAbandonedNotificationOpen(traceId)
                                             } else if (twoPane) {
-                                                transitionContent?.let(::backOutOfConversation)
+                                                latestTransitionContent?.let(::backOutOfConversation)
                                             }
                                             commitExplicitConversationOpen(item.group.groupIdHex)
                                             openChatFromList(

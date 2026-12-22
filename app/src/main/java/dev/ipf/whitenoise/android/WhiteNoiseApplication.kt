@@ -164,12 +164,22 @@ open class WhiteNoiseApplication :
         createRecentEmojiRecentsOwner()
     }
 
-    internal val customEmojiStore by lazy {
-        CustomEmojiStore(File(filesDir, CustomEmojiStore.DIRECTORY)) {
-            dev.ipf.whitenoise.android.ui
-                .customEmojiDomain(this)
+    private val customEmojiStoreDelegate =
+        lazy {
+            CustomEmojiStore(File(filesDir, CustomEmojiStore.DIRECTORY)) {
+                dev.ipf.whitenoise.android.ui
+                    .customEmojiDomain(this)
+            }
         }
-    }
+    internal val customEmojiStore: CustomEmojiStore by customEmojiStoreDelegate
+
+    /** Returns the custom emoji store only if already initialized, so trims never touch disk when cold. */
+    internal fun initializedCustomEmojiStore(): CustomEmojiStore? =
+        if (customEmojiStoreDelegate.isInitialized()) {
+            customEmojiStore
+        } else {
+            null
+        }
 
     internal val builtinEmojiSetChoices by lazy { BuiltinEmojiSetChoices(this) }
 
@@ -342,6 +352,7 @@ open class WhiteNoiseApplication :
             .trimMemory(trim)
         dev.ipf.whitenoise.android.ui.EmojiData
             .trimMemory(trim)
+        initializedCustomEmojiStore()?.trimMemory(trim)
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .trimMemory(uiHidden = uiHidden)
         initializedAppState()?.trimPresentationMemory(trim)

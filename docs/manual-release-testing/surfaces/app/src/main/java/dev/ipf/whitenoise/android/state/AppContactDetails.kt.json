@@ -8,6 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppContactDetails.kt",
         "anchor": "fun contactAvatarSource(",
         "test_ids": [
+          "ACC-007",
           "PRO-008"
         ]
       }

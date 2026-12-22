@@ -4,12 +4,10 @@ import android.content.Context
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
-import dev.ipf.marmotkit.ChatListMessagePreviewFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 
@@ -75,28 +73,14 @@ internal object ChatRowPortFixtures {
                 pendingConfirmation = pending,
                 conversationKind = ChatConversationKindFfi.GROUP,
                 lastMessage =
-                    ChatListMessagePreviewFfi(
-                        retentionSeconds = null,
-                        retentionExpiresAt = null,
+                    StateRecords.chatListPreview(
                         messageIdHex = "message-row-fixture",
                         sender = "b".repeat(64),
                         senderDisplayName = "Test peer",
                         plaintext = preview,
-                        contentTokens =
-                            MarkdownDocumentFfi(
-                                blocks = emptyList(),
-                                truncated = false,
-                                blankLinesBefore = ByteArray(0),
-                            ),
-                        kind = 9uL,
                         timelineAt = (System.currentTimeMillis() / 1000).toULong(),
                         deleted = deletedLastMessage,
-                        deletionSource = DeletionSourceFfi.UNKNOWN,
-                        attachmentKind = null,
-                        attachmentCount = 0u,
-                        groupSystem = null,
                         deliveryState = delivery,
-                        sticker = null,
                     ),
             )
         return ChatListItem(group, null, null, 3, null, projection = projected)
