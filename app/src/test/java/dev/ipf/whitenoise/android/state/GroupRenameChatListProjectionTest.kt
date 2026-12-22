@@ -207,6 +207,8 @@ class GroupRenameChatListProjectionTest {
             conversation.refreshMembers()
             assertProfile(conversation, chats, OLD_NAME, "Old details")
 
+            // A different remote edit can also supersede a fresh save before stream agreement.
+            assertTrue(conversation.updateGroupProfile(NEW_NAME, "New details"))
             val remote = old.copy(name = REMOTE_NAME, description = "Remote details")
             snapshot = snapshot.copy(details = details.copy(group = remote))
             assertTrue(conversation.refreshManagementState())
