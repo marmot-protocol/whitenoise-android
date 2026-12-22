@@ -86,8 +86,8 @@ internal fun publishDiskCacheRename(
     val account = policy.bodyFenceAccount?.invoke(key) ?: return renameFile(temporary, target)
     var renamed = false
     AttachmentBodyFence.publishFor(bodyToken, account) {
-        policy.accountOwners?.record(target.name, account)
         renamed = renameFile(temporary, target)
+        if (renamed) policy.accountOwners?.record(target.name, account)
     }
     return renamed
 }

@@ -127,6 +127,7 @@ private fun launchAccountWipe(
 ) {
     appState.wipeInProgress = true
     appState.launchMutation {
+        var transitioned = false
         runAccountWipeMutation(
             onUnconfirmed = { error ->
                 Log.w("AccountWipe", "Wipe outcome could not be confirmed: ${error.javaClass.simpleName}")
@@ -134,7 +135,7 @@ private fun launchAccountWipe(
             },
             onFinished = {
                 appState.wipeInProgress = false
-                appState.scheduleAttachmentRemovalDrain()
+                if (transitioned) appState.scheduleAttachmentRemovalDrain()
             },
         ) {
             if (appState.activeAccountRef != requested || appState.runtimeGeneration != epoch) {
@@ -147,6 +148,7 @@ private fun launchAccountWipe(
                     // Cleanup after the removal is published can still throw.
                     appState.retireDeviceUnlinkedNotice(requested)
                 }
+            transitioned = report != null
             if (report == null) {
                 // Total FFI failure: nothing was wiped and the
                 // runtime state was restored — this one is
@@ -302,8 +304,11 @@ internal fun signOutActiveAccount(
     // and the account-change nav reset pops this screen — a
     // screen-scoped job would be cancelled mid-teardown.
     appState.launchMutation {
+        var transitioned = false
         try {
-            when (appState.signOutActiveAccount(deleteKeyPackages)) {
+            val completion = appState.signOutActiveAccount(deleteKeyPackages)
+            transitioned = completion != null && completion != SignOutCompletion.AccountCleanupIncomplete
+            when (completion) {
                 SignOutCompletion.Complete -> appState.presentTransient(R.string.toast_signed_out)
                 // Native local sign-out is confirmed, but its reply
                 // was lost or reported relay cleanup failures. This
@@ -322,7 +327,7 @@ internal fun signOutActiveAccount(
             }
         } finally {
             appState.signOutInProgress = false
-            appState.scheduleAttachmentRemovalDrain()
+            if (transitioned) appState.scheduleAttachmentRemovalDrain()
         }
     }
 }

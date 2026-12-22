@@ -70,6 +70,7 @@ internal class AttachmentRemovalJournalCoordinator(
     ) {
         cursors.removeAccounts(match, isCurrent) {
             synchronized(stateLock) {
+                if (!isCurrent()) return@synchronized
                 active?.owner?.let { owner ->
                     if (match.owner(owner.label, owner.accountIdHex)) {
                         active = null

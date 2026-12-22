@@ -240,6 +240,32 @@ class AttachmentRemovalJournalCoordinatorTest {
         }
     }
 
+    /** A stale cleanup that turns non-current right before stateLock acquisition never deactivates an active owner. */
+    @Test
+    fun staleRemoveAccountsRechecksCurrencyInsideStateLock() =
+        runTest {
+            val store = store()
+            var reads = 0
+            val coordinator = coordinator(store)
+            coordinator.activate(a, "a") { _, _ ->
+                reads++
+                page("A$reads", records = true)
+            }
+            advanceUntilIdle()
+            assertEquals(1, reads)
+
+            // Check 1 passes in cursors.removeAccounts; check 2 inside stateLock and check 3 in file loop see stale.
+            var checks = 0
+            coordinator.removeAccounts(AccountResidueMatch.departing(a.label, a.accountIdHex)) { ++checks == 1 }
+            assertEquals(3, checks)
+            assertEquals("A1", store.read(a))
+
+            coordinator.request(a)
+            advanceUntilIdle()
+            assertEquals(2, reads)
+            coordinator.deactivate()
+        }
+
     /** Seeds two independent durable checkpoints for lifecycle tests. */
     private fun store() =
         AttachmentRemovalCursorStore(temporary.newFolder()).also {

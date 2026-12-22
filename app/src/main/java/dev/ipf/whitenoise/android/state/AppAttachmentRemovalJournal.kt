@@ -75,6 +75,12 @@ internal fun WhiteNoiseAppState.activatePostWipeAccount(
     scheduleAttachmentRemovalDrain(allowDuringTransition = true)
 }
 
+/** Clears [WhiteNoiseAppState.wipeInProgress] and re-schedules the removal journal only if account state changed. */
+internal fun WhiteNoiseAppState.finishWipeTransition(transitioned: Boolean) {
+    wipeInProgress = false
+    if (transitioned) scheduleAttachmentRemovalDrain()
+}
+
 /** Suspends while attempting a platform app-data erase. */
 internal typealias DeviceEraseAction = suspend () -> DeviceEraseResult
 

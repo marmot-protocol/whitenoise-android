@@ -21,7 +21,7 @@ internal fun ConversationController.capturePlaybackAttachment(
     messageIdHex: String,
     attachmentIndex: Int,
 ): Pair<PlaybackAttachmentOwner, AttachmentBodyFence.Token> {
-    val account = boundAccountRef ?: playbackUnavailable("Playback account unavailable")
+    val account = boundAccountRef?.takeIf(String::isNotBlank) ?: playbackUnavailable("Playback account unavailable")
     val token = AttachmentBodyFence.capture(account) ?: playbackUnavailable("Attachment cleanup in progress")
     val source = nativeAttachmentSourceId(messageIdHex) ?: messageIdHex
     if (!AttachmentBodyFence.isCurrent(token)) playbackUnavailable("Attachment body retired")
@@ -34,15 +34,26 @@ internal fun ConversationController.cachedOwnedVideoFile(
     messageIdHex: String,
     attachmentIndex: Int,
     reference: MediaAttachmentReferenceFfi,
-): File? =
-    cachedVideoAttachmentFile(
-        context = context,
-        messageIdHex = messageIdHex,
-        attachmentIndex = attachmentIndex,
-        reference = reference,
-        account = boundAccountRef.orEmpty(),
-        group = group.groupIdHex,
-    )
+): File? {
+    val account = boundAccountRef?.takeIf(String::isNotBlank) ?: return null
+    return cachedVideoAttachmentFile(context, messageIdHex, attachmentIndex, reference, account, group.groupIdHex)
+}
+
+/** Resolves the video cache probe for [controller], scoping non-blank accounts while preserving custom probes. */
+internal fun videoCacheProbeForController(
+    controller: ConversationController,
+    probe: VideoAttachmentCacheProbe = defaultVideoCacheProbe,
+): VideoAttachmentCacheProbe {
+    val account = controller.boundAccountRef?.takeIf(String::isNotBlank)
+    val group = controller.group.groupIdHex
+    return if (account != null && probe == defaultVideoCacheProbe) {
+        { context, messageIdHex, attachmentIndex, reference ->
+            cachedVideoAttachmentFile(context, messageIdHex, attachmentIndex, reference, account, group)
+        }
+    } else {
+        probe
+    }
+}
 
 /** Scopes the default video cache probe to [controller]'s active account and chat, preserving custom test probes. */
 @Composable
@@ -50,17 +61,9 @@ internal fun rememberOwnedVideoProbe(
     controller: ConversationController,
     probe: VideoAttachmentCacheProbe = defaultVideoCacheProbe,
 ): VideoAttachmentCacheProbe {
-    val account = controller.boundAccountRef
+    val account = controller.boundAccountRef?.takeIf(String::isNotBlank)
     val group = controller.group.groupIdHex
-    return remember(account, group, probe) {
-        if (account != null && probe == defaultVideoCacheProbe) {
-            { context, messageIdHex, attachmentIndex, reference ->
-                cachedVideoAttachmentFile(context, messageIdHex, attachmentIndex, reference, account, group)
-            }
-        } else {
-            probe
-        }
-    }
+    return remember(account, group, probe) { videoCacheProbeForController(controller, probe) }
 }
 
 /** Remembers a cancellable job slot that cancels when the host stops or leaves composition. */

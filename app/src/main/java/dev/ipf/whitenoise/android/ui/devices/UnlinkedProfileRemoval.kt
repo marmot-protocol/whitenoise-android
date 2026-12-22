@@ -80,14 +80,16 @@ internal fun launchUnlinkedProfileRemoval(
     if (appState.wipeInProgress) return
     appState.wipeInProgress = true
     appState.launchMutation {
+        var transitioned = false
         runAccountWipeMutation(
             onUnconfirmed = { appState.present(R.string.toast_wipe_outcome_unconfirmed, copyable = true) },
             onFinished = {
                 appState.wipeInProgress = false
-                appState.scheduleAttachmentRemovalDrain()
+                if (transitioned) appState.scheduleAttachmentRemovalDrain()
             },
         ) {
             val outcome = appState.removeUnlinkedAccountForOutcome(label, expectedRuntime, requireInView)
+            transitioned = outcome != null
             reportUnlinkedProfileRemoval(appState, outcome)
         }
     }

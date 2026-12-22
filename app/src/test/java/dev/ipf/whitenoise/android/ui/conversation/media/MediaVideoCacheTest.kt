@@ -94,6 +94,57 @@ class MediaVideoCacheTest {
         }
     }
 
+    /** Blank-account fixtures resolve unowned replacement epochs while real accounts stay isolated. */
+    @Test
+    fun blankAccountProbeFindsUnownedReplacementWhileOwnedControllerStaysIsolated() {
+        val context = RuntimeEnvironment.getApplication()
+        val group = StateRecords.groupRecord(groupIdHex = "ee".repeat(32), nostrGroupIdHex = "ff".repeat(32))
+        val blankState =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(NoOpDraftPersistence),
+                accountIdHexResolver = { null },
+                accounts = emptyList(),
+                activeAccountRef = "",
+            )
+        val blankController = ConversationController(blankState, group)
+        val ownedAccount = "acct-isolated-${UUID.randomUUID()}"
+        val ownedState =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(NoOpDraftPersistence),
+                accountIdHexResolver = { ownedAccount },
+                accounts = emptyList(),
+                activeAccountRef = ownedAccount,
+            )
+        val ownedController = ConversationController(ownedState, group, accountRefOverride = ownedAccount)
+        val messageId = "msg-video-replace"
+        val epoch2 =
+            MediaAttachmentReferenceFfi(
+                locators = emptyList(),
+                ciphertextSha256 = "7".repeat(64),
+                plaintextSha256 = "8".repeat(64),
+                nonceHex = "9".repeat(24),
+                fileName = "clip.mp4",
+                mediaType = "video/mp4",
+                version = EncryptedMediaVersionFfi.V1,
+                sourceEpoch = 2uL,
+                dim = null,
+                thumbhash = null,
+            )
+        EphemeralPlaybackStore.setAppBackgrounded(false, context.cacheDir)
+
+        runWithMainLooper {
+            val replacement = materializeVideoAttachment(context, messageId, 0, epoch2) { byteArrayOf(9, 8, 7, 6) }
+            assertTrue(replacement.exists())
+            val blankProbe = videoCacheProbeForController(blankController)
+            val ownedProbe = videoCacheProbeForController(ownedController)
+            assertTrue(blankProbe(context, messageId, 0, epoch2)?.absolutePath == replacement.absolutePath)
+            assertNull(ownedProbe(context, messageId, 0, epoch2))
+            EphemeralPlaybackStore.retireIfTracked(replacement)
+        }
+    }
+
     /** Pumps the Robolectric Main looper while running IO/Main-hopping invalidation work off-main. */
     private fun runWithMainLooper(block: suspend () -> Unit) {
         val completed = AtomicBoolean(false)

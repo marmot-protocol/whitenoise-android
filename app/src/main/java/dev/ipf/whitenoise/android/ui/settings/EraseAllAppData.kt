@@ -21,11 +21,11 @@ import dev.ipf.whitenoise.android.state.accountsLeftAfterErase
 import dev.ipf.whitenoise.android.state.eraseAllFinishing
 import dev.ipf.whitenoise.android.state.eraseEveryAccount
 import dev.ipf.whitenoise.android.state.finishErasingDevice
+import dev.ipf.whitenoise.android.state.finishWipeTransition
 import dev.ipf.whitenoise.android.state.forgetEraseAllFinishing
 import dev.ipf.whitenoise.android.state.markEraseAllFinishing
 import dev.ipf.whitenoise.android.state.readPendingEraseCleanup
 import dev.ipf.whitenoise.android.state.savePendingEraseCleanup
-import dev.ipf.whitenoise.android.state.scheduleAttachmentRemovalDrain
 
 internal const val ERASE_ALL_APP_DATA_TAG = "settings.erase_all_app_data"
 internal const val ERASE_ALL_APP_DATA_CONTINUE_TAG = "settings.erase_all_app_data.continue"
@@ -165,6 +165,7 @@ internal fun launchEraseAllAppData(
     appState.wipeInProgress = true
     appState.launchMutation {
         var keepMark = hadPendingMark
+        var transitioned = false
         runAccountWipeMutation(
             onUnconfirmed = { error ->
                 Log.w("EraseAllAppData", "Erase outcome could not be confirmed: ${error.javaClass.simpleName}")
@@ -174,13 +175,13 @@ internal fun launchEraseAllAppData(
                 // A run that MDK confirms kept an account must never clear Android's data later. An unreadable final
                 // list keeps the mark, and the next launch reads the list again before it clears anything.
                 if (!keepMark) appState.forgetEraseAllFinishing()
-                appState.wipeInProgress = false
-                appState.scheduleAttachmentRemovalDrain()
+                appState.finishWipeTransition(transitioned)
                 erase.running = false
             },
         ) {
             val outcome =
                 eraseEveryAccount()?.includingEarlierFailures(previousOutcome ?: appState.readPendingEraseCleanup())
+            transitioned = outcome != null
             // A retry that cannot read the initial list leaves the prior finishing decision and report intact.
             keepMark = outcome?.let { it.accountsRemain != true } ?: hadPendingMark
             when {

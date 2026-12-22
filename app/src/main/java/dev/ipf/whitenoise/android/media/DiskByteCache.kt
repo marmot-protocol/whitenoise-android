@@ -132,17 +132,20 @@ internal class DiskByteCache(
                         if (hydrated) null else cacheLifetime.capture()
                     } ?: return
                 val snapshot = buildHydratedIndex(generationAtStart)
-                synchronized(this) install@{
-                    if (hydrated || !cacheLifetime.isCurrent(generationAtStart)) return@install false
-                    index.clear()
-                    index.putAll(snapshot.index)
-                    unresolvedEnvelopes.clear()
-                    unresolvedEnvelopes.addAll(snapshot.unresolvedEnvelopes)
-                    hydrationEnumerationFailed = snapshot.enumerationFailed
-                    residentBytes = snapshot.residentBytes
-                    hydrated = true
-                    index.isNotEmpty()
-                }
+                val installed =
+                    synchronized(this) install@{
+                        if (hydrated || !cacheLifetime.isCurrent(generationAtStart)) return@install false
+                        index.clear()
+                        index.putAll(snapshot.index)
+                        unresolvedEnvelopes.clear()
+                        unresolvedEnvelopes.addAll(snapshot.unresolvedEnvelopes)
+                        hydrationEnumerationFailed = snapshot.enumerationFailed
+                        residentBytes = snapshot.residentBytes
+                        hydrated = true
+                        true
+                    }
+                if (installed && !snapshot.enumerationFailed) tempPolicy.retainLiveOwners(publicationLock, ::liveSlots)
+                installed && snapshot.index.isNotEmpty()
             }
         if (installedEntries) onMutation()
     }
@@ -514,6 +517,7 @@ internal class DiskByteCache(
         hashed: String,
         onlyIfPrimaryMissing: Boolean = false,
         onlyIfOwnedByOrUnmapped: String? = null,
+        removedOwners: MutableList<String>? = null,
     ): Boolean {
         ensureHydrated()
         val removed =
@@ -527,7 +531,7 @@ internal class DiskByteCache(
                     if (entry != null) detachEntryLocked(hashed, entry)
                     unresolvedEnvelopes.remove(hashed)
                 }
-                tempPolicy.accountOwners?.remove(hashed)
+                if (removedOwners != null) removedOwners += hashed else tempPolicy.accountOwners?.remove(hashed)
                 true
             }
         if (removed && !onlyIfPrimaryMissing && onlyIfOwnedByOrUnmapped == null) onMutation()
@@ -544,15 +548,25 @@ internal class DiskByteCache(
     /** Clears entries attributed to [account] plus unmapped/legacy entries while preserving other accounts. */
     fun checkedClearAccount(account: String): Boolean {
         ensureHydrated()
-        return checkedScan.clearAccount { checkedRemoveStoredEntry(it, onlyIfOwnedByOrUnmapped = account) }.also {
-            onMutation()
-        }
+        val removed = mutableListOf<String>()
+        val complete =
+            checkedScan.clearAccount { slot ->
+                checkedRemoveStoredEntry(slot, onlyIfOwnedByOrUnmapped = account, removedOwners = removed)
+            }
+        tempPolicy.pruneRemovedOwners(publicationLock, removed, ::liveSlots)
+        onMutation()
+        return complete
     }
+
+    /** Returns the currently tracked account-owner entry count when account fencing is enabled. */
+    internal fun accountOwnerEntryCount(): Int? = tempPolicy.accountOwners?.entryCount()
+
+    private fun liveSlots(): Set<String> = synchronized(this) { (index.keys + unresolvedEnvelopes).toSet() }
 
     private val checkedScan =
         DiskByteCacheCheckedScan(
             tempPolicy,
-            { synchronized(this) { (index.keys + unresolvedEnvelopes).toSet() } },
+            ::liveSlots,
             {
                 withFilePublication {
                     val active = synchronized(this) { activeTempFiles.toMap() }
@@ -633,15 +647,18 @@ internal class DiskByteCache(
      * while the index monitor (`this`) is never held across disk I/O.
      */
     private fun deleteStaleEntries(stale: List<Pair<String, List<File>>>) {
+        val removedOwners = mutableListOf<String>()
         stale.forEach { (hashed, files) ->
             if (synchronized(this) { index.containsKey(hashed) }) return@forEach
             beforeStaleFilesDeleted()
             synchronized(publicationLock) {
                 if (synchronized(this) { !index.containsKey(hashed) }) {
                     files.forEach { runCatching { it.delete() } }
+                    if (!File(cacheDir, hashed).exists()) removedOwners += hashed
                 }
             }
         }
+        tempPolicy.pruneRemovedOwners(publicationLock, removedOwners, ::liveSlots)
     }
 
     private fun filesFor(entry: Entry): List<File> = listOf(entry.file, legacyTagFileFor(entry.file, SUFFIX))
@@ -697,18 +714,15 @@ internal class DiskByteCache(
                             index.values.flatMap(::filesFor) + unresolvedEnvelopes.flatMap(::filesForUnresolved)
                         }
                     checkedClearDiskCacheDirectory(cacheDir, indexed, DISK_CACHE_CLEAR_SUFFIXES, deleteFile).also {
-                        if (it) resetAfterCheckedClear()
+                        if (it) {
+                            synchronized(this) { resetIndexLocked() }
+                            tempPolicy.accountOwners?.clear()
+                        }
                     }
                 }
             }
         onMutation()
         return removed
-    }
-
-    /** Clears in-memory accounting and account-owner index after all files are gone. */
-    private fun resetAfterCheckedClear() {
-        synchronized(this) { resetIndexLocked() }
-        tempPolicy.accountOwners?.clear()
     }
 
     /** Revokes readers, writers and memoized keys before clearing index state. Caller holds `this`. */
@@ -1161,6 +1175,7 @@ internal class DiskByteCache(
             synchronized(this) {
                 if (cacheLifetime.isCurrent(generationAtLookup)) detachEntryLocked(fileName, entry)
             }
+            tempPolicy.accountOwners?.remove(fileName)
         }
     }
 
