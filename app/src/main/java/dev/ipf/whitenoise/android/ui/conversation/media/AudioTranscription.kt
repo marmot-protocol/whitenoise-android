@@ -207,10 +207,7 @@ internal fun ReceivedAudioTranscription(
     val canRecognize = shown && complete == null && hasAudioSource && started
     val currentFile by rememberUpdatedState(file)
     val currentRematerialize by rememberUpdatedState(rematerializeForTranscription)
-    LaunchedEffect(file) {
-        // The failure may lie with the copy that was read, so a newly prepared one earns one new attempt.
-        if (file != null && pending?.phase == AudioTranscriptPhase.FAILED) attempt++
-    }
+    retryFailureWithNewFile(file, failed = { pending?.phase == AudioTranscriptPhase.FAILED }) { attempt++ }
     LaunchedEffect(scope, attachmentKey, canRecognize, explicit, attempt, reconciliationChange) {
         listingFailed = false
         val source = currentFile
@@ -237,6 +234,16 @@ internal fun ReceivedAudioTranscription(
         },
         onGetProvider = { listingFailed = !openOfflineSpeechToTextListing(context) },
     )
+}
+
+/** A failure may lie with the copy that was read, so a newly prepared [file] earns one new attempt. */
+@Composable
+private fun retryFailureWithNewFile(
+    file: File?,
+    failed: () -> Boolean,
+    retry: () -> Unit,
+) {
+    LaunchedEffect(file) { if (file != null && failed()) retry() }
 }
 
 /**
