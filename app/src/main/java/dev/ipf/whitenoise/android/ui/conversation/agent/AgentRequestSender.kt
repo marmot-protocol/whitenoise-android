@@ -47,6 +47,8 @@ internal data class AgentItemActions(
     val viewerPubkeyHex: String? = null,
     /** An unanswered attempt has released this row for a manual retry. */
     val noResponse: Boolean = false,
+    /** Where a question card keeps its ordinary answer; null leaves the answer to the card, as in previews. */
+    val questionDraft: AgentQuestionDraft? = null,
 ) {
     val canSend: Boolean get() = enabled && status == AgentRequestStatus.Idle
 

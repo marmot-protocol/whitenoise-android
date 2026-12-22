@@ -282,9 +282,9 @@ internal class FriendsOnMarmotOwner(
                     discovery.restore(saved)
                     return FriendsOnMarmotWorkResult.Retry
                 }
-                // A prior failed commit can already look Running in memory. Acknowledge it before native work.
+                // Preserve first-run admission if the commit fails after exposing Running in memory.
                 val running = saved.copy(phase = FriendsOnMarmotRequestPhase.Running, recoveryFailures = 0)
-                requests.write(key.scope, running)
+                requests.write(key.scope, running, restoreOnFailure = saved)
                 saved
             }
         val resuming = request.phase == FriendsOnMarmotRequestPhase.Running

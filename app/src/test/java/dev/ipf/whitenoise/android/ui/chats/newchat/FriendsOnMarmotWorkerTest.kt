@@ -316,15 +316,29 @@ class FriendsOnMarmotWorkerTest {
             assertEquals(FriendsOnMarmotRequestPhase.Queued, requests.read(OWNER_SCOPE)?.phase)
         }
 
-    /** A failed disk acknowledgement must retry the same running receipt before starting native work. */
+    /** A failed Running write must preserve Try again's first refresh even for failures from the same second. */
     @Test
-    fun workerRetriesRunningReceiptCommitBeforeStartingTheCheck() =
+    fun explicitRetryRefreshesSameSecondFailuresAfterRunningCommitFails() =
         runMainLooperTest {
-            val request = FriendsOnMarmotRequest.new()
-            val answered = row(1, NOT_FOUND, request.startedAt, request.startedAt + 900L)
-            val fixture = AvailabilityFixture(listOf(row(1, UNKNOWN)), rounds = listOf(listOf(answered)))
-            installFixture(fixture)
-            requests.write(OWNER_SCOPE, request)
+            val previous = FriendsOnMarmotRequest.new().copy(phase = FriendsOnMarmotRequestPhase.Done)
+            val fixture =
+                AvailabilityFixture(
+                    initialRows = listOf(row(1, UNKNOWN, previous.startedAt)),
+                    rounds = listOf(listOf(row(1, NOT_FOUND))),
+                )
+            val discovery = installFixture(fixture)
+            requests.write(OWNER_SCOPE, previous)
+            discovery.enter()
+            val restored = discovery.state.first { it.loaded && it.phase == FriendsOnMarmotPhase.Done }
+            assertEquals(1, restored.failed)
+
+            discovery.start()
+            assertEquals(WorkInfo.State.ENQUEUED, ownerSpecs().first { it.isNotEmpty() }.single().state)
+            val request = checkNotNull(requests.read(OWNER_SCOPE))
+            assertNotEquals(previous.token, request.token)
+            assertEquals(FriendsOnMarmotRequestPhase.Queued, request.phase)
+            fixture.rows = listOf(row(1, UNKNOWN, request.startedAt))
+
             val commits = AtomicInteger()
             application.commitReceipt = { editor ->
                 if (commits.getAndIncrement() == 0) {
@@ -336,16 +350,18 @@ class FriendsOnMarmotWorkerTest {
             }
 
             assertEquals(Result.retry(), worker(request.token, OWNER_SCOPE).doWork())
-            assertEquals(request.copy(phase = FriendsOnMarmotRequestPhase.Running), requests.read(OWNER_SCOPE))
+            val afterFailedCommit = requests.read(OWNER_SCOPE)
             assertEquals(0, fixture.refreshes.get())
             assertEquals(1, commits.get())
 
             assertEquals(Result.success(), worker(request.token, OWNER_SCOPE).doWork())
             assertEquals(
-                request.completed(),
-                requests.read(OWNER_SCOPE),
+                "Try again must refresh even if the cached failure has the same timestamp",
+                1,
+                fixture.refreshes.get(),
             )
-            assertEquals(1, fixture.refreshes.get())
+            assertEquals(request, afterFailedCommit)
+            assertEquals(request.completed(), requests.read(OWNER_SCOPE))
             assertEquals(3, commits.get())
         }
 

@@ -76,6 +76,23 @@
         "test_ids": [
           "SET-053"
         ]
+      },
+      {
+        "surface": "DeveloperKeyPackagesEntry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DeveloperScreen.kt",
+        "anchor": "fun DeveloperKeyPackagesEntry(",
+        "test_ids": [
+          "SET-019",
+          "SET-020"
+        ]
+      },
+      {
+        "surface": "DeveloperDemoHeader",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DeveloperScreen.kt",
+        "anchor": "fun DeveloperDemoHeader(",
+        "test_ids": [
+          "SET-029"
+        ]
       }
     ],
     "settings_controls": [
@@ -563,6 +580,14 @@
         "anchor": "R.string.explanation_organize_dev_seed_fixture",
         "test_ids": [
           "SET-057"
+        ]
+      },
+      {
+        "surface": "R.string.review_demo_warning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DeveloperScreen.kt",
+        "anchor": "R.string.review_demo_warning",
+        "test_ids": [
+          "SET-029"
         ]
       }
     ]

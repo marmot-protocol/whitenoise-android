@@ -578,7 +578,7 @@
     <string name="settings">Paramètres</string>
     <string name="account">Profil</string>
     <string name="key_packages">Gestion des paquets de clés</string>
-    <string name="key_packages_settings_subtitle">Packages clés publiés et rotation</string>
+    <string name="key_packages_settings_subtitle">Vérifier si cet appareil est prêt pour les discussions à sécurité quantique</string>
     <string name="notifications">Notifications</string>
     <string name="require_app_unlock">Verrouillage de l\'app</string>
     <string name="app_lock_delay_immediately">Immédiatement</string>
@@ -633,6 +633,7 @@
     <string name="seed_fixture_no_groups">Ce compte n’a aucune discussion à remplir.</string>
     <string name="seed_fixture_stopped">Arrêté · %1$d sur %2$d envoyés</string>
     <string name="developer_testing_only_detail">Peut exposer des informations techniques et modifier le comportement de l’app.</string>
+    <string name="review_demo_warning">Réservé aux tests. Crée un second profil et envoie de vrais événements à vos relais.</string>
     <string name="developer_debugging">Débogage</string>
     <string name="diagnostics">Diagnostic</string>
     <string name="diagnostics_settings_subtitle">État de santé du relais et composants internes MLS</string>
@@ -2330,9 +2331,9 @@
     <string name="profile_lightning_address">Adresse Lightning</string>
     <string name="profile_image_failed">Impossible de charger cette image. Choisissez une autre image ou réessayez.</string>
     <string name="profile_publish_failed">Impossible d’enregistrer le profil. Réessayez.</string>
-    <string name="developer_republish_help">Republie le matériel local actuel sans le renouveler.</string>
+    <string name="developer_republish_help">Renvoie à vos relais les paquets de clés actuels de cet appareil. Rien n’y change.</string>
     <string name="developer_publish_new">Publier un nouveau paquet de clés</string>
-    <string name="developer_rotate_help">Crée du nouveau matériel pour les futures invitations. L’existant est conservé.</string>
+    <string name="developer_rotate_help">Crée un nouveau paquet de clés et le publie pour les futures invitations. Les paquets existants sont conservés.</string>
     <string name="developer_not_published">Aucun paquet de clés publié. Publiez-en un pour recevoir des invitations de groupe.</string>
     <string name="developer_seen_on">Vu sur</string>
     <string name="developer_delete_package">Supprimer le paquet de clés</string>
