@@ -66,7 +66,7 @@ class KeyPackagesScreenScreenshotTest : ShotsComposeTest() {
         capture(emptyList(), "src/test/snapshots/key_packages_empty_rtl_large_font.png", look = ShotsLook.DarkLargeRtl)
     }
 
-    /** A running deletion names itself and disables the package's own delete action. */
+    /** A running deletion names itself under the top bar and disables refreshing and publishing. */
     @Test fun keyPackagesDeletingLight() =
         capture(
             packages = listOf(keyPackage("34".repeat(32), "ab".repeat(32), true)),

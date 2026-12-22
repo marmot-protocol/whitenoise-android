@@ -353,19 +353,20 @@ internal fun KeyPackagesContent(
             }
         },
     ) {
-        SettingsList {
-            item { SettingsSection(stringResource(R.string.publishing)) }
-            item(key = "search.KeyPackages.publishing") { PublishingActions(state, onRepublish, onPublishNew) }
-            if (state.showDeletingIndicator) {
-                item { KeyPackagesProgress(R.string.delete_key_package, "key_packages.deleting") }
+        Column {
+            // Outside the list, because the deletion can be confirmed from a row far below its start.
+            if (state.showDeletingIndicator) KeyPackagesProgress(R.string.delete_key_package, "key_packages.deleting")
+            SettingsList(Modifier.weight(1f)) {
+                item { SettingsSection(stringResource(R.string.publishing)) }
+                item(key = "search.KeyPackages.publishing") { PublishingActions(state, onRepublish, onPublishNew) }
+                if (state.showLoadingIndicator) {
+                    item { KeyPackagesProgress(R.string.developer_refresh_packages, "key_packages.loading") }
+                }
+                if (state.showRefreshError) {
+                    item { SettingsExplainer(stringResource(R.string.key_packages_refresh_failed_preserved)) }
+                }
+                keyPackageInventoryItems(state, presentation, relayEvents, onDelete)
             }
-            if (state.showLoadingIndicator) {
-                item { KeyPackagesProgress(R.string.developer_refresh_packages, "key_packages.loading") }
-            }
-            if (state.showRefreshError) {
-                item { SettingsExplainer(stringResource(R.string.key_packages_refresh_failed_preserved)) }
-            }
-            keyPackageInventoryItems(state, presentation, relayEvents, onDelete)
         }
     }
 }

@@ -4,14 +4,24 @@ import android.content.Context
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountKeyPackageFfi
 import dev.ipf.marmotkit.AccountKeyPackageInventoryEntryFfi
@@ -246,6 +256,44 @@ class KeyPackagesDeletionFlowTest {
         composeRule.onNodeWithText(context.getString(R.string.key_package_current_slots)).assertDoesNotExist()
         composeRule.onNodeWithText(IdentityFormatter.short(rotated.eventIdHex)).assertExists()
         composeRule.onNodeWithText(context.getString(R.string.key_packages_refresh_failed_preserved)).assertExists()
+    }
+
+    /** A deletion confirmed from the end of a long list shows and announces that it runs without scrolling back. */
+    @Test fun deletionConfirmedFarDownTheListStaysVisibleWhileItRuns() {
+        val packages =
+            List(8) { index ->
+                relayPackage().copy(
+                    keyPackageId = "published-key-package-$index",
+                    keyPackageRefHex = "3$index".repeat(32),
+                    eventIdHex = "a$index".repeat(32),
+                )
+            }
+        val deletion = CompletableDeferred<Boolean>()
+        val started = AtomicInteger()
+        render(
+            load = { packages },
+            delete = { _, _, _ ->
+                started.incrementAndGet()
+                deletion.await()
+            },
+        )
+        composeRule.onNodeWithTag("settings.list").performTouchInput { repeat(12) { swipeUp() } }
+        composeRule.onNodeWithTag("key_packages.publish").assertDoesNotExist()
+        composeRule
+            .onAllNodesWithContentDescription(context.getString(R.string.delete_key_package))
+            .onLast()
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.delete)).performClick()
+        awaitOnMain { started.get() == 1 }
+
+        composeRule.onNodeWithTag("key_packages.publish").assertDoesNotExist()
+        composeRule
+            .onNodeWithTag(DELETING_TAG)
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+
+        deletion.complete(false)
+        awaitOnMain { composeRule.onAllNodesWithTag(DELETING_TAG).fetchSemanticsNodes().isEmpty() }
     }
 
     /** Leaving during the address lookup keeps the deletion alive, and returning shows it without a second start. */
