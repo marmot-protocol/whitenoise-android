@@ -191,7 +191,7 @@ internal fun ReceivedAudioTranscription(
     val complete = scope.result(attachmentKey)
     var pending by remember(scope, attachmentKey) { mutableStateOf<AudioTranscriptUi?>(null) }
     var attempt by remember(scope, attachmentKey) { mutableIntStateOf(0) }
-    var triedFile by remember(scope, attachmentKey) { mutableStateOf<File?>(null) }
+    val tried = remember(scope, attachmentKey) { TriedAudioCopy() }
     var listingFailed by remember { mutableStateOf(false) }
     val failedAutomatically = shown && !explicit && pending?.phase == AudioTranscriptPhase.FAILED
     val ui = if (shown) complete ?: pending.takeUnless { failedAutomatically } else null
@@ -208,16 +208,11 @@ internal fun ReceivedAudioTranscription(
     val canRecognize = shown && complete == null && hasAudioSource && started
     val currentFile by rememberUpdatedState(file)
     val currentRematerialize by rememberUpdatedState(rematerializeForTranscription)
-    RetryFailureWithNewFile(
-        file = file,
-        tried = { triedFile },
-        failed = { pending?.phase == AudioTranscriptPhase.FAILED },
-        retry = { attempt++ },
-    )
+    LaunchedEffect(file) { tried.retryWith(file, pending) { attempt++ } }
     LaunchedEffect(scope, attachmentKey, canRecognize, explicit, attempt, reconciliationChange) {
         listingFailed = false
         val source = currentFile
-        triedFile = source
+        tried.file = source
         pending =
             if (canRecognize) {
                 runRecognizedTranscriptEffect(
@@ -243,15 +238,18 @@ internal fun ReceivedAudioTranscription(
     )
 }
 
-/** A failure may lie with the copy that was [tried], so a different [file] earns one new attempt. */
-@Composable
-private fun RetryFailureWithNewFile(
-    file: File?,
-    tried: () -> File?,
-    failed: () -> Boolean,
-    retry: () -> Unit,
-) {
-    LaunchedEffect(file) { if (file != null && file != tried() && failed()) retry() }
+/** The copy the latest recognition read. A failure may lie with it, so a different one earns one new attempt. */
+private class TriedAudioCopy {
+    var file: File? = null
+
+    /** Calls [retry] when [next] is a different copy and the [latest] attempt failed. */
+    fun retryWith(
+        next: File?,
+        latest: AudioTranscriptUi?,
+        retry: () -> Unit,
+    ) {
+        if (next != null && next != file && latest?.phase == AudioTranscriptPhase.FAILED) retry()
+    }
 }
 
 /**
