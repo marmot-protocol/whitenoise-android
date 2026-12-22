@@ -11,7 +11,10 @@ import java.io.File
  */
 internal object PeerKeyCoverageSourceScanner {
     private val PEER_PQ_KEY_ALERTS_PATTERN =
-        Regex("""(?:`?peerPqKeyAlerts`?\s*\(|::\s*`?peerPqKeyAlerts`?\b)""")
+        Regex(
+            """(?:(?:(?<![A-Za-z0-9_])peerPqKeyAlerts|`peerPqKeyAlerts`)\s*\(|""" +
+                """::\s*(?:peerPqKeyAlerts\b|`peerPqKeyAlerts`))""",
+        )
 
     /** Lists Kotlin files across all non-test `app/src/<variant>/java` directories in deterministic path order. */
     fun appProductionKotlinFiles(): List<File> =

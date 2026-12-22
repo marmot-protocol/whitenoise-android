@@ -129,14 +129,12 @@ internal class PeerKeyChanges {
                         }
                     }
                 flight.deferred.complete(settled)
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Throwable) {
                 failedWith = error
                 clearFlightIfCurrent(flight)
-                if (error is CancellationException) {
-                    flight.deferred.complete(PeerKeyReadResult.Unavailable)
-                } else {
-                    flight.deferred.completeExceptionally(error)
-                }
+                flight.deferred.completeExceptionally(error)
             } finally {
                 clearFlightIfCurrent(flight)
                 if (!flight.deferred.isCompleted && failedWith == null) {

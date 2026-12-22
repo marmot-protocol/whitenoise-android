@@ -84,6 +84,11 @@ class PeerKeyReadRecoveryCoverageTest {
                 verifyPeerPqKeyAlertsCallCounts(baseSources + ("src/play/java/ExtraCaller.kt" to snippet))
             }
         }
+        assertEquals(
+            "Longer identifier prefixes must not trigger false positives",
+            0,
+            countPeerPqKeyAlertsReferences("fun log() { log_peerPqKeyAlerts(\"a\") }"),
+        )
         assertFailsWithMessage("BEFORE result.isSuccess") {
             val rewritten =
                 retrySource
@@ -336,6 +341,12 @@ class PeerKeyReadRecoveryCoverageTest {
         assertTrue(
             "PinnedBottomActionLayout modifier must apply .padding(bottom = bottomInsetDp) directly",
             Regex(insetPadPattern).containsMatchIn(pinnedArgs),
+        )
+        assertTrue(
+            "InvitationActions must defer compact controls and dismiss keyboard when IME leaves insufficient height",
+            boxBody.contains("inviteBottomInsetLayout(") &&
+                boxBody.contains("if (deferredForIme) keyboard?.hide()") &&
+                boxBody.contains("if (deferredForIme) return@BoxWithConstraints"),
         )
         assertTrue(
             "InvitationActions must gate .fadingVerticalScroll() with if (scrollableHeader)",

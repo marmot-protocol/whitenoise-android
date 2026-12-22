@@ -355,7 +355,7 @@ class PeerKeyReadRecoveryBehaviorTest : ShotsRobolectricTest() {
         composeRule.onNodeWithText("new key fingerprint", substring = true).assertIsDisplayed()
     }
 
-    /** Production-height topBar plus forced IME preserves button height, and ConversationInviteActions hides IME. */
+    /** In 640x360dp with Review + 200dp IME, controls defer and request hide instead of sitting under the keyboard. */
     @Test
     @Config(qualifiers = "en-w640dp-h360dp-mdpi")
     fun landscapeForcedImePreservesInviteButtonsAndInviteWrapperHidesKeyboard() {
@@ -400,44 +400,71 @@ class PeerKeyReadRecoveryBehaviorTest : ShotsRobolectricTest() {
             }
             composeRule.waitForIdle()
             assertTrue("ConversationInviteActions must dismiss any leftover soft keyboard", hideCount >= 1)
+            val hidesBeforeIme = hideCount
+
             dispatchIme(200)
+            assertTrue("Tight landscape IME must request keyboard dismissal again", hideCount > hidesBeforeIme)
+            composeRule.onNodeWithText("Accept").assertDoesNotExist()
+            composeRule.onNodeWithText("Decline").assertDoesNotExist()
+            val reviewUnderIme = displayedBoundsFor("Review")
+            assertTrue(
+                "Review must stay above the 200dp keyboard (bottom=${reviewUnderIme.bottom})",
+                reviewUnderIme.bottom <= 160f,
+            )
+
+            dispatchIme(0)
             assertLandscapeInviteChromeNonOverlapping()
         } finally {
             controller.onCleared()
         }
     }
 
+    /** At 640x360dp with a 64dp top bar and 200dp keyboard, Accept and Decline stay strictly above the keyboard top. */
+    @Test
+    @Config(qualifiers = "en-w640dp-h360dp-mdpi")
+    fun landscapeCompactImeWithTopBarKeepsInviteButtonsAboveKeyboardEdge() {
+        composeRule.setContent {
+            ShotsTheme(darkTheme = false) {
+                FocusedMessageScaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    contentWindowInsets =
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                    topNoticeSlot = false,
+                    topBar = { Box(Modifier.fillMaxWidth().height(64.dp)) },
+                    bottomBar = {
+                        InvitationActions("Sam", false, {}, {}, InviteKeyCheck.CLEAR, {})
+                    },
+                ) { Box(Modifier.fillMaxSize()) }
+            }
+        }
+        composeRule.waitForIdle()
+        dispatchIme(200)
+        val accept = displayedBoundsFor("Accept")
+        val decline = displayedBoundsFor("Decline")
+        assertTrue("Accept below topBar (top=${accept.top})", accept.top >= 64f)
+        assertTrue("Decline below topBar (top=${decline.top})", decline.top >= 64f)
+        assertTrue("Accept above 200dp IME (bottom=${accept.bottom})", accept.bottom <= 160f)
+        assertTrue("Decline above 200dp IME (bottom=${decline.bottom})", decline.bottom <= 160f)
+        assertTrue("Accept height >= 48dp (got ${accept.height})", accept.height >= 48f)
+        assertTrue("Decline height >= 48dp (got ${decline.height})", decline.height >= 48f)
+    }
+
     /** Verifies landscape Review stays uncovered and clickable while invite header and 48dp buttons remain visible. */
     private fun assertLandscapeInviteChromeNonOverlapping() {
-        val reviewBounds = displayedBoundsFor("Review")
-        val acceptBounds = displayedBoundsFor("Accept")
-        val declineBounds = displayedBoundsFor("Decline")
-        val headerBounds =
+        val review = displayedBoundsFor("Review")
+        val accept = displayedBoundsFor("Accept")
+        val decline = displayedBoundsFor("Decline")
+        val header =
             composeRule
                 .onNodeWithText("Invited to chat by", substring = true)
                 .assertIsDisplayed()
                 .fetchSemanticsNode()
                 .boundsInRoot
-        assertTrue(
-            "Review must stay above invite header (review=${reviewBounds.bottom}, header=${headerBounds.top})",
-            reviewBounds.bottom <= headerBounds.top,
-        )
-        assertTrue(
-            "Invite explanation header must keep positive visible height (got ${headerBounds.height})",
-            headerBounds.height > 0f,
-        )
-        assertTrue(
-            "Review in topBar must stay above Accept (review=${reviewBounds.bottom}, accept=${acceptBounds.top})",
-            reviewBounds.bottom <= acceptBounds.top,
-        )
-        assertTrue(
-            "Accept must keep >= 48dp height in landscape IME (got ${acceptBounds.height})",
-            acceptBounds.height >= 48f,
-        )
-        assertTrue(
-            "Decline must keep >= 48dp height in landscape IME (got ${declineBounds.height})",
-            declineBounds.height >= 48f,
-        )
+        assertTrue("Review above header (review=${review.bottom}, header=${header.top})", review.bottom <= header.top)
+        assertTrue("Header keeps positive height (got ${header.height})", header.height > 0f)
+        assertTrue("Review above Accept (review=${review.bottom}, accept=${accept.top})", review.bottom <= accept.top)
+        assertTrue("Accept >= 48dp height (got ${accept.height})", accept.height >= 48f)
+        assertTrue("Decline >= 48dp height (got ${decline.height})", decline.height >= 48f)
         composeRule.onNodeWithText("Decline").assertIsEnabled()
         composeRule.onNodeWithText("Review").performClick()
         composeRule.onNodeWithText("new key fingerprint", substring = true).assertIsDisplayed()
@@ -531,11 +558,7 @@ class PeerKeyReadRecoveryBehaviorTest : ShotsRobolectricTest() {
     }
 
     /** Returns the root-relative bounds of the node matching [label]. */
-    private fun boundsFor(label: String) =
-        composeRule
-            .onNodeWithText(label)
-            .fetchSemanticsNode()
-            .boundsInRoot
+    private fun boundsFor(label: String) = composeRule.onNodeWithText(label).fetchSemanticsNode().boundsInRoot
 
     /** Asserts that [label] is displayed and returns its root-relative bounds. */
     private fun displayedBoundsFor(label: String) =

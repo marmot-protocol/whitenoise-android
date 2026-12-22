@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -25,7 +26,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.marmotkit.PeerPqKeyAlertFfi
 import dev.ipf.whitenoise.android.R
@@ -121,27 +121,54 @@ internal fun InviteKeyExplanation(
     }
 }
 
+/** Bottom inset decision for [InvitationActions]: full inset height plus whether IME leaves too little room. */
+internal data class InviteBottomInsetLayout(
+    val bottomInsetDp: Dp,
+    val deferredForIme: Boolean,
+)
+
 /**
- * Computes bottom inset padding from [navBottomPx] and [imeBottomPx], yielding excess IME padding under tight
- * bounded landscape heights so pinned consent buttons and invite explanation stay visible below the top bar.
+ * Computes bottom inset padding from [navBottomPx] and [imeBottomPx] without ever clamping below the reported
+ * keyboard height, and reports whether bounded remaining space cannot fit the invite controls above the keyboard.
  */
-internal fun clampedInviteBottomInsetDp(
+internal fun inviteBottomInsetLayout(
     constraints: Constraints,
     density: Density,
     navBottomPx: Int,
     imeBottomPx: Int,
-): Dp =
+): InviteBottomInsetLayout =
     with(density) {
-        val minContentPx = InvitationActionsMinContentHeight.roundToPx()
-        val insetPx =
-            if (constraints.hasBoundedHeight) {
-                val maxSafeInsetPx = (constraints.maxHeight - minContentPx).coerceAtLeast(navBottomPx)
-                maxOf(navBottomPx, minOf(imeBottomPx, maxSafeInsetPx))
-            } else {
-                maxOf(navBottomPx, imeBottomPx)
-            }
-        insetPx.toDp()
+        val bottomInsetPx = maxOf(navBottomPx, imeBottomPx)
+        val minControlsPx = InvitationActionsMinControlsHeight.roundToPx()
+        val deferredForIme =
+            constraints.hasBoundedHeight &&
+                imeBottomPx > 0 &&
+                constraints.maxHeight - bottomInsetPx < minControlsPx
+        InviteBottomInsetLayout(bottomInsetDp = bottomInsetPx.toDp(), deferredForIme = deferredForIme)
     }
 
-internal val InvitationActionsMinContentHeight =
-    WhiteNoiseButtonDefaults.TaskHeight + WhiteNoiseSpacing.CompactScreenMargin * 2 + 36.dp
+internal val InvitationActionsMinControlsHeight =
+    WhiteNoiseButtonDefaults.TaskHeight + WhiteNoiseSpacing.CompactScreenMargin * 2
+
+/**
+ * Caps maximum height strictly to the space below [topBarHeightPx] when vertically bounded so the top bar
+ * (including any peer-key Review action) is never overlapped.
+ */
+internal fun Modifier.capHeightBelowTopBar(topBarHeightPx: Int): Modifier =
+    if (topBarHeightPx <= 0) {
+        this
+    } else {
+        layout { measurable, constraints ->
+            val capped =
+                if (constraints.hasBoundedHeight) {
+                    val maxH = (constraints.maxHeight - topBarHeightPx).coerceAtLeast(0)
+                    constraints.copy(minHeight = constraints.minHeight.coerceAtMost(maxH), maxHeight = maxH)
+                } else {
+                    constraints
+                }
+            val placeable = measurable.measure(capped)
+            layout(placeable.width, placeable.height) {
+                placeable.placeRelative(0, 0)
+            }
+        }
+    }

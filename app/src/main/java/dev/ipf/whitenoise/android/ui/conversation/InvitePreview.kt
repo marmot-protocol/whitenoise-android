@@ -32,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -215,6 +214,7 @@ internal fun InvitationActions(
     warningBanner: (@Composable () -> Unit)? = null,
 ) {
     val density = LocalDensity.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val navBottomPx = WindowInsets.navigationBars.getBottom(density)
     val imeBottomPx = WindowInsets.ime.getBottom(density)
     val navHoriz = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)
@@ -223,7 +223,10 @@ internal fun InvitationActions(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(navHoriz), contentAlignment = Alignment.Center) {
-            val bottomInsetDp = clampedInviteBottomInsetDp(constraints, density, navBottomPx, imeBottomPx)
+            val (bottomInsetDp, deferredForIme) =
+                inviteBottomInsetLayout(constraints, density, navBottomPx, imeBottomPx)
+            LaunchedEffect(deferredForIme, keyboard) { if (deferredForIme) keyboard?.hide() }
+            if (deferredForIme) return@BoxWithConstraints
             val scrollableHeader = constraints.hasBoundedHeight
             PinnedBottomActionLayout(
                 modifier =
@@ -240,20 +243,47 @@ internal fun InvitationActions(
                         } else {
                             Modifier.fillMaxWidth()
                         }
-                    Column(
-                        modifier = headerMod,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
-                    ) {
-                        InvitationInviterHeader(inviterName, inviterAccountId, inviterPublishedName, inviterNip05)
-                        warningBanner?.invoke()
-                        receivingAccount?.let { InvitationReceivingAccountRow(it) }
-                        InviteKeyExplanation(keyCheck, retryKeys)
-                    }
+                    InvitationHeaderColumn(
+                        headerMod,
+                        inviterName,
+                        inviterAccountId,
+                        inviterPublishedName,
+                        inviterNip05,
+                        warningBanner,
+                        receivingAccount,
+                        keyCheck,
+                        retryKeys,
+                    )
                 },
                 actions = { InvitationActionButtons(keyCheck, mutationInFlight, onAccept, onDecline) },
             )
         }
+    }
+}
+
+/** Stacked inviter details, optional warning/account rows, and key-check explanation for [InvitationActions]. */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun InvitationHeaderColumn(
+    modifier: Modifier,
+    inviterName: String?,
+    inviterAccountId: String?,
+    inviterPublishedName: String?,
+    inviterNip05: String?,
+    warningBanner: (@Composable () -> Unit)?,
+    receivingAccount: InviteReceivingAccount?,
+    keyCheck: InviteKeyCheck,
+    retryKeys: () -> Unit,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+    ) {
+        InvitationInviterHeader(inviterName, inviterAccountId, inviterPublishedName, inviterNip05)
+        warningBanner?.invoke()
+        receivingAccount?.let { InvitationReceivingAccountRow(it) }
+        InviteKeyExplanation(keyCheck, retryKeys)
     }
 }
 
@@ -301,29 +331,6 @@ private fun PinnedBottomActionLayout(
         }
     }
 }
-
-/**
- * Caps maximum height strictly to the space below [topBarHeightPx] when vertically bounded so the top bar
- * (including any [PeerKeyWarning] Review action) is never overlapped.
- */
-private fun Modifier.capHeightBelowTopBar(topBarHeightPx: Int): Modifier =
-    if (topBarHeightPx <= 0) {
-        this
-    } else {
-        layout { measurable, constraints ->
-            val capped =
-                if (constraints.hasBoundedHeight) {
-                    val maxH = (constraints.maxHeight - topBarHeightPx).coerceAtLeast(0)
-                    constraints.copy(minHeight = constraints.minHeight.coerceAtMost(maxH), maxHeight = maxH)
-                } else {
-                    constraints
-                }
-            val placeable = measurable.measure(capped)
-            layout(placeable.width, placeable.height) {
-                placeable.placeRelative(0, 0)
-            }
-        }
-    }
 
 /** Decline and Accept consent buttons for pending conversation invitations. */
 @Suppress("FunctionNaming")
