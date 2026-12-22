@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 @Stable
 internal class AgentQuestionDraft {
     private val fields = HashMap<String, TextFieldState>()
+    private var newestVersion = Long.MIN_VALUE
 
     /** Set once the message, chat or account is gone, so a card that was about to show the answer cannot keep it. */
     var forgotten = false
@@ -35,8 +36,24 @@ internal class AgentQuestionDraft {
     /** The text field of the question named [id], empty the first time it is asked for. */
     fun field(id: String): TextFieldState = fields.getOrPut(id) { TextFieldState() }
 
-    /** Drops whatever no longer fits [question]: withdrawn questions and options, and questions turned secret. */
-    fun reconcile(question: AgentItemBody.Question) {
+    /**
+     * Whether [version] of the question is the newest seen so far. The transcript and the activity sheet load rows
+     * separately, and the one that lags must not drop an answer to the newer version.
+     */
+    fun isNewest(version: Long): Boolean {
+        newestVersion = maxOf(newestVersion, version)
+        return version == newestVersion
+    }
+
+    /**
+     * Drops whatever no longer fits [question]: withdrawn questions and options, and questions turned secret. Does
+     * nothing when a newer [version] was seen.
+     */
+    fun reconcile(
+        question: AgentItemBody.Question,
+        version: Long,
+    ) {
+        if (!isNewest(version)) return
         val ordinary = question.questions.filterNot { it.secret }
         fields.keys.retainAll(ordinary.mapTo(HashSet()) { it.id })
         selections.reconcile(ordinary)
@@ -211,15 +228,17 @@ internal fun ReconcileQuestionDrafts(
     LaunchedEffect(drafts, account, group, rows, deleted) {
         drafts.update(account, group) { rowId, draft ->
             val row = rows.firstOrNull { it.messageIdHex == rowId }
+            val item = row?.agentItem
             val question = row?.let(controller.agentTimeline::itemFor)?.body as? AgentItemBody.Question
             when {
-                rowId in deleted || row?.isClosedQuestion() == true -> draft.clear()
-                question != null -> draft.reconcile(question)
+                rowId in deleted || row?.isGone() == true -> draft.clear()
+                item == null || !draft.isNewest(item.version.toLong()) -> Unit
+                item.state !in OPEN_AGENT_STATES -> draft.clear()
+                question != null -> draft.reconcile(question, item.version.toLong())
             }
         }
     }
 }
 
-/** Whether this question's row can no longer be answered. */
-private fun TimelineMessageRecordFfi.isClosedQuestion(): Boolean =
-    deleted || invalidationStatus != null || agentItem?.let { it.state !in OPEN_AGENT_STATES } == true
+/** Whether this question's message was removed, which no later version undoes. */
+private fun TimelineMessageRecordFfi.isGone(): Boolean = deleted || invalidationStatus != null

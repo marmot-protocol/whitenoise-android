@@ -346,6 +346,29 @@ class AgentQuestionDraftCoverageTest {
         assertAnswerKept()
     }
 
+    /** The transcript and the activity sheet load rows separately, so only the newer version may drop answers. */
+    @Test
+    fun anOlderCardKeepsAnswersToTheNewerQuestion() {
+        val chat = Chat()
+        val offered = arrayOf(KITCHEN, HALL, ATTIC)
+        val extra = note().put("id", "extra")
+        chat.sheetRow = questionRow(listOf(note(), rooms(*offered), extra), newer = 1)
+        chat.sheetOpen = true
+        show(chat)
+        composeRule.onNodeWithText(ATTIC).performClick()
+        composeRule.onAllNodes(hasSetTextAction())[1].performTextInput(NOTE)
+
+        chat.update(questionRow().copy(timelineAt = 7uL))
+        composeRule.onNodeWithText(ATTIC).assertIsOn()
+        composeRule.onNodeWithText(NOTE).assertExists()
+        chat.update(questionRow(state = AgentItemStateFfi.DONE))
+        composeRule.onNodeWithText(ATTIC).assertIsOn()
+
+        chat.update(questionRow(newer = 2))
+        composeRule.onNodeWithText(ATTIC).assertIsOff()
+        composeRule.onNodeWithText(NOTE).assertDoesNotExist()
+    }
+
     /** Closing an untouched second card does not detach the one that stays, whose later typing is kept. */
     @Test
     fun closingAnEmptySecondCardKeepsLaterTyping() {
@@ -488,6 +511,9 @@ class AgentQuestionDraftCoverageTest {
         var row by mutableStateOf(questionRow())
         var open by mutableStateOf(true)
         var sheetOpen by mutableStateOf(false)
+
+        /** The version the activity sheet has loaded, when it differs from the transcript's. */
+        var sheetRow by mutableStateOf<TimelineMessageRecordFfi?>(null)
         var list = LazyListState()
             private set
         lateinit var focus: FocusManager
@@ -543,9 +569,9 @@ class AgentQuestionDraftCoverageTest {
                 ) {
                     ObserveAgentSettlements(controller, progress, listOf(row))
                     Column {
-                        if (sheetOpen) Question()
+                        if (sheetOpen) Question(sheetRow ?: row)
                         LazyColumn(state = list) {
-                            item(key = "question") { Question() }
+                            item(key = "question") { Question(row) }
                             items(FILLER_ROWS + 10) { Box(Modifier.height(200.dp)) }
                         }
                     }
@@ -553,9 +579,9 @@ class AgentQuestionDraftCoverageTest {
             }
         }
 
-        /** The production row for the question's latest version. */
+        /** The production row for the version of the question in [row]. */
         @Composable
-        private fun Question() {
+        private fun Question(row: TimelineMessageRecordFfi) {
             val item = AgentItemReader.input(row)?.let(AgentItemReader::read) ?: return
             AgentItemTimelineRow(
                 item,
@@ -599,15 +625,18 @@ class AgentQuestionDraftCoverageTest {
         return questionRow(listOf(note(), rooms(), token, places))
     }
 
-    /** The recorded question row carrying [questions] in [state]. */
+    /** The recorded question row carrying [questions] in [state], [newer] versions after the recorded one. */
     private fun questionRow(
         questions: List<JSONObject> = listOf(note(), rooms()),
         state: AgentItemStateFfi = AgentItemStateFfi.WAITING,
+        newer: Int = 0,
     ): TimelineMessageRecordFfi {
         val recorded = checkNotNull(AgentRecordingFixtures.load("claude_question", events = 3).last().projected)
         val body = JSONObject().put("answer_via", "request").put("questions", JSONArray(questions))
         val fields = JSONObject().put("type", "question").put("body", body)
-        return recorded.copy(agentItem = recorded.agentItem?.copy(state = state, fieldsJson = fields.toString()))
+        val item = checkNotNull(recorded.agentItem)
+        val version = item.version + newer.toULong()
+        return recorded.copy(agentItem = item.copy(state = state, fieldsJson = fields.toString(), version = version))
     }
 
     /** A question answered with typed text. */
@@ -632,6 +661,7 @@ class AgentQuestionDraftCoverageTest {
         const val NOTE = "Paint the window frames too"
         const val KITCHEN = "Kitchen"
         const val HALL = "Hall"
+        const val ATTIC = "Attic"
         const val VAULT = "Vault"
         const val TOKEN = "hunter2"
         const val SEND = "Send answer"
