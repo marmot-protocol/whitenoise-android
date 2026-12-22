@@ -11,10 +11,16 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 /** A bounded view of the current timeline for agent controls. MDK still owns the timeline and agent state. */
 internal class AgentTimelinePresentation(
     timeline: () -> List<TimelineMessage>,
+    mayContainAgentItems: () -> Boolean,
 ) {
+    /** Defaults to scanning when the caller does not provide an O(1) agent-item guard. */
+    constructor(timeline: () -> List<TimelineMessage>) : this(timeline, { true })
+
     private val source =
         derivedStateOf(structuralEqualityPolicy()) {
-            timeline().mapNotNull { row ->
+            val currentTimeline = timeline()
+            if (!mayContainAgentItems()) return@derivedStateOf emptyList()
+            currentTimeline.mapNotNull { row ->
                 val projected = row.projected ?: return@mapNotNull null
                 val item = projected.agentItem ?: return@mapNotNull null
                 AgentTimelineSource(

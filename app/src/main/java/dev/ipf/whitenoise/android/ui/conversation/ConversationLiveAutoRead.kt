@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.audio.tts.boundedSpeakableEntries
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.UniqueTimelineList
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.confirmTtsPlaybackTrust
 import dev.ipf.whitenoise.android.state.isConversationReadVisible
@@ -43,24 +44,61 @@ internal fun conversationLivePlayback(
 /**
  * Screen-local position of the last timeline row the live lane has handled.
  *
- * It is not a read watermark and stores no messages. Rows after it are arrivals.
- * It holds its position while arrivals cannot be spoken yet (hidden screen, other
- * speech) and moves to the tail once they are spoken, owned by the continuation, or
- * not eligible. A window that leaves the live tail, for example when paging history,
- * resets it without speaking. A conversation opened empty treats its first rows as arrivals.
+ * It is not a read watermark and never retains removed or superseded messages: while a
+ * live [UniqueTimelineList] window is current it aliases that immutable list to avoid O(N)
+ * cursor materialization on disabled arrivals, and materializes to detached IDs plus the
+ * tail timestamp before any emptied or replaced window could be retained. Rows after it are
+ * arrivals. It holds its position while arrivals cannot be spoken yet (hidden screen, other
+ * speech) and moves to the tail once they are spoken, owned by the continuation, or not
+ * eligible. A window that leaves the live tail, for example when paging history, resets it
+ * without speaking. A conversation opened empty treats its first rows as arrivals.
  */
 internal class ConversationLiveAutoReadCursor(
     timeline: List<TimelineMessage>,
     attachedToLiveTail: Boolean,
     private var readerStops: Long,
+    deferAnchor: Boolean = true,
 ) {
-    private var cursor = conversationAutoReadCursor(timeline)
+    private var cursor: ConversationAutoReadCursor? =
+        if (deferAnchor && timeline is UniqueTimelineList && timeline.isNotEmpty()) {
+            null
+        } else {
+            conversationAutoReadCursor(timeline)
+        }
+    private var deferredAnchorTimeline: UniqueTimelineList? =
+        (timeline as? UniqueTimelineList)?.takeIf { deferAnchor && it.isNotEmpty() }
     private var attachedBefore = attachedToLiveTail
     private var retryFrom: ConversationAutoReadCursor? = null
+
+    /** True while holding a deferred live [UniqueTimelineList] alias instead of a detached cursor. */
+    internal val retainsDeferredAnchor: Boolean
+        get() = deferredAnchorTimeline != null
 
     /** True after a reader Stop or a declined warning in the visible chat, or a start refused for its language. */
     var stopped: Boolean = false
         private set
+
+    /** Materializes [cursor] from any deferred immutable timeline snapshot only when arrivals must be diffed. */
+    private fun materializeCursor(): ConversationAutoReadCursor {
+        cursor?.let { return it }
+        val resolved =
+            deferredAnchorTimeline?.let(::conversationAutoReadCursor)
+                ?: ConversationAutoReadCursor(emptySet(), 0uL)
+        cursor = resolved
+        deferredAnchorTimeline = null
+        return resolved
+    }
+
+    /** Records [timeline] as the next cursor anchor without O(N) HashSet allocation when immutable. */
+    private fun anchorAt(timeline: List<TimelineMessage>) {
+        if (timeline is UniqueTimelineList && timeline.isNotEmpty()) {
+            cursor = null
+            deferredAnchorTimeline = timeline
+        } else {
+            cursor = conversationAutoReadCursor(timeline)
+            deferredAnchorTimeline = null
+        }
+    }
 
     /**
      * Records the reader's Stop count. A Stop pressed while this conversation is visible keeps the
@@ -86,7 +124,10 @@ internal class ConversationLiveAutoReadCursor(
 
     /** Hands the rows of the last [arrivals] call back, for a start that could not be heard yet. */
     fun retry() {
-        retryFrom?.let { cursor = it }
+        retryFrom?.let {
+            cursor = it
+            deferredAnchorTimeline = null
+        }
         retryFrom = null
     }
 
@@ -99,9 +140,22 @@ internal class ConversationLiveAutoReadCursor(
         val acceptedIndex = timeline.indexOfLast { it.record.messageIdHex == lastAcceptedMessageIdHex }
         if (acceptedIndex >= 0) {
             cursor = conversationAutoReadCursor(timeline.subList(0, acceptedIndex + 1))
+            deferredAnchorTimeline = null
             attachedBefore = attachedToLiveTail
         }
         retryFrom = null
+    }
+
+    /** Detaches any deferred [UniqueTimelineList] alias into IDs plus tail timestamp before suspending. */
+    fun detachDeferredAnchor() {
+        if (deferredAnchorTimeline != null) materializeCursor()
+    }
+
+    /** Materializes any deferred list alias if [timeline] replaced or emptied it, never retaining old messages. */
+    private fun releaseDeferredAnchorIfSuperseded(timeline: List<TimelineMessage>) {
+        if (deferredAnchorTimeline != null && deferredAnchorTimeline !== timeline) {
+            materializeCursor()
+        }
     }
 
     /** Returns rows to speak now and moves the cursor past rows that need no later handling. */
@@ -115,21 +169,27 @@ internal class ConversationLiveAutoReadCursor(
         val attached = attachedToLiveTail && attachedBefore
         val waiting = playback == ConversationLivePlayback.Busy || !visible
         val eligible = attached && enabled && !stopped
-        if (eligible && waiting && playback != ConversationLivePlayback.OwnedQueue) return emptyList()
+        if (eligible && waiting && playback != ConversationLivePlayback.OwnedQueue) {
+            releaseDeferredAnchorIfSuperseded(timeline)
+            return emptyList()
+        }
+        val activeCursor = if (eligible && playback == ConversationLivePlayback.Idle) materializeCursor() else null
         val rows =
-            if (eligible && playback == ConversationLivePlayback.Idle) {
-                conversationMessagesAfterAutoReadCursor(timeline, cursor)
+            if (activeCursor != null) {
+                conversationMessagesAfterAutoReadCursor(timeline, activeCursor)
             } else {
                 emptyList()
             }
-        retryFrom = cursor.takeIf { rows.isNotEmpty() }
-        // A window that empties while it reloads keeps its anchor, so the reload is not read as new.
-        // A window back at the live tail counts as attached only once it has rows to anchor on.
+        retryFrom = activeCursor?.takeIf { rows.isNotEmpty() }
+        // A window that empties while it reloads keeps its detached anchor (never message bodies),
+        // so the reload is not read as new. A window back at the live tail counts as attached only
+        // once it has rows to anchor on.
         if (timeline.isNotEmpty()) {
-            cursor = conversationAutoReadCursor(timeline)
+            anchorAt(timeline)
             attachedBefore = attachedToLiveTail
-        } else if (!attachedToLiveTail) {
-            attachedBefore = false
+        } else {
+            releaseDeferredAnchorIfSuperseded(timeline)
+            if (!attachedToLiveTail) attachedBefore = false
         }
         return rows
     }
@@ -149,7 +209,7 @@ internal class ConversationLiveAutoReadCursor(
         val eligible = attached && enabled && !stopped
         val ready = eligible && visible && playback == ConversationLivePlayback.Idle
         if (!ready || timeline.isEmpty()) return emptyList()
-        return conversationMessagesAfterAutoReadCursor(timeline, cursor)
+        return conversationMessagesAfterAutoReadCursor(timeline, materializeCursor())
     }
 }
 
@@ -179,6 +239,7 @@ internal class ConversationLiveAutoRead(
             controller.timeline,
             attachedToLiveTail = !controller.hasMoreAfterTimeline,
             readerStops = appState.readAloud.ttsReaderStops,
+            deferAnchor = !appState.isConversationAutoRead(group),
         )
 
     private fun readVisible(): Boolean {
@@ -246,6 +307,7 @@ internal class ConversationLiveAutoRead(
         rows: List<TimelineMessage>,
         startedAtLiveTail: Boolean,
     ): Boolean {
+        cursor.detachDeferredAnchor()
         val ownerIsCurrent = captureOwner()
         // Any explicit playback change before the queue is claimed cancels this start.
         val playbackIsCurrent = appState.ttsController.speechStartProjectionGuard()

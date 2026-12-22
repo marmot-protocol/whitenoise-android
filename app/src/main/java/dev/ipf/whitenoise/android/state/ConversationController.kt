@@ -760,11 +760,10 @@ class ConversationController(
         internal set
 
     /** Shared presentation of the agent rows in this account and chat's loaded window. */
-    internal val agentTimeline = AgentTimelinePresentation { timeline }
+    internal val agentTimeline = AgentTimelinePresentation({ timeline }, { timelineMayContainAgentItems })
 
     /** Publication-coupled scan guards, detached anchor keys, and last publish mode updated with [timeline]. */
-    internal var publishedTimelineMayContainHiddenRows: Boolean = hadInitialTimelineSeed
-    internal var publishedTimelineMayHaveRetentionExpiries: Boolean = hadInitialTimelineSeed
+    internal var publishedTimelineScanFlags = PublishedTimelineScanFlags.fromSeed(initialTimeline, hadInitialTimelineSeed)
     internal var publishedTimelineAnchorKeys: PersistentTimelineList<Pair<String, String>> =
         PersistentTimelineList.from(initialTimeline.map { it.presentationId to it.record.messageIdHex })
 
@@ -2717,7 +2716,7 @@ class ConversationController(
         installAuthoritativeOrder(prepared, fastExtend = fastExtend)
         applyPreparedWindowRows(prepared, commitPlan, fastExtend, reconcileNewExtendedRecords)
         warmPreparedWindowIdentities(prepared)
-        commitPagePosition(applied, updatePagination, replaceWindow, previousFrame, installed?.frame)
+        commitPagePosition(applied, prepared, updatePagination, replaceWindow, previousFrame, installed?.frame)
         refreshAuthoritativeOrderForPrepared(applied, prepared, commitPlan, fastExtend)
         if (needsReadAnchorWindowRetain(fastExtend, commitPlan.departedIds, hadOptimisticMessages)) {
             readAnchoredAtSeconds.retainTimelineWindow()

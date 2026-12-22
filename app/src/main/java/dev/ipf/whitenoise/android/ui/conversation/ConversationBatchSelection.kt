@@ -239,6 +239,14 @@ internal class ConversationBatchActionStates {
     val attachmentSaveInFlight = mutableStateOf(false)
     val infoSelection = mutableStateOf<BatchMessageSelection?>(null)
 
+    /** Clears transient batch-forward native probe bookkeeping when selection empties. */
+    fun clearNativeProbeState() {
+        forwardProbeInFlight.value = false
+        retainedOffWindowMediaByMessage.clear()
+        settledNativeSlots.clear()
+        lastKnownAvailableNativeSlots.clear()
+    }
+
     /** True when [slot] has an authoritative native hit under the exact active owner and cache revision. */
     fun hasSettledNativeSlot(
         slot: ForwardLocalAttachmentSlot,

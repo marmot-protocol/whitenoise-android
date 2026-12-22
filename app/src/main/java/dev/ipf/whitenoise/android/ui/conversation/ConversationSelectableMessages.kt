@@ -73,15 +73,16 @@ private fun TimelineMessage.reusesSelectionProjection(selection: BatchMessageSel
 
 /**
  * Reconciles only the selected snapshots when the cache or selection changes, including retained off-window media
- * selections. Reading the revision inside [snapshotFlow] leaves composition alone. Visible rows reproject
- * synchronously (capturing edits, expiries, deletions and invalidations immediately), preserving only same-owner
- * prior slot availability while an off-main replacement probe is in flight.
+ * selections. Reading the revision inside [snapshotFlow] leaves composition alone. When [timeline] is null (no active
+ * selection), clears native probe state and returns immediately so no idle observer retains a stale timeline snapshot.
+ * Visible rows reproject synchronously (capturing edits, expiries, deletions and invalidations immediately),
+ * preserving only same-owner prior slot availability while an off-main replacement probe is in flight.
  */
 @Suppress("LongParameterList")
 internal suspend fun observeBatchSelectionCache(
     controller: ConversationController,
     selectedMessages: SnapshotStateMap<String, BatchMessageSelection>,
-    timeline: ConversationTimelineSelectionIndex,
+    timeline: ConversationTimelineSelectionIndex?,
     pendingTimelineRemovedMessageIds: Set<String>,
     eligibilityNowSeconds: ULong,
     mediaCacheRevisionState: State<Long>,
@@ -89,6 +90,10 @@ internal suspend fun observeBatchSelectionCache(
     freshnessIntervalMs: Long = FORWARD_NATIVE_FRESHNESS_INTERVAL_MS,
 ) {
     val probeState = actionStates ?: ConversationBatchActionStates()
+    if (timeline == null) {
+        probeState.clearNativeProbeState()
+        return
+    }
     snapshotFlow {
         val selectedIds = selectedMessages.keys.toSet()
         val tracksCache =
@@ -100,10 +105,7 @@ internal suspend fun observeBatchSelectionCache(
         selectedIds to if (tracksCache) mediaCacheRevisionState.value else null
     }.collectLatest { (selectedIds, observedRevision) ->
         if (selectedIds.isEmpty()) {
-            probeState.forwardProbeInFlight.value = false
-            probeState.retainedOffWindowMediaByMessage.clear()
-            probeState.settledNativeSlots.clear()
-            probeState.lastKnownAvailableNativeSlots.clear()
+            probeState.clearNativeProbeState()
             return@collectLatest
         }
         val currentOwner = controller.appState.activeAccountRef to controller.appState.runtimeGeneration
