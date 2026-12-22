@@ -40,7 +40,9 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
@@ -138,7 +140,7 @@ internal fun LocationPickerScreen(
             LocationPickerHeader(onClose = dismiss, modifier = Modifier.nativePageHeader().statusBarsPadding())
             LocationPickerFooter(
                 selectedCenter = selectedCenter,
-                locating = lookups.locating,
+                lookup = lookups.state,
                 onRecenter = ::centerOnCurrent,
                 onSend = { pickLatch.dispatch(camera, selectedCenter, onPick, dismiss) },
                 sending = pickLatch.dispatched,
@@ -177,12 +179,12 @@ internal fun LocationPickerHeader(
     }
 }
 
-/** Keeps map attribution, recentering and Send in one inset-aware stack. */
+/** Keeps map attribution, the lookup result, recentering and Send in one inset-aware stack. */
 @Suppress("FunctionNaming")
 @Composable
 internal fun LocationPickerFooter(
     selectedCenter: SharedLocation?,
-    locating: Boolean,
+    lookup: LocationLookupState,
     onRecenter: () -> Unit,
     onSend: () -> Unit,
     modifier: Modifier = Modifier,
@@ -200,7 +202,7 @@ internal fun LocationPickerFooter(
             style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.align(Alignment.Start),
         )
-        LocationRecenterButton(locating, onRecenter)
+        LocationLookupRow(lookup, onRecenter)
         selectedCenter?.let { location ->
             LocationMapLabel(
                 "${formatCoordinate(location.latitude)}, ${formatCoordinate(location.longitude)}",
@@ -244,6 +246,30 @@ private fun LocationMapLabel(
         shape = RoundedCornerShape(Radii.md),
     ) {
         Text(text, style = style, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+    }
+}
+
+/** Shows a lookup that found nothing beside the button that tries again. */
+@Suppress("FunctionNaming")
+@Composable
+private fun LocationLookupRow(
+    lookup: LocationLookupState,
+    onRecenter: () -> Unit,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // The live region is always present, so TalkBack announces the message when it appears inside.
+        Box(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
+            if (lookup == LocationLookupState.NotFound) {
+                LocationMapLabel(
+                    stringResource(R.string.location_not_found),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+        LocationRecenterButton(lookup == LocationLookupState.Locating, onRecenter)
     }
 }
 

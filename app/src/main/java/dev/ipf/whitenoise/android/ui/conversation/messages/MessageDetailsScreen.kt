@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,11 +45,8 @@ import dev.ipf.marmotkit.ContentReportFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.ReactionTally
-import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.MessageStatusLabels
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.labelFor
 import dev.ipf.whitenoise.android.state.reportReasonLabel
 import dev.ipf.whitenoise.android.state.shouldShowOriginalTimestamp
@@ -59,13 +56,12 @@ import dev.ipf.whitenoise.android.ui.common.AdaptiveContent
 import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.SectionHeader
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
-import dev.ipf.whitenoise.android.ui.common.allowedAvatarSource
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
-import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import java.time.ZoneId
@@ -75,42 +71,11 @@ internal const val MESSAGE_DETAILS_TAG = "message.details"
 internal const val MESSAGE_DETAILS_LIST_TAG = "message.details.list"
 internal const val MESSAGE_FACTS_TAG = "message.facts"
 
-/** One person an outgoing message was delivered to, for the prototype's delivery list. */
-internal data class MessageDetailsRecipient(
-    val title: String,
-    val seed: String,
-    val avatarUrl: String?,
-    val allowRemoteAvatarFetch: Boolean = true,
-)
-
-/** Outgoing messages list the other members as recipients; incoming ones show the sender instead. */
-internal fun messageDetailsRecipients(
-    controller: ConversationController,
-    appState: WhiteNoiseAppState,
-    mine: Boolean,
-): List<MessageDetailsRecipient> {
-    if (!mine) return emptyList()
-    val self = appState.activeAccount?.accountIdHex
-    return controller.presentedMembers
-        .filterNot { it.memberIdHex.equals(self, ignoreCase = true) }
-        .map { member ->
-            val allowRemote = !controller.automaticMediaBlockedFor(member.memberIdHex)
-            MessageDetailsRecipient(
-                title = appState.displayName(member.memberIdHex),
-                seed = member.memberIdHex,
-                avatarUrl =
-                    allowedAvatarSource(
-                        appState.contactAvatarSource(member.memberIdHex, controller.boundAccountRef),
-                        allowRemoteFetch = allowRemote,
-                    ),
-                allowRemoteAvatarFetch = allowRemote,
-            )
-        }
-}
-
 /**
  * The prototype's Message details page: the message on its own card, the facts table, reactions and the
  * delivery list, presented full screen under the shared top bar with a Back arrow, as a pushed detail page.
+ * Everything above the delivery list is one lazy item; each recipient is its own, so a large group builds only
+ * the rows on screen.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("LongParameterList")
@@ -155,30 +120,35 @@ internal fun MessageDetailsScreen(
             topBar = { WhiteNoiseTopBar(title = stringResource(R.string.message_details), onBack = dismiss) },
         ) { padding ->
             AdaptiveContent(Modifier.fillMaxSize().padding(padding)) {
-                Column(
+                val listState = rememberLazyListState()
+                WhiteNoiseLazyColumn(
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .whiteNoiseVerticalScroll(rememberScrollState())
-                            .padding(WhiteNoiseSpacing.CompactScreenMargin)
+                            .trackWhiteNoiseHeader(listState)
                             .testTag(MESSAGE_DETAILS_LIST_TAG),
-                    verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
+                    state = listState,
+                    contentPadding = PaddingValues(WhiteNoiseSpacing.CompactScreenMargin),
                 ) {
-                    MessageDetailsContentCard(contentText, attachmentLabels)
-                    MessageFactsSection(record, status, mine, senderNpub, onCopy)
-                    if (reactions.isNotEmpty()) MessageReactionsSection(reactions)
-                    if (reports != null) {
-                        MessageReportsSection(reports, reporterName, canDismissReports, onDismissReport)
+                    item(key = "overview") {
+                        Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField)) {
+                            MessageDetailsContentCard(contentText, attachmentLabels)
+                            MessageFactsSection(record, status, mine, senderNpub, onCopy)
+                            if (reactions.isNotEmpty()) MessageReactionsSection(reactions)
+                            if (reports != null) {
+                                MessageReportsSection(reports, reporterName, canDismissReports, onDismissReport)
+                            }
+                            if (!mine) {
+                                MessageSenderCard(
+                                    displayName = senderDisplayName,
+                                    seed = record.sender,
+                                    avatarUrl = senderAvatarUrl,
+                                    allowRemoteAvatarFetch = allowSenderRemoteAvatarFetch,
+                                )
+                            }
+                        }
                     }
-                    MessageDeliverySection(
-                        mine = mine,
-                        status = status,
-                        senderDisplayName = senderDisplayName,
-                        senderSeed = record.sender,
-                        senderAvatarUrl = senderAvatarUrl,
-                        allowSenderRemoteAvatarFetch = allowSenderRemoteAvatarFetch,
-                        recipients = recipients,
-                    )
+                    if (mine) messageRecipientItems(recipients, status)
                 }
             }
         }
@@ -309,7 +279,7 @@ private fun MessageFactsSection(
 
 /** Localized labels for each delivery status. */
 @Composable
-private fun messageStatusLabels(): MessageStatusLabels =
+internal fun messageStatusLabels(): MessageStatusLabels =
     MessageStatusLabels(
         pending = stringResource(R.string.message_status_pending),
         sent = stringResource(R.string.message_status_sent),
@@ -456,68 +426,38 @@ private fun MessageReportRow(
     )
 }
 
-/** Incoming: who sent it. Outgoing: every other member with the message's delivery state. */
-@Suppress("LongParameterList")
+/** Who sent an incoming message. */
 @Composable
-private fun MessageDeliverySection(
-    mine: Boolean,
-    status: MessageStatus,
-    senderDisplayName: String,
-    senderSeed: String,
-    senderAvatarUrl: String?,
-    allowSenderRemoteAvatarFetch: Boolean,
-    recipients: List<MessageDetailsRecipient>,
+private fun MessageSenderCard(
+    displayName: String,
+    seed: String,
+    avatarUrl: String?,
+    allowRemoteAvatarFetch: Boolean,
 ) {
-    if (mine && recipients.isEmpty()) return
-    val statusText = labelFor(status, messageStatusLabels())
     Surface(
         modifier = Modifier.fillMaxWidth(),
         border = amoledOutlineBorder(),
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column {
-            if (!mine) {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.sent_from)) },
-                    supportingContent = { EmojiLabel(senderDisplayName) },
-                    leadingContent = {
-                        Avatar(
-                            title = senderDisplayName,
-                            seed = senderSeed,
-                            size = DeliveryAvatarSize,
-                            pictureUrl = senderAvatarUrl,
-                            pictureDomain = AvatarImageLoader.publicProfiles(),
-                            followedAccount = senderSeed,
-                            allowRemoteFetch = allowSenderRemoteAvatarFetch,
-                        )
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.sent_from)) },
+            supportingContent = { EmojiLabel(displayName) },
+            leadingContent = {
+                Avatar(
+                    title = displayName,
+                    seed = seed,
+                    size = DeliveryAvatarSize,
+                    pictureUrl = avatarUrl,
+                    pictureDomain = AvatarImageLoader.publicProfiles(),
+                    followedAccount = seed,
+                    allowRemoteFetch = allowRemoteAvatarFetch,
                 )
-            } else {
-                recipients.forEach { recipient ->
-                    ListItem(
-                        headlineContent = { EmojiLabel(recipient.title) },
-                        supportingContent = { Text(statusText) },
-                        leadingContent = {
-                            Avatar(
-                                title = recipient.title,
-                                seed = recipient.seed,
-                                size = DeliveryAvatarSize,
-                                pictureUrl = recipient.avatarUrl,
-                                pictureDomain = AvatarImageLoader.publicProfiles(),
-                                followedAccount = recipient.seed,
-                                allowRemoteFetch = recipient.allowRemoteAvatarFetch,
-                            )
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    )
-                }
-            }
-        }
+            },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        )
     }
 }
 
 private val AttachmentGlyphSize = 20.dp
-private val DeliveryAvatarSize = WhiteNoiseSizes.AvatarCompact
 private val ReactionGlyphSize = 24.sp
