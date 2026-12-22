@@ -394,6 +394,22 @@ private fun ConversationController.logGroupRosterInvariant(
     )
 }
 
+/** An agreeing point read cannot rule out older records still queued on the group-state stream. */
+private fun ConversationController.resolveGroupDetails(details: GroupDetailsFfi): GroupRosterResolution {
+    val resolution = resolveAuthoritativeGroupRoster(details, conversationAccountIdHex)
+    if (resolution.invariant != null) return resolution
+    val applied = resolution.applied
+    val group = applied.group
+    val name = localGroupNames.reconcileRecord(group.groupIdHex, group.name)
+    val description = localGroupDescriptions.reconcileRecord(group.groupIdHex, group.description)
+    return if (name == group.name && description == group.description) {
+        resolution
+    } else {
+        val profile = group.copy(name = name, description = description)
+        resolution.copy(applied = applied.copy(group = profile))
+    }
+}
+
 /** Returns whether committed details were applied, invalidating any roster refresh launched earlier. */
 internal fun ConversationController.applyMutationDetails(
     account: String,
@@ -401,7 +417,7 @@ internal fun ConversationController.applyMutationDetails(
     freshLeaveReadback: Boolean = false,
 ): Boolean {
     memberRosterRefreshGeneration.advance()
-    val resolution = resolveAuthoritativeGroupRoster(details, conversationAccountIdHex)
+    val resolution = resolveGroupDetails(details)
     val applied =
         applyResolvedGroupRoster(
             account = account,

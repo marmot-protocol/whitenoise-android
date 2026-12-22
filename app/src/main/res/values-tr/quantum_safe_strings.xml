@@ -5,6 +5,14 @@
     <string name="quantum_safe_badge">Kuantum güvenli</string>
     <string name="classical_badge">Klasik</string>
     <string name="key_package_current_slots">Bu cihaz</string>
+    <string name="key_package_device_checking">Bu cihaz denetleniyor…</string>
+    <string name="key_package_device_ready_detail">Başkaları bu cihazı kuantum güvenli sohbetlere davet edebilir.</string>
+    <string name="key_package_device_not_published">Yayımlanmış kuantum güvenli anahtar paketi yok</string>
+    <string name="key_package_device_not_published_detail">Bir tane yayımlanana kadar başkaları bu cihazı kuantum güvenli sohbetlere davet edemez.</string>
+    <string name="key_package_device_unavailable">Cihaz durumu kullanılamıyor</string>
+    <string name="key_package_device_failed">Bu cihaz denetlenemedi</string>
+    <string name="key_package_device_refresh_detail">Yeniden denetlemek için yenileyin.</string>
+    <string name="key_package_device_help">Yayımlanan bir anahtar paketi yalnızca yeni davetler için kullanılır. Mevcut sohbetleri yükseltmez. Bir sohbeti denetlemek için onu açıp adına dokunun. Sohbet kullanıyorsa kuantum güvenli şifreleme orada gösterilir.</string>
     <string name="key_package_other_relay">Diğer anahtar paketleri</string>
     <string name="key_package_status_published">Yayınlandı</string>
     <string name="key_package_status_not_published">Yayınlanmadı</string>

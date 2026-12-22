@@ -707,7 +707,7 @@
     <string name="settings">Settings</string>
     <string name="account">Account</string>
     <string name="key_packages">Key packages</string>
-    <string name="key_packages_settings_subtitle">Published key packages and rotation</string>
+    <string name="key_packages_settings_subtitle">Check if this device is ready for quantum-safe chats</string>
     <string name="notifications">Notifications</string>
     <string name="require_app_unlock">App lock</string>
     <string name="app_lock_delay_immediately">Immediately</string>
@@ -775,6 +775,7 @@
     <string name="developer_testing_only_detail">May expose technical information and change app behavior.</string>
     <string name="developer_debugging">Debugging</string>
     <string translatable="false" name="review_demo_section">Review environment</string>
+    <string name="review_demo_warning">For testing only. Creates a second profile and sends real events to your relays.</string>
     <string translatable="false" name="review_demo_create">Create demo conversation</string>
     <string translatable="false" name="review_demo_resume">Resume demo setup</string>
     <string translatable="false" name="review_demo_open">Open demo conversation</string>
@@ -1225,6 +1226,7 @@
     </plurals>
     <string name="toast_couldnt_publish_profile">Couldn\'t publish profile</string>
     <string name="notification_action_unlock_required">Unlock White Noise and try again.</string>
+    <string name="notification_reply_saved_as_draft">Not sent. Your reply is saved as a draft in the chat.</string>
     <string name="notification_action_device_unlock_required">Unlock your device and try again.</string>
     <string name="notification_mark_read_app_unlock_required">Open and unlock White Noise to mark this chat as read.</string>
     <string name="toast_send_failed">Send failed</string>
@@ -1601,6 +1603,7 @@
     <string name="share_contact_title">Share contact</string>
     <string name="share_location_title">Share location</string>
     <string name="location_use_current">Use current location</string>
+    <string name="location_not_found">Couldn’t find your location. Move the map or try again.</string>
     <string name="location_send_this">Send this location</string>
     <string name="location_open_in_maps">Open in maps</string>
     <string name="contact_field_phone">Phone</string>
@@ -2526,9 +2529,9 @@
     <string name="profile_lightning_address">Lightning address</string>
     <string name="profile_image_failed">This image could not be loaded. Choose another image or try again.</string>
     <string name="profile_publish_failed">Your profile could not be saved. Check your details and try again.</string>
-    <string name="developer_republish_help">Republishes current local material without rotating.</string>
+    <string name="developer_republish_help">Sends this device’s current key packages to your relays again. Nothing about them changes.</string>
     <string name="developer_publish_new">Publish new key package</string>
-    <string name="developer_rotate_help">Creates new material for future invitations. Existing material is kept.</string>
+    <string name="developer_rotate_help">Creates a new key package and publishes it for future invitations. Existing ones are kept.</string>
     <string name="developer_not_published">No key package published. Publish one to receive group invitations.</string>
     <string name="developer_seen_on">Seen on</string>
     <string name="developer_delete_package">Delete key package</string>

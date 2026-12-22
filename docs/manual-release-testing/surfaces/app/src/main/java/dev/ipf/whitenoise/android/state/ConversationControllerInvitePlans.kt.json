@@ -12,9 +12,9 @@
         ]
       },
       {
-        "surface": "Accepted invite-plan replies refresh management state when roster changed and refresh shared plans",
+        "surface": "Accepted invite-plan replies refresh management state under the group commit lock when the roster changes",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerInvitePlans.kt",
-        "anchor": "internal suspend fun ConversationController.publishPlanInviteResult(",
+        "anchor": "internal suspend fun ConversationController.refreshPlanInviteRoster(",
         "test_ids": [
           "GRP-066"
         ]

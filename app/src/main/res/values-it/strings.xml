@@ -578,7 +578,7 @@
     <string name="settings">Impostazioni</string>
     <string name="account">Profilo</string>
     <string name="key_packages">Gestione pacchetti chiavi</string>
-    <string name="key_packages_settings_subtitle">Pacchetti chiave pubblicati e rotazione</string>
+    <string name="key_packages_settings_subtitle">Controlla se questo dispositivo è pronto per le chat a sicurezza quantistica</string>
     <string name="notifications">Notifiche</string>
     <string name="require_app_unlock">Blocco app</string>
     <string name="app_lock_delay_immediately">Subito</string>
@@ -633,6 +633,7 @@
     <string name="seed_fixture_no_groups">Questo account non ha chat da popolare.</string>
     <string name="seed_fixture_stopped">Interrotto · %1$d di %2$d inviati</string>
     <string name="developer_testing_only_detail">Può esporre informazioni tecniche e cambiare il comportamento dell’app.</string>
+    <string name="review_demo_warning">Solo per test. Crea un secondo profilo e invia eventi reali ai tuoi relay.</string>
     <string name="developer_debugging">Debug</string>
     <string name="diagnostics">Diagnostica</string>
     <string name="diagnostics_settings_subtitle">Stato dei relay e componenti interni MLS</string>
@@ -905,6 +906,7 @@
     <string name="toast_chat_still_loading">Questa chat si sta ancora caricando. Riprova tra un attimo.</string>
     <string name="toast_send_membership_verifying">Verifica dell’appartenenza al gruppo — il messaggio non è stato inviato. È rimasto nella casella; riprova tra un istante.</string>
     <string name="notification_action_unlock_required">Sblocca White Noise e riprova.</string>
+    <string name="notification_reply_saved_as_draft">Non inviata. La tua risposta è salvata come bozza nella chat.</string>
     <string name="notification_action_device_unlock_required">Sblocca il dispositivo e riprova.</string>
     <string name="notification_mark_read_app_unlock_required">Apri e sblocca White Noise per contrassegnare questa chat come letta.</string>
     <string name="toast_reaction_failed">La reazione è fallita</string>
@@ -1210,6 +1212,7 @@
     <string name="share_contact_title">Condividi contatto</string>
     <string name="share_location_title">Condividi posizione</string>
     <string name="location_use_current">Usa posizione attuale</string>
+    <string name="location_not_found">Impossibile trovare la tua posizione. Sposta la mappa o riprova.</string>
     <string name="location_send_this">Invia questa posizione</string>
     <string name="location_open_in_maps">Apri in Mappe</string>
     <string name="contact_field_phone">Telefono</string>
@@ -2328,9 +2331,9 @@
     <string name="profile_lightning_address">Indirizzo Lightning</string>
     <string name="profile_image_failed">Impossibile caricare questa immagine. Scegli un’altra immagine o riprova.</string>
     <string name="profile_publish_failed">Impossibile salvare il profilo. Riprova.</string>
-    <string name="developer_republish_help">Ripubblica il materiale locale attuale senza ruotarlo.</string>
+    <string name="developer_republish_help">Invia di nuovo ai tuoi relay i pacchetti chiavi attuali di questo dispositivo. Non cambia nulla al loro interno.</string>
     <string name="developer_publish_new">Pubblica nuovo pacchetto di chiavi</string>
-    <string name="developer_rotate_help">Crea nuovo materiale per i futuri inviti. Quello esistente viene conservato.</string>
+    <string name="developer_rotate_help">Crea un nuovo pacchetto chiavi e lo pubblica per i futuri inviti. Quelli esistenti vengono conservati.</string>
     <string name="developer_not_published">Nessun pacchetto di chiavi pubblicato. Pubblicane uno per ricevere inviti ai gruppi.</string>
     <string name="developer_seen_on">Visto su</string>
     <string name="developer_delete_package">Elimina pacchetto di chiavi</string>

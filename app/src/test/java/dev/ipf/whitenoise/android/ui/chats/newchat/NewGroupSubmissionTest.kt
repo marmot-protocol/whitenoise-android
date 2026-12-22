@@ -102,9 +102,65 @@ class NewGroupSubmissionTest {
                 assertNull(options.description)
                 assertNull(options.initialImage)
                 assertEquals(0uL, options.disappearingMessageSecs)
+                assertTrue(options.initialAdmins.isEmpty())
                 "solo"
             }
         }
+
+    /** Initial admins default empty and emit a deduplicated, byte-identical subset of members. */
+    @Test fun nativeCreateReceivesInitialAdminsAndDefaultEmpty() =
+        runTest {
+            val memberA = "Ab".repeat(32)
+            val memberB = "cd".repeat(32)
+            val outsider = "ef".repeat(32)
+            NewGroupSubmission(
+                name = "Default Admins",
+                description = null,
+                members = listOf(memberA, memberB),
+                image = null,
+            ).createWith { _, _, options ->
+                assertEquals(emptyList<String>(), options.initialAdmins)
+                "default"
+            }
+
+            NewGroupSubmission(
+                name = "With Co-Admins",
+                description = null,
+                members = listOf(memberA, memberB),
+                image = null,
+                initialAdmins = listOf("  ${memberB.uppercase()}  ", memberA.lowercase(), memberA, outsider, "  "),
+            ).createWith { _, members, options ->
+                assertEquals(listOf(memberA, memberB), options.initialAdmins)
+                assertTrue(members.containsAll(options.initialAdmins))
+                "admins"
+            }
+        }
+
+    /** Draft mutators and submission capture normalize case/whitespace, prune removed members, and exclude creator. */
+    @Test fun captureNewGroupSubmissionPrunesRemovedNormalizesAndExcludesCreator() {
+        val creatorHex = "aa".repeat(32)
+        val adaHex = "bb".repeat(32)
+        val graceHex = "cc".repeat(32)
+        val outsiderHex = "dd".repeat(32)
+        val ada = RecipientSearch.Candidate("  ${adaHex.uppercase()}  ", "Ada", "npub1ada")
+        val grace = RecipientSearch.Candidate(graceHex, "Grace", "npub1grace")
+        val creator = RecipientSearch.Candidate(creatorHex.uppercase(), "Self", "npub1self")
+        val members = mutableListOf(creator, ada, grace)
+        val draft = NewGroupDraft(TextFieldState("Council"), activeAccountIdHex = " ${creatorHex.uppercase()} ")
+
+        draft.setInitialAdmin(members, creatorHex.uppercase(), true)
+        draft.setInitialAdmin(members, outsiderHex, true)
+        draft.setInitialAdmin(members, " ${adaHex.lowercase()} ", true)
+        draft.setInitialAdmin(members, graceHex.uppercase(), true)
+        assertEquals(setOf(adaHex, graceHex), draft.initialAdminIds)
+
+        draft.removeInitialAdmin(" ${graceHex.uppercase()} ")
+        assertEquals(setOf(adaHex), draft.initialAdminIds)
+
+        val submission = captureNewGroupSubmission(draft, members, null, 0L)
+        assertEquals(listOf(adaHex.uppercase()), submission.initialAdmins)
+        assertTrue(submission.members.containsAll(submission.initialAdmins))
+    }
 
     /** A default group with an uploaded prepared image routes to `createGroupWithPreparedInitialImage`. */
     @Test fun preparedUploadFastPathRunsWhenDefaultOptionsApply() =

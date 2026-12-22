@@ -153,6 +153,7 @@ private fun rememberTimelineActions(
         secretAnswers = secretAnswersFor(controller, agentItem),
         onSendSecret = rememberSecretCheckedSend(controller, agentItem, requests),
         viewerPubkeyHex = controller.conversationAccountIdHex,
+        questionDraft = rememberQuestionDraft(agentItem, controller),
     ).withDraftContext(controller, agentItem.agentPubkeyHex)
 }
 

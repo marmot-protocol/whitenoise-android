@@ -88,7 +88,10 @@ internal suspend fun WhiteNoiseAppState.startGroupSyncEvents(runtime: MarmotInte
     runtimeMirrors.groupSync.events.start(
         notificationScope,
         notificationDispatcher,
-        onEventObserver = ::invalidateShortcutWarmCacheForEvent,
+        onEventObserver = { event ->
+            invalidateShortcutWarmCacheForEvent(event)
+            refreshSmartFolderSummaryForEvent(event)
+        },
     ) {
         runtime.subscribeEvents().asRuntimeEventStream()
     }

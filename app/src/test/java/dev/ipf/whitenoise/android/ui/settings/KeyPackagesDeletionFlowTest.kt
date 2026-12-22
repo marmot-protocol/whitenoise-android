@@ -11,6 +11,8 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -19,7 +21,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
@@ -39,6 +41,8 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.deleteKeyPackageWithDependencies
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
+import java.net.InetAddress
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
@@ -52,8 +56,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
-import java.net.InetAddress
-import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h800dp-mdpi")
@@ -212,7 +214,7 @@ class KeyPackagesDeletionFlowTest {
             },
             loadDeviceSecurityStatus = { status },
         )
-        composeRule.onNodeWithText(context.getString(R.string.key_package_current_slots)).assertExists()
+        composeRule.onNodeWithTag("key_packages.slot.0020").assertExists()
         confirmDeletion()
         composeRule.runOnIdle { assertEquals(target.eventIdHex, deletedEventId) }
     }
@@ -249,11 +251,12 @@ class KeyPackagesDeletionFlowTest {
                 initialStatus
             },
         )
-        composeRule.onNodeWithText(context.getString(R.string.key_package_current_slots)).assertExists()
+        composeRule.onNodeWithTag("key_packages.slot.0020").assertExists()
         inventory = listOf(rotated)
         failStatus = true
         composeRule.onNodeWithContentDescription(context.getString(R.string.refresh)).performClick()
-        composeRule.onNodeWithText(context.getString(R.string.key_package_current_slots)).assertDoesNotExist()
+        composeRule.onNodeWithTag("key_packages.slot.0020").assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.key_package_device_failed)).assertExists()
         composeRule.onNodeWithText(IdentityFormatter.short(rotated.eventIdHex)).assertExists()
         composeRule.onNodeWithText(context.getString(R.string.key_packages_refresh_failed_preserved)).assertExists()
     }
@@ -515,10 +518,9 @@ class KeyPackagesDeletionFlowTest {
 
     /** Opens the selected package's confirmation and accepts the destructive action. */
     private fun confirmDeletion() {
-        composeRule
-            .onNodeWithContentDescription(context.getString(R.string.delete_key_package))
-            .performScrollTo()
-            .performClick()
+        val delete = context.getString(R.string.delete_key_package)
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription(delete))
+        composeRule.onNodeWithContentDescription(delete).performClick()
         composeRule.onNodeWithText(context.getString(R.string.delete)).performClick()
     }
 

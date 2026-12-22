@@ -34,16 +34,23 @@ internal fun ChatsController.deferHiddenRecompute(attentionReady: Boolean): Bool
     val deferred = attentionReady && !presentationLifetime.isShown
     pendingStoppedRecompute = deferred && !presentationLifetime.isHostStarted
     if (!deferred) return false
-    if (!pendingStoppedRecompute) forwardTargetsRevision += 1L
+    if (!pendingStoppedRecompute) {
+        forwardTargetsRevision += 1L
+        refreshSmartFolderSummary()
+    }
     presentationLifetime.beginVisiblePublication()
     return true
 }
 
 /** Runs deferred profile, entering-avatar decode, and forward-target catch-up after a stopped background interval. */
 internal fun ChatsController.flushStoppedChatListCatchUp(previousShownKeys: Set<String> = emptySet()) {
+    val deferredSummary = folderMembershipLazy.isInitialized() && smartFolderSummary.consumeDeferredWhileStopped()
     if (pendingStoppedRecompute) {
         pendingStoppedRecompute = false
         forwardTargetsRevision += 1L
+        refreshSmartFolderSummary()
+    } else if (deferredSummary) {
+        refreshSmartFolderSummary()
     }
     if (pendingStoppedProfileRefresh) {
         pendingStoppedProfileRefresh = false

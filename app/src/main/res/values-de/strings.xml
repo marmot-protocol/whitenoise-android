@@ -576,7 +576,7 @@
     <string name="settings">Einstellungen</string>
     <string name="account">Profil</string>
     <string name="key_packages">Schlüsselpaket-Verwaltung</string>
-    <string name="key_packages_settings_subtitle">Veröffentlichte Schlüsselpakete und Rotation</string>
+    <string name="key_packages_settings_subtitle">Prüfen, ob dieses Gerät für quantensichere Chats bereit ist</string>
     <string name="notifications">Benachrichtigungen</string>
     <string name="require_app_unlock">App-Sperre</string>
     <string name="app_lock_delay_immediately">Sofort</string>
@@ -631,6 +631,7 @@
     <string name="seed_fixture_no_groups">Dieses Konto hat keine Chats zum Befüllen.</string>
     <string name="seed_fixture_stopped">Gestoppt · %1$d von %2$d gesendet</string>
     <string name="developer_testing_only_detail">Kann technische Informationen offenlegen und das App-Verhalten ändern.</string>
+    <string name="review_demo_warning">Nur zum Testen. Erstellt ein zweites Profil und sendet echte Ereignisse an deine Relays.</string>
     <string name="developer_debugging">Fehlersuche</string>
     <string name="diagnostics">Diagnose</string>
     <string name="diagnostics_settings_subtitle">Relay-Zustand und MLS-Interna</string>
@@ -903,6 +904,7 @@
     <string name="toast_chat_still_loading">Dieser Chat wird noch geladen. Versuche es gleich noch einmal.</string>
     <string name="toast_send_membership_verifying">Deine Gruppenmitgliedschaft wird überprüft — deine Nachricht wurde nicht gesendet. Sie bleibt im Eingabefeld; versuche es gleich erneut.</string>
     <string name="notification_action_unlock_required">Entsperre White Noise und versuche es erneut.</string>
+    <string name="notification_reply_saved_as_draft">Nicht gesendet. Deine Antwort ist als Entwurf im Chat gespeichert.</string>
     <string name="notification_action_device_unlock_required">Entsperre dein Gerät und versuche es erneut.</string>
     <string name="notification_mark_read_app_unlock_required">Öffne und entsperre White Noise, um diesen Chat als gelesen zu markieren.</string>
     <string name="toast_reaction_failed">Reaktion fehlgeschlagen</string>
@@ -1208,6 +1210,7 @@
     <string name="share_contact_title">Kontakt teilen</string>
     <string name="share_location_title">Standort teilen</string>
     <string name="location_use_current">Aktuellen Standort verwenden</string>
+    <string name="location_not_found">Dein Standort wurde nicht gefunden. Verschiebe die Karte oder versuche es erneut.</string>
     <string name="location_send_this">Diesen Standort senden</string>
     <string name="location_open_in_maps">In Karten öffnen</string>
     <string name="contact_field_phone">Telefon</string>
@@ -2342,9 +2345,9 @@
     <string name="profile_lightning_address">Lightning-Adresse</string>
     <string name="profile_image_failed">Dieses Bild konnte nicht geladen werden. Wähle ein anderes Bild oder versuche es erneut.</string>
     <string name="profile_publish_failed">Das Profil konnte nicht gespeichert werden. Versuche es erneut.</string>
-    <string name="developer_republish_help">Veröffentlicht aktuelles lokales Material erneut, ohne es zu erneuern.</string>
+    <string name="developer_republish_help">Sendet die aktuellen Schlüsselpakete dieses Geräts erneut an deine Relays. An ihnen ändert sich nichts.</string>
     <string name="developer_publish_new">Neues Schlüsselpaket veröffentlichen</string>
-    <string name="developer_rotate_help">Erstellt neues Material für künftige Einladungen. Vorhandenes bleibt erhalten.</string>
+    <string name="developer_rotate_help">Erstellt ein neues Schlüsselpaket und veröffentlicht es für künftige Einladungen. Vorhandene bleiben erhalten.</string>
     <string name="developer_not_published">Kein Schlüsselpaket veröffentlicht. Veröffentliche eines, um Gruppeneinladungen zu erhalten.</string>
     <string name="developer_seen_on">Gesehen auf</string>
     <string name="developer_delete_package">Schlüsselpaket löschen</string>
