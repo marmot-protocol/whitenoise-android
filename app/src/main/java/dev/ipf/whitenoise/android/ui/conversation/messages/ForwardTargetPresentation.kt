@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.nativeFolderMembership
+import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
 import dev.ipf.whitenoise.android.ui.common.PickerQuery
 import dev.ipf.whitenoise.android.ui.common.rememberChatAliasMatches
 import kotlinx.coroutines.flow.filter
@@ -37,6 +38,7 @@ internal fun destinationFolderMembershipRows(
             }.filter { it.isNotEmpty() }
             .distinct()
     val mutedGroupIds = targets.filter(ChatListItem::engineMuted).mapTo(hashSetOf()) { it.group.groupIdHex }
+    val accountFacts = appState.smartFolderAccountFacts(accountRef)
     return store
         .foldersFor(accountRef)
         .map { folder ->
@@ -52,6 +54,7 @@ internal fun destinationFolderMembershipRows(
                         groupIdHex in mutedGroupIds
                     },
                     displayTitle = { forwardTargetDisplayTitle(it, appState, accountRef, groupTitleCopy) },
+                    accountFacts = accountFacts,
                 ).mapTo(hashSetOf()) { it.trim().lowercase(Locale.ROOT) }
             folder to eligibleIds.filter(memberIds::contains)
         }

@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.FolderTruth
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
+import dev.ipf.whitenoise.android.core.SmartFolderAccountFacts
 import dev.ipf.whitenoise.android.core.smartFolderMatches
 import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ChatFolderRule
@@ -33,6 +34,7 @@ import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.SmartFolderFilter
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.references
+import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
 import dev.ipf.whitenoise.android.ui.chats.ChatFolderPill
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.conversation.messages.destinationFolderMembershipRows
@@ -52,6 +54,7 @@ internal fun rememberDestinationFolderRows(
     val copy = rememberGroupTitleCopy()
     val states by appState.chatFolderPreferences.state.collectAsStateWithLifecycle()
     val folders = states[accountRef?.trim()]
+    val smartFolderFacts = appState.smartFolderAccountFacts(accountRef)
     return remember(
         appState,
         targets,
@@ -61,6 +64,8 @@ internal fun rememberDestinationFolderRows(
         folders,
         copy,
         appState.profileRevisionForCompose,
+        appState.chatFolderMembership?.folders,
+        smartFolderFacts,
     ) {
         destinationFolderMembershipRows(appState, targets, copy, accountRef, accountIdHex)
     }
@@ -99,6 +104,7 @@ internal fun destinationFolderInputsComplete(
         } else {
             emptySet()
         }
+    val smartFolderFacts = appState.smartFolderAccountFacts(accountRef)
     return remember(
         appState,
         targets,
@@ -110,6 +116,7 @@ internal fun destinationFolderInputsComplete(
         manualIds,
         copy,
         profileRevision,
+        smartFolderFacts,
     ) {
         evaluateDestinationFolderInputsComplete(
             appState = appState,
@@ -120,6 +127,7 @@ internal fun destinationFolderInputsComplete(
             rule = rule,
             decodedSmartFilter = decodedSmartFilter,
             manualIds = manualIds,
+            accountFacts = smartFolderFacts,
             copy = copy,
         )
     }
@@ -136,6 +144,7 @@ private fun evaluateDestinationFolderInputsComplete(
     rule: ChatFolderRule,
     decodedSmartFilter: SmartFolderFilter.Group?,
     manualIds: Set<String>,
+    accountFacts: SmartFolderAccountFacts,
     copy: GroupTitleCopy,
 ): Boolean =
     when {
@@ -152,7 +161,7 @@ private fun evaluateDestinationFolderInputsComplete(
                     .toHashSet()
             targets.none { item ->
                 item.group.groupIdHex !in matched &&
-                    smartFolderMatches(decodedSmartFilter, item) {
+                    smartFolderMatches(decodedSmartFilter, item, accountFacts) {
                         forwardTargetDisplayTitle(it, appState, accountRef, copy)
                     } == FolderTruth.UNKNOWN
             }

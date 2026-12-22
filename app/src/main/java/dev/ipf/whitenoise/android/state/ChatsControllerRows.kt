@@ -34,7 +34,10 @@ internal fun ChatsController.deferHiddenRecompute(attentionReady: Boolean): Bool
     val deferred = attentionReady && !presentationLifetime.isShown
     pendingStoppedRecompute = deferred && !presentationLifetime.isHostStarted
     if (!deferred) return false
-    if (!pendingStoppedRecompute) forwardTargetsRevision += 1L
+    if (!pendingStoppedRecompute) {
+        forwardTargetsRevision += 1L
+        refreshSmartFolderSummary()
+    }
     presentationLifetime.beginVisiblePublication()
     return true
 }
@@ -44,6 +47,7 @@ internal fun ChatsController.flushStoppedChatListCatchUp(previousShownKeys: Set<
     if (pendingStoppedRecompute) {
         pendingStoppedRecompute = false
         forwardTargetsRevision += 1L
+        refreshSmartFolderSummary()
     }
     if (pendingStoppedProfileRefresh) {
         pendingStoppedProfileRefresh = false

@@ -15,16 +15,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.chatFolderChatIds
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.state.ChatFolderRule
 import dev.ipf.whitenoise.android.state.ChatFolderSort
+import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.allLoadedFolderChats
 import dev.ipf.whitenoise.android.state.chatFolderSource
 import dev.ipf.whitenoise.android.state.restoreExcludedChat
+import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
 import dev.ipf.whitenoise.android.ui.chats.chatPickerItem
+import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import java.util.Locale
 
@@ -328,25 +332,19 @@ private fun ChatFolderEditSession(
     val unavailable = stringResource(R.string.folder_excluded_unavailable_chat)
     val excludedRows = excludedPickerRows(chatRows, excludedIds, unavailable)
     val previewRows =
-        remember(source, manualChatIds, rule, activeHex, profileRevision, groupTitleCopy, sort, storeState) {
-            val ids =
-                chatFolderChatIds(
-                    items = source,
-                    manualChatIds = manualChatIds,
-                    excludedChatIds = folderId?.let { store.excludedChats(accountRef, it) }.orEmpty(),
-                    rule = rule.takeIf { it != ChatFolderRule() },
-                    activeAccountIdHex = activeHex,
-                    isMuted = { groupIdHex -> source.any { it.group.groupIdHex == groupIdHex && it.engineMuted() } },
-                    displayTitle = { chatListItemDisplayTitle(it, appState, groupTitleCopy) },
-                )
-            dev.ipf.whitenoise.android.ui.chats
-                .sortFolderChats(
-                    source.filter { it.group.groupIdHex.lowercase(Locale.ROOT) in ids },
-                    sort,
-                    activeHex,
-                ) { chatListItemDisplayTitle(it, appState, groupTitleCopy) }
-                .map { chatPickerItem(it, chatListItemDisplayTitle(it, appState, groupTitleCopy)) }
-        }
+        rememberFolderPreviewRows(
+            appState = appState,
+            accountRef = accountRef,
+            source = source,
+            manualChatIds = manualChatIds,
+            excludedChatIds = excludedIds,
+            rule = rule,
+            activeHex = activeHex,
+            profileRevision = profileRevision,
+            groupTitleCopy = groupTitleCopy,
+            sort = sort,
+            storeState = storeState,
+        )
 
     ChatFolderEditContent(
         state =
@@ -459,5 +457,55 @@ private fun ChatFolderEditSession(
             onDismiss = { picker = null },
             appState = appState,
         )
+    }
+}
+
+/** Memoizes the live folder editor preview using hydrated account-wide Smart Folder facts. */
+@Composable
+@Suppress("LongParameterList")
+private fun rememberFolderPreviewRows(
+    appState: WhiteNoiseAppState,
+    accountRef: String,
+    source: List<ChatListItem>,
+    manualChatIds: Set<String>,
+    excludedChatIds: Set<String>,
+    rule: ChatFolderRule,
+    activeHex: String?,
+    profileRevision: Any?,
+    groupTitleCopy: GroupTitleCopy,
+    sort: ChatFolderSort,
+    storeState: Any,
+): List<WhiteNoisePickerItem> {
+    val smartFolderFacts = appState.smartFolderAccountFacts(accountRef)
+    return remember(
+        source,
+        manualChatIds,
+        excludedChatIds,
+        rule,
+        activeHex,
+        profileRevision,
+        groupTitleCopy,
+        sort,
+        storeState,
+        smartFolderFacts,
+    ) {
+        val ids =
+            chatFolderChatIds(
+                items = source,
+                manualChatIds = manualChatIds,
+                excludedChatIds = excludedChatIds,
+                rule = rule.takeIf { it != ChatFolderRule() },
+                activeAccountIdHex = activeHex,
+                isMuted = { groupIdHex -> source.any { it.group.groupIdHex == groupIdHex && it.engineMuted() } },
+                displayTitle = { chatListItemDisplayTitle(it, appState, groupTitleCopy) },
+                accountFacts = smartFolderFacts,
+            )
+        dev.ipf.whitenoise.android.ui.chats
+            .sortFolderChats(
+                source.filter { it.group.groupIdHex.lowercase(Locale.ROOT) in ids },
+                sort,
+                activeHex,
+            ) { chatListItemDisplayTitle(it, appState, groupTitleCopy) }
+            .map { chatPickerItem(it, chatListItemDisplayTitle(it, appState, groupTitleCopy)) }
     }
 }

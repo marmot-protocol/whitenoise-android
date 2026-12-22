@@ -18,9 +18,11 @@ internal fun folderTruth(value: Boolean?): FolderTruth =
         null -> FolderTruth.UNKNOWN
     }
 
+/** Evaluates a Smart Folder filter tree against [item] using Kleene three-valued logic. */
 internal fun smartFolderMatches(
     filter: SmartFolderFilter,
     item: ChatListItem,
+    accountFacts: SmartFolderAccountFacts = SmartFolderAccountFacts.UNKNOWN,
     displayTitle: (ChatListItem) -> String,
 ): FolderTruth =
     when (filter) {
@@ -29,7 +31,7 @@ internal fun smartFolderMatches(
             if (filter.children.isEmpty()) {
                 FolderTruth.UNKNOWN
             } else {
-                val children = filter.children.map { smartFolderMatches(it, item, displayTitle) }
+                val children = filter.children.map { smartFolderMatches(it, item, accountFacts, displayTitle) }
                 val truth =
                     when {
                         filter.all && FolderTruth.FALSE in children -> FolderTruth.FALSE
@@ -42,27 +44,28 @@ internal fun smartFolderMatches(
             }
         }
         is SmartFolderFilter.Condition -> {
-            val truth = smartFolderCondition(filter, item, displayTitle)
+            val truth = smartFolderCondition(filter, item, accountFacts, displayTitle)
             if (filter.not) truth.inverted() else truth
         }
     }
 
+/** Evaluates one leaf [condition] against [item] and hydrated [accountFacts]. */
 private fun smartFolderCondition(
     condition: SmartFolderFilter.Condition,
     item: ChatListItem,
+    accountFacts: SmartFolderAccountFacts,
     displayTitle: (ChatListItem) -> String,
 ): FolderTruth {
     val value: Boolean? =
         when (condition.field) {
             FolderField.UNREAD -> folderUnread(item)
-            FolderField.MENTIONS -> folderMentions(item)
+            FolderField.MENTIONS -> folderMentions(item, accountFacts)
             FolderField.MUTED -> item.projection?.muted
             FolderField.PINNED -> item.projection?.pinned
             FolderField.ARCHIVED -> item.projection?.archived
             FolderField.ACCEPTED -> folderAccepted(item)
             FolderField.DRAFT -> folderDraft(item)
-            // The SDK has no account-wide outbox summary. Absence is not inferred from a latest-message tick.
-            FolderField.PENDING_SEND -> folderPendingSend(item)
+            FolderField.PENDING_SEND -> folderPendingSend(item, accountFacts)
             FolderField.TYPE -> folderKind(condition.mode, item)
             FolderField.TITLE ->
                 localeInvariantFold(displayTitle(item)).contains(localeInvariantFold(condition.values.single()))
@@ -78,16 +81,36 @@ private fun folderUnread(item: ChatListItem): Boolean? =
         it.hasUnread || it.manuallyMarkedUnread || it.unreadCount > 0uL
     }
 
-/** Whether the chat has unread mentions, or null without a projection. */
-private fun folderMentions(item: ChatListItem): Boolean? =
-    item.projection?.let {
-        it.unreadMention || it.unreadMentionCount > 0uL
+/**
+ * Whether the chat has unread mentions, combining MDK's account-wide mention query with per-row
+ * projection fields. Returns null only when neither the row projection nor the account query has facts.
+ */
+private fun folderMentions(
+    item: ChatListItem,
+    accountFacts: SmartFolderAccountFacts,
+): Boolean? {
+    val rowMention = item.projection?.let { it.unreadMention || it.unreadMentionCount > 0uL }
+    val queryMention = accountFacts.unreadMentionGroupIds?.let { item.foldedId in it }
+    return when {
+        rowMention == true || queryMention == true -> true
+        rowMention == false || queryMention == false -> false
+        else -> null
     }
+}
 
-/** True when the chat's latest message is still sending, otherwise null. */
-private fun folderPendingSend(item: ChatListItem): Boolean? =
-    true.takeIf {
-        item.projectedDeliveryIndicator() == OutgoingMessageIndicator.Sending
+/**
+ * Whether the chat has a queued or unpublished send. An active sending preview always proves presence
+ * (including optimistic sends before the next async refresh); once account-wide pending sends hydrate,
+ * membership is definitive for both presence and absence; before hydration or on failure, absence is null.
+ */
+private fun folderPendingSend(
+    item: ChatListItem,
+    accountFacts: SmartFolderAccountFacts,
+): Boolean? =
+    when {
+        item.projectedDeliveryIndicator() == OutgoingMessageIndicator.Sending -> true
+        accountFacts.pendingSendGroupIds != null -> item.foldedId in accountFacts.pendingSendGroupIds
+        else -> null
     }
 
 private fun folderAccepted(item: ChatListItem): Boolean? =

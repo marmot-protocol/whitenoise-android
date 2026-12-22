@@ -379,6 +379,27 @@ class MainThreadConfinementCoverageTest {
         assertFalse("ttsSentenceAccessibilityActions(leafId" in body)
     }
 
+    /** Account-wide Smart Folder pending-send and unread-mention FFI reads stay off Main (#5968). */
+    @Test
+    fun smartFolderSummaryFfiReadsStayOffMain() {
+        val subscriptions = sourceFile("ChatListLiveSubscriptions.kt").readText().functionSection("bind")
+        assertTrue(
+            "folderPendingSends binding must run through marmotIo",
+            "appState.marmotIo(MarmotTraceSection.CHAT_LIST_READ) { folderPendingSends(account) }" in subscriptions,
+        )
+        assertTrue(
+            "folderUnreadMentions binding must run through marmotIo",
+            "appState.marmotIo(MarmotTraceSection.CHAT_LIST_READ) { folderUnreadMentions(account) }" in subscriptions,
+        )
+        val summary = sourceFile("SmartFolderSummary.kt").readText()
+        assertTrue(
+            "SmartFolderSummary must default ioDispatcher to Dispatchers.IO",
+            "ioDispatcher: CoroutineDispatcher = Dispatchers.IO" in summary,
+        )
+        val readBody = summary.functionSection("readFactsOffMain")
+        assertTrue("readFactsOffMain must dispatch to ioDispatcher", "withContext(ioDispatcher)" in readBody)
+    }
+
     private fun appStateSource(): File = sourceFile("AppState.kt")
 
     private fun widgetSource(name: String) = mainSource("widget/$name")

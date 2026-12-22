@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import dev.ipf.whitenoise.android.core.FolderTruth
+import dev.ipf.whitenoise.android.core.SmartFolderAccountFacts
 import dev.ipf.whitenoise.android.core.smartFolderMatches
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.SmartFolderCodec
@@ -16,10 +17,11 @@ internal data class SmartFolderPanelState(
 internal fun smartFolderUnresolvedCount(
     root: SmartFolderFilter.Group?,
     source: List<ChatListItem>,
+    accountFacts: SmartFolderAccountFacts = SmartFolderAccountFacts.UNKNOWN,
     title: (ChatListItem) -> String,
 ): Int =
     if (root == null || root.children.isEmpty() || !SmartFolderCodec.valid(root)) {
         0
     } else {
-        source.count { smartFolderMatches(root, it, title) == FolderTruth.UNKNOWN }
+        source.count { smartFolderMatches(root, it, accountFacts, title) == FolderTruth.UNKNOWN }
     }

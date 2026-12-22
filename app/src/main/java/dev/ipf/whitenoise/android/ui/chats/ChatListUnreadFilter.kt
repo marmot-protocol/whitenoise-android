@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.readAccountWideForwardTargets
+import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
 import kotlinx.coroutines.flow.conflate
 
 /**
@@ -183,6 +184,7 @@ internal class ChatListUnreadSnapshot(
                 preferences.membershipFor(account, folderId),
                 preferences.excludedChats(account, folderId),
                 controller.boundAccountIdHex(),
+                appState.smartFolderAccountFacts(account),
             ) { chatListItemDisplayTitle(it, appState, groupTitleCopy) }
         return target.resolveChatListMembers(ids).also { timing.rostersFinished(ids.size) }
     }

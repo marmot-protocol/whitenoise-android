@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.ChatListViewQueryFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SelfMembershipFfi
+import dev.ipf.whitenoise.android.core.SmartFolderAccountFacts
 import dev.ipf.whitenoise.android.core.chatFolderChatIds
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.core.referencesDisplayTitle
@@ -53,6 +54,18 @@ internal class ChatFolderMembership(
     private val scope: CoroutineScope,
     private val queryIds: (suspend (account: String, query: ChatListViewQueryFfi) -> List<String>)?,
 ) {
+    internal var summary: SmartFolderSummary? = null
+        private set
+
+    /** Creates a membership store paired with its account-wide [SmartFolderSummary]. */
+    constructor(
+        scope: CoroutineScope,
+        queryIds: (suspend (account: String, query: ChatListViewQueryFfi) -> List<String>)?,
+        summary: SmartFolderSummary,
+    ) : this(scope, queryIds) {
+        this.summary = summary
+    }
+
     /** The account these memberships belong to, and each folder's latest answer. */
     var account: String? by mutableStateOf(null)
         private set
@@ -151,7 +164,10 @@ internal class ChatFolderMembership(
     }
 
     /** Forgets every answer, for sign-out and teardown. */
-    fun clear() = refresh(null, emptyMap())
+    fun clear() {
+        refresh(null, emptyMap())
+        summary?.clear()
+    }
 
     /** One folder's read outcome. */
     private sealed interface Answer {
@@ -200,14 +216,20 @@ internal class ChatFolderMembership(
 internal fun ChatFolderPreferences.folderQuery(
     accountRef: String,
     folderId: String,
+    accountFacts: SmartFolderAccountFacts = SmartFolderAccountFacts.UNKNOWN,
 ): ChatFolderQuery? {
     val rule = folderRule(accountRef, folderId)
-    return chatFolderQuery(rule, membershipFor(accountRef, folderId), excludedChats(accountRef, folderId))
+    return chatFolderQuery(rule, membershipFor(accountRef, folderId), excludedChats(accountRef, folderId), accountFacts)
 }
 
 /** Every folder of [accountRef] that has a native query, keyed by folder ID. */
-internal fun ChatFolderPreferences.folderQueries(accountRef: String): Map<String, ChatFolderQuery> =
-    foldersFor(accountRef).mapNotNull { folder -> folderQuery(accountRef, folder.id)?.let { folder.id to it } }.toMap()
+internal fun ChatFolderPreferences.folderQueries(
+    accountRef: String,
+    accountFacts: SmartFolderAccountFacts = SmartFolderAccountFacts.UNKNOWN,
+): Map<String, ChatFolderQuery> =
+    foldersFor(accountRef)
+        .mapNotNull { folder -> folderQuery(accountRef, folder.id, accountFacts)?.let { folder.id to it } }
+        .toMap()
 
 /**
  * [folderId]'s member IDs for [accountRef]: MarmotKit's answer over every chat once it is current, otherwise [loaded],
@@ -225,7 +247,8 @@ internal fun WhiteNoiseAppState.nativeFolderMembership(
     folderId: String,
 ): NativeFolderMembership? {
     val preferences = chatFolderPreferences
-    val query = preferences.folderQuery(accountRef, folderId)
+    val accountFacts = smartFolderAccountFacts(accountRef)
+    val query = preferences.folderQuery(accountRef, folderId, accountFacts)
     val native = chatFolderMembership?.current(accountRef, folderId, query) ?: return null
     val active = chatListItems
     val archived = archivedChatListItems
@@ -242,6 +265,7 @@ internal fun WhiteNoiseAppState.nativeFolderMembership(
                 active = active,
                 archived = archived,
                 presentation = if (rule.referencesDisplayTitle()) profileRevisionForCompose else null,
+                accountFacts = accountFacts,
             )
         val departed =
             chatFolderMembership
@@ -253,6 +277,7 @@ internal fun WhiteNoiseAppState.nativeFolderMembership(
                         active = inputs.active,
                         archived = inputs.archived,
                         activeAccountIdHex = accounts.firstOrNull { it.label == accountRef }?.accountIdHex,
+                        accountFacts = inputs.accountFacts,
                         displayTitle = { chatListItemDisplayTitle(it, this, notificationGroupTitleCopy(appContext)) },
                     )
                 }.orEmpty()
@@ -264,6 +289,7 @@ internal fun WhiteNoiseAppState.nativeFolderMembership(
  * What a folder's departed matches depend on. The row lists compare by identity: the controller publishes new lists
  * whenever rows change, so the same instances mean the same rows without walking them.
  */
+@Suppress("LongParameterList")
 internal class DepartedInputs(
     val accountRef: String,
     val rule: ChatFolderRule?,
@@ -272,6 +298,7 @@ internal class DepartedInputs(
     val active: List<ChatListItem>,
     val archived: List<ChatListItem>,
     val presentation: ProfilePresentationRevision?,
+    val accountFacts: SmartFolderAccountFacts = SmartFolderAccountFacts.UNKNOWN,
 ) {
     /**
      * Equal when the folder's settings and the profile and nickname revision are equal, since a keyword can match a
@@ -284,12 +311,13 @@ internal class DepartedInputs(
             manualChatIds == other.manualChatIds &&
             excludedChatIds == other.excludedChatIds &&
             presentation == other.presentation &&
+            accountFacts == other.accountFacts &&
             active === other.active &&
             archived === other.archived
 
     /** Hashes the folder's settings and the row lists' identities, consistent with [equals]. */
     override fun hashCode(): Int =
-        listOf(accountRef, rule, manualChatIds, excludedChatIds, presentation).hashCode() * 31 +
+        listOf(accountRef, rule, manualChatIds, excludedChatIds, presentation, accountFacts).hashCode() * 31 +
             System.identityHashCode(active) * 17 + System.identityHashCode(archived)
 }
 
@@ -323,6 +351,7 @@ internal fun ChatListItem.inLeftScope(): Boolean {
  * split the chat list draws the folder from. The chat list shows these rows among active or archived chats by their
  * own archive flag, which MarmotKit's Left scope does not carry, so this keeps them exactly where they were.
  */
+@Suppress("LongParameterList")
 internal fun departedFolderMatches(
     rule: ChatFolderRule?,
     manualChatIds: Set<String>,
@@ -330,6 +359,7 @@ internal fun departedFolderMatches(
     active: List<ChatListItem>,
     archived: List<ChatListItem>,
     activeAccountIdHex: String?,
+    accountFacts: SmartFolderAccountFacts = SmartFolderAccountFacts.UNKNOWN,
     displayTitle: (ChatListItem) -> String = { it.projection?.title.orEmpty() },
 ): Set<String> {
     // Departed rows are usually none, so test for them before building the folder's source list.
@@ -346,6 +376,7 @@ internal fun departedFolderMatches(
             isMuted = { it in mutedIds },
             displayTitle = displayTitle,
             excludedChatIds = excludedChatIds,
+            accountFacts = accountFacts,
         )
     return matched.filterTo(HashSet()) { it in departedIds }
 }

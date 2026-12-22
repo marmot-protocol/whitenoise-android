@@ -64,7 +64,6 @@ import dev.ipf.whitenoise.android.state.SystemFolderKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.activeAccountMessageCount
 import dev.ipf.whitenoise.android.state.chatFolderSource
-import dev.ipf.whitenoise.android.state.folderQuery
 import dev.ipf.whitenoise.android.state.hasEarlierChats
 import dev.ipf.whitenoise.android.state.hasFolderWindows
 import dev.ipf.whitenoise.android.state.nativeFolderMembership
@@ -295,13 +294,7 @@ internal fun ChatsScreen(
                 appState.chatFolderPreferences.membershipFor(account, folder.id).isEmpty() &&
                 appState.chatFolderPreferences.excludedChats(account, folder.id).isEmpty()
         }
-    val selectedFolderQuery =
-        remember(folderStoreState, appState.activeAccountRef, selectedFolder) {
-            val account = appState.activeAccountRef
-            val folder = selectedFolder
-            val preferences = appState.chatFolderPreferences
-            folder?.let { account?.let { owner -> preferences.folderQuery(owner, it.id) } }
-        }
+    val selectedFolderQuery = rememberSelectedFolderQuery(appState, folderStoreState, selectedFolder)
     val completeSelectAllScope =
         chatListCompleteSelectAllScope(
             folderSelected = selectedFolder != null,

@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.ChatListConditionFfi
 import dev.ipf.marmotkit.ChatListFilterNodeFfi
 import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.ChatListViewQueryFfi
+import dev.ipf.whitenoise.android.core.SmartFolderAccountFacts
 import java.util.Locale
 
 /** MarmotKit's query limits: nodes, nesting levels, group IDs and bytes of search text across one query. */
@@ -75,11 +76,17 @@ internal fun chatFolderQuery(
     rule: ChatFolderRule?,
     manualChatIds: Set<String>,
     excludedChatIds: Set<String>,
+    accountFacts: SmartFolderAccountFacts = SmartFolderAccountFacts.UNKNOWN,
 ): ChatFolderQuery? {
     val advanced = rule?.smartFilter
     val decoded = advanced?.let { SmartFolderCodec.decode(it)?.takeIf(SmartFolderCodec::valid) }
-    if (rule.needsLoadedRows(decoded)) return null
-    val match = if (advanced != null) decoded?.let(::smartFolderNode) else rule?.let(::legacyRuleNode)
+    if (rule.needsLoadedRows(decoded, accountFacts)) return null
+    val match =
+        if (advanced != null) {
+            decoded?.let { smartFolderNode(it, accountFacts) }
+        } else {
+            rule?.let { legacyRuleNode(it, accountFacts) }
+        }
     val included = listOfNotNull(manualChatIds.toIdNode(), match)
     val root = FolderNode.All(listOfNotNull(excludedChatIds.toIdNode()?.let(FolderNode::Not), FolderNode.Any(included)))
     val views = folderViews(advanced = advanced != null, archived = rule?.archivedOnly == true)
@@ -90,13 +97,20 @@ internal fun chatFolderQuery(
 
 /**
  * Whether this rule needs a test MarmotKit cannot express yet, so the folder stays on loaded rows: participants, in
- * the legacy or [decoded] advanced form, or an advanced title match, which MarmotKit's text node would widen to the
- * description, group name and peer name.
+ * the legacy or [decoded] advanced form, an advanced title match (which MarmotKit's text node would widen to the
+ * description, group name and peer name), or a pending-send rule before account-wide pending sends have hydrated
+ * (MarmotKit's `ChatListConditionFfi.PENDING_SEND` checks only the latest preview message).
  */
-private fun ChatFolderRule?.needsLoadedRows(decoded: SmartFolderFilter?): Boolean {
+private fun ChatFolderRule?.needsLoadedRows(
+    decoded: SmartFolderFilter?,
+    accountFacts: SmartFolderAccountFacts,
+): Boolean {
     val legacy = this?.smartFilter == null && this?.includeMemberPubkeys?.isNotEmpty() == true
-    val advanced = decoded?.let { it.references(FolderField.PARTICIPANTS) || it.references(FolderField.TITLE) }
-    return legacy || advanced == true
+    val unhydratedPending =
+        accountFacts.pendingSendGroupIds == null && decoded?.references(FolderField.PENDING_SEND) == true
+    val advanced =
+        decoded?.let { it.references(FolderField.PARTICIPANTS) || it.references(FolderField.TITLE) } == true
+    return legacy || advanced || unhydratedPending
 }
 
 /**
@@ -118,12 +132,15 @@ private fun folderViews(
  * A legacy rule: its keyword, or every chat when it is a pure category rule, narrowed by each selected category. A
  * rule with neither matches nothing and the folder stays manual-only.
  */
-private fun legacyRuleNode(rule: ChatFolderRule): FolderNode? {
+private fun legacyRuleNode(
+    rule: ChatFolderRule,
+    accountFacts: SmartFolderAccountFacts,
+): FolderNode? {
     val keyword = rule.keyword?.trim()?.takeIf { it.isNotEmpty() }
     val categories =
         listOfNotNull(
             FolderNode.Is(ChatListConditionFfi.UNREAD).takeIf { rule.unreadOnly },
-            FolderNode.Is(ChatListConditionFfi.MENTION).takeIf { rule.unreadMentionsOnly },
+            unreadMentionNode(accountFacts).takeIf { rule.unreadMentionsOnly },
             FolderNode.Is(ChatListConditionFfi.PINNED).takeIf { rule.pinnedOnly },
             // Not Direct rather than Group, so a chat whose kind is still unknown stays a group chat, as before.
             FolderNode.Not(FolderNode.Is(ChatListConditionFfi.DIRECT)).takeIf { rule.groupsOnly },
@@ -135,11 +152,14 @@ private fun legacyRuleNode(rule: ChatFolderRule): FolderNode? {
     return FolderNode.All(listOfNotNull(keyword?.let(FolderNode::Text)) + categories + listOfNotNull(muted))
 }
 
-/** An advanced filter tree, or null for participants or a title. An empty group matches nothing, even negated. */
-private fun smartFolderNode(filter: SmartFolderFilter): FolderNode? =
+/** An advanced filter tree, or null for participants, title, or unhydrated pending sends. */
+private fun smartFolderNode(
+    filter: SmartFolderFilter,
+    accountFacts: SmartFolderAccountFacts,
+): FolderNode? =
     when (filter) {
         is SmartFolderFilter.Group -> {
-            val children = filter.children.map { smartFolderNode(it) ?: return null }
+            val children = filter.children.map { smartFolderNode(it, accountFacts) ?: return null }
             when {
                 children.isEmpty() -> FolderNode.Any(emptyList())
                 filter.all -> FolderNode.All(children).negatedIf(filter.not)
@@ -147,19 +167,22 @@ private fun smartFolderNode(filter: SmartFolderFilter): FolderNode? =
             }
         }
         is SmartFolderFilter.Condition ->
-            smartConditionNode(filter)?.negatedIf(filter.mode == FolderMode.NONE)?.negatedIf(filter.not)
+            smartConditionNode(filter, accountFacts)?.negatedIf(filter.mode == FolderMode.NONE)?.negatedIf(filter.not)
     }
 
-/** One advanced condition in its present sense, or null for participants and titles. */
-private fun smartConditionNode(condition: SmartFolderFilter.Condition): FolderNode? =
+/** One advanced condition in its present sense, or null for participants, titles, and unhydrated pending sends. */
+private fun smartConditionNode(
+    condition: SmartFolderFilter.Condition,
+    accountFacts: SmartFolderAccountFacts,
+): FolderNode? =
     when (condition.field) {
         FolderField.UNREAD -> FolderNode.Is(ChatListConditionFfi.UNREAD)
-        FolderField.MENTIONS -> FolderNode.Is(ChatListConditionFfi.MENTION)
+        FolderField.MENTIONS -> unreadMentionNode(accountFacts)
         FolderField.MUTED -> FolderNode.Is(ChatListConditionFfi.MUTED)
         FolderField.PINNED -> FolderNode.Is(ChatListConditionFfi.PINNED)
         FolderField.ARCHIVED -> FolderNode.Is(ChatListConditionFfi.ARCHIVED)
         FolderField.DRAFT -> FolderNode.Is(ChatListConditionFfi.HAS_DRAFT)
-        FolderField.PENDING_SEND -> FolderNode.Is(ChatListConditionFfi.PENDING_SEND)
+        FolderField.PENDING_SEND -> pendingSendNode(accountFacts)
         FolderField.TYPE ->
             FolderNode.Is(
                 if (condition.mode == FolderMode.DIRECT) ChatListConditionFfi.DIRECT else ChatListConditionFfi.GROUP,
@@ -178,6 +201,22 @@ private fun smartConditionNode(condition: SmartFolderFilter.Condition): FolderNo
             )
         FolderField.PARTICIPANTS -> null
     }
+
+/** Translates a pending-send condition using hydrated MDK group IDs plus the native preview condition. */
+private fun pendingSendNode(accountFacts: SmartFolderAccountFacts): FolderNode? =
+    accountFacts.pendingSendGroupIds?.let { ids ->
+        val pendingPreview = FolderNode.Is(ChatListConditionFfi.PENDING_SEND)
+        ids.toIdNode()?.let { FolderNode.Any(listOf(pendingPreview, it)) } ?: pendingPreview
+    }
+
+/** Translates a mention condition, augmenting native `MENTION` with hydrated account-wide mention IDs. */
+private fun unreadMentionNode(accountFacts: SmartFolderAccountFacts): FolderNode {
+    val nativeMention = FolderNode.Is(ChatListConditionFfi.MENTION)
+    return accountFacts.unreadMentionGroupIds
+        ?.toIdNode()
+        ?.let { FolderNode.Any(listOf(nativeMention, it)) }
+        ?: nativeMention
+}
 
 /** A filter tree before it is flattened into MarmotKit's indexed node list. */
 private sealed interface FolderNode {
