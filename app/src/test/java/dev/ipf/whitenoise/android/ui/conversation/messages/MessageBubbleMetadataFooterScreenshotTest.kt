@@ -10,8 +10,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -60,6 +62,48 @@ class MessageBubbleMetadataFooterScreenshotTest : MessageBubbleV2ControllerScree
     @Test fun shortWordDeliveryStatesDark() = renderStateMatrix(dark = true, amoled = false)
 
     @Test fun shortWordDeliveryStatesAmoled() = renderStateMatrix(dark = true, amoled = true)
+
+    @Test fun sentAlbumKeepsOneFooterBelowTheTiles() {
+        assertAlbumFooterBelowTiles(MessageStatus.Sent, expectedStatus = "Sent", rtl = false)
+    }
+
+    @Test fun sendingAlbumKeepsOneFooterBelowTheTilesInRtl() {
+        assertAlbumFooterBelowTiles(MessageStatus.Pending, expectedStatus = "Sending", rtl = true)
+    }
+
+    /** Checks tile bounds and footer reading order through an actual outgoing album bubble. */
+    private fun assertAlbumFooterBelowTiles(
+        status: MessageStatus,
+        expectedStatus: String,
+        rtl: Boolean,
+    ) {
+        val album =
+            fileTimelineMessage(
+                index = 60,
+                fileName = "first.jpg",
+                fileNames = listOf("first.jpg", "second.jpg", "third.jpg"),
+                mediaType = "image/jpeg",
+                mine = true,
+                status = status,
+            )
+        render(listOf(album), dark = false, amoled = false, rtl = rtl)
+        val tiles =
+            composeRule
+                .onAllNodes(
+                    hasClickAction() and SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick),
+                    useUnmergedTree = true,
+                ).assertCountEquals(3)
+        val time = composeRule.onNodeWithText("01:01", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val indicator =
+            composeRule.onNodeWithContentDescription(expectedStatus, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        (0..2).forEach { tile ->
+            assertTrue("the timestamp follows every tile", time.top >= tiles[tile].getUnclippedBoundsInRoot().bottom)
+        }
+        assertTrue(
+            "the outgoing glyph precedes its time in the reading direction",
+            if (rtl) indicator.left >= time.right else indicator.right <= time.left,
+        )
+    }
 
     /** A genuinely projected unconfirmed row must suppress the pending glyph and retain its warning. */
     @Test fun narrowLargeRtlUnconfirmedFooterStaysInsideTheBubble() {
