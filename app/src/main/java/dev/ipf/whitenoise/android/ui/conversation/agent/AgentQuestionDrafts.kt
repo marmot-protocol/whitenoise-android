@@ -21,6 +21,9 @@ import dev.ipf.whitenoise.android.state.ConversationController
 internal class AgentQuestionDraft {
     private val fields = HashMap<String, TextFieldState>()
 
+    /** Set once the message, chat or account is gone, so a card that was about to show the answer cannot keep it. */
+    var forgotten = false
+
     /** Ticked options of the ordinary questions. */
     val selections = QuestionSelectionState()
 
@@ -92,7 +95,11 @@ internal class AgentQuestionDrafts(
         key: AgentQuestionKey,
         draft: AgentQuestionDraft,
     ): () -> Unit {
-        val entry = synchronized(lock) { entries.getOrPut(key) { Entry(draft) }.also { it.cards++ } }
+        val entry =
+            synchronized(lock) {
+                if (draft.forgotten) return {}
+                entries.getOrPut(key) { Entry(draft) }.also { it.cards++ }
+            }
         return { synchronized(lock) { release(key, entry) } }
     }
 
@@ -128,7 +135,12 @@ internal class AgentQuestionDrafts(
 
     /** Removes every answer whose question [matches]. */
     private fun forget(matches: (AgentQuestionKey) -> Boolean) {
-        synchronized(lock) { entries.keys.removeAll(matches) }
+        synchronized(lock) {
+            entries.filterKeys(matches).forEach { (key, entry) ->
+                entry.draft.forgotten = true
+                entries.remove(key)
+            }
+        }
     }
 
     /** Counts one card out. The last one makes the answer the newest, or drops it when empty. */

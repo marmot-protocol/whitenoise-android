@@ -369,6 +369,22 @@ class AgentItemDetailsParserTest {
         assertTrue(tool.changes[0].diff.endsWith("…"))
     }
 
+    /** A secret question past the limit is not shown, but still makes the shown question with its id secret. */
+    @Test
+    fun secretQuestionPastTheLimitStillMarksItsId() {
+        val questions = JSONArray()
+        repeat(MAX_AGENT_QUESTIONS) { i -> questions.put(JSONObject().put("id", "q$i").put("text", "Question $i")) }
+        questions.put(JSONObject().put("id", "q0").put("text", "Token").put("secret", true))
+
+        val question =
+            AgentItemBodyParser.parse(
+                JSONObject().put("type", "question").put("body", JSONObject().put("questions", questions)),
+            ) as AgentItemBody.Question
+
+        assertEquals(MAX_AGENT_QUESTIONS, question.questions.size)
+        assertEquals(listOf("q0"), question.questions.filter { it.secret }.map { it.id })
+    }
+
     /** Approval choices mark labelTruncated only when the rendered label or fallback id exceeded the cap. */
     @Test
     fun approvalChoicesRecordLabelTruncationBoundaries() {

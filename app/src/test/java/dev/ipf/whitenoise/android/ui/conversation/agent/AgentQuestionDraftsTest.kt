@@ -62,6 +62,19 @@ class AgentQuestionDraftsTest {
         assertTrue(drafts.draftFor(key("a")).isEmpty)
     }
 
+    /** A message removed after its card asked for the answer, but before the card appears, does not get it back. */
+    @Test
+    fun answerForgottenBeforeItsCardAppearsStaysForgotten() {
+        type("a", "kept")
+        val draft = drafts.draftFor(key("a"))
+
+        drafts.forgetQuestion(ACCOUNT, "group", "a")
+        val hide = drafts.show(key("a"), draft)
+        hide()
+
+        assertEquals("", text("a"))
+    }
+
     /** Shows the question at [rowId], enters [text] and hides it again. */
     private fun type(
         rowId: String,
