@@ -1,8 +1,9 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ExistingDirectConversationFfi
 import dev.ipf.marmotkit.MarmotKitException
-import dev.ipf.marmotkit.PresentedChatRowFfi
+import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.diagnostics.DmCreationAttempt
 import dev.ipf.whitenoise.android.diagnostics.DmCreationFailure
 import dev.ipf.whitenoise.android.diagnostics.DmCreationOutcome
@@ -15,10 +16,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Resolves the DM to reopen for [targetReference] before a new one is created (#825, #1701). Candidates
- * are the rows the bounded chat-list windows retain, completed by MDK's account-wide
- * `existingDirectConversation` read, so a DM that fell outside the retained rows is reopened instead of
- * duplicated.
+ * Looks up the target account's direct chat before loading group details. Retained rows still cover
+ * cases where Android's preference differs from the native index, or the index is unavailable.
  */
 internal suspend fun ChatsController.resolveExistingDirectChat(
     targetReference: String,
@@ -28,19 +27,27 @@ internal suspend fun ChatsController.resolveExistingDirectChat(
     val unavailable = NewMessageDirectChatResolution(item = null, createRequired = false)
     val account = accountRef ?: return unavailable
     val epoch = bindEpoch
+    val runtime = appState.runtimeGeneration
+    val stillBound = { appState.runtimeGeneration == runtime && accountRef == account && isActiveBindEpoch(epoch) }
+    val peer = appState.resolveNostrEntityAccountIdHex(targetReference) ?: return unavailable
+    if (!stillBound()) return unavailable
     val activeAccountIdHex = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex
-    val retained =
-        chatRows
-            .asSequence()
-            .filterNot { it.pendingConfirmation }
-            .map { projectChatRow(it) }
-            .toList()
-    val lookup = accountWideDirectChat(account, targetReference, retained, diagnosticAttempt)
-    val accountWide = (lookup as? DirectLookup.Row)?.let { projectChatRow(it.row.row) }
-    val candidateGroupIds =
-        rankedDirectChatCandidates(retained + listOfNotNull(accountWide), excludingGroupIdHex).map(ChatListItem::id)
+    val lookup = appState.readExistingDirectConversation(account, peer, diagnosticAttempt)
+    if (!stillBound()) return unavailable
+    val indexed = (lookup as? DirectLookup.Match)?.conversation
+    val retainedIndexedItem = indexed?.let { chatItemForGroup(it.groupIdHex) }
+    val outsideWindow = loadIndexedDirectChatItem(account, indexed, retainedIndexedItem, diagnosticAttempt)
+    if (!stillBound()) return unavailable
+
     val resolution =
-        resolveExistingDirectChatCandidates(candidateGroupIds) { groupIdHex ->
+        resolveIndexedDirectChat(
+            lookup = lookup,
+            indexedItem = retainedIndexedItem ?: outsideWindow,
+            excludingGroupIdHex = excludingGroupIdHex,
+            retained = { chatRows.filterNot { it.pendingConfirmation }.map { projectChatRow(it) } },
+            compatibility = { compareOrder -> directChatCompatibilityRows(peer, compareOrder) },
+        ) { groupIdHex ->
+            if (!stillBound()) return@resolveIndexedDirectChat unavailable
             resolveDirectChatGroup(
                 account = account,
                 epoch = epoch,
@@ -49,70 +56,116 @@ internal suspend fun ChatsController.resolveExistingDirectChat(
                 targetReference = targetReference,
                 diagnosticAttempt = diagnosticAttempt,
                 chatItemForGroup = { id ->
-                    chatItemForGroup(id) ?: accountWide?.takeIf { it.id.equals(id, ignoreCase = true) }
+                    chatItemForGroup(id) ?: outsideWindow?.takeIf { it.id.equals(id, ignoreCase = true) }
                 },
             )
         }
-    // MDK could not say whether a DM exists (peer index still backfilling, or the read timed out): refuse
-    // to create one rather than risk a duplicate. The retained rows still win when they already matched.
-    return if (resolution.item == null && lookup is DirectLookup.Unavailable) unavailable else resolution
+    return if (stillBound()) resolution else unavailable
 }
 
-/** Outcome of MDK's account-wide DM lookup, kept distinct so "no DM" and "cannot tell" never blur. */
+/** Supplies rows absent from the native kind index and, where needed, Android's local ordering exceptions. */
+private fun ChatsController.directChatCompatibilityRows(
+    peer: String,
+    compareOrder: Boolean,
+): List<ChatListItem> {
+    val cachedPeerChats = if (compareOrder) existingDirectChatCandidates(peer) else emptyList()
+    return cachedPeerChats +
+        chatRows
+            .asSequence()
+            .filterNot { it.pendingConfirmation }
+            .filter { row ->
+                when (row.conversationKind) {
+                    ChatConversationKindFfi.UNKNOWN -> GroupProjector.isUnnamed(row.groupName)
+                    ChatConversationKindFfi.DIRECT -> compareOrder && row.activitySortAt == 0uL
+                    ChatConversationKindFfi.GROUP -> false
+                }
+            }.map { projectChatRow(it) }
+            .toList()
+}
+
+/** A completed absence and an unavailable native index have different creation rules. */
 internal sealed class DirectLookup {
-    /** MDK named a reusable DM the retained rows did not hold. */
-    data class Row(
-        val row: PresentedChatRowFfi,
+    data class Match(
+        val conversation: ExistingDirectConversationFfi,
     ) : DirectLookup()
 
-    /** No reusable DM exists, the row is already retained, or MDK reported an unrelated error. */
-    data object None : DirectLookup()
+    data object Absent : DirectLookup()
 
-    /** MDK could not answer yet; the caller must not treat this as a miss. */
     data object Unavailable : DirectLookup()
+}
+
+/**
+ * A validated active indexed row wins among normal active DMs. Android can also recognize older
+ * unclassified rows and ranks active rows ahead of archived rows regardless of timestamp.
+ */
+internal suspend fun resolveIndexedDirectChat(
+    lookup: DirectLookup,
+    indexedItem: ChatListItem?,
+    excludingGroupIdHex: String? = null,
+    retained: () -> List<ChatListItem>,
+    compatibility: (compareOrder: Boolean) -> List<ChatListItem>,
+    resolveCandidate: suspend (String) -> NewMessageDirectChatResolution,
+): NewMessageDirectChatResolution {
+    val checked = mutableMapOf<String, NewMessageDirectChatResolution>()
+    val indexed = (lookup as? DirectLookup.Match)?.conversation
+
+    suspend fun resolve(candidates: List<ChatListItem>): NewMessageDirectChatResolution {
+        val ids = rankedDirectChatCandidates(candidates, excludingGroupIdHex).map(ChatListItem::id)
+        return resolveExistingDirectChatCandidates(ids) { id ->
+            checked.getOrPut(id.lowercase()) { resolveCandidate(id) }
+        }
+    }
+
+    if (lookup == DirectLookup.Absent) return resolve(compatibility(false))
+    val preferred =
+        if (indexed != null && indexedItem.usesIndexedDirectChatOrder(indexed, excludingGroupIdHex)) {
+            resolve(compatibility(true) + requireNotNull(indexedItem)).takeIf { it.item != null }
+        } else {
+            null
+        }
+    return preferred ?: run {
+        val fallback = resolve(retained() + listOfNotNull(indexedItem))
+        val usableIndexedHit =
+            indexed != null && !indexed.pendingConfirmation && !indexed.groupIdHex.equals(excludingGroupIdHex, true)
+        val unresolvedMatch = indexed != null && (indexedItem == null || usableIndexedHit)
+        val unavailable = lookup == DirectLookup.Unavailable || unresolvedMatch
+        if (fallback.item == null && unavailable) fallback.copy(createRequired = false) else fallback
+    }
+}
+
+/** Checks that the current row agrees with the active indexed match and its durable ordering. */
+private fun ChatListItem?.usesIndexedDirectChatOrder(
+    indexed: ExistingDirectConversationFfi,
+    excludedId: String?,
+): Boolean {
+    if (this == null || !id.equals(indexed.groupIdHex, ignoreCase = true)) return false
+    if (id.equals(excludedId, ignoreCase = true)) return false
+    if (!indexed.reusable || indexed.archived || indexed.pendingConfirmation) return false
+    if (indexed.activitySortAt == 0uL || group.archived || group.pendingConfirmation) return false
+    return projection?.activitySortAt == indexed.activitySortAt
 }
 
 /** Longest the new-chat flow waits on the account-wide lookup before treating it as unavailable. */
 internal const val DIRECT_LOOKUP_TIMEOUT_MS = 5_000L
 
-/** Classifies a failed account-wide lookup: a documented not-ready state is unavailable, anything else a miss. */
-internal fun directLookupFailure(throwable: Throwable): DirectLookup =
-    if (throwable is MarmotKitException.DirectConversationIndexNotReady) DirectLookup.Unavailable else DirectLookup.None
-
-/**
- * MDK's account-wide DM with [targetReference] when the windows do not retain it. [DirectLookup.None] when
- * it is already among [retained], unknown to MDK or not reusable; [DirectLookup.Unavailable] when MDK's
- * peer index is still backfilling or the read exceeds [DIRECT_LOOKUP_TIMEOUT_MS].
- */
-private suspend fun ChatsController.accountWideDirectChat(
-    account: String,
-    targetReference: String,
-    retained: List<ChatListItem>,
-    diagnosticAttempt: DmCreationAttempt?,
-): DirectLookup {
-    val peer = appState.resolveNostrEntityAccountIdHex(targetReference) ?: return DirectLookup.None
-    return when (val read = appState.readExistingDirectConversation(account, peer, diagnosticAttempt)) {
-        is ExistingDirectRead.Failed -> read.lookup
-        is ExistingDirectRead.Completed -> reusableRow(account, read.existing, retained, diagnosticAttempt)
-    }
-}
-
-/** MDK's answer within the deadline; a documented not-ready state or a timeout is unavailable, other errors a miss. */
+/** A typed, successful native response distinguishes absence from temporary failure. */
 private suspend fun WhiteNoiseAppState.readExistingDirectConversation(
     account: String,
     peer: String,
     diagnosticAttempt: DmCreationAttempt?,
-): ExistingDirectRead =
+): DirectLookup =
     try {
         withDirectChatLookupDeadline(diagnosticAttempt) {
-            ExistingDirectRead.Completed(marmotIo { existingDirectConversation(account, peer) })
-        } ?: ExistingDirectRead.Failed(DirectLookup.Unavailable)
+            marmotIoIfAvailable {
+                existingDirectConversation(account, peer)?.let { DirectLookup.Match(it) } ?: DirectLookup.Absent
+            } ?: DirectLookup.Unavailable
+        } ?: DirectLookup.Unavailable
     } catch (cancel: CancellationException) {
         diagnosticAttempt?.failed(DmCreationPhase.EXISTING_LOOKUP, cancel)
         throw cancel
     } catch (failure: MarmotKitException) {
         diagnosticAttempt?.failed(DmCreationPhase.EXISTING_LOOKUP, failure)
-        ExistingDirectRead.Failed(directLookupFailure(failure))
+        DirectLookup.Unavailable
     }
 
 /** A non-null read wrapper distinguishes a completed native miss from an expired Android deadline. */
@@ -131,35 +184,22 @@ internal suspend fun <T : Any> withDirectChatLookupDeadline(
     }
 
 /**
- * The presented row for a reusable DM the retained rows do not already hold. MDK confirmed the group
- * exists, so a row that cannot be read is unavailable rather than a miss: a miss would let the flow
- * create a second DM for the same peer.
+ * Loads only the indexed chat's row, retaining the account-wide route for chats outside the windows.
  */
-private suspend fun ChatsController.reusableRow(
+private suspend fun ChatsController.loadIndexedDirectChatItem(
     account: String,
-    existing: ExistingDirectConversationFfi?,
-    retained: List<ChatListItem>,
+    indexed: ExistingDirectConversationFfi?,
+    retainedItem: ChatListItem?,
     diagnosticAttempt: DmCreationAttempt?,
-): DirectLookup {
-    val reusable =
-        existing?.takeIf { it.reusable && retained.none { row -> row.id.equals(it.groupIdHex, ignoreCase = true) } }
-            ?: return DirectLookup.None
-    return runCatchingCancellable { appState.marmotIo { presentedChatListRow(account, reusable.groupIdHex) } }
+): ChatListItem? {
+    if (indexed == null || retainedItem != null) return null
+    val groupIdHex = indexed.groupIdHex
+    return runCatchingCancellable { appState.marmotIo { presentedChatListRow(account, groupIdHex) } }
         .onFailure { diagnosticAttempt?.failed(DmCreationPhase.EXISTING_LOOKUP, it) }
         .getOrNull()
-        ?.let(DirectLookup::Row)
-        ?: DirectLookup.Unavailable
-}
-
-/** Whether MDK's lookup completed (with or without a DM) or could not be trusted. */
-private sealed class ExistingDirectRead {
-    data class Completed(
-        val existing: ExistingDirectConversationFfi?,
-    ) : ExistingDirectRead()
-
-    data class Failed(
-        val lookup: DirectLookup,
-    ) : ExistingDirectRead()
+        ?.row
+        ?.takeIf { it.groupIdHex.equals(groupIdHex, ignoreCase = true) }
+        ?.let { projectChatRow(it) }
 }
 
 /** Revalidates one candidate against its current row and an authoritative local group-details read. */

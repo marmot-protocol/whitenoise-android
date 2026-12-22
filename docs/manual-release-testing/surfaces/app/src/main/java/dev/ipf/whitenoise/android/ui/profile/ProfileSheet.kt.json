@@ -57,7 +57,8 @@
         "anchor": "fun ProfileSheet(",
         "test_ids": [
           "PRO-001",
-          "ACC-022"
+          "ACC-022",
+          "PRO-005"
         ]
       },
       {
@@ -188,14 +189,6 @@
           "SCR-002",
           "SCR-003",
           "SCR-004"
-        ]
-      },
-      {
-        "surface": "DM trace attribution and owner-approved diagnostic export",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
-        "anchor": "val profileDmDiagnostic =",
-        "test_ids": [
-          "SEC-009"
         ]
       },
       {

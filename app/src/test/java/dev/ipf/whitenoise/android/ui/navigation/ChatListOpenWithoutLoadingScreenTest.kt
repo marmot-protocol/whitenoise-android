@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
@@ -10,8 +11,10 @@ import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NotificationScenario
@@ -31,6 +34,7 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_INITIAL_LOADING_TEST_TAG
+import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_TOP_BAR_TAG
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScreen
 import dev.ipf.whitenoise.android.ui.conversation.SEARCH_TARGET_RETRY_CHIP_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
@@ -69,6 +73,24 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
                 .onNodeWithTag(messageBubbleRowTestTag(rows.last().messageIdHex), useUnmergedTree = true)
                 .assertIsDisplayed()
             assertNoIndicator()
+        }
+    }
+
+    /** An existing DM opened from a profile uses the same held-history presentation as a Chats row. */
+    @Test fun profileDirectChatKeepsChromeWithoutLoaderWhileHistoryIsHeld() {
+        val rows = history()
+        val profileOpen = profileConversationOpenContext(null, previousFocusRequestId = 0L, existingDirectChat = true)
+        withDelayedPage(rows, unreadCount = 0) { open ->
+            open.mount(chatListOpen = profileOpen.chatListOpen, amoled = true)
+            open.assertChromeWithoutIndicator()
+            composeRule.onNodeWithTag(CONVERSATION_TOP_BAR_TAG).assertIsDisplayed()
+            composeRule.onNode(hasSetTextAction()).assertIsDisplayed()
+            composeRule.onRoot().captureRoboImage("src/test/snapshots/profile_message_held_history_amoled.png")
+            open.releasePage()
+            open.awaitRevealed()
+            composeRule
+                .onNodeWithTag(messageBubbleRowTestTag(rows.last().messageIdHex), useUnmergedTree = true)
+                .assertIsDisplayed()
         }
     }
 
@@ -431,12 +453,13 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
             focusFromSearch: Boolean = false,
             notificationOpenRequestId: Long = 0L,
             routeInMotion: Boolean = false,
+            amoled: Boolean = false,
         ) {
             focus.value = focusMessageId
             focusIsFromSearch.value = focusFromSearch
             composeRule.setContent {
                 if (mounted.value) {
-                    WhiteNoiseTheme {
+                    WhiteNoiseTheme(darkTheme = amoled || isSystemInDarkTheme(), amoled = amoled) {
                         ConversationScreen(
                             appState = fixture.appState,
                             chat = fixture.chat,
