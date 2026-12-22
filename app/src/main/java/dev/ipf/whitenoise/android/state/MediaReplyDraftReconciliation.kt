@@ -94,6 +94,14 @@ internal fun MarmotInterface.consumeAcceptedReplyDraftAttachments(
     staged: MediaReplyDraft,
 ): ReplyDraftCleanupOutcome {
     if (staged.groupIdHex.isEmpty()) return ReplyDraftCleanupOutcome.NOTHING_TO_CLEAN
+    if (staged.consumingRevision == null && staged.revision != null) {
+        try {
+            clearMessageDraftIfRevision(account, staged.revision)
+            return ReplyDraftCleanupOutcome.CLEANED
+        } catch (_: MarmotKitException.MessageDraftRevisionConflict) {
+            // A concurrent edit moved the draft; fall through to selective sent-row cleanup.
+        }
+    }
     repeat(MAX_ROLLBACK_RECONCILE_ATTEMPTS) {
         val current = selectedMessageDraft(account, staged.groupIdHex)
         val draft = current.draft ?: return ReplyDraftCleanupOutcome.NOTHING_TO_CLEAN
@@ -104,7 +112,6 @@ internal fun MarmotInterface.consumeAcceptedReplyDraftAttachments(
                     val expected = staged.stagedAttachmentFingerprints[descriptor.id]
                     val matchesSent =
                         expected != null &&
-                            !descriptor.fileBacked &&
                             matchesFingerprint(account, current.revision, descriptor, expected)
                     if (matchesSent) {
                         removedAny = true
@@ -246,7 +253,8 @@ private fun MarmotInterface.commitReconciledReplyDraft(
     }
 }
 
-/** Verifies [descriptor] still carries [expected]'s exact filename, MIME type, byte length, and SHA-256. */
+/** Verifies [descriptor] matches [expected], reading inline bytes only for non-file-backed rows. */
+@Suppress("ReturnCount") // Descriptor mismatch and file-backed fast path return before reading inline bytes.
 private fun MarmotInterface.matchesFingerprint(
     account: String,
     revision: MessageDraftRevisionFfi,
@@ -254,11 +262,13 @@ private fun MarmotInterface.matchesFingerprint(
     expected: StagedAttachmentFingerprint,
 ): Boolean {
     val sameDescriptor =
-        descriptor.fileName == expected.fileName &&
+        descriptor.fileBacked == expected.fileBacked &&
+            descriptor.fileName == expected.fileName &&
             descriptor.mediaType == expected.mediaType &&
             descriptor.plaintextSize.toLong() == expected.byteCount
-    return sameDescriptor &&
-        messageDraftAttachmentIfRevision(account, revision, descriptor.id)?.let { body ->
-            body.size.toLong() == expected.byteCount && sha256(body).toHex() == expected.sha256
-        } == true
+    if (!sameDescriptor) return false
+    if (expected.fileBacked) return true
+    return messageDraftAttachmentIfRevision(account, revision, descriptor.id)?.let { body ->
+        body.size.toLong() == expected.byteCount && sha256(body).toHex() == expected.sha256
+    } == true
 }

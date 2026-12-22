@@ -212,28 +212,12 @@ internal class ConversationAttachmentReader(
         }
     }
 
-    // Read document-picker URIs as files. Static or animated images selected
-    // through Files follow the same metadata-safe image policy as Photo Picker
-    // selections. Non-image documents remain byte-for-byte file attachments.
-    //
-    // Two-layer size guard:
-    //   1. Per-attachment ceiling: skip any single pick that already declares
-    //      a `OpenableColumns.SIZE` greater than [MEDIA_ATTACHMENT_MAX_BYTES],
-    //      OR overruns the cap during a bounded streaming read (no fully-
-    //      buffered `readBytes()` so a 500 MB pick can't OOM the JVM heap
-    //      before the retained-uploads LRU has anything to evict).
-    //   2. Album-total ceiling: stop accumulating once the cumulative payload
-    //      crosses [MEDIA_ALBUM_MAX_TOTAL_BYTES]; remaining picks are dropped.
-    //
-    // Any reject surfaces a single user-visible toast; the rest of the album
-    // continues. If NOTHING survives the gates we bail without an empty send.
+    // Read document-picker URIs: images follow the Photo Picker policy; other files stay byte-for-byte.
+    // Bounded streaming prevents OOM before the retained-uploads LRU can evict; album totals stop once full.
 
     /**
-     * Reads document picks against the in-memory [bytesBudget]. With [allowFileBacked], a non-image
-     * document that does not fit in memory is staged to a private file instead; each document is sent
-     * as its own message, so each gets its own file-backed budget. [DocumentReadOutcome.totalBytes]
-     * counts in-memory bytes only, and the send's [staging] hears about every snapshot as soon as it is
-     * created and reserves the disk its upload still needs.
+     * Reads document picks against [bytesBudget], staging oversized non-images when [allowFileBacked] is true.
+     * Passing a shared [fileBacked] budget enforces cumulative ciphertext and disk bounds across one message.
      */
     @Suppress("LongParameterList") // Owned MIME is supplied only by the collection journal.
     suspend fun readPickedDocuments(
@@ -244,14 +228,21 @@ internal class ConversationAttachmentReader(
         pickKey: (String) -> String = { it },
         ownedMime: Map<android.net.Uri, String> = emptyMap(),
         keepPdfMetadata: Set<android.net.Uri> = emptySet(),
+        fileBacked: FileBackedPickBudget? = null,
     ): DocumentReadOutcome =
         withContext(Dispatchers.IO) {
-            val state = DocumentReadAccumulator(checkCancellation = { ensureActive() }, staging = staging)
+            val state =
+                DocumentReadAccumulator(
+                    checkCancellation = { ensureActive() },
+                    staging = staging,
+                    fileBacked = fileBacked,
+                )
             for (uri in uris) {
                 if (!allowFileBacked && state.totalBytes >= bytesBudget) {
                     state.albumOverflowed = true
                     break
                 }
+                val before = state.attachments.size
                 readPickedDocument(
                     uri,
                     bytesBudget,
@@ -261,6 +252,7 @@ internal class ConversationAttachmentReader(
                     ownedMime[uri],
                     uri in keepPdfMetadata,
                 )
+                admitNewDocumentToFileBudget(state, before)
             }
             state.outcome()
         }
@@ -323,8 +315,11 @@ internal class ConversationAttachmentReader(
     ) {
         val declaredSize = queryContentSize(context.contentResolver, uri)
         val inMemoryCap = minOf(MEDIA_ATTACHMENT_MAX_BYTES, remainingBytes)
+        val smallBudgetRefusal = state.preReadSmallDocRefusal(declaredSize, inMemoryCap)
         if (allowFileBacked && (inMemoryCap <= 0L || declaredSize > inMemoryCap)) {
             readFileBackedDocument(uri, mediaType, declaredSize, state, keepPdfMetadata)
+        } else if (smallBudgetRefusal != null) {
+            state.failures += smallBudgetRefusal.toDocumentReadFailure()
         } else if (declaredSize > MEDIA_ATTACHMENT_MAX_BYTES) {
             state.failures += DocumentReadFailure.TOO_LARGE
         } else {
@@ -364,9 +359,8 @@ internal class ConversationAttachmentReader(
     }
 
     /**
-     * Stages one document that does not fit in memory into a private file under its own message budget. A snapshot
-     * whose content is a video container loses its private metadata inside staging, before the budget reserves disk
-     * for it, by the same content rule as an in-memory document.
+     * Stages one document into a private file under [DocumentReadAccumulator.fileBacked] (or a fresh message budget),
+     * removing private metadata inside staging before reserving disk.
      */
     private fun readFileBackedDocument(
         uri: android.net.Uri,
@@ -375,7 +369,7 @@ internal class ConversationAttachmentReader(
         state: DocumentReadAccumulator,
         keepPdfMetadata: Boolean,
     ) {
-        val budget = fileBackedBudget(state.staging)
+        val budget = state.fileBacked ?: fileBackedBudget(state.staging)
         var metadataRemoved = true
         val pick =
             budget?.stage(

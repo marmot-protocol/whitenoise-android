@@ -5,7 +5,9 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.MessageDraftAttachmentInputFfi
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
+import dev.ipf.marmotkit.SelectedMessageDraftAttachmentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
+import dev.ipf.marmotkit.SelectedMessageDraftFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.editor.withDraftLock
 import kotlinx.coroutines.NonCancellable
@@ -13,11 +15,17 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import java.util.UUID
 
-/** Matched staged attachment IDs in outgoing order plus original native rows whose staged bytes or names changed. */
+/**
+ * Matched staged attachment IDs in outgoing order, original native inline rows whose staged bytes or names changed,
+ * and native draft descriptors retained untouched by ID (stored files and unchanged/spilled inline rows).
+ */
 internal data class MatchedReplyDraftAttachments(
-    val ids: List<String>,
+    val ids: List<String?>,
     val rewrittenOriginals: Map<String, MessageDraftAttachmentFfi>,
+    val retainedDescriptors: Map<String, SelectedMessageDraftAttachmentFfi> = emptyMap(),
+    val retainedInlineFingerprints: Map<String, StagedAttachmentFingerprint> = emptyMap(),
 )
 
 /** Revision-bound fingerprint of a staged attachment row for rollback reconciliation and post-acceptance cleanup. */
@@ -26,11 +34,12 @@ internal data class StagedAttachmentFingerprint(
     val mediaType: String,
     val byteCount: Long,
     val sha256: String,
+    val fileBacked: Boolean = false,
 )
 
 /** The exact inserted revision, staged IDs, replaced composer state, and fingerprints of staged attachment rows. */
 internal data class MediaReplyDraft(
-    val revision: MessageDraftRevisionFfi,
+    val revision: MessageDraftRevisionFfi?,
     val previous: SelectedMessageDraftContentFfi?,
     val stagedAttachmentIds: List<String>,
     val rewrittenOriginals: Map<String, MessageDraftAttachmentFfi> = emptyMap(),
@@ -38,6 +47,7 @@ internal data class MediaReplyDraft(
     val stagedReplyTarget: String? = previous?.replyToMessageIdHex,
     val groupIdHex: String = previous?.groupIdHex.orEmpty(),
     val stagedAttachmentFingerprints: Map<String, StagedAttachmentFingerprint> = emptyMap(),
+    val consumingRevision: MessageDraftRevisionFfi? = revision,
 ) {
     /** Whether staging altered the pre-existing composer draft's text, reply target, filenames, bytes, or IDs. */
     val transformedPreviousDraft: Boolean
@@ -79,35 +89,157 @@ internal fun MarmotInterface.stageMediaReply(
     val conflictingContent = !emptySlot && (matched == null || !matchingCaption)
     val conflictingReply = draft?.replyToMessageIdHex != null && draft.replyToMessageIdHex != target
     if (conflictingContent || conflictingReply) return null
-    val staged =
-        attachments.mapIndexed { index, attachment ->
-            MessageDraftAttachmentFfi(
-                id =
-                    matched?.ids?.get(index) ?: java.util.UUID
-                        .randomUUID()
-                        .toString(),
-                fileName = attachment.fileName,
-                mediaType = attachment.mediaType,
-                plaintext = attachment.plaintextBytes,
-                dim = attachment.dim,
-                thumbhash = attachment.thumbhash,
-                durationSeconds = null,
-                waveformSamples = emptyList(),
+    return if (attachments.any { it.isFileBacked }) {
+        stageFileBackedMediaReply(account, group, selected, target, outgoingCaption, attachments, matched)
+    } else {
+        val staged =
+            attachments.mapIndexed { index, attachment ->
+                MessageDraftAttachmentFfi(
+                    id =
+                        matched?.ids?.get(index) ?: java.util.UUID
+                            .randomUUID()
+                            .toString(),
+                    fileName = attachment.fileName,
+                    mediaType = attachment.mediaType,
+                    plaintext = attachment.plaintextBytes,
+                    dim = attachment.dim,
+                    thumbhash = attachment.thumbhash,
+                    durationSeconds = null,
+                    waveformSamples = emptyList(),
+                )
+            }
+        val revision = saveMessageDraftIfRevision(account, selected.revision, outgoingCaption, target, staged).revision
+        MediaReplyDraft(
+            revision = revision,
+            previous = draft,
+            stagedAttachmentIds = staged.map { it.id },
+            rewrittenOriginals = matched?.rewrittenOriginals.orEmpty(),
+            stagedContent = outgoingCaption,
+            stagedReplyTarget = target,
+            groupIdHex = group,
+            stagedAttachmentFingerprints = stagedReplyFingerprints(staged),
+        )
+    }
+}
+
+/**
+ * Stages a reply containing at least one file-backed attachment without loading file bodies into memory or writing
+ * empty inline rows. A null native draft needs no write; an existing draft keeps stored files via `Retained(id)`.
+ */
+@Suppress("LongParameterList") // Account, group, selected draft, reply target, caption, picks, and matched rows.
+private fun MarmotInterface.stageFileBackedMediaReply(
+    account: String,
+    group: String,
+    selected: SelectedMessageDraftFfi,
+    target: String,
+    outgoingCaption: String,
+    attachments: List<PendingAttachment>,
+    matched: MatchedReplyDraftAttachments?,
+): MediaReplyDraft {
+    val draft =
+        selected.draft
+            ?: return MediaReplyDraft(
+                revision = null,
+                previous = null,
+                stagedAttachmentIds = emptyList(),
+                stagedContent = outgoingCaption,
+                stagedReplyTarget = null,
+                groupIdHex = group,
             )
+    val plan = buildFileBackedReplyInputs(attachments, matched)
+    val draftAlreadyMatches =
+        draft.content == outgoingCaption &&
+            draft.replyToMessageIdHex == target &&
+            plan.inlineRows.isEmpty() &&
+            draft.mediaAttachments.map { it.id } == plan.stagedIds
+    val revision =
+        if (draftAlreadyMatches) {
+            selected.revision
+        } else {
+            saveMessageDraftInputsIfRevision(account, selected.revision, outgoingCaption, target, plan.inputs).revision
         }
-    val revision = saveMessageDraftIfRevision(account, selected.revision, outgoingCaption, target, staged).revision
-    val rewritten = matched?.rewrittenOriginals.orEmpty()
-    val fingerprints = stagedReplyFingerprints(staged)
+    val canConsumeOnAdmission =
+        plan.stagedIds.size == attachments.size &&
+            attachments.all { (it.draftFile != null && it.nativeDraftFileName == null) || !it.isFileBacked }
     return MediaReplyDraft(
         revision = revision,
         previous = draft,
-        stagedAttachmentIds = staged.map { it.id },
-        rewrittenOriginals = rewritten,
+        stagedAttachmentIds = plan.stagedIds,
+        rewrittenOriginals = matched?.rewrittenOriginals.orEmpty(),
         stagedContent = outgoingCaption,
         stagedReplyTarget = target,
         groupIdHex = group,
-        stagedAttachmentFingerprints = fingerprints,
+        stagedAttachmentFingerprints = plan.fingerprints(matched),
+        consumingRevision = revision.takeIf { canConsumeOnAdmission },
     )
+}
+
+/** Planned `saveMessageDraftInputsIfRevision` inputs and staged IDs for a file-backed reply. */
+private class FileBackedReplyInputPlan(
+    inputs: List<MessageDraftAttachmentInputFfi>,
+    inlineRows: List<MessageDraftAttachmentFfi>,
+    stagedIds: List<String>,
+) {
+    val inputs: List<MessageDraftAttachmentInputFfi> = inputs
+    val inlineRows: List<MessageDraftAttachmentFfi> = inlineRows
+    val stagedIds: List<String> = stagedIds
+
+    /** Combines fingerprints for written inline rows, retained inline rows, and retained stored files. */
+    fun fingerprints(matched: MatchedReplyDraftAttachments?): Map<String, StagedAttachmentFingerprint> {
+        val storedFingerprints =
+            matched
+                ?.retainedDescriptors
+                .orEmpty()
+                .filterValues { it.fileBacked }
+                .mapValues { (_, desc) ->
+                    StagedAttachmentFingerprint(
+                        fileName = desc.fileName,
+                        mediaType = desc.mediaType,
+                        byteCount = desc.plaintextSize.toLong(),
+                        sha256 = "",
+                        fileBacked = true,
+                    )
+                }
+        return stagedReplyFingerprints(inlineRows) + matched?.retainedInlineFingerprints.orEmpty() + storedFingerprints
+    }
+}
+
+/** Builds `Retained` and `Inline` inputs for a file-backed reply, omitting unstaged file-backed picks. */
+private fun buildFileBackedReplyInputs(
+    attachments: List<PendingAttachment>,
+    matched: MatchedReplyDraftAttachments?,
+): FileBackedReplyInputPlan {
+    val retainedDescriptors = matched?.retainedDescriptors.orEmpty()
+    val emittedRetained = HashSet<String>()
+    val inputs = mutableListOf<MessageDraftAttachmentInputFfi>()
+    val inlineRows = mutableListOf<MessageDraftAttachmentFfi>()
+    val stagedIds = mutableListOf<String>()
+    attachments.forEachIndexed { index, attachment ->
+        val matchedId = matched?.ids?.get(index)
+        if (matchedId != null && matchedId in retainedDescriptors) {
+            if (emittedRetained.add(matchedId)) {
+                inputs += MessageDraftAttachmentInputFfi.Retained(matchedId)
+                stagedIds += matchedId
+            }
+        } else if (!attachment.isFileBacked) {
+            val id = matchedId ?: UUID.randomUUID().toString()
+            val row =
+                MessageDraftAttachmentFfi(
+                    id = id,
+                    fileName = attachment.fileName,
+                    mediaType = attachment.mediaType,
+                    plaintext = attachment.plaintextBytes,
+                    dim = attachment.dim,
+                    thumbhash = attachment.thumbhash,
+                    durationSeconds = null,
+                    waveformSamples = emptyList(),
+                )
+            inputs += MessageDraftAttachmentInputFfi.Inline(row)
+            inlineRows += row
+            stagedIds += id
+        }
+    }
+    return FileBackedReplyInputPlan(inputs, inlineRows, stagedIds)
 }
 
 /**
@@ -119,9 +251,10 @@ internal fun MarmotInterface.rollbackStagedMediaReply(
     account: String,
     staged: MediaReplyDraft,
 ) {
+    val revision = staged.revision ?: return
     val previous = staged.previous
     if (previous == null) {
-        clearMessageDraftIfRevision(account, staged.revision)
+        clearMessageDraftIfRevision(account, revision)
         return
     }
     val previousIds = previous.mediaAttachments.mapTo(HashSet()) { it.id }
@@ -139,7 +272,7 @@ internal fun MarmotInterface.rollbackStagedMediaReply(
     try {
         saveMessageDraftInputsIfRevision(
             account,
-            staged.revision,
+            revision,
             previous.content,
             previous.replyToMessageIdHex,
             restored + removed,
@@ -212,7 +345,7 @@ internal fun QueuedMediaSource.retainedUpload(
         attachments = attachments,
         caption = caption,
         replyTarget = replyTarget,
-        replyRevision = reply?.revision,
+        replyRevision = reply?.consumingRevision,
         replyVersion = replyVersion,
         stagedReplyDraft = reply,
     )

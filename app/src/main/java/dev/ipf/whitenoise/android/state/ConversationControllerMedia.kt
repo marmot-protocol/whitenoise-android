@@ -23,19 +23,17 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
- * Rejects empty payloads before reserving a pending slot and reports the retained-byte limit for
- * in-memory items. A file-backed item cannot join a reply: native reply drafts carry attachment bytes.
+ * Rejects empty payloads before reserving a pending slot and enforces the retained-byte limit for
+ * in-memory items plus the single-message attachment count cap for replies.
  */
 internal fun ConversationController.canQueueAttachmentBytes(
     attachments: List<PendingAttachment>,
     replyTarget: String?,
 ): Boolean {
     if (!canSendWithSeededMembership || attachments.isEmpty() || attachments.any { !it.hasContent }) return false
-    return if (albumExceedsRetainedCap(attachments)) {
+    val exceedsReplyCount = replyTarget != null && attachments.size > ATTACHMENT_CHUNK_MAX_ITEMS
+    return if (albumExceedsRetainedCap(attachments) || exceedsReplyCount) {
         appState.present(R.string.media_album_too_large)
-        false
-    } else if (replyTarget != null && attachments.any { it.isFileBacked }) {
-        appState.present(R.string.media_file_too_large)
         false
     } else {
         true

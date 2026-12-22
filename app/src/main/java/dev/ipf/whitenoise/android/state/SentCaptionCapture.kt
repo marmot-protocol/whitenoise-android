@@ -51,10 +51,11 @@ internal suspend fun ConversationController.recordCollectionCaption(
 internal val RetainedMediaUpload.journalsDraftCleanup: Boolean
     get() = draftHandling == RetainedDraftHandling.COLLECTION_CHUNK || tracksDraftAcceptance
 
-/** Collection chunks already carry ownership in the collection journal. */
+/** Collection chunks and replies own their draft cleanup through their own lifecycles. */
 internal val RetainedMediaUpload.tracksDraftAcceptance: Boolean
     get() =
-        draftHandling != RetainedDraftHandling.COLLECTION_CHUNK &&
+        replyTarget == null &&
+            draftHandling != RetainedDraftHandling.COLLECTION_CHUNK &&
             (
                 isDraftStored ||
                     (
@@ -91,6 +92,6 @@ internal fun WhiteNoiseAppState.hasActiveRetainedReplyDraft(
 ): Boolean {
     val uploads = retainedMediaUploads(account, group)
     return activeUploadKeys(account, group).any { key ->
-        uploads.get(key)?.replyRevision != null
+        uploads.get(key)?.hasActiveReplyDraft == true
     }
 }
