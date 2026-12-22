@@ -19,13 +19,24 @@ internal data class NewGroupSubmission(
     val initialAdmins: List<String> = emptyList(),
     val preparedImageUploadId: String? = null,
 ) {
+    /** Deduplicated, byte-identical subset of [members] requested as founding co-admins. */
+    internal fun resolvedInitialAdmins(): List<String> {
+        if (initialAdmins.isEmpty() || members.isEmpty()) return emptyList()
+        val requested = initialAdmins.mapTo(HashSet(initialAdmins.size)) { canonicalMemberHex(it) }
+        val seen = HashSet<String>(requested.size)
+        return members.mapNotNull { member ->
+            val key = canonicalMemberHex(member)
+            member.takeIf { key.isNotEmpty() && key in requested && seen.add(key) }
+        }
+    }
+
     /** Returns the durable prepared upload ID only when `createGroupWithPreparedInitialImage` supports every option. */
     internal fun eligiblePreparedImageUploadId(): String? =
         preparedImageUploadId?.takeIf { uploadId ->
             uploadId.isNotBlank() &&
                 image != null &&
                 disappearingMessageSecs == 0L &&
-                initialAdmins.isEmpty() &&
+                resolvedInitialAdmins().isEmpty() &&
                 image.initialGroupImage().sourceUrl == null
         }
 
@@ -51,7 +62,7 @@ internal data class NewGroupSubmission(
                 description = description,
                 initialImage = image?.initialGroupImage(),
                 disappearingMessageSecs = disappearingMessageSecs.toULong(),
-                initialAdmins = initialAdmins,
+                initialAdmins = resolvedInitialAdmins(),
             ),
         )
 }

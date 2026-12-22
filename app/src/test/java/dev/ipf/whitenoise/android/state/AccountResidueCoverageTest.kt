@@ -57,7 +57,7 @@ class AccountResidueCoverageTest {
                 Decision.Registry("ConversationWidgetConfiguration(appContext).removeAccounts("),
             "darkmatter_app_updates" to Decision.Device("update check state"),
             "device_link_request_history" to Decision.Registry("deviceLinkRequests.removeAccounts("),
-            "friends_on_marmot_requests" to Decision.Own("requests.write(key.scope, null)"),
+            "friends_on_marmot_requests" to Decision.Own("requests.write(scope, null)"),
             "missed_device_links" to Decision.Registry("deviceLinkRequests.removeAccounts("),
             "notification_tap_tokens" to Decision.Registry("NotificationTapTokens.create(appContext).removeAccounts("),
             "pinned_conversation_token_verifiers" to Decision.Own("revokeTarget(accountRef, groupIdHex)"),

@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.onboarding.setup.markReadFailedForAccount
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -99,6 +100,15 @@ class FriendsOnMarmotWorkerTest {
             assertEquals(request, requests.read(ACCOUNT))
         }
 
+    @Test
+    fun repeatedInterruptedStartsKeepTheNextScheduleWithinTwoMinutesAtEightAttempts() {
+        val work = FriendsOnMarmotWorker.workRequest(ACCOUNT, "interrupted").workSpec
+        val enqueuedAt = 1_800_000_000_000L
+        work.lastEnqueueTime = enqueuedAt
+        work.runAttemptCount = 8
+        assertEquals(enqueuedAt + 120_000L, work.calculateNextRunTime())
+    }
+
     /** An old WorkManager input cannot use the new authorization for the same account. */
     @Test
     fun signOutAndSameAccountSignInDoNotRestoreTheRetiredRequest() =
@@ -146,6 +156,66 @@ class FriendsOnMarmotWorkerTest {
             assertEquals(WorkInfo.State.ENQUEUED, specs.single().state)
             assertEquals(NetworkType.CONNECTED, specs.single().constraints.requiredNetworkType)
             assertEquals(0, fixture.refreshes.get())
+        }
+
+    @Test
+    fun reenteringRestoresPartialResultUntilExplicitRetry() =
+        runMainLooperTest {
+            val done = FriendsOnMarmotRequest.new().copy(phase = FriendsOnMarmotRequestPhase.Done)
+            val fixture =
+                AvailabilityFixture(
+                    listOf(row(1, NOT_FOUND, done.startedAt), row(2, UNKNOWN), row(3, UNKNOWN, done.startedAt)),
+                )
+            val discovery = installFixture(fixture)
+            requests.write(OWNER_SCOPE, done)
+
+            discovery.enter()
+            val restored = discovery.state.first { it.loaded && it.phase == FriendsOnMarmotPhase.Done }
+            assertEquals(1, restored.unchecked)
+            assertEquals(1, restored.failed)
+            assertEquals(done, requests.read(OWNER_SCOPE))
+            assertTrue(ownerSpecs().first().isEmpty())
+
+            discovery.start()
+            assertEquals(WorkInfo.State.ENQUEUED, ownerSpecs().first { it.isNotEmpty() }.single().state)
+            assertNotEquals(done.token, checkNotNull(requests.read(OWNER_SCOPE)?.pendingToken))
+        }
+
+    @Test
+    fun reconciliationReschedulesOnlyTheLinkedPendingReceiptWithoutOpeningDiscovery() =
+        runMainLooperTest {
+            val state = installFixtureState(AvailabilityFixture(emptyList()))
+            val owner = state.friendsOnMarmot
+            val pending =
+                FriendsOnMarmotRequest.new().copy(phase = FriendsOnMarmotRequestPhase.Running, recoveryFailures = 2)
+            val terminal = pending.copy(phase = FriendsOnMarmotRequestPhase.Done)
+            val manager = WorkManager.getInstance(application)
+            val orphanName = FriendsOnMarmotWorker.workName(ACCOUNT, pending.token)
+            requests.write(OWNER_SCOPE, terminal)
+            requests.write(ACCOUNT, pending)
+
+            owner.reconcile()
+            assertTrue(ownerSpecs().first().isEmpty())
+            assertEquals(terminal, requests.read(OWNER_SCOPE))
+            assertNull(requests.read(ACCOUNT))
+            assertTrue(manager.getWorkInfosForUniqueWorkFlow(orphanName).first().isEmpty())
+
+            requests.write(OWNER_SCOPE, pending)
+            owner.reconcile()
+            val scheduled = ownerSpecs().first().single()
+            assertEquals(NetworkType.CONNECTED, scheduled.constraints.requiredNetworkType)
+            assertEquals(WorkInfo.State.ENQUEUED, scheduled.state)
+            val name = FriendsOnMarmotWorker.workName(OWNER_SCOPE, pending.token)
+            val unique =
+                manager
+                    .getWorkInfosForUniqueWorkFlow(name)
+                    .first()
+                    .single()
+            assertEquals(scheduled.id, unique.id)
+
+            owner.reconcile()
+            assertEquals(scheduled.id, ownerSpecs().first().single().id)
+            assertEquals(pending, requests.read(OWNER_SCOPE))
         }
 
     /** A failed receipt read exposes Retry and schedules nothing until the cache of receipts is readable again. */
@@ -257,12 +327,33 @@ class FriendsOnMarmotWorkerTest {
             assertEquals(0, fixture.refreshes.get())
         }
 
+    @Test
+    fun persistentSetupReadFailureUsesTheConnectedRecoveryBudget() =
+        runMainLooperTest {
+            val request = FriendsOnMarmotRequest.new()
+            val fixture = AvailabilityFixture(emptyList()).apply { failSetupRead = true }
+            val state = installFixtureState(fixture)
+            state.accountSetup.markReadFailedForAccount(OWNER.label)
+            requests.write(OWNER_SCOPE, request)
+
+            repeat(4) { priorFailures ->
+                assertEquals(Result.retry(), worker(request.token, OWNER_SCOPE).doWork())
+                assertEquals(request.copy(recoveryFailures = priorFailures + 1), requests.read(OWNER_SCOPE))
+            }
+            assertEquals(Result.success(), worker(request.token, OWNER_SCOPE).doWork())
+            assertEquals(request.copy(phase = FriendsOnMarmotRequestPhase.Failed), requests.read(OWNER_SCOPE))
+            assertEquals(0, fixture.refreshes.get())
+        }
+
     private fun ownerSpecs(): Flow<List<WorkInfo>> {
         val manager = WorkManager.getInstance(application)
         return manager.getWorkInfosByTagFlow(FriendsOnMarmotWorker.workTag(OWNER_SCOPE))
     }
 
-    private fun installFixture(fixture: AvailabilityFixture): FriendsOnMarmotDiscovery {
+    private fun installFixture(fixture: AvailabilityFixture): FriendsOnMarmotDiscovery =
+        checkNotNull(installFixtureState(fixture).friendsOnMarmot.forAccount(OWNER.label))
+
+    private fun installFixtureState(fixture: AvailabilityFixture): WhiteNoiseAppState {
         val state =
             WhiteNoiseAppState(
                 context = application,
@@ -277,7 +368,7 @@ class FriendsOnMarmotWorkerTest {
                 network.hasActiveNetworkSnapshot = true
             }
         application.fixtureState = state
-        return checkNotNull(state.friendsOnMarmot.forAccount(OWNER.label))
+        return state
     }
 
     private fun runMainLooperTest(block: suspend CoroutineScope.() -> Unit) =
@@ -309,6 +400,10 @@ class FriendsOnMarmotWorkerTest {
     ) {
         @Volatile
         var rows = initialRows
+
+        @Volatile
+        var failSetupRead = false
+
         val refreshes = AtomicInteger()
 
         val marmot: MarmotInterface =
@@ -331,7 +426,10 @@ class FriendsOnMarmotWorkerTest {
                         status()
                     }
                     "pauseMaintenance", "resumeMaintenance" -> Unit
-                    "onboardingRecoveryRequired" -> false
+                    "onboardingRecoveryRequired" -> {
+                        check(!failSetupRead) { "Unavailable onboarding status" }
+                        false
+                    }
                     "onboardingSnapshot" -> null
                     "toString" -> "FriendsOnMarmotWorkerFixture"
                     "hashCode" -> System.identityHashCode(proxy)

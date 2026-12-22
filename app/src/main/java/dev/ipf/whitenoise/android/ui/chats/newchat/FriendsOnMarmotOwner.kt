@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.work.WorkManager
 import androidx.work.await
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.FollowAvailabilityStateFfi
 import dev.ipf.whitenoise.android.notifications.sha256Hex
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.appStateDebug
@@ -15,11 +16,13 @@ import dev.ipf.whitenoise.android.state.runCatchingException
 import dev.ipf.whitenoise.android.ui.common.ReadyPeopleSource
 import dev.ipf.whitenoise.android.ui.onboarding.setup.resolveBackupScheduleEligibility
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
+import java.util.concurrent.TimeUnit
 
 /** Owns per-account discovery and ready badges for the lifetime of the app runtime. Main thread only. */
 @Suppress("TooManyFunctions") // Scheduling, publication and teardown share the same account fences and locks.
@@ -98,7 +101,7 @@ internal class FriendsOnMarmotOwner(
         retry: Boolean,
     ) {
         appState.mutationsScope.launch {
-            val checked = if (retry) null else completedRequestNeedingCheck(key, discovery)
+            val expired = if (retry) null else expiredCompletedRequest(key, discovery)
             scheduling.withLock {
                 if (!current(key, discovery)) return@withLock
                 runCatchingException {
@@ -108,7 +111,7 @@ internal class FriendsOnMarmotOwner(
                         when {
                             saved == null -> FriendsOnMarmotRequest.new()
                             saved.pendingToken != null -> saved
-                            retry || saved == checked -> FriendsOnMarmotRequest.new()
+                            retry || saved == expired -> FriendsOnMarmotRequest.new()
                             else -> saved
                         }
                     // A failed commit may leave only the in-memory preference updated. Recommit before enqueueing.
@@ -126,7 +129,7 @@ internal class FriendsOnMarmotOwner(
     }
 
     /** Reads cached pages without holding the scheduler lock. The caller must recheck the returned receipt. */
-    private suspend fun completedRequestNeedingCheck(
+    private suspend fun expiredCompletedRequest(
         key: AccountKey,
         discovery: FriendsOnMarmotDiscovery,
     ): FriendsOnMarmotRequest? {
@@ -135,13 +138,18 @@ internal class FriendsOnMarmotOwner(
         val saved = runCatchingException { requests.read(key.scope) }.getOrNull()
         if (saved?.phase != FriendsOnMarmotRequestPhase.Done || !current(key, discovery)) return null
         val reader = accounts.getValue(key).reader
-        val needsCheck =
+        val expired =
             runCatchingException {
                 withContext(Dispatchers.Default) {
-                    summarizeFollowAvailability(reader.pageAll(), saved.startedAt).needsCheck > 0
+                    val now = TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis()).toULong()
+                    reader.pageAll().any { row ->
+                        row.state == FollowAvailabilityStateFfi.UNKNOWN &&
+                            row.checkedAt != null &&
+                            row.freshUntil?.let { it <= now } == true
+                    }
                 }
             }.getOrDefault(false)
-        return saved.takeIf { needsCheck }
+        return saved.takeIf { expired }
     }
 
     /** Revalidates the installed account and serializes its Worker attempts after a cold or warm bootstrap. */
@@ -149,35 +157,39 @@ internal class FriendsOnMarmotOwner(
         scopeKey: String,
         token: String,
     ): FriendsOnMarmotWorkResult {
-        reconcile()
+        reconcile(recoverPending = false)
         val summaries = appState.authoritativeAccounts.value
         if (summaries == null || appState.marmotOrNull() == null) {
-            return retryBootstrap(scopeKey, token)
+            return retryRecovery(scopeKey, token) {
+                appState.marmotOrNull() == null || appState.authoritativeAccounts.value == null
+            }
         }
         val account = summaries.firstOrNull { AccountKey(it.label, it.accountIdHex).scope == scopeKey }
         return if (account == null || !account.isLinkedSigningAccount()) {
             finishUnadmittedWork(scopeKey, token)
         } else {
             val key = AccountKey(account.label, account.accountIdHex)
-            val eligible = setupEligibility(key) ?: resolveSetupForWork(key, account, token)
-            val discovery = if (eligible == true) forAccount(key.label) else null
-            val owned = accounts[key]?.takeIf { it.discovery === discovery }
-            if (owned == null) {
-                finishUnadmittedWork(scopeKey, token)
-            } else {
-                owned.execution.withLock { execute(key, owned.discovery, token) }
+            val setupResult = if (setupEligibility(key) == null) recoverSetupForWork(key, account, token) else null
+            setupResult ?: run {
+                val discovery = forAccount(key.label)
+                val owned = accounts[key]?.takeIf { it.discovery === discovery }
+                if (owned == null) {
+                    finishUnadmittedWork(scopeKey, token)
+                } else {
+                    owned.execution.withLock { execute(key, owned.discovery, token) }
+                }
             }
         }
     }
 
     /** Retries an unresolved setup read only while the same receipt, runtime and roster own the work. */
-    private suspend fun resolveSetupForWork(
+    private suspend fun recoverSetupForWork(
         key: AccountKey,
         account: AccountSummaryFfi,
         token: String,
-    ): Boolean? {
-        val owner = appState.captureHostPerformanceRuntimeOwner() ?: return null
-        val summaries = appState.authoritativeAccounts.value ?: return null
+    ): FriendsOnMarmotWorkResult? {
+        val owner = appState.captureHostPerformanceRuntimeOwner() ?: return FriendsOnMarmotWorkResult.Retry
+        val summaries = appState.authoritativeAccounts.value ?: return FriendsOnMarmotWorkResult.Retry
         val generation = appState.accountListLifetime.capture()
         val currentOwner = {
             appState.ownsHostPerformanceRuntimeOwner(owner) &&
@@ -186,11 +198,18 @@ internal class FriendsOnMarmotOwner(
                 !teardownBlocks(key)
         }
         val saved = scheduling.withLock { requests.read(key.scope) }
-        if (saved?.pendingToken != token) return false
-        if (!currentOwner()) return null
-        setupEligibility(key)?.let { return it }
+        if (saved?.pendingToken != token) return FriendsOnMarmotWorkResult.Finished
+        if (!currentOwner()) return FriendsOnMarmotWorkResult.Retry
+        if (setupEligibility(key) != null) return null
+        val setupEpoch = appState.accountSetup.eligibilityState.invalidationEpoch
         val resolved = appState.accountSetup.resolveBackupScheduleEligibility(account, stillCurrent = currentOwner)
-        return if (resolved != null && currentOwner()) setupEligibility(key) else null
+        if (!currentOwner()) return FriendsOnMarmotWorkResult.Retry
+        if (resolved != null) return null
+        return retryRecovery(key.scope, token) {
+            currentOwner() &&
+                setupEligibility(key) == null &&
+                appState.accountSetup.eligibilityState.invalidationEpoch == setupEpoch
+        }
     }
 
     /** Keeps an exact pending token while its linked account waits for setup or a fresh inventory. */
@@ -216,16 +235,16 @@ internal class FriendsOnMarmotOwner(
         return FriendsOnMarmotWorkResult.Finished
     }
 
-    /** Bounds connected bootstrap failures for this token. Offline waits keep the receipt unchanged. */
-    private suspend fun retryBootstrap(
+    /** Bounds connected runtime and setup read failures for this token. */
+    private suspend fun retryRecovery(
         scopeKey: String,
         token: String,
+        stillFailed: () -> Boolean,
     ): FriendsOnMarmotWorkResult =
         scheduling.withLock {
             val saved = requests.read(scopeKey)
             if (saved?.pendingToken != token) return@withLock FriendsOnMarmotWorkResult.Finished
-            val recovered = appState.marmotOrNull() != null && appState.authoritativeAccounts.value != null
-            if (recovered || !appState.network.hasActiveNetwork()) return@withLock FriendsOnMarmotWorkResult.Retry
+            if (!stillFailed() || !appState.network.hasActiveNetwork()) return@withLock FriendsOnMarmotWorkResult.Retry
             if (saved.recoveryFailures >= MAX_RECOVERY_RETRIES) {
                 requests.write(scopeKey, saved.copy(phase = FriendsOnMarmotRequestPhase.Failed, recoveryFailures = 0))
                 return@withLock FriendsOnMarmotWorkResult.Finished
@@ -249,7 +268,7 @@ internal class FriendsOnMarmotOwner(
                     discovery.restore(saved)
                     return FriendsOnMarmotWorkResult.Retry
                 }
-                // A connected run with a current account has recovered from bootstrap unavailability.
+                // A connected run with a current account has recovered from startup unavailability.
                 if (saved.phase == FriendsOnMarmotRequestPhase.Queued || saved.recoveryFailures != 0) {
                     val running = saved.copy(phase = FriendsOnMarmotRequestPhase.Running, recoveryFailures = 0)
                     requests.write(key.scope, running)
@@ -298,7 +317,7 @@ internal class FriendsOnMarmotOwner(
     }
 
     /** Retires old runtime discoveries and receipts whose accounts have left the authoritative linked inventory. */
-    suspend fun reconcile() {
+    suspend fun reconcile(recoverPending: Boolean = true) {
         val currentRuntime = appState.marmotOrNull()
         val replacing = runtime != null && runtime !== currentRuntime
         runtime = currentRuntime
@@ -322,11 +341,36 @@ internal class FriendsOnMarmotOwner(
                 if (key !in stale && setupEligibility(key) == false) owned.discovery.deferForSetup()
             }
             val retainedScopes = linked.mapTo(mutableSetOf(), AccountKey::scope)
-            retire(stale, retainedScopes) {
+            val inventoryIsCurrent = {
                 appState.marmotOrNull() === currentRuntime &&
                     appState.authoritativeAccounts.value === summaries &&
                     appState.accountListLifetime.isCurrent(generation)
             }
+            retire(stale, retainedScopes, inventoryIsCurrent)
+            if (recoverPending && linked.isNotEmpty()) recoverPendingRequests(linked, inventoryIsCurrent)
+        }
+    }
+
+    /** Recreates missing work after a process stops between saving the receipt and scheduling its Worker. */
+    private suspend fun recoverPendingRequests(
+        linked: Set<AccountKey>,
+        inventoryIsCurrent: () -> Boolean,
+    ) = scheduling.withLock {
+        for (key in linked) {
+            if (!inventoryIsCurrent()) break
+            runCatchingException {
+                if (teardownBlocks(key)) return@runCatchingException
+                val receipt = requests.read(key.scope) ?: return@runCatchingException
+                val token = receipt.pendingToken ?: return@runCatchingException
+                val manager = workManager()
+                val name = FriendsOnMarmotWorker.workName(key.scope, token)
+                val scheduled = manager.getWorkInfosForUniqueWorkFlow(name).first().any { !it.state.isFinished }
+                if (scheduled || !inventoryIsCurrent() || teardownBlocks(key)) return@runCatchingException
+                requests.write(key.scope, receipt)
+                if (inventoryIsCurrent() && !teardownBlocks(key)) {
+                    FriendsOnMarmotWorker.enqueue(manager, key.scope, token)
+                }
+            }.onFailure { appStateDebug { "follow availability pending work recovery failed" } }
         }
     }
 

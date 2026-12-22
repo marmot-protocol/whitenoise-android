@@ -61,7 +61,7 @@ class FriendsOnMarmotWorker(
             .setInputData(workDataOf(KEY_ACCOUNT to scopeKey, KEY_TOKEN to token))
             .addTag(workTag(scopeKey))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS)
+            .setBackoffCriteria(BackoffPolicy.LINEAR, BACKOFF_SECONDS, TimeUnit.SECONDS)
             .build()
 
         /** Acknowledges durable scheduling while concurrent entrances keep the same request. */
@@ -107,7 +107,7 @@ internal data class FriendsOnMarmotRequest(
     }
 }
 
-/** Stores request identity, phase and bootstrap failures. MDK owns availability rows and check progress. */
+/** Stores request identity, phase and startup failures. MDK owns availability rows and check progress. */
 internal class FriendsOnMarmotRequests(
     private val context: Context,
 ) {

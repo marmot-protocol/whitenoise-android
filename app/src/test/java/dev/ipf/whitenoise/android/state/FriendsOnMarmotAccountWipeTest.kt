@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.os.Looper
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -31,11 +30,8 @@ import dev.ipf.whitenoise.android.ui.onboarding.setup.markPendingForAccount
 import dev.ipf.whitenoise.android.ui.onboarding.setup.markReadFailedForAccount
 import dev.ipf.whitenoise.android.ui.onboarding.setup.markReadyForAccount
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -47,10 +43,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
-import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -211,7 +205,7 @@ class FriendsOnMarmotAccountWipeTest {
 
             assertNull(owner.forAccount(SURVIVING))
             assertEquals(FriendsOnMarmotWorkResult.Retry, owner.continueWork(SURVIVOR_SCOPE, request.token))
-            assertEquals(request, FriendsOnMarmotRequests(context).read(SURVIVOR_SCOPE))
+            assertEquals(request.copy(recoveryFailures = 1), FriendsOnMarmotRequests(context).read(SURVIVOR_SCOPE))
             assertFalse(native.started.isCompleted)
 
             native.failOnboardingRead.set(false)
@@ -401,19 +395,6 @@ class FriendsOnMarmotAccountWipeTest {
         .getWorkInfosForUniqueWork(FriendsOnMarmotWorker.workName(scope, request.token))
         .get()
         .single()
-
-    /** Keeps Android Main callbacks moving while the test waits for native and WorkManager operations. */
-    private fun runMainLooperTest(block: suspend CoroutineScope.() -> Unit) =
-        runBlocking {
-            val test = async(block = block)
-            withTimeout(TIMEOUT_MILLIS) {
-                while (!test.isCompleted) {
-                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1))
-                    delay(1)
-                }
-                test.await()
-            }
-        }
 
     /** Holds the first availability page so the sibling's refresh must be admitted after the generation change. */
     private class HeldDiscoveryRuntime(

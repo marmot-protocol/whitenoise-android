@@ -11,6 +11,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -142,6 +143,7 @@ internal fun NewGroupSetupScreen(
                     } else {
                         0L
                     },
+                activeAccountIdHex = appState.accountHexForRef(appState.activeAccountRef),
             ),
             prepareRemoteImage,
             onRemoveMember,
@@ -166,6 +168,8 @@ private fun NewGroupSetupAccountScreen(
     suppliedPreparedImage: NewGroupPreparedImageController?,
 ) {
     val accountRef = appState.activeAccountRef
+    val activeHex = appState.accountHexForRef(accountRef)
+    SideEffect { activeHex?.let { draft.activeAccountIdHex = it } }
     val runtime = remember { appState.runtimeGeneration }
     val owner =
         remember {
@@ -262,10 +266,8 @@ private fun NewGroupSetupAccountScreen(
             )
     val detailsEditable = detailsEditableNow()
 
-    LaunchedEffect(detailsEditable) {
-        if (!detailsEditable) showEmojiPicker = false
-    }
-    syncNewGroupPreparedImage(preparedImage, imageDraft, retentionSecs == 0L && retryGroupIdHex == null)
+    LaunchedEffect(detailsEditable) { if (!detailsEditable) showEmojiPicker = false }
+    syncNewGroupPreparedImage(preparedImage, imageDraft, newGroupPreparedImageEligible(draft, members, activeHex))
 
     /** Starts (or retries) the group creation mutation. */
     @Suppress("ReturnCount") // Early exits preserve route ownership and reject invalid or superseded actions.
@@ -310,7 +312,7 @@ private fun NewGroupSetupAccountScreen(
                                         ?.let { selectedMemberDisplayName(it, appState) }
                                         .orEmpty()
                                 }.resolve(context)
-                            if (retentionSecs == 0L && retryGroupIdHex == null) preparedImage.retryUpload()
+                            if (newGroupPreparedImageEligible(draft, members, activeHex)) preparedImage.retryUpload()
                         }
                     },
                     onCreateCompletedOpen = { item, token ->
@@ -404,15 +406,11 @@ private fun NewGroupSetupAccountScreen(
 
     val photoPicker =
         rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-            if (uri != null && detailsEditableNow()) {
-                pickGroupImage(uri)
-            }
+            if (uri != null && detailsEditableNow()) pickGroupImage(uri)
         }
     val filePicker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null && detailsEditableNow()) {
-                pickGroupImage(uri)
-            }
+            if (uri != null && detailsEditableNow()) pickGroupImage(uri)
         }
     val displayedRecovery = recovery
     NewGroupSetupContent(
@@ -434,6 +432,7 @@ private fun NewGroupSetupAccountScreen(
                 recoveryRecipient =
                     recovery?.recipient?.let { "${it.displayName} · ${appState.shortNpub(it.accountIdHex)}" },
                 hasUnacceptedFailure = recovery != null && retryGroupIdHex == null,
+                activeAccountIdHex = activeHex,
             ),
         actions =
             NewGroupSetupActions(
@@ -457,15 +456,14 @@ private fun NewGroupSetupAccountScreen(
                 removeFailedRecipient = {
                     if (detailsEditableNow() && recovery === displayedRecovery) {
                         displayedRecovery?.removableRecipient(attempt, members, owner, retryGroupIdHex)?.let { failed ->
-                            onRemoveMember(failed.accountIdHex)
-                            if (members.any { it.accountIdHex == failed.accountIdHex }) return@let
+                            if (!applyFailedRecipientRemoval(draft, members, failed, onRemoveMember)) return@let
                             recovery = null
                             error = null
-                            // The visible roster has changed; an empty roster requires an explicit solo action.
                             if (members.isNotEmpty()) create()
                         }
                     }
                 },
+                setInitialAdmin = newGroupInitialAdminSetter(draft, members, activeHex, ::detailsEditableNow),
             ),
         photoMenu = {
             NewGroupPhotoMenu(

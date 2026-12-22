@@ -19,7 +19,7 @@ internal suspend fun resolvePreparedSubmissionForCreate(
 ): NewGroupSubmission {
     if (isRetryLoad || baseSubmission.image == null) return baseSubmission
     val readyId =
-        if (baseSubmission.disappearingMessageSecs == 0L) {
+        if (baseSubmission.disappearingMessageSecs == 0L && baseSubmission.resolvedInitialAdmins().isEmpty()) {
             preparedImage.resolveUploadedIdForCreate(baseSubmission.image)
         } else {
             null

@@ -67,6 +67,7 @@ import dev.ipf.marmotkit.UsageDiagnosticsSettingsFfi
 import dev.ipf.marmotkit.UsageDiagnosticsStatusFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.marmotkit.WipeOutcomeFfi
+import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
@@ -203,6 +204,7 @@ internal class NotificationBootstrapTestFixture(
     schedulePushWakeRecovery: () -> Boolean = { true },
     groupIdHex: String = "group-a",
     hostPreferences: SharedPreferences? = null,
+    messageDraftRepository: MessageDraftRepository? = null,
 ) : AutoCloseable {
     init {
         // Lets writes through the process-wide pacer at once until close; pacing is not under test.
@@ -578,6 +580,7 @@ internal class NotificationBootstrapTestFixture(
             nativePushCapabilityResolver = nativePushCapabilityResolver,
             notificationFirstPostTimingObserver = notificationFirstPostTimingObserver,
             preferences = hostPreferences,
+            messageDraftRepository = messageDraftRepository,
         )
 
     private fun handleSetNativePushEnabled(
