@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/PushServerConfig.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "PushServerConfig validates optional 1,216-byte server KEM public key hex fail-closed and supplies decoded bytes and digest for MDK v2 push registration",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/PushServerConfig.kt",
+        "anchor": "internal fun fromRaw(",
+        "test_ids": [
+          "NTF-002"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
