@@ -70,7 +70,7 @@ open class ConversationDictationControllerHarness {
         ) -> ConversationDictationTranslation? = { _, _ -> null },
         onReadinessEvent: (ConversationDictationReadinessEvent) -> Unit = {},
         onRecoveryExpired: () -> Unit = {},
-        onSendBlocked: () -> Unit = {},
+        onSendBlocked: (ConversationDictationFailure?) -> Unit = {},
         onDraftRead: () -> Unit = {},
         allowDraftWrite: () -> Boolean = { true },
         appLocked: () -> Boolean = { false },

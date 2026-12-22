@@ -101,7 +101,7 @@ internal class ConversationDictationController internal constructor(
     private val pauseOtherAudio: () -> Boolean = { true },
     internal val onReadinessEvent: (ConversationDictationReadinessEvent) -> Unit = {},
     internal val onRecoveryExpired: () -> Unit = {},
-    internal val onSendBlocked: (() -> Unit)? = null,
+    internal val onSendBlocked: ((ConversationDictationFailure?) -> Unit)? = null,
     completionWrite: ((String, String, Long, TextFieldValue) -> ConversationDictationDraftWrite)? = null,
 ) {
     constructor(
@@ -133,7 +133,7 @@ internal class ConversationDictationController internal constructor(
             target: ConversationDictationTarget,
             choice: ConversationDictationTranslationChoice,
         ) -> ConversationDictationTranslation? = { _, _ -> null },
-        onSendBlocked: (() -> Unit)? = null,
+        onSendBlocked: ((ConversationDictationFailure?) -> Unit)? = null,
         completionWrite: ((String, String, Long, TextFieldValue) -> ConversationDictationDraftWrite)? = null,
     ) : this(
         platform = AndroidConversationDictationPlatform(context.applicationContext),

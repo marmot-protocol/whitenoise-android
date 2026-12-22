@@ -32,6 +32,15 @@ internal data class TranslationSource(
         }
 }
 
+/** Names a message, its revision and the target without its text, so it may be remembered after the message expires. */
+private data class TranslationAttempt(
+    val messageId: String,
+    val revision: String,
+    val target: String,
+) {
+    constructor(source: TranslationSource) : this(source.messageId, source.revision, source.target)
+}
+
 internal data class TranslationRendition(
     val text: String,
     val showTranslation: Boolean = true,
@@ -56,6 +65,12 @@ internal class ConversationTranslationSession(
     var failure by mutableStateOf<TranslationFailure?>(null)
         private set
     private val pending = mutableStateMapOf<TranslationSource, Job>()
+
+    // Requests the reader asked for, including a tap on automatic work that is already pending.
+    private val explicit = mutableSetOf<TranslationSource>()
+
+    // Messages whose language the translator could not detect, so their rows do not ask again on their own.
+    private val undetectable = LinkedHashSet<TranslationAttempt>()
     private val slots = Semaphore(2)
     var epoch by mutableStateOf(0L)
         private set
@@ -64,6 +79,7 @@ internal class ConversationTranslationSession(
     private val renditionOrder = LinkedHashSet<TranslationSource>()
     val replyLanguage = ReplyLanguageEvidence()
 
+    /** Translates [source] unless it is pending, done or over the limits; a tap also claims work already pending. */
     fun request(
         source: TranslationSource,
         from: String = "",
@@ -72,8 +88,12 @@ internal class ConversationTranslationSession(
         // Automatic window work leaves one bounded queue entry for an explicit user action.
         val pendingLimit = if (automatic) MAX_PENDING_REQUESTS - 1 else MAX_PENDING_REQUESTS
         val occupied = source in pending || source in renditions || pending.size >= pendingLimit
-        val paused = automatic && failure != null
-        if (!ownerCurrent() || occupied || paused) return
+        // Automatic work also stops while the translator is failing, and never repeats an undetectable message.
+        val translatorFailed = failure != null && failure != TranslationFailure.DETECTION
+        val declined = automatic && (translatorFailed || TranslationAttempt(source) in undetectable)
+        val admitted = ownerCurrent() && !occupied && !declined
+        if (!automatic && (admitted || source in pending)) explicit += source
+        if (!admitted) return
         val requestGeneration = epoch
         val job = scope.launch(start = CoroutineStart.LAZY) { performRequest(source, from, requestGeneration) }
         pending[source] = job
@@ -122,18 +142,36 @@ internal class ConversationTranslationSession(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: TranslationException) {
-            if (currentRequest(source, requestGeneration)) failure = error.failure
+            if (currentRequest(source, requestGeneration)) recordFailure(source, error.failure)
         } catch (_: Exception) {
             if (currentRequest(source, requestGeneration)) failure = TranslationFailure.CONNECTION
         } finally {
             if (pending[source] === currentCoroutineContext().job) {
                 pending.remove(source)
+                explicit.remove(source)
                 capacityRevision += 1L
             }
         }
     }
 
-    fun isCurrent(): Boolean = ownerCurrent()
+    /**
+     * Keeps a translator failure for the whole chat. An undetectable language concerns only [source]: it is
+     * remembered, and reported only to a reader who asked, never in place of a translator failure.
+     */
+    private fun recordFailure(
+        source: TranslationSource,
+        cause: TranslationFailure,
+    ) {
+        if (cause != TranslationFailure.DETECTION) {
+            failure = cause
+            return
+        }
+        undetectable.add(TranslationAttempt(source))
+        if (undetectable.size > MAX_UNDETECTABLE) undetectable.remove(undetectable.first())
+        if (source in explicit && failure == null) failure = cause
+    }
+
+    val isCurrent: Boolean get() = ownerCurrent()
 
     val pendingSources: Set<TranslationSource> get() = pending.keys
 
@@ -159,6 +197,7 @@ internal class ConversationTranslationSession(
     /** Free a pending slot and wake visible rows waiting for capacity. */
     private fun cancelPending(source: TranslationSource) {
         pending.remove(source)?.let { job ->
+            explicit.remove(source)
             job.cancel()
             capacityRevision += 1L
         }
@@ -182,6 +221,8 @@ internal class ConversationTranslationSession(
         epoch += 1
         pending.values.toList().forEach(Job::cancel)
         pending.clear()
+        explicit.clear()
+        undetectable.clear()
         renditions.clear()
         renditionOrder.clear()
         replyLanguage.clear()
@@ -191,6 +232,7 @@ internal class ConversationTranslationSession(
     private companion object {
         const val MAX_PENDING_REQUESTS = 16
         const val MAX_RENDITIONS = 64
+        const val MAX_UNDETECTABLE = 256
     }
 }
 
@@ -282,7 +324,7 @@ internal fun ConversationTranslationSession.suggestedTarget(
     replyId: String?,
     nowSeconds: ULong = TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis()).toULong(),
 ): String? {
-    if (!isCurrent()) return null
+    if (!isCurrent) return null
     val recent = (nowSeconds - minOf(nowSeconds, SUGGESTION_MAX_AGE_SECONDS))..nowSeconds
     val translatedIncoming = renditions.entries.filter { it.value.rowComposed && it.key.incomingRecordedAt != null }
     val replyLanguage =

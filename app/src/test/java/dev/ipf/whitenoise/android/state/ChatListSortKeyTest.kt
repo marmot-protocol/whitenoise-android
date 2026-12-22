@@ -200,27 +200,12 @@ class ChatListSortKeyTest {
     private fun message(
         groupId: String,
         recordedAt: ULong,
-    ) = dev.ipf.marmotkit.AppMessageRecordFfi(
-        invalidated = false,
+    ) = StateRecords.messageRecord(
         messageIdHex = "message-$groupId",
-        direction = "received",
         groupIdHex = groupId,
-        sender = "sender",
         plaintext = "hello",
-        contentTokens =
-            dev.ipf.marmotkit.MarkdownDocumentFfi(
-                truncated = false,
-                blocks = emptyList(),
-                blankLinesBefore = ByteArray(0),
-            ),
-        kind = 9uL,
-        tags = emptyList(),
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
         recordedAt = recordedAt,
         receivedAt = recordedAt,
-        sticker = null,
     )
 
     private fun encryptedMedia() =

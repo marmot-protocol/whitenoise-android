@@ -29,15 +29,13 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.marmotkit.ChatListMessagePreviewFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ErrorPresentation
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.ui.common.lifecycleOwner
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_BOTTOM_BAR_TAG
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_INITIAL_LOADING_TEST_TAG
@@ -376,24 +374,11 @@ class ConversationImeCollapseFocusTest {
 
     /** Builds the cached chat-list preview shown before the timeline loads. */
     private fun cachedPreview() =
-        ChatListMessagePreviewFfi(
-            retentionSeconds = null,
-            retentionExpiresAt = null,
+        StateRecords.chatListPreview(
             messageIdHex = CACHED_MESSAGE_ID,
             sender = "02" + "00".repeat(31),
             senderDisplayName = "Cached sender",
             plaintext = CACHED_MESSAGE,
-            contentTokens =
-                MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
-            kind = 9uL,
-            timelineAt = 10uL,
-            deleted = false,
-            deletionSource = DeletionSourceFfi.UNKNOWN,
-            attachmentKind = null,
-            attachmentCount = 0u,
-            groupSystem = null,
-            deliveryState = ChatListMessageDeliveryStateFfi.NOT_APPLICABLE,
-            sticker = null,
         )
 
     private fun cachedProjection(preview: ChatListMessagePreviewFfi) =

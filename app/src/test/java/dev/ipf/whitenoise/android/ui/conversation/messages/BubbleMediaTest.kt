@@ -112,100 +112,25 @@ class BubbleMediaTest {
         assertFalse(media.hasConfirmedMedia)
     }
 
+    /** Both a standalone file and the last of several files can carry the message time. */
     @Test
-    fun fileCardOwnsFooterWhenNoVisualOverlayExists() {
-        assertTrue(fileCardOwnsFooter(deleted = false, fileCount = 1, visualOwnsFooter = false))
-        assertTrue(fileCardOwnsFooter(deleted = false, fileCount = 3, visualOwnsFooter = false))
+    fun lastFileCardOwnsTheFooterWithoutACaption() {
+        assertTrue(fileCardOwnsFooter(deleted = false, fileCount = 1))
+        assertTrue(fileCardOwnsFooter(deleted = false, fileCount = 3))
     }
 
+    /** A removed attachment has no card that can carry the footer. */
     @Test
-    fun fileCardDoesNotDuplicateAnotherFooterOwner() {
-        assertFalse(fileCardOwnsFooter(deleted = true, fileCount = 1, visualOwnsFooter = false))
-        assertFalse(fileCardOwnsFooter(deleted = false, fileCount = 0, visualOwnsFooter = false))
-        assertFalse(fileCardOwnsFooter(deleted = false, fileCount = 1, visualOwnsFooter = true))
+    fun deletedOrMissingFileCardsLeaveTheFooterOutside() {
+        assertFalse(fileCardOwnsFooter(deleted = true, fileCount = 1))
+        assertFalse(fileCardOwnsFooter(deleted = false, fileCount = 0))
     }
 
-    @Test
-    fun uncaptionedVisualAlbumOwnsTheFooter() {
-        assertTrue(
-            visualMediaOwnsFooter(
-                deleted = false,
-                hasInvalidationWarning = false,
-                visualCount = 3,
-                fileCount = 0,
-                hasCaption = false,
-            ),
-        )
-    }
-
-    @Test
-    fun visualAlbumDelegatesFooterToCaptionOrWarning() {
-        assertFalse(
-            visualMediaOwnsFooter(
-                deleted = false,
-                hasInvalidationWarning = false,
-                visualCount = 3,
-                fileCount = 0,
-                hasCaption = true,
-            ),
-        )
-        assertFalse(
-            visualMediaOwnsFooter(
-                deleted = false,
-                hasInvalidationWarning = true,
-                visualCount = 3,
-                fileCount = 0,
-                hasCaption = false,
-            ),
-        )
-        assertFalse(
-            visualMediaOwnsFooter(
-                deleted = true,
-                hasInvalidationWarning = false,
-                visualCount = 3,
-                fileCount = 0,
-                hasCaption = false,
-            ),
-        )
-    }
-
-    @Test
-    fun mixedVisualAndFileGroupDelegatesExactlyOneFooterToTheFileCard() {
-        val visualOwnsFooter =
-            visualMediaOwnsFooter(
-                deleted = false,
-                hasInvalidationWarning = false,
-                visualCount = 1,
-                fileCount = 1,
-                hasCaption = false,
-            )
-        val fileOwnsFooter = fileCardOwnsFooter(deleted = false, fileCount = 1, visualOwnsFooter = visualOwnsFooter)
-        assertFalse(visualOwnsFooter)
-        assertTrue(fileOwnsFooter)
-        assertEquals(1, listOf(visualOwnsFooter, fileOwnsFooter).count { it })
-    }
-
-    /** A caption is the message's last line: it carries the footer, so neither tile nor card may. */
-    @Test
-    fun invalidatedCaptionedFileGroupLeavesTheFooterToItsCaption() {
-        val visualOwnsFooter =
-            visualMediaOwnsFooter(
-                deleted = false,
-                hasInvalidationWarning = true,
-                visualCount = 1,
-                fileCount = 2,
-                hasCaption = true,
-            )
-        val fileOwnsFooter =
-            fileCardOwnsFooter(deleted = false, fileCount = 2, visualOwnsFooter = visualOwnsFooter, hasCaption = true)
-        assertFalse(visualOwnsFooter)
-        assertFalse(fileOwnsFooter)
-    }
-
+    /** Captions retain the timestamp even when several attachments precede the text. */
     @Test
     fun captionedFileHandsTheFooterToItsCaption() {
-        assertTrue(fileCardOwnsFooter(deleted = false, fileCount = 1, visualOwnsFooter = false, hasCaption = false))
-        assertFalse(fileCardOwnsFooter(deleted = false, fileCount = 1, visualOwnsFooter = false, hasCaption = true))
+        assertFalse(fileCardOwnsFooter(deleted = false, fileCount = 1, hasCaption = true))
+        assertFalse(fileCardOwnsFooter(deleted = false, fileCount = 2, hasCaption = true))
     }
 
     /** A retained generic file with no confirmed media selects the pending file renderer. */

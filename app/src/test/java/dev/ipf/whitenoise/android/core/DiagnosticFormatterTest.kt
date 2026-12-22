@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.core
 
 import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MediaAttachmentRejectionKindFfi
@@ -9,6 +8,7 @@ import dev.ipf.marmotkit.ReceivedMessageFfi
 import dev.ipf.marmotkit.RuntimeMessageReceivedFfi
 import dev.ipf.marmotkit.RuntimeProjectionUpdateFfi
 import dev.ipf.marmotkit.TimelineProjectionUpdateFfi
+import dev.ipf.whitenoise.android.ui.mdDoc
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -115,11 +115,7 @@ class DiagnosticFormatterTest {
                             senderDisplayName = null,
                             plaintext = "hello",
                             contentTokens =
-                                MarkdownDocumentFfi(
-                                    truncated = false,
-                                    blocks = emptyList(),
-                                    blankLinesBefore = ByteArray(0),
-                                ),
+                                mdDoc(),
                             kind = 9uL,
                             tags = emptyList(),
                             sourceEpoch = 0uL,

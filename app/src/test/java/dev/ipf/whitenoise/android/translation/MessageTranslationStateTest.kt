@@ -46,7 +46,7 @@ class MessageTranslationStateTest {
             var current = true
             val identified = mutableListOf<String>()
             val session =
-                session(backgroundScope, { current }, detectIncoming = {
+                translationTestSession(backgroundScope, { current }, detectIncoming = {
                     identified += it
                     it
                 }) { "English rendition" }
@@ -97,7 +97,7 @@ class MessageTranslationStateTest {
             val controller = conversationController()
             try {
                 controller.applyTimelinePage(timelinePage(reply, other), replaceWindow = true, updatePagination = true)
-                val session = session(backgroundScope, detectIncoming = { it }) { "English rendition" }
+                val session = translationTestSession(backgroundScope, detectIncoming = { it }) { "English rendition" }
                 val replyId = reply.messageIdHex
                 val replySource = controller.translationSource(replyId, now)
                 session.replyLanguage.select(replyId)
@@ -163,7 +163,7 @@ class MessageTranslationStateTest {
             val controller = conversationController()
             try {
                 controller.applyTimelinePage(timelinePage(reply, other), replaceWindow = true, updatePagination = true)
-                val session = session(backgroundScope, detectIncoming = { it }) { "English rendition" }
+                val session = translationTestSession(backgroundScope, detectIncoming = { it }) { "English rendition" }
                 val replyId = reply.messageIdHex
                 val replySource = controller.translationSource(replyId, now)
                 session.replyLanguage.select(replyId)
@@ -209,7 +209,7 @@ class MessageTranslationStateTest {
             val controller = conversationController()
             try {
                 controller.applyTimelinePage(timelinePage(reply), replaceWindow = true, updatePagination = true)
-                val session = session(backgroundScope, detectIncoming = { it }) { "English rendition" }
+                val session = translationTestSession(backgroundScope, detectIncoming = { it }) { "English rendition" }
                 val replyId = reply.messageIdHex
                 val replySource = controller.translationSource(replyId, now)
                 session.replyLanguage.select(replyId)
@@ -252,7 +252,7 @@ class MessageTranslationStateTest {
             val controller = conversationController(clockMillis = { clockMillis })
             try {
                 controller.applyTimelinePage(timelinePage(reply, other), replaceWindow = true, updatePagination = true)
-                val session = session(backgroundScope, detectIncoming = { it }) { "English rendition" }
+                val session = translationTestSession(backgroundScope, detectIncoming = { it }) { "English rendition" }
                 val replyId = reply.messageIdHex
                 val replySource = controller.translationSource(replyId, now)
                 session.replyLanguage.select(replyId)
@@ -291,7 +291,7 @@ class MessageTranslationStateTest {
     @Test
     fun fullCacheEvictsTheOldestOffscreenRenditionBeforeAVisibleOne() =
         runTest {
-            val session = session(backgroundScope) { "Translation" }
+            val session = translationTestSession(backgroundScope) { "Translation" }
             val sources = List(66) { source.copy(messageId = "message-$it") }
             sources.take(64).forEach {
                 session.request(it)
@@ -323,7 +323,7 @@ class MessageTranslationStateTest {
             val response = CompletableDeferred<String>()
             var requests = 0
             val session =
-                session(backgroundScope) {
+                translationTestSession(backgroundScope) {
                     requests += 1
                     response.await()
                 }
@@ -345,7 +345,10 @@ class MessageTranslationStateTest {
         runTest {
             val response = CompletableDeferred<String>()
             var current = true
-            val session = session(backgroundScope, { current }) { withContext(NonCancellable) { response.await() } }
+            val session =
+                translationTestSession(backgroundScope, { current }) {
+                    withContext(NonCancellable) { response.await() }
+                }
             session.request(source)
             runCurrent()
             current = false
@@ -362,7 +365,7 @@ class MessageTranslationStateTest {
             val fresh = CompletableDeferred<String>()
             var request = 0
             val session =
-                session(backgroundScope) {
+                translationTestSession(backgroundScope) {
                     request += 1
                     withContext(NonCancellable) { if (request == 1) old.await() else fresh.await() }
                 }
@@ -387,7 +390,7 @@ class MessageTranslationStateTest {
             var requests = 0
             val lateResponse = CompletableDeferred<String>()
             val session =
-                session(backgroundScope) {
+                translationTestSession(backgroundScope) {
                     if (++requests == 1) "Translation" else withContext(NonCancellable) { lateResponse.await() }
                 }
             session.request(source)
@@ -438,7 +441,7 @@ class MessageTranslationStateTest {
                             return window[index]
                         }
                     }
-                val session = session(backgroundScope) { "Translation" }
+                val session = translationTestSession(backgroundScope) { "Translation" }
                 backgroundScope.launch { session.observeRenditions(controller) }
                 session.request(tracked)
                 runCurrent()
@@ -481,7 +484,7 @@ class MessageTranslationStateTest {
                 )
                 // A received disappearing message starts local expiry after the visit anchors a successful read.
                 controller.readAnchoredAtSeconds[expiring.messageIdHex] = (clockMillis / 1_000L).toULong()
-                val session = session(backgroundScope) { "Translation" }
+                val session = translationTestSession(backgroundScope) { "Translation" }
                 backgroundScope.launch { session.observeRenditions(controller) }
                 val sources =
                     listOf(edited, deleted, expiring).map { controller.translationSource(it.messageIdHex, 1uL) }
@@ -524,7 +527,7 @@ class MessageTranslationStateTest {
         runTest {
             var requests = 0
             val session =
-                session(backgroundScope) {
+                translationTestSession(backgroundScope) {
                     requests += 1
                     throw TranslationException(TranslationFailure.SOURCE_MODEL)
                 }
@@ -546,7 +549,7 @@ class MessageTranslationStateTest {
             var requests = 0
             val response = CompletableDeferred<String>()
             val session =
-                session(backgroundScope) {
+                translationTestSession(backgroundScope) {
                     requests += 1
                     response.await()
                 }
@@ -561,7 +564,7 @@ class MessageTranslationStateTest {
     fun automaticQueueSaturationKeepsCapacityForAManualDifferentTarget() =
         runTest {
             val response = CompletableDeferred<String>()
-            val session = session(backgroundScope) { response.await() }
+            val session = translationTestSession(backgroundScope) { response.await() }
             repeat(16) { session.request(source.copy(messageId = "automatic-$it"), automatic = true) }
             runCurrent()
             assertEquals(15, (0 until 16).count { source.copy(messageId = "automatic-$it") in session.pendingSources })
@@ -649,7 +652,7 @@ class MessageTranslationStateTest {
         runTest {
             var requests = 0
             val session =
-                session(backgroundScope) {
+                translationTestSession(backgroundScope) {
                     requests += 1
                     "unexpected"
                 }
@@ -743,24 +746,24 @@ class MessageTranslationStateTest {
             clockMillis = clockMillis,
         )
     }
-
-    /** Builds a session over an engine whose every translation runs [translate]. */
-    private fun session(
-        scope: CoroutineScope,
-        current: () -> Boolean = { true },
-        detectIncoming: suspend (String) -> String? = { null },
-        translate: suspend () -> String,
-    ): ConversationTranslationSession =
-        ConversationTranslationSession(scope, {
-            object : TranslationEngine {
-                override val identity = TranslationEngineIdentity("local", "verified", 1)
-                override val trust = TranslationTrust.LOCAL
-
-                override suspend fun translate(
-                    text: String,
-                    source: String,
-                    target: String,
-                ): String = translate()
-            }
-        }, current, detectIncoming)
 }
+
+/** A session whose trusted local translator sends each requested text to [translate]. */
+internal fun translationTestSession(
+    scope: CoroutineScope,
+    current: () -> Boolean = { true },
+    detectIncoming: suspend (String) -> String? = { null },
+    translate: suspend (String) -> String,
+): ConversationTranslationSession =
+    ConversationTranslationSession(scope, {
+        object : TranslationEngine {
+            override val identity = TranslationEngineIdentity("local", "verified", 1)
+            override val trust = TranslationTrust.LOCAL
+
+            override suspend fun translate(
+                text: String,
+                source: String,
+                target: String,
+            ): String = translate(text)
+        }
+    }, current, detectIncoming)

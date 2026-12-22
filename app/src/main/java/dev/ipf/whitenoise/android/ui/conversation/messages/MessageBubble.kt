@@ -1301,11 +1301,6 @@ internal fun MessageBubble(
                             }
                         }
                 }
-                // An uncaptioned visual-only message carries the footer over the
-                // bottom-right media tile. For an album that is the last visible
-                // image/video; a file card or caption owns the footer instead.
-                // The prototype keeps time and status below the media, inside the bubble, never overlaid on it.
-                val footerOnVisualMedia = false
                 // Share-message recognition (app-side rich rendering). A contact
                 // ships as a text/vcard attachment with a name/phone caption, so
                 // its card draws from the caption without fetching the blob; a
@@ -1364,7 +1359,6 @@ internal fun MessageBubble(
                     fileCardOwnsFooter(
                         deleted = deleted,
                         fileCount = fileAttachments.size - if (sharedContact != null) 1 else 0,
-                        visualOwnsFooter = footerOnVisualMedia,
                         hasCaption = mediaCaption != null,
                     )
                 val sharedLocation =
@@ -1393,12 +1387,10 @@ internal fun MessageBubble(
                     remember(shareBodyText, canRenderStructuredShare) {
                         if (canRenderStructuredShare) RemoteGiphyMedia.parse(shareBodyText) else null
                     }
-                val footerOnPendingVisual = false
                 val pendingFileFooterInCard =
                     fileCardOwnsFooter(
                         deleted = deleted,
                         fileCount = pendingAttachmentsForRecord.size,
-                        visualOwnsFooter = footerOnPendingVisual,
                         hasCaption = mediaCaption != null,
                     ) &&
                         showPendingPlaceholder
@@ -1573,8 +1565,7 @@ internal fun MessageBubble(
                         )
                 // The footer's time and delivery glyph are secondary metadata: a quiet
                 // gray against the resolved bubble fill, the error pairing for a
-                // persisted failure, and the AMOLED directional accent. Media scrim
-                // footers stay white on black and do not route through here.
+                // persisted failure, and the AMOLED directional accent.
                 val timestampColor =
                     messageBubbleFooterColor(
                         mine = mine,
@@ -1868,7 +1859,9 @@ internal fun MessageBubble(
                     ) {
                         senderNameLabel(false)
                         replyPreviewCard(false)
-                        if (bodyOrWarningInsideBubble) {
+                        // Reset the media and footer when switching between caption and footer-only content.
+                        key(bodyOrWarningInsideBubble) {
+                            val footerSharedUser = sharedUser.takeUnless { bodyOrWarningInsideBubble }
                             MediaCaptionFrame(
                                 presentation = bubblePresentation,
                                 highlighted = highlighted,
@@ -1876,7 +1869,12 @@ internal fun MessageBubble(
                                 mentionedSelf = mentionedSelf,
                                 mentionedYouLabel = mentionedYouLabel,
                                 alignEnd = mine,
-                                contentModifier = selectionBounds,
+                                contentModifier =
+                                    if (bodyOrWarningInsideBubble) {
+                                        selectionBounds
+                                    } else {
+                                        Modifier.animateTranscriptFooter(footerVoice != null)
+                                    },
                                 media = {
                                     LookaheadScope {
                                         Column(
@@ -1900,97 +1898,6 @@ internal fun MessageBubble(
                                                 deleted = deleted,
                                                 mine = mine,
                                                 showStatus = showOutgoingStatus,
-                                                footerOnVisualMedia = footerOnVisualMedia,
-                                                footerOnPendingVisual = footerOnPendingVisual,
-                                                showPendingPlaceholder = showPendingPlaceholder,
-                                                fileFooterWarning = fileFooterWarning,
-                                                onMediaLongPress = onMediaLongPress,
-                                                focusedPreview = focusedCapture.measureFocusedMedia,
-                                                hasCaption = mediaCaption != null,
-                                                expandNarrowVisualToStandardWidth = expandCaptionedNarrowVisual,
-                                                audioTranscription = audioTranscription,
-                                            )
-                                        }
-                                    }
-                                },
-                            ) {
-                                BubbleBodyFooterAndRetry(
-                                    item = item,
-                                    record = record,
-                                    controller = controller,
-                                    appState = appState,
-                                    eventCardResolver = eventCardResolver,
-                                    bodyText = bodyTextToRender,
-                                    bodyMarkdownDocument = displayedMarkdownDocument,
-                                    deleted = deleted,
-                                    persistedFailure = persistedFailure,
-                                    textSelectionMode = textSelectionMode,
-                                    customBubbleColorActive = customBubbleColorActive,
-                                    selectableTextLayoutReporter = sendSelectableTextLayoutReporter,
-                                    markdownLinkLayoutReporter = textLayouts.markdownLinkLayoutReporter,
-                                    onCopyMarkdownLink = messageActions::copyMarkdownLink,
-                                    deferMarkdownLinkActivation = deferMarkdownLinkActivation,
-                                    plainTextSelectionModifier = textPlacement,
-                                    onPlainTextLayout = onPlainTextLayout,
-                                    ttsLeafHighlightResolver = ttsLeafHighlightResolver,
-                                    ttsSentenceActions = ttsSentenceActions,
-                                    ttsSentenceLayoutReporter = ttsSentenceLayoutReporter,
-                                    ttsMentionPresentation = queuedTtsPresentation?.mentionPresentation,
-                                    ttsReadAloudProgress = effectiveTtsReadAloudProgress,
-                                    selectionWrapper = selectionWrapper,
-                                    collapsible = collapsible,
-                                    onCollapseEligibilityChanged = { surfaces.bodyExceedsCollapseLimit = it },
-                                    replyPreviewPresent = replyPreview != null,
-                                    hasMedia = hasMedia,
-                                    bubbleBackgroundColor = bubbleBackgroundColor,
-                                    bubbleContentColor = bubbleContentColor,
-                                    timestampColor = timestampColor,
-                                    statusContainerColor = colorFromArgb(bubblePresentation.backgroundArgb),
-                                    showStatus = showOutgoingStatus && !fileFooterInCard && remoteGiphyMedia == null,
-                                    editedLabel = footerLabel.takeIf { remoteGiphyMedia == null },
-                                    onEditedClick = onEditedClick.takeIf { remoteGiphyMedia == null },
-                                    footerOnVisualMedia = footerOnVisualMedia,
-                                    footerOnPendingVisual = footerOnPendingVisual,
-                                    showTimestamp = !fileFooterInCard && remoteGiphyMedia == null,
-                                    invalidationWarning = outerInvalidationWarning,
-                                    mine = mine,
-                                    onExpand = expandBody,
-                                )
-                            }
-                        } else {
-                            MediaCaptionFrame(
-                                presentation = bubblePresentation,
-                                highlighted = highlighted,
-                                mine = mine,
-                                mentionedSelf = mentionedSelf,
-                                mentionedYouLabel = mentionedYouLabel,
-                                alignEnd = mine,
-                                contentModifier = Modifier.animateTranscriptFooter(footerVoice != null),
-                                media = {
-                                    LookaheadScope {
-                                        Column(
-                                            modifier = focusedCapture.mediaModifier,
-                                            horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
-                                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            BubbleMediaBlocks(
-                                                item = item,
-                                                record = record,
-                                                controller = controller,
-                                                appState = appState,
-                                                onOpenConversationMedia = onOpenConversationMedia,
-                                                bubbleMedia = bubbleMedia,
-                                                sharedLocation = sharedLocation,
-                                                sharedContact = sharedContact,
-                                                sharedUser = sharedUser,
-                                                remoteGiphyMedia = remoteGiphyMedia,
-                                                giphyEditedLabel = footerLabel,
-                                                onGiphyEditedClick = onEditedClick,
-                                                deleted = deleted,
-                                                mine = mine,
-                                                showStatus = showOutgoingStatus,
-                                                footerOnVisualMedia = footerOnVisualMedia,
-                                                footerOnPendingVisual = footerOnPendingVisual,
                                                 showPendingPlaceholder = showPendingPlaceholder,
                                                 fileFooterWarning = fileFooterWarning,
                                                 onMediaLongPress = onMediaLongPress,
@@ -1999,7 +1906,7 @@ internal fun MessageBubble(
                                                 expandNarrowVisualToStandardWidth = expandCaptionedNarrowVisual,
                                                 audioTranscription = audioTranscription,
                                                 transcriptFooterAttachment = footerVoice?.index,
-                                                sharedUserActionInFooter = sharedUser != null,
+                                                sharedUserActionInFooter = footerSharedUser != null,
                                             )
                                         }
                                     }
@@ -2040,14 +1947,12 @@ internal fun MessageBubble(
                                     showStatus = showOutgoingStatus && !fileFooterInCard && remoteGiphyMedia == null,
                                     editedLabel = footerLabel.takeIf { remoteGiphyMedia == null },
                                     onEditedClick = onEditedClick.takeIf { remoteGiphyMedia == null },
-                                    footerOnVisualMedia = footerOnVisualMedia,
-                                    footerOnPendingVisual = footerOnPendingVisual,
                                     showTimestamp = !fileFooterInCard && remoteGiphyMedia == null,
                                     completedTranscript = completedTranscript,
                                     invalidationWarning = outerInvalidationWarning,
                                     mine = mine,
                                     onExpand = expandBody,
-                                    footerLeading = sharedUser?.let { sharedUserFooterAction(it, appState) },
+                                    footerLeading = footerSharedUser?.let { sharedUserFooterAction(it, appState) },
                                 )
                             }
                         }
@@ -2124,8 +2029,6 @@ internal fun MessageBubble(
                             showStatus = shouldShowMessageStatus(mine, deleted, invalidationPresentation),
                             editedLabel = footerLabel,
                             onEditedClick = onEditedClick,
-                            footerOnVisualMedia = footerOnVisualMedia,
-                            footerOnPendingVisual = footerOnPendingVisual,
                             invalidationWarning = invalidationWarning,
                             mine = mine,
                             onExpand = expandBody,

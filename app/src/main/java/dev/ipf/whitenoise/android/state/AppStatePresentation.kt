@@ -130,6 +130,7 @@ data class TransientNotice(
     val detail: AppText? = null,
     val conversation: ConversationNoticeDestination? = null,
     val kind: TransientNoticeKind = TransientNoticeKind.Information,
+    val announcementDetail: AppText? = null,
 )
 
 data class ConversationNoticeDestination(

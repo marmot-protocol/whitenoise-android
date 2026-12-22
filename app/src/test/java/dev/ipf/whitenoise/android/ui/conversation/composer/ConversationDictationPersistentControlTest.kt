@@ -20,7 +20,11 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -39,22 +43,29 @@ import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
+import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode
 import dev.ipf.whitenoise.android.audio.ConversationDictationDraftSnapshot
 import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
+import dev.ipf.whitenoise.android.audio.ConversationDictationMode
 import dev.ipf.whitenoise.android.audio.ConversationDictationPlatform
 import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionListener
 import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionSession
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
+import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
 import dev.ipf.whitenoise.android.audio.ConversationDictationTimeoutHandle
+import dev.ipf.whitenoise.android.audio.fail
 import dev.ipf.whitenoise.android.audio.toConversationDictationFailure
 import dev.ipf.whitenoise.android.state.AppText
+import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.NoticeOwner
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.TransientNotices
 import dev.ipf.whitenoise.android.ui.common.GLOBAL_TRANSIENT_NOTICE_TAG
 import dev.ipf.whitenoise.android.ui.common.TopNoticeRegion
 import dev.ipf.whitenoise.android.ui.common.rememberTopNoticeSlot
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -352,7 +363,8 @@ class ConversationDictationPersistentControlTest {
             fixture(
                 TextFieldValue("Draft", TextRange(5)),
                 draftWritesAvailable = false,
-                onSendBlocked = {
+                onSendBlocked = { cause ->
+                    assertEquals(null, cause)
                     notices.publish(
                         AppText.Resource(R.string.dictation_send_blocked),
                         null,
@@ -393,6 +405,10 @@ class ConversationDictationPersistentControlTest {
         composeRule.onAllNodes(liveRegion, useUnmergedTree = true).assertCountEquals(0)
         composeRule.assertAccessibleRecovery(COMPOSER_DICTATION_COMPACT_ACTIONS_TAG, blocked)
     }
+
+    /** The app's sole live notice includes the retained Send failure's cause. */
+    @Test
+    fun blockedSendLiveNoticeAnnouncesOutcomeAndCause() = composeRule.assertBlockedSendLiveNoticeIncludesCause()
 
     /** Recognized text is recovered automatically without sending another writer's edits. */
     @Test
@@ -824,7 +840,7 @@ private fun fixture(
     send: suspend (ConversationDictationSendRequest) -> Boolean = { false },
     onDraftRead: () -> Unit = {},
     draftWritesAvailable: Boolean = true,
-    onSendBlocked: (() -> Unit)? = null,
+    onSendBlocked: ((ConversationDictationFailure?) -> Unit)? = null,
 ): Fixture {
     val platform = FakePlatform(deferActivityReadiness)
     var draft = initial
@@ -861,6 +877,70 @@ private fun fixture(
             revision += 1L
         },
     )
+}
+
+/** Exercises the app state callback and both visible notice presentations with the same retained Send. */
+private fun ComposeContentTestRule.assertBlockedSendLiveNoticeIncludesCause() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val draft = TextFieldValue("Draft", TextRange(5))
+    val store = DraftStore(NoOpDraftPersistence).apply { set(ACCOUNT, GROUP, draft) }
+    val accountId = "01".repeat(32)
+    val appState =
+        ShotsFixtures.appState(
+            accounts = listOf(ShotsFixtures.account(ACCOUNT, accountId)),
+            activeAccountRef = ACCOUNT,
+            context = context,
+            accountIdHexResolver = { accountId },
+            draftStore = store,
+        )
+    val controller = appState.conversationDictation
+    val renderPill = mutableStateOf(true)
+    val target = ConversationDictationTarget(ACCOUNT, GROUP, draft, 0L, ConversationDictationMode.InApp)
+    setContent {
+        WhiteNoiseTheme {
+            Column {
+                TopNoticeRegion(
+                    rememberTopNoticeSlot(overlayInformation = renderPill.value),
+                    notice = appState.transientNotice,
+                )
+                ConversationDictationPersistentControl(controller.state, controller)
+            }
+        }
+    }
+    runOnIdle {
+        controller.state = ConversationDictationState.Processing(1L, target)
+        controller.completion.intent.choose(ConversationDictationDeliveryMode.SendOnFinish)
+        controller.fail(
+            1L,
+            target,
+            ConversationDictationFailure.Network,
+            retainedTranscript = "dictated words",
+            attemptRecovery = false,
+        )
+    }
+    val failure = controller.state as ConversationDictationState.Failed
+    assertEquals(ConversationDictationFailure.SendBlocked, failure.reason)
+    assertEquals(ConversationDictationFailure.Network, failure.cause)
+    assertEquals("dictated words", failure.retainedTranscript)
+    assertEquals(draft, store.getDraft(ACCOUNT, GROUP)?.textFieldValue)
+
+    val blocked = context.getString(R.string.dictation_send_blocked)
+    val cause = context.getString(R.string.dictation_network_error)
+    val liveRegion = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+    val pill = onNodeWithTag(GLOBAL_TRANSIENT_NOTICE_TAG)
+    pill.assert(liveRegion).assertTextContains(blocked, substring = true)
+    onAllNodes(liveRegion, useUnmergedTree = true).assertCountEquals(1)
+    assertAccessibleRecovery(APP_DICTATION_CONTROL_TAG, "$blocked · $cause")
+    pill.assert(hasText(cause, substring = true) or hasContentDescription(cause, substring = true))
+    pill.assertTextEquals("$blocked · $cause")
+
+    runOnIdle { renderPill.value = false }
+    onNodeWithTag(GLOBAL_TRANSIENT_NOTICE_TAG).assert(liveRegion).assertTextEquals("$blocked · $cause")
+    onAllNodes(liveRegion, useUnmergedTree = true).assertCountEquals(1)
+
+    runOnIdle { appState.clearTransientNotice() }
+    onAllNodes(liveRegion, useUnmergedTree = true).assertCountEquals(0)
+    assertAccessibleRecovery(APP_DICTATION_CONTROL_TAG, "$blocked · $cause")
 }
 
 private data class Fixture(

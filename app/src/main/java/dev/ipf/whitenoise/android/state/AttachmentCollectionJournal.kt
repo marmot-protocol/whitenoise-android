@@ -288,6 +288,7 @@ private fun encodeStoredCollectionDraft(source: CollectionStoredDraft): JSONObje
         .put("fileBacked", source.fileBacked)
         .put("consumed", source.consumed)
         .put("inlineSha256", source.inlineSha256)
+        .put("fileName", source.fileName)
 
 /** Keeps the token and the draft save a caption was read from; never the caption itself. */
 private fun encodeSentCaption(caption: CollectionSentCaption): JSONObject =
@@ -297,6 +298,8 @@ private fun encodeSentCaption(caption: CollectionSentCaption): JSONObject =
         .put("draftUpdated", caption.draftUpdatedAtMs)
         .put("replyTarget", caption.replyTarget)
         .put("taggedContentDigest", caption.taggedContentDigest)
+        .put("replyTargetInjected", caption.replyTargetInjected)
+        .put("priorReplyTarget", caption.priorReplyTarget)
 
 /** Reads a caption record, or null from a record written before captions were journaled. */
 private fun decodeSentCaption(json: JSONObject?): CollectionSentCaption? =
@@ -307,6 +310,8 @@ private fun decodeSentCaption(json: JSONObject?): CollectionSentCaption? =
             it.getLong("draftUpdated"),
             it.optString("replyTarget").takeIf(String::isNotEmpty),
             it.optString("taggedContentDigest").takeIf(String::isNotEmpty),
+            it.optBoolean("replyTargetInjected"),
+            it.optString("priorReplyTarget").takeIf(String::isNotEmpty),
         )
     }
 
@@ -337,6 +342,7 @@ internal fun decodeCollectionOperation(bytes: ByteArray): AttachmentCollectionOp
                                 draft.optBoolean("fileBacked", true),
                                 draft.optBoolean("consumed", json.optBoolean("draftConsumed")),
                                 draft.optString("inlineSha256").takeIf { it.isNotEmpty() },
+                                draft.optString("fileName").takeIf { it.isNotEmpty() },
                             )
                         },
                 )

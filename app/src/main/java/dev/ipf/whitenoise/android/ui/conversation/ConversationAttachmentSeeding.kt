@@ -7,7 +7,6 @@ import dev.ipf.whitenoise.android.state.DraftSendClearToken
 import dev.ipf.whitenoise.android.state.RetainedMediaUpload
 import dev.ipf.whitenoise.android.state.clearDraftAfterSuccessfulSend
 import dev.ipf.whitenoise.android.state.consumeAcceptedReplyDraft
-import dev.ipf.whitenoise.android.state.isDraftStored
 import dev.ipf.whitenoise.android.state.optimisticSendIsMdkOwnedOrUnknown
 import dev.ipf.whitenoise.android.state.rollbackTransformedReplyDraft
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
@@ -100,7 +99,6 @@ internal suspend fun ConversationMediaSender.settleStagedUpload(
     var replyAccepted = false
     var completedNormally = false
     val tracked = seeded.map { it to controller.retainedMediaUploads.get(it.key) }
-    val sendsStoredFiles = tracked.any { (_, upload) -> upload?.isDraftStored == true }
     tracked.forEach { (_, upload) -> upload?.draftSendClearToken = pendingClear }
     try {
         uploadStagedAttachments(seeded, releases) {
@@ -112,9 +110,7 @@ internal suspend fun ConversationMediaSender.settleStagedUpload(
                     true
                 }
             if (shouldClearDraft) {
-                pendingClear?.let {
-                    appState.clearDraftAfterSuccessfulSend(it, textOnly = !isReply || sendsStoredFiles)
-                }
+                pendingClear?.let { appState.clearDraftAfterSuccessfulSend(it, textOnly = !isReply) }
             }
         }
         completedNormally = true

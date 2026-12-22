@@ -369,8 +369,6 @@ class NostrReferencePresentationCoverageTest {
                         showStatus = false,
                         editedLabel = null,
                         onEditedClick = null,
-                        footerOnVisualMedia = false,
-                        footerOnPendingVisual = false,
                         invalidationWarning = null,
                         mine = false,
                         onExpand = {},

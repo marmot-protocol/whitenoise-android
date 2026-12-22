@@ -157,7 +157,7 @@ internal fun ConversationDictationController.failWithRetainedCallerAudio(
     // An explicit Send requests the whole recording, never automatic submission of a prefix.
     val recovery = recoverRecognizedDraftResult(sessionId, target, retained)
     if (state.sessionId != sessionId) return
-    val blockedSendNoticePublished = publishBlockedSendNotice(sessionId, retained)
+    val blockedSendNoticePublished = publishBlockedSendNotice(sessionId, retained, failure)
     if (!recovery.draftRecovered && recovery != ConversationDictationDraftRecovery.Result.Superseded) {
         recoveryHandedToComposer = false
     }

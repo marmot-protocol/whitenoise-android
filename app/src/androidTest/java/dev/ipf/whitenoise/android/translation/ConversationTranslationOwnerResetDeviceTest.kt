@@ -105,7 +105,7 @@ class ConversationTranslationOwnerResetDeviceTest {
         outgoing: ConversationTranslationSession,
         controller: ConversationController,
     ) = composeRule.runOnIdle {
-        assertTrue(outgoing.isCurrent())
+        assertTrue(outgoing.isCurrent)
         val sources =
             controller.timeline.map { row ->
                 val record = row.record

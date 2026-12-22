@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.ui.MARKDOWN_SPEAKABLE_MAX_LENGTH
 import dev.ipf.whitenoise.android.ui.linkFixture
+import dev.ipf.whitenoise.android.ui.mdDoc
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -302,10 +303,5 @@ class MessageBubbleLiteralCodeTest {
 
     private fun emptyDoc(): MarkdownDocumentFfi = MarkdownDocumentFfi(emptyList(), false, byteArrayOf())
 
-    private fun doc(vararg blocks: MarkdownBlockFfi): MarkdownDocumentFfi =
-        MarkdownDocumentFfi(
-            blocks = blocks.toList(),
-            truncated = false,
-            blankLinesBefore = byteArrayOf(),
-        )
+    private fun doc(vararg blocks: MarkdownBlockFfi): MarkdownDocumentFfi = mdDoc(blocks = blocks.toList())
 }
