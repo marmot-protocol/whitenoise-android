@@ -55,7 +55,8 @@ class TtsPassageHighlightMappingTest {
     @Test
     fun leavesShareOneDocumentScanPerSentence() {
         val texts = List(20) { "Paragraph number $it." }
-        val original = markdownDocumentToSpeakableProjection(markdownDocumentOf(*texts.map { paragraph(it) }.toTypedArray()))
+        val document = markdownDocumentOf(*texts.map { paragraph(it) }.toTypedArray())
+        val original = markdownDocumentToSpeakableProjection(document)
         val spans = CountingList(original.spans)
         val resolver = TtsHighlightProjectionResolver(original.copy(spans = spans), preparedHighlightSpeech(original))
         spans.scans = 0
