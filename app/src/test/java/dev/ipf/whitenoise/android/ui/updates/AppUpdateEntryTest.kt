@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -18,6 +19,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.chats.ChatListTopBar
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
+import dev.ipf.whitenoise.android.ui.updateTestAsset
 import dev.ipf.whitenoise.android.ui.updateTestInfo
 import dev.ipf.whitenoise.android.updates.AppSelfUpdateState
 import org.junit.Assert.assertEquals
@@ -106,6 +108,37 @@ class AppUpdateEntryTest {
             composeRule.onNodeWithTag("appUpdate.openSettings").assertExists()
         } else {
             composeRule.onNodeWithTag("appUpdate.openSettings").assertDoesNotExist()
+        }
+    }
+
+    /** A hidden running download rings the entry with its progress, and a tap reopens its window, not Settings. */
+    @Test fun runningDownloadEntryReopensTheHiddenWindow() {
+        var shown = 0
+        composeRule.setUiOtherContent {
+            AppUpdateIconButton(
+                info = info.value,
+                selfUpdateEnabled = true,
+                onOpenSettings = { opened++ },
+                selfUpdateState = AppSelfUpdateState.Downloading(updateTestAsset(), 25, 100),
+                onShowSelfUpdate = { shown++ },
+            )
+        }
+        composeRule.onNodeWithTag("appUpdate.progress").assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.ProgressBarRangeInfo,
+                ProgressBarRangeInfo(0.25f, 0f..1f),
+            ),
+        )
+        composeRule.onNodeWithTag("appUpdate.openSettings").assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.StateDescription,
+                context.getString(R.string.app_self_update_downloading),
+            ),
+        )
+        composeRule.onNodeWithTag("appUpdate.openSettings").performClick()
+        composeRule.runOnIdle {
+            assertEquals(1, shown)
+            assertEquals(0, opened)
         }
     }
 

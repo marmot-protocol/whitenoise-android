@@ -21,6 +21,9 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.appSelfUpdateWindowHidden
+import dev.ipf.whitenoise.android.state.hideAppSelfUpdateWindow
+import dev.ipf.whitenoise.android.state.runsWithoutWindow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.updates.AppSelfUpdateState
 import dev.ipf.whitenoise.android.updates.AppUpdateInfo
@@ -53,6 +56,8 @@ fun AppSelfUpdateDialog(appState: WhiteNoiseAppState) {
         onInstall = { appState.launchVerifiedAppSelfUpdate(context) },
         onOpenSettings = { appState.openAppSelfUpdateInstallPermissionSettings(context) },
         onRetry = appState::retryAppSelfUpdate,
+        windowHidden = appState.appSelfUpdateWindowHidden,
+        onHide = appState::hideAppSelfUpdateWindow,
         onRemindLater = {
             remindLaterAppUpdate(
                 expectedVersion = reminderVersion,
@@ -66,7 +71,10 @@ fun AppSelfUpdateDialog(appState: WhiteNoiseAppState) {
     )
 }
 
-/** Presentation of authoritative flow phases, with no inferred verification or installation success. */
+/**
+ * Presentation of authoritative flow phases, with no inferred verification or installation success.
+ * A running download or verification can be hidden through [onHide] and keeps running while [windowHidden].
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 @Suppress("FunctionNaming", "LongMethod", "LongParameterList", "CyclomaticComplexMethod")
@@ -80,8 +88,10 @@ internal fun AppSelfUpdateContent(
     onRetry: () -> Unit,
     canRemindLater: Boolean = false,
     onRemindLater: () -> Unit = {},
+    windowHidden: Boolean = false,
+    onHide: () -> Unit = {},
 ) {
-    if (!selfUpdateEnabled) return
+    if (!selfUpdateEnabled || (windowHidden && state.runsWithoutWindow)) return
     val context = LocalContext.current
     when (state) {
         AppSelfUpdateState.Idle -> Unit
@@ -118,41 +128,14 @@ internal fun AppSelfUpdateContent(
                     AppSelfUpdateCancelActions(onCancel, stringResource(R.string.cancel), canRemindLater, onRemindLater)
                 },
             )
-        is AppSelfUpdateState.Downloading -> {
-            val total = state.totalBytes
-            val progress =
-                if (total != null && total > 0L) {
-                    (state.bytesRead.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                } else {
-                    null
-                }
-            AppSelfUpdateProgressDialog(
-                title = stringResource(R.string.app_self_update_downloading),
-                body =
-                    if (total != null && total > 0L) {
-                        stringResource(
-                            R.string.app_self_update_download_progress,
-                            formatApkSize(context, state.bytesRead),
-                            formatApkSize(context, total),
-                        )
-                    } else {
-                        stringResource(
-                            R.string.app_self_update_download_progress_unknown_total,
-                            formatApkSize(context, state.bytesRead),
-                        )
-                    },
-                showProgress = true,
-                indeterminate = progress == null,
-                progress = progress,
-                onCancel = onCancel,
-            )
-        }
+        is AppSelfUpdateState.Downloading -> AppSelfUpdateDownloadingDialog(state, onCancel, onHide)
         is AppSelfUpdateState.Verifying ->
             AppSelfUpdateProgressDialog(
                 title = stringResource(R.string.app_self_update_verifying),
                 body = stringResource(R.string.app_self_update_verifying_body),
                 cancellable = state.cancellable,
                 onCancel = onCancel,
+                onHide = onHide,
             )
         is AppSelfUpdateState.Verified ->
             WhiteNoiseAlertDialog(
@@ -220,7 +203,43 @@ internal fun AppSelfUpdateContent(
     }
 }
 
-/** Names the real operation and exposes bounded or indeterminate progress with optional cancellation. */
+/** Shows real byte progress for the confirmed download, which Hide, Back and a tap outside leave running. */
+@Composable
+@Suppress("FunctionNaming")
+private fun AppSelfUpdateDownloadingDialog(
+    state: AppSelfUpdateState.Downloading,
+    onCancel: () -> Unit,
+    onHide: () -> Unit,
+) {
+    val context = LocalContext.current
+    val total = state.totalBytes?.takeIf { it > 0L }
+    val progress = total?.let { (state.bytesRead.toFloat() / it.toFloat()).coerceIn(0f, 1f) }
+    AppSelfUpdateProgressDialog(
+        title = stringResource(R.string.app_self_update_downloading),
+        body =
+            if (total != null) {
+                stringResource(
+                    R.string.app_self_update_download_progress,
+                    formatApkSize(context, state.bytesRead),
+                    formatApkSize(context, total),
+                )
+            } else {
+                stringResource(
+                    R.string.app_self_update_download_progress_unknown_total,
+                    formatApkSize(context, state.bytesRead),
+                )
+            },
+        indeterminate = progress == null,
+        progress = progress,
+        onCancel = onCancel,
+        onHide = onHide,
+    )
+}
+
+/**
+ * Names the real operation and exposes bounded or indeterminate progress with optional cancellation.
+ * With [onHide], Back and a tap outside only hide the window, and Cancel stays the one action that stops it.
+ */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
 private fun AppSelfUpdateProgressDialog(
@@ -233,10 +252,11 @@ private fun AppSelfUpdateProgressDialog(
     onCancel: () -> Unit,
     canRemindLater: Boolean = false,
     onRemindLater: () -> Unit = {},
+    onHide: (() -> Unit)? = null,
 ) {
     WhiteNoiseAlertDialog(
         modifier = Modifier.testTag(APP_UPDATE_DIALOG_TAG).semantics { stateDescription = title },
-        onDismissRequest = { if (cancellable) onCancel() },
+        onDismissRequest = { if (onHide != null) onHide() else if (cancellable) onCancel() },
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -253,7 +273,13 @@ private fun AppSelfUpdateProgressDialog(
                 }
             }
         },
-        confirmButton = {},
+        confirmButton = {
+            if (onHide != null) {
+                TextButton(onClick = dismiss, modifier = Modifier.testTag("appUpdate.hide")) {
+                    Text(stringResource(R.string.hide))
+                }
+            }
+        },
         dismissButton = {
             if (cancellable) {
                 AppSelfUpdateCancelActions(

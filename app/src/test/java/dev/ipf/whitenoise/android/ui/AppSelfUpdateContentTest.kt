@@ -10,7 +10,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.runsWithoutWindow
 import dev.ipf.whitenoise.android.updates.AppSelfUpdateState
 import dev.ipf.whitenoise.android.updates.AppUpdateInfo
 import dev.ipf.whitenoise.android.updates.ZapstoreApkAsset
@@ -29,6 +31,7 @@ class AppSelfUpdateContentTest {
     @get:Rule val composeRule = createComposeRule()
     private val app = ApplicationProvider.getApplicationContext<Context>()
     private val state = mutableStateOf<AppSelfUpdateState>(AppSelfUpdateState.Idle)
+    private val hidden = mutableStateOf(false)
     private val calls = mutableListOf<String>()
 
     /** A store-managed distribution hides every self-update phase, even if stale state is supplied. */
@@ -159,6 +162,54 @@ class AppSelfUpdateContentTest {
         }
     }
 
+    /** Back on a running download only hides its window, so the download keeps going (#5978). */
+    @Test fun backDuringDownloadHidesWithoutCancelling() {
+        state.value = AppSelfUpdateState.Downloading(updateTestAsset(), 25, 100)
+        render()
+        composeRule.onNodeWithTag(APP_UPDATE_DIALOG_TAG).assertIsDisplayed()
+        Espresso.pressBack()
+        composeRule.onNodeWithTag(APP_UPDATE_DIALOG_TAG).assertDoesNotExist()
+        assertEquals(listOf("hide"), calls)
+    }
+
+    /** Hide closes the download and verification windows, and Cancel download stays the separate stop action. */
+    @Test fun hideButtonLeavesRunningPhasesAndCancelStillCancels() {
+        render()
+        listOf(
+            AppSelfUpdateState.Downloading(updateTestAsset(), 25, 100),
+            AppSelfUpdateState.Verifying(updateTestAsset(), cancellable = false),
+        ).forEach { phase ->
+            composeRule.runOnIdle {
+                hidden.value = false
+                state.value = phase
+            }
+            composeRule.onNodeWithTag("appUpdate.hide").performClick()
+            composeRule.onNodeWithTag(APP_UPDATE_DIALOG_TAG).assertDoesNotExist()
+        }
+        composeRule.runOnIdle {
+            hidden.value = false
+            state.value = AppSelfUpdateState.Downloading(updateTestAsset(), 50, 100)
+        }
+        composeRule.onNodeWithTag("appUpdate.cancel").performClick()
+        assertEquals(listOf("hide", "hide", "cancel"), calls)
+    }
+
+    /** A hidden window covers only running phases: a result or a phase that needs a choice always shows. */
+    @Test fun hiddenWindowStillShowsPhasesThatNeedThePerson() {
+        hidden.value = true
+        render()
+        allPhases().forEach { phase ->
+            composeRule.runOnIdle { state.value = phase }
+            val node = composeRule.onNodeWithTag(APP_UPDATE_DIALOG_TAG)
+            if (phase == AppSelfUpdateState.Idle || phase.runsWithoutWindow) {
+                node.assertDoesNotExist()
+            } else {
+                node.assertExists()
+            }
+        }
+        composeRule.onNodeWithTag("appUpdate.hide").assertDoesNotExist()
+    }
+
     /** The moved ordinary-update action preserves both backend reminder dismissal and flow cancellation. */
     @Test fun remindLaterUsesTheGuardedExistingActions() {
         state.value = AppSelfUpdateState.Confirming(updateTestAsset())
@@ -241,6 +292,11 @@ class AppSelfUpdateContentTest {
                 onRetry = { calls += "retry" },
                 canRemindLater = remindLater,
                 onRemindLater = onRemind,
+                windowHidden = hidden.value,
+                onHide = {
+                    calls += "hide"
+                    hidden.value = true
+                },
             )
         }
     }

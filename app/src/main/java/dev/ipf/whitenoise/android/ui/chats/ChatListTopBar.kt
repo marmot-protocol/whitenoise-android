@@ -77,7 +77,7 @@ import dev.ipf.whitenoise.android.ui.icons.filled.KeyboardArrowDown
 import dev.ipf.whitenoise.android.ui.icons.filled.KeyboardArrowUp
 import dev.ipf.whitenoise.android.ui.profile.AddIdentitySheet
 import dev.ipf.whitenoise.android.ui.settings.SettingsContour
-import dev.ipf.whitenoise.android.ui.updates.AppUpdateIconButton
+import dev.ipf.whitenoise.android.ui.updates.AppUpdateTopBarAction
 import dev.ipf.whitenoise.android.updates.AppUpdateInfo
 
 /** Supplies shell-owned pixels only to the active signed-in account's top-bar button. */
@@ -338,11 +338,7 @@ internal fun ChatListTopBar(
                         }
                     } else {
                         if (showProfileAction) NotificationProfileQuickAction(appState)
-                        AppUpdateIconButton(
-                            info = updateInfo,
-                            selfUpdateEnabled = selfUpdateEnabled,
-                            onOpenSettings = onOpenSettings,
-                        )
+                        AppUpdateTopBarAction(appState, updateInfo, selfUpdateEnabled, onOpenSettings)
                         IconButton(
                             onClick = onSearchOpen,
                             modifier = Modifier.controlHandoffEndpoint(searchHandoff, false),

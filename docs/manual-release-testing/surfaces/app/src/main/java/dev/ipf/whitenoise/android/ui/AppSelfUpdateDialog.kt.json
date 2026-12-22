@@ -1,0 +1,297 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+  "legacy_sha256": "a7db729f104e4d9d7f5eca217fc6d9efc70f7b5ec160fa158165d51c845b4c5f",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "AppSelfUpdateCancelActions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "fun AppSelfUpdateCancelActions(",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010"
+        ]
+      },
+      {
+        "surface": "AppSelfUpdateContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "fun AppSelfUpdateContent(",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010"
+        ]
+      },
+      {
+        "surface": "AppSelfUpdateDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "fun AppSelfUpdateDialog(",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010"
+        ]
+      },
+      {
+        "surface": "AppSelfUpdateProgressDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "fun AppSelfUpdateProgressDialog(",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010",
+          "SYS-018"
+        ]
+      },
+      {
+        "surface": "AppSelfUpdateDownloadingDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "fun AppSelfUpdateDownloadingDialog(",
+        "test_ids": [
+          "SYS-008",
+          "SYS-018"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:app_self_update_cancel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "R.string.app_self_update_cancel",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010"
+        ]
+      },
+      {
+        "surface": "string:app_self_update_confirm_message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "R.string.app_self_update_confirm_message",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010"
+        ]
+      },
+      {
+        "surface": "string:app_self_update_confirm_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "R.string.app_self_update_confirm_title",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010"
+        ]
+      },
+      {
+        "surface": "string:app_self_update_download",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "R.string.app_self_update_download",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010"
+        ]
+      },
+      {
+        "surface": "string:app_self_update_download_progress",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "R.string.app_self_update_download_progress",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010"
+        ]
+      },
+      {
+        "surface": "string:app_self_update_download_progress_unknown_total",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "R.string.app_self_update_download_progress_unknown_total",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010"
+        ]
+      },
+      {
+        "surface": "string:app_self_update_downloading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "R.string.app_self_update_downloading",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010"
+        ]
+      },
+      {
+        "surface": "string:app_self_update_error_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "R.string.app_self_update_error_title",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010"
+        ]
+      },
+      {
+        "surface": "string:app_self_update_install",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "R.string.app_self_update_install",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010"
+        ]
+      },
+      {
+        "surface": "string:open_settings",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "R.string.open_settings",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010"
+        ]
+      },
+      {
+        "surface": "string:app_self_update_permission_message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "R.string.app_self_update_permission_message",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010"
+        ]
+      },
+      {
+        "surface": "string:app_self_update_permission_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "R.string.app_self_update_permission_title",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010"
+        ]
+      },
+      {
+        "surface": "string:app_self_update_ready_message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "R.string.app_self_update_ready_message",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010"
+        ]
+      },
+      {
+        "surface": "string:app_self_update_ready_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "R.string.app_self_update_ready_title",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010"
+        ]
+      },
+      {
+        "surface": "string:app_self_update_remind_later",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "R.string.app_self_update_remind_later",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010"
+        ]
+      },
+      {
+        "surface": "string:app_self_update_resolving",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "R.string.app_self_update_resolving",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010"
+        ]
+      },
+      {
+        "surface": "string:app_self_update_resolving_body",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "R.string.app_self_update_resolving_body",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010"
+        ]
+      },
+      {
+        "surface": "string:app_self_update_retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "R.string.app_self_update_retry",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010"
+        ]
+      },
+      {
+        "surface": "string:app_self_update_size_unknown",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "R.string.app_self_update_size_unknown",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010"
+        ]
+      },
+      {
+        "surface": "string:app_self_update_verifying",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "R.string.app_self_update_verifying",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009"
+        ]
+      },
+      {
+        "surface": "string:app_self_update_verifying_body",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "R.string.app_self_update_verifying_body",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009"
+        ]
+      },
+      {
+        "surface": "string:cancel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "R.string.cancel",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010"
+        ]
+      },
+      {
+        "surface": "string:close",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "R.string.close",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010"
+        ]
+      },
+      {
+        "surface": "string:hide",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "R.string.hide",
+        "test_ids": [
+          "SYS-018"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

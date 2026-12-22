@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.ui.common.APP_MOTION_OPEN_MILLIS
 import dev.ipf.whitenoise.android.ui.updateTestAsset
 import dev.ipf.whitenoise.android.ui.updateTestFile
 import dev.ipf.whitenoise.android.ui.updateTestInfo
+import dev.ipf.whitenoise.android.ui.updates.AppUpdateIconButton
 import dev.ipf.whitenoise.android.ui.updates.updateEntryTestAppState
 import dev.ipf.whitenoise.android.updates.AppSelfUpdateState
 import org.junit.Test
@@ -55,6 +56,16 @@ class AppUpdateScreenshotTest : ShotsComposeTest() {
         capture(
             "app_update_downloading_unknown",
             AppSelfUpdateState.Downloading(updateTestAsset(), 25, null),
+        )
+
+    /** Hide and Cancel download wrap at twice-sized text in RTL (#5978). */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h780dp-mdpi")
+    fun downloadingRtlLarge() =
+        capture(
+            "app_update_downloading_rtl_large",
+            AppSelfUpdateState.Downloading(updateTestAsset(), 25, 100),
+            largeRtl = true,
         )
 
     /** Resolution does not claim download or verification has completed. */
@@ -106,6 +117,13 @@ class AppUpdateScreenshotTest : ShotsComposeTest() {
     @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h780dp-mdpi")
     fun chatsEntryRtlLarge() = captureHeader("app_update_chats_rtl_large", largeRtl = true)
 
+    /** A hidden download rings the Chats update entry with its real byte progress (#5978). */
+    @Test fun chatsEntryDownloadingLight() = captureEntryProgress("app_update_chats_downloading_light")
+
+    /** The progress ring stays visible on AMOLED. */
+    @Test fun chatsEntryDownloadingAmoled() =
+        captureEntryProgress("app_update_chats_downloading_amoled", dark = true, amoled = true)
+
     /** Renders one modal with fixed progress animation time and deterministic version/file facts. */
     private fun capture(
         name: String,
@@ -156,5 +174,26 @@ class AppUpdateScreenshotTest : ShotsComposeTest() {
             }
         }
         composeRule.onNodeWithTag("update.header").captureRoboImage("src/test/snapshots/$name.png")
+    }
+
+    /** Captures the update entry alone while a confirmed download runs at a fixed quarter of its bytes. */
+    private fun captureEntryProgress(
+        name: String,
+        dark: Boolean = false,
+        amoled: Boolean = false,
+    ) {
+        composeRule.setContent {
+            ShotsTheme(darkTheme = dark, amoled = amoled) {
+                Box(Modifier.testTag("update.entry")) {
+                    AppUpdateIconButton(
+                        info = updateTestInfo(),
+                        selfUpdateEnabled = true,
+                        onOpenSettings = {},
+                        selfUpdateState = AppSelfUpdateState.Downloading(updateTestAsset(), 25, 100),
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithTag("update.entry").captureRoboImage("src/test/snapshots/$name.png")
     }
 }

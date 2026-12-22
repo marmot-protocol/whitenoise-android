@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.updates
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -18,9 +19,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.runsWithoutWindow
+import dev.ipf.whitenoise.android.state.showAppSelfUpdateWindow
 import dev.ipf.whitenoise.android.ui.chats.chatsExplanation
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.theme.AppUpdateEmblemColors
+import dev.ipf.whitenoise.android.updates.AppSelfUpdateState
 import dev.ipf.whitenoise.android.updates.AppUpdateInfo
 
 /** Availability ignores the retired banner dismissal while keeping actual version and distribution policy. */
@@ -29,25 +34,37 @@ internal fun showAppUpdateEntry(
     selfUpdateEnabled: Boolean,
 ): Boolean = selfUpdateEnabled && info.isUpdateAvailable
 
-/** Opens Settings for a real newer release; it never starts resolution, downloads or installation. */
+/**
+ * Opens Settings for a real newer release; it never starts resolution, downloads or installation.
+ * While a confirmed download or its checks run with the window hidden, it rings the emblem with
+ * that progress and [onShowSelfUpdate] opens the window again.
+ */
 @Composable
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongParameterList")
 internal fun AppUpdateIconButton(
     info: AppUpdateInfo,
     selfUpdateEnabled: Boolean,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    selfUpdateState: AppSelfUpdateState = AppSelfUpdateState.Idle,
+    onShowSelfUpdate: () -> Unit = {},
 ) {
     if (!showAppUpdateEntry(info, selfUpdateEnabled)) return
+    val running = selfUpdateState.runsWithoutWindow
     val availability =
         stringResource(
-            if (info.isFarBehind) R.string.app_update_persistent_title else R.string.app_update_available_title,
+            when {
+                selfUpdateState is AppSelfUpdateState.Verifying -> R.string.app_self_update_verifying
+                running -> R.string.app_self_update_downloading
+                info.isFarBehind -> R.string.app_update_persistent_title
+                else -> R.string.app_update_available_title
+            },
         )
     val (settingsOrigin, openSettings) =
         dev.ipf.whitenoise.android.ui.settings
             .rememberSettingsRouteClick(onOpenSettings)
     IconButton(
-        onClick = openSettings,
+        onClick = if (running) onShowSelfUpdate else openSettings,
         modifier =
             modifier
                 .then(settingsOrigin)
@@ -55,7 +72,43 @@ internal fun AppUpdateIconButton(
                 .semantics { stateDescription = availability }
                 .explainOnLongPress(chatsExplanation(R.string.app_updates, R.string.explanation_app_update_icon)),
     ) {
-        AppUpdateEmblem(stringResource(R.string.app_updates))
+        Box(contentAlignment = Alignment.Center) {
+            if (running) AppUpdateProgressRing(selfUpdateState)
+            AppUpdateEmblem(stringResource(R.string.app_updates))
+        }
+    }
+}
+
+/** The Chats top-bar update action, wired to the app's update state so a hidden download can be reopened. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun AppUpdateTopBarAction(
+    appState: WhiteNoiseAppState,
+    info: AppUpdateInfo,
+    selfUpdateEnabled: Boolean,
+    onOpenSettings: () -> Unit,
+) {
+    AppUpdateIconButton(
+        info = info,
+        selfUpdateEnabled = selfUpdateEnabled,
+        onOpenSettings = onOpenSettings,
+        selfUpdateState = appState.appSelfUpdateState,
+        onShowSelfUpdate = appState::showAppSelfUpdateWindow,
+    )
+}
+
+/** Rings the emblem with real byte progress, indeterminate for checks or a download of unknown size. */
+@Composable
+@Suppress("FunctionNaming")
+private fun AppUpdateProgressRing(state: AppSelfUpdateState) {
+    val download = state as? AppSelfUpdateState.Downloading
+    val total = download?.totalBytes?.takeIf { it > 0L }
+    val ringModifier = Modifier.size(40.dp).testTag("appUpdate.progress")
+    if (download != null && total != null) {
+        val fraction = (download.bytesRead.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+        CircularProgressIndicator(progress = { fraction }, modifier = ringModifier, strokeWidth = 2.dp)
+    } else {
+        CircularProgressIndicator(modifier = ringModifier, strokeWidth = 2.dp)
     }
 }
 
