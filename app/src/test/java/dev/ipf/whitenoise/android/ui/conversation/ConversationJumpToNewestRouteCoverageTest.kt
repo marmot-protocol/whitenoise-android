@@ -241,8 +241,10 @@ class ConversationJumpToNewestRouteCoverageTest {
             releaseReturn.complete(Unit)
             page.cancel()
         }
-        settle(90)
-        assertTrue("the parked window returns to live mode", conversation.window.followsLatest)
+        awaitConversationCondition {
+            settle(1)
+            conversation.window.followsLatest
+        }
         val following = routeRecord("d3".repeat(32), 401uL, "First live arrival after the jump")
         emitLatest(following)
         awaitConversationCondition {
