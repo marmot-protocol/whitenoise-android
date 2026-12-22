@@ -97,32 +97,19 @@ import dev.ipf.whitenoise.android.ui.rememberMarkdownCollapsedCut
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import dev.ipf.whitenoise.android.ui.ttsSentenceAccessibilityActions
 
-/** Footer frame for visual media: time and status at the trailing edge. */
+/** Keeps the visual tile's native content inside the focused measurement. */
 @Composable
-@Suppress("FunctionNaming") // Compose UI entry point.
-internal fun VisualMediaFooterFrame(
-    showFooter: Boolean,
-    timeText: String,
-    showStatus: Boolean,
-    status: MessageStatus,
-    focusedPreview: Boolean = false,
+@Suppress("FunctionNaming")
+internal fun VisualMediaCanvas(
+    focusedPreview: Boolean,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    Box(modifier = focusedVisualCanvasModifier(focusedPreview)) {
-        content()
-        if (showFooter) {
-            MediaFooterOverlay(
-                timeText = timeText,
-                showStatus = showStatus,
-                status = status,
-            )
-        }
-    }
+    Box(modifier = focusedVisualCanvasModifier(focusedPreview), content = content)
 }
 
 /**
  * Renders the message's media surfaces and assigns timestamp, status, and warning
- * metadata only to the footer owner selected by [fileCardOwnsFooter] or [visualMediaOwnsFooter].
+ * metadata only to the footer owner selected by [fileCardOwnsFooter].
  * Forwards visual-media open requests to the conversation owner, keeping full-screen state
  * outside this potentially lazy-disposed row.
  */
@@ -144,8 +131,6 @@ internal fun ColumnScope.BubbleMediaBlocks(
     deleted: Boolean,
     mine: Boolean,
     showStatus: Boolean,
-    footerOnVisualMedia: Boolean,
-    footerOnPendingVisual: Boolean,
     showPendingPlaceholder: Boolean,
     fileFooterWarning: String?,
     onMediaLongPress: () -> Unit,
@@ -208,13 +193,7 @@ internal fun ColumnScope.BubbleMediaBlocks(
     if (!deleted && bubbleMedia.visuals.isNotEmpty()) {
         if (bubbleMedia.visuals.size == 1) {
             val entry = bubbleMedia.visuals.first()
-            VisualMediaFooterFrame(
-                showFooter = footerOnVisualMedia,
-                timeText = rememberedMessageBubbleTime(record.recordedAt),
-                showStatus = mine,
-                status = item.status,
-                focusedPreview = focusedPreview,
-            ) {
+            VisualMediaCanvas(focusedPreview) {
                 if (MediaReferenceSupport.isVideoMedia(entry.value)) {
                     MediaVideoBubble(
                         item = item,
@@ -252,13 +231,7 @@ internal fun ColumnScope.BubbleMediaBlocks(
                 }
             }
         } else {
-            VisualMediaFooterFrame(
-                showFooter = footerOnVisualMedia,
-                timeText = rememberedMessageBubbleTime(record.recordedAt),
-                showStatus = mine,
-                status = item.status,
-                focusedPreview = focusedPreview,
-            ) {
+            VisualMediaCanvas(focusedPreview) {
                 MediaVisualGridBubble(
                     item = item,
                     attachments = bubbleMedia.visuals,
@@ -299,7 +272,6 @@ internal fun ColumnScope.BubbleMediaBlocks(
             fileCardOwnsFooter(
                 deleted = deleted,
                 fileCount = visibleFiles.size,
-                visualOwnsFooter = footerOnVisualMedia,
                 hasCaption = hasCaption,
             )
         val fileTimestamp = if (fileOwnsFooter) rememberedMessageBubbleTime(record.recordedAt) else null
@@ -338,13 +310,7 @@ internal fun ColumnScope.BubbleMediaBlocks(
         }
         if (bubbleMedia.pendingVisuals.size == 1) {
             val entry = bubbleMedia.pendingVisuals.first()
-            VisualMediaFooterFrame(
-                showFooter = footerOnPendingVisual,
-                timeText = rememberedMessageBubbleTime(record.recordedAt),
-                showStatus = true,
-                status = item.status,
-                focusedPreview = focusedPreview,
-            ) {
+            VisualMediaCanvas(focusedPreview) {
                 if (MediaReferenceSupport.isVideoMedia(entry.value)) {
                     val uploadProgress =
                         rememberPendingUploadProgress(controller, record.messageIdHex, active = !uploadFailed)
@@ -389,13 +355,7 @@ internal fun ColumnScope.BubbleMediaBlocks(
                 }
             }
         } else {
-            VisualMediaFooterFrame(
-                showFooter = footerOnPendingVisual,
-                timeText = rememberedMessageBubbleTime(record.recordedAt),
-                showStatus = true,
-                status = item.status,
-                focusedPreview = focusedPreview,
-            ) {
+            VisualMediaCanvas(focusedPreview) {
                 MediaVisualGridBubble(
                     item = item,
                     attachments = bubbleMedia.pendingVisuals,
@@ -414,7 +374,6 @@ internal fun ColumnScope.BubbleMediaBlocks(
             fileCardOwnsFooter(
                 deleted = deleted,
                 fileCount = controller.pendingAttachmentsList(record.messageIdHex).size,
-                visualOwnsFooter = footerOnPendingVisual,
                 hasCaption = hasCaption,
             )
         val uploadProgress =
@@ -477,8 +436,6 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
     showStatus: Boolean,
     editedLabel: String?,
     onEditedClick: ((Rect?) -> Unit)?,
-    footerOnVisualMedia: Boolean,
-    footerOnPendingVisual: Boolean,
     showTimestamp: Boolean = true,
     invalidationWarning: String?,
     mine: Boolean,
@@ -489,8 +446,7 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
     // Drawn at the start of a body-less footer row with the time at its end, or under a completed transcript.
     footerLeading: (@Composable () -> Unit)? = null,
 ) {
-    val showOuterMetadata = bodyText != null || (!footerOnVisualMedia && !footerOnPendingVisual)
-    val recoveryInFooter = showTimestamp && showOuterMetadata
+    val recoveryInFooter = showTimestamp
     val failedOwnSend = mine && item.status == MessageStatus.Failed
     // A durable send whose publish failed offers Discard alone, retrying it is out of scope here.
     val discardableSend = failedOwnSend || controller.isDurableFailedSend(item)
@@ -532,18 +488,16 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                 warning = invalidationWarning,
                 color = timestampColor,
             ) {
-                if (showOuterMetadata) {
-                    MessageInlineFooter(
-                        timeText = rememberedMessageBubbleTime(record.recordedAt),
-                        color = timestampColor,
-                        showStatus = showStatus,
-                        status = item.status,
-                        editedLabel = editedLabel,
-                        onEditedClick = onEditedClick,
-                        showTime = showTimestamp,
-                        statusContainerColor = statusContainerColor,
-                    )
-                }
+                MessageInlineFooter(
+                    timeText = rememberedMessageBubbleTime(record.recordedAt),
+                    color = timestampColor,
+                    showStatus = showStatus,
+                    status = item.status,
+                    editedLabel = editedLabel,
+                    onEditedClick = onEditedClick,
+                    showTime = showTimestamp,
+                    statusContainerColor = statusContainerColor,
+                )
             }
         }
     }
@@ -833,14 +787,14 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
             Box(Modifier.weight(1f)) {
                 CompositionLocalProvider(LocalContentColor provides bubbleContentColor, footerLeading)
             }
-            if (hasInlineFooter && (showOuterMetadata || invalidationWarning != null)) inlineFooter()
+            if (hasInlineFooter) inlineFooter()
         }
-    } else if (hasInlineFooter && (showOuterMetadata || invalidationWarning != null)) {
+    } else if (hasInlineFooter) {
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
             inlineFooter()
         }
     }
-    // A dedicated file/media clock keeps recovery in the existing parent-level row.
+    // A dedicated file or GIF footer keeps recovery in the existing parent-level row.
     if (!recoveryInFooter) failedSendActions()
 }
 

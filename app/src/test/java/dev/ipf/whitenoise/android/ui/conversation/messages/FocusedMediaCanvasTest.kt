@@ -148,6 +148,7 @@ class FocusedMediaCanvasTest {
     private fun assertMediaMetadataRow() {
         val time = composeRule.onNodeWithText("12:34").fetchSemanticsNode().boundsInRoot
         val status = composeRule.onNodeWithContentDescription("Sent").fetchSemanticsNode().boundsInRoot
+        assertTrue("the timestamp remains below the visual canvas", time.top >= bounds("canvas").bottom)
         assertEquals("media metadata stays on one row", time.center.y, status.center.y, 1f)
         assertTrue("full-size status must not overlap the time", status.left >= time.right || time.left >= status.right)
     }
@@ -167,20 +168,17 @@ class FocusedMediaCanvasTest {
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
                 WhiteNoiseTheme(darkTheme = dark) {
-                    Box(Modifier.width(parentWidth).testTag("media-fixture")) {
+                    Column(
+                        Modifier.width(parentWidth).testTag("media-fixture"),
+                        horizontalAlignment = Alignment.End,
+                    ) {
                         LookaheadScope {
                             Column(
                                 Modifier
                                     .testTag("timeline-footprint")
                                     .focusedMediaFootprint(focused, maximumPreviewWidth = 528, mine = false),
                             ) {
-                                VisualMediaFooterFrame(
-                                    showFooter = true,
-                                    timeText = "12:34",
-                                    showStatus = true,
-                                    status = MessageStatus.Sent,
-                                    focusedPreview = focused,
-                                ) {
+                                VisualMediaCanvas(focused) {
                                     DisposableEffect(Unit) {
                                         ownerStarts += 1
                                         onDispose { ownerDisposals += 1 }
@@ -209,6 +207,14 @@ class FocusedMediaCanvasTest {
                                 )
                             }
                         }
+                        MessageInlineFooter(
+                            timeText = "12:34",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            showStatus = true,
+                            status = MessageStatus.Sent,
+                            editedLabel = null,
+                            onEditedClick = null,
+                        )
                     }
                 }
             }
