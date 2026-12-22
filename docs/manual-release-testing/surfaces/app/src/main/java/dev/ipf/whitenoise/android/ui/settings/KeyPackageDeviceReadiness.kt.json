@@ -1,0 +1,91 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageDeviceReadiness.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "KeyPackageDeviceReadinessRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageDeviceReadiness.kt",
+        "anchor": "fun KeyPackageDeviceReadinessRow(",
+        "test_ids": [
+          "ACC-016"
+        ]
+      },
+      {
+        "surface": "What a published key package changes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageDeviceReadiness.kt",
+        "anchor": "R.string.key_package_device_help",
+        "test_ids": [
+          "ACC-016"
+        ]
+      },
+      {
+        "surface": "Device readiness: checking",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageDeviceReadiness.kt",
+        "anchor": "R.string.key_package_device_checking",
+        "test_ids": [
+          "ACC-016"
+        ]
+      },
+      {
+        "surface": "Device readiness: not_published",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageDeviceReadiness.kt",
+        "anchor": "R.string.key_package_device_not_published",
+        "test_ids": [
+          "ACC-016"
+        ]
+      },
+      {
+        "surface": "Device readiness: unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageDeviceReadiness.kt",
+        "anchor": "R.string.key_package_device_unavailable",
+        "test_ids": [
+          "ACC-016"
+        ]
+      },
+      {
+        "surface": "Device readiness: failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageDeviceReadiness.kt",
+        "anchor": "R.string.key_package_device_failed",
+        "test_ids": [
+          "ACC-016"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.key_package_device_ready_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageDeviceReadiness.kt",
+        "anchor": "R.string.key_package_device_ready_detail",
+        "test_ids": [
+          "ACC-016"
+        ]
+      },
+      {
+        "surface": "R.string.key_package_device_refresh_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageDeviceReadiness.kt",
+        "anchor": "R.string.key_package_device_refresh_detail",
+        "test_ids": [
+          "ACC-016"
+        ]
+      },
+      {
+        "surface": "R.string.quantum_safe_ready",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageDeviceReadiness.kt",
+        "anchor": "R.string.quantum_safe_ready",
+        "test_ids": [
+          "ACC-016"
+        ]
+      },
+      {
+        "surface": "R.string.key_package_device_not_published_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageDeviceReadiness.kt",
+        "anchor": "R.string.key_package_device_not_published_detail",
+        "test_ids": [
+          "ACC-016"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

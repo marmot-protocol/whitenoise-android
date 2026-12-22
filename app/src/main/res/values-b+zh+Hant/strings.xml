@@ -559,7 +559,7 @@
     <string name="settings">設定</string>
     <string name="account">個人檔案</string>
     <string name="key_packages">金鑰套件管理</string>
-    <string name="key_packages_settings_subtitle">已發布的密鑰包和輪換</string>
+    <string name="key_packages_settings_subtitle">檢查此裝置是否已準備好進行抗量子安全聊天</string>
     <string name="notifications">通知</string>
     <string name="require_app_unlock">應用程式鎖</string>
     <string name="app_lock_delay_immediately">立即</string>
@@ -614,6 +614,7 @@
     <string name="seed_fixture_no_groups">此帳號沒有可填充的聊天。</string>
     <string name="seed_fixture_stopped">已停止 · 已傳送 %1$d/%2$d</string>
     <string name="developer_testing_only_detail">可能暴露技術資訊並改變應用程式行為。</string>
+    <string name="review_demo_warning">僅用於測試。會建立第二個個人資料，並向你的中繼站傳送真實事件。</string>
     <string name="developer_debugging">除錯</string>
     <string name="diagnostics">診斷</string>
     <string name="diagnostics_settings_subtitle">中繼站健康狀況和 MLS 內部結構</string>
@@ -1186,6 +1187,7 @@
     <string name="share_contact_title">分享聯絡人</string>
     <string name="share_location_title">分享位置</string>
     <string name="location_use_current">使用目前位置</string>
+    <string name="location_not_found">找不到你的位置。請移動地圖或重試。</string>
     <string name="location_send_this">傳送此位置</string>
     <string name="location_open_in_maps">在地圖中開啟</string>
     <string name="contact_field_phone">電話</string>
@@ -2275,9 +2277,9 @@
     <string name="profile_lightning_address">Lightning 位址</string>
     <string name="profile_image_failed">無法載入此圖片。請選擇其他圖片或重試。</string>
     <string name="profile_publish_failed">您的配置檔案無法儲存 。 檢查你的細節再試一次</string>
-    <string name="developer_republish_help">重新發布目前本機資料，不進行輪替。</string>
+    <string name="developer_republish_help">將此裝置目前的金鑰套件重新傳送到你的中繼站。金鑰套件本身不會改變。</string>
     <string name="developer_publish_new">釋出新 金鑰軟體包</string>
-    <string name="developer_rotate_help">為日後的邀請建立新資料。現有資料會保留。</string>
+    <string name="developer_rotate_help">建立新的金鑰套件並發布，用於日後的邀請。現有金鑰套件會保留。</string>
     <string name="developer_not_published">沒有已發布的金鑰套件。發布一個才能接收群組邀請。</string>
     <string name="developer_seen_on">看見了</string>
     <string name="developer_delete_package">刪除金鑰包</string>

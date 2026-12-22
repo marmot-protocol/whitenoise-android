@@ -2,11 +2,14 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
 import androidx.compose.material3.Surface
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountKeyPackageFfi
 import dev.ipf.marmotkit.AccountKeyPackageInventoryEntryFfi
@@ -151,7 +154,7 @@ class KeyPackagesDeletionFlowTest {
             },
             loadDeviceSecurityStatus = { status },
         )
-        composeRule.onNodeWithText(context.getString(R.string.key_package_current_slots)).assertExists()
+        composeRule.onNodeWithTag("key_packages.slot.0020").assertExists()
         confirmDeletion()
         composeRule.runOnIdle { assertEquals(target.eventIdHex, deletedEventId) }
     }
@@ -188,11 +191,12 @@ class KeyPackagesDeletionFlowTest {
                 initialStatus
             },
         )
-        composeRule.onNodeWithText(context.getString(R.string.key_package_current_slots)).assertExists()
+        composeRule.onNodeWithTag("key_packages.slot.0020").assertExists()
         inventory = listOf(rotated)
         failStatus = true
         composeRule.onNodeWithContentDescription(context.getString(R.string.refresh)).performClick()
-        composeRule.onNodeWithText(context.getString(R.string.key_package_current_slots)).assertDoesNotExist()
+        composeRule.onNodeWithTag("key_packages.slot.0020").assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.key_package_device_failed)).assertExists()
         composeRule.onNodeWithText(IdentityFormatter.short(rotated.eventIdHex)).assertExists()
         composeRule.onNodeWithText(context.getString(R.string.key_packages_refresh_failed_preserved)).assertExists()
     }
@@ -231,10 +235,9 @@ class KeyPackagesDeletionFlowTest {
 
     /** Opens the selected package's confirmation and accepts the destructive action. */
     private fun confirmDeletion() {
-        composeRule
-            .onNodeWithContentDescription(context.getString(R.string.delete_key_package))
-            .performScrollTo()
-            .performClick()
+        val delete = context.getString(R.string.delete_key_package)
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription(delete))
+        composeRule.onNodeWithContentDescription(delete).performClick()
         composeRule.onNodeWithText(context.getString(R.string.delete)).performClick()
     }
 

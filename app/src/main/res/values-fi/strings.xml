@@ -682,7 +682,7 @@
     <string name="settings">Asetukset</string>
     <string name="account">Tili</string>
     <string name="key_packages">Avainpaketit</string>
-    <string name="key_packages_settings_subtitle">Julkaistut avainpaketit ja niiden kierto</string>
+    <string name="key_packages_settings_subtitle">Tarkista, onko tämä laite valmis kvanttiturvallisiin keskusteluihin</string>
     <string name="notifications">Ilmoitukset</string>
     <string name="require_app_unlock">Sovelluksen lukitus</string>
     <string name="app_lock_delay_immediately">Heti</string>
@@ -748,6 +748,7 @@
     <string name="seed_fixture_no_groups">Tällä tilillä ei ole täytettäviä keskusteluja.</string>
     <string name="seed_fixture_stopped">Pysäytetty · %1$d/%2$d lähetetty</string>
     <string name="developer_testing_only_detail">Voi paljastaa teknisiä tietoja ja muuttaa sovelluksen toimintaa.</string>
+    <string name="review_demo_warning">Vain testaukseen. Luo toisen profiilin ja lähettää oikeita tapahtumia releisiisi.</string>
     <string name="developer_debugging">Vianetsintä</string>
     <string name="diagnostics">Diagnostiikka</string>
     <string name="diagnostics_settings_subtitle">Releiden tila ja MLS:n sisäiset tiedot</string>
@@ -1522,6 +1523,7 @@
     <string name="share_contact_title">Jaa yhteystieto</string>
     <string name="share_location_title">Jaa sijainti</string>
     <string name="location_use_current">Käytä nykyistä sijaintia</string>
+    <string name="location_not_found">Sijaintiasi ei löytynyt. Siirrä karttaa tai yritä uudelleen.</string>
     <string name="location_send_this">Lähetä tämä sijainti</string>
     <string name="location_open_in_maps">Avaa Kartoissa</string>
     <string name="contact_field_phone">Puhelin</string>
@@ -2420,9 +2422,9 @@
     <string name="profile_lightning_address">Lightning-osoite</string>
     <string name="profile_image_failed">Kuvaa ei voitu ladata. Valitse toinen kuva tai yritä uudelleen.</string>
     <string name="profile_publish_failed">Profiilia ei voitu tallentaa. Tarkista tietosi ja yritä uudelleen.</string>
-    <string name="developer_republish_help">Julkaisee nykyisen paikallisen materiaalin uudelleen vaihtamatta sitä.</string>
+    <string name="developer_republish_help">Lähettää tämän laitteen nykyiset avainpaketit releisiisi uudelleen. Ne eivät muutu.</string>
     <string name="developer_publish_new">Julkaise uusi avainpaketti</string>
-    <string name="developer_rotate_help">Luo uutta materiaalia tulevia kutsuja varten. Olemassa oleva materiaali säilyy.</string>
+    <string name="developer_rotate_help">Luo uuden avainpaketin ja julkaisee sen tulevia kutsuja varten. Olemassa olevat säilyvät.</string>
     <string name="developer_not_published">Avainpakettia ei ole julkaistu. Julkaise se, jotta voit vastaanottaa ryhmäkutsuja.</string>
     <string name="developer_seen_on">Nähty releissä</string>
     <string name="developer_delete_package">Poista avainpaketti</string>

@@ -317,6 +317,117 @@ class NewGroupPreparedImageCreationTest {
         }
     }
 
+    /** Toggling a co-admin keeps the prepared upload intact while routing Create to founding options. */
+    @Test
+    fun initialAdminTogglePreservesPreparedUploadAndRoutesToFoundingOptions() {
+        val recorded = RecordedNativeCalls()
+        withRuntime(recorded = recorded) { state ->
+            val draft = NewGroupDraft(TextFieldState("Co-Admin Group"))
+            val opened = CopyOnWriteArrayList<ChatListItem>()
+            var controller: NewGroupPreparedImageController? = null
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    val preparedImage = rememberNewGroupPreparedImageController(state, ACCOUNT) { true }
+                    controller = preparedImage
+                    NewGroupSetupScreen(
+                        appState = state,
+                        members = listOf(RecipientSearch.Candidate(PEER_A, "Bob", "npub1bob")),
+                        onBack = {},
+                        onCreateCompletedOpen = { item, _ -> opened += item },
+                        draft = draft,
+                        preparedImage = preparedImage,
+                    )
+                }
+            }
+            composeRule.runOnIdle { draft.imageDraft = PHOTO }
+            composeRule.waitForIdle()
+            waitUntilMainIdle { recorded.uploadCompleted.get() == 1 }
+
+            composeRule.onNodeWithContentDescription("${context.getString(R.string.admin)}, Bob").performClick()
+            composeRule.waitForIdle()
+            assertTrue(controller?.state is PreparedGroupImageState.Uploaded)
+
+            composeRule.onNodeWithTag("group_setup.create").performClick()
+            waitUntilMainIdle { opened.isNotEmpty() }
+
+            assertTrue(recorded.preparedCreateUploadIds.isEmpty())
+            assertEquals(1, recorded.inlineCreateCalls.get())
+            assertEquals(listOf(PEER_A), recorded.lastInlineOptions?.initialAdmins)
+            assertArrayEquals(PHOTO.plaintext, recorded.lastInlineOptions?.initialImage?.plaintext)
+        }
+    }
+
+    /** Toggling co-admin ON then back OFF retains the uploaded prepared image and uses the fast path. */
+    @Test
+    fun initialAdminToggledOnThenOffReusesPreparedUploadFastPath() {
+        val recorded = RecordedNativeCalls()
+        withRuntime(recorded = recorded) { state ->
+            val draft = NewGroupDraft(TextFieldState("Fast Toggle Group"))
+            val opened = CopyOnWriteArrayList<ChatListItem>()
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    NewGroupSetupScreen(
+                        appState = state,
+                        members = listOf(RecipientSearch.Candidate(PEER_A, "Bob", "npub1bob")),
+                        onBack = {},
+                        onCreateCompletedOpen = { item, _ -> opened += item },
+                        draft = draft,
+                    )
+                }
+            }
+            composeRule.runOnIdle { draft.imageDraft = PHOTO }
+            composeRule.waitForIdle()
+            waitUntilMainIdle { recorded.uploadCompleted.get() == 1 }
+
+            val adminSwitch = composeRule.onNodeWithContentDescription("${context.getString(R.string.admin)}, Bob")
+            adminSwitch.performClick()
+            composeRule.waitForIdle()
+            adminSwitch.performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("group_setup.create").performClick()
+            waitUntilMainIdle { opened.isNotEmpty() }
+
+            assertEquals(listOf("upload-1"), recorded.preparedCreateUploadIds)
+            assertEquals(1, recorded.stageCalls.get())
+            assertEquals(1, recorded.uploadCompleted.get())
+            assertEquals(0, recorded.inlineCreateCalls.get())
+        }
+    }
+
+    /** Selecting a co-admin before picking a photo skips speculative background upload and creates inline. */
+    @Test
+    fun initialAdminBeforePhotoSkipsBackgroundUploadAndFallsBackInline() {
+        val recorded = RecordedNativeCalls()
+        withRuntime(recorded = recorded) { state ->
+            val draft = NewGroupDraft(TextFieldState("Admin First Group"))
+            val opened = CopyOnWriteArrayList<ChatListItem>()
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    NewGroupSetupScreen(
+                        appState = state,
+                        members = listOf(RecipientSearch.Candidate(PEER_A, "Bob", "npub1bob")),
+                        onBack = {},
+                        onCreateCompletedOpen = { item, _ -> opened += item },
+                        draft = draft,
+                    )
+                }
+            }
+            composeRule.onNodeWithContentDescription("${context.getString(R.string.admin)}, Bob").performClick()
+            composeRule.runOnIdle { draft.imageDraft = PHOTO }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("group_setup.create").performClick()
+            waitUntilMainIdle { opened.isNotEmpty() }
+
+            assertEquals(0, recorded.stageCalls.get())
+            assertTrue(recorded.preparedCreateUploadIds.isEmpty())
+            assertEquals(1, recorded.inlineCreateCalls.get())
+            assertEquals(listOf(PEER_A), recorded.lastInlineOptions?.initialAdmins)
+            assertArrayEquals(PHOTO.plaintext, recorded.lastInlineOptions?.initialImage?.plaintext)
+        }
+    }
+
     /** Runs [block] with dedicated named IO and transfer executors and tears them down cleanly. */
     private fun withRuntime(
         recorded: RecordedNativeCalls,

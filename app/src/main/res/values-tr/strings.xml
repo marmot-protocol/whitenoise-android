@@ -576,7 +576,7 @@
     <string name="settings">Ayarlar</string>
     <string name="account">Profil</string>
     <string name="key_packages">Anahtar paketi yönetimi</string>
-    <string name="key_packages_settings_subtitle">Yayınlanan anahtar paketler ve rotasyon</string>
+    <string name="key_packages_settings_subtitle">Bu cihazın kuantum güvenli sohbetlere hazır olup olmadığını denetleyin</string>
     <string name="notifications">Bildirimler</string>
     <string name="require_app_unlock">Uygulama kilidi</string>
     <string name="app_lock_delay_immediately">Hemen</string>
@@ -631,6 +631,7 @@
     <string name="seed_fixture_no_groups">Bu hesapta doldurulacak sohbet yok.</string>
     <string name="seed_fixture_stopped">Durduruldu · %2$d mesajdan %1$d gönderildi</string>
     <string name="developer_testing_only_detail">Teknik bilgileri açığa çıkarabilir ve uygulamanın davranışını değiştirebilir.</string>
+    <string name="review_demo_warning">Yalnızca test amaçlıdır. İkinci bir profil oluşturur ve rölelerinize gerçek olaylar gönderir.</string>
     <string name="developer_debugging">Hata ayıklama</string>
     <string name="diagnostics">Teşhis</string>
     <string name="diagnostics_settings_subtitle">Aktarma durumu ve MLS dahili bilgileri</string>
@@ -1209,6 +1210,7 @@
     <string name="share_contact_title">Kişiyi paylaş</string>
     <string name="share_location_title">Konumu paylaş</string>
     <string name="location_use_current">Mevcut konumu kullan</string>
+    <string name="location_not_found">Konumunuz bulunamadı. Haritayı kaydırın veya tekrar deneyin.</string>
     <string name="location_send_this">Bu konumu gönder</string>
     <string name="location_open_in_maps">Haritalar\'da aç</string>
     <string name="contact_field_phone">Telefon</string>
@@ -2321,9 +2323,9 @@
     <string name="profile_lightning_address">Lightning adresi</string>
     <string name="profile_image_failed">Bu resim yüklenemedi. Başka bir resim seçin veya tekrar deneyin.</string>
     <string name="profile_publish_failed">Profiliniz kaydedilemedi. Bilgilerinizi kontrol edip tekrar deneyin.</string>
-    <string name="developer_republish_help">Geçerli yerel materyali döndürmeden yeniden yayımlar.</string>
+    <string name="developer_republish_help">Bu cihazın geçerli anahtar paketlerini rölelerinize yeniden gönderir. Paketlerde hiçbir şey değişmez.</string>
     <string name="developer_publish_new">Yeni anahtar paketini yayınla</string>
-    <string name="developer_rotate_help">Gelecekteki davetler için yeni materyal oluşturur. Mevcut materyal korunur.</string>
+    <string name="developer_rotate_help">Yeni bir anahtar paketi oluşturur ve gelecekteki davetler için yayımlar. Mevcut paketler korunur.</string>
     <string name="developer_not_published">Yayımlanmış anahtar paketi yok. Grup davetleri almak için bir tane yayımlayın.</string>
     <string name="developer_seen_on">Görüldü</string>
     <string name="developer_delete_package">Anahtar paketini sil</string>

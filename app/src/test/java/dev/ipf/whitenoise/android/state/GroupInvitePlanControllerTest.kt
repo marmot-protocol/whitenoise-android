@@ -25,6 +25,11 @@ import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.R
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -129,6 +134,95 @@ class GroupInvitePlanControllerTest {
                 assertEquals(setOf(OTHER), activeIds)
             }
         }
+
+    /** A chat send waits for the roster refresh, then enters its publisher while the plan card is still loading. */
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun chatSendEntersPublisherWhileInvitePlanRefreshWaits() =
+        runTest {
+            val rosterRefreshStarted = CompletableDeferred<Unit>()
+            val releaseRosterRefresh = CompletableDeferred<Unit>()
+            val planRefreshStarted = CompletableDeferred<Unit>()
+            val releasePlanRefresh = CompletableDeferred<Unit>()
+            val sendEnteredPublisher = CompletableDeferred<Unit>()
+            inviteFixtureWithPendingBatch(
+                onRosterRefresh = {
+                    rosterRefreshStarted.complete(Unit)
+                    releaseRosterRefresh.await()
+                },
+                onPlanRefresh = {
+                    planRefreshStarted.complete(Unit)
+                    releasePlanRefresh.await()
+                },
+                onSend = { sendEnteredPublisher.complete(Unit) },
+            ).exercise { fixture ->
+                fixture.controller.refreshManagementState()
+                val invitation = async { fixture.controller.inviteMembers(listOf(PEER, OTHER)) }
+                try {
+                    rosterRefreshStarted.await()
+                    val send = launch { fixture.controller.send("hello") }
+                    runCurrent()
+                    assertFalse("Send must wait for the roster refresh", sendEnteredPublisher.isCompleted)
+                    releaseRosterRefresh.complete(Unit)
+                    planRefreshStarted.await()
+                    runCurrent()
+                    assertEquals(listOf(SELF, PEER), fixture.controller.members.map { it.memberIdHex })
+                    assertTrue(fixture.controller.invitationInFlight)
+                    assertFalse(fixture.controller.inviteMembers(listOf(OTHER)))
+                    assertTrue(
+                        "Send must reach its publisher while the plan read is held",
+                        sendEnteredPublisher.isCompleted,
+                    )
+                    assertFalse(invitation.isCompleted)
+                    releasePlanRefresh.complete(Unit)
+                    assertTrue(invitation.await())
+                    val activeIds =
+                        fixture.controller.invitePlans
+                            ?.presentation
+                            ?.activeInviteeIds
+                    assertEquals(setOf(OTHER), activeIds)
+                    send.join()
+                } finally {
+                    releaseRosterRefresh.complete(Unit)
+                    releasePlanRefresh.complete(Unit)
+                }
+            }
+        }
+
+    /** A partial invite whose roster and plan refreshes can be controlled independently after the first commit. */
+    private fun inviteFixtureWithPendingBatch(
+        onRosterRefresh: suspend () -> Unit,
+        onPlanRefresh: suspend () -> Unit,
+        onSend: () -> Unit,
+    ): GroupInvitePlanTestFixture {
+        val plan =
+            testPlan(
+                status = AppInvitePlanStatusFfi.ACTIVE,
+                members =
+                    listOf(
+                        planMember(0u, PEER, initialAdmin = false, AppInvitePlanMemberStatusFfi.Confirmed("c1")),
+                        planMember(1u, OTHER, initialAdmin = false, AppInvitePlanMemberStatusFfi.Pending),
+                    ),
+            )
+        var inviteCommitted = false
+        return GroupInvitePlanTestFixture(
+            planFactory = { _, _ -> plan.also { inviteCommitted = true } },
+            selectedOverride = { listOf(PEER) },
+            onSnapshotRead = { if (inviteCommitted) onRosterRefresh() },
+            plansReader = {
+                if (inviteCommitted) {
+                    onPlanRefresh()
+                    listOf(plan)
+                } else {
+                    emptyList()
+                }
+            },
+            textPublisher = { _, _, _, _ ->
+                onSend()
+                pendingLocalSend()
+            },
+        )
+    }
 
     /** A re-entrant queued plan with zero commits skips an extra roster read and reports queued status. */
     @Test
@@ -394,7 +488,8 @@ internal class GroupInvitePlanTestFixture(
     private val onInviteAttempt: () -> Unit = {},
     private val plansReader: suspend () -> List<AppInvitePlanFfi> = { emptyList() },
     private val failSecondSnapshotRead: Boolean = false,
-    private val onSnapshotRead: () -> Unit = {},
+    private val onSnapshotRead: suspend () -> Unit = {},
+    textPublisher: (suspend (String?, String, String, String) -> SendSummaryFfi)? = null,
 ) {
     init {
         ShadowLog.clear()
@@ -461,6 +556,7 @@ internal class GroupInvitePlanTestFixture(
                 nativeInviteResult(members, selected)
             },
             invitePlansReader = { _, _ -> plansReader() },
+            textPublisher = textPublisher,
         )
 
     /** Builds the native plan-invite report for the requested subset. */

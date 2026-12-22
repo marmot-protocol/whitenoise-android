@@ -9,9 +9,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties.LiveRegion
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -27,29 +32,49 @@ import org.robolectric.annotation.Config
 /** Production map chrome over deterministic bright and dark tiles. */
 @Config(qualifiers = "en-rUS-w360dp-h430dp-mdpi")
 class LocationPickerControlsScreenshotTest : ShotsComposeV2Test() {
-    @Test fun locatingAmoled() = capture("locating_amoled", ShotsLook.Amoled, locating = true)
+    /** A running lookup shows its progress line on black. */
+    @Test fun locatingAmoled() = capture("locating_amoled", ShotsLook.Amoled, lookup = LocationLookupState.Locating)
 
-    @Test fun selectedAmoled() = capture("selected_amoled", ShotsLook.Amoled, locating = false)
+    /** A chosen point enables Send on black. */
+    @Test fun selectedAmoled() = capture("selected_amoled", ShotsLook.Amoled)
 
-    @Test fun selectedLight() = capture("selected_light", ShotsLook.Light, locating = false)
+    /** A chosen point enables Send on light. */
+    @Test fun selectedLight() = capture("selected_light", ShotsLook.Light)
 
-    @Test fun selectedDark() = capture("selected_dark", ShotsLook.Dark, locating = false)
+    /** A chosen point enables Send on dark. */
+    @Test fun selectedDark() = capture("selected_dark", ShotsLook.Dark)
 
-    @Test fun locatingLight() = capture("locating_light", ShotsLook.Light, locating = true)
+    /** A running lookup shows its progress line on light. */
+    @Test fun locatingLight() = capture("locating_light", ShotsLook.Light, lookup = LocationLookupState.Locating)
 
-    @Test fun locatingDark() = capture("locating_dark", ShotsLook.Dark, locating = true)
+    /** A running lookup shows its progress line on dark. */
+    @Test fun locatingDark() = capture("locating_dark", ShotsLook.Dark, lookup = LocationLookupState.Locating)
+
+    /** A lookup without a position explains what to do next on light. */
+    @Test fun notFoundLight() = capture("not_found_light", ShotsLook.Light, lookup = LocationLookupState.NotFound)
+
+    /** The same message stays readable on black. */
+    @Test fun notFoundAmoled() = capture("not_found_amoled", ShotsLook.Amoled, lookup = LocationLookupState.NotFound)
+
+    /** The failure message wraps beside the recenter button at large text sizes. */
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w320dp-h600dp-mdpi")
+    fun notFoundAmoledLargeRtl() {
+        capture("not_found_amoled_large_rtl", ShotsLook.AmoledLargeRtl, lookup = LocationLookupState.NotFound)
+    }
 
     /** Wrapped map labels remain visible at large text sizes. */
     @Test
     @Config(qualifiers = "ar-ldrtl-w320dp-h600dp-mdpi")
-    fun selectedAmoledLargeRtl() = capture("selected_amoled_large_rtl", ShotsLook.AmoledLargeRtl, locating = false)
+    fun selectedAmoledLargeRtl() = capture("selected_amoled_large_rtl", ShotsLook.AmoledLargeRtl)
 
-    /** Exercises both the disabled Send action and the accessible recenter state while searching. */
+    /** Checks Send and recenter in each lookup state; only an idle lookup here has a selected point. */
     private fun capture(
         variant: String,
         look: ShotsLook,
-        locating: Boolean,
+        lookup: LocationLookupState = LocationLookupState.Idle,
     ) {
+        val selected = lookup == LocationLookupState.Idle
         val context = RuntimeEnvironment.getApplication()
         composeRule.setThemedContent(look) {
             Box(Modifier.fillMaxSize().testTag("location-controls")) {
@@ -64,8 +89,8 @@ class LocationPickerControlsScreenshotTest : ShotsComposeV2Test() {
                 }
                 LocationPickerHeader(onClose = {})
                 LocationPickerFooter(
-                    selectedCenter = if (locating) null else SharedLocation(45.514, -73.56, null),
-                    locating = locating,
+                    selectedCenter = if (selected) SharedLocation(45.514, -73.56, null) else null,
+                    lookup = lookup,
                     onRecenter = {},
                     onSend = {},
                     modifier = Modifier.align(Alignment.BottomCenter),
@@ -76,7 +101,12 @@ class LocationPickerControlsScreenshotTest : ShotsComposeV2Test() {
             .onNodeWithContentDescription(context.getString(R.string.location_use_current))
             .assertHasClickAction()
         val send = composeRule.onNodeWithText(context.getString(R.string.location_send_this))
-        if (locating) send.assertIsNotEnabled() else send.assertIsEnabled()
+        if (selected) send.assertIsEnabled() else send.assertIsNotEnabled()
+        if (lookup == LocationLookupState.NotFound) {
+            composeRule
+                .onNodeWithText(context.getString(R.string.location_not_found))
+                .assert(hasAnyAncestor(SemanticsMatcher.expectValue(LiveRegion, LiveRegionMode.Polite)))
+        }
         composeRule
             .onNodeWithTag("location-controls")
             .captureRoboImage("src/test/snapshots/location_controls_$variant.png")

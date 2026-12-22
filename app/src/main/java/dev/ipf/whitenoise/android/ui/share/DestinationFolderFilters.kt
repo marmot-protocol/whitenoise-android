@@ -5,10 +5,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -208,7 +210,10 @@ private fun evaluateDestinationFolderInputsComplete(
         }
     }
 
-/** A fixed All escape hatch plus bounded, scrollable filter pills; bulk-selection controls remain separate. */
+/**
+ * A fixed All escape hatch plus bounded, scrollable filter pills; bulk-selection controls remain separate.
+ * The first selection shows its pill when the strip rests at its start.
+ */
 @Composable
 @Suppress("FunctionNaming")
 internal fun DestinationFolderFilters(
@@ -226,9 +231,7 @@ internal fun DestinationFolderFilters(
     }
     if (!alwaysShow && rows.isEmpty() && selected.isEmpty()) return
     val listState = rememberLazyListState()
-    LaunchedEffect(state, state.reviewRequestCount) {
-        if (state.reviewingSelected) listState.scrollToItem(0)
-    }
+    RevealSelectedPill(listState, state, hasSelection = selected.isNotEmpty())
     val title = stringResource(R.string.destination_filter_label)
     Row(
         modifier
@@ -276,5 +279,27 @@ internal fun DestinationFolderFilters(
                 )
             }
         }
+    }
+}
+
+/**
+ * Shows the Selected pill with the first selection and whenever the selection is reviewed. The list keeps its first
+ * item in place when the pill is added before it, which hides the pill, so the first selection asks for the start
+ * before the list is measured. A strip the reader scrolled stays where it is until they review the selection.
+ */
+@Composable
+@Suppress("FunctionNaming")
+private fun RevealSelectedPill(
+    listState: LazyListState,
+    state: DestinationFolderFilterState,
+    hasSelection: Boolean,
+) {
+    DisposableEffect(hasSelection) {
+        val atStart = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+        if (hasSelection && atStart) listState.requestScrollToItem(0)
+        onDispose {}
+    }
+    LaunchedEffect(state, state.reviewRequestCount) {
+        if (state.reviewingSelected) listState.scrollToItem(0)
     }
 }

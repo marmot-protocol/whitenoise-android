@@ -2,19 +2,27 @@ package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import android.content.Context
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -29,6 +37,8 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.media.ImageUploadDraft
+import dev.ipf.whitenoise.android.ui.common.FollowedPeople
+import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -197,6 +207,176 @@ class NewGroupPresentationTest {
         composeRule.onNodeWithText("Ada").assertIsDisplayed()
         composeRule.onNodeWithText("npub1…ada").assertIsDisplayed()
         composeRule.onNodeWithTag("group_setup.create").assertIsEnabled()
+    }
+
+    /** Toggling a member's Admin switch updates the draft and exposes switch role and spoken label. */
+    @Test fun initialAdminSwitchTogglesDraftAndExposesSwitchAccessibility() {
+        val draft = NewGroupDraft(TextFieldState("Plans"))
+        val members = listOf(person)
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                NewGroupSetupContent(
+                    draft,
+                    presentation().copy(members = members),
+                    NewGroupSetupActions(
+                        back = {},
+                        create = {},
+                        photo = {},
+                        retention = {},
+                        emoji = {},
+                        setInitialAdmin = { hex, admin ->
+                            draft.setInitialAdmin(members.map { it.candidate }, hex, admin, null)
+                        },
+                    ),
+                )
+            }
+        }
+        val label = "${context.getString(R.string.admin)}, Ada"
+        composeRule
+            .onNodeWithTag("group_setup.admin.${person.candidate.accountIdHex}", useUnmergedTree = true)
+            .assertIsDisplayed()
+        val toggle = composeRule.onNodeWithContentDescription(label)
+        toggle
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+            .assertIsOff()
+            .performClick()
+        toggle.assertIsOn()
+        assertEquals(setOf(person.candidate.accountIdHex), draft.initialAdminIds)
+        toggle.performClick()
+        toggle.assertIsOff()
+        assertTrue(draft.initialAdminIds.isEmpty())
+    }
+
+    /** Mixed-case and padded candidate hexes normalize cleanly when toggling initial co-admin status. */
+    @Test fun initialAdminMatchesMixedCaseAndWhitespaceMemberHex() {
+        val rawHex = "  ${"Ab".repeat(32)}  "
+        val canonicalHex = "ab".repeat(32)
+        val mixedPerson = NewMessagePerson(RecipientSearch.Candidate(rawHex, "Ada", "npub1ada"), "npub1…ada", null)
+        val draft = NewGroupDraft(TextFieldState("Plans"))
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                NewGroupSetupContent(
+                    draft,
+                    presentation().copy(members = listOf(mixedPerson)),
+                    NewGroupSetupActions(
+                        back = {},
+                        create = {},
+                        photo = {},
+                        retention = {},
+                        emoji = {},
+                        setInitialAdmin = { hex, admin ->
+                            draft.setInitialAdmin(listOf(mixedPerson.candidate), hex, admin, null)
+                        },
+                    ),
+                )
+            }
+        }
+        val toggle = composeRule.onNodeWithContentDescription("${context.getString(R.string.admin)}, Ada")
+        toggle.assertIsOff().performClick()
+        toggle.assertIsOn()
+        assertEquals(setOf(canonicalHex), draft.initialAdminIds)
+    }
+
+    /** Followed member rows retain relationship state, copyable key, and an independent Admin switch. */
+    @Test fun followedMemberRowKeepsRelationshipStateAndIndependentAdminSwitch() {
+        val draft = NewGroupDraft(TextFieldState("Plans"))
+        val followed = FollowedPeople(setOf(person.candidate.accountIdHex))
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                CompositionLocalProvider(LocalFollowedPeople provides followed) {
+                    NewGroupSetupContent(
+                        draft,
+                        presentation().copy(members = listOf(person)),
+                        NewGroupSetupActions(
+                            back = {},
+                            create = {},
+                            photo = {},
+                            retention = {},
+                            emoji = {},
+                            setInitialAdmin = { hex, admin ->
+                                draft.setInitialAdmin(listOf(person.candidate), hex, admin, null)
+                            },
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule
+            .onNodeWithTag("new_group.person.${person.candidate.accountIdHex}")
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    context.getString(R.string.user_search_you_follow),
+                ),
+            )
+        composeRule.onNodeWithText("npub1…ada", useUnmergedTree = true).assertIsDisplayed()
+        val toggle = composeRule.onNodeWithContentDescription("${context.getString(R.string.admin)}, Ada")
+        toggle.assertIsDisplayed().assertIsOff().performClick()
+        toggle.assertIsOn()
+    }
+
+    /** The creator never renders a co-admin switch, while invited peers keep theirs. */
+    @Test fun creatorCandidateOmitsInitialAdminSwitch() {
+        val creatorHex = "a".repeat(64)
+        val creator =
+            NewMessagePerson(RecipientSearch.Candidate(creatorHex.uppercase(), "Carol", "npub1carol"), null, null)
+        setup(
+            NewGroupDraft(TextFieldState("Plans"), activeAccountIdHex = creatorHex),
+            presentation().copy(members = listOf(creator, person), activeAccountIdHex = creatorHex),
+        )
+        composeRule.onNodeWithTag("group_setup.admin.${creator.candidate.accountIdHex}").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("${context.getString(R.string.admin)}, Carol").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("${context.getString(R.string.admin)}, Ada").assertIsDisplayed()
+    }
+
+    /** Admin switches disable whenever details are not editable (busy, preparing photo, or canonical retry). */
+    @Test fun initialAdminSwitchDisabledWhenDetailsNotEditable() {
+        val draft =
+            NewGroupDraft(
+                TextFieldState("Plans"),
+                retryGroupIdHex = "canonical",
+                initialAdminIds = setOf(person.candidate.accountIdHex),
+            )
+        setup(draft, presentation(editable = false).copy(members = listOf(person)))
+        composeRule
+            .onNodeWithContentDescription("${context.getString(R.string.admin)}, Ada")
+            .assertIsDisplayed()
+            .assertIsOn()
+            .assertIsNotEnabled()
+    }
+
+    /** Flat-string draft saver preserves 0, 1, and 2+ initial co-admins alongside canonical retry IDs. */
+    @Test fun restorationRetainsInitialAdminIdsAcrossZeroOneAndMultipleEntries() {
+        val restoration = StateRestorationTester(composeRule)
+        val ada = RecipientSearch.Candidate("b".repeat(64), "Ada", "npub1ada")
+        val grace = RecipientSearch.Candidate("c".repeat(64), "Grace", "npub1grace")
+        val members = listOf(ada, grace)
+        lateinit var current: NewGroupDraft
+        restoration.setContent {
+            current = rememberNewGroupDraft(activeAccountIdHex = "a".repeat(64))
+            WhiteNoiseTheme { NewGroupSetupContent(current, presentation(), NewGroupSetupActions({}, {}, {}, {}, {})) }
+        }
+        // 0 entries
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.runOnIdle { assertTrue(current.initialAdminIds.isEmpty()) }
+
+        // 1 entry
+        composeRule.runOnIdle { current.setInitialAdmin(members, ada.accountIdHex, true) }
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.runOnIdle { assertEquals(setOf(ada.accountIdHex), current.initialAdminIds) }
+
+        // 2 entries + canonical retry
+        composeRule.runOnIdle {
+            current.setInitialAdmin(members, grace.accountIdHex, true)
+            current.retryGroupIdHex = "canonical-group"
+        }
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.runOnIdle {
+            assertEquals(setOf(ada.accountIdHex, grace.accountIdHex), current.initialAdminIds)
+            assertEquals("canonical-group", current.retryGroupIdHex)
+            assertEquals("a".repeat(64), current.activeAccountIdHex)
+        }
     }
 
     /** An image that needs reselection after setup opens reveals the action that fixes it. */
