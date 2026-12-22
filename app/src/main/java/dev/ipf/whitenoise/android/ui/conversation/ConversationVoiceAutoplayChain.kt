@@ -99,7 +99,7 @@ private fun nextVoiceAutoplayRow(
     var nextIdx = completedIdx + 1
     while (nextIdx < controller.timeline.size &&
         (
-            !conversationTimelineRowVisible(controller.timeline[nextIdx]) ||
+            !controller.isVisibleConversationRow(controller.timeline[nextIdx]) ||
                 MessageProjector.isGroupSystem(controller.timeline[nextIdx].record)
         )
     ) {

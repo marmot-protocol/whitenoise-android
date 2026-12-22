@@ -163,7 +163,7 @@ internal class ConversationUnreadMentionJump(
     /** Resolves presence using the same filter as the transcript, without walking its list indices. */
     private fun hasRenderedMention(messageId: String): Boolean =
         controller.timeline.any { row ->
-            row.record.messageIdHex == messageId && conversationTimelineRowVisible(row)
+            row.record.messageIdHex == messageId && controller.isVisibleConversationRow(row)
         }
 
     /** Looks up only an unloaded mention and confirms it still has a rendered row after measurement. */
@@ -172,6 +172,7 @@ internal class ConversationUnreadMentionJump(
         lookup: ConversationMentionLookup,
         isCurrent: () -> Boolean,
     ): Boolean {
+        if (targetMessageId in controller.batchDeletePresentation.pendingLocalHideIds.value) return false
         val loaded = hasRenderedMention(targetMessageId)
         if (loaded && timelineViewport.hasMeasuredTimeline(controller.timeline)) return true
         return (

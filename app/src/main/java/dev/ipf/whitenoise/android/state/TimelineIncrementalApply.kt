@@ -59,7 +59,7 @@ internal fun ConversationController.applyPreparedWindowRows(
             )
         }
         if (record.deleted) {
-            deletedMessageIds = deletedMessageIds - record.messageIdHex
+            optimisticDeleteTombstones = optimisticDeleteTombstones - record.messageIdHex
         }
     }
 }

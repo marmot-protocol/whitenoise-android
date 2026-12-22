@@ -382,6 +382,8 @@ class StalenessGuardCoverageTest {
                 // Delete rollback is conditional on its optimistic tombstone and the commit is group-serialized.
                 "ConversationController.kt:deleteMessageResult" to
                     "serialized optimistic command with conditional rollback",
+                "ConversationController.kt:commitPreparedBatchDelete" to
+                    "single batch owner, group-serialized commit, and post-commit runtime and account ownership checks",
                 // Retry resumes one retained optimistic mutation; media retries also recheck the account session.
                 "ConversationController.kt:retryFailedSend" to "retained optimistic command ownership",
                 // Sends retain identity across routes; locked admission and caller tokens settle them.

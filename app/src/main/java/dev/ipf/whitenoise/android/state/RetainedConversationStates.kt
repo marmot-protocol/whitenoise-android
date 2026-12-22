@@ -4,6 +4,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.media.ByteSizeLruCache
+import dev.ipf.whitenoise.android.ui.conversation.BatchDeletePresentation
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentQuestionDrafts
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,7 +27,15 @@ internal class RetainedConversationStates(
 ) {
     private val lock = Any()
     private val states = mutableMapOf<String, ConversationSendState>()
-    private val retention = ConversationStateRetention(maxRetained, isProtected)
+    private val retention =
+        ConversationStateRetention(maxRetained) { key ->
+            isProtected(key) ||
+                states[key]
+                    ?.batchDeletePresentation
+                    ?.existing
+                    ?.inFlight
+                    ?.value == true
+        }
     private val uploadBudget = RetainedUploadBudget(uploadLimits, closeStagedUploadSource, ::uploadOwners)
 
     // Transient view invalidation, bounded with the retained conversation state. Snapshot state so a
@@ -68,6 +77,11 @@ internal class RetainedConversationStates(
         accountRef: String?,
         groupIdHex: String,
     ): AgentAnswerWrites = retained(accountRef, groupIdHex) { answerWrites }
+
+    fun batchDeletePresentation(
+        accountRef: String?,
+        groupIdHex: String,
+    ): BatchDeletePresentation = retained(accountRef, groupIdHex) { batchDeletePresentation }
 
     fun projectedMessageIds(
         accountRef: String?,
@@ -218,12 +232,20 @@ internal class RetainedConversationStates(
         uploadBudget.enforce()
     }
 
-    /** Selects retained conversations by key and whether each still holds a media send or its cleanup. */
-    fun conversationsWhere(keep: (conversationKey: String, hasMediaSend: Boolean) -> Boolean) =
+    /** Selects retained conversations by key and whether each still owns a mutation or its recovery. */
+    fun conversationsWhere(keep: (conversationKey: String, hasRetainedMutation: Boolean) -> Boolean) =
         synchronized(lock) {
             val keys = states.keys + nativeComposerCleanupRevisions.keys + pendingAcceptedReplyCleanups.keys
             keys.filterTo(mutableSetOf()) { key ->
-                keep(key, states[key]?.hasMediaSend() == true || key in pendingAcceptedReplyCleanups)
+                val state = states[key]
+                val batch = state?.batchDeletePresentation?.existing
+                keep(
+                    key,
+                    state?.hasMediaSend() == true ||
+                        key in pendingAcceptedReplyCleanups ||
+                        batch?.inFlight?.value == true ||
+                        batch?.retryState?.value != null,
+                )
             }
         }
 
@@ -292,6 +314,7 @@ internal class RetainedConversationStates(
         // navigation. Keep its one-shot acceptance cleanup beside the retained row,
         // under the same bounded conversation-state lifecycle.
         val durableAcceptanceCallbacks = unguarded { mutableMapOf<String, () -> Unit>() }
+        val batchDeletePresentation = unguarded { BatchDeletePresentation() }
         val agentRequests = unguarded { AgentRequestProgress() }
         val answerWrites = unguarded { AgentAnswerWrites() }
         val projectedMessageIds = unguarded { mutableSetOf<String>() }
@@ -361,6 +384,7 @@ internal class RetainedConversationStates(
             optimisticMessages.existing?.clear()
             durableAcceptanceCallbacks.existing?.clear()
             agentRequests.existing?.clear()
+            batchDeletePresentation.existing?.clear()
             projectedMessageIds.existing?.clear()
             timelineOrderOverrides.existing?.clear()
             timelineTimestampOverrides.existing?.clear()

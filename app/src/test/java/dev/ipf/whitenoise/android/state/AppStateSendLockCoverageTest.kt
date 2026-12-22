@@ -663,11 +663,15 @@ class AppStateSendLockCoverageTest {
         val effect = functionBodyIn(source, "ConversationVoiceAutoplayChainEffect")
         val autoChain = functionBodyIn(source, "nextVoiceAutoplayRow")
         val visibility = conversationScreenSource().resolveSibling("AgentActivityProjection.kt").motionOwnerSource()
+        val timelineViews =
+            conversationScreenSource().resolveSibling("ConversationTimelineViews.kt").motionOwnerSource()
         assertTrue(
-            "Voice autoplay skips background agent, edit and group-system rows",
+            "Voice autoplay skips background agent, edit, device-hidden and group-system rows",
             "ConversationVoiceAutoplayChainEffect(controller, chat.id, appState, groupTitleCopy, scope)" in screen &&
                 "nextVoiceAutoplayRow(controller, completedKey)" in effect &&
-                "!conversationTimelineRowVisible(controller.timeline[nextIdx])" in autoChain &&
+                "!controller.isVisibleConversationRow(controller.timeline[nextIdx])" in autoChain &&
+                "row.record.messageIdHex !in batchDeletePresentation.pendingLocalHideIds.value" in timelineViews &&
+                "conversationTimelineRowVisible(row)" in timelineViews &&
                 "MessageProjector.isGroupSystem(controller.timeline[nextIdx].record)" in autoChain &&
                 "if (MessageProjector.isEdit(row.record)) return false" in visibility,
         )
@@ -762,8 +766,8 @@ class AppStateSendLockCoverageTest {
         assertTrue("window replacement must prune stale overlays", "pruneMessageOverlaysToWindow()" in applyTimelinePage)
         assertTrue("live timeline updates must prune stale overlays", "pruneMessageOverlaysToWindow()" in applyTimelineChanges)
         assertTrue(
-            "direct record removal must clear delete and reaction overlays",
-            "deletedMessageIds = deletedMessageIds - messageIdHex" in removeProjectedRecord &&
+            "direct record removal must clear optimistic delete tombstones and reaction overlays",
+            "optimisticDeleteTombstones = optimisticDeleteTombstones - messageIdHex" in removeProjectedRecord &&
                 "reactionState.removeProjectedRecord(messageIdHex)" in removeProjectedRecord &&
                 "optimisticReactionChanges.entries.removeAll" in reactionRemoval &&
                 "change.targetMessageId == messageIdHex" in reactionRemoval &&

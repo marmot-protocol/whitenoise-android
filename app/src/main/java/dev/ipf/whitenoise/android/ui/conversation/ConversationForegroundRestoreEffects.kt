@@ -385,7 +385,7 @@ private fun foregroundTimelineMeasured(
  * this snapshot across a pause to decide whether a correction is owed.
  */
 internal fun ConversationController.conversationTimelineStructure(): ConversationTimelineStructure {
-    val liveTimeline = timeline.filter(::conversationTimelineRowVisible)
+    val liveTimeline = visibleConversationTimeline()
     return ConversationTimelineStructure(
         rowKeys = liveTimeline.map { it.id to it.record.messageIdHex },
         olderHeaderCount = if (hasMoreBefore || isLoadingOlder) 1 else 0,

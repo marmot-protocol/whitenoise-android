@@ -27,6 +27,7 @@ internal class ConversationPagingRows(
             mayContainHiddenRows = controller.timelineMayContainHiddenRows,
             account = controller.collectionAccount(),
             groupIdHex = controller.group.groupIdHex,
+            pendingLocalHideIds = controller.batchDeletePresentation.pendingLocalHideIds.value,
         )
 
     /** Recounts when either immutable input is replaced, even if its size is unchanged. */
@@ -35,16 +36,18 @@ internal class ConversationPagingRows(
         mayContainHiddenRows: Boolean,
         account: String?,
         groupIdHex: String,
+        pendingLocalHideIds: Set<String> = emptySet(),
     ): ConversationPagingRowCounts {
         val registered = if (account == null) emptyMap() else operations.value
-        val previous = publication?.takeIf { it.timeline === timeline }
+        val previous = publication?.takeIf { it.timeline === timeline && it.pendingLocalHideIds == pendingLocalHideIds }
         val sameInputs =
             previous?.takeIf { it.registered === registered && it.account == account && it.groupIdHex == groupIdHex }
         if (sameInputs != null) {
             return sameInputs.counts
         }
         // The visibility hint is published with the timeline. Registry updates can reuse its filtered rows.
-        val rendered = previous?.rendered ?: visibleConversationTimeline(timeline, mayContainHiddenRows)
+        val rendered =
+            previous?.rendered ?: visibleConversationTimeline(timeline, mayContainHiddenRows, pendingLocalHideIds)
         val pendingAttachmentCount =
             if (account == null || registered.isEmpty()) {
                 0
@@ -53,7 +56,8 @@ internal class ConversationPagingRows(
                 collectionTimeline(operations, rendered).pendingRows.size
             }
         val counts = ConversationPagingRowCounts(rendered.size, pendingAttachmentCount)
-        publication = CountedPublication(timeline, rendered, registered, account, groupIdHex, counts)
+        publication =
+            CountedPublication(timeline, rendered, registered, account, groupIdHex, pendingLocalHideIds, counts)
         return counts
     }
 
@@ -63,6 +67,7 @@ internal class ConversationPagingRows(
         val registered: Map<String, AttachmentCollectionOperation>,
         val account: String?,
         val groupIdHex: String,
+        val pendingLocalHideIds: Set<String>,
         val counts: ConversationPagingRowCounts,
     )
 }

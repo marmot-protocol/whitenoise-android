@@ -26,7 +26,7 @@ internal fun conversationReverseTailVisibilityCommitted(
     val reverseTailReady =
         anchorTailImmediately &&
             (controller.initialTimelineSeedActive || controller.hasPublishedAuthoritativeTimeline) &&
-            controller.timeline.any(::conversationTimelineRowVisible)
+            controller.timeline.any(controller::isVisibleConversationRow)
     val anchoredForPaint = initialTimelineAnchored || reverseTailReady
     val tailPending = anchoredForPaint && anchorTailImmediately && !seededTailAlignmentCommitted
     return conversationTranscriptVisibilityCommitted(

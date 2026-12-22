@@ -74,11 +74,10 @@ import dev.ipf.whitenoise.android.state.logUnreadCountDivergence
 import dev.ipf.whitenoise.android.state.reconcile
 import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
-import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sendSticker
 import dev.ipf.whitenoise.android.state.settingForChat
 import dev.ipf.whitenoise.android.state.snapshotReply
-import dev.ipf.whitenoise.android.state.timelineMayContainHiddenRows
+import dev.ipf.whitenoise.android.state.submitBatchDelete
 import dev.ipf.whitenoise.android.state.timelineMayHaveRetentionExpiries
 import dev.ipf.whitenoise.android.state.transcriptPresentationNeedsRetry
 import dev.ipf.whitenoise.android.state.unreadCountDivergenceReport
@@ -415,21 +414,19 @@ internal fun ConversationScreen(
     var batchInfoSelection by batchActionStates.infoSelection
     val batchDeleteStates =
         remember(controller, chat.id, conversationAccountRef, appState.runtimeGeneration) {
-            ConversationBatchDeleteStates()
+            ConversationBatchDeleteStates(controller.batchDeletePresentation)
         }
     var showBatchDeleteConfirm by batchDeleteStates.showConfirm
-    var batchDeleteInFlight by batchDeleteStates.inFlight
-    val batchDeleteSubmissionGuard = batchDeleteStates.submissionGuard
-    var batchDeleteRetryState by batchDeleteStates.retryState
     // Edits and background agent activity do not occupy lazy-list slots.
     // Keep every reveal and scroll decision on the same filtered projection.
     val timelinePublication = controller.timeline
+    val pendingLocalHideIds = controller.batchDeletePresentation.pendingLocalHideIds.value
     val agentActivity = rememberConversationAgentActivity(appState, controller)
     val renderedTimeline =
         ConversationTranscriptDrawProbe.rowsForComposition(
             controller,
-            remember(timelinePublication) {
-                visibleConversationTimeline(timelinePublication, controller.timelineMayContainHiddenRows)
+            remember(timelinePublication, pendingLocalHideIds) {
+                controller.visibleConversationTimeline()
             },
         )
     DisposableEffect(controller) {
@@ -658,7 +655,7 @@ internal fun ConversationScreen(
 
     /** Captures the logical first visible message against the latest filtered timeline. */
     fun currentScrollAnchor(): ConversationScrollAnchor {
-        val rows = visibleConversationTimeline(controller.timeline, controller.timelineMayContainHiddenRows)
+        val rows = controller.visibleConversationTimeline()
         return conversationScrollAnchor(
             listState = listState,
             renderedTimeline = rows,
@@ -799,7 +796,7 @@ internal fun ConversationScreen(
 
     /** Resolves a saved logical anchor after current header and error rows. */
     fun resolveScrollAnchorIndex(anchor: ConversationScrollAnchor): Int? {
-        val rows = visibleConversationTimeline(controller.timeline, controller.timelineMayContainHiddenRows)
+        val rows = controller.visibleConversationTimeline()
         val timelineIndex =
             anchor.messageId
                 ?.takeIf { it.isNotBlank() }
@@ -818,8 +815,7 @@ internal fun ConversationScreen(
 
     /** Reads near-bottom from the live rows, so a settle never sees stale derived state. */
     fun liveNearBottom(): Boolean {
-        val rows = visibleConversationTimeline(controller.timeline, controller.timelineMayContainHiddenRows)
-        val liveRenderedSize = rows.size
+        val liveRenderedSize = controller.visibleConversationTimeline().size
         return isNearBottom(
             listState = listState,
             timelineViewport = timelineViewport,
@@ -864,7 +860,7 @@ internal fun ConversationScreen(
     fun scrollSnapshotOnLeaveEffect() {
         DisposableEffect(controller) {
             onDispose {
-                val rendered = controller.timeline.filter(::conversationTimelineRowVisible)
+                val rendered = controller.visibleConversationTimeline()
                 val hasOlderHeader = controller.hasMoreBefore || controller.isLoadingOlder
                 val hasInlineTopError =
                     rendered.isNotEmpty() &&
@@ -1196,8 +1192,7 @@ internal fun ConversationScreen(
 
     /** Resolves a message id to its current list index after every leading structural row. */
     fun currentTimelineListIndex(messageId: String): Int? {
-        val visibleTimeline =
-            visibleConversationTimeline(controller.timeline, controller.timelineMayContainHiddenRows)
+        val visibleTimeline = controller.visibleConversationTimeline()
         val timelineIndex = indexOfMessageIdFromTail(visibleTimeline, messageId).takeIf { it >= 0 } ?: return null
         val liveSize = visibleTimeline.size
         return conversationTimelineListIndex(
@@ -2041,59 +2036,15 @@ internal fun ConversationScreen(
     // attachment sheet — the composer itself stays interactive while it's open.
     val composerAttachmentSheet = rememberAttachmentState()
 
+    /** Ends the active selection as soon as the originating conversation accepts the batch. */
     fun startBatchDelete(
         attempts: List<BatchDeleteAttempt>,
         priorRetryState: BatchDeleteRetryState?,
     ) {
-        if (controller.restrictsLocalMessageActions) return
-        if (attempts.isEmpty() || !batchDeleteSubmissionGuard.tryStart()) return
-        batchDeleteInFlight = true
-        appState.launchMutation {
-            val completedOutcomes = mutableListOf<BatchDeleteOperationOutcome>()
-            try {
-                val result =
-                    runCatchingCancellable(
-                        onCancellation = {
-                            batchDeleteRetryState =
-                                reconcileCancelledBatchDelete(
-                                    selectedMessages = selectedMessages,
-                                    completedOutcomes = completedOutcomes,
-                                    priorRetryState = priorRetryState,
-                                    restrictLocalActions = controller.restrictsLocalMessageActions,
-                                )
-                        },
-                    ) {
-                        executeBatchDelete(
-                            attempts = attempts,
-                            // The controller revalidates moderation on every attempt.
-                            deleteForEveryone = { record ->
-                                controller.deleteMessageResult(record, presentFailure = false)
-                            },
-                            hideLocally = controller::hideMessageForMeResult,
-                            onOutcome = completedOutcomes::add,
-                        )
-                    }.getOrThrow()
-                val retryState =
-                    priorRetryState?.afterRetry(result)
-                        ?: BatchDeleteRetryState.from(result)
-                restoreBatchDeleteSelection(selectedMessages, retryState, controller.restrictsLocalMessageActions)
-                if (retryState.failures.isEmpty()) {
-                    batchDeleteRetryState = null
-                    controller.boundAccountRef?.let { accountRef ->
-                        appState.presentConversationTransient(
-                            accountRef = accountRef,
-                            groupIdHex = controller.group.groupIdHex,
-                            titleRes = R.string.batch_delete_complete,
-                        )
-                    }
-                } else {
-                    batchDeleteRetryState = retryState.takeUnless { controller.restrictsLocalMessageActions }
-                }
-            } finally {
-                batchDeleteSubmissionGuard.finish()
-                batchDeleteInFlight = false
-                showBatchDeleteConfirm = false
-            }
+        if (restrictLocalActions || (priorRetryState == null && !showBatchDeleteConfirm)) return
+        controller.submitBatchDelete(attempts, priorRetryState) {
+            showBatchDeleteConfirm = false
+            if (priorRetryState == null) selectedMessages.clear()
         }
     }
 
@@ -2417,14 +2368,13 @@ internal fun ConversationScreen(
         if (showBatchDeleteConfirm && !restrictLocalActions) {
             ConversationBatchDeleteConfirmation(
                 uiState = batchSelectionUi,
-                deleteInFlight = batchDeleteInFlight,
                 onDelete = { selections, scope ->
                     startBatchDelete(
                         attempts = batchDeleteAttempts(selections, scope),
                         priorRetryState = null,
                     )
                 },
-                onDismiss = { if (!batchDeleteInFlight) showBatchDeleteConfirm = false },
+                onDismiss = { showBatchDeleteConfirm = false },
             )
         }
 

@@ -506,8 +506,17 @@ class ConversationController(
 
     internal val reactionState = ConversationControllerReactions(this)
     val reactions: Map<String, List<ReactionTally>> get() = reactionState.tallies
-    var deletedMessageIds by mutableStateOf<Set<String>>(emptySet())
-        internal set
+    internal var optimisticDeleteTombstones by mutableStateOf<Set<String>>(emptySet())
+    private val effectiveDeletedMessageIds =
+        derivedStateOf {
+            val pending = batchDeletePresentation.pendingIds.value
+            if (pending.isEmpty()) optimisticDeleteTombstones else optimisticDeleteTombstones + pending
+        }
+    var deletedMessageIds: Set<String>
+        get() = effectiveDeletedMessageIds.value
+        internal set(value) {
+            optimisticDeleteTombstones = value
+        }
 
     // One-shot invalidation mailbox for UI snapshots held outside the bounded
     // timeline. ConversationScreen acknowledges each batch after reconciliation,
@@ -617,7 +626,7 @@ class ConversationController(
     // staleness-exempt: observable retry trigger; nullable snapshots below retain its value.
     var retryGeneration by mutableLongStateOf(0L)
         private set
-    internal var terminalLoadFailure = false
+    internal var terminalLoadFailure by mutableStateOf(false)
     internal var failedPageDirection: ConversationSearchPageDirection? = null
 
     fun clearLastMutationError() {
@@ -649,6 +658,13 @@ class ConversationController(
 
     internal val conversationAccountRef = accountRefOverride ?: appState.activeAccountRef
     internal val conversationRuntimeGeneration = appState.runtimeGeneration
+    internal val batchDeletePresentation by lazy(LazyThreadSafetyMode.NONE) {
+        appState.retainedConversationStates.batchDeletePresentation(
+            conversationAccountRef,
+            initialGroup.groupIdHex,
+        )
+    }
+
     internal val conversationMarmot = appState.marmotOrNull()
     internal val boundAccountRef: String?
         get() = conversationAccountRef
@@ -1795,53 +1811,6 @@ class ConversationController(
         optimisticKeyOverride: String? = null,
     ): Boolean = deleteMessageResult(message, presentFailure, optimisticKeyOverride).isSuccess
 
-    /** Structured variant used by batch delete so retry diagnostics retain a safe failure category. */
-    internal suspend fun deleteMessageResult(
-        message: AppMessageRecordFfi,
-        presentFailure: Boolean = true,
-        optimisticKeyOverride: String? = null,
-    ): Result<Unit> {
-        val account = conversationAccountRef
-        return when {
-            account == null -> Result.failure(IllegalStateException("Conversation account unavailable"))
-            isOptimisticMessageId(message.messageIdHex) -> {
-                val result = cancelOptimisticSendResult(message, optimisticKeyOverride)
-                if (result.isFailure && presentFailure) {
-                    appState.presentFailure(
-                        R.string.toast_couldnt_delete_message,
-                        "MESSAGE_CANCEL",
-                        requireNotNull(result.exceptionOrNull()),
-                    )
-                }
-                result
-            }
-            // Same capability model the delete surface renders from; re-checked
-            // here so the mutation path stays authoritative even if a stale or
-            // forged UI state requests an unauthorized scope. Also makes repeat
-            // requests idempotent: once the optimistic tombstone is set, the
-            // capability reads alreadyDeleted and the second call is a no-op.
-            !deleteCapabilityFor(message).canDeleteForEveryone ->
-                Result.failure(SecurityException("Delete capability unavailable"))
-            else -> {
-                val target = message.messageIdHex
-                deletedMessageIds = deletedMessageIds + target
-                try {
-                    deleteMessageForEveryone(account, target) {
-                        appState.marmotIo { deleteMessage(account, group.groupIdHex, target) }
-                    }
-                    Result.success(Unit)
-                } catch (throwable: Throwable) {
-                    deletedMessageIds = deletedMessageIds - target
-                    throwable.rethrowIfCancellation()
-                    if (presentFailure) {
-                        appState.presentFailure(R.string.toast_couldnt_delete_message, "MESSAGE_DELETE", throwable)
-                    }
-                    Result.failure(throwable)
-                }
-            }
-        }
-    }
-
     suspend fun hideMessageForMe(
         messageIdHex: String,
         presentFailure: Boolean = true,
@@ -1857,7 +1826,7 @@ class ConversationController(
         return result.isSuccess
     }
 
-    /** Account-bound local-hide variant used by batch retry accounting. */
+    /** Returns the persistence outcome for a single device-only hide. */
     internal suspend fun hideMessageForMeResult(messageIdHex: String): Result<Unit> {
         val account = conversationAccountRef
         val target = messageIdHex.takeIf { it.isNotBlank() }
@@ -2829,7 +2798,7 @@ class ConversationController(
         optimisticSendPositionPreserves.remove(messageIdHex)
         retentionAtSendByMessageId.remove(messageIdHex)
         readAnchoredAtSeconds.remove(messageIdHex)
-        deletedMessageIds = deletedMessageIds - messageIdHex
+        optimisticDeleteTombstones = optimisticDeleteTombstones - messageIdHex
         reactionState.removeProjectedRecord(messageIdHex)
         window.removeRetainedMention(messageIdHex)
         timelineItemsById.remove(itemId)

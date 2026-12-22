@@ -11,17 +11,34 @@ import dev.ipf.whitenoise.android.state.timelineMayHaveRetentionExpiries
 
 /**
  * Returns the transcript-visible rows of [timeline], reusing [timeline] directly in O(1) when the
- * controller's index proves no edit or agent rows are present.
+ * controller's index proves no edit or agent rows are present and there are no pending device-only hides.
  */
 internal fun visibleConversationTimeline(
     timeline: List<TimelineMessage>,
     mayContainHiddenRows: Boolean,
+    pendingLocalHideIds: Set<String> = emptySet(),
 ): List<TimelineMessage> =
-    if (!mayContainHiddenRows) {
-        timeline
-    } else {
-        timeline.filter(::conversationTimelineRowVisible)
+    when {
+        pendingLocalHideIds.isNotEmpty() ->
+            timeline.filter { row ->
+                row.record.messageIdHex !in pendingLocalHideIds &&
+                    (!mayContainHiddenRows || conversationTimelineRowVisible(row))
+            }
+        mayContainHiddenRows -> timeline.filter(::conversationTimelineRowVisible)
+        else -> timeline
     }
+
+/** Reads the same live rows used for drawing the transcript, including pending device-only hides. */
+internal fun ConversationController.visibleConversationTimeline(): List<TimelineMessage> =
+    visibleConversationTimeline(
+        timeline = timeline,
+        mayContainHiddenRows = timelineMayContainHiddenRows,
+        pendingLocalHideIds = batchDeletePresentation.pendingLocalHideIds.value,
+    )
+
+/** Checks a single row against the transcript filter without materializing the visible list. */
+internal fun ConversationController.isVisibleConversationRow(row: TimelineMessage): Boolean =
+    row.record.messageIdHex !in batchDeletePresentation.pendingLocalHideIds.value && conversationTimelineRowVisible(row)
 
 /**
  * Returns detached `(presentationId, messageIdHex)` anchor keys without retaining [TimelineMessage]

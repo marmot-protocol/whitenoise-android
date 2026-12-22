@@ -27,13 +27,13 @@ class DisplayThumbnailInvalidationCoverageTest {
     @Test
     fun deletionAndBackgroundMaintenanceReachDerivativeCleanup() {
         val root = "src/main/java/dev/ipf/whitenoise/android/state/"
-        val controller = appModuleSource(root + "ConversationController.kt")
+        val controller = appModuleSource(root + "ConversationControllerBatchDelete.kt")
         val appState = appModuleSource(root + "AppState.kt")
         val notificationContent = appModuleSource(root + "AppStateNotificationContent.kt")
         val retention = appModuleSource(root + "DisplayThumbnailRetention.kt")
         assertTrue(
             controller
-                .substringAfter("internal suspend fun deleteMessageResult(")
+                .substringAfter("internal suspend fun ConversationController.deleteMessageResult(")
                 .substringBefore("internal fun")
                 .contains("deleteMessageForEveryone("),
         )

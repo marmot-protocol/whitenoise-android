@@ -1,20 +1,54 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.compose.runtime.snapshots.Snapshot
+import dev.ipf.marmotkit.GroupLifecycleStateFfi
+import dev.ipf.marmotkit.GroupMemberDetailsFfi
+import dev.ipf.marmotkit.GroupRosterFfi
+import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.GROUP_ID
+import dev.ipf.whitenoise.android.state.ConversationActionFixtures.PREVIOUS_REF
+import dev.ipf.whitenoise.android.state.ConversationActionFixtures.TARGET_ID
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.TARGET_REF
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.appState
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.controller
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.native
+import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteAttempt
+import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteOperationKind
+import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteRetryState
+import dev.ipf.whitenoise.android.ui.conversation.BatchMessageActionItem
+import dev.ipf.whitenoise.android.ui.conversation.BatchMessageSelection
+import dev.ipf.whitenoise.android.ui.conversation.executeBatchDelete
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.resume
 
 /**
  * Delete for everyone re-checks the capability before it hides the message or reaches MDK, and hides the message
@@ -22,8 +56,10 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
+@OptIn(ExperimentalCoroutinesApi::class)
 class ConversationDeleteForEveryoneTest {
     private val deletes = CopyOnWriteArrayList<List<Any?>>()
+    private var firstDeleteReply: CompletableDeferred<Continuation<Unit>>? = null
     private var nativeDelete: (ConversationController) -> Unit = {}
     private lateinit var conversation: ConversationController
     private lateinit var state: WhiteNoiseAppState
@@ -78,26 +114,390 @@ class ConversationDeleteForEveryoneTest {
             assertEquals(emptySet<String>(), controller.deletedMessageIds)
         }
 
+    /** The batch hides every admitted item before the group lock is free, even after remount. */
+    @Test
+    fun preparedBatchHidesAllAtOnceAndSettlesOnlyTheFailedItem() =
+        runTest {
+            val original = open()
+            val replaced = controller(state)
+            val attempts = listOf(batchAttempt(MESSAGE), batchAttempt(OTHER_MESSAGE), batchAttempt(THIRD_MESSAGE))
+            val presentation = original.batchDeletePresentation
+            val lockHeld = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val blocker =
+                launch {
+                    state.withGroupCommitLock(TARGET_REF, GROUP_ID) {
+                        lockHeld.complete(Unit)
+                        release.await()
+                    }
+                }
+            lockHeld.await()
+            try {
+                assertTrue(presentation.submissionGuard.tryStart())
+                assertFalse(replaced.batchDeletePresentation.submissionGuard.tryStart())
+                original.prepareBatchDelete(attempts)
+                val result =
+                    async {
+                        executeBatchDelete(
+                            attempts,
+                            original::commitPreparedBatchDelete,
+                            original::commitPreparedBatchLocalHide,
+                            onOutcome = { outcome ->
+                                presentation.pendingIds.value -= outcome.attempt.selection.action.messageId
+                            },
+                        )
+                    }
+                assertEquals(setOf(MESSAGE, OTHER_MESSAGE, THIRD_MESSAGE), original.deletedMessageIds)
+                assertEquals(original.deletedMessageIds, replaced.deletedMessageIds)
+                assertSame(presentation, replaced.batchDeletePresentation)
+                assertTrue(deletes.isEmpty())
+
+                original.onCleared()
+                state.attachConversationController(replaced)
+                nativeDelete = {
+                    if (deletes.last()[2] == OTHER_MESSAGE) error("relay refused")
+                }
+                release.complete(Unit)
+                val retry = BatchDeleteRetryState.from(result.await())
+                assertEquals(listOf(OTHER_MESSAGE), retry.failedAttempts.map { it.selection.action.messageId })
+                assertEquals(setOf(MESSAGE, THIRD_MESSAGE), replaced.deletedMessageIds)
+                assertEquals(listOf(MESSAGE, OTHER_MESSAGE, THIRD_MESSAGE), deletes.map { it[2] })
+                assertTrue(deletes.all { it.take(2) == listOf(TARGET_REF, GROUP_ID) })
+            } finally {
+                release.complete(Unit)
+                blocker.join()
+                state.detachConversationController(replaced)
+            }
+        }
+
+    /** A stale selection never hides or sends a delete that the current viewer cannot perform. */
+    @Test
+    fun preparedBatchRejectsAnUnauthorizedRecordBeforeHiding() =
+        runTest {
+            val controller = open()
+            controller.applyGroupStateForTest(controller.group.copy(admins = emptyList()))
+            val attempt = batchAttempt(MESSAGE)
+            controller.prepareBatchDelete(listOf(attempt))
+            assertTrue(controller.deletedMessageIds.isEmpty())
+            val result = controller.commitPreparedBatchDelete(attempt.selection.record)
+            assertTrue(result.exceptionOrNull() is SecurityException)
+            assertTrue(deletes.isEmpty())
+        }
+
+    /** A cold remount waits for its real roster and continues even if the user switches accounts. */
+    @Test
+    fun coldRemountWaitsAndContinuesAcrossAccountSwitch() = runTest { assertColdRemountBatch(isAdmin = true) }
+
+    /** Revoked admin authority refuses the next delete even when the detached origin was an admin. */
+    @Test
+    fun admittedBatchUsesTheRemountsAuthoritativeDenial() = runTest { assertColdRemountBatch(isAdmin = false) }
+
+    /** Holds one native reply while the replacement's real roster read is also suspended. */
+    private suspend fun TestScope.assertColdRemountBatch(isAdmin: Boolean) {
+        withBatchDispatchers { io ->
+            val original = open(io, activeAccountRef = TARGET_REF)
+            val reply = holdFirstBatchDelete()
+            val roster = CompletableDeferred<GroupRosterFfi>()
+            val successor =
+                ConversationController(
+                    state,
+                    original.group,
+                    accountRefOverride = TARGET_REF,
+                    groupRosterReader = { _, _ -> roster.await() },
+                )
+            val presentation = original.batchDeletePresentation
+            original.onCleared()
+            state.attachConversationController(successor)
+            val refresh = launch { successor.retryMembers() }
+            try {
+                assertSame(presentation, successor.batchDeletePresentation)
+                assertFalse(successor.membersVerified)
+                // Apply the media-session portion of a normal switch without hanging unrelated native fixtures.
+                WhiteNoiseAppState::class.java
+                    .getDeclaredMethod("setActiveAccountRef", String::class.java)
+                    .apply { isAccessible = true }
+                    .invoke(state, PREVIOUS_REF)
+                state.endMediaSessionSends(endedAccount = null)
+
+                reply.resume(Unit)
+                runCurrent()
+                assertEquals(listOf(MESSAGE), deletes.map { it[2] })
+                assertEquals(setOf(OTHER_MESSAGE), presentation.pendingIds.value)
+                assertTrue(presentation.inFlight.value)
+                withTimeout(1_000) { state.withGroupCommitLock(TARGET_REF, GROUP_ID) {} }
+
+                roster.complete(authoritativeRoster(isAdmin))
+                refresh.join()
+                Snapshot.sendApplyNotifications()
+                runCurrent()
+                assertTrue(successor.membersVerified)
+                assertFalse(presentation.inFlight.value)
+                assertEquals(emptySet<String>(), presentation.pendingIds.value)
+                if (isAdmin) {
+                    assertEquals(listOf(MESSAGE, OTHER_MESSAGE), deletes.map { it[2] })
+                    assertEquals(setOf(MESSAGE, OTHER_MESSAGE), successor.deletedMessageIds)
+                    assertNull(presentation.retryState.value)
+                } else {
+                    assertEquals(listOf(MESSAGE), deletes.map { it[2] })
+                    assertEquals(setOf(MESSAGE), successor.deletedMessageIds)
+                    assertEquals(
+                        listOf(OTHER_MESSAGE),
+                        presentation.retryState.value
+                            ?.failedAttempts
+                            ?.map { it.selection.action.messageId },
+                    )
+                }
+            } finally {
+                refresh.cancel()
+                state.detachConversationController(successor)
+                successor.onCleared()
+            }
+        }
+    }
+
+    /** A terminal first open wakes a pending batch even when its roster never leaves LOADING. */
+    @Test
+    fun terminalRemountOpenRestoresThePendingDeleteForRetry() =
+        runTest {
+            withBatchDispatchers { io ->
+                val original = open(io)
+                val reply = holdFirstBatchDelete()
+                val heldTimelineOpen = CompletableDeferred<ConversationTimelineSubscriptionHandle>()
+                state.liveSubscriptionOverrides.conversation =
+                    ConversationLiveSubscriptions(
+                        openTimeline = { _, _, _ -> heldTimelineOpen.await() },
+                        openGroupState = { _, _ -> awaitCancellation() },
+                    )
+                val successor =
+                    ConversationController(
+                        state,
+                        original.group,
+                        accountRefOverride = TARGET_REF,
+                        groupRosterReader = { _, _ -> awaitCancellation() },
+                    )
+                val presentation = original.batchDeletePresentation
+                original.onCleared()
+                state.attachConversationController(successor)
+                successor.start()
+                try {
+                    reply.resume(Unit)
+                    runCurrent()
+                    assertEquals(listOf(MESSAGE), deletes.map { it[2] })
+                    assertEquals(setOf(OTHER_MESSAGE), presentation.pendingIds.value)
+                    assertTrue(presentation.inFlight.value)
+                    assertFalse(successor.terminalLoadFailure)
+                    withTimeout(1_000) { state.withGroupCommitLock(TARGET_REF, GROUP_ID) {} }
+
+                    advanceTimeBy(INITIAL_TIMELINE_READ_BUDGET_MILLIS)
+                    runCurrent()
+                    assertTrue(successor.terminalLoadFailure)
+                    assertFalse(successor.membersVerified)
+                    assertEquals(GroupRosterLoadState.LOADING, successor.memberRosterState)
+                    Snapshot.sendApplyNotifications()
+                    runCurrent()
+
+                    assertEquals(listOf(MESSAGE), deletes.map { it[2] })
+                    assertFalse(presentation.inFlight.value)
+                    assertEquals(emptySet<String>(), presentation.pendingIds.value)
+                    assertEquals(setOf(MESSAGE), successor.deletedMessageIds)
+                    assertEquals(
+                        listOf(OTHER_MESSAGE),
+                        presentation.retryState.value
+                            ?.failedAttempts
+                            ?.map { it.selection.action.messageId },
+                    )
+                } finally {
+                    heldTimelineOpen.cancel()
+                    state.detachConversationController(successor)
+                    successor.onCleared()
+                }
+            }
+        }
+
+    /** A retired account cannot submit the next item or publish its result after the original route closes. */
+    @Test
+    fun pinnedAccountWipeDiscardsLateReplyAfterBack() =
+        runTest {
+            withBatchDispatchers { io ->
+                val original = open(io)
+                val lateReply = holdFirstBatchDelete()
+                original.onCleared()
+                val oldPresentation = original.batchDeletePresentation
+                state.accountSession.teardownSuppression.suppressing(TARGET_REF) {
+                    state.endAccountMediaSends(TARGET_REF)
+                }
+                assertFalse(oldPresentation.inFlight.value)
+                assertEquals(emptySet<String>(), oldPresentation.pendingIds.value)
+                val reopened = controller(state)
+                state.attachConversationController(reopened)
+                try {
+                    // Simulate the same signed-in label being available again before the old native callback lands.
+                    lateReply.resume(Unit)
+                    runCurrent()
+                    assertEquals(listOf(MESSAGE), deletes.map { it[2] })
+                    assertFalse(oldPresentation.inFlight.value)
+                    assertNull(oldPresentation.retryState.value)
+                    assertTrue(reopened.deletedMessageIds.isEmpty())
+                    assertNull(reopened.batchDeletePresentation.retryState.value)
+                    assertNull(state.transientNotice)
+                } finally {
+                    state.detachConversationController(reopened)
+                    reopened.onCleared()
+                }
+            }
+        }
+
+    /** The next call queued at the Marmot IO boundary cannot be forwarded into a replacement runtime. */
+    @Test
+    fun queuedBatchDeleteNeverEntersAReplacementRuntime() =
+        runTest {
+            withBatchDispatchers { io ->
+                val original = open(io)
+                val firstReply = holdFirstBatchDelete()
+                original.onCleared()
+                io.hold = true
+                firstReply.resume(Unit)
+                runCurrent()
+                assertEquals(listOf(MESSAGE), deletes.map { it[2] })
+                assertEquals(setOf(OTHER_MESSAGE), original.batchDeletePresentation.pendingIds.value)
+                assertTrue(io.hasPendingDispatch)
+                var successorDeletes = 0
+                val replacement =
+                    native { name, _ ->
+                        if (name == "deleteMessage") successorDeletes++
+                    }
+                WhiteNoiseAppState::class.java
+                    .getDeclaredField("marmotRuntime")
+                    .apply { isAccessible = true }
+                    .set(state, AppMarmotRuntime("replacement", replacement))
+
+                io.release()
+                runCurrent()
+                assertEquals(0, successorDeletes)
+                assertEquals(listOf(MESSAGE), deletes.map { it[2] })
+                assertFalse(original.batchDeletePresentation.inFlight.value)
+                assertNull(original.batchDeletePresentation.retryState.value)
+                assertNull(state.transientNotice)
+            }
+        }
+
+    /** Runs the process mutation scope and native IO independently on one virtual scheduler. */
+    private suspend fun TestScope.withBatchDispatchers(block: suspend (BatchIoDispatcher) -> Unit) {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val io = BatchIoDispatcher(dispatcher)
+        Dispatchers.setMain(dispatcher)
+        try {
+            block(io)
+        } finally {
+            if (::state.isInitialized) state.mutationsScope.cancel()
+            io.release()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
+    /** Submits through the confirmation path and captures the callback for the first native deletion. */
+    private suspend fun holdFirstBatchDelete(): Continuation<Unit> {
+        val reply = CompletableDeferred<Continuation<Unit>>()
+        firstDeleteReply = reply
+        val attempts = listOf(batchAttempt(MESSAGE), batchAttempt(OTHER_MESSAGE))
+        conversation.submitBatchDelete(attempts, priorRetryState = null) {}
+        val callback = reply.await()
+        firstDeleteReply = null
+        return callback
+    }
+
+    /** Queues the bridge's dispatcher entry when the test needs to retire its owner before native can read it. */
+    private class BatchIoDispatcher(
+        private val delegate: CoroutineDispatcher,
+    ) : CoroutineDispatcher() {
+        private val queued = ArrayDeque<Pair<CoroutineContext, Runnable>>()
+        var hold = false
+        val hasPendingDispatch: Boolean get() = queued.isNotEmpty()
+
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            if (hold) queued.addLast(context to block) else delegate.dispatch(context, block)
+        }
+
+        fun release() {
+            hold = false
+            while (queued.isNotEmpty()) {
+                val (context, block) = queued.removeFirst()
+                delegate.dispatch(context, block)
+            }
+        }
+    }
+
+    /** A fresh authoritative roster can keep or revoke the fixture account's admin role. */
+    private fun authoritativeRoster(isAdmin: Boolean) =
+        GroupRosterFfi(
+            GROUP_ID,
+            listOf(GroupMemberDetailsFfi(TARGET_ID, TARGET_REF, true, isAdmin, true, "npub-$TARGET_ID", null)),
+            2uL,
+            1uL,
+            SelfMembershipFfi.MEMBER,
+            1u,
+            GroupLifecycleStateFfi.STABLE,
+        )
+
+    /** Deliberately offers the everyone scope on a captured bubble, independent of live permissions. */
+    private fun batchAttempt(messageId: String): BatchDeleteAttempt {
+        val record = received(messageId)
+        return BatchDeleteAttempt(
+            selection =
+                BatchMessageSelection(
+                    action =
+                        BatchMessageActionItem(
+                            messageId = messageId,
+                            senderId = record.sender,
+                            senderDisplayName = "Member",
+                            copyableText = null,
+                            forwardableText = null,
+                            canDeleteForEveryone = true,
+                        ),
+                    record = record,
+                    status = MessageStatus.Received,
+                    timelineOrder = 1uL,
+                ),
+            operation = BatchDeleteOperationKind.DeleteForEveryone,
+        )
+    }
+
     /** Opens the fixture group as its admin, on a runtime that answers only MDK's message delete. */
-    private suspend fun open(): ConversationController {
+    @Suppress("UNCHECKED_CAST") // The proxy holds the suspend delete's compiler-generated continuation.
+    private suspend fun open(
+        marmotIoDispatcher: CoroutineDispatcher = MarmotDispatchers.marmotIo,
+        activeAccountRef: String = PREVIOUS_REF,
+    ): ConversationController {
         val engine =
             native { name, args ->
                 if (name != "deleteMessage") throw UnsupportedOperationException("Unused native test call: $name")
                 deletes += args.toList().filterNot { it is kotlin.coroutines.Continuation<*> }
-                nativeDelete(conversation)
+                val heldReply = firstDeleteReply
+                if (heldReply != null && args[2] == MESSAGE) {
+                    heldReply.complete(args.last() as Continuation<Unit>)
+                    COROUTINE_SUSPENDED
+                } else {
+                    nativeDelete(conversation)
+                }
             }
-        state = appState(engine)
+        state = appState(engine, activeAccountRef, marmotIoDispatcher)
         conversation = controller(state)
         return conversation
     }
 
     private companion object {
         val MESSAGE = "d5".repeat(32)
+        val OTHER_MESSAGE = "d6".repeat(32)
+        val THIRD_MESSAGE = "d7".repeat(32)
 
         /** A delivered chat message from another member. */
-        fun received() =
+        fun received(messageId: String = MESSAGE) =
             StateRecords.messageRecord(
-                messageIdHex = MESSAGE,
+                messageIdHex = messageId,
                 groupIdHex = GROUP_ID,
                 sender = "f6".repeat(32),
                 plaintext = "Original",

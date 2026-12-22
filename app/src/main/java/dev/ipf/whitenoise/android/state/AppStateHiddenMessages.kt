@@ -51,27 +51,32 @@ fun WhiteNoiseAppState.hiddenMessageIdsInGroup(
 
 /**
  * Hides one message on this device only, persisting it encrypted for its account and conversation, and retracts
- * any notification content that carried it (#3323). Returns whether the hide was stored.
+ * any notification content that carried it (#3323). [requireOwner] can cancel a queued hide for a retired account.
+ * Returns whether the hide was stored.
  */
 suspend fun WhiteNoiseAppState.hideMessageForMe(
     accountRef: String?,
     groupIdHex: String,
     messageIdHex: String,
+    requireOwner: () -> Unit = {},
 ): Boolean {
     val hidden =
         hiddenMessageMutationMutex.withLock {
             val key = MessageHidePreferences.preferenceKey(accountRef, groupIdHex) ?: return@withLock false
             val updated =
                 withContext(Dispatchers.IO) {
+                    requireOwner()
                     MessageHidePreferences.hideMessage(hiddenMessagesStore, accountRef, groupIdHex, messageIdHex)
                 }
                     ?: return@withLock false
+            requireOwner()
             val state = hiddenMessageIdsByAccountGroup.getOrPut(key) { mutableStateOf(updated) }
             state.value = updated
             true
         }
     // A successful local hide retracts the message's notification content too (#3323).
     if (hidden && accountRef != null) {
+        requireOwner()
         scheduleChatUpgradeDiscoveryRetryIfPending(accountRef)
         // The hide is already persisted, so its retraction completes even if the caller is cancelled.
         withContext(NonCancellable) {

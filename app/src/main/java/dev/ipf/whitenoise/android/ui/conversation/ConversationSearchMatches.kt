@@ -99,6 +99,7 @@ internal fun rememberConversationSearchMatches(
         renderedTimeline = renderedTimeline,
         searchWindowMatches = searchWindowMatches,
         historySearchResult = historySearchResult,
+        pendingDeleteIds = controller.batchDeletePresentation.pendingIds.value,
     )
 }
 
@@ -179,6 +180,7 @@ private fun rememberEffectiveSearchMatches(
     renderedTimeline: List<TimelineMessage>,
     searchWindowMatches: List<ConversationSearchMatch>,
     historySearchResult: GlobalSearchLookupResult<List<ConversationSearchMatch>?>?,
+    pendingDeleteIds: Set<String>,
 ): ConversationSearchMatches {
     val historyMatches = historySearchResult?.value
     val searchScanStatus =
@@ -189,7 +191,7 @@ private fun rememberEffectiveSearchMatches(
             filtersActive = conversationSearchState.messageFiltersActive,
         )
     val effectiveSearchMatches =
-        remember(searchWindowMatches, historyMatches, renderedTimeline) {
+        remember(searchWindowMatches, historyMatches, renderedTimeline, pendingDeleteIds) {
             val scan = historyMatches
             if (scan == null) {
                 searchWindowMatches
@@ -197,7 +199,7 @@ private fun rememberEffectiveSearchMatches(
                 MessageSearch
                     .mergeWithHistoryScan(
                         windowMatches = searchWindowMatches,
-                        loadedWindowIds = renderedTimeline.mapTo(HashSet()) { it.record.messageIdHex },
+                        loadedWindowIds = renderedTimeline.mapTo(HashSet(pendingDeleteIds)) { it.record.messageIdHex },
                         scanMatchesOldestFirst = scan,
                     )
             }
