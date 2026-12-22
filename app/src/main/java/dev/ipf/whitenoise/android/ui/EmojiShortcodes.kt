@@ -10,8 +10,12 @@ import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -45,6 +49,16 @@ internal sealed interface EmojiArt {
     /** A decoded image: the user's own file or an attachment a message defined. */
     class Decoded(
         val image: ImageBitmap,
+    ) : EmojiArt
+
+    /**
+     * Validated local emoji artwork decoded lazily through a byte-bounded trimmable cache.
+     * [key] changes whenever the backing file is replaced so Compose reloads fresh pixels.
+     */
+    class Deferred(
+        val key: Any,
+        val peek: () -> ImageBitmap?,
+        val load: suspend () -> ImageBitmap?,
     ) : EmojiArt
 }
 
@@ -387,14 +401,15 @@ internal fun EmojiArtImage(
 }
 
 /**
- * Reuses the same decoded artwork and bundled crop in an image or a decorative draw layer. [filterQuality] lets a
- * large rendering scale pixel art without smoothing; inline text keeps the default.
+ * Reuses the same decoded artwork and bundled crop in an image or a decorative draw layer, returning null while
+ * [EmojiArt.Deferred] artwork is still loading or cannot be decoded. [filterQuality] lets a large rendering scale
+ * pixel art without smoothing; inline text keeps the default.
  */
 @Composable
-internal fun rememberEmojiArtPainter(
+internal fun rememberEmojiArtPainterOrNull(
     art: EmojiArt,
     filterQuality: FilterQuality = DrawScope.DefaultFilterQuality,
-): Painter =
+): Painter? =
     when (art) {
         is EmojiArt.Bundled -> {
             val region = EmojiShortcodes.builtinArtworkRegion(art.drawable)
@@ -409,4 +424,31 @@ internal fun rememberEmojiArtPainter(
             }
         }
         is EmojiArt.Decoded -> remember(art, filterQuality) { BitmapPainter(art.image, filterQuality = filterQuality) }
+        is EmojiArt.Deferred ->
+            key(art.key) {
+                val cached = art.peek()
+                val bitmap by produceState(initialValue = cached) {
+                    if (value == null) value = art.load()
+                }
+                remember(bitmap, filterQuality) {
+                    bitmap?.let { BitmapPainter(it, filterQuality = filterQuality) }
+                }
+            }
     }
+
+/**
+ * Reuses the same decoded artwork and bundled crop in an image or a decorative draw layer. [filterQuality] lets a
+ * large rendering scale pixel art without smoothing; inline text keeps the default.
+ */
+@Composable
+internal fun rememberEmojiArtPainter(
+    art: EmojiArt,
+    filterQuality: FilterQuality = DrawScope.DefaultFilterQuality,
+): Painter = rememberEmojiArtPainterOrNull(art, filterQuality) ?: EmptyEmojiPainter
+
+/** Transparent placeholder painter preserving layout bounds while lazy custom-emoji pixels decode off-main. */
+private object EmptyEmojiPainter : Painter() {
+    override val intrinsicSize: Size = Size.Unspecified
+
+    override fun DrawScope.onDraw() = Unit
+}

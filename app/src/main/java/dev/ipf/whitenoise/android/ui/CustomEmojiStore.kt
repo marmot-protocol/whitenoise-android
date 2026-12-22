@@ -10,29 +10,45 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.media.ByteSizeLruCache
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
+import dev.ipf.whitenoise.android.media.PresentationMemoryTrim
+import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
+import dev.ipf.whitenoise.android.media.sandbox.MediaDecodePolicy
+import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 
 /**
- * One user-defined emoji: `:code:`, the file it lives in, and its decoded artwork. A file saved by an
- * earlier version in a format that cannot be sent (`<code>.img`) is not [sendable]: it still renders
- * and can be removed, but it is never offered for composing and never uploaded.
+ * One user-defined emoji: `:code:`, the file it lives in, and its artwork handle (either pre-decoded or lazily
+ * decoded through [CustomEmojiStore]). A file saved by an earlier version in a format that cannot be sent
+ * (`<code>.img`) is not [sendable]: it still renders and can be removed, but it is never offered for composing and
+ * never uploaded.
  */
 @Immutable
 internal class CustomEmoji(
     val shortcode: String,
     val file: File,
-    val image: ImageBitmap,
+    val art: EmojiArt,
 ) {
-    val art = EmojiArt.Decoded(image)
+    constructor(
+        shortcode: String,
+        file: File,
+        image: ImageBitmap,
+    ) : this(shortcode, file, EmojiArt.Decoded(image))
 
     /** Whether the file has an extension the sender can upload. */
     val sendable: Boolean = CustomEmojiStore.hasSendableExtension(file)
@@ -121,24 +137,43 @@ internal fun emojiCodeForFileName(name: String): String = sanitizeEmojiCode(name
  */
 internal class CustomEmojiStore(
     private val directory: File,
+    private val maxCacheBytes: Long = DEFAULT_ARTWORK_CACHE_MAX_BYTES,
+    private val decodeImage: (ByteArray, MediaTrustDomain) -> ImageBitmap? = ::decodeEmojiImage,
     /** The domain whose worker decodes the device's own emoji files, read at each decode. */
-    private val domain: () -> dev.ipf.whitenoise.android.media.MediaTrustDomain = {
-        dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique
-    },
+    private val domain: () -> MediaTrustDomain = { MediaTrustDomain.Unique },
 ) {
     private val mutex = Mutex()
+    private val cacheLock = Any()
+    private val decodeSemaphore = Semaphore(DECODE_CONCURRENCY)
+    private val cacheRevision = AtomicLong(0L)
+    private val trimGeneration = AtomicLong(0L)
+    private val liveCacheKeys = HashSet<String>()
+    private val artworkCache =
+        ByteSizeLruCache<String, ImageBitmap>(
+            maxBytes = maxCacheBytes,
+            maxEntryBytes = maxCacheBytes,
+            sizeOf = { DisplayBitmaps.byteCount(it.asAndroidBitmap()) },
+        )
     private var loaded = false
 
     var emoji: CustomEmojiSet by mutableStateOf(CustomEmojiSet.Empty)
         private set
 
-    /** Reads the directory once per process. */
+    /** Resident decoded bitmap bytes currently held in the bounded artwork LRU. */
+    internal val cachedArtworkBytes: Long
+        get() = synchronized(cacheLock) { artworkCache.residentBytes() }
+
+    /** Number of decoded emoji bitmaps currently held in the bounded artwork LRU. */
+    internal val cachedArtworkCount: Int
+        get() = synchronized(cacheLock) { artworkCache.size() }
+
+    /** Reads and validates the directory once per process without decoding bitmaps up front. */
     suspend fun load() {
         mutex.withLock {
             if (loaded) {
                 return
             }
-            emoji = withContext(Dispatchers.IO) { scan() }
+            publishEntries(withContext(Dispatchers.IO) { scanEntries() })
             loaded = true
         }
     }
@@ -164,18 +199,28 @@ internal class CustomEmojiStore(
                 val trimmed = shortcode.trim(':')
                 val normalizedShortcode = ":$trimmed:"
                 var allRemoved = true
-                for (file in filesFor(trimmed)) {
+                for (file in emojiFilesFor(directory, trimmed)) {
                     if (!file.delete() && file.exists()) allRemoved = false
                 }
-                emoji =
+                val nextEntries =
                     if (loaded && allRemoved) {
                         val remaining = emoji.entries.filterNot { it.shortcode == normalizedShortcode }
-                        if (remaining.size == emoji.entries.size) emoji else CustomEmojiSet(remaining)
+                        if (remaining.size == emoji.entries.size) null else remaining
                     } else {
-                        scan()
+                        scanEntries()
                     }
+                if (nextEntries != null) publishEntries(nextEntries)
                 loaded = true
             }
+        }
+    }
+
+    /** Releases decoded custom-emoji bitmaps to [trim]'s share while preserving saved shortcode metadata. */
+    fun trimMemory(trim: PresentationMemoryTrim) {
+        trimGeneration.incrementAndGet()
+        val targetBytes = trim.targetBytes(maxCacheBytes)
+        synchronized(cacheLock) {
+            artworkCache.trimToSize(targetBytes)
         }
     }
 
@@ -188,91 +233,104 @@ internal class CustomEmojiStore(
         if (extension == null || clean == null) return CustomEmojiSaveResult.NotAnImage
         val written =
             try {
-                write(code, extension, clean)
+                writeEmojiFile(directory, code, extension, clean)
             } catch (_: IOException) {
                 null
             }
         if (written != null && written.cleanupComplete && loaded) {
-            val decoded = decodeEmojiImage(clean, domain())
-            emoji =
-                if (decoded != null) {
-                    val shortcode = ":$code:"
-                    val updated =
-                        (
-                            emoji.entries.filterNot { it.shortcode == shortcode } +
-                                CustomEmoji(shortcode, written.file, decoded)
-                        ).sortedBy { it.shortcode }
-                    CustomEmojiSet(updated)
-                } else {
-                    scan()
-                }
+            val shortcode = ":$code:"
+            val updated =
+                (
+                    emoji.entries.filterNot { it.shortcode == shortcode } +
+                        createLazyEntry(shortcode, written.file)
+                ).sortedBy { it.shortcode }
+            publishEntries(updated)
         } else {
-            emoji = scan()
+            publishEntries(scanEntries())
             loaded = true
         }
         return if (written != null) CustomEmojiSaveResult.Saved else CustomEmojiSaveResult.Failed
     }
 
-    private data class WriteOutcome(
-        val file: File,
-        val cleanupComplete: Boolean,
-    )
-
-    private fun write(
-        code: String,
-        extension: String,
-        bytes: ByteArray,
-    ): WriteOutcome {
-        if (!directory.isDirectory && !directory.mkdirs()) {
-            throw IOException("cannot create $directory")
-        }
-        val staged = File(directory, ".$code.tmp")
-        staged.writeBytes(bytes)
-
-        // Install first so a failed rename keeps the previous emoji.
-        val target = File(directory, "$code.$extension")
-        val previous = filesFor(code).filter { it != target }
-        if (!staged.renameTo(target)) {
-            staged.delete()
-            throw IOException("cannot store $code")
-        }
-        var cleanupComplete = true
-        for (file in previous) {
-            if (!file.delete() && file.exists()) cleanupComplete = false
-        }
-        return WriteOutcome(target, cleanupComplete)
+    private fun createLazyEntry(
+        shortcode: String,
+        file: File,
+    ): CustomEmoji {
+        val cacheKey = "${file.name}:${cacheRevision.incrementAndGet()}"
+        val art =
+            EmojiArt.Deferred(
+                key = cacheKey,
+                peek = { synchronized(cacheLock) { artworkCache.get(cacheKey) } },
+                load = { decodeAndCache(cacheKey, file) },
+            )
+        return CustomEmoji(shortcode, file, art)
     }
 
-    private fun filesFor(code: String): List<File> {
-        val files = directory.listFiles().orEmpty()
-        return files.filter { it.isFile && it.nameWithoutExtension == code }
+    private suspend fun decodeAndCache(
+        cacheKey: String,
+        file: File,
+    ): ImageBitmap? {
+        synchronized(cacheLock) { artworkCache.get(cacheKey) }?.let { return it }
+        val capturedTrimGen = trimGeneration.get()
+        return decodeSemaphore.withPermit {
+            synchronized(cacheLock) { artworkCache.get(cacheKey) }?.let { return@withPermit it }
+            val stillLive = synchronized(cacheLock) { cacheKey in liveCacheKeys }
+            if (!stillLive) return@withPermit null
+            val decoded =
+                withContext(Dispatchers.IO) {
+                    val bytes = runCatching { file.readBytes() }.getOrNull() ?: return@withContext null
+                    if (bytes.isEmpty() || bytes.size > MAX_BYTES) return@withContext null
+                    decodeImage(bytes, domain())
+                }
+            if (decoded == null) return@withPermit null
+            synchronized(cacheLock) {
+                if (cacheKey !in liveCacheKeys) return@withPermit null
+                if (trimGeneration.get() == capturedTrimGen) {
+                    artworkCache.put(cacheKey, decoded)
+                }
+            }
+            decoded
+        }
+    }
+
+    private fun publishEntries(entries: List<CustomEmoji>) {
+        val nextKeys = entries.mapNotNullTo(HashSet(entries.size)) { (it.art as? EmojiArt.Deferred)?.key as? String }
+        synchronized(cacheLock) {
+            liveCacheKeys.clear()
+            liveCacheKeys.addAll(nextKeys)
+            for (cachedKey in artworkCache.keysSnapshot()) {
+                if (cachedKey !in nextKeys) artworkCache.remove(cachedKey)
+            }
+        }
+        emoji = CustomEmojiSet(entries)
     }
 
     /**
-     * Every decodable emoji file, legacy formats included so they stay visible and removable. A sendable
-     * file sorts ahead of a legacy one with the same code, so the legacy file never shadows it.
+     * Every valid emoji file, legacy formats included so they stay visible and removable, validated via header
+     * inspection without decoding bitmaps up front. A sendable file sorts ahead of a legacy one with the same code, so
+     * the legacy file never shadows it.
      */
-    private fun scan(): CustomEmojiSet {
+    private fun scanEntries(): List<CustomEmoji> {
         val seenShortcodes = HashSet<String>()
-        val entries =
-            filesForPresentation(directory)
-                .mapNotNull { file ->
-                    val code = file.name.substringBeforeLast('.')
-                    if (code.isEmpty() || sanitizeEmojiCode(code) != code || file.length() > MAX_BYTES) {
-                        return@mapNotNull null
-                    }
-                    val shortcode = ":$code:"
-                    if (shortcode in seenShortcodes) return@mapNotNull null
-                    val image = decodeEmojiImage(file.readBytes(), domain()) ?: return@mapNotNull null
-                    seenShortcodes.add(shortcode)
-                    CustomEmoji(shortcode, file, image)
-                }.sortedBy { it.shortcode }
-        return CustomEmojiSet(entries)
+        return filesForPresentation(directory)
+            .mapNotNull { file ->
+                val code = file.name.substringBeforeLast('.')
+                if (code.isEmpty() || sanitizeEmojiCode(code) != code || file.length() > MAX_BYTES) {
+                    return@mapNotNull null
+                }
+                val shortcode = ":$code:"
+                if (shortcode in seenShortcodes) return@mapNotNull null
+                if (!isValidEmojiFile(file, domain())) return@mapNotNull null
+                seenShortcodes.add(shortcode)
+                createLazyEntry(shortcode, file)
+            }.sortedBy { it.shortcode }
     }
 
     companion object {
         const val MAX_BYTES = 1024 * 1024
         const val DIRECTORY = "emoji"
+        internal const val DEFAULT_ARTWORK_CACHE_MAX_BYTES = 8L * 1024L * 1024L
+        private const val DECODE_CONCURRENCY = 2
 
         /** Whether [file] has an emoji image extension, ignoring case like the sender does. */
         fun hasSendableExtension(file: File): Boolean = file.extension.lowercase(Locale.ROOT) in SENDABLE_EXTENSIONS
@@ -354,16 +412,65 @@ internal fun sanitizedEmojiBytes(
     }
 }
 
+/** Validates an emoji file's image header and source bounds in [domain] without allocating a decoded bitmap. */
+private fun isValidEmojiFile(
+    file: File,
+    domain: MediaTrustDomain,
+): Boolean {
+    val bytes = runCatching { file.readBytes() }.getOrNull() ?: return false
+    if (bytes.isEmpty() || bytes.size > CustomEmojiStore.MAX_BYTES) return false
+    val info = MediaTrustScope.within(domain) { IsolatedMediaDecoder.inspect(bytes) } ?: return false
+    return MediaDecodePolicy.sourceAllowed(info.width, info.height)
+}
+
+private data class EmojiWriteOutcome(
+    val file: File,
+    val cleanupComplete: Boolean,
+)
+
+/** Atomically writes [bytes] to `<code>.<extension>` in [directory] and deletes superseded files for [code]. */
+private fun writeEmojiFile(
+    directory: File,
+    code: String,
+    extension: String,
+    bytes: ByteArray,
+): EmojiWriteOutcome {
+    if (!directory.isDirectory && !directory.mkdirs()) {
+        throw IOException("cannot create $directory")
+    }
+    val staged = File(directory, ".$code.tmp")
+    staged.writeBytes(bytes)
+
+    // Install first so a failed rename keeps the previous emoji.
+    val target = File(directory, "$code.$extension")
+    val previous = emojiFilesFor(directory, code).filter { it != target }
+    if (!staged.renameTo(target)) {
+        staged.delete()
+        throw IOException("cannot store $code")
+    }
+    var cleanupComplete = true
+    for (file in previous) {
+        if (!file.delete() && file.exists()) cleanupComplete = false
+    }
+    return EmojiWriteOutcome(target, cleanupComplete)
+}
+
+/** Lists every file in [directory] whose filename stem matches [code]. */
+private fun emojiFilesFor(
+    directory: File,
+    code: String,
+): List<File> {
+    val files = directory.listFiles().orEmpty()
+    return files.filter { it.isFile && it.nameWithoutExtension == code }
+}
+
 /** File extension for a decodable image, from its content rather than its name, inspected in [domain]. */
 private fun imageExtension(
     bytes: ByteArray,
-    domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
+    domain: MediaTrustDomain,
 ): String? {
-    val info =
-        dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope.within(domain) {
-            dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
-                .inspect(bytes)
-        } ?: return null
+    val info = MediaTrustScope.within(domain) { IsolatedMediaDecoder.inspect(bytes) } ?: return null
+    if (!MediaDecodePolicy.sourceAllowed(info.width, info.height)) return null
     return when (info.mime) {
         "image/png" -> "png"
         "image/gif" -> "gif"
