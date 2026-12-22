@@ -164,7 +164,7 @@ class QuantumSafeUpgradeDeviceTest {
             state =
                 WhiteNoiseAppState(
                     context = context,
-                    draftStore = DraftStore(NoDrafts),
+                    draftStore = DraftStore(NoOpDraftPersistence),
                     accounts = listOf(account),
                     activeAccountRef = account.label,
                     accountIdHexResolver = { account.accountIdHex },
@@ -209,15 +209,6 @@ class QuantumSafeUpgradeDeviceTest {
             }
             retryWhileWorkerBusy { native.acceptGroupInvite(account.label, group) }
         }
-    }
-
-    private object NoDrafts : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     private companion object {

@@ -7,18 +7,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
 import dev.ipf.whitenoise.android.state.TransientNotice
 import dev.ipf.whitenoise.android.ui.common.TopNoticeRegion
 import dev.ipf.whitenoise.android.ui.common.rememberTopNoticeSlot
 
 /**
- * The conversation's temporary-banner slot: its own row below the stable app bar and playback strip. Keeping it out
- * of the transcript overlay prevents a banner from covering day separators, loading rows and empty states at any
- * font scale, and keeping it at the top leaves the composer's height, line capacity and position untouched while
- * the transcript absorbs the row (#3312). While this conversation owns the banners it shows its own scoped notices,
- * app-wide confirmations and snackbars, and a notice scoped to any other conversation never renders here. The
- * chat's lasting [persistentNotice], such as the admin's linked-devices banner, sits below them.
+ * Temporary banners sit below the app bar and playback strip, clear of the composer (#3312). Measured feedback
+ * comes first, then the chat's lasting [persistentNotice]. Compact notices hang below both, clear of their actions.
+ * The owning conversation shows its scoped notices and app-wide feedback in this one slot.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -28,9 +29,11 @@ internal fun ConversationTransientNoticeLayout(
     groupIdHex: String,
     modifier: Modifier = Modifier,
     persistentNotice: @Composable () -> Unit = {},
+    composerOverlap: Dp = 0.dp,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val slot = rememberTopNoticeSlot()
+    val dictationSendBlocked = (notice?.title as? AppText.Resource)?.resId == R.string.dictation_send_blocked
+    val slot = rememberTopNoticeSlot(overlayInformation = dictationSendBlocked)
     Column(modifier.fillMaxSize()) {
         // Notices share the transcript's reading column on a very wide pane. The region stays a direct child
         // of this column so its zIndex keeps a hanging confirmation drawn over the transcript.
@@ -39,8 +42,9 @@ internal fun ConversationTransientNoticeLayout(
             modifier = Modifier.conversationReadingColumn(),
             notice = notice,
             scope = accountRef?.let { ConversationNoticeDestination(it, groupIdHex) },
+            beforeOverlay = persistentNotice,
+            informationBottomOverlap = composerOverlap,
         )
-        Column(Modifier.conversationReadingColumn()) { persistentNotice() }
         Box(
             modifier = Modifier.fillMaxWidth().weight(1f),
             content = content,

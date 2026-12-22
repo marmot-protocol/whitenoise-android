@@ -43,48 +43,36 @@ private fun sendQuestionAnswers(
     }
 }
 
+/** Ids asked as secret, whose answers are never kept outside the card. */
+private fun AgentItemBody.Question.secretIds(): Set<String> = questions.filter { it.secret }.mapTo(HashSet()) { it.id }
+
 /**
- * One field per question for as long as the row lives; a later version may add questions. A field starts over when
- * its question turns secret or ordinary, so a masked answer never lands in a plain one that every member reads.
- * Secret field buffers are overwritten and cleared on backgrounding (`ON_STOP`), on disposal, and when replaced.
+ * One field per question; a later version may add questions. An ordinary field belongs to [draft], which outlives the
+ * row. A secret one belongs to this card alone. A field starts over when its question turns secret or ordinary, so a
+ * masked answer never lands in a plain one that every member reads. Secret field buffers are overwritten and cleared
+ * on backgrounding (`ON_STOP`), on disposal, and when replaced.
  */
 @Composable
 internal fun rememberQuestionFields(
     rowId: String,
     question: AgentItemBody.Question,
+    draft: AgentQuestionDraft,
 ): Map<String, TextFieldState> {
-    val typing = remember(rowId) { HashMap<String, Pair<Boolean, TextFieldState>>() }
-    val activeIds = question.questions.mapTo(HashSet()) { it.id }
-    val removedIterator = typing.entries.iterator()
-    while (removedIterator.hasNext()) {
-        val (id, entry) = removedIterator.next()
-        if (id !in activeIds) {
-            if (entry.first) entry.second.clearSecretText()
-            removedIterator.remove()
-        }
-    }
-    question.questions.forEach { asked ->
-        val existing = typing[asked.id]
-        if (existing?.first != asked.secret) {
-            if (existing?.first == true) existing.second.clearSecretText()
-            typing[asked.id] = asked.secret to TextFieldState()
-        }
-    }
-    if (question.questions.any { it.secret }) {
+    val secrets = remember(rowId) { HashMap<String, TextFieldState>() }
+    val secretIds = question.secretIds()
+    val removed = secrets.keys - secretIds
+    removed.forEach { secrets.remove(it)?.clearSecretText() }
+    if (secretIds.isNotEmpty()) {
         LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-            clearSecretQuestionFields(typing)
+            secrets.values.forEach { it.clearSecretText() }
         }
     }
-    DisposableEffect(rowId, typing) {
-        onDispose { clearSecretQuestionFields(typing) }
+    DisposableEffect(rowId, secrets) {
+        onDispose { secrets.values.forEach { it.clearSecretText() } }
     }
-    return question.questions.associate { it.id to typing.getValue(it.id).second }
-}
-
-/** Overwrites and clears every secret [TextFieldState] currently tracked for a question card. */
-private fun clearSecretQuestionFields(typing: Map<String, Pair<Boolean, TextFieldState>>) {
-    typing.values.forEach { (secret, state) ->
-        if (secret) state.clearSecretText()
+    return question.questions.associate { asked ->
+        val id = asked.id
+        id to if (id in secretIds) secrets.getOrPut(id) { TextFieldState() } else draft.field(id)
     }
 }
 
@@ -163,20 +151,45 @@ internal class QuestionSelectionState {
         current = next
         selected = next
     }
+
+    /** Unticks everything but remembers each question's mode, so the next tap counts. */
+    fun clear() {
+        current = emptyMap()
+        selected = emptyMap()
+    }
+}
+
+/** A card's ticked options: [ordinary] ones outlive the card, those of [secretIds] do not. */
+internal class QuestionSelections(
+    private val ordinary: QuestionSelectionState,
+    private val secret: QuestionSelectionState,
+    private val secretIds: Set<String>,
+) {
+    /** Every ticked option by question id. */
+    val selected: Map<String, Set<String>> get() = ordinary.selected + secret.selected
+
+    /** Toggles [optionId] for [asked] where that question's answer is held. */
+    fun update(
+        asked: AgentQuestion,
+        optionId: String,
+    ) = (if (asked.id in secretIds) secret else ordinary).update(asked, optionId)
 }
 
 /**
- * Keeps option selections for [rowId] aligned with [question]: clears selections when secrecy or single/multiple
- * selection mode changes, drops removed questions, and prunes option ids no longer offered.
+ * The ticked options on the card for [question]. Ordinary ones belong to [draft], which outlives the row. Secret ones
+ * belong to this card and are cleared on backgrounding (`ON_STOP`).
  */
 @Composable
 internal fun rememberQuestionSelections(
     rowId: String,
     question: AgentItemBody.Question,
-): QuestionSelectionState {
-    val state = remember(rowId) { QuestionSelectionState() }
-    state.reconcile(question.questions)
-    return state
+    draft: AgentQuestionDraft,
+): QuestionSelections {
+    val secrets = remember(rowId) { QuestionSelectionState() }
+    val secretIds = question.secretIds()
+    secrets.reconcile(question.questions.filter { it.secret })
+    if (secretIds.isNotEmpty()) LifecycleEventEffect(Lifecycle.Event.ON_STOP) { secrets.clear() }
+    return QuestionSelections(draft.selections, secrets, secretIds)
 }
 
 /** Builds and sends the answer to [question], with its plain words unless secret. See [sendQuestionAnswers]. */

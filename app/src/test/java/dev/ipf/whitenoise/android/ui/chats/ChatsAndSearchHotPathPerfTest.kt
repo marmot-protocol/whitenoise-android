@@ -11,9 +11,9 @@ import dev.ipf.whitenoise.android.state.FolderField
 import dev.ipf.whitenoise.android.state.FolderMode
 import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.SmartFolderFilter
+import dev.ipf.whitenoise.android.ui.composableRuns
 import dev.ipf.whitenoise.android.ui.conversation.conversationSearchPreset
 import dev.ipf.whitenoise.android.ui.conversation.needsConversationSearchFilterOptions
-import dev.ipf.whitenoise.android.ui.countComposableRuns
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -157,7 +157,7 @@ class ChatsAndSearchHotPathPerfTest {
                 "globalSearchMessagePresentation",
             )
         val closedRuns =
-            countComposableRuns(searchComposables) {
+            composableRuns {
                 rule.setContent {
                     if (mounted.value) {
                         WhiteNoiseTheme {
@@ -175,16 +175,17 @@ class ChatsAndSearchHotPathPerfTest {
                 rule.onNodeWithTag("chat.row.$ACTION_SURVIVOR").assertIsDisplayed()
                 rule.onNodeWithTag("chat.row.$ACTION_TARGET").assertIsDisplayed()
             }
-        closedRuns.forEach { (name, runs) ->
+        searchComposables.forEach { name ->
+            val runs = closedRuns.count { it == name }
             assertEquals("Closed Search must skip $name on the first populated frame", 0, runs)
         }
         val openedRuns =
-            countComposableRuns(searchComposables) {
+            composableRuns {
                 rule.runOnIdle { search.value = GlobalSearchTransitions.openSearch(search.value) }
                 rule.waitForIdle()
             }
-        openedRuns.forEach { (name, runs) ->
-            assertTrue("Opening Search must run $name", runs > 0)
+        searchComposables.forEach { name ->
+            assertTrue("Opening Search must run $name", openedRuns.count { it == name } > 0)
         }
     }
 

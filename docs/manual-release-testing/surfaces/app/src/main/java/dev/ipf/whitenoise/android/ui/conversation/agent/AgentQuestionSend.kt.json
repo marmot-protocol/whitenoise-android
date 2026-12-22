@@ -35,6 +35,14 @@
           "CON-058",
           "CON-082"
         ]
+      },
+      {
+        "surface": "Secret answers stay with the card while ordinary text is kept",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionSend.kt",
+        "anchor": "fun rememberQuestionFields(",
+        "test_ids": [
+          "CON-110"
+        ]
       }
     ]
   },

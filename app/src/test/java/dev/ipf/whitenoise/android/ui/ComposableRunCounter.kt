@@ -8,15 +8,12 @@ import androidx.compose.runtime.InternalComposeTracingApi
 internal fun countComposableRuns(
     targetName: String,
     block: () -> Unit,
-): Int = countComposableRuns(setOf(targetName), block).getValue(targetName)
+): Int = composableRuns(block).count { it == targetName }
 
-/** Counts each requested composable by simple name during the same execution of [block]. */
+/** The simple name of every composable that executes while [block] runs, in order and with repeats. */
 @OptIn(InternalComposeTracingApi::class)
-internal fun countComposableRuns(
-    targetNames: Set<String>,
-    block: () -> Unit,
-): Map<String, Int> {
-    val runs = targetNames.associateWith { 0 }.toMutableMap()
+internal fun composableRuns(block: () -> Unit): List<String> {
+    val runs = mutableListOf<String>()
     Composer.setTracer(
         object : CompositionTracer {
             override fun isTraceInProgress() = true
@@ -27,9 +24,7 @@ internal fun countComposableRuns(
                 dirty2: Int,
                 info: String,
             ) {
-                val name = info.substringBefore(" (").substringAfterLast('.')
-                val count = runs[name] ?: return
-                runs[name] = count + 1
+                runs += info.substringBefore(" (").substringAfterLast('.')
             }
 
             override fun traceEventEnd() = Unit

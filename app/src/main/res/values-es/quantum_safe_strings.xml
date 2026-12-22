@@ -5,6 +5,14 @@
     <string name="quantum_safe_badge">Seguridad cuántica</string>
     <string name="classical_badge">Clásico</string>
     <string name="key_package_current_slots">Este dispositivo</string>
+    <string name="key_package_device_checking">Comprobando este dispositivo…</string>
+    <string name="key_package_device_ready_detail">Otras personas pueden invitar a este dispositivo a chats con seguridad cuántica.</string>
+    <string name="key_package_device_not_published">No hay ningún paquete de llaves con seguridad cuántica publicado</string>
+    <string name="key_package_device_not_published_detail">Hasta que se publique uno, nadie puede invitar a este dispositivo a chats con seguridad cuántica.</string>
+    <string name="key_package_device_unavailable">Estado del dispositivo no disponible</string>
+    <string name="key_package_device_failed">No se pudo comprobar este dispositivo</string>
+    <string name="key_package_device_refresh_detail">Actualiza para volver a comprobarlo.</string>
+    <string name="key_package_device_help">Un paquete de llaves publicado solo se usa para invitaciones nuevas. No actualiza los chats existentes. Para comprobar un chat, ábrelo y toca su nombre. Ahí se muestra el cifrado de seguridad cuántica cuando el chat lo usa.</string>
     <string name="key_package_other_relay">Otros paquetes de llaves</string>
     <string name="key_package_status_published">Publicado</string>
     <string name="key_package_status_not_published">Sin publicar</string>

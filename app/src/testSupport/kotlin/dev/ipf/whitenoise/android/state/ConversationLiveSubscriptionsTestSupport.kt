@@ -6,17 +6,13 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.marmotkit.ChatListMessagePreviewFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRosterFfi
@@ -374,52 +370,12 @@ internal fun conversationTimelineTestAppState(
 
 /** Builds a stable consented conversation matching the disposable fixture account and group. */
 internal fun conversationTimelineTestGroup(): AppGroupRecordFfi =
-    AppGroupRecordFfi(
+    GroupRecords.groupRecord(
         groupIdHex = ConversationTimelineTestIds.GROUP_ID,
-        protocolProfile = AppProtocolProfileFfi.LEGACY,
-        endpoint = "wss://relay.example",
+        nostrGroupIdHex = "04".repeat(32),
         profilePresent = true,
         name = "Timeline group",
-        description = "",
         admins = listOf(ConversationTimelineTestIds.ACCOUNT_ID),
-        relays = emptyList(),
-        nostrGroupIdHex = "04".repeat(32),
-        avatarUrl = null,
-        avatarDim = null,
-        avatarThumbhash = null,
-        imageHashHex = null,
-        encryptedMedia =
-            AppGroupEncryptedMediaComponentFfi(
-                componentId = 0x8008u,
-                component = "marmot.group.encrypted-media.v1",
-                required = true,
-                version = EncryptedMediaVersionFfi.V1,
-                mediaFormat = "encrypted-media-v1",
-                allowedLocatorKinds = listOf("blossom-v1"),
-                defaultBlobEndpoints =
-                    listOf(
-                        AppBlobEndpointFfi(
-                            locatorKind = "blossom-v1",
-                            baseUrl = "https://blossom.example",
-                        ),
-                    ),
-            ),
-        disappearingMessageSecs = 0uL,
-        archived = false,
-        pendingConfirmation = false,
-        unrecoverable = false,
-        selfMembership = SelfMembershipFfi.MEMBER,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
-        disbandRequest = null,
-        disbanded = false,
-        reinitialized = false,
-        successorGroupIdHex = null,
-        successorStatus = null,
-        welcomerAccountIdHex = null,
-        viaWelcomeMessageIdHex = null,
     )
 
 /** Provides known membership so roster enrichment cannot become a transcript disclosure prerequisite. */
@@ -480,38 +436,19 @@ internal fun notifiedMessagePreview(): ChatListMessagePreviewFfi =
 
 /** Builds the unread native chat-list projection used to correlate a notification with bounded content. */
 internal fun notificationChatListRow(): ChatListRowFfi =
-    ChatListRowFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        unreadMentionCount = 0uL,
-        unreadMention = false,
+    GroupRecords.chatListRow(
         groupIdHex = ConversationTimelineTestIds.GROUP_ID,
-        archived = false,
-        pendingConfirmation = false,
         title = "Timeline group",
         groupName = "Timeline group",
-        avatarUrl = null,
-        avatar = null,
         lastMessage = notifiedMessagePreview(),
         unreadCount = 1uL,
         hasUnread = true,
         firstUnreadMessageIdHex = ConversationTimelineTestIds.MESSAGE_B,
         lastReadMessageIdHex = ConversationTimelineTestIds.MESSAGE_A,
         lastReadTimelineAt = 1uL,
-        conversationCreatedAt = 0uL,
         activitySortAt = 2uL,
         updatedAt = 2uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        manuallyMarkedUnread = false,
         conversationKind = ChatConversationKindFfi.GROUP,
-        muted = false,
-        mutedUntilMs = null,
-        pinned = false,
-        pinnedPosition = null,
-        lifecycleState = GroupLifecycleStateFfi.STABLE,
-        disbanding = false,
-        disbandRequest = null,
     )
 
 /** Returns the bounded authoritative message keys without confusing them with presentation keys. */
@@ -529,16 +466,7 @@ private fun emptyMarkdown(): MarkdownDocumentFfi =
     )
 
 /** Keeps fixture draft writes disposable and independent of the device app database. */
-internal class ConversationTimelineTestDraftPersistence : DraftPersistence {
-    /** Starts each fixture without a retained draft from another test. */
-    override fun read(): Map<String, String> = emptyMap()
-
-    /** Accepts editor writes without storing synthetic draft text on the device. */
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}
+internal class ConversationTimelineTestDraftPersistence : DraftPersistence by NoOpDraftPersistence
 
 internal data class ConversationTimelineReconnectFixtures(
     val firstSubscription: ScriptedConversationTimelineSubscription,

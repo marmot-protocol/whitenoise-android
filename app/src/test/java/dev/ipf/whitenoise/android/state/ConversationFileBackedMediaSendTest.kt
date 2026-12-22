@@ -191,32 +191,37 @@ class ConversationFileBackedMediaSendTest {
             }
         }
 
-    /** A reply keeps every attachment in memory; a file-backed item is refused before any row exists. */
+    /** A reply queues a file-backed item, uploads it from disk, and still enforces the reply count limit. */
     @Test
-    fun replyRefusesAFileBackedItemWhileAnOrdinarySendQueuesIt() =
+    fun replyQueuesAFileBackedItemAndUploadsFromPath() =
         runTest {
-            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-            val state = mediaSendReconciliationAppState()
+            val dispatcher = UnconfinedTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val state = scriptedMediaSendAppState(dispatcher, emptyDraftMarmot())
             val video = stagedVideo(state)
-            val controller = fileBackedController(state) { _, _ -> error("nothing is uploaded") }
+            val videoFile = checkNotNull(video.sourceFile).file
+            val uploadedPaths = mutableListOf<String>()
+            val controller =
+                fileBackedController(state) { request, _ ->
+                    uploadedPaths += request.attachments.single().sourcePath
+                    oneAttachmentUpload()
+                }
             try {
                 controller.retryMembers()
-                assertNull(
-                    controller.queueAttachments(
-                        listOf(video),
-                        caption = null,
-                        replyTarget = "e1".repeat(32),
-                        replyVersion = controller.replySelectionVersion,
-                    ),
-                )
-                assertTrue(controller.timeline.isEmpty())
+                val target = "e1".repeat(32)
+                val tooMany = List(ATTACHMENT_CHUNK_MAX_ITEMS + 1) { video }
+                assertNull(controller.queueAttachments(tooMany, null, replyTarget = target))
                 assertEquals(
-                    "the refusal names the size, not a draft conflict",
-                    AppText.Resource(dev.ipf.whitenoise.android.R.string.media_file_too_large),
+                    AppText.Resource(dev.ipf.whitenoise.android.R.string.media_album_too_large),
                     state.toast?.title,
                 )
-                assertTrue("a refused pick stays with its caller", checkNotNull(video.sourceFile).file.exists())
-                assertTrue(controller.queueAttachments(listOf(video), caption = null, replyTarget = null) != null)
+                state.clearToast()
+                val seeded = requireNotNull(controller.queueAttachments(listOf(video), null, replyTarget = target))
+                controller.uploadQueued(seeded)
+                assertEquals(listOf(videoFile.absolutePath), uploadedPaths)
+                assertEquals(CONFIRMED_MESSAGE_ID, controller.soleTimelineMessageId)
+                assertNull(state.toast)
+                awaitDeleted(videoFile)
             } finally {
                 finishMediaFixture(controller, state)
                 Dispatchers.resetMain()
@@ -551,35 +556,43 @@ class ConversationFileBackedMediaSendTest {
         return android.net.Uri.parse("content://$SENDER_PICKS_AUTHORITY/$name")
     }
 
-    /** A reply keeps picks in memory, so a large document is refused with the size notice, not a draft conflict. */
+    /** A large document reply is staged privately, sent from its path, and deleted once accepted. */
     @Test
-    fun composerReplyRefusesALargeDocumentWithTheSizeNotice() =
+    fun composerReplyStagesALargeDocumentAndDeletesItOnceSent() =
         runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            val state = mediaSendReconciliationAppState()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val state = scriptedMediaSendAppState(dispatcher, emptyDraftMarmot())
             val uri = scriptedDocument(state)
-            val controller = fileBackedController(state) { _, _ -> error("nothing is uploaded") }
-            val sender = composerSender(state, controller)
-            val rejected = CompletableDeferred<Unit>()
+            val uploaded = CompletableDeferred<String>()
+            val controller =
+                fileBackedController(state) { request, _ ->
+                    val path = request.attachments.single().sourcePath
+                    assertTrue(java.io.File(path).isFile)
+                    uploaded.complete(path)
+                    oneAttachmentUpload()
+                }
+            val accepted = CompletableDeferred<Unit>()
             try {
                 controller.retryMembers()
                 controller.replyingTo =
                     TimelineProjector
                         .toAppMessageRecord(projectedMediaMessage(1uL, mediaReference()))
                         .copy(messageIdHex = "e1".repeat(32))
-                sender.sendStagedAttachments(
+                composerSender(state, controller).sendStagedAttachments(
                     imageSlots = emptyList(),
                     documentUris = listOf(uri),
                     caption = "",
-                    onRejected = { rejected.complete(Unit) },
+                    onAccepted = { accepted.complete(Unit) },
                 )
-                rejected.await()
+                val staged = java.io.File(uploaded.await())
+                accepted.await()
                 assertEquals(
-                    AppText.Resource(dev.ipf.whitenoise.android.R.string.media_file_too_large),
-                    state.toast?.title,
+                    uploadSourcesDirectory(state.appContext.cacheDir).canonicalFile,
+                    staged.parentFile?.canonicalFile,
                 )
-                assertTrue(controller.timeline.isEmpty())
-                assertTrue(uploadSourcesDirectory(state.appContext.cacheDir).list().orEmpty().isEmpty())
+                assertNull(state.toast)
+                awaitDeleted(staged) { testScheduler.advanceUntilIdle() }
             } finally {
                 ScriptedPickProvider.picks.clear()
                 finishMediaFixture(controller, state)

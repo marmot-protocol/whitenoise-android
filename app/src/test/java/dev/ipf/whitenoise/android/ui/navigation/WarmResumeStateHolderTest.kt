@@ -280,7 +280,6 @@ class WarmResumeStateHolderTest {
                 chatId = GROUP_ID,
                 accountRef = ACCOUNT_REF,
                 runtimeGeneration = 4,
-                presentationKey = 0,
             ) { ConversationController(appState = state, initialGroup = selected.group) }
         processState.onTaskRemoved()
         assertNull(holder.selectedChat.value)
@@ -290,7 +289,6 @@ class WarmResumeStateHolderTest {
                 chatId = GROUP_ID,
                 accountRef = ACCOUNT_REF,
                 runtimeGeneration = 4,
-                presentationKey = 0,
             ) { ConversationController(appState = state, initialGroup = selected.group) }
         assertNotSame(retainedConversation, replacementConversation)
         holder.release()
@@ -372,7 +370,6 @@ class WarmResumeStateHolderTest {
             chatId = GROUP_ID,
             accountRef = accountRef,
             runtimeGeneration = 4,
-            presentationKey = 0,
         ) {
             ConversationController(
                 appState = state,

@@ -22,6 +22,7 @@ import dev.ipf.marmotkit.KeyPackageSlotStatusFfi
 import dev.ipf.whitenoise.android.ui.group.ChatEncryptionStatus
 import dev.ipf.whitenoise.android.ui.group.ChatEncryptionStatusSection
 import dev.ipf.whitenoise.android.ui.group.GroupMlsDiagnosticsPanel
+import dev.ipf.whitenoise.android.ui.settings.DeviceSecurityReadOutcome
 import dev.ipf.whitenoise.android.ui.settings.KEY_PACKAGES_CONTENT_TAG
 import dev.ipf.whitenoise.android.ui.settings.KeyPackagesContent
 import dev.ipf.whitenoise.android.ui.settings.SETTINGS_HOME_CONTENT_TAG
@@ -109,6 +110,7 @@ class QuantumSafeUiScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag(SETTINGS_HOME_CONTENT_TAG).captureRoboImage("src/test/snapshots/$name.png")
     }
 
+    /** Records Key packages for a device whose status holds a quantum-safe and a classical slot. */
     private fun captureKeyPackages(
         name: String,
         look: ShotsLook,
@@ -129,7 +131,7 @@ class QuantumSafeUiScreenshotTest : ShotsComposeTest() {
                 packages = inventory.map { it.record },
                 inventory = inventory,
                 relayEvents = relayEvents,
-                deviceSecurityStatus = status,
+                deviceStatus = DeviceSecurityReadOutcome(status, failed = false),
                 onBack = {},
                 onRefresh = {},
                 onRepublish = {},

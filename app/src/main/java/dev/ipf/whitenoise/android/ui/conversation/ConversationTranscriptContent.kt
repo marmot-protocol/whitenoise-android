@@ -100,10 +100,7 @@ internal fun ConversationTranscriptContent(
                     .takeIf { navigationState.searchOpen && it.isNotBlank() }
                     ?.let { ConversationSearchMarking(it, effectiveSearchMatchIds.toSet()) },
         ) {
-            agentActivity.ActivitySheet(
-                appState,
-                readOnly = transcript.list.rows.composerGate != ComposerGate.COMPOSER,
-            )
+            agentActivity.ActivitySheet(appState, readOnly = transcript.list.rows.composerGate != ComposerGate.COMPOSER)
             // The bottom chrome height moves every keyboard frame; the overlap it caps usually does not.
             val overlayPaddingState =
                 remember(timelineViewport, density, timelineUnderlayEnabled) {
@@ -131,6 +128,7 @@ internal fun ConversationTranscriptContent(
                 persistentNotice = {
                     ChatTopNotices(controller, appState, navigationState, transcript.list.renderedTimeline)
                 },
+                composerOverlap = overlayPadding,
             ) {
                 ConversationTranscriptBody(transcript, overlayPaddingState, capsuleReveal)
                 conversationAccountRef?.let { keptAccountRef ->
