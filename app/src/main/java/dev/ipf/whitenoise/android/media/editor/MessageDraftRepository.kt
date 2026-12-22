@@ -49,6 +49,19 @@ internal class MessageDraftRepository(
             }
         }
 
+    /**
+     * Reads the draft with the inline bodies of [attachmentIds] only, for finding one attachment by id. Every other
+     * inline attachment comes back body-less, so its result must never be shown, sent or saved as the whole draft.
+     */
+    suspend fun draftWithBodiesOf(
+        accountRef: String,
+        groupIdHex: String,
+        attachmentIds: Set<String>,
+    ): Result<MessageDraftFfi?> =
+        withContext(ioDispatcher) {
+            authoritativeDraft(gateway, accountRef, groupIdHex, InlineBodies.Only(attachmentIds))
+        }
+
     @Suppress("TooGenericExceptionCaught") // FFI failures are returned; cancellation must retain structured semantics.
     suspend fun summaries(accountRef: String): Result<List<MessageDraftSummaryFfi>> =
         withContext(ioDispatcher) {
@@ -78,7 +91,7 @@ internal class MessageDraftRepository(
     ): MessageDraftMutationResult =
         mutate(accountRef, groupIdHex) {
             val trimmedIncoming = incoming.trim()
-            val base = gateway.readRevisioned(accountRef, groupIdHex, hydrateInline = false)
+            val base = gateway.readRevisioned(accountRef, groupIdHex, InlineBodies.None)
             if (trimmedIncoming.isEmpty()) return@mutate MessageDraftMutationResult.Success(base.draft)
             val current = base.draft
             val merged =
@@ -90,7 +103,10 @@ internal class MessageDraftRepository(
             saveDraftText(gateway, accountRef, groupIdHex, merged, base)
         }
 
-    /** Appends [attachment] inline; an id the draft already holds is a duplicate. */
+    /**
+     * Appends [attachment] inline; an id the draft already holds is a duplicate. Reads no other attachment's body:
+     * the ones already held are retained by identity.
+     */
     suspend fun addAttachment(
         accountRef: String,
         groupIdHex: String,
@@ -98,7 +114,7 @@ internal class MessageDraftRepository(
         pendingSession: EditorAttachmentSession? = null,
     ): MessageDraftMutationResult =
         mutate(accountRef, groupIdHex, attachmentOnly = true) {
-            val base = gateway.readRevisioned(accountRef, groupIdHex)
+            val base = gateway.readRevisioned(accountRef, groupIdHex, InlineBodies.None)
             val current = base.draft
             if (current?.mediaAttachments.orEmpty().any { it.id == attachment.id }) {
                 return@mutate MessageDraftMutationResult.DuplicateAttachment
@@ -119,7 +135,7 @@ internal class MessageDraftRepository(
             )
         }
 
-    /** Replaces one attachment in place while it still matches [expectedDigest]. */
+    /** Replaces one attachment in place while it still matches [expectedDigest], reading only that one's body. */
     suspend fun replaceAttachment(
         accountRef: String,
         groupIdHex: String,
@@ -134,7 +150,7 @@ internal class MessageDraftRepository(
             ) {
                 return@mutate MessageDraftMutationResult.InvalidEditorSession
             }
-            val base = gateway.readRevisioned(accountRef, groupIdHex)
+            val base = gateway.readRevisioned(accountRef, groupIdHex, InlineBodies.Only(setOf(attachmentId)))
             val current = base.draft
             val currentAttachments =
                 current?.mediaAttachments
@@ -161,7 +177,10 @@ internal class MessageDraftRepository(
             )
         }
 
-    /** Removes one attachment, deleting the draft when nothing else remains in it. */
+    /**
+     * Removes one attachment, deleting the draft when nothing else remains in it. Reads that attachment's body only
+     * to check [expectedDigest], and no other.
+     */
     @Suppress("TooGenericExceptionCaught") // FFI gateways can surface unchecked failures; cancellation is rethrown.
     suspend fun removeAttachment(
         accountRef: String,
@@ -170,7 +189,8 @@ internal class MessageDraftRepository(
         expectedDigest: String? = null,
     ): MessageDraftMutationResult =
         mutate(accountRef, groupIdHex, attachmentOnly = true) {
-            val base = gateway.readRevisioned(accountRef, groupIdHex)
+            val checked = if (expectedDigest != null) InlineBodies.Only(setOf(attachmentId)) else InlineBodies.None
+            val base = gateway.readRevisioned(accountRef, groupIdHex, checked)
             val current = base.draft
             val attachments = current?.mediaAttachments ?: return@mutate MessageDraftMutationResult.MissingAttachment
             val target =
@@ -377,7 +397,7 @@ internal class MessageDraftCoordinatedOperations(
         withContext(ioDispatcher) {
             draftLocks.withLock(DraftKey(accountRef, groupIdHex)) {
                 runDraftMutation {
-                    val base = gateway.readRevisioned(accountRef, groupIdHex, hydrateInline = false)
+                    val base = gateway.readRevisioned(accountRef, groupIdHex, InlineBodies.None)
                     val current = base.draft
                     if (current != null && current.content == receipt?.proposedContent) {
                         MessageDraftMutationResult.Success(current)
@@ -452,7 +472,7 @@ private fun deleteDraft(
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (cause: Exception) {
-        val authoritative = authoritativeDraft(gateway, accountRef, groupIdHex, hydrateInline = false)
+        val authoritative = authoritativeDraft(gateway, accountRef, groupIdHex)
         if (authoritative.isSuccess && authoritative.getOrNull() == null) {
             MessageDraftMutationResult.Success(draft = null)
         } else {
@@ -469,7 +489,7 @@ private fun saveDraftText(
     content: String,
     alreadyRead: RevisionedMessageDraft? = null,
 ): MessageDraftMutationResult {
-    val base = alreadyRead ?: gateway.readRevisioned(accountRef, groupIdHex, hydrateInline = false)
+    val base = alreadyRead ?: gateway.readRevisioned(accountRef, groupIdHex, InlineBodies.None)
     val current = base.draft
     val deleteEmpty =
         content.isBlank() &&
@@ -492,7 +512,7 @@ private fun saveDraftText(
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (cause: Exception) {
-        val authoritativeResult = authoritativeDraft(gateway, accountRef, groupIdHex, hydrateInline = false)
+        val authoritativeResult = authoritativeDraft(gateway, accountRef, groupIdHex)
         val authoritative = authoritativeResult.getOrNull()
         val committed =
             if (deleteEmpty) {

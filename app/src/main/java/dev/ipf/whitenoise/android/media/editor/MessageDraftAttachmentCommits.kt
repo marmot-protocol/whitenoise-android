@@ -6,7 +6,8 @@ import kotlinx.coroutines.CancellationException
 
 /**
  * Writes an attachment change against [base] and settles its editor session against what was saved. A re-read after
- * any non-cancellation gateway failure resolves whether the write committed.
+ * any non-cancellation gateway failure resolves whether the write committed, reading only the changed attachment's
+ * body. The result's other inline attachments carry the bodies [base] read, which may be empty.
  */
 @Suppress("TooGenericExceptionCaught")
 internal fun commitDraftAttachmentMutation(
@@ -45,7 +46,8 @@ internal fun commitDraftAttachmentMutation(
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (cause: Exception) {
-        val reread = authoritativeDraft(gateway, accountRef, groupIdHex).getOrNull()
+        val changedBody = InlineBodies.Only(setOf(changedAttachment.id))
+        val reread = authoritativeDraft(gateway, accountRef, groupIdHex, changedBody).getOrNull()
         val committed =
             reread?.mediaAttachments?.any {
                 it.id == changedAttachment.id && it.editorDigest() == changedDigest
@@ -70,6 +72,7 @@ internal fun commitDraftAttachmentMutation(
     }
 }
 
+/** Promotes the editor session when [saved] holds the changed attachment's bytes, and fails the mutation otherwise. */
 private fun finishAttachmentCommit(
     editorSessions: EditorSessionStore,
     accountRef: String,

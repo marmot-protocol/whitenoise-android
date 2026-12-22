@@ -278,7 +278,7 @@ internal class PhotoDraftStager(
                 MessageDraftMutationResult.DuplicateAttachment -> {
                     val reread =
                         drafts
-                            .draft(accountRef, groupIdHex)
+                            .draftWithBodiesOf(accountRef, groupIdHex, setOf(attachmentId))
                             .getOrNull()
                             ?.mediaAttachments
                             ?.firstOrNull { it.id == attachmentId }
@@ -385,7 +385,10 @@ internal class PhotoDraftStager(
         )
     }
 
-    /** The draft's existing attachment matching [candidateIds], recovered in [domain], or null when absent. */
+    /**
+     * The draft's existing attachment matching [candidateIds], recovered in [domain], or null when absent. Reads
+     * only the candidates' bodies, so a pick never rereads the photos already in the draft.
+     */
     private suspend fun findExisting(
         attachmentId: String,
         accountRef: String,
@@ -393,7 +396,7 @@ internal class PhotoDraftStager(
         domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
         candidateIds: Set<String> = setOf(attachmentId),
     ): PhotoDraftStageResult? {
-        val currentResult = drafts.draft(accountRef, groupIdHex)
+        val currentResult = drafts.draftWithBodiesOf(accountRef, groupIdHex, candidateIds)
         if (currentResult.isFailure) return PhotoDraftStageResult.DraftUnavailable
         val existing =
             currentResult
