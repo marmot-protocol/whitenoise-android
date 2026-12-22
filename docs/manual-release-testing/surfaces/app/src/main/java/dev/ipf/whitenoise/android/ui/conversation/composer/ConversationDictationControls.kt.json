@@ -276,6 +276,14 @@
         ]
       },
       {
+        "surface": "One live announcement for a blocked send while recovery status stays accessible",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
+        "anchor": "announceStatusChanges = state.announcesStatusChanges",
+        "test_ids": [
+          "CON-034"
+        ]
+      },
+      {
         "surface": "R.string.explanation_conversation_dictation_paste",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
         "anchor": "R.string.explanation_conversation_dictation_paste",

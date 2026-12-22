@@ -3,12 +3,15 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 import android.content.Context
 import android.speech.SpeechRecognizer
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -18,6 +21,7 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -44,6 +48,13 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.ConversationDictationTimeoutHandle
 import dev.ipf.whitenoise.android.audio.toConversationDictationFailure
+import dev.ipf.whitenoise.android.state.AppText
+import dev.ipf.whitenoise.android.state.NoticeOwner
+import dev.ipf.whitenoise.android.state.TransientNoticeKind
+import dev.ipf.whitenoise.android.state.TransientNotices
+import dev.ipf.whitenoise.android.ui.common.GLOBAL_TRANSIENT_NOTICE_TAG
+import dev.ipf.whitenoise.android.ui.common.TopNoticeRegion
+import dev.ipf.whitenoise.android.ui.common.rememberTopNoticeSlot
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -332,6 +343,57 @@ class ConversationDictationPersistentControlTest {
             assertTrue(fixture.controller.state is ConversationDictationState.Idle)
         }
 
+    /** A blocked send uses one live region while retaining accessible recovery commands. */
+    @Test
+    fun blockedSendAnnouncesThroughPillWhileRecoveryStaysAccessible() {
+        val notices = TransientNotices { NoticeOwner(ACCOUNT, 1) }
+        val floating = mutableStateOf(true)
+        val fixture =
+            fixture(
+                TextFieldValue("Draft", TextRange(5)),
+                draftWritesAvailable = false,
+                onSendBlocked = {
+                    notices.publish(
+                        AppText.Resource(R.string.dictation_send_blocked),
+                        null,
+                        TransientNoticeKind.Information,
+                    )
+                },
+            )
+        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.draft)
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                Column {
+                    TopNoticeRegion(rememberTopNoticeSlot(overlayInformation = true), notice = notices.transient)
+                    val state = fixture.controller.state
+                    if (floating.value) {
+                        ConversationDictationPersistentControl(state, fixture.controller)
+                    } else {
+                        ConversationDictationCompactActions(state, fixture.controller)
+                    }
+                }
+            }
+        }
+        composeRule.onNodeWithContentDescription("Send").performClick()
+        composeRule.runOnIdle { fixture.platform.listener.onResult("dictated words") }
+        assertEquals("Draft", fixture.draft.text)
+        val failure = fixture.controller.state as ConversationDictationState.Failed
+        assertEquals("dictated words", failure.retainedTranscript)
+
+        val liveRegion = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+        val blocked = ApplicationProvider.getApplicationContext<Context>().getString(R.string.dictation_send_blocked)
+        composeRule.onNodeWithTag(GLOBAL_TRANSIENT_NOTICE_TAG).assert(liveRegion)
+        composeRule.onAllNodes(liveRegion, useUnmergedTree = true).assertCountEquals(1)
+        composeRule.assertAccessibleRecovery(APP_DICTATION_CONTROL_TAG, blocked)
+
+        composeRule.runOnIdle { floating.value = false }
+        composeRule.onAllNodes(liveRegion, useUnmergedTree = true).assertCountEquals(1)
+        composeRule.assertAccessibleRecovery(COMPOSER_DICTATION_COMPACT_ACTIONS_TAG, blocked)
+        composeRule.runOnIdle { notices.dismiss(notices.transient) }
+        composeRule.onAllNodes(liveRegion, useUnmergedTree = true).assertCountEquals(0)
+        composeRule.assertAccessibleRecovery(COMPOSER_DICTATION_COMPACT_ACTIONS_TAG, blocked)
+    }
+
     /** Recognized text is recovered automatically without sending another writer's edits. */
     @Test
     fun blockedSendAutomaticallyRecoversIntoChangedDraftWithoutSending() {
@@ -450,6 +512,7 @@ class ConversationDictationPersistentControlTest {
     fun unsavedIncompleteSendFailureHasNoPartialSendConfirmation() =
         assertIncompleteSendFailureControls(ConversationDictationFailure.NoMatch, R.string.dictation_no_speech)
 
+    /** A failure without a notice exposes both its status and the cause on the recovery control. */
     private fun assertIncompleteSendFailureControls(
         cause: ConversationDictationFailure,
         causeRes: Int,
@@ -475,9 +538,10 @@ class ConversationDictationPersistentControlTest {
         val status =
             context.getString(R.string.dictation_send_blocked) + " · " +
                 context.getString(causeRes)
-        composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).assert(
-            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, status),
-        )
+        composeRule
+            .onNodeWithTag(APP_DICTATION_CONTROL_TAG)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, status))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
         composeRule.onNodeWithContentDescription(transcriptPasteLabel).assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Retry send").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Dismiss").assertIsDisplayed()
@@ -742,12 +806,25 @@ private fun ConversationDictationPersistentControlTest.render(
     }
 }
 
+/** Checks that the controls remain understandable and actionable after a notice. */
+private fun ComposeContentTestRule.assertAccessibleRecovery(
+    tag: String,
+    status: String,
+) {
+    onNodeWithTag(tag).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, status))
+    onNodeWithContentDescription("Retry send").assertHasClickAction().assertIsEnabled()
+    onNodeWithContentDescription("Dismiss").assertHasClickAction().assertIsEnabled()
+}
+
+/** Supplies a real dictation controller with fake capture, transport and draft storage. */
 private fun fixture(
     initial: TextFieldValue,
     deferActivityReadiness: Boolean = false,
     deliveryScope: CoroutineScope? = null,
     send: suspend (ConversationDictationSendRequest) -> Boolean = { false },
     onDraftRead: () -> Unit = {},
+    draftWritesAvailable: Boolean = true,
+    onSendBlocked: (() -> Unit)? = null,
 ): Fixture {
     val platform = FakePlatform(deferActivityReadiness)
     var draft = initial
@@ -760,7 +837,7 @@ private fun fixture(
                 ConversationDictationDraftSnapshot(draft, revision)
             },
             writeDraft = { _, _, expected, value ->
-                if (expected != revision) {
+                if (!draftWritesAvailable || expected != revision) {
                     null
                 } else {
                     draft = value
@@ -772,6 +849,7 @@ private fun fixture(
             markProviderDisclosureAccepted = {},
             targetValidationScope = deliveryScope,
             sendTranscriptIfOriginUnchanged = send,
+            onSendBlocked = onSendBlocked,
             scheduleTimeout = { _, _ -> ConversationDictationTimeoutHandle {} },
         )
     return Fixture(
