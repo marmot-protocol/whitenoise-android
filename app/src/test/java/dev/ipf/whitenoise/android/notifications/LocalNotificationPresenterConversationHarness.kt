@@ -12,13 +12,11 @@ import androidx.core.app.Person
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.NotificationTrafficClassFfi
 import dev.ipf.marmotkit.NotificationTriggerFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.StateRecords
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -241,43 +239,19 @@ abstract class LocalNotificationPresenterConversationHarness {
         return conversation
     }
 
+    /** Supplies a named one-member conversation with no latest message for shortcut publishing. */
     internal fun chatListItem(
         groupId: String,
         name: String,
     ): ChatListItem =
         ChatListItem(
             group =
-                AppGroupRecordFfi(
-                    selfMembership = SelfMembershipFfi.MEMBER,
+                StateRecords.groupRecord(
                     groupIdHex = groupId,
-                    protocolProfile = dev.ipf.marmotkit.AppProtocolProfileFfi.LEGACY,
-                    profilePresent = false,
                     endpoint = "endpoint-$groupId",
                     name = name,
-                    description = "",
-                    admins = emptyList(),
-                    relays = emptyList(),
                     nostrGroupIdHex = "nostr-$groupId",
-                    avatarUrl = null,
-                    avatarDim = null,
-                    avatarThumbhash = null,
-                    imageHashHex = null,
                     encryptedMedia = encryptedMedia(),
-                    archived = false,
-                    pendingConfirmation = false,
-                    unrecoverable = false,
-                    welcomerAccountIdHex = null,
-                    viaWelcomeMessageIdHex = null,
-                    disappearingMessageSecs = 0uL,
-                    leaveRequestPending = false,
-                    leaveRequestedAtMs = null,
-                    leaveBlocked = false,
-                    disbanding = false,
-                    disbanded = false,
-                    reinitialized = false,
-                    successorGroupIdHex = null,
-                    successorStatus = null,
-                    disbandRequest = null,
                 ),
             latest = null,
             otherMemberAccount = null,
@@ -285,20 +259,12 @@ abstract class LocalNotificationPresenterConversationHarness {
             memberSnapshot = null,
         )
 
+    /** Keeps the fixed Blossom endpoint on the group record used by notification shortcuts. */
     internal fun encryptedMedia() =
-        AppGroupEncryptedMediaComponentFfi(
-            componentId = 0x8008u,
-            component = "marmot.group.encrypted-media.v1",
-            required = true,
-            version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
-            mediaFormat = "encrypted-media-v1",
-            allowedLocatorKinds = listOf("blossom-v1"),
+        StateRecords.encryptedMedia(
             defaultBlobEndpoints =
                 listOf(
-                    AppBlobEndpointFfi(
-                        locatorKind = "blossom-v1",
-                        baseUrl = "https://blossom.primal.net",
-                    ),
+                    AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net"),
                 ),
         )
 
