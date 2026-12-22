@@ -155,7 +155,8 @@ private fun KeyPackagesScreenForAccount(
     val scope = rememberCoroutineScope()
     var inventory by remember { mutableStateOf<List<AccountKeyPackageInventoryEntryFfi>>(emptyList()) }
     var relayEvents by remember { mutableStateOf<List<AccountKeyPackageRelayEventFfi>>(emptyList()) }
-    var deviceSecurityStatus by remember { mutableStateOf<DeviceSecurityStatusFfi?>(null) }
+    // Without an account no read ever starts, so the readiness is unavailable from the start and never "checking".
+    var deviceStatus by remember { mutableStateOf(NoDeviceStatus.takeIf { accountRef == null }) }
     var loading by remember { mutableStateOf(false) }
     var working by remember { mutableStateOf(false) }
     var loaded by remember { mutableStateOf(false) }
@@ -169,7 +170,7 @@ private fun KeyPackagesScreenForAccount(
             val loadedSnapshot =
                 loadKeyPackagesSnapshot(
                     refreshFromNetwork,
-                    deviceSecurityStatus,
+                    deviceStatus?.status,
                     loadKeyPackages,
                     loadDeviceSecurityStatus,
                     loadRelayEvents,
@@ -178,7 +179,7 @@ private fun KeyPackagesScreenForAccount(
                 inventory = it
                 loaded = true
             }
-            deviceSecurityStatus = loadedSnapshot.status.status
+            deviceStatus = loadedSnapshot.status
             loadedSnapshot.events.onSuccess { relayEvents = it }
             refreshFailed = loadedSnapshot.failed
         } finally {
@@ -196,7 +197,7 @@ private fun KeyPackagesScreenForAccount(
         packages = records,
         inventory = inventory,
         relayEvents = relayEvents,
-        deviceSecurityStatus = deviceSecurityStatus,
+        deviceStatus = deviceStatus,
         onBack = onBack,
         onRefresh = { scope.launch { reload(refreshFromNetwork = true) } },
         onRepublish = {
@@ -292,7 +293,7 @@ private fun launchKeyPackageDeletion(
     }
 }
 
-/** Publication controls and real inventory in the prototype's Published and Retained Local Material groups. */
+/** This device's readiness first, then publication controls and the rest of the account's inventory. */
 @Composable
 @Suppress("LongMethod")
 internal fun KeyPackagesContent(
@@ -316,11 +317,11 @@ internal fun KeyPackagesContent(
                     },
             )
         },
-    deviceSecurityStatus: DeviceSecurityStatusFfi? = null,
+    deviceStatus: DeviceSecurityReadOutcome? = null,
 ) {
     val presentation =
-        remember(inventory, deviceSecurityStatus) {
-            buildKeyPackagesPresentation(inventory, deviceSecurityStatus)
+        remember(inventory, deviceStatus) {
+            buildKeyPackagesPresentation(inventory, deviceStatus?.status)
         }
     SettingsScaffold(
         title = stringResource(R.string.key_packages),
@@ -345,8 +346,10 @@ internal fun KeyPackagesContent(
         },
     ) {
         SettingsList {
-            item { SettingsSection(stringResource(R.string.publishing)) }
-            item(key = "search.KeyPackages.publishing") { PublishingActions(state, onRepublish, onPublishNew) }
+            item { SettingsSection(stringResource(R.string.key_package_current_slots)) }
+            item {
+                KeyPackageDeviceReadinessRow(keyPackageDeviceReadiness(deviceStatus, state.showLoadingIndicator))
+            }
             if (state.showLoadingIndicator) {
                 item {
                     Column(Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)) {
@@ -368,6 +371,9 @@ internal fun KeyPackagesContent(
             if (state.showRefreshError) {
                 item { SettingsExplainer(stringResource(R.string.key_packages_refresh_failed_preserved)) }
             }
+            currentDeviceKeyPackageItems(presentation, state.packageActionsEnabled, onDelete)
+            item { SettingsSection(stringResource(R.string.publishing)) }
+            item(key = "search.KeyPackages.publishing") { PublishingActions(state, onRepublish, onPublishNew) }
             keyPackageInventoryItems(state, presentation, relayEvents, onDelete)
         }
     }

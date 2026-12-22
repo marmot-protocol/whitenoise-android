@@ -2,8 +2,14 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -14,11 +20,15 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountKeyPackageFfi
+import dev.ipf.marmotkit.DeviceSecurityStatusFfi
+import dev.ipf.marmotkit.KeyPackageSlotStatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,7 +42,10 @@ class KeyPackagesContentTest {
     val composeRule = createComposeRule()
     private val app = ApplicationProvider.getApplicationContext<android.content.Context>()
 
-    @Test fun retainedLocalMaterialIsNotPresentedAsPublishedOrDeletable() {
+    /** Local-only material is listed apart from published packages and offers no relay deletion. */
+    @Test
+    @Config(qualifiers = "w360dp-h2400dp-mdpi")
+    fun retainedLocalMaterialIsNotPresentedAsPublishedOrDeletable() {
         val published =
             keyPackage(
                 keyPackageId = "stable-package-slot",
@@ -138,12 +151,101 @@ class KeyPackagesContentTest {
         composeRule.runOnIdle { assertEquals(1, calls) }
     }
 
+    /** Only a published, account-backed quantum-safe slot reads as ready, every other case says why not. */
+    @Test fun deviceReadinessNeverClaimsMoreThanTheStatusProves() {
+        val ready = DeviceSecurityReadOutcome(deviceStatus(slot()), failed = false)
+        val missing = DeviceSecurityReadOutcome(status = null, failed = false)
+        val failed = DeviceSecurityReadOutcome(status = null, failed = true)
+        val cases =
+            listOf(
+                Triple(null, true, KeyPackageDeviceReadiness.Checking),
+                Triple(null, false, KeyPackageDeviceReadiness.Checking),
+                Triple(failed, true, KeyPackageDeviceReadiness.Checking),
+                Triple(failed, false, KeyPackageDeviceReadiness.Failed),
+                Triple(missing, false, KeyPackageDeviceReadiness.Unavailable),
+                Triple(ready, false, KeyPackageDeviceReadiness.Ready),
+                Triple(ready, true, KeyPackageDeviceReadiness.Ready),
+            ) +
+                listOf(
+                    deviceStatus(),
+                    deviceStatus(slot(published = false)),
+                    deviceStatus(slot(accountKey = null)),
+                    deviceStatus(slot(ciphersuite = 0x0001u)),
+                ).map { status ->
+                    val read = DeviceSecurityReadOutcome(status, failed = false)
+                    Triple(read, false, KeyPackageDeviceReadiness.NotPublished)
+                }
+        cases.forEach { (read, loading, expected) ->
+            assertEquals("$read loading=$loading", expected, keyPackageDeviceReadiness(read, loading))
+        }
+    }
+
+    /** The device's answer comes before the publishing actions, and screen readers get it as one announced node. */
+    @Test fun deviceReadinessLeadsAndPublishingStaysReachable() {
+        var actions = 0
+        render(
+            packages = listOf(keyPackage("other-slot", eventIdHex = "ab".repeat(32), relay = true)),
+            deviceStatus = DeviceSecurityReadOutcome(deviceStatus(slot()), failed = false),
+            onAction = { actions++ },
+        )
+        val readiness = composeRule.onNodeWithTag("key_packages.device_readiness")
+        readiness
+            .assert(hasText(app.getString(R.string.quantum_safe_ready)))
+            .assert(hasText(app.getString(R.string.key_package_device_ready_detail)))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        composeRule.onNodeWithText(app.getString(R.string.key_package_device_help)).assertExists()
+        val republish = composeRule.onNodeWithText(app.getString(R.string.republish))
+        assertTrue(readiness.getBoundsInRoot().top < republish.getBoundsInRoot().top)
+        republish.performClick()
+        composeRule.onNodeWithTag("key_packages.publish").performClick()
+        composeRule.runOnIdle { assertEquals(2, actions) }
+        composeRule.onNodeWithText(app.getString(R.string.key_package_other_relay)).assertExists()
+        composeRule.onNodeWithContentDescription(app.getString(R.string.delete_key_package)).assertExists()
+    }
+
+    /** An account still being set up is not active, so nothing is read and the page must not claim to be checking. */
+    @Test fun deviceReadinessIsUnavailableWithoutAnActiveAccount() {
+        val appState = UiOtherFixtures.appState(app, activeAccountRef = null)
+        composeRule.setUiOtherContent {
+            Surface { KeyPackagesScreen(appState, onBack = {}, loadKeyPackages = { error("nothing to load") }) }
+        }
+        composeRule
+            .onNodeWithTag("key_packages.device_readiness")
+            .assert(hasText(app.getString(R.string.key_package_device_unavailable)))
+        composeRule.onNodeWithText(app.getString(R.string.key_package_device_checking)).assertDoesNotExist()
+    }
+
+    /** One device status holding [slots]. */
+    private fun deviceStatus(vararg slots: KeyPackageSlotStatusFfi) =
+        DeviceSecurityStatusFfi(
+            deviceGroup = null,
+            accountPqKeyHashHex = "ee".repeat(32),
+            keyPackageSlots = slots.toList(),
+        )
+
+    /** A published quantum-safe slot unless a case takes one of its proofs away. */
+    private fun slot(
+        ciphersuite: UShort = 0x0020u,
+        published: Boolean = true,
+        accountKey: String? = "ee".repeat(32),
+    ) = KeyPackageSlotStatusFfi(
+        ciphersuite = ciphersuite,
+        primary = false,
+        slotIdHex = "11".repeat(16),
+        published = published,
+        eventIdHex = "cd".repeat(32),
+        publishedAt = 1_700_000_000uL,
+        replacementPending = false,
+        accountPqKeyHashHex = accountKey,
+    )
+
     /** Composes the surface under test with the given fixture. */
     private fun render(
         packages: List<AccountKeyPackageFfi>,
         onDelete: (AccountKeyPackageFfi) -> Unit = {},
         working: Boolean = false,
         searchTarget: String? = null,
+        deviceStatus: DeviceSecurityReadOutcome? = null,
         onAction: () -> Unit = {},
     ) {
         composeRule.setUiOtherContent {
@@ -166,6 +268,7 @@ class KeyPackagesContentTest {
                         onRepublish = onAction,
                         onPublishNew = onAction,
                         onDelete = onDelete,
+                        deviceStatus = deviceStatus,
                     )
                 }
             }

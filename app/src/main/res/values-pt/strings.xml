@@ -578,7 +578,7 @@
     <string name="settings">Configurações</string>
     <string name="account">Perfil</string>
     <string name="key_packages">Gerenciamento de pacotes de chaves</string>
-    <string name="key_packages_settings_subtitle">Pacotes de chaves publicados e rotação</string>
+    <string name="key_packages_settings_subtitle">Verifique se este dispositivo está pronto para conversas com segurança quântica</string>
     <string name="notifications">Notificações</string>
     <string name="require_app_unlock">Bloqueio do app</string>
     <string name="app_lock_delay_immediately">Imediatamente</string>
@@ -633,6 +633,7 @@
     <string name="seed_fixture_no_groups">Esta conta não tem conversas para preencher.</string>
     <string name="seed_fixture_stopped">Parado · %1$d de %2$d enviadas</string>
     <string name="developer_testing_only_detail">Pode expor informações técnicas e alterar o comportamento do app.</string>
+    <string name="review_demo_warning">Apenas para testes. Cria um segundo perfil e envia eventos reais aos seus relays.</string>
     <string name="developer_debugging">Depuração</string>
     <string name="diagnostics">Diagnóstico</string>
     <string name="diagnostics_settings_subtitle">Integridade do relé e componentes internos do MLS</string>
@@ -2330,9 +2331,9 @@
     <string name="profile_lightning_address">Endereço Lightning</string>
     <string name="profile_image_failed">Não foi possível carregar esta imagem. Escolha outra imagem ou tente novamente.</string>
     <string name="profile_publish_failed">Não foi possível salvar o perfil. Tente novamente.</string>
-    <string name="developer_republish_help">Republica o material local atual sem rotacionar.</string>
+    <string name="developer_republish_help">Envia de novo aos seus relays os pacotes de chaves atuais deste dispositivo. Nada neles muda.</string>
     <string name="developer_publish_new">Publicar novo pacote de chaves</string>
-    <string name="developer_rotate_help">Cria novo material para convites futuros. O existente é mantido.</string>
+    <string name="developer_rotate_help">Cria um novo pacote de chaves e o publica para convites futuros. Os existentes são mantidos.</string>
     <string name="developer_not_published">Nenhum pacote de chaves publicado. Publique um para receber convites de grupo.</string>
     <string name="developer_seen_on">Visto em</string>
     <string name="developer_delete_package">Excluir pacote de chaves</string>

@@ -5,6 +5,14 @@
     <string name="quantum_safe_badge">Quantensicher</string>
     <string name="classical_badge">Klassisch</string>
     <string name="key_package_current_slots">Dieses Gerät</string>
+    <string name="key_package_device_checking">Dieses Gerät wird geprüft…</string>
+    <string name="key_package_device_ready_detail">Andere können dieses Gerät in quantensichere Chats einladen.</string>
+    <string name="key_package_device_not_published">Kein quantensicheres Schlüsselpaket veröffentlicht</string>
+    <string name="key_package_device_not_published_detail">Andere können dieses Gerät erst in quantensichere Chats einladen, wenn eines veröffentlicht ist.</string>
+    <string name="key_package_device_unavailable">Gerätestatus nicht verfügbar</string>
+    <string name="key_package_device_failed">Dieses Gerät konnte nicht geprüft werden</string>
+    <string name="key_package_device_refresh_detail">Aktualisiere, um erneut zu prüfen.</string>
+    <string name="key_package_device_help">Ein veröffentlichtes Schlüsselpaket gilt nur für neue Einladungen. Bestehende Chats werden dadurch nicht umgestellt. Um einen Chat zu prüfen, öffne ihn und tippe auf seinen Namen. Dort wird quantensichere Verschlüsselung angezeigt, wenn der Chat sie nutzt.</string>
     <string name="key_package_other_relay">Weitere Schlüsselpakete</string>
     <string name="key_package_status_published">Veröffentlicht</string>
     <string name="key_package_status_not_published">Nicht veröffentlicht</string>

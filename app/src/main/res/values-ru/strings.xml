@@ -618,7 +618,7 @@
     <string name="settings">Настройки</string>
     <string name="account">Профиль</string>
     <string name="key_packages">Управление пакетами ключей</string>
-    <string name="key_packages_settings_subtitle">Опубликованные пакеты ключей и ротация</string>
+    <string name="key_packages_settings_subtitle">Проверить, готово ли это устройство к квантово-безопасным чатам</string>
     <string name="notifications">Уведомления</string>
     <string name="require_app_unlock">Блокировка приложения</string>
     <string name="app_lock_delay_immediately">Сразу</string>
@@ -673,6 +673,7 @@
     <string name="seed_fixture_no_groups">В этом аккаунте нет чатов для заполнения.</string>
     <string name="seed_fixture_stopped">Остановлено · отправлено %1$d из %2$d</string>
     <string name="developer_testing_only_detail">Может раскрыть технические сведения и изменить поведение приложения.</string>
+    <string name="review_demo_warning">Только для тестирования. Создаёт второй профиль и отправляет настоящие события на ваши реле.</string>
     <string name="developer_debugging">Отладка</string>
     <string name="diagnostics">Диагностика</string>
     <string name="diagnostics_settings_subtitle">Состояние реле и внутреннее устройство MLS</string>
@@ -2426,9 +2427,9 @@
     <string name="profile_lightning_address">Lightning-адрес</string>
     <string name="profile_image_failed">Не удалось загрузить это изображение. Выберите другое изображение или повторите попытку.</string>
     <string name="profile_publish_failed">Ваш профиль не удалось сохранить. Проверьте свои данные и повторите попытку.</string>
-    <string name="developer_republish_help">Повторно публикует текущий локальный материал без ротации.</string>
+    <string name="developer_republish_help">Повторно отправляет на ваши реле текущие пакеты ключей этого устройства. Сами пакеты не меняются.</string>
     <string name="developer_publish_new">Опубликовать новый пакет ключей</string>
-    <string name="developer_rotate_help">Создаёт новый материал для будущих приглашений. Существующий сохраняется.</string>
+    <string name="developer_rotate_help">Создаёт новый пакет ключей и публикует его для будущих приглашений. Существующие сохраняются.</string>
     <string name="developer_not_published">Пакет ключей не опубликован. Опубликуйте его, чтобы получать приглашения в группы.</string>
     <string name="developer_seen_on">Видел на</string>
     <string name="developer_delete_package">Удалить пакет ключей</string>
