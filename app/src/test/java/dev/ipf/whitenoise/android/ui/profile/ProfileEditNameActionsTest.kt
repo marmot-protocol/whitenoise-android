@@ -77,7 +77,7 @@ class ProfileEditNameActionsTest {
                 {},
                 { cached },
                 { awaitCancellation() },
-                { true },
+                publishProfile = { it },
                 resolveAddress = { account },
                 resolveLightning = { true },
             )

@@ -664,6 +664,7 @@ class WhiteNoiseAppState private constructor(
     /** Publishes a runtime, invalidates obsolete permission work, and seeds synchronization for retained accounts. */
     private fun publishMarmotRuntime(runtime: AppMarmotRuntime) {
         if (marmotRuntime !== runtime) {
+            profileSave.clear()
             profileGroupInvites.clear()
             AvatarImageLoader.clearStoredAvatars()
             network.invalidateRelayHealth()
@@ -681,6 +682,7 @@ class WhiteNoiseAppState private constructor(
     /** Clears only the runtime that failed and immediately fences its permission callbacks. */
     private fun clearMarmotRuntime(runtime: AppMarmotRuntime) {
         if (marmotRuntime !== runtime) return
+        profileSave.clear()
         profileGroupInvites.clear()
         chatMuteOwner.upgrades.endBootstrap()
         StartupDiagnostics.unbindNative(runtime.marmot)
@@ -1625,6 +1627,7 @@ class WhiteNoiseAppState private constructor(
     // the epoch moved, so a job that resolves after a switch can't write the
     // old account's data back into the just-cleared caches.
     internal val profileCacheLifetime = StalenessGuard()
+    internal val profileSave = AppProfileSave(this) { marmotRuntime }
     private val mediaUploadSessionLifetime = StalenessGuard()
     internal val notificationJob = NotificationJobSlot()
 
@@ -2129,6 +2132,7 @@ class WhiteNoiseAppState private constructor(
     /** Retires observation tickets whenever destructive recovery replaces the runtime generation. */
     private fun applyDestructiveWipeRuntimeState(state: DestructiveAccountWipeRuntimeState) {
         if (runtimeGeneration != state.runtimeGeneration) {
+            profileSave.clear()
             profileGroupInvites.clear()
             AvatarImageLoader.clearStoredAvatars()
             shortcutSwitchWarmCache.clear()
@@ -3287,6 +3291,7 @@ class WhiteNoiseAppState private constructor(
      */
     internal fun clearCrossAccountCaches(interactiveSwitch: Boolean = false) {
         assertMainThread { "clearCrossAccountCaches" }
+        profileSave.clear()
         profileGroupInvites.clear()
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .resetForAccount()
@@ -4659,33 +4664,6 @@ class WhiteNoiseAppState private constructor(
         val details = marmotIo { groupDetails(accountRef, groupIdHex) }
         val activeAccountIdHex = accounts.firstOrNull { it.label == accountRef }?.accountIdHex
         return chatListItemFromAuthoritativeGroupDetails(details, activeAccountIdHex)
-    }
-
-    suspend fun publishProfile(profile: UserProfileMetadataFfi): Boolean {
-        val account = activeAccountRef ?: return false
-        val result =
-            runCatchingCancellable {
-                val profileRelayCount =
-                    marmotIo {
-                        val relayLists = accountRelayLists(account)
-                        val profileRelays =
-                            accountNip65Relays(account).ifEmpty {
-                                relayLists.defaultRelays.ifEmpty { MarmotClient.bootstrapRelays }
-                            }
-                        val bootstrapRelays = relayLists.bootstrapRelays.ifEmpty { MarmotClient.bootstrapRelays }
-                        publishUserProfile(account, profile, profileRelays, bootstrapRelays)
-                        profileRelays.size
-                    }
-                profiles.notifyProfilesChanged()
-                presentTransient(
-                    AppText.Resource(R.string.toast_profile_published),
-                    AppText.Plural(R.plurals.toast_profile_published_detail, profileRelayCount),
-                )
-            }
-        result.onFailure {
-            presentFailure(R.string.toast_couldnt_publish_profile, "PROFILE_PUBLISH", it)
-        }
-        return result.isSuccess
     }
 
     fun present(
