@@ -1,0 +1,75 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyHeaderWarning.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "PeerKeyHeaderWarning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyHeaderWarning.kt",
+        "anchor": "fun PeerKeyHeaderWarning(",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "RowScope.PeerKeyHeaderActions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyHeaderWarning.kt",
+        "anchor": "fun RowScope.PeerKeyHeaderActions(",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "PeerKeyHeaderDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyHeaderWarning.kt",
+        "anchor": "fun PeerKeyHeaderDialog(",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "PeerKeyHeaderFeedback",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyHeaderWarning.kt",
+        "anchor": "fun PeerKeyHeaderFeedback(",
+        "test_ids": [
+          "SEC-025"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "R.string.peer_key_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyHeaderWarning.kt",
+        "anchor": "R.string.peer_key_failed",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyHeaderWarning.kt",
+        "anchor": "R.string.peer_key_retry",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_hide_warning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyHeaderWarning.kt",
+        "anchor": "R.string.peer_key_hide_warning",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_hide",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyHeaderWarning.kt",
+        "anchor": "R.string.peer_key_hide",
+        "test_ids": [
+          "SEC-025"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

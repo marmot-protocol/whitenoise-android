@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.state.PeerKeyNotice
 import dev.ipf.whitenoise.android.state.observedPeerKey
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -45,8 +46,25 @@ class PeerKeyWarningScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("peer.key.warning").captureRoboImage("src/test/snapshots/peer_key_held_rtl.png")
         composeRule.onNodeWithText("Dismiss").assertDoesNotExist()
         composeRule.onNodeWithText("Review").performClick()
-        composeRule.onNodeWithText("loss of that protection", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("without quantum-safe protection", substring = true).assertIsDisplayed()
         assertTrue(decisions.isEmpty())
+    }
+
+    /** A residual notice with no pin must describe only the observation and require explicit acceptance. */
+    @Test
+    fun unpinnedMissingObservationRequiresExplicitAcceptance() {
+        val alert = observedPeerKey().copy(observedPqKeyHashHex = null, pinnedPqKeyHashHex = null)
+        render(PeerKeyNotice(alert, false), name = " ")
+        composeRule.onNodeWithText("Review").performClick()
+        composeRule
+            .onNodeWithText("didn’t see a quantum-safe key for this contact", substring = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("previously had", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Retry checking keys").assertDoesNotExist()
+        assertTrue(decisions.isEmpty())
+        composeRule.onNodeWithTag("confirmation.confirm").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(PeerKeyDecision.CONFIRM), decisions)
     }
 
     /** Long, full-width names cannot displace the verification details on a narrow large-text screen. */
