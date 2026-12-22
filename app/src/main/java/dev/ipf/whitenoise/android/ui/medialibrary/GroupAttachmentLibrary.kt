@@ -93,6 +93,18 @@ internal fun rememberGroupAttachmentPager(
     return pager
 }
 
+/** Pairs drawn tiles with the pager snapshot they represent. */
+internal data class GroupAttachmentProjection(
+    val tiles: SharedMediaTiles,
+    private val sourceEntries: List<AttachmentEntryFfi>? = null,
+) {
+    /** Waits until the pager and tile projection both cover the current range. */
+    fun isRangeLoading(state: GroupAttachmentState): Boolean =
+        tiles.isLoading ||
+            state.loading ||
+            (state.initialized && sourceEntries != state.entries)
+}
+
 /** Keeps the existing projection during append and drops it when the pager invalidates its rows. */
 @Composable
 internal fun rememberGroupAttachmentTiles(
@@ -101,12 +113,14 @@ internal fun rememberGroupAttachmentTiles(
     project: suspend (List<AttachmentEntryFfi>, String?) -> SharedMediaTiles = { entries, id ->
         withContext(Dispatchers.Default) { attachmentLibraryTiles(entries, id) }
     },
-): State<SharedMediaTiles> {
-    if (!state.initialized && state.failed) return rememberUpdatedState(emptySharedMediaTiles())
+): State<GroupAttachmentProjection> {
+    if (!state.initialized && state.failed) {
+        return rememberUpdatedState(GroupAttachmentProjection(emptySharedMediaTiles()))
+    }
     val entries = state.entries.takeIf { state.initialized && !state.resuming }
     return key(state.projectionGeneration, state.initialized, accountId) {
-        produceState(emptySharedMediaTiles().copy(isLoading = true), entries) {
-            if (entries != null) value = project(entries, accountId)
+        produceState(GroupAttachmentProjection(emptySharedMediaTiles().copy(isLoading = true)), entries) {
+            if (entries != null) value = GroupAttachmentProjection(project(entries, accountId), entries)
         }
     }
 }

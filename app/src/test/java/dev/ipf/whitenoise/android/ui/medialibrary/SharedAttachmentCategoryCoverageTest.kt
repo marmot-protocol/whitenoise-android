@@ -153,7 +153,8 @@ class SharedAttachmentCategoryCoverageTest {
                 }
                 if (pager != null) {
                     val loaded = pager.state
-                    val tiles by key(pager) { rememberGroupAttachmentTiles(loaded, ACCOUNT) }
+                    val projection by key(pager) { rememberGroupAttachmentTiles(loaded, ACCOUNT) }
+                    val tiles = projection.tiles
                     Column {
                         Box(Modifier.weight(1f)) {
                             if (!tiles.isLoading) {

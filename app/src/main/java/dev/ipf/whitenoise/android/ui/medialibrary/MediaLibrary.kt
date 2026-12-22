@@ -350,10 +350,11 @@ internal fun MediaLibraryRoute(
     key(controller, appState.activeAccountRef, controller.group.groupIdHex, appState.runtimeGeneration) {
         val pager = rememberGroupAttachmentPager(controller, appState)
         val state = pager?.state ?: GroupAttachmentState()
-        val nativeTiles by
+        val projection by
             key(pager) {
                 rememberGroupAttachmentTiles(state, controller.boundAccountIdHex)
             }
+        val nativeTiles = projection.tiles
         val scope = rememberCoroutineScope()
         val isLinks = category == SharedContentCategory.Links
         val displayedTiles =
@@ -364,6 +365,7 @@ internal fun MediaLibraryRoute(
             }
         MediaLibraryContent(
             displayedTiles,
+            rangeLoading = if (isLinks) displayedTiles.isLoading else projection.isRangeLoading(state),
             controller,
             appState,
             category,
@@ -383,6 +385,7 @@ internal fun MediaLibraryRoute(
 @Composable
 private fun MediaLibraryContent(
     tiles: SharedMediaTiles,
+    rangeLoading: Boolean,
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     category: SharedContentCategory,
@@ -426,7 +429,6 @@ private fun MediaLibraryContent(
             onCurrentPageChange = { viewerSelection.select(it.messageIdHex, it.attachmentIndex) },
         )
     }
-    val rangeLoading = tiles.isLoading || paging?.loading == true
     LaunchedEffect(rangeLoading, viewerPages, viewerStart) {
         viewerSelection.reconcile(rangeLoading, viewerPages)
     }

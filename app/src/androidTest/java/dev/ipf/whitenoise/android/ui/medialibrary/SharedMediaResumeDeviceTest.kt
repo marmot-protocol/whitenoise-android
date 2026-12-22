@@ -88,7 +88,8 @@ class SharedMediaResumeDeviceTest {
                     if (mounted) {
                         val pager = rememberGroupAttachmentPager(controller, app)
                         val state = pager?.state ?: GroupAttachmentState()
-                        val tiles by key(pager) { rememberGroupAttachmentTiles(state, ACCOUNT_ID) }
+                        val projection by key(pager) { rememberGroupAttachmentTiles(state, ACCOUNT_ID) }
+                        val tiles = projection.tiles
                         val scope = rememberCoroutineScope()
                         val gridState = rememberLazyGridState()
                         SideEffect {

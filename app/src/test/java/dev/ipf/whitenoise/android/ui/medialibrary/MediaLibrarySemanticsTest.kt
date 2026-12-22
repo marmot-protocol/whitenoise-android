@@ -72,36 +72,42 @@ class MediaLibrarySemanticsTest {
         pager.close()
     }
 
-    /** A slow first projection stays loading, and destructive revalidation keeps a surviving viewer selection. */
+    /** A slow first projection stays loading, and a viewed later-page photo survives revalidation. */
     @Test fun firstPageAndDestructiveReplacementStayLoadingUntilTilesAreReady() {
-        val photo = historyEntry(3)
-        val removed = historyEntry(2)
+        val earlier = historyEntry(4)
+        val removed = historyEntry(3)
+        val photo = historyEntry(2)
         var state by mutableStateOf(GroupAttachmentState())
         val viewer = SharedMediaViewerSelection()
         val firstProjection = CompletableDeferred<Unit>()
+        val replacementStarted = CompletableDeferred<Unit>()
         val replacementProjection = CompletableDeferred<Unit>()
         var rendering = emptySharedMediaTiles()
         composeRule.setUiOtherContent {
-            val tiles by rememberGroupAttachmentTiles(state, null) { entries, id ->
+            val projection by rememberGroupAttachmentTiles(state, null) { entries, id ->
                 when (entries.size) {
-                    2 -> firstProjection.await()
-                    1 -> replacementProjection.await()
+                    3 -> firstProjection.await()
+                    2 -> {
+                        replacementStarted.complete(Unit)
+                        replacementProjection.await()
+                    }
                 }
                 attachmentLibraryTiles(entries, id)
             }
-            val pages = tiles.visuals.toGalleryViewerPages()
-            LaunchedEffect(tiles.isLoading, pages, state.loading) {
-                viewer.reconcile(tiles.isLoading || state.loading, pages)
-            }
-            SideEffect { rendering = tiles }
+            val pages = projection.tiles.visuals.toGalleryViewerPages()
+            val rangeLoading = projection.isRangeLoading(state)
+            LaunchedEffect(rangeLoading, pages, viewer.source) { viewer.reconcile(rangeLoading, pages) }
+            SideEffect { rendering = projection.tiles }
         }
         composeRule.runOnIdle { assertTrue(rendering.isLoading) }
-        publish { state = GroupAttachmentState(entries = listOf(photo, removed), loading = false, initialized = true) }
+        publish {
+            state = GroupAttachmentState(entries = listOf(earlier, removed, photo), loading = false, initialized = true)
+        }
         composeRule.runOnIdle {
             assertTrue(rendering.isLoading)
             firstProjection.complete(Unit)
         }
-        composeRule.waitUntil(5_000) { rendering.visuals.size == 2 }
+        composeRule.waitUntil(5_000) { rendering.visuals.size == 3 }
         val selected = photo.messageIdHex to 0
         publish { viewer.select(selected.first, selected.second) }
         publish { state = GroupAttachmentState(projectionGeneration = 1) }
@@ -110,13 +116,16 @@ class MediaLibrarySemanticsTest {
             assertTrue(rendering.visuals.isEmpty())
             assertEquals(selected, viewer.source)
         }
-        publish { state = state.copy(entries = listOf(photo), loading = false, initialized = true) }
+        publish { state = state.copy(entries = listOf(earlier), loading = true, initialized = true) }
+        composeRule.waitUntil(5_000) { rendering.visuals.map { it.messageIdHex } == listOf(earlier.messageIdHex) }
+        publish { state = state.copy(entries = listOf(earlier, photo), loading = false) }
+        composeRule.waitUntil(5_000) { replacementStarted.isCompleted }
         composeRule.runOnIdle {
-            assertTrue(rendering.isLoading)
+            assertEquals(listOf(earlier.messageIdHex), rendering.visuals.map { it.messageIdHex })
             assertEquals(selected, viewer.source)
             replacementProjection.complete(Unit)
         }
-        composeRule.waitUntil(5_000) { rendering.visuals.size == 1 }
+        composeRule.waitUntil(5_000) { rendering.visuals.size == 2 }
         composeRule.runOnIdle { assertEquals(selected, viewer.source) }
     }
 
@@ -131,7 +140,7 @@ class MediaLibrarySemanticsTest {
         val appendStarted = CompletableDeferred<Unit>()
         val replacementStarted = CompletableDeferred<Unit>()
         composeRule.setUiOtherContent {
-            val tiles by rememberGroupAttachmentTiles(state, null) { entries, accountId ->
+            val projection by rememberGroupAttachmentTiles(state, null) { entries, accountId ->
                 when (entries.lastOrNull()) {
                     next -> {
                         appendStarted.complete(Unit)
@@ -144,6 +153,7 @@ class MediaLibrarySemanticsTest {
                 }
                 attachmentLibraryTiles(entries, accountId)
             }
+            val tiles = projection.tiles
             SharedContentScaffold(SharedContentCategory.Media, SharedVisualFilter.All, {}, {}, tiles.isLoading) {
                 Column { tiles.visuals.forEach { Text(it.messageIdHex) } }
             }
