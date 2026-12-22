@@ -56,6 +56,10 @@ internal fun PeerKeyWarning(
     PeerKeyWarningCard(rememberPeerKeyWarning(appState, accountRef, group, peer))
 }
 
+/**
+ * Route-owned peer-key notice shared by the header and the inline card. [readFailed] means bounded retries
+ * exhausted, and [readChecking] means a manual retry of that failed read is running.
+ */
 internal class PeerKeyWarningState(
     val presentation: Pair<PeerKeyNotice, String>?,
     val contactName: String?,

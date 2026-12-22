@@ -47,6 +47,15 @@
         ]
       },
       {
+        "surface": "InvitationHeaderColumn",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InvitePreview.kt",
+        "anchor": "fun InvitationHeaderColumn(",
+        "test_ids": [
+          "CON-001",
+          "CON-109"
+        ]
+      },
+      {
         "surface": "PinnedBottomActionLayout",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InvitePreview.kt",
         "anchor": "fun PinnedBottomActionLayout(",

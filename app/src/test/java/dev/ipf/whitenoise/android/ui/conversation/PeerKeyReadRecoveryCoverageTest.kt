@@ -33,6 +33,7 @@ class PeerKeyReadRecoveryCoverageTest {
         verifyPeerKeyObserver(
             warningSource.functionBody("PeerKeyObserver"),
             warningSource.functionBody("loadPeerKeyPresentation"),
+            warningSource.functionBody("PeerKeyWarningCard"),
         )
         verifyRetryFunnel(
             retryBody = retrySource.functionBody("readPeerKeysWithRetry"),
@@ -201,18 +202,20 @@ class PeerKeyReadRecoveryCoverageTest {
         )
     }
 
-    /** Verifies [PeerKeyObserver] and [loadPeerKeyPresentation] share the coalesced funnel and recovery callout. */
+    /** Verifies [PeerKeyObserver] reads through [loadPeerKeyPresentation] and [PeerKeyWarningCard] renders the callout. */
     private fun verifyPeerKeyObserver(
         observerBody: String,
         loaderBody: String,
+        cardBody: String,
     ) {
         val observer = stripCommentsAndStrings(observerBody)
         val loader = stripCommentsAndStrings(loaderBody)
+        val card = stripCommentsAndStrings(cardBody)
         assertTrue("PeerKeyObserver must call loadPeerKeyPresentation", observer.contains("loadPeerKeyPresentation("))
         assertTrue("PeerKeyObserver must handle Unavailable", observer.contains("PeerKeyReadResult.Unavailable"))
         assertTrue(
-            "PeerKeyObserver must render PeerKeyReadFailureCallout",
-            observer.contains("PeerKeyReadFailureCallout("),
+            "PeerKeyWarningCard must render PeerKeyReadFailureCallout",
+            card.contains("PeerKeyReadFailureCallout("),
         )
         assertTrue("loadPeerKeyPresentation must call readPeerKeyAlerts", loader.contains("readPeerKeyAlerts("))
         assertTrue(
