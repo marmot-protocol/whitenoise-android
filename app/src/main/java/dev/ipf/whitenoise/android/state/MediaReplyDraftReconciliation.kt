@@ -136,7 +136,8 @@ internal fun MarmotInterface.consumeAcceptedReplyDraftAttachments(
 /**
  * Runs post-acceptance cleanup serialized with local composer draft writes across bounded CAS rounds. If persistent
  * external contention prevents committing immediately, retains [staged] in [retainedConversationStates] so chat
- * reopen reconciles it before restoring attachments.
+ * reopen reconciles it before restoring attachments. A settled cleanup releases [staged]'s journal record. One left
+ * unsettled keeps it, so a restart still removes what MDK accepted.
  */
 internal suspend fun WhiteNoiseAppState.consumeAcceptedReplyDraftForConversation(
     account: String,
@@ -164,9 +165,12 @@ internal suspend fun WhiteNoiseAppState.consumeAcceptedReplyDraftForConversation
             ReplyDraftCleanupOutcome.CLEANED -> {
                 retainedConversationStates.finishAcceptedReplyCleanup(account, groupIdHex, staged)
                 retainedConversationStates.recordNativeComposerCleanup(account, groupIdHex)
+                releaseReplyDraftRecord(staged)
             }
-            ReplyDraftCleanupOutcome.NOTHING_TO_CLEAN ->
+            ReplyDraftCleanupOutcome.NOTHING_TO_CLEAN -> {
                 retainedConversationStates.finishAcceptedReplyCleanup(account, groupIdHex, staged)
+                releaseReplyDraftRecord(staged)
+            }
             ReplyDraftCleanupOutcome.CONFLICT ->
                 retainedConversationStates.enqueueAcceptedReplyCleanup(account, groupIdHex, staged)
         }

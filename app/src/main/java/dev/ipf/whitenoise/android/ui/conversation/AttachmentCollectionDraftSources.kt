@@ -22,6 +22,7 @@ import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.captureDraftSource
 import dev.ipf.whitenoise.android.state.consumeCollectionDraftFiles
 import dev.ipf.whitenoise.android.state.deferRestoredTaggedCaptionCleanup
+import dev.ipf.whitenoise.android.state.isReplyDraftCleanup
 import dev.ipf.whitenoise.android.state.isRetired
 import dev.ipf.whitenoise.android.state.reconcilePendingAcceptedReplyCleanups
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
@@ -127,14 +128,15 @@ internal suspend fun WhiteNoiseAppState.reconcileDraftSends(
 
 /**
  * Original draft IDs the composer shelf must not offer: those covered by a collection or awaiting a single-send
- * acceptance lookup, and those a send of this chat still owns in this process.
+ * acceptance lookup, and those a send of this chat still owns in this process. A reply keeps its picks on the shelf
+ * until acceptance, so its cleanup record hides none of them.
  */
 internal fun WhiteNoiseAppState.collectionOwnedDraftIds(
     account: String,
     group: String,
 ): Set<String> =
     attachmentCollections.operations.value.values
-        .filter { it.accountRef == account && it.groupIdHex == group }
+        .filter { it.accountRef == account && it.groupIdHex == group && !it.isReplyDraftCleanup }
         .flatMapTo(HashSet()) { operation ->
             operation.items.mapNotNull { item ->
                 item.storedDraft?.attachmentId.takeUnless {

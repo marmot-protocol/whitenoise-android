@@ -51,7 +51,10 @@ internal suspend fun ConversationController.recordCollectionCaption(
 internal val RetainedMediaUpload.journalsDraftCleanup: Boolean
     get() = draftHandling == RetainedDraftHandling.COLLECTION_CHUNK || tracksDraftAcceptance
 
-/** Collection chunks and replies own their draft cleanup through their own lifecycles. */
+/**
+ * Whether this send journals its stored files as a single-send cleanup. Collection chunks own theirs in the collection
+ * journal, and replies journal what they staged into the draft through `recordReplyDraftAdmission`.
+ */
 internal val RetainedMediaUpload.tracksDraftAcceptance: Boolean
     get() =
         replyTarget == null &&

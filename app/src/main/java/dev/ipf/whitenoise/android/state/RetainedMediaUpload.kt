@@ -293,6 +293,15 @@ internal class RetainedMediaUpload(
             }
         }
 
+    /** The staged reply a durable cleanup record is built from before admission, while this send still owns it. */
+    val stagedReplyForCleanupRecord: MediaReplyDraft?
+        get() = stagedReplyDraft
+
+    /** Binds the journal record that lets a restart finish this staged reply's cleanup after MDK accepts it. */
+    fun bindStagedReplyCleanupRecord(recordId: String) {
+        stagedReplyDraft = stagedReplyDraft?.copy(cleanupRecordId = recordId)
+    }
+
     /** Takes the staged reply draft once for post-acceptance cleanup after MDK confirms ownership. */
     fun takeStagedReplyForAcceptance(): MediaReplyDraft? =
         stagedReplyDraft.also {

@@ -37,7 +37,11 @@ internal data class StagedAttachmentFingerprint(
     val fileBacked: Boolean = false,
 )
 
-/** The exact inserted revision, staged IDs, replaced composer state, and fingerprints of staged attachment rows. */
+/**
+ * The exact inserted revision, staged IDs, replaced composer state, and fingerprints of staged attachment rows.
+ * [stagedSave] names the draft save the reply was staged into, and [cleanupRecordId] the journal record that lets a
+ * restart remove what MDK accepted if the process stops before Android's own cleanup.
+ */
 internal data class MediaReplyDraft(
     val revision: MessageDraftRevisionFfi?,
     val previous: SelectedMessageDraftContentFfi?,
@@ -48,6 +52,8 @@ internal data class MediaReplyDraft(
     val groupIdHex: String = previous?.groupIdHex.orEmpty(),
     val stagedAttachmentFingerprints: Map<String, StagedAttachmentFingerprint> = emptyMap(),
     val consumingRevision: MessageDraftRevisionFfi? = revision,
+    val stagedSave: DraftSaveStamp? = null,
+    val cleanupRecordId: String? = null,
 ) {
     /** Whether staging altered the pre-existing composer draft's text, reply target, filenames, bytes, or IDs. */
     val transformedPreviousDraft: Boolean
@@ -108,9 +114,9 @@ internal fun MarmotInterface.stageMediaReply(
                     waveformSamples = emptyList(),
                 )
             }
-        val revision = saveMessageDraftIfRevision(account, selected.revision, outgoingCaption, target, staged).revision
+        val saved = saveMessageDraftIfRevision(account, selected.revision, outgoingCaption, target, staged)
         MediaReplyDraft(
-            revision = revision,
+            revision = saved.revision,
             previous = draft,
             stagedAttachmentIds = staged.map { it.id },
             rewrittenOriginals = matched?.rewrittenOriginals.orEmpty(),
@@ -118,6 +124,7 @@ internal fun MarmotInterface.stageMediaReply(
             stagedReplyTarget = target,
             groupIdHex = group,
             stagedAttachmentFingerprints = stagedReplyFingerprints(staged),
+            stagedSave = saved.draft?.saveStamp,
         )
     }
 }
@@ -152,12 +159,13 @@ private fun MarmotInterface.stageFileBackedMediaReply(
             draft.replyToMessageIdHex == target &&
             plan.inlineRows.isEmpty() &&
             draft.mediaAttachments.map { it.id } == plan.stagedIds
-    val revision =
+    val saved =
         if (draftAlreadyMatches) {
-            selected.revision
+            selected
         } else {
-            saveMessageDraftInputsIfRevision(account, selected.revision, outgoingCaption, target, plan.inputs).revision
+            saveMessageDraftInputsIfRevision(account, selected.revision, outgoingCaption, target, plan.inputs)
         }
+    val revision = saved.revision
     val canConsumeOnAdmission =
         plan.stagedIds.size == attachments.size &&
             attachments.all { (it.draftFile != null && it.nativeDraftFileName == null) || !it.isFileBacked }
@@ -171,6 +179,7 @@ private fun MarmotInterface.stageFileBackedMediaReply(
         groupIdHex = group,
         stagedAttachmentFingerprints = plan.fingerprints(matched),
         consumingRevision = revision.takeIf { canConsumeOnAdmission },
+        stagedSave = saved.draft?.saveStamp,
     )
 }
 

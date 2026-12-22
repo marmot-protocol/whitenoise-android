@@ -105,7 +105,14 @@ internal class FileBackedReplyEngine(
     var onReadChunk: ((Int) -> Unit)? = null
     var onAdmitReply: (() -> Unit)? = null
     var localSendStatusHandler: (() -> LocalSendStatusFfi?)? = null
+
+    /** Refuses every later draft save or clear, as a process that stopped before Android's own cleanup would. */
+    var refuseDraftWrites: Boolean = false
     private var chunkReadCount = 0
+    private var saveClock = 1L
+
+    /** The update time of the next draft save, so a later save is never mistaken for an earlier one. */
+    private fun nextSaveAt(): Long = ++saveClock
 
     /** Simulates an external draft edit advancing the revision and optionally appending stored descriptors. */
     fun saveExternal(
@@ -116,7 +123,7 @@ internal class FileBackedReplyEngine(
     ) {
         appendBodies.forEach { (id, bytes) -> draftBodies[id] = bytes.copyOf() }
         val existing = currentDraft?.mediaAttachments.orEmpty()
-        currentDraft = SelectedMessageDraftContentFfi(GROUP_ID, content, replyTo, existing + append, 1L, 2L)
+        currentDraft = SelectedMessageDraftContentFfi(GROUP_ID, content, replyTo, existing + append, 1L, nextSaveAt())
         revision = nativeHandleStub(MessageDraftRevisionFfi::class.java)
     }
 
@@ -164,7 +171,7 @@ internal class FileBackedReplyEngine(
         replyToMessageIdHex: String?,
         mediaAttachments: List<MessageDraftAttachmentInputFfi>,
     ): SelectedMessageDraftFfi {
-        if (expectedRevision !== revision) throw MarmotKitException.MessageDraftRevisionConflict()
+        if (refuseDraftWrites || expectedRevision !== revision) throw MarmotKitException.MessageDraftRevisionConflict()
         savedInputs = mediaAttachments
         val prior = currentDraft?.mediaAttachments.orEmpty().associateBy { it.id }
         val nextDescriptors = mutableListOf<SelectedMessageDraftAttachmentFfi>()
@@ -197,7 +204,8 @@ internal class FileBackedReplyEngine(
         }
         draftBodies.clear()
         draftBodies.putAll(nextBodies)
-        currentDraft = SelectedMessageDraftContentFfi(GROUP_ID, content, replyToMessageIdHex, nextDescriptors, 1L, 2L)
+        currentDraft =
+            SelectedMessageDraftContentFfi(GROUP_ID, content, replyToMessageIdHex, nextDescriptors, 1L, nextSaveAt())
         revision = nativeHandleStub(MessageDraftRevisionFfi::class.java)
         return SelectedMessageDraftFfi(revision, currentDraft)
     }
@@ -258,7 +266,7 @@ internal class FileBackedReplyEngine(
                 revision: MessageDraftRevisionFfi,
             ): SelectedMessageDraftFfi {
                 calls += "clearDraft"
-                if (revision !== this@FileBackedReplyEngine.revision) {
+                if (refuseDraftWrites || revision !== this@FileBackedReplyEngine.revision) {
                     throw MarmotKitException.MessageDraftRevisionConflict()
                 }
                 currentDraft = null

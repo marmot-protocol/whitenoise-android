@@ -104,7 +104,9 @@ private suspend fun ConversationController.admitMediaWithDraftRecovery(
     token: String,
 ): SendSummaryFfi {
     val caption = captureSentCaption(account, retained, token)
-    val cleanup = recordStoredDraftAdmission(account, retained, token, caption)
+    val cleanup =
+        recordStoredDraftAdmission(account, retained, token, caption)
+            ?: recordReplyDraftAdmission(account, retained, token)
     if (cleanup == null) recordCollectionCaption(token, caption)
     return try {
         appState
@@ -114,7 +116,11 @@ private suspend fun ConversationController.admitMediaWithDraftRecovery(
                 val admission = DraftFilesAdmission(consuming, token, ownsCaption)
                 publishRetainedMedia(account, group.groupIdHex, references, retained, admission)
             }.also {
-                if (cleanup != null) settleStoredDraftAdmission(cleanup)
+                when {
+                    cleanup == null -> Unit
+                    cleanup.isReplyDraftCleanup -> settleReplyDraftAdmission(cleanup)
+                    else -> settleStoredDraftAdmission(cleanup)
+                }
             }
     } catch (
         @Suppress("TooGenericExceptionCaught") failure: Throwable,
@@ -155,16 +161,13 @@ private suspend fun ConversationController.recordStoredDraftAdmission(
                 }
             }
         }
-    val registry = appState.attachmentCollections
-    val groupIdHex = group.groupIdHex
-    val admission = registry.admissions.begin(account, groupIdHex)
-    val now = registry.now()
+    val now = appState.attachmentCollections.now()
     val chunk = CollectionChunk(token, 0, items.map { it.id }, false, token, CollectionChunkState.UPLOADING)
     val record =
         AttachmentCollectionOperation(
             "stored-$token",
             account,
-            groupIdHex,
+            group.groupIdHex,
             items,
             listOf(chunk),
             now,
@@ -172,6 +175,20 @@ private suspend fun ConversationController.recordStoredDraftAdmission(
             cleanupOnly = true,
             sentCaption = caption,
         )
+    return startDraftCleanupRecord(account, record)
+}
+
+/**
+ * Journals the cleanup-only [record] under the chat's admission fence before its send is offered to MDK, so a restart
+ * can finish removing what MDK accepted. A start cancelled after writing is kept paused for reconciliation.
+ */
+internal suspend fun ConversationController.startDraftCleanupRecord(
+    account: String,
+    record: AttachmentCollectionOperation,
+): AttachmentCollectionOperation {
+    val registry = appState.attachmentCollections
+    val groupIdHex = group.groupIdHex
+    val admission = registry.admissions.begin(account, groupIdHex)
     var recorded = false
     try {
         withContext(Dispatchers.IO) {
@@ -179,7 +196,7 @@ private suspend fun ConversationController.recordStoredDraftAdmission(
                 // Sign-out and wipe cancel the send; an account switch lets it finish (#5666).
                 registry.start(record, admission) { isActive }
         }
-        check(recorded) { "Could not record stored draft send before admission" }
+        check(recorded) { "Could not record draft cleanup before admission" }
         return record
     } catch (cancelled: CancellationException) {
         // A retry may reuse a token MDK already knows. Reconcile it rather than discarding that evidence.
