@@ -4,6 +4,16 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "BubbleVisualAttachments",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BubbleContentBlocks.kt",
+        "anchor": "fun BubbleVisualAttachments(",
+        "test_ids": [
+          "MED-003",
+          "MED-007",
+          "MED-026"
+        ]
+      },
+      {
         "surface": "ColumnScope.BubbleBodyFooterAndRetry",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BubbleContentBlocks.kt",
         "anchor": "fun ColumnScope.BubbleBodyFooterAndRetry(",
@@ -28,9 +38,9 @@
         ]
       },
       {
-        "surface": "VisualMediaFooterFrame",
+        "surface": "VisualMediaCanvas",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BubbleContentBlocks.kt",
-        "anchor": "fun VisualMediaFooterFrame(",
+        "anchor": "fun VisualMediaCanvas(",
         "test_ids": [
           "MED-003",
           "MED-007"
