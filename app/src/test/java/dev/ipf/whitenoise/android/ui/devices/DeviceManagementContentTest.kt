@@ -3,6 +3,10 @@ package dev.ipf.whitenoise.android.ui.devices
 import android.Manifest
 import android.content.Context
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -25,6 +29,7 @@ import dev.ipf.marmotkit.SignInResponseFfi
 import dev.ipf.marmotkit.UnrecognizedSignInFfi
 import dev.ipf.marmotkit.UnrecognizedSignInStateFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.LinkedDeviceChatCounts
 import dev.ipf.whitenoise.android.state.LinkedDeviceRow
 import dev.ipf.whitenoise.android.state.LinkedDeviceSettingsPatch
@@ -129,6 +134,22 @@ class DeviceManagementContentTest {
         compose.onNodeWithTag(DEVICE_DETAIL_REMOVE_TAG).performClick()
         compose.onNodeWithTag(DEVICE_DETAIL_REMOVE_CONFIRM_TAG).performClick()
         compose.runOnIdle { assertEquals(1, removals) }
+    }
+
+    /** The persistent refusal exposes its full advice to accessibility and closes only on dismissal. */
+    @Test fun pendingRemovalAdviceAnnouncesItsRecoveryAndCanBeDismissed() {
+        val open = mutableStateOf(false)
+        val advice = listOf(AppText.Resource(R.string.device_link_pending_approver_named, listOf("Laptop")))
+        compose.setUiOtherContent {
+            if (open.value) PendingDeviceRemovalDialog(advice, onDismiss = { open.value = false })
+        }
+        compose.runOnIdle { open.value = true }
+        compose
+            .onNodeWithText(advice.single().resolve(context))
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        compose.onNodeWithText(context.getString(R.string.ok)).performClick()
+        compose.onNodeWithText(context.getString(R.string.device_action_link_pending)).assertDoesNotExist()
     }
 
     /** This device cannot be removed from its own page; signing out is how it leaves. */

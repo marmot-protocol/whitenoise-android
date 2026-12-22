@@ -7867,6 +7867,13 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/PendingDeviceRemovalDialog.kt",
+      "symbol": "PendingDeviceRemovalDialog",
+      "bindings": [],
+      "remaining": "The route needs a pending linked device and an MDK removal refusal. JVM tests cover the account roster cases, the visible dialog and its accessibility announcement. SET-064 covers the real linked-device flow.",
+      "second_device": ["SET-064"]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDeviceDetail.kt",
       "symbol": "RemoveDeviceDialog",
       "bindings": [],

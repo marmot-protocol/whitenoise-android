@@ -76,9 +76,16 @@ internal abstract class RetirableAccountOwner<Action, Failure>(
     }
 
     /** Runs one action, records any non-cancellation failure if still current, then refreshes state. */
+    protected suspend fun act(
+        action: Action,
+        run: suspend () -> Unit,
+    ) = act(action, failureFor = { mapFailure(action, it) }, run = run)
+
+    /** Runs one action with a failure mapper that can capture its inputs. */
     @Suppress("TooGenericExceptionCaught") // Every non-cancellation native failure is shown to the user once.
     protected suspend fun act(
         action: Action,
+        failureFor: (Throwable) -> Failure,
         run: suspend () -> Unit,
     ) {
         val ran =
@@ -88,7 +95,7 @@ internal abstract class RetirableAccountOwner<Action, Failure>(
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (error: Throwable) {
-                    if (current) failure = mapFailure(action, error)
+                    if (current) failure = failureFor(error)
                 }
             }
         if (ran) refresh()
