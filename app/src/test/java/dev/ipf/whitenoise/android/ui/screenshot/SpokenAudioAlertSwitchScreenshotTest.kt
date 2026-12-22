@@ -3,24 +3,17 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.notifications.SpokenAudioAlertPreferences
 import dev.ipf.whitenoise.android.ui.settings.SpokenAudioAlertControl
 import dev.ipf.whitenoise.android.ui.settings.SpokenAudioAlertSwitch
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -47,7 +40,7 @@ class SpokenAudioAlertSwitchScreenshotTest : ShotsComposeTest() {
 
     /** The control starts off and a tap stores the new value. */
     @Test fun theSwitchStartsOffAndATapIsStored() {
-        composeRule.setContent { WhiteNoiseTheme { Column { SpokenAudioAlertControl() } } }
+        composeRule.setThemedContent { Column { SpokenAudioAlertControl() } }
         val row = composeRule.onNodeWithTag("notification-quiet-spoken-audio")
         row.assertIsOff()
         row.performClick()
@@ -55,23 +48,18 @@ class SpokenAudioAlertSwitchScreenshotTest : ShotsComposeTest() {
         assertTrue(SpokenAudioAlertPreferences.enabled(context))
     }
 
+    /** Captures the spoken-audio alert switch under the requested theme, direction, and text scale. */
     private fun capture(
         name: String,
         dark: Boolean = false,
         rtl: Boolean = false,
         large: Boolean = false,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, amoled = false) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                    LocalDensity provides Density(LocalDensity.current.density, if (large) 2f else 1f),
-                ) {
-                    Surface(modifier = Modifier.width(360.dp).testTag("spoken-audio-switch")) {
-                        Column { SpokenAudioAlertSwitch(checked = true, onCheckedChange = {}) }
-                    }
-                }
-            }
+        composeRule.setScaledSurface(
+            look = ShotsLook(darkTheme = dark, fontScale = if (large) 2f else 1f, rtl = rtl),
+            modifier = Modifier.width(360.dp).testTag("spoken-audio-switch"),
+        ) {
+            Column { SpokenAudioAlertSwitch(checked = true, onCheckedChange = {}) }
         }
         composeRule
             .onNodeWithTag("spoken-audio-switch")
