@@ -1301,7 +1301,7 @@
           },
           "scope": "Actual sync details sheet with a supplied stalled indicator and parked recovery card closes through its header; no native recovery, retry or opening from the conversation sync line.",
           "entry_assertion": {
-            "text": "Details"
+            "text": "Sync details"
           },
           "visible_on_entry": true
         }

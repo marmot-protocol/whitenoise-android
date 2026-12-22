@@ -12,6 +12,14 @@
         ]
       },
       {
+        "surface": "ConversationSyncNoticeHost",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
+        "anchor": "fun ConversationSyncNoticeHost(",
+        "test_ids": [
+          "GRP-052"
+        ]
+      },
+      {
         "surface": "ConversationSyncStrip",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
         "anchor": "fun ConversationSyncStrip(",
@@ -38,14 +46,6 @@
     ],
     "source_coverage": [
       {
-        "surface": "Sync line Details button",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
-        "anchor": "R.string.details",
-        "test_ids": [
-          "GRP-052"
-        ]
-      },
-      {
         "surface": "Parked-group sync line",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
         "anchor": "R.string.group_convergence_parked",
@@ -70,17 +70,25 @@
         ]
       },
       {
-        "surface": "Delayed-message sync line",
+        "surface": "Stalled chat sync line",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
-        "anchor": "R.string.group_sync_delayed",
+        "anchor": "R.string.group_sync_stalled",
         "test_ids": [
           "GRP-052"
         ]
       },
       {
-        "surface": "Stalled chat sync line",
+        "surface": "Stalled chat explanation in Details",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
-        "anchor": "R.string.group_sync_stalled",
+        "anchor": "R.string.group_sync_stalled_explanation",
+        "test_ids": [
+          "GRP-052"
+        ]
+      },
+      {
+        "surface": "Sync line Details action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
+        "anchor": "R.string.group_sync_details",
         "test_ids": [
           "GRP-052"
         ]
