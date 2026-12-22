@@ -5,7 +5,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -143,7 +145,7 @@ class ForwardLocalAttachmentRound5RegressionTest {
         }
         composeRule.waitForIdle()
         assertNotNull("empty timeline must not discard restored request", store.load())
-        composeRule.onNodeWithTag("forward.confirm").assertIsNotEnabled()
+        assertRestoredForwardConfirmDisabled()
 
         // Simulate display-only initial photo seed with empty tags before authoritative page replaces it.
         composeRule.runOnIdle {
@@ -307,7 +309,7 @@ class ForwardLocalAttachmentRound5RegressionTest {
         composeRule.waitUntil(5_000) { callCount.get() >= 1 + FORWARD_INDETERMINATE_RETRY_LIMIT }
         composeRule.waitForIdle()
         assertNotNull("transient native error must preserve restored request", store.load())
-        composeRule.onNodeWithTag("forward.confirm").assertIsNotEnabled()
+        assertRestoredForwardConfirmDisabled()
 
         // Start a fresh probe that returns a hit, then bump revision where native is missing -> must discard.
         val pause = CompletableDeferred<Unit>()
@@ -322,6 +324,18 @@ class ForwardLocalAttachmentRound5RegressionTest {
         }
         pause.complete(Unit)
         composeRule.waitUntil(5_000) { store.load() == null }
+    }
+
+    /** Waits for the restored picker to publish the confirmation button in merged semantics. */
+    private fun assertRestoredForwardConfirmDisabled() {
+        val confirmTag = "forward.confirm"
+        composeRule.waitUntil(5_000) {
+            composeRule
+                .onAllNodes(hasTestTag(confirmTag))
+                .fetchSemanticsNodes(atLeastOneRootRequired = false)
+                .size == 1
+        }
+        composeRule.onNodeWithTag(confirmTag).assertIsDisplayed().assertIsNotEnabled()
     }
 
     /** Native-only eviction (hourly Keep cleanup) clears viewer Forward on reopen without mutating host caches. */
