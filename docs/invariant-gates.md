@@ -629,4 +629,6 @@ table sorted by gate name.
 <!-- invariant-gates:end -->
 
 `AttachmentMediaContainmentCoverageTest` also requires a verified recognition
-session to report readiness before sending attachment PCM.
+session to report readiness before sending attachment PCM. Received-audio
+recognition uses the isolated decoder's duration and allows bounded pipe
+backpressure after audio starts flowing.
