@@ -227,7 +227,7 @@ class NotificationProfileTileChooserCoverageTest {
                 scanGate.awaitSignal("Emoji scan was never released")
                 customEmojiDomain(app)
             }
-        WhiteNoiseApplication::class.java.getDeclaredField("customEmojiStore\$delegate").apply {
+        WhiteNoiseApplication::class.java.getDeclaredField("customEmojiStoreDelegate").apply {
             isAccessible = true
             set(app, lazyOf(held))
         }

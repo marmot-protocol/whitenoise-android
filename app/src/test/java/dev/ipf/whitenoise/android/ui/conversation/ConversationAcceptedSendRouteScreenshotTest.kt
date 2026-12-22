@@ -48,6 +48,9 @@ import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_PILL_SURFACE_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleColumnTestTag
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdParagraph
+import dev.ipf.whitenoise.android.ui.mdParagraphDoc
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -181,11 +184,7 @@ class ConversationAcceptedSendRouteScreenshotTest : ShotsComposeV2Test() {
                 accepted.record.plaintext,
             ).copy(direction = accepted.record.direction, sender = accepted.record.sender)
         val plain =
-            MarkdownDocumentFfi(
-                blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("**Styled send**")))),
-                truncated = false,
-                blankLinesBefore = ByteArray(0),
-            )
+            mdParagraphDoc("**Styled send**")
         composeRule.runOnIdle {
             conversation.testApplyLiveTimelineChanges(
                 listOf(
@@ -542,8 +541,7 @@ class ConversationAcceptedSendRouteScreenshotTest : ShotsComposeV2Test() {
      * formatted hydration is on.
      */
     private fun plainParagraphDocument(text: String): MarkdownDocumentFfi =
-        MarkdownDocumentFfi(
-            truncated = false,
+        mdDoc(
             blocks =
                 if (formattedHydration && text == "**Styled send**") {
                     listOf(
@@ -554,7 +552,6 @@ class ConversationAcceptedSendRouteScreenshotTest : ShotsComposeV2Test() {
                 } else {
                     sendRoutePlainMarkdownDocument(text).blocks
                 },
-            blankLinesBefore = ByteArray(0),
         )
 
     private companion object {
@@ -664,20 +661,15 @@ internal const val SEND_ROUTE_HISTORY_ANCHOR_INDEX = 10
 
 /** Projects the fixture's plain source with explicit soft breaks like the native parser. */
 internal fun sendRoutePlainMarkdownDocument(text: String): MarkdownDocumentFfi =
-    MarkdownDocumentFfi(
-        truncated = false,
-        blocks =
-            listOf(
-                MarkdownBlockFfi.Paragraph(
-                    text.split('\n').flatMapIndexed { index, line ->
-                        buildList {
-                            if (index > 0) add(MarkdownInlineFfi.SoftBreak)
-                            add(MarkdownInlineFfi.Text(line))
-                        }
-                    },
-                ),
-            ),
-        blankLinesBefore = ByteArray(0),
+    mdDoc(
+        mdParagraph(
+            text.split('\n').flatMapIndexed { index, line ->
+                buildList {
+                    if (index > 0) add(MarkdownInlineFfi.SoftBreak)
+                    add(MarkdownInlineFfi.Text(line))
+                }
+            },
+        ),
     )
 
 /** Mounts the real route with a logical far-history bookmark and the actual production scroll writer. */

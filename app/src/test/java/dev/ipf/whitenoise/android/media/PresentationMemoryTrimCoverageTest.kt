@@ -12,7 +12,12 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.ChatRowAvatarPixels
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaWorkerResidency
+import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
+import dev.ipf.whitenoise.android.ui.CustomEmojiStore
+import dev.ipf.whitenoise.android.ui.decodedArtwork
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,6 +27,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 /** The production callback releases references without bootstrapping MDK or entering teardown paths. */
@@ -50,6 +57,7 @@ class PresentationMemoryTrimCoverageTest {
         val thumbhash = requireNotNull(Thumbhash.encodeBase64(image.asAndroidBitmap()))
         assertTrue(Thumbhash.decodeToImageBitmapCached(thumbhash) != null)
         assertNull(application.initializedAppState())
+        assertNull(application.initializedCustomEmojiStore())
         val published = AvatarCacheChanges.revision.value
         application.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
         assertNull(AvatarImageLoader.peek("trim-profile"))
@@ -63,6 +71,7 @@ class PresentationMemoryTrimCoverageTest {
             AvatarCacheChanges.revision.value,
         )
         assertNull(application.initializedAppState())
+        assertNull("trim must not initialize customEmojiStore when cold", application.initializedCustomEmojiStore())
         AvatarImageLoader.putCached("fresh", image)
         org.junit.Assert.assertNotSame(published, AvatarCacheChanges.revision.value)
     }
@@ -87,6 +96,7 @@ class PresentationMemoryTrimCoverageTest {
             val call = Regex("(?<![A-Za-z0-9_])${Regex.escape(it)}")
             assertTrue("missing process-cache trim: $it", call.containsMatchIn(callback))
         }
+        assertTrue(callback.contains("initializedCustomEmojiStore()?.trimMemory(trim)"))
         assertTrue(callback.contains("initializedAppState()?.trimPresentationMemory(trim)"))
         val state = source("state/AppState.kt").functionBody("trimPresentationMemory")
         assertTrue(state.contains("assertMainThread"))
@@ -102,7 +112,8 @@ class PresentationMemoryTrimCoverageTest {
             callback + state +
                 source("core/AvatarImageLoader.kt").functionBody("trimMemory") +
                 source("core/GroupAvatarImageLoader.kt").functionBody("trimMemory") +
-                source("media/Thumbhash.kt").functionBody("trimMemory")
+                source("media/Thumbhash.kt").functionBody("trimMemory") +
+                source("ui/CustomEmojiStore.kt").functionBody("trimMemory")
         val destructiveCalls =
             listOf(
                 ".clear(",
@@ -201,6 +212,58 @@ class PresentationMemoryTrimCoverageTest {
 
         Thumbhash.trimMemory(PresentationMemoryTrim.WARM)
         assertEquals(128, hashes.count { Thumbhash.cachedImageBitmap(it) != null })
+    }
+
+    /** When initialized, CustomEmojiStore artwork empties on background and low-memory trims while keeping metadata. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun backgroundAndLowMemoryCallbacksTrimInitializedCustomEmojiStore() {
+        val application = ApplicationProvider.getApplicationContext<PresentationTrimTestApplication>()
+        MediaWorkerResidency.showUiForTest()
+        // The fixture skips onCreate, so decode through the in-process test transport.
+        IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
+        val directory = File(application.filesDir, CustomEmojiStore.DIRECTORY)
+        directory.mkdirs()
+        val emojiFile = File(directory, "trim_wave.png")
+        val png =
+            Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).let { bmp ->
+                try {
+                    bmp.eraseColor(Color.GREEN)
+                    ByteArrayOutputStream()
+                        .also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                        .toByteArray()
+                } finally {
+                    bmp.recycle()
+                }
+            }
+        emojiFile.writeBytes(png)
+        try {
+            val store = application.customEmojiStore
+            runBlocking {
+                store.load()
+                val entry = requireNotNull(store.emoji[":trim_wave:"])
+                assertEquals(0, store.cachedArtworkCount)
+                assertTrue(requireNotNull(entry.decodedArtwork()).width > 0)
+                assertEquals(1, store.cachedArtworkCount)
+            }
+            application.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+            assertEquals(0, store.cachedArtworkCount)
+            assertEquals(0L, store.cachedArtworkBytes)
+            assertTrue("saved emoji metadata must survive memory trim", store.emoji[":trim_wave:"] != null)
+
+            runBlocking {
+                val entry = requireNotNull(store.emoji[":trim_wave:"])
+                assertTrue(requireNotNull(entry.decodedArtwork()).width > 0)
+                assertEquals(1, store.cachedArtworkCount)
+            }
+            @Suppress("DEPRECATION")
+            application.onLowMemory()
+            assertEquals(0, store.cachedArtworkCount)
+            assertEquals(0L, store.cachedArtworkBytes)
+        } finally {
+            emojiFile.delete()
+            IsolatedMediaDecoder.installTestTransport(null)
+        }
     }
 
     /** Source lookup works from either the repository root or the Gradle app project directory. */

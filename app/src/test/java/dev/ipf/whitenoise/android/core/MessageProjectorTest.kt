@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.core
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.marmotkit.MessageTagFfi
@@ -11,6 +10,7 @@ import dev.ipf.marmotkit.PollProjectionFfi
 import dev.ipf.marmotkit.PollTypeFfi
 import dev.ipf.marmotkit.StickerRefFfi
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleCanCopyText
 import org.junit.Assert.assertEquals
@@ -755,18 +755,13 @@ class MessageProjectorTest {
         at: UInt = 1u,
         retentionExpiresAt: ULong? = null,
         sticker: StickerRefFfi? = null,
-    ) = AppMessageRecordFfi(
-        invalidated = false,
+    ) = StateRecords.messageRecord(
         messageIdHex = id,
         direction = direction,
-        groupIdHex = "group",
         sender = sender,
         plaintext = plaintext,
-        contentTokens = MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
         kind = kind,
         tags = tags,
-        sourceEpoch = null,
-        retentionSeconds = null,
         retentionExpiresAt = retentionExpiresAt,
         recordedAt = at.toULong(),
         receivedAt = at.toULong(),

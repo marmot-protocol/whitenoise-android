@@ -1,9 +1,7 @@
 package dev.ipf.whitenoise.android.core
 
 import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
@@ -14,6 +12,7 @@ import dev.ipf.whitenoise.android.state.FolderMode
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.SmartFolderFilter
+import dev.ipf.whitenoise.android.state.StateRecords
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -429,90 +428,38 @@ class ChatFolderRulesTest {
                 ),
         )
 
+    /** Sets the unread count from the unread flag and lets rules vary the row archive state. */
     private fun row(
         groupIdHex: String,
         unread: Boolean,
         dm: Boolean = false,
         rowArchived: Boolean = false,
-    ) = ChatListRowFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        unreadMentionCount = 0uL,
-        unreadMention = false,
+    ) = StateRecords.chatListRow(
         groupIdHex = groupIdHex,
         archived = rowArchived,
-        pendingConfirmation = false,
         title = "Group $groupIdHex",
-        groupName = "",
-        avatarUrl = null,
-        avatar = null,
-        lastMessage = null,
         unreadCount = if (unread) 1uL else 0uL,
         hasUnread = unread,
-        firstUnreadMessageIdHex = null,
-        lastReadMessageIdHex = null,
-        lastReadTimelineAt = null,
-        conversationCreatedAt = 0uL,
-        activitySortAt = 0uL,
-        updatedAt = 1uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        manuallyMarkedUnread = false,
         conversationKind = if (dm) ChatConversationKindFfi.DIRECT else ChatConversationKindFfi.GROUP,
-        muted = false,
-        mutedUntilMs = null,
-        pinned = false,
-        pinnedPosition = null,
-        lifecycleState = dev.ipf.marmotkit.GroupLifecycleStateFfi.STABLE,
-        disbanding = false,
-        disbandRequest = null,
     )
 
+    /** Supplies the searchable description and an archive flag independent of the chat row. */
     private fun group(
         id: String,
         description: String,
         archived: Boolean = false,
-    ) = AppGroupRecordFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
+    ) = StateRecords.groupRecord(
         groupIdHex = id,
-        protocolProfile = dev.ipf.marmotkit.AppProtocolProfileFfi.LEGACY,
-        profilePresent = false,
         endpoint = "endpoint-$id",
-        name = "",
         description = description,
-        admins = emptyList(),
-        relays = emptyList(),
         nostrGroupIdHex = "nostr-$id",
-        avatarUrl = null,
-        avatarDim = null,
-        avatarThumbhash = null,
-        imageHashHex = null,
-        encryptedMedia = encryptedMedia(),
         archived = archived,
-        pendingConfirmation = false,
-        unrecoverable = false,
-        welcomerAccountIdHex = null,
-        viaWelcomeMessageIdHex = null,
-        disappearingMessageSecs = 0uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
-        disbanded = false,
-        reinitialized = false,
-        successorGroupIdHex = null,
-        successorStatus = null,
-        disbandRequest = null,
+        encryptedMedia = encryptedMedia(),
     )
 
+    /** Keeps the fixed Blossom endpoint on the group records used for folder matching. */
     private fun encryptedMedia() =
-        AppGroupEncryptedMediaComponentFfi(
-            componentId = 0x8008u,
-            component = "marmot.group.encrypted-media.v1",
-            required = true,
-            version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
-            mediaFormat = "encrypted-media-v1",
-            allowedLocatorKinds = listOf("blossom-v1"),
+        StateRecords.encryptedMedia(
             defaultBlobEndpoints =
                 listOf(
                     AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net"),

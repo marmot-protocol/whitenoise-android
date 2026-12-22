@@ -1,12 +1,10 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.TimelineEditSummaryFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
-import dev.ipf.marmotkit.TimelineReplyPreviewFfi
 import dev.ipf.marmotkit.TimelineUserReactionFfi
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
@@ -313,22 +311,11 @@ class WindowApplyPreparationTest {
 
     /** Builds a reply preview whose id and quoted text are keyed by the given index. */
     private fun replyPreview(index: Int) =
-        TimelineReplyPreviewFfi(
-            retentionSeconds = null,
-            retentionExpiresAt = null,
+        timelineReplyPreviewRecord(
             messageIdHex = "reply-$index",
             sender = "reply-sender",
             plaintext = "quoted-$index",
             contentTokens = stateBNestedMarkdown("quoted-$index"),
-            kind = 9uL,
-            mediaJson = null,
-            media = emptyList(),
-            replyToMessageIdHex = null,
-            thread = null,
-            deleted = false,
-            deletionSource = DeletionSourceFfi.UNKNOWN,
-            invalidationStatus = null,
-            sticker = null,
         )
 
     private fun reactions(

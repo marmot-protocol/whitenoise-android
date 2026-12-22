@@ -26,7 +26,6 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
@@ -40,9 +39,7 @@ import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.StickerRefFfi
-import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
-import dev.ipf.marmotkit.TimelineReplyPreviewFfi
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
@@ -53,12 +50,15 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.PendingAttachment
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cacheMediaPlaintext
 import dev.ipf.whitenoise.android.state.mediaCacheKey
+import dev.ipf.whitenoise.android.state.timelineReplyPreviewRecord
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaFileBubbleContent
 import dev.ipf.whitenoise.android.ui.conversation.media.resolveAttachmentPresentation
+import dev.ipf.whitenoise.android.ui.mdDoc
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
@@ -167,15 +167,13 @@ open class MessageBubbleScreenshotFixtures {
         val tokens = markdown(caption)
         val mediaTags = attachments.map { (name, type) -> MessageTagFfi(listOf("imeta", "m $type", "filename $name")) }
         val record =
-            AppMessageRecordFfi(
-                invalidated = false,
+            StateRecords.messageRecord(
                 messageIdHex = messageId,
                 direction = direction,
                 groupIdHex = GROUP_ID,
                 sender = sender,
                 plaintext = caption,
                 contentTokens = tokens,
-                kind = 9uL,
                 tags = mediaTags,
                 sourceEpoch = 1uL,
                 retentionSeconds = retentionSeconds,
@@ -200,16 +198,14 @@ open class MessageBubbleScreenshotFixtures {
         )
     }
 
+    /** Preserves the source document, reply presence, and attachment order in the projected row. */
     private fun projectedTimelineRecord(
         record: AppMessageRecordFfi,
         tags: List<MessageTagFfi>,
         attachments: List<Pair<String, String>>,
         hasReply: Boolean,
         invalidationStatus: String?,
-    ) = TimelineMessageRecordFfi(
-        agentItem = null,
-        agentItemFirstEventMissing = false,
-        clientToken = null,
+    ) = StateRecords.timelineRecord(
         messageIdHex = record.messageIdHex,
         sourceMessageIdHex = record.messageIdHex,
         direction = record.direction,
@@ -223,25 +219,13 @@ open class MessageBubbleScreenshotFixtures {
         receivedAt = record.receivedAt,
         replyToMessageIdHex = PARENT_MESSAGE_ID.takeIf { hasReply },
         replyPreview = replyPreview().takeIf { hasReply },
-        mediaJson = null,
         media = MessageAttachments.acceptedOutcomes(attachments.map { (name, type) -> fileReference(name, type) }),
-        thread = null,
-        poll = null,
-        groupSystem = null,
-        hasReports = false,
-        edit = null,
         reactions = TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
-        deleted = false,
-        deletionSource = DeletionSourceFfi.UNKNOWN,
-        deletedByMessageIdHex = null,
         invalidationStatus = invalidationStatus,
         sourceEpoch = record.sourceEpoch,
         retentionSeconds = record.retentionSeconds,
         retentionExpiresAt = record.retentionExpiresAt,
         sticker = record.sticker,
-        importedFrom = null,
-        recipientConfirmed = false,
-        historyImportProvenance = null,
     )
 
     /** Builds a text or sticker message with no file attachments. */
@@ -313,22 +297,11 @@ open class MessageBubbleScreenshotFixtures {
 
     /** Provides a deterministic parent projection for the captioned reply case. */
     protected fun replyPreview() =
-        TimelineReplyPreviewFfi(
-            retentionSeconds = null,
-            retentionExpiresAt = null,
+        timelineReplyPreviewRecord(
             messageIdHex = PARENT_MESSAGE_ID,
             sender = SENDER_ID,
             plaintext = "Parent message",
             contentTokens = markdown("Parent message"),
-            kind = 9uL,
-            mediaJson = null,
-            media = emptyList(),
-            replyToMessageIdHex = null,
-            thread = null,
-            deleted = false,
-            deletionSource = DeletionSourceFfi.UNKNOWN,
-            invalidationStatus = null,
-            sticker = null,
         )
 
     /** Seeds the matching local member used before authoritative roster hydration. */
@@ -372,14 +345,12 @@ open class MessageBubbleScreenshotFixtures {
 
     /** Projects fixture captions through the same Markdown document shape consumed by the bubble. */
     protected fun markdown(text: String) =
-        MarkdownDocumentFfi(
-            truncated = false,
+        mdDoc(
             blocks =
                 text
                     .takeIf(String::isNotBlank)
                     ?.let { listOf(MarkdownBlockFfi.Paragraph(inlines = listOf(MarkdownInlineFfi.Text(it)))) }
                     .orEmpty(),
-            blankLinesBefore = byteArrayOf(),
         )
 
     /** Mirrors the successful native handoff that caches every own attachment before canonical projection. */

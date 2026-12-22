@@ -138,7 +138,6 @@ internal class MainShellProcessState(
         chatId: String,
         accountRef: String,
         runtimeGeneration: Int,
-        presentationKey: Int,
         create: () -> ConversationController,
     ): ConversationController {
         val mediaUploadEpoch = appState.mediaUploadSessionEpoch()
@@ -169,7 +168,7 @@ internal class MainShellProcessState(
             )
             conversationMediaUploadEpoch = mediaUploadEpoch
         }
-        val key = ConversationControllerKey(chatId, accountRef, runtimeGeneration, presentationKey)
+        val key = ConversationControllerKey(chatId, accountRef, runtimeGeneration)
         return conversationControllers.getOrPut(key) {
             create().also { controller -> chatListHosts.anyStarted?.let(controller::setConversationHostStarted) }
         }
@@ -324,7 +323,6 @@ private data class ConversationControllerKey(
     val chatId: String,
     val accountRef: String,
     val runtimeGeneration: Int,
-    val presentationKey: Int,
 )
 
 /** Maps a chats-controller owner change to its navigator boundary event. */

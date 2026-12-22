@@ -277,6 +277,14 @@
         "test_ids": [
           "STB-001"
         ]
+      },
+      {
+        "surface": "Typed profile text returns with its baseline after App Lock and Activity recreation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileEditScreen.kt",
+        "anchor": "rememberProfileEditFields(",
+        "test_ids": [
+          "SEC-029"
+        ]
       }
     ]
   },
