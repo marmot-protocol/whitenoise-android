@@ -121,8 +121,9 @@ class AppUpdateScreenshotTest : ShotsComposeTest() {
     @Test fun chatsEntryDownloadingLight() = captureEntryProgress("app_update_chats_downloading_light")
 
     /** The progress ring stays visible on AMOLED. */
-    @Test fun chatsEntryDownloadingAmoled() =
+    @Test fun chatsEntryDownloadingAmoled() {
         captureEntryProgress("app_update_chats_downloading_amoled", dark = true, amoled = true)
+    }
 
     /** Renders one modal with fixed progress animation time and deterministic version/file facts. */
     private fun capture(

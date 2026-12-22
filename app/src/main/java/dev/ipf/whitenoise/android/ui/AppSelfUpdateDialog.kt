@@ -256,7 +256,12 @@ private fun AppSelfUpdateProgressDialog(
 ) {
     WhiteNoiseAlertDialog(
         modifier = Modifier.testTag(APP_UPDATE_DIALOG_TAG).semantics { stateDescription = title },
-        onDismissRequest = { if (onHide != null) onHide() else if (cancellable) onCancel() },
+        onDismissRequest = {
+            when {
+                onHide != null -> onHide()
+                cancellable -> onCancel()
+            }
+        },
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
