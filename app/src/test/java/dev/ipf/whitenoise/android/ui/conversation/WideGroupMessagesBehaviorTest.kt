@@ -179,8 +179,9 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         composeRule
             .onNodeWithTag(resetRow)
             .performScrollTo()
-            .assert(hasText("Use account default") and hasText("On"))
-            .performClick()
+            .assert(
+                hasContentDescription("Use account default for ${context.getString(WIDE_GROUP_MESSAGES.title)} (On)"),
+            ).performClick()
         awaitWrite {
             appState.wideGroupMessagesForChat("group-wide").explicitValue == null
         }
@@ -569,7 +570,12 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         }
         val accountOverride = hasText("This account", substring = true) and customized
         composeRule.awaitSavedSettingUi(hasTestTag(row) and isOn() and accountOverride)
-        composeRule.onNodeWithTag(resetRow).performScrollTo().assert(hasText("Use device default") and hasText("Off"))
+        composeRule
+            .onNodeWithTag(resetRow)
+            .performScrollTo()
+            .assert(
+                hasContentDescription("Use device default for ${context.getString(WIDE_GROUP_MESSAGES.title)} (Off)"),
+            )
 
         val inherited = appState.wideGroupMessagesForChat("group-new")
         assertEquals(true, inherited.value)

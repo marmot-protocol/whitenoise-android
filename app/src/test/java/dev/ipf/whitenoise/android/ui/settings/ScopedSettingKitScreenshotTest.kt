@@ -76,19 +76,19 @@ class ScopedSettingKitScreenshotTest {
         captureDialog("scoped_setting_kit_dialog_rtl_large_font_light", dark = false, rtlLargeFont = true)
     }
 
-    /** Inline boolean switches and their separate reset actions in the light theme. */
+    /** Inline boolean switches and their in-row reset buttons in the light theme. */
     @Test
     fun booleanSwitchRowsLight() {
         captureBooleanSwitchRows("scoped_setting_kit_boolean_switches_light", dark = false)
     }
 
-    /** Inline boolean switches and their separate reset actions on AMOLED dark surfaces. */
+    /** Inline boolean switches and their in-row reset buttons on AMOLED dark surfaces. */
     @Test
     fun booleanSwitchRowsAmoledDark() {
         captureBooleanSwitchRows("scoped_setting_kit_boolean_switches_amoled_dark", dark = true, amoled = true)
     }
 
-    /** Inline boolean switches and reset actions in RTL at double font scale. */
+    /** Inline boolean switches and their in-row reset buttons in RTL at double font scale. */
     @Test
     @Config(qualifiers = "en-w320dp-h1600dp-mdpi")
     fun booleanSwitchRowsRtlLargeFont() {

@@ -1,0 +1,47 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedResetButton.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ScopedResetButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedResetButton.kt",
+        "anchor": "fun ScopedResetButton(",
+        "test_ids": [
+          "SET-106",
+          "SET-120",
+          "SET-124"
+        ]
+      }
+    ],
+    "string_resources": [
+      {
+        "surface": "R.string.setting_reset_to_default_cd",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedResetButton.kt",
+        "anchor": "R.string.setting_reset_to_default_cd",
+        "test_ids": [
+          "SET-124"
+        ]
+      },
+      {
+        "surface": "R.string.setting_on",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedResetButton.kt",
+        "anchor": "R.string.setting_on",
+        "test_ids": [
+          "SET-120",
+          "SET-124"
+        ]
+      },
+      {
+        "surface": "R.string.setting_off",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedResetButton.kt",
+        "anchor": "R.string.setting_off",
+        "test_ids": [
+          "SET-120",
+          "SET-124"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
