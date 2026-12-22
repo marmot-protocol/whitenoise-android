@@ -482,7 +482,7 @@ class OpenedInviteBlockedZeroFetchGuardTest {
                     "allowRemoteAvatarFetch = false",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleOverlays.kt" to
                     "messageDetailsSenderAvatarUrl(controller, appState, record.sender)",
-                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageDetailsScreen.kt" to
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageDetailsRecipients.kt" to
                     "allowRemoteFetch = recipient.allowRemoteAvatarFetch",
                 "src/main/java/dev/ipf/whitenoise/android/state/BlockList.kt" to
                     "snapshot.accountRef == null || accountRef == null || snapshot.accountRef != accountRef",

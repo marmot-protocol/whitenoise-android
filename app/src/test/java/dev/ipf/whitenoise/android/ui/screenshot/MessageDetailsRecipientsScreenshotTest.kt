@@ -92,6 +92,9 @@ class MessageDetailsRecipientsScreenshotTest : ShotsComposeV2Test() {
     /** The end of the list closes the card with its bottom corners and outline. */
     @Test fun manyRecipientsAmoledEnd() = capture("many_amoled_end", ShotsLook.Amoled, count = 12, scrollToEnd = true)
 
+    /** At the end of the list the top bar has its scrolled color, also when the list was not dragged there. */
+    @Test fun manyRecipientsLightEnd() = capture("many_light_end", ShotsLook.Light, count = 12, scrollToEnd = true)
+
     /** Large right-to-left text keeps the shared card and its row order. */
     @Test fun manyRecipientsAmoledLargeRtl() = capture("many_amoled_large_rtl", ShotsLook.AmoledLargeRtl, count = 12)
 
