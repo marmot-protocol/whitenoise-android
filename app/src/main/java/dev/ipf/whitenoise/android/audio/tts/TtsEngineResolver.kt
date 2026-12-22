@@ -275,6 +275,19 @@ class TtsEngineResolver(
             }
         }
 
+    /**
+     * Connects to [enginePackage] without starting any other engine, or returns null when it is not installed. When
+     * it is installed but cannot be used, the result still lists every engine, so the user can choose another one.
+     */
+    suspend fun resolveInstalled(enginePackage: String): TtsResolutionResult? {
+        val installed = runCatching { androidTtsEngineChoice(appContext) }.getOrNull()
+        if (installed == null || installed.engines.none { it.packageName == enginePackage }) return null
+        val connected = resolve(enginePackage)
+        if (connected.handle?.enginePackage == enginePackage) return connected
+        connected.handle?.release()
+        return TtsResolutionResult(TextToSpeech.SUCCESS, installed.engines, installed.defaultPackage, handle = null)
+    }
+
     /** Chooses an installed override, Android's installed default, or the sole engine. */
     fun preferredEnginePackage(
         engines: List<TtsEngineInfo>,

@@ -1,7 +1,12 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.ResolveInfo
+import android.content.pm.ServiceInfo
 import android.media.AudioManager
+import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import androidx.test.core.app.ApplicationProvider
@@ -96,6 +101,124 @@ class AppReadAloudTest {
                 readAloud.ttsController.detachEngine()
                 readAloud.attachedTtsHandle?.release()
             }
+        }
+
+    /** The first Listen connects only to the saved engine, and settings still see every engine and the default. */
+    @Test
+    fun savedEngineIsTheOnlyOneStarted() =
+        withInstalledEngines(DEFAULT_ENGINE, SAVED_ENGINE) { requested ->
+            readAloud.ttsEnginePreferences.setSelectedEngine(SAVED_ENGINE)
+            readAloud.refreshTtsAvailability(onlyIfUnresolved = true)
+
+            assertEquals(listOf<String?>(SAVED_ENGINE), requested)
+            assertEquals(SAVED_ENGINE, readAloud.attachedTtsHandle?.enginePackage)
+            val choice = readAloud.ttsEngineChoice()
+            assertEquals(listOf(DEFAULT_ENGINE, SAVED_ENGINE), choice.engines.map { it.packageName })
+            assertEquals(DEFAULT_ENGINE, choice.defaultPackage)
+        }
+
+    /** A default engine that cannot start does not stop the saved one. */
+    @Test
+    fun savedEngineWorksWhenTheDefaultFails() =
+        withInstalledEngines(DEFAULT_ENGINE, SAVED_ENGINE, failing = DEFAULT_ENGINE) { requested ->
+            readAloud.ttsEnginePreferences.setSelectedEngine(SAVED_ENGINE)
+            readAloud.refreshTtsAvailability()
+
+            assertEquals(listOf<String?>(SAVED_ENGINE), requested)
+            assertEquals(SAVED_ENGINE, readAloud.attachedTtsHandle?.enginePackage)
+        }
+
+    /** A saved engine that fails is not replaced by another one, and the user can still choose from every engine. */
+    @Test
+    fun failedSavedEngineIsNotReplacedAndLeavesTheChoice() =
+        withInstalledEngines(DEFAULT_ENGINE, SAVED_ENGINE, failing = SAVED_ENGINE) { requested ->
+            readAloud.ttsEnginePreferences.setSelectedEngine(SAVED_ENGINE)
+            readAloud.refreshTtsAvailability()
+
+            assertEquals(listOf<String?>(SAVED_ENGINE), requested)
+            assertNull(readAloud.attachedTtsHandle)
+            assertTrue(readAloud.ttsCanOfferPlayback)
+            val choice = readAloud.ttsEngineChoice()
+            assertEquals(listOf(DEFAULT_ENGINE, SAVED_ENGINE), choice.engines.map { it.packageName })
+            assertEquals(DEFAULT_ENGINE, choice.defaultPackage)
+        }
+
+    /** Without a saved engine, or after it was uninstalled, Android's default engine is used. */
+    @Test
+    fun missingSavedEngineFallsBackToTheDefault() =
+        withInstalledEngines(DEFAULT_ENGINE) { requested ->
+            readAloud.refreshTtsAvailability()
+            readAloud.ttsEnginePreferences.setSelectedEngine(SAVED_ENGINE)
+            readAloud.refreshTtsAvailability()
+
+            assertEquals(listOf<String?>(null, null), requested)
+            assertEquals(DEFAULT_ENGINE, readAloud.attachedTtsHandle?.enginePackage)
+        }
+
+    /**
+     * Runs [test] with [engines] installed, the first being Android's default. It receives the package each opened
+     * connection asked for, null meaning Android's default. The [failing] engine reports an initialization error.
+     */
+    private fun withInstalledEngines(
+        vararg engines: String,
+        failing: String? = null,
+        test: suspend (List<String?>) -> Unit,
+    ) = runBlocking {
+        shadowOf(context.packageManager).addResolveInfoForIntent(
+            Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE),
+            engines.map(::installedSpeechService),
+        )
+        Settings.Secure.putString(context.contentResolver, Settings.Secure.TTS_DEFAULT_SYNTH, engines.first())
+        val requested = mutableListOf<String?>()
+        val factory =
+            TtsFactory { _, listener, engine ->
+                requested += engine
+                val failed = (engine ?: engines.first()) == failing
+                CountingVoiceTextToSpeech(Voice("Offline", Locale.US, 300, 100, false, emptySet()))
+                    .also { listener.onInit(if (failed) TextToSpeech.ERROR else TextToSpeech.SUCCESS) }
+            }
+        val resolver = TtsEngineResolver(context, factory, installedEngineCatalog(*engines))
+        readAloud = AppReadAloud(context, host, ttsEngineResolver = resolver)
+        host.readAloud = readAloud
+        try {
+            test(requested)
+        } finally {
+            readAloud.ttsController.detachEngine()
+            readAloud.attachedTtsHandle?.release()
+        }
+    }
+
+    /** One installed speech engine service as the package manager lists it. */
+    private fun installedSpeechService(engine: String) =
+        ResolveInfo().apply {
+            serviceInfo =
+                ServiceInfo().apply {
+                    packageName = engine
+                    name = "$engine.Service"
+                    applicationInfo = ApplicationInfo().apply { packageName = engine }
+                }
+        }
+
+    /** What a connection reports about the installed [engines], the first being Android's default. */
+    private fun installedEngineCatalog(vararg engines: String) =
+        object : TtsEngineCatalog {
+            /** Every installed engine. */
+            override fun installedEngines(tts: TextToSpeech) =
+                engines.map { engine ->
+                    TextToSpeech.EngineInfo().apply {
+                        name = engine
+                        label = engine
+                    }
+                }
+
+            /** Android's default engine. */
+            override fun defaultEnginePackage(tts: TextToSpeech): String = engines.first()
+
+            /** Android does not say which engine a connection reached. */
+            override fun connectedEnginePackage(
+                tts: TextToSpeech,
+                requestedPackage: String?,
+            ): String? = null
         }
 
     /** Refresh keeps a live same-package adapter but replaces it once its catalogue call stalls. */
@@ -602,5 +725,7 @@ class AppReadAloudTest {
         const val GROUP_A = "group-a"
         const val GROUP_B = "group-b"
         const val ENGINE = "test.local.reader"
+        const val DEFAULT_ENGINE = "engine.default"
+        const val SAVED_ENGINE = "engine.saved"
     }
 }
