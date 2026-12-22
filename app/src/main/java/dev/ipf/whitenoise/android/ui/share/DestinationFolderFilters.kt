@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -159,7 +160,10 @@ private fun evaluateDestinationFolderInputsComplete(
         }
     }
 
-/** A fixed All escape hatch plus bounded, scrollable filter pills; bulk-selection controls remain separate. */
+/**
+ * A fixed All escape hatch plus bounded, scrollable filter pills; bulk-selection controls remain separate.
+ * The first selection shows its pill when the strip rests at its start.
+ */
 @Composable
 @Suppress("FunctionNaming")
 internal fun DestinationFolderFilters(
@@ -177,6 +181,13 @@ internal fun DestinationFolderFilters(
     }
     if (!alwaysShow && rows.isEmpty() && selected.isEmpty()) return
     val listState = rememberLazyListState()
+    // The list keeps its first item in place when the Selected pill is added before it, which hides the pill.
+    // This runs before the list is measured. A strip the reader scrolled stays where it is.
+    DisposableEffect(selected.isNotEmpty()) {
+        val atStart = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+        if (selected.isNotEmpty() && atStart) listState.requestScrollToItem(0)
+        onDispose {}
+    }
     LaunchedEffect(state, state.reviewRequestCount) {
         if (state.reviewingSelected) listState.scrollToItem(0)
     }
