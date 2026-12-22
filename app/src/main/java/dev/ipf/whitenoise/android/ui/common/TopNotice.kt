@@ -33,8 +33,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -43,6 +46,7 @@ import dev.ipf.whitenoise.android.state.TransientNotice
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.isForConversation
 import kotlinx.coroutines.delay
+import androidx.compose.ui.semantics.testTag as semanticsTestTag
 
 /** The region that holds the temporary banners of the slot that currently owns them. */
 internal const val TOP_NOTICE_REGION_TAG = "top-notice-region"
@@ -187,6 +191,25 @@ internal fun rememberTopNoticeSlot(overlayInformation: Boolean = false): TopNoti
     }
 }
 
+/** Adds spoken detail to the one live region without affecting the notice's layout. */
+internal fun Modifier.transientNoticeAnnouncement(
+    notice: TransientNotice,
+    tag: String,
+    context: Context,
+    mergeDescendants: Boolean = false,
+): Modifier =
+    if (notice.announcementDetail == null) {
+        semantics(mergeDescendants = mergeDescendants) { liveRegion = LiveRegionMode.Polite }.testTag(tag)
+    } else {
+        val title = notice.title.resolve(context)
+        val detail = notice.announcementDetail.resolve(context)
+        clearAndSetSemantics {
+            semanticsTestTag = tag
+            liveRegion = LiveRegionMode.Polite
+            text = AnnotatedString("$title · $detail")
+        }
+    }
+
 private const val SNACKBAR_RESIZE_MILLIS = 160
 
 /** Move the screen with a lone snackbar. Keep inline notices and retained errors at their full height. */
@@ -245,7 +268,7 @@ internal fun TopNoticeRegion(
                 InlineConfirmationNotice(
                     notice = it,
                     onDismiss = if (it.kind == TransientNoticeKind.Partial) ({ slot.dismiss(it) }) else null,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag(tag),
+                    modifier = Modifier.transientNoticeAnnouncement(it, tag, context),
                 )
             }
             snackbarHostState?.let { WhiteNoiseSnackbarHost(it) }

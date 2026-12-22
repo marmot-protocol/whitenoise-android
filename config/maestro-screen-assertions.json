@@ -2249,19 +2249,6 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageInlineFooter.kt",
-      "symbol": "BoxScope.MediaFooterOverlay",
-      "bindings": [
-        {
-          "case": "presentation-extra-message-footer",
-          "selector": {
-            "text": "12:34"
-          },
-          "scope": "media footer overlays provided timestamp and outgoing status in its app Box layout."
-        }
-      ]
-    },
-    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReportMessageSheet.kt",
       "symbol": "ReportMessageSheet",
       "bindings": [

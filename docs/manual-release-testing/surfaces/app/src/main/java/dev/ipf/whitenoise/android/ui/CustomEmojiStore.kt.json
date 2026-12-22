@@ -18,6 +18,14 @@
         "test_ids": [
           "SET-030"
         ]
+      },
+      {
+        "surface": "Custom emoji artwork decoded lazily and trimmed on memory pressure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/CustomEmojiStore.kt",
+        "anchor": "fun trimMemory(",
+        "test_ids": [
+          "SET-030"
+        ]
       }
     ]
   },

@@ -24,6 +24,15 @@ internal data class TranslationSource(
     val incomingRecordedAt: ULong? = null,
 )
 
+/** Names a message, its revision and the target without its text, so it may be remembered after the message expires. */
+private data class TranslationAttempt(
+    val messageId: String,
+    val revision: String,
+    val target: String,
+) {
+    constructor(source: TranslationSource) : this(source.messageId, source.revision, source.target)
+}
+
 internal data class TranslationRendition(
     val text: String,
     val showTranslation: Boolean = true,
@@ -47,6 +56,12 @@ internal class ConversationTranslationSession(
     var failure by mutableStateOf<TranslationFailure?>(null)
         private set
     private val pending = mutableStateMapOf<TranslationSource, Job>()
+
+    // Requests the reader asked for, including a tap on automatic work that is already pending.
+    private val explicit = mutableSetOf<TranslationSource>()
+
+    // Messages whose language the translator could not detect, so their rows do not ask again on their own.
+    private val undetectable = LinkedHashSet<TranslationAttempt>()
     private val slots = Semaphore(2)
     var epoch by mutableStateOf(0L)
         private set
@@ -55,27 +70,25 @@ internal class ConversationTranslationSession(
     private val renditionOrder = LinkedHashSet<TranslationSource>()
     val replyLanguage = ReplyLanguageEvidence()
 
+    /** Translates [source] unless it is pending, done or over the limits; a tap also claims work already pending. */
     fun request(
         source: TranslationSource,
         from: String = "",
         automatic: Boolean = false,
     ) {
-        if (!canRequest(source, automatic)) return
+        // Automatic window work leaves one bounded queue entry for an explicit user action.
+        val pendingLimit = if (automatic) MAX_PENDING_REQUESTS - 1 else MAX_PENDING_REQUESTS
+        val occupied = source in pending || source in renditions || pending.size >= pendingLimit
+        // Automatic work also stops while the translator is failing, and never repeats an undetectable message.
+        val translatorFailed = failure != null && failure != TranslationFailure.DETECTION
+        val declined = automatic && (translatorFailed || TranslationAttempt(source) in undetectable)
+        val admitted = ownerCurrent() && !occupied && !declined
+        if (!automatic && (admitted || source in pending)) explicit += source
+        if (!admitted) return
         val requestGeneration = epoch
         val job = scope.launch(start = CoroutineStart.LAZY) { performRequest(source, from, requestGeneration) }
         pending[source] = job
         job.start()
-    }
-
-    private fun canRequest(
-        source: TranslationSource,
-        automatic: Boolean,
-    ): Boolean {
-        // Automatic window work leaves one bounded queue entry for an explicit user action.
-        val pendingLimit = if (automatic) MAX_PENDING_REQUESTS - 1 else MAX_PENDING_REQUESTS
-        val occupied = source in pending || source in renditions || pending.size >= pendingLimit
-        val paused = automatic && failure != null
-        return ownerCurrent() && !occupied && !paused
     }
 
     private suspend fun currentRequest(
@@ -117,23 +130,43 @@ internal class ConversationTranslationSession(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: TranslationException) {
-            if (currentRequest(source, requestGeneration)) failure = error.failure
+            if (currentRequest(source, requestGeneration)) recordFailure(source, error.failure)
         } catch (_: Exception) {
             if (currentRequest(source, requestGeneration)) failure = TranslationFailure.CONNECTION
         } finally {
             if (pending[source] === currentCoroutineContext().job) {
                 pending.remove(source)
+                explicit.remove(source)
                 capacityRevision += 1L
             }
         }
+    }
+
+    /**
+     * Keeps a translator failure for the whole chat. An undetectable language concerns only [source]: it is
+     * remembered, and reported only to a reader who asked, never in place of a translator failure.
+     */
+    private fun recordFailure(
+        source: TranslationSource,
+        cause: TranslationFailure,
+    ) {
+        if (cause != TranslationFailure.DETECTION) {
+            failure = cause
+            return
+        }
+        undetectable.add(TranslationAttempt(source))
+        if (undetectable.size > MAX_UNDETECTABLE) undetectable.remove(undetectable.first())
+        if (source in explicit && failure == null) failure = cause
     }
 
     fun isCurrent(): Boolean = ownerCurrent()
 
     fun isPending(source: TranslationSource): Boolean = source in pending
 
+    /** Drops the work and result of a message that left the screen, but not that its language is undetectable. */
     fun remove(source: TranslationSource) {
         pending.remove(source)?.cancel()
+        explicit.remove(source)
         renditions.remove(source)?.let { replyLanguage.retain(source, it) }
         renditionOrder.remove(source)
         capacityRevision += 1L
@@ -152,6 +185,8 @@ internal class ConversationTranslationSession(
         epoch += 1
         pending.values.toList().forEach(Job::cancel)
         pending.clear()
+        explicit.clear()
+        undetectable.clear()
         renditions.clear()
         renditionOrder.clear()
         replyLanguage.clear()
@@ -161,6 +196,7 @@ internal class ConversationTranslationSession(
     private companion object {
         const val MAX_PENDING_REQUESTS = 16
         const val MAX_RENDITIONS = 64
+        const val MAX_UNDETECTABLE = 256
     }
 }
 

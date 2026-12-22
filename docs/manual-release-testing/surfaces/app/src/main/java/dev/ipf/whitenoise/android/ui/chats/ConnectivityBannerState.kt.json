@@ -9,6 +9,7 @@
         "anchor": "fun ChatListInlineConnectivityIndicator(",
         "test_ids": [
           "CHL-001",
+          "CHL-030",
           "CHL-050"
         ]
       },

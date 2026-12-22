@@ -24,11 +24,6 @@ import androidx.media3.common.Player
 import androidx.media3.ui.PlayerView
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import dev.ipf.whitenoise.android.media.purgeMessagePlaybackPlaintext
@@ -36,6 +31,7 @@ import dev.ipf.whitenoise.android.media.setEphemeralPlaybackAppBackgrounded
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.GroupRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.LocalShellPlaybackHost
 import dev.ipf.whitenoise.android.ui.conversation.ShellPlaybackHost
@@ -504,46 +500,16 @@ private fun shellAccount() =
 
 /** A media-capable local group for the production conversation controller. */
 private fun edgeClipGroup() =
-    AppGroupRecordFfi(
+    GroupRecords.groupRecord(
         groupIdHex = GROUP_ID,
-        protocolProfile = AppProtocolProfileFfi.LEGACY,
-        endpoint = "wss://relay.example",
+        nostrGroupIdHex = "4c".repeat(32),
         profilePresent = true,
         name = "Edge clip viewer",
-        description = "",
-        admins = emptyList(),
-        relays = emptyList(),
-        nostrGroupIdHex = "4c".repeat(32),
-        avatarUrl = null,
-        avatarDim = null,
-        avatarThumbhash = null,
-        imageHashHex = null,
         encryptedMedia =
-            AppGroupEncryptedMediaComponentFfi(
-                componentId = 0x8008u,
-                component = "marmot.group.encrypted-media.v1",
-                required = true,
-                version = EncryptedMediaVersionFfi.V1,
-                mediaFormat = "encrypted-media-v1",
+            GroupRecords.encryptedMedia(
                 allowedLocatorKinds = emptyList(),
                 defaultBlobEndpoints = emptyList(),
             ),
-        disappearingMessageSecs = 0uL,
-        archived = false,
-        pendingConfirmation = false,
-        unrecoverable = false,
-        selfMembership = SelfMembershipFfi.MEMBER,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
-        disbandRequest = null,
-        disbanded = false,
-        reinitialized = false,
-        successorGroupIdHex = null,
-        successorStatus = null,
-        welcomerAccountIdHex = null,
-        viaWelcomeMessageIdHex = null,
     )
 
 /** No-op draft boundary, so the viewer fixture never reads or writes composer drafts. */

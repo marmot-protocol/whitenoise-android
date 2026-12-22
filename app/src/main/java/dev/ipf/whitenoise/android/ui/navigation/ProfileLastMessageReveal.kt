@@ -101,8 +101,13 @@ internal fun ConversationSurfaceState.revealForProfileJump(
             focusMessageId = focusMessageId,
         )
     if (!decision.revealTranscript) return
+    revealTranscript(holder)
+    returnToGroupDetailsOnBack.value = true
+}
+
+/** Shows the open chat's transcript in place of its details, composer settings and chat-details sub-screens. */
+internal fun ConversationSurfaceState.revealTranscript(holder: MainShellStateHolder) {
     showDetails.value = false
     showComposerSettings.value = false
-    returnToGroupDetailsOnBack.value = true
     holder.dispatchShellNav(ShellNavEvent.CloseChatDetailsScreens)
 }

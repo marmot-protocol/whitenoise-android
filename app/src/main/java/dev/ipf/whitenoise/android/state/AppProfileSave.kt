@@ -52,7 +52,11 @@ internal class AppProfileSave(
     /** Captures the account, runtime and user intent before any validation or dispatch can suspend. */
     fun capture(expectedOwner: ProfileSaveOwner?): ProfileSaveIntent? {
         val owned = expectedOwner?.takeIf(::owns) ?: return null
-        val selection = appState.accountSwitchHandoff.captureForAccount(owned.account) ?: return null
+        val selection = appState.accountSwitchHandoff.captureForAccount(owned.account)
+        if (selection == null) {
+            reportRefused()
+            return null
+        }
         return ProfileSaveIntent(owned, runtime(), selection)
     }
 
@@ -64,7 +68,13 @@ internal class AppProfileSave(
         metadata: UserProfileMetadataFfi,
         publish: (suspend (UserProfileMetadataFfi) -> UserProfileMetadataFfi?)?,
     ): Boolean {
-        if (!canDispatch(intent) || presentation?.pending == true) return false
+        if (presentation?.pending == true) return false
+        if (!canDispatch(intent)) {
+            if (owns(intent.owner)) reportRefused()
+            return false
+        }
+        failureNotice?.let(appState::clearToast)
+        failureNotice = null
         val submission = ProfileSavePresentation(intent.owner, confirmed, draft, pending = true)
         current = submission
         appState.launchMutation { settle(intent, submission, metadata, publish) }
@@ -82,7 +92,10 @@ internal class AppProfileSave(
         startedFrom: ProfileSavePresentation?,
         confirmed: ProfileEditDraft,
     ) {
-        if (startedFrom != null && current === startedFrom) current = startedFrom.copy(confirmed = confirmed)
+        if (startedFrom != null && current === startedFrom) {
+            val draft = startedFrom.draft?.mergeUntouchedFields(startedFrom.confirmed, confirmed)
+            current = startedFrom.copy(confirmed = confirmed, draft = draft)
+        }
     }
 
     /** Explicitly backing out of Edit discards the recovered draft. */
@@ -134,10 +147,23 @@ internal class AppProfileSave(
             } else {
                 submission.copy(pending = false)
             }
-        if (owns(intent.owner)) {
+        if (owns(intent.owner)) reportSettlement(result)
+    }
+
+    /** Reports the result of an owned save and tracks its failure notice for retry or retirement. */
+    private fun reportSettlement(result: Result<ProfilePublication?>) {
+        if (result.isSuccess && result.getOrNull() == null) {
+            reportRefused()
+        } else {
             appState.reportProfilePublication(result)
             if (result.isFailure) failureNotice = appState.toast
         }
+    }
+
+    /** Keeps save feedback on the current profile when a superseded request cannot publish. */
+    private fun reportRefused() {
+        appState.present(R.string.toast_couldnt_publish_profile)
+        failureNotice = appState.toast
     }
 }
 

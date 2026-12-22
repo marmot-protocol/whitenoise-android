@@ -29,6 +29,7 @@ import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.MarmotDispatchers
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
@@ -36,6 +37,7 @@ import dev.ipf.whitenoise.android.ui.navigation.ShellNavDisplay
 import dev.ipf.whitenoise.android.ui.navigation.ShellRoute
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -529,6 +531,7 @@ internal fun profilePortTestState(
     account: String,
     marmot: MarmotInterface? = null,
     additionalAccounts: List<AccountSummaryFfi> = emptyList(),
+    marmotIoDispatcher: CoroutineDispatcher = MarmotDispatchers.marmotIo,
 ): WhiteNoiseAppState =
     WhiteNoiseAppState(
         context = context,
@@ -538,6 +541,7 @@ internal fun profilePortTestState(
             marmot?.let { engine -> AppMarmotRuntime(context.cacheDir.resolve("profile-port-$label").path, engine) },
         accounts = listOf(UiOtherFixtures.account(label, account)) + additionalAccounts,
         activeAccountRef = label,
+        marmotIoDispatcher = marmotIoDispatcher,
     )
 
 /** Complete metadata used to distinguish untouched loaded fields from user edits. */

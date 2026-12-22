@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.marmotkit.TimelineReplyPreviewFfi
 import dev.ipf.marmotkit.TimelineUserReactionFfi
@@ -22,22 +21,11 @@ class TimelineRecordProfileSendersTest {
 
     /** Builds a reply preview quoting a message from the given sender. */
     private fun replyPreview(sender: String) =
-        TimelineReplyPreviewFfi(
-            retentionSeconds = null,
-            retentionExpiresAt = null,
+        timelineReplyPreviewRecord(
             messageIdHex = "reply-target",
             sender = sender,
             plaintext = "quoted",
             contentTokens = emptyDoc(),
-            kind = 9uL,
-            mediaJson = null,
-            media = emptyList(),
-            replyToMessageIdHex = null,
-            thread = null,
-            deleted = false,
-            deletionSource = DeletionSourceFfi.UNKNOWN,
-            invalidationStatus = null,
-            sticker = null,
         )
 
     /** Builds a received timeline record with an optional reply preview and reactions from the given senders. */

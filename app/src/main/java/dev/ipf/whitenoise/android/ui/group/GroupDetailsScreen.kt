@@ -194,7 +194,7 @@ internal fun GroupDetailsScreen(
             return@PreparedGroupAvatarContent
         }
         val subScreens = rememberChatDetailsSubScreens(controller) // On the shell's route stack inside the shell.
-        val showEditGroupState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
+        val showEditGroupState = remember(controller) { GroupEditorOpenState(controller) }
         var showEditGroup by showEditGroupState
         val showGroupInfo = subScreens.current == ChatDetailsDestination.GroupInfo
         val showNotificationSettings = subScreens.current == ChatDetailsDestination.NotificationSettings

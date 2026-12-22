@@ -8,38 +8,167 @@ import dev.ipf.whitenoise.android.core.nostr.sha256
 import dev.ipf.whitenoise.android.core.nostr.toHex
 
 /**
- * Maps each outgoing pick to a distinct native attachment using revision-bound bytes and metadata.
- * Picks carrying an explicit [PendingAttachment.nativeDraftAttachmentId] match only that exact native ID;
- * unbound picks fall back to content matching. Repeated picks of one composer `document-*` attachment are
- * validated while that descriptor's bytes are in scope and receive fresh `document-*` IDs for staging.
+ * Maps each outgoing pick to a distinct native attachment using revision-bound bytes (for inline rows) or stored
+ * descriptor metadata (for file-backed rows, without reading large files into memory). Picks carrying an explicit
+ * [PendingAttachment.nativeDraftAttachmentId] match only that exact native ID; unbound picks fall back to content
+ * matching. Repeated picks of one composer `document-*` attachment are validated while that descriptor is in scope.
  */
-@Suppress("ReturnCount") // Distinct fail-closed gates keep unreadable, file-backed, or conflicting drafts intact.
+@Suppress("ReturnCount") // Distinct fail-closed gates keep unreadable or conflicting drafts intact.
 internal fun MarmotInterface.matchReplyDraftAttachments(
     account: String,
     selected: SelectedMessageDraftFfi,
     attachments: List<PendingAttachment>,
 ): MatchedReplyDraftAttachments? {
     val descriptors = selected.draft?.mediaAttachments ?: return null
-    // A reply holds its picks in memory, so a file-backed draft attachment is never one of them; MDK also
-    // refuses to read one whole.
     val distinctIds = descriptors.map { it.id }.distinct().size == descriptors.size
-    if (descriptors.any { it.fileBacked } || !distinctIds || descriptors.size > attachments.size) return null
+    if (!distinctIds || descriptors.size > attachments.size) return null
     val remaining = attachments.withIndex().toMutableList()
     val matches = arrayOfNulls<String>(attachments.size)
     val rewrittenOriginals = LinkedHashMap<String, MessageDraftAttachmentFfi>()
+    val retainedDescriptors = LinkedHashMap<String, SelectedMessageDraftAttachmentFfi>()
+    val retainedInlineFingerprints = LinkedHashMap<String, StagedAttachmentFingerprint>()
+    val hasFileBacked = attachments.any { it.isFileBacked }
     for (descriptor in descriptors) {
-        val bytes = messageDraftAttachmentIfRevision(account, selected.revision, descriptor.id) ?: return null
-        val index = nextMatchingIndex(descriptor, remaining, bytes)
-        if (index < 0) return null
-        val matched = remaining.removeAt(index)
-        matches[matched.index] = descriptor.id
-        recordRewrittenOriginal(descriptor, bytes, matched.value, rewrittenOriginals)
-        val matchedDocumentById =
-            matched.value.nativeDraftAttachmentId == descriptor.id && descriptor.id.isComposerDocumentAttachmentId()
-        if (matchedDocumentById && !consumeDuplicateDocumentPicks(descriptor, bytes, remaining, matches)) return null
+        val matched =
+            if (descriptor.fileBacked) {
+                matchStoredDescriptor(descriptor, remaining, matches, retainedDescriptors)
+            } else {
+                matchInlineDescriptor(
+                    account,
+                    selected,
+                    descriptor,
+                    remaining,
+                    matches,
+                    hasFileBacked,
+                    rewrittenOriginals,
+                    retainedDescriptors,
+                    retainedInlineFingerprints,
+                )
+            }
+        if (!matched) return null
     }
-    if (remaining.isNotEmpty()) return null
-    return MatchedReplyDraftAttachments(matches.filterNotNull(), rewrittenOriginals)
+    val hasUnexpectedLeftover =
+        remaining.any { (_, item) ->
+            item.sourceFile == null ||
+                item.draftFile != null ||
+                item.nativeDraftAttachmentId != null ||
+                item.nativeDraftFileBody != null
+        }
+    if (hasUnexpectedLeftover) return null
+    return MatchedReplyDraftAttachments(
+        ids = matches.toList(),
+        rewrittenOriginals = rewrittenOriginals,
+        retainedDescriptors = retainedDescriptors,
+        retainedInlineFingerprints = retainedInlineFingerprints,
+    )
+}
+
+/** Matches one inline draft descriptor by revision-bound bytes, recording rewrite or retention state. */
+@Suppress("LongParameterList", "ReturnCount") // Carries revision, descriptor, and match accumulators.
+private fun MarmotInterface.matchInlineDescriptor(
+    account: String,
+    selected: SelectedMessageDraftFfi,
+    descriptor: SelectedMessageDraftAttachmentFfi,
+    remaining: MutableList<IndexedValue<PendingAttachment>>,
+    matches: Array<String?>,
+    hasFileBacked: Boolean,
+    rewrittenOriginals: MutableMap<String, MessageDraftAttachmentFfi>,
+    retainedDescriptors: MutableMap<String, SelectedMessageDraftAttachmentFfi>,
+    retainedInlineFingerprints: MutableMap<String, StagedAttachmentFingerprint>,
+): Boolean {
+    val bytes = messageDraftAttachmentIfRevision(account, selected.revision, descriptor.id) ?: return false
+    val index = nextMatchingIndex(descriptor, remaining, bytes)
+    if (index < 0) return false
+    val matched = remaining.removeAt(index)
+    matches[matched.index] = descriptor.id
+    recordInlineMatch(
+        descriptor,
+        bytes,
+        matched.value,
+        hasFileBacked,
+        rewrittenOriginals,
+        retainedDescriptors,
+        retainedInlineFingerprints,
+    )
+    val matchedDocumentById =
+        matched.value.nativeDraftAttachmentId == descriptor.id && descriptor.id.isComposerDocumentAttachmentId()
+    return !matchedDocumentById || consumeDuplicateDocumentPicks(descriptor, bytes, remaining, matches)
+}
+
+/** Matches one file-backed draft descriptor without reading its bytes into heap memory. */
+private fun matchStoredDescriptor(
+    descriptor: SelectedMessageDraftAttachmentFfi,
+    remaining: MutableList<IndexedValue<PendingAttachment>>,
+    matches: Array<String?>,
+    retainedDescriptors: MutableMap<String, SelectedMessageDraftAttachmentFfi>,
+): Boolean {
+    val index = remaining.indexOfFirst { descriptor.matchesStored(it.value) }
+    if (index < 0) return false
+    val matched = remaining.removeAt(index)
+    matches[matched.index] = descriptor.id
+    retainedDescriptors[descriptor.id] = descriptor
+    if (descriptor.id.isComposerDocumentAttachmentId()) {
+        val iterator = remaining.iterator()
+        while (iterator.hasNext()) {
+            val candidate = iterator.next()
+            if (descriptor.matchesStored(candidate.value)) {
+                matches[candidate.index] = descriptor.id
+                iterator.remove()
+            }
+        }
+    }
+    return true
+}
+
+/** Records whether a matched inline descriptor is retained untouched or rewritten during staging. */
+@Suppress("LongParameterList") // Carries descriptor, native bytes, outgoing item, and match accumulators.
+private fun recordInlineMatch(
+    descriptor: SelectedMessageDraftAttachmentFfi,
+    nativeBytes: ByteArray,
+    outgoing: PendingAttachment,
+    hasFileBacked: Boolean,
+    rewrittenOriginals: MutableMap<String, MessageDraftAttachmentFfi>,
+    retainedDescriptors: MutableMap<String, SelectedMessageDraftAttachmentFfi>,
+    retainedInlineFingerprints: MutableMap<String, StagedAttachmentFingerprint>,
+) {
+    if (outgoing.isFileBacked) {
+        retainedDescriptors[descriptor.id] = descriptor
+        retainedInlineFingerprints[descriptor.id] =
+            StagedAttachmentFingerprint(
+                fileName = descriptor.fileName,
+                mediaType = descriptor.mediaType,
+                byteCount = nativeBytes.size.toLong(),
+                sha256 = sha256(nativeBytes).toHex(),
+            )
+        return
+    }
+    recordRewrittenOriginal(descriptor, nativeBytes, outgoing, rewrittenOriginals)
+    if (hasFileBacked && descriptor.id !in rewrittenOriginals) {
+        retainedDescriptors[descriptor.id] = descriptor
+        retainedInlineFingerprints[descriptor.id] =
+            StagedAttachmentFingerprint(
+                fileName = descriptor.fileName,
+                mediaType = descriptor.mediaType,
+                byteCount = nativeBytes.size.toLong(),
+                sha256 = sha256(nativeBytes).toHex(),
+            )
+    }
+}
+
+/** Whether [attachment] matches this file-backed draft descriptor by stored ID, size, and metadata. */
+private fun SelectedMessageDraftAttachmentFfi.matchesStored(attachment: PendingAttachment): Boolean {
+    val stored = attachment.draftFile ?: attachment.nativeDraftFileBody ?: return false
+    val expectedFileName =
+        if (attachment.nativeDraftFileName != null && id == attachment.nativeDraftAttachmentId) {
+            attachment.nativeDraftFileName
+        } else {
+            attachment.fileName
+        }
+    return isStoredFile(this, stored) &&
+        fileName == expectedFileName &&
+        mediaType == attachment.mediaType &&
+        dim == attachment.dim &&
+        thumbhash == attachment.thumbhash
 }
 
 /** Records the original native row when staging rewrote bytes or normalized a legacy filename. */

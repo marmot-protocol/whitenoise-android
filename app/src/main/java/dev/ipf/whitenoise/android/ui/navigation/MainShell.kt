@@ -64,7 +64,6 @@ import dev.ipf.whitenoise.android.ui.common.LocalRetainedGroupAvatarPixels
 import dev.ipf.whitenoise.android.ui.common.LocalWindowFolds
 import dev.ipf.whitenoise.android.ui.common.LocalWindowLayout
 import dev.ipf.whitenoise.android.ui.common.WindowSecureFlag
-import dev.ipf.whitenoise.android.ui.common.rememberConversationControllerCopy
 import dev.ipf.whitenoise.android.ui.common.rememberRetainedGroupAvatarPreparation
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScope
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScreen
@@ -1019,7 +1018,6 @@ internal fun MainShell(
         }
     }
 
-    val conversationControllerCopy = rememberConversationControllerCopy()
     // Pin an early notification open to the target while the account switch lands (#586).
     // Using that identity keeps the controller alive when the active account catches up.
     val accountOwnedExitingConversationContent =
@@ -1120,14 +1118,8 @@ internal fun MainShell(
                     chatId = openChat.id,
                     accountRef = accountRef,
                     runtimeGeneration = appState.runtimeGeneration,
-                    presentationKey = conversationControllerCopy.hashCode(),
                 ) {
-                    appState.openConversationController(
-                        openChat,
-                        chatsController,
-                        accountRef,
-                        conversationControllerCopy,
-                    )
+                    appState.openConversationController(openChat, chatsController, accountRef)
                 }
             }
         }
@@ -1154,9 +1146,10 @@ internal fun MainShell(
         selectedConversationSurfaceState,
         selectedChatOpenContext.notificationOpenRequestId,
     )
-    val searchNavigationOwner = {
-        shellStateHolder.shellNavigator.searchOwner(chatListOwner(), globalSearch, selectedConversationSurfaceState)
-    }
+    // Chat-list callbacks read the open chat through these: capturing it would compose the list on every open (#5987).
+    val latestSurfaceState by rememberUpdatedState(selectedConversationSurfaceState)
+    val searchNavigationOwner =
+        shellStateHolder.shellNavigator.rememberSearchOwner(::chatListOwner, globalSearch, latestSurfaceState)
     val conversationTimelineVisibility = remember { ConversationTimelineVisibilityOwner<ConversationController>() }
     val currentConversationTimelineOwner by rememberUpdatedState(selectedConversationController)
     val currentConversationTimelineRequestId by
@@ -1466,6 +1459,7 @@ internal fun MainShell(
                 withFrameNanos { }
                 displacedConversationControllers.removeAll(displacedControllers)
             }
+            val latestTransitionContent by rememberUpdatedState(transitionContent)
             // One movable list route, so its screen state survives moving between the side pane and the
             // full-width slot when the window crosses the two-pane width.
             val mainRoute: @Composable () -> Unit = {
@@ -1582,13 +1576,11 @@ internal fun MainShell(
                                         if (chatListOwner() != null && (!sameConversation || focusMessageId != null)) {
                                             if (sameConversation) {
                                                 // Reveal the transcript while keeping the open chat's read ownership.
-                                                selectedConversationSurfaceState.showDetails.value = false
-                                                selectedConversationSurfaceState.showComposerSettings.value = false
-                                                shellNav(ShellNavEvent.CloseChatDetailsScreens)
+                                                latestSurfaceState.revealTranscript(shellStateHolder)
                                                 val traceId = selectedChatOpenContext.notificationRouteTraceRequestId
                                                 finishAbandonedNotificationOpen(traceId)
                                             } else if (twoPane) {
-                                                transitionContent?.let(::backOutOfConversation)
+                                                latestTransitionContent?.let(::backOutOfConversation)
                                             }
                                             commitExplicitConversationOpen(item.group.groupIdHex)
                                             openChatFromList(

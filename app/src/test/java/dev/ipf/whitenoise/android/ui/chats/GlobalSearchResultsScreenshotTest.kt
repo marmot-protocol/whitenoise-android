@@ -1,18 +1,29 @@
 package dev.ipf.whitenoise.android.ui.chats
 
+import android.content.Context
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.SnippetHighlight
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsScaledTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -32,6 +43,27 @@ class GlobalSearchResultsScreenshotTest : ShotsComposeV2Test() {
     @Test
     @Config(sdk = [36], qualifiers = "w320dp-h780dp-mdpi")
     fun resultsLargeRtl() = capture("results_large_rtl", ended(), largeRtl = true)
+
+    /** The reported left-clipped mention shows its hydrated label and the exact matched phrase. */
+    @Test
+    fun recoveredMentionLight() {
+        val needle = "mention snippet verification ping"
+        captureMention("recovered_mention_light", "Sam", needle, " $needle")
+    }
+
+    /** A wide label leaves space for the actual match on the compact, large-text RTL row. */
+    @Test
+    @Config(sdk = [36], qualifiers = "w320dp-h780dp-mdpi")
+    fun wideMentionKeepsMatchLargeRtl() {
+        val prose = " the little hill is still a small trail just beyond the bend by the stream this afternoon."
+        captureMention(
+            "wide_mention_match_large_rtl",
+            "Wren Willow Winters Withington of Westwood Walking Club",
+            "trail",
+            prose,
+            largeRtl = true,
+        )
+    }
 
     /** The first batch is still reading. */
     @Test fun loadingLight() = capture("loading_light", loading(), rows = emptyList())
@@ -70,6 +102,57 @@ class GlobalSearchResultsScreenshotTest : ShotsComposeV2Test() {
 
     /** A generation whose later batch failed after one loaded. */
     private fun failed() = GlobalSearchResultsState(generation = 1, batches = 1, failed = true)
+
+    /** Captures the same timeline admission and hydrated label that feed the Messages result list. */
+    private fun captureMention(
+        name: String,
+        label: String,
+        needle: String,
+        prose: String,
+        largeRtl: Boolean = false,
+    ) {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val app = ChatRowPortFixtures.draftMentionState(context)
+        app.setContactNickname(ChatRowPortFixtures.DRAFT_MENTION_ACCOUNT_HEX, label)
+        val text = "@${ChatRowPortFixtures.DRAFT_MENTION_NPUB}$prose"
+        val record = GlobalSearchTestFixtures.record(group = "group-1", id = "mention", at = 1uL, text = text)
+        val result =
+            checkNotNull(GlobalSearchResultsQuery(needle).admit(record, hiddenIds = { emptySet() }, nowMillis = 0L))
+        val row = GlobalSearchResultPresentation(result, "Alice", "Hiking crew", timeLabel = "10:42")
+        val content = GlobalSearchResultsContent(ended(), listOf(row), appState = app)
+        val width = if (largeRtl) 320.dp else 360.dp
+        val height = if (largeRtl) 320.dp else 240.dp
+        composeRule.setContent {
+            ShotsScaledTheme(
+                darkTheme = false,
+                fontScale = if (largeRtl) 2f else 1f,
+                layoutDirection = if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ) {
+                Surface(modifier = Modifier.width(width).height(height).testTag("results")) {
+                    LazyColumn { globalSearchResultItems(content) }
+                }
+            }
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule
+                .onAllNodes(hasText("@$label", substring = true), useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        val layouts = mutableListOf<TextLayoutResult>()
+        val match = composeRule.onNodeWithText(needle, substring = true, useUnmergedTree = true)
+        match.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        val presented = layout.layoutInput.text
+        val emphasis = presented.spanStyles.single { it.item.fontWeight == FontWeight.Bold }
+        assertEquals(needle, presented.text.substring(emphasis.start, emphasis.end))
+        val visibleEnd = layout.getLineEnd(layout.lineCount - 1, visibleEnd = true)
+        assertTrue("The full matched phrase must be visible", visibleEnd >= emphasis.end)
+        val results = composeRule.onNodeWithTag("results")
+        val matchBottom = match.getUnclippedBoundsInRoot().bottom
+        assertTrue("The capture includes the full text node", matchBottom <= results.getUnclippedBoundsInRoot().bottom)
+        results.captureRoboImage("src/test/snapshots/global_search_results_$name.png")
+    }
 
     @Suppress("LongParameterList")
     private fun capture(

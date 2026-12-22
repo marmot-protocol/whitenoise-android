@@ -8,9 +8,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -72,22 +71,14 @@ class ConversationScrollAnchorLookupTest {
         TimelineMessage(
             id = "item-$index",
             record =
-                AppMessageRecordFfi(
-                    invalidated = false,
+                StateRecords.messageRecord(
                     messageIdHex = "message-$index",
                     direction = "sent",
                     groupIdHex = "group-1",
                     sender = "author-1",
                     plaintext = "Body $index",
-                    contentTokens = MarkdownDocumentFfi(emptyList(), false, byteArrayOf()),
-                    kind = 9uL,
-                    tags = emptyList(),
-                    sourceEpoch = null,
-                    retentionSeconds = null,
-                    retentionExpiresAt = null,
                     recordedAt = index.toULong(),
                     receivedAt = index.toULong(),
-                    sticker = null,
                 ),
             status = MessageStatus.Sent,
         )
