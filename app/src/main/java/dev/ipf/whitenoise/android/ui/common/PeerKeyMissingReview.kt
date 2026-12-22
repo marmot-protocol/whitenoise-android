@@ -28,11 +28,14 @@ internal fun PeerKeyMissingReview(
     feedback: (@Composable () -> Unit)? = null,
     hideAction: (() -> Unit)? = null,
 ) {
-    val observation = peerKeyMissingObservation(notice, contactName)
+    val displayName = warningDisplayName(contactName)
+    val observation = peerKeyMissingObservation(notice, displayName)
     val consequence = stringResource(R.string.peer_key_review_missing_consequence)
     val requirement = stringResource(R.string.peer_key_review_missing_requirement)
     val inviteNote = if (blocksJoin) stringResource(R.string.peer_key_review_missing_wait_to_join) else null
     val compact = LocalWindowLayout.current.heightClass == WindowHeightClass.Compact
+    val shortIdentity = IdentityFormatter.short(npub)
+    val shortIdentityBeforeConfirm = compact && displayName == null
     ConfirmDialog(
         title = stringResource(R.string.peer_key_review_missing_title),
         message = if (compact) null else observation,
@@ -43,6 +46,7 @@ internal fun PeerKeyMissingReview(
                 inviteNote?.let { Text(it) }
             }
             feedback?.invoke()
+            if (!shortIdentityBeforeConfirm) PeerKeyMissingIdentity(shortIdentity)
             PeerKeyMissingIdentity(npub)
             if (hideAction != null) {
                 TextButton(onClick = hideAction, enabled = confirmEnabled) {
@@ -74,6 +78,7 @@ internal fun PeerKeyMissingReview(
                     )
                     Text(requirement)
                     inviteNote?.let { Text(it) }
+                    if (shortIdentityBeforeConfirm) PeerKeyMissingIdentity(shortIdentity)
                 }
             } else {
                 null
@@ -85,25 +90,22 @@ internal fun PeerKeyMissingReview(
 @Composable
 private fun peerKeyMissingObservation(
     notice: PeerKeyNotice,
-    contactName: String?,
+    displayName: String?,
 ): String {
     val hadKey = notice.alert.pinnedPqKeyHashHex != null
-    val name = warningDisplayName(contactName)
-    return if (name == null) {
+    return if (displayName == null) {
         stringResource(
             if (hadKey) R.string.peer_key_review_missing_unnamed else R.string.peer_key_review_unseen_unnamed,
         )
     } else {
         val template = if (hadKey) R.string.peer_key_review_missing_named else R.string.peer_key_review_unseen_named
-        stringResource(template, name)
+        stringResource(template, displayName)
     }
 }
 
-/** Keep the full exact contact ID available for confirmation, with a shorter version for scanning. */
+/** Keep both forms of the contact ID left-to-right in every locale. */
 @Composable
-private fun PeerKeyMissingIdentity(npub: String) {
-    if (npub.isEmpty()) return
-    val identityStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr)
-    Text(IdentityFormatter.short(npub), style = identityStyle)
-    Text(npub, style = identityStyle)
+private fun PeerKeyMissingIdentity(identity: String) {
+    if (identity.isEmpty()) return
+    Text(identity, style = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr))
 }

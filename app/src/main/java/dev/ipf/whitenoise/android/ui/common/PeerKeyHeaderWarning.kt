@@ -33,12 +33,9 @@ internal fun RowScope.PeerKeyHeaderActions(
     capacity: Int,
     actions: @Composable RowScope.(Int) -> Unit,
 ) {
-    if (warning == null) {
-        actions(capacity)
-    } else {
-        PeerKeyHeaderWarning(warning)
-        actions((capacity - 1).coerceAtLeast(0))
-    }
+    if (warning != null) PeerKeyHeaderWarning(warning)
+    val available = if (warning == null) capacity else (capacity - 1).coerceAtLeast(0)
+    actions(available)
 }
 
 /** The header gives a missing-key warning its own accessible action without taking a transcript row. */

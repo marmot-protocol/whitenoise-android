@@ -20,6 +20,14 @@
         ]
       },
       {
+        "surface": "Keyboard focus across header warning changes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyHeaderWarning.kt",
+        "anchor": "actions(available)",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
         "surface": "PeerKeyHeaderDialog",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyHeaderWarning.kt",
         "anchor": "fun PeerKeyHeaderDialog(",

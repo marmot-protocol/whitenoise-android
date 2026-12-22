@@ -6,10 +6,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -18,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -29,6 +35,7 @@ import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.PeerPqKeyAlertSourceFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
@@ -44,6 +51,7 @@ import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
@@ -55,6 +63,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class ConversationPeerKeyWarningScreenshotTest : ShotsComposeTest() {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val detailOpens = AtomicInteger()
+    private lateinit var inputModeManager: InputModeManager
 
     /** A normal-width DM retains Search and can close either warning dialog without changing trust. */
     @Test
@@ -80,6 +89,37 @@ class ConversationPeerKeyWarningScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText(copy(R.string.peer_key_hide, fixture.peerIdentity)).assertIsDisplayed()
         composeRule.onNodeWithTag("confirmation.cancel").performClick()
         assertEquals(0, fixture.decisions.get())
+    }
+
+    @Test
+    fun searchKeepsKeyboardFocusAsWarningAppearsAndClears() {
+        val fixture = WarningFixture(context).apply { showAlert = false }
+        val controller = fixture.controller()
+        mount(fixture, controller = { controller })
+        composeRule.runOnIdle { assertTrue(inputModeManager.requestInputMode(InputMode.Keyboard)) }
+        val search = composeRule.onNodeWithTag(CONVERSATION_HEADER_SEARCH_TAG)
+        val members = composeRule.onNodeWithTag(CONVERSATION_HEADER_MEMBERS_TAG)
+        warning().assertDoesNotExist()
+        members.assertIsDisplayed()
+        search.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        search.assertIsFocused()
+
+        composeRule.runOnIdle {
+            fixture.showAlert = true
+            fixture.appState.peerKeyChanges.invalidate()
+        }
+        awaitTag("peer.key.header.warning")
+        warning().assertIsDisplayed()
+        members.assertDoesNotExist()
+        search.assertIsDisplayed().assertIsFocused()
+
+        composeRule.runOnIdle {
+            fixture.showAlert = false
+            fixture.appState.peerKeyChanges.invalidate()
+        }
+        awaitTag("peer.key.header.warning", count = 0)
+        members.assertIsDisplayed()
+        search.assertIsDisplayed().assertIsFocused()
     }
 
     /** The warning gets the last shortcut slot, while the review keeps its consequence and safe exit visible. */
@@ -109,6 +149,28 @@ class ConversationPeerKeyWarningScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("confirmation.cancel").performClick()
         details().performClick()
         assertEquals(1, detailOpens.get())
+        assertEquals(0, fixture.decisions.get())
+    }
+
+    @Test
+    @Config(qualifiers = "de-w320dp-h400dp-mdpi")
+    fun compactUnnamedGroupReviewShowsShortContactIdBeforeAccept() {
+        val fixture = WarningFixture(context, contactName = null)
+        val controller = fixture.controller()
+        mount(fixture, largeRtl = true, controller = { controller })
+        awaitTag("peer.key.header.warning")
+        warning().performClick()
+        composeRule.onNodeWithText(copy(R.string.peer_key_review_missing_unnamed), substring = true).assertIsDisplayed()
+        val shortId = composeRule.onNodeWithText(IdentityFormatter.short(fixture.peerIdentity))
+        assertFullyVisible(shortId.performScrollTo())
+        val confirm = composeRule.onNodeWithTag("confirmation.confirm").performScrollTo().assertIsDisplayed()
+        val identity = shortId.fetchSemanticsNode()
+        assertTrue(
+            "The short contact ID must be above Accept change",
+            identity.positionInRoot.y + identity.size.height <= confirm.fetchSemanticsNode().positionInRoot.y,
+        )
+        composeRule.onNodeWithText(fixture.peerIdentity).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("confirmation.cancel").assertIsDisplayed().performClick()
         assertEquals(0, fixture.decisions.get())
     }
 
@@ -282,9 +344,12 @@ class ConversationPeerKeyWarningScreenshotTest : ShotsComposeTest() {
 
     private fun details() = composeRule.onNodeWithTag(PerformanceTestTags.OPEN_GROUP_DETAILS)
 
-    private fun awaitTag(tag: String) {
+    private fun awaitTag(
+        tag: String,
+        count: Int = 1,
+    ) {
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().size == 1
+            composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().size == count
         }
     }
 
@@ -319,6 +384,7 @@ class ConversationPeerKeyWarningScreenshotTest : ShotsComposeTest() {
         controller: () -> ConversationController,
     ) {
         composeRule.setContent {
+            inputModeManager = LocalInputModeManager.current
             ShotsTheme(darkTheme = !light, amoled = !light, rtl = largeRtl, fontScale = if (largeRtl) 2f else 1f) {
                 ProvideWindowLayout {
                     Surface(Modifier.fillMaxSize()) {
@@ -358,6 +424,7 @@ class ConversationPeerKeyWarningScreenshotTest : ShotsComposeTest() {
 
 private class WarningFixture(
     context: Context,
+    contactName: String? = "Ada",
 ) {
     private val accountId = "ee".repeat(32)
     val accountRef = "fixture"
@@ -378,6 +445,8 @@ private class WarningFixture(
 
     @Volatile var alert = observedPeerKey().copy(observedPqKeyHashHex = null)
 
+    @Volatile var showAlert = true
+
     @Volatile var failReads = false
     val appState =
         topBarTestAppState(context, accountRef, accountId).also { state ->
@@ -385,7 +454,7 @@ private class WarningFixture(
                 .getDeclaredField("marmotRuntime")
                 .apply { isAccessible = true }
                 .set(state, AppMarmotRuntime(rootPath = "test", marmot = native()))
-            state.setContactNickname(alert.accountIdHex, "Ada")
+            contactName?.let { state.setContactNickname(alert.accountIdHex, it) }
             state.setContactNickname(inviterId, "Nico")
         }
 
@@ -411,7 +480,7 @@ private class WarningFixture(
                 "peerPqKeyAlerts" -> {
                     reads.incrementAndGet()
                     check(!failReads)
-                    listOf(alert)
+                    if (showAlert) listOf(alert) else emptyList()
                 }
                 "npub" -> peerIdentity
                 "groupDetails" -> details()

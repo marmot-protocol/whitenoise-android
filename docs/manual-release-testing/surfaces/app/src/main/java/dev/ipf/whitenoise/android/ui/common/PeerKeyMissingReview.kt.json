@@ -18,6 +18,14 @@
         "test_ids": [
           "SEC-025"
         ]
+      },
+      {
+        "surface": "Short contact ID before compact unnamed confirmation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
+        "anchor": "if (shortIdentityBeforeConfirm) PeerKeyMissingIdentity(shortIdentity)",
+        "test_ids": [
+          "SEC-025"
+        ]
       }
     ],
     "settings_controls": [
