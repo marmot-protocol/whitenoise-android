@@ -200,6 +200,7 @@ internal sealed interface ConversationDictationState {
         val recognitionIncomplete: Boolean = false,
         val draftRecovered: Boolean = false,
         val draftSuperseded: Boolean = false,
+        val blockedSendNoticePublished: Boolean = false,
     ) : ConversationDictationState
 }
 
