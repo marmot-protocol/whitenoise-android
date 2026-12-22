@@ -14,22 +14,23 @@ import org.junit.Test
 class ChatsAndSearchHotPathCoverageTest {
     private val root = "src/main/java/dev/ipf/whitenoise/android"
 
-    /** ChatsScreen passes globalSearchState into both option projection and member-snapshot effects. */
+    /** The chat-list options pass globalSearchState to both projection and member-snapshot effects. */
     @Test
     fun chatsAndConversationSearchKeepOptionsGated() {
-        val chatsScreen = appModuleSource("$root/ui/chats/ChatsScreen.kt")
+        val chatListOptions =
+            appModuleSource("$root/ui/chats/GlobalSearchOptions.kt")
+                .functionBody("rememberChatListSearchFilterOptions")
         val optionsCall =
-            chatsScreen
+            chatListOptions
                 .substringAfter("rememberGlobalSearchFilterOptions(")
                 .substringBefore("GlobalSearchOptionEffects(")
-        val effectsCall =
-            chatsScreen.substringAfter("GlobalSearchOptionEffects(").substringBefore("val trimmedQuery")
+        val effectsCall = chatListOptions.substringAfter("GlobalSearchOptionEffects(")
         assertTrue(
-            "ChatsScreen must pass state = globalSearchState to rememberGlobalSearchFilterOptions",
+            "Chat-list options must pass state = globalSearchState to rememberGlobalSearchFilterOptions",
             "state = globalSearchState" in optionsCall,
         )
         assertTrue(
-            "ChatsScreen must pass state = globalSearchState to GlobalSearchOptionEffects",
+            "Chat-list options must pass state = globalSearchState to GlobalSearchOptionEffects",
             "state = globalSearchState" in effectsCall,
         )
 

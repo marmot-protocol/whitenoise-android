@@ -2,7 +2,9 @@ package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import dev.ipf.whitenoise.android.core.referencesDisplayTitle
 import dev.ipf.whitenoise.android.state.ChatFolderRule
 import dev.ipf.whitenoise.android.state.FolderField
@@ -11,6 +13,7 @@ import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.SmartFolderFilter
 import dev.ipf.whitenoise.android.ui.conversation.conversationSearchPreset
 import dev.ipf.whitenoise.android.ui.conversation.needsConversationSearchFilterOptions
+import dev.ipf.whitenoise.android.ui.countComposableRuns
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -139,6 +142,40 @@ class ChatsAndSearchHotPathPerfTest {
         rule.runOnIdle { groupIds.value = setOf(wantedId) }
         rule.waitForIdle()
         assertEquals(listOf(wantedId), observed.map { it.group.groupIdHex })
+    }
+
+    /** The first populated Chats frame skips message search presentation until Search opens. */
+    @Test
+    fun firstChatsFrameSkipsClosedSearchPresentation() {
+        val model = OffWindowActionFixture(scope).also { fixture = it }
+        model.controller.applyChatListRow(model.row.get())
+        val search = mutableStateOf(GlobalSearchState())
+        val closedRuns =
+            countComposableRuns("globalSearchMessagePresentation") {
+                rule.setContent {
+                    if (mounted.value) {
+                        WhiteNoiseTheme {
+                            ChatsScreen(
+                                model.state,
+                                model.controller,
+                                {},
+                                { _, _, _, _ -> },
+                                globalSearchState = search.value,
+                                onGlobalSearchStateChange = { search.value = it(search.value) },
+                            )
+                        }
+                    }
+                }
+                rule.onNodeWithTag("chat.row.$ACTION_SURVIVOR").assertIsDisplayed()
+                rule.onNodeWithTag("chat.row.$ACTION_TARGET").assertIsDisplayed()
+            }
+        assertEquals(0, closedRuns)
+        val openedRuns =
+            countComposableRuns("globalSearchMessagePresentation") {
+                rule.runOnIdle { search.value = GlobalSearchTransitions.openSearch(search.value) }
+                rule.waitForIdle()
+            }
+        assertTrue("opening Search must prepare its message result presentation", openedRuns > 0)
     }
 
     /** Switching folders and closing search reuse the prepared account-wide unread snapshot without extra FFI reads. */
