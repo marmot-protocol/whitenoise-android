@@ -9,11 +9,11 @@ import xml.etree.ElementTree as ET
 
 if __package__:
     from .check_dependency_inputs import (validate_bundle, validate_verification, is_standard_supplier_path,
-                                         REQUIRED_LOCKS, unique_object)
+                                         published_filename, REQUIRED_LOCKS, unique_object)
     from .retain_dependency_evidence import retain_capture, sha256
 else:
     from check_dependency_inputs import (validate_bundle, validate_verification, is_standard_supplier_path,
-                                         REQUIRED_LOCKS, unique_object)
+                                         published_filename, REQUIRED_LOCKS, unique_object)
     from retain_dependency_evidence import retain_capture, sha256
 
 
@@ -113,6 +113,8 @@ def retain_passes(captures, output, evidence_url):
 
 def validate_capture_artifacts(captures, records, known):
     """Require independently checked verification bytes for runtime artifacts in every pass."""
+    # Captures list the resolved file; verification keeps the packaging name for the same bytes.
+    published = {(key[0], published_filename(*key)): key for key in records}
     for capture in captures:
         runtime = json.loads((capture / 'artifact-evidence.json').read_text(), object_pairs_hook=unique_object)
         if not isinstance(runtime, dict) or runtime.get('schema') != 1 or not isinstance(runtime.get('artifacts'), list):
@@ -127,6 +129,8 @@ def validate_capture_artifacts(captures, records, known):
                     not isinstance(digest, str) or not re.fullmatch(r'[a-f0-9]{64}', digest)):
                 raise ValueError('Malformed or duplicate captured runtime artifact')
             seen.add(key)
+            if key not in records:
+                key = published.get(key, key)
             if records.get(key) != digest or known.get(key, {}).get('sha256') != digest:
                 raise ValueError('Captured artifact lacks reviewed verification: ' + '/'.join(key))
 
