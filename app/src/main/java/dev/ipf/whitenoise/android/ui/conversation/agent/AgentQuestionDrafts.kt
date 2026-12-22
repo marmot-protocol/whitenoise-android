@@ -10,6 +10,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItem
+import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.state.ConversationController
 
 /**
@@ -31,9 +32,11 @@ internal class AgentQuestionDraft {
     /** The text field of the question named [id], empty the first time it is asked for. */
     fun field(id: String): TextFieldState = fields.getOrPut(id) { TextFieldState() }
 
-    /** Forgets text typed for any question outside [ids], because it was withdrawn or became secret. */
-    fun retainFields(ids: Set<String>) {
-        fields.keys.retainAll(ids)
+    /** Drops whatever no longer fits [question]: withdrawn questions and options, and questions turned secret. */
+    fun reconcile(question: AgentItemBody.Question) {
+        val ordinary = question.questions.filterNot { it.secret }
+        fields.keys.retainAll(ordinary.mapTo(HashSet()) { it.id })
+        selections.reconcile(ordinary)
     }
 
     /** Empties the answer in place, so a card that is still on screen starts over. */
@@ -93,19 +96,26 @@ internal class AgentQuestionDrafts(
         return { synchronized(lock) { release(key, entry) } }
     }
 
-    /** Clears each of this chat's answers whose question [isClosed], including one a card still shows. */
-    fun clearClosed(
+    /** Applies [change] to each of this chat's answers, including one a card still shows. */
+    fun update(
         accountRef: String,
         groupIdHex: String,
-        isClosed: (rowId: String) -> Boolean,
+        change: (rowId: String, draft: AgentQuestionDraft) -> Unit,
     ) {
-        val closed =
+        val kept =
             synchronized(lock) {
-                entries.filterKeys { it.accountRef == accountRef && it.groupIdHex == groupIdHex && isClosed(it.rowId) }
+                entries.filterKeys { it.accountRef == accountRef && it.groupIdHex == groupIdHex }
             }
-        closed.values.forEach { it.draft.clear() }
+        kept.forEach { (key, entry) -> change(key.rowId, entry.draft) }
         synchronized(lock) { trim() }
     }
+
+    /** Forgets the answer to a question whose message was removed. */
+    fun forgetQuestion(
+        accountRef: String,
+        groupIdHex: String,
+        rowId: String,
+    ) = forget { it == AgentQuestionKey(accountRef, groupIdHex, rowId) }
 
     /** Forgets every answer of a signed-out or wiped account. */
     fun forgetAccount(accountRef: String) = forget { it.accountRef == accountRef }
@@ -172,12 +182,13 @@ internal fun rememberQuestionDraft(
 }
 
 /**
- * Clears the unfinished answer to every loaded question that was answered, withdrawn or deleted, also while its card is
- * out of view. The agent closes a question once it accepts an answer, so this is where a sent answer goes too: until
- * then a delivery failure, a refusal or a missing reply leaves it on the card to send again.
+ * Keeps unfinished answers in step with their loaded questions, also while a card is out of view: drops what a new
+ * version no longer asks, and clears the answer once its question was answered, withdrawn or deleted. The agent closes
+ * a question once it accepts an answer, so this is where a sent answer goes too: until then a delivery failure, a
+ * refusal or a missing reply leaves it on the card to send again.
  */
 @Composable
-internal fun ClearClosedQuestionDrafts(
+internal fun ReconcileQuestionDrafts(
     controller: ConversationController,
     account: String,
     rows: List<TimelineMessageRecordFfi>,
@@ -186,9 +197,17 @@ internal fun ClearClosedQuestionDrafts(
     val group = controller.group.groupIdHex
     val deleted = controller.deletedMessageIds
     LaunchedEffect(drafts, account, group, rows, deleted) {
-        drafts.clearClosed(account, group) { rowId ->
+        drafts.update(account, group) { rowId, draft ->
             val row = rows.firstOrNull { it.messageIdHex == rowId }
-            rowId in deleted || row?.deleted == true || row?.agentItem?.let { it.state !in OPEN_AGENT_STATES } == true
+            val question = row?.let(controller.agentTimeline::itemFor)?.body as? AgentItemBody.Question
+            when {
+                rowId in deleted || row?.isClosedQuestion() == true -> draft.clear()
+                question != null -> draft.reconcile(question)
+            }
         }
     }
 }
+
+/** Whether this question's row can no longer be answered. */
+private fun TimelineMessageRecordFfi.isClosedQuestion(): Boolean =
+    deleted || invalidationStatus != null || agentItem?.let { it.state !in OPEN_AGENT_STATES } == true

@@ -43,7 +43,7 @@ private fun sendQuestionAnswers(
     }
 }
 
-/** Ids asked as secret. An id asked both ways counts as secret, so its answer is never kept outside the card. */
+/** Ids asked as secret, whose answers are never kept outside the card. */
 private fun AgentItemBody.Question.secretIds(): Set<String> = questions.filter { it.secret }.mapTo(HashSet()) { it.id }
 
 /**
@@ -62,7 +62,6 @@ internal fun rememberQuestionFields(
     val secretIds = question.secretIds()
     val removed = secrets.keys - secretIds
     removed.forEach { secrets.remove(it)?.clearSecretText() }
-    draft.retainFields(question.questions.mapTo(HashSet()) { it.id } - secretIds)
     if (secretIds.isNotEmpty()) {
         LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
             secrets.values.forEach { it.clearSecretText() }
@@ -177,9 +176,8 @@ internal class QuestionSelections(
 }
 
 /**
- * Keeps option selections for [rowId] aligned with [question]: clears selections when secrecy or single/multiple
- * selection mode changes, drops removed questions, and prunes option ids no longer offered. Ordinary selections belong
- * to [draft], which outlives the row. Secret ones belong to this card and are cleared on backgrounding (`ON_STOP`).
+ * The ticked options on the card for [question]. Ordinary ones belong to [draft], which outlives the row. Secret ones
+ * belong to this card and are cleared on backgrounding (`ON_STOP`).
  */
 @Composable
 internal fun rememberQuestionSelections(
@@ -189,9 +187,7 @@ internal fun rememberQuestionSelections(
 ): QuestionSelections {
     val secrets = remember(rowId) { QuestionSelectionState() }
     val secretIds = question.secretIds()
-    val (secret, ordinary) = question.questions.partition { it.id in secretIds }
-    secrets.reconcile(secret)
-    draft.selections.reconcile(ordinary)
+    secrets.reconcile(question.questions.filter { it.secret })
     if (secretIds.isNotEmpty()) LifecycleEventEffect(Lifecycle.Event.ON_STOP) { secrets.clear() }
     return QuestionSelections(draft.selections, secrets, secretIds)
 }

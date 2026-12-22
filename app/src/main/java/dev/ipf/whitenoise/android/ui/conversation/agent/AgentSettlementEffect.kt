@@ -46,7 +46,7 @@ internal fun ObserveAgentSettlements(
 ) {
     val account = controller.conversationAccountRef ?: return
     val group = controller.group.groupIdHex
-    ClearClosedQuestionDrafts(controller, account, rows)
+    ReconcileQuestionDrafts(controller, account, rows)
     val taskInputs =
         remember(rows) {
             rows.mapNotNull { row ->

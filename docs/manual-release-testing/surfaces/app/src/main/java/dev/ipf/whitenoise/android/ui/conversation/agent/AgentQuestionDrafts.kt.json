@@ -12,9 +12,9 @@
         ]
       },
       {
-        "surface": "ClearClosedQuestionDrafts",
+        "surface": "ReconcileQuestionDrafts",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionDrafts.kt",
-        "anchor": "fun ClearClosedQuestionDrafts(",
+        "anchor": "fun ReconcileQuestionDrafts(",
         "test_ids": [
           "CON-110"
         ]

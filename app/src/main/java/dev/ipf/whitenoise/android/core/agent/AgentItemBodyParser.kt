@@ -150,7 +150,8 @@ internal object AgentItemBodyParser {
                     .objectSequence()
                     .mapNotNull(::parseAskedQuestion)
                     .take(MAX_AGENT_QUESTIONS)
-                    .toList(),
+                    .toList()
+                    .withOneSecrecyPerId(),
             answers =
                 body.optJSONArray("answer")?.let { array ->
                     array
@@ -176,6 +177,12 @@ internal object AgentItemBodyParser {
                         }.toList()
                 },
         )
+
+    /** Questions sharing an id share one answer, so if any of them is secret they all are. */
+    private fun List<AgentQuestion>.withOneSecrecyPerId(): List<AgentQuestion> {
+        val secretIds = filter { it.secret }.mapTo(HashSet()) { it.id }
+        return map { if (it.id in secretIds) it.copy(secret = true) else it }
+    }
 
     private fun parseAskedQuestion(asked: JSONObject): AgentQuestion? {
         val id = AgentItemSanitizer.identifierOrNull(asked.stringOrNull("id")) ?: return null

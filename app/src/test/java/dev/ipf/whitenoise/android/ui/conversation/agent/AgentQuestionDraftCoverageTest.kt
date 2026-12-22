@@ -19,7 +19,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
@@ -36,10 +39,16 @@ import androidx.lifecycle.Lifecycle
 import dev.ipf.marmotkit.AgentItemStateFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
+import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.ProductRecordResultFfi
+import dev.ipf.marmotkit.RuntimeProjectionUpdateFfi
+import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.marmotkit.TimelineProjectionUpdateFfi
+import dev.ipf.marmotkit.TimelineRemoveReasonFfi
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.functionBody
@@ -49,8 +58,13 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.forgetAccountRuntimeMirrors
 import dev.ipf.whitenoise.android.state.nativeBoundary
 import dev.ipf.whitenoise.android.state.removeComposerExpansionForGroup
+import dev.ipf.whitenoise.android.state.removeDeletedMessageMedia
+import dev.ipf.whitenoise.android.state.removedNotificationMessages
 import dev.ipf.whitenoise.android.state.retainedAgentRequestProgress
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -228,13 +242,14 @@ class AgentQuestionDraftCoverageTest {
         assertSecretsEmpty()
     }
 
-    /** An id asked both as secret and as ordinary counts as secret. */
+    /** An id asked both as secret and as ordinary counts as secret, on the card as well as after it. */
     @Test
     fun duplicateIdWithASecretQuestionIsNotKept() {
         val chat = Chat()
         chat.row = questionRow(listOf(note(secret = true), note()))
         show(chat)
         composeRule.onAllNodes(hasSetTextAction())[0].performTextInput(TOKEN)
+        composeRule.onAllNodes(hasSetTextAction() and !isPassword).assertCountEquals(0)
 
         chat.reopen()
         chat.update(questionRow(listOf(note())))
@@ -278,6 +293,39 @@ class AgentQuestionDraftCoverageTest {
 
         chat.update(questionRow())
         composeRule.onNodeWithText(KITCHEN).assertIsOff()
+    }
+
+    /** A version of the question that came and went while its card was out of view still counts. */
+    @Test
+    fun changesOutOfViewReachTheAnswer() {
+        val chat = Chat()
+        show(chat)
+        answer()
+        scrollTo(chat, FILLER_ROWS)
+
+        chat.update(questionRow(listOf(note(secret = true), rooms(HALL))))
+        chat.update(questionRow())
+
+        scrollTo(chat, 0)
+        assertAnswerEmpty()
+    }
+
+    /** A question MDK pruned takes its answer along. One that only left the loaded window keeps it. */
+    @Test
+    fun removedQuestionLosesTheAnswer() {
+        val chat = Chat()
+        show(chat)
+        answer()
+        chat.close()
+
+        remove(chat, TimelineRemoveReasonFfi.NO_LONGER_MATCHES_QUERY)
+        chat.reopen()
+        assertAnswerKept()
+
+        chat.close()
+        remove(chat, TimelineRemoveReasonFfi.PRUNED)
+        chat.reopen()
+        assertAnswerEmpty()
     }
 
     /** The transcript and the activity sheet edit one answer, which outlives whichever closes first. */
@@ -356,6 +404,25 @@ class AgentQuestionDraftCoverageTest {
         assertAnswerKept()
     }
 
+    /** Runs the cleanup the notification loop starts when MDK removes the question's row for [reason]. */
+    private fun remove(
+        chat: Chat,
+        reason: TimelineRemoveReasonFfi,
+    ) {
+        val change = TimelineMessageChangeFfi.Remove(chat.row.messageIdHex, reason)
+        val trigger = ChatListUpdateTriggerFfi.SNAPSHOT_REFRESH
+        val group = AgentRecordingFixtures.GROUP_ID
+        val update = TimelineProjectionUpdateFfi(group, emptyList(), listOf(change), null, trigger)
+        val event = MarmotEventFfi.ProjectionUpdated(RuntimeProjectionUpdateFfi(ACCOUNT, ACCOUNT, update))
+        val cleanup =
+            CoroutineScope(Dispatchers.Default).launch {
+                removedNotificationMessages(event).forEach {
+                    chat.appState.removeDeletedMessageMedia(it.accountRef, it.groupIdHex, it.messageIdHex)
+                }
+            }
+        awaitMain { cleanup.isCompleted }
+    }
+
     /** The note and the ticked room are both on the card, ready to send. */
     private fun assertAnswerKept() {
         noteField().assertTextContains(NOTE)
@@ -394,6 +461,9 @@ class AgentQuestionDraftCoverageTest {
         }
         composeRule.waitForIdle()
     }
+
+    /** A masked field. */
+    private val isPassword = SemanticsMatcher.keyIsDefined(SemanticsProperties.Password)
 
     /** The first text field on the card, which is the ordinary note. */
     private fun noteField(): SemanticsNodeInteraction = composeRule.onAllNodes(hasSetTextAction())[0]

@@ -57,6 +57,7 @@ internal fun AgentQuestionCard(
 ) {
     val question = item.body as? AgentItemBody.Question ?: return
     val draft = actions.questionDraft ?: remember(item.rowId) { AgentQuestionDraft() }
+    draft.reconcile(question)
     val selections = rememberQuestionSelections(item.rowId, question, draft)
     val selected = selections.selected
     val fields = rememberQuestionFields(item.rowId, question, draft)
