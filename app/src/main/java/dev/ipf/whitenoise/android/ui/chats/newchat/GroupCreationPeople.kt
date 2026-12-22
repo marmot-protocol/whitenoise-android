@@ -23,7 +23,10 @@ internal fun groupPickerPerson(
     selectedMemberAvatarUrl(candidate, appState.contactAvatarSource(candidate.accountIdHex)),
 )
 
-/** Checked rows lead with the shared checkbox and keep long-press profile preview; setup rows are read-only. */
+/**
+ * Checked rows lead with the shared checkbox and keep long-press profile preview;
+ * setup rows are non-clickable with optional role controls.
+ */
 @Composable
 internal fun GroupCreationPersonRow(
     person: NewMessagePerson,
@@ -33,6 +36,7 @@ internal fun GroupCreationPersonRow(
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
     onLongClick: ((Rect?) -> Unit)? = null,
+    secondaryContent: (@Composable () -> Unit)? = null,
 ) {
     val candidate = person.candidate
     val (profileModifier, profileClick) = rememberMeasuredControlClick { origin -> onLongClick?.invoke(origin) }
@@ -51,6 +55,7 @@ internal fun GroupCreationPersonRow(
         nativeDestination = candidate.accountIdHex,
         onClick = onClick,
         onLongClick = profileClick.takeIf { onLongClick != null },
+        secondaryContent = secondaryContent,
     )
 }
 
