@@ -119,6 +119,7 @@ class VoiceTranscriptionPlaybackCoverageTest {
 
         holdRecognition()
         composeRule.runOnIdle { rowFile = playbackCopy("played") }
+        settle()
         composeRule.waitUntil(WAIT_MS) { toggle.working }
         finishRecognition()
 
@@ -136,6 +137,7 @@ class VoiceTranscriptionPlaybackCoverageTest {
         showTranscription()
         val transcribed = awaitTranscriptionCopy()
         composeRule.runOnIdle { toggle.setRequested(scope, false) }
+        settle()
         composeRule.waitUntil(WAIT_MS) { !toggle.working && !EphemeralPlaybackStore.isTrackedFile(transcribed) }
         deferredDeletes.drain()
         assertFalse(transcribed.exists())
