@@ -277,7 +277,8 @@ private fun NewGroupSetupAccountScreen(
         val account = appState.activeAccountRef ?: return
         val isRetryLoad = retryLoadGroupIdHex != null
         val submittedMembers = members.toList()
-        val baseSubmission = captureNewGroupSubmission(draft, submittedMembers, imageDraft, retentionSecs)
+        val submittedRetention = retentionSecs
+        val baseSubmission = captureNewGroupSubmission(draft, submittedMembers, imageDraft, submittedRetention)
         val submittedAttempt = ++attempt
         recovery = null
         busy = true
