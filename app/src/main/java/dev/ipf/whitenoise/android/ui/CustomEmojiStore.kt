@@ -252,6 +252,10 @@ internal class CustomEmojiStore(
         return if (written != null) CustomEmojiSaveResult.Saved else CustomEmojiSaveResult.Failed
     }
 
+    /**
+     * An entry for [file] whose artwork decodes on first render, keyed by a fresh revision so a replaced file never
+     * reuses stale pixels.
+     */
     private fun createLazyEntry(
         shortcode: String,
         file: File,
@@ -266,6 +270,10 @@ internal class CustomEmojiStore(
         return CustomEmoji(shortcode, file, art)
     }
 
+    /**
+     * Decodes [file] off the main thread and caches it under [cacheKey], unless the entry was replaced or removed
+     * meanwhile or a memory trim ran during the decode. The caller still receives the pixels in either case.
+     */
     private suspend fun decodeAndCache(
         cacheKey: String,
         file: File,
@@ -293,6 +301,7 @@ internal class CustomEmojiStore(
         }
     }
 
+    /** Publishes [entries] and evicts cached artwork for any entry that is no longer listed. */
     private fun publishEntries(entries: List<CustomEmoji>) {
         val nextKeys = entries.mapNotNullTo(HashSet(entries.size)) { (it.art as? EmojiArt.Deferred)?.key as? String }
         synchronized(cacheLock) {
@@ -423,6 +432,7 @@ private fun isValidEmojiFile(
     return MediaDecodePolicy.sourceAllowed(info.width, info.height)
 }
 
+/** The installed emoji file, and whether every superseded file for the same code was deleted. */
 private data class EmojiWriteOutcome(
     val file: File,
     val cleanupComplete: Boolean,
