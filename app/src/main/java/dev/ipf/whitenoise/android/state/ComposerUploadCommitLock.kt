@@ -15,21 +15,35 @@ import kotlinx.coroutines.withContext
  * [upload] runs unlocked. Admitting the uploaded references stays a separate step under the lock, which checks the
  * Cancel again, so a send cancelled during its upload is never published.
  */
+@Suppress("LongParameterList") // Account, key, recovery callbacks, optional reply cleanup owner, and upload block.
 internal suspend fun ConversationController.uploadOutsideCommitLock(
     account: String,
     key: String,
     recover: suspend MarmotInterface.() -> DurableComposerMediaUpload?,
     onOwned: (SendSummaryFfi) -> Unit,
+    retainedReply: RetainedMediaUpload? = null,
     upload: suspend () -> DurableComposerMediaUpload,
 ): DurableComposerMediaUpload {
-    val owned =
-        appState.withGroupCommitLock(account, group.groupIdHex) {
-            requireOptimisticSendNotCancelled(key)
-            appState
-                .marmotIo(MarmotTraceSection.MEDIA_UPLOAD) { recover() }
-                ?.also { recovered -> recovered.acceptance?.let(onOwned) }
+    var acceptedStagedReply: MediaReplyDraft? = null
+    return try {
+        val owned =
+            appState.withGroupCommitLock(account, group.groupIdHex) {
+                requireOptimisticSendNotCancelled(key)
+                appState
+                    .marmotIo(MarmotTraceSection.MEDIA_UPLOAD) { recover() }
+                    ?.also { recovered ->
+                        recovered.acceptance?.let { summary ->
+                            acceptedStagedReply = retainedReply?.takeStagedReplyForAcceptance()
+                            onOwned(summary)
+                        }
+                    }
+            }
+        owned ?: upload()
+    } finally {
+        acceptedStagedReply?.let { staged ->
+            withContext(NonCancellable) { consumeAcceptedReplyDraft(account, staged) }
         }
-    return owned ?: upload()
+    }
 }
 
 /**
@@ -45,24 +59,15 @@ internal suspend fun ConversationController.uploadComposerSend(
     startedAtMs: Long,
     upload: suspend () -> DurableComposerMediaUpload,
 ): MediaUploadResultFfi {
-    var acceptedStagedReply: MediaReplyDraft? = null
     val outcome =
-        try {
-            uploadOutsideCommitLock(
-                account,
-                key,
-                recover = { ownedComposerUpload(account, group.groupIdHex, tempId) },
-                onOwned = { summary ->
-                    acceptedStagedReply = retained.takeStagedReplyForAcceptance()
-                    recordOptimisticSendAcceptance(key, summary)
-                },
-                upload = upload,
-            )
-        } finally {
-            acceptedStagedReply?.let { staged ->
-                withContext(NonCancellable) { consumeAcceptedReplyDraft(account, staged) }
-            }
-        }
+        uploadOutsideCommitLock(
+            account,
+            key,
+            recover = { ownedComposerUpload(account, group.groupIdHex, tempId) },
+            onOwned = { summary -> recordOptimisticSendAcceptance(key, summary) },
+            retainedReply = retained,
+            upload = upload,
+        )
     outcome.captureForRetry(retained, appState.pendingSendDiagnostics, tempId, startedAtMs)
     return outcome.upload
 }
@@ -74,7 +79,11 @@ internal suspend fun ConversationController.uploadComposerSend(
  * abandoned as [ForwardUploadStalledException], as a forward's is, so the send fails and Retry uploads again.
  */
 internal suspend fun <T> RetainedMediaUpload.boundedTransfer(upload: suspend (MediaFileTransferControlFfi) -> T): T =
-    withNativeTransferControl(::attachTransferCancel, onProgress = ::reportTransferProgress) { control ->
+    withNativeTransferControl(
+        ::attachTransferCancel,
+        onProgress = ::reportTransferProgress,
+        newControl = newTransferControl,
+    ) { control ->
         withUploadStartWatchdog(
             startMillis = FORWARD_UPLOAD_START_MILLIS,
             progress = { control.processedBytes().toLong() },

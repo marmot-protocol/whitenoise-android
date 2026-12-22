@@ -69,12 +69,15 @@ private suspend fun MarmotInterface.verifyNativePdf(
 }
 
 /** Rechecks the exact retry copy before upload, including copies made by an earlier failing attempt. */
-internal suspend fun verifyCopiedDraftPdfMetadata(request: MediaFileUploadRequestFfi) =
-    withContext(Dispatchers.IO) {
-        for (attachment in request.attachments) {
-            val file = File(attachment.sourcePath)
-            if (file.length().toULong() != attachment.expectedSize || !file.hasVerifiedDraftPdfMetadata()) {
-                throw UnverifiedStoredDraftPdf()
-            }
+internal suspend fun verifyCopiedDraftPdfMetadata(
+    request: MediaFileUploadRequestFfi,
+    verifyIndices: Set<Int>? = null,
+) = withContext(Dispatchers.IO) {
+    request.attachments.forEachIndexed { index, attachment ->
+        if (verifyIndices != null && index !in verifyIndices) return@forEachIndexed
+        val file = File(attachment.sourcePath)
+        if (file.length().toULong() != attachment.expectedSize || !file.hasVerifiedDraftPdfMetadata()) {
+            throw UnverifiedStoredDraftPdf()
         }
     }
+}
