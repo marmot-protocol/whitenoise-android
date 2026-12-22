@@ -191,6 +191,7 @@ internal fun ReceivedAudioTranscription(
     val complete = scope.result(attachmentKey)
     var pending by remember(scope, attachmentKey) { mutableStateOf<AudioTranscriptUi?>(null) }
     var attempt by remember(scope, attachmentKey) { mutableIntStateOf(0) }
+    var triedFile by remember(scope, attachmentKey) { mutableStateOf<File?>(null) }
     var listingFailed by remember { mutableStateOf(false) }
     val failedAutomatically = shown && !explicit && pending?.phase == AudioTranscriptPhase.FAILED
     val ui = if (shown) complete ?: pending.takeUnless { failedAutomatically } else null
@@ -207,10 +208,16 @@ internal fun ReceivedAudioTranscription(
     val canRecognize = shown && complete == null && hasAudioSource && started
     val currentFile by rememberUpdatedState(file)
     val currentRematerialize by rememberUpdatedState(rematerializeForTranscription)
-    retryFailureWithNewFile(file, failed = { pending?.phase == AudioTranscriptPhase.FAILED }) { attempt++ }
+    RetryFailureWithNewFile(
+        file = file,
+        tried = { triedFile },
+        failed = { pending?.phase == AudioTranscriptPhase.FAILED },
+        retry = { attempt++ },
+    )
     LaunchedEffect(scope, attachmentKey, canRecognize, explicit, attempt, reconciliationChange) {
         listingFailed = false
         val source = currentFile
+        triedFile = source
         pending =
             if (canRecognize) {
                 runRecognizedTranscriptEffect(
@@ -236,14 +243,15 @@ internal fun ReceivedAudioTranscription(
     )
 }
 
-/** A failure may lie with the copy that was read, so a newly prepared [file] earns one new attempt. */
+/** A failure may lie with the copy that was [tried], so a different [file] earns one new attempt. */
 @Composable
-private fun retryFailureWithNewFile(
+private fun RetryFailureWithNewFile(
     file: File?,
+    tried: () -> File?,
     failed: () -> Boolean,
     retry: () -> Unit,
 ) {
-    LaunchedEffect(file) { if (file != null && failed()) retry() }
+    LaunchedEffect(file) { if (file != null && file != tried() && failed()) retry() }
 }
 
 /**
