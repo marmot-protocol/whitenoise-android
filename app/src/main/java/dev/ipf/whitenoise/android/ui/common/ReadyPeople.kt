@@ -92,8 +92,8 @@ internal class ReadyPeople(
  * One account's [ReadyPeople]. Every reader of that account's availability rows, the app-wide read and the People you
  * follow check, takes a ticket with [startRead] before its native read and hands the answer to [publish], so a read
  * that started earlier never replaces a later one, and a read that started before a follow change made in this app is
- * dropped; every such change starts a fresh read. A source belongs to one account: switching accounts makes a new
- * source, and a read still running for the previous account can publish only into the discarded one. Main thread only.
+ * dropped; every such change starts a fresh read. Each source belongs to one signed-in account in the current
+ * runtime, so an account switch attaches to the other account's source. Main thread only.
  */
 @Stable
 internal class ReadyPeopleSource(
@@ -169,8 +169,8 @@ internal fun peopleRelationshipsFor(appState: WhiteNoiseAppState): Array<Provide
 /**
  * Reads the active account's ready follows from MDK's cached availability rows, network-free, whenever the account
  * or runtime changes, the app returns to the foreground, this app follows or unfollows someone, or a reread of the
- * account's [follows] finds a different list. A failed read keeps the same account's last answer for the people it
- * still follows; another account starts from [ReadyPeople.None].
+ * account's [follows] finds a different list. A failed read keeps that account's last answer for the people it
+ * still follows. Each account attaches to its own app-owned source.
  */
 @Composable
 @Suppress("TooGenericExceptionCaught") // A failed read keeps the last answer rather than clearing it.
@@ -179,18 +179,15 @@ internal fun rememberReadyPeopleSource(
     follows: FollowedPeople,
 ): ReadyPeopleSource? {
     val accountRef = appState.activeAccountRef
-    val ownAccountIdHex = appState.activeAccount?.accountIdHex
-    val source =
-        remember(accountRef, ownAccountIdHex) {
-            accountRef?.let { ReadyPeopleSource(it, ownAccountIdHex) { appState.relationshipRevision } }
-        }
+    val source = accountRef?.let { appState.friendsOnMarmot.forAccount(it)?.readyPeople }
     val currentFollows by rememberUpdatedState(follows)
     var foregroundCount by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { foregroundCount++ }
     val ready = appState.phase == AppPhase.Ready
     LaunchedEffect(source, ready, appState.runtimeGeneration) {
         if (source == null || !ready) return@LaunchedEffect
-        val reader = AppStateFollowAvailabilityReader(appState, source.accountRef)
+        val runtime = appState.marmotOrNull() ?: return@LaunchedEffect
+        val reader = AppStateFollowAvailabilityReader(appState, source.accountRef, runtime)
         // Reads run one at a time; triggers arriving meanwhile fold into the next read.
         snapshotFlow { Triple(appState.relationshipRevision, foregroundCount, currentFollows) }.conflate().collect {
             val ticket = source.startRead()

@@ -1,13 +1,10 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -18,38 +15,58 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.maintenanceAccountRefs
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalReadyPeopleSource
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsRowContext
+import kotlinx.coroutines.CancellationException
 
 /** Reads [accountRef]'s follow availability through the app's MDK runtime, off the main thread. */
 internal class AppStateFollowAvailabilityReader(
     private val appState: WhiteNoiseAppState,
     private val accountRef: String,
+    private val runtime: MarmotInterface,
+    private val expectedAccountId: String? = null,
 ) : FollowAvailabilityReader {
+    private val nativeRef = expectedAccountId ?: accountRef
+
+    /** Pages the native cache using the capture bound to this reader. */
     override suspend fun page(
         after: String?,
         limit: UInt,
-    ): FollowAvailabilityPageFfi = io { followAvailabilityPage(accountRef, after, limit) }
+    ): FollowAvailabilityPageFfi = io { followAvailabilityPage(nativeRef, after, limit) }
 
-    override suspend fun status(): FollowAvailabilityRefreshStatusFfi = io { followAvailabilityStatus(accountRef) }
+    /** Looks up the same account's native operation ID for progress and cancellation. */
+    override suspend fun status(): FollowAvailabilityRefreshStatusFfi = io { followAvailabilityStatus(nativeRef) }
 
-    override suspend fun refresh(): FollowAvailabilityRefreshStatusFfi = io { refreshFollowAvailability(accountRef) }
+    /** Checks signed-in eligibility and runtime identity again before admitting network work. */
+    override suspend fun refresh(): FollowAvailabilityRefreshStatusFfi {
+        val accounts =
+            checkNotNull(appState.authoritativeAccounts.value) { "Follow availability account list is unavailable" }
+        val account = accounts.firstOrNull { it.label == accountRef && it.accountIdHex == expectedAccountId }
+        check(account != null && !account.unlinked && accountRef in appState.maintenanceAccountRefs(listOf(account))) {
+            "Follow availability account is unavailable"
+        }
+        return io { refreshFollowAvailability(nativeRef) }
+    }
 
-    override suspend fun cancel(operationId: ULong): Boolean = io { cancelFollowAvailability(accountRef, operationId) }
+    /** Cancels only the captured operation on this account's runtime, including during sign-out. */
+    override suspend fun cancel(operationId: ULong): Boolean = io { cancelFollowAvailability(nativeRef, operationId) }
 
     /** Runs one binding call on the runtime's IO dispatcher, never on the main thread. */
-    private suspend fun <T> io(call: suspend MarmotInterface.() -> T): T = appState.marmotIo(call)
+    private suspend fun <T> io(call: suspend MarmotInterface.() -> T): T =
+        appState.marmotIo {
+            if (this !== runtime) throw CancellationException("Follow availability runtime was replaced")
+            call()
+        }
 }
 
 /**
- * Remembers the People you follow check for the New message screen's pinned [accountRef], or null without one. The
- * cached rows are reread, network-free, once the runtime is ready and whenever the account's follows change; a running
- * MDK refresh is cancelled on the app's lifetime scope when the screen leaves. Its reads also update the same account's
- * [LocalReadyPeopleSource], so rows elsewhere show what the check found.
+ * Attaches the New message screen to its account's check. Cached rows are reread when the runtime is ready and
+ * follows change. The app owns any running check and its updates to the account's readiness badges.
  */
 @Composable
 internal fun rememberFriendsOnMarmot(
@@ -57,18 +74,7 @@ internal fun rememberFriendsOnMarmot(
     accountRef: String?,
 ): FriendsOnMarmotDiscovery? {
     accountRef ?: return null
-    val scope = rememberCoroutineScope()
-    val readyPeople = LocalReadyPeopleSource.current?.takeIf { it.accountRef == accountRef }
-    val discovery =
-        remember(accountRef, scope, readyPeople) {
-            FriendsOnMarmotDiscovery(
-                reader = AppStateFollowAvailabilityReader(appState, accountRef),
-                scope = scope,
-                cleanup = FollowAvailabilityCleanup(appState.mutationsScope, accountRef),
-                readyPeople = readyPeople,
-            )
-        }
-    DisposableEffect(discovery) { onDispose { discovery.stop() } }
+    val discovery = appState.friendsOnMarmot.forAccount(accountRef) ?: return null
     val ready = appState.phase == AppPhase.Ready
     val follows = LocalFollowedPeople.current
     LaunchedEffect(discovery, ready, appState.relationshipRevision, follows) { if (ready) discovery.load() }

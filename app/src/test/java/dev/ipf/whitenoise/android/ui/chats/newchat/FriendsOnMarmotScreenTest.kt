@@ -167,6 +167,13 @@ class FriendsOnMarmotScreenTest {
         assertEquals(1, retries)
     }
 
+    /** Default counts cannot render the completed empty page while the cache is unread. */
+    @Test fun completionWithoutLoadedRowsKeepsTheListVisible() {
+        setScreen(actions(), FriendsOnMarmotState(phase = FriendsOnMarmotPhase.Done))
+        rule.onNodeWithTag("friends_on_marmot.list").assertExists()
+        rule.onNodeWithTag("friends_on_marmot.none_ready").assertDoesNotExist()
+    }
+
     @Test fun completeCheckWithNobodyReadyShowsTheInvitePage() {
         setScreen(actions(), state(FriendsOnMarmotPhase.Done, total = 12, ready = 0))
         rule.onNodeWithTag("friends_on_marmot.none_ready").assertExists()
@@ -264,8 +271,7 @@ class FriendsOnMarmotScreenTest {
         state: FollowAvailabilityStateFfi,
     ) = FollowAvailabilityFfi(hex(index), state, 1uL, null, null, FollowAvailabilitySourceFfi.NETWORK)
 
-    /** Backgrounding the app or leaving the page cancels MDK's refresh; returning starts a fresh visit. */
-    @Test fun visitStopsInTheBackgroundAndWhenLeftAndStartsAgainOnReturn() {
+    @Test fun backgroundingAndLeavingThePageKeepTheSameCheckOnReturn() {
         val owner = TestLifecycleOwner()
         val reader = RunningReader()
         var shown by mutableStateOf(true)
@@ -285,22 +291,30 @@ class FriendsOnMarmotScreenTest {
             owner.handle(Lifecycle.Event.ON_STOP)
         }
         rule.waitForIdle()
-        assertEquals(listOf(1uL), reader.cancelled)
-        assertEquals(FriendsOnMarmotPhase.Idle, discovery.state.value.phase)
+        assertEquals(emptyList<ULong>(), reader.cancelled)
+        assertEquals(FriendsOnMarmotPhase.Checking, discovery.state.value.phase)
         rule.runOnUiThread {
             owner.handle(Lifecycle.Event.ON_START)
             owner.handle(Lifecycle.Event.ON_RESUME)
         }
         rule.waitForIdle()
-        assertEquals(2, reader.refreshes)
+        assertEquals(1, reader.refreshes)
         rule.runOnUiThread {
             shown = false
             Snapshot.sendApplyNotifications()
         }
         rule.mainClock.advanceTimeByFrame()
         rule.waitForIdle()
-        assertEquals(listOf(1uL, 2uL), reader.cancelled)
-        assertEquals(FriendsOnMarmotPhase.Idle, discovery.state.value.phase)
+        assertEquals(emptyList<ULong>(), reader.cancelled)
+        assertEquals(FriendsOnMarmotPhase.Checking, discovery.state.value.phase)
+        rule.runOnUiThread {
+            shown = true
+            Snapshot.sendApplyNotifications()
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        assertEquals(1, reader.refreshes)
+        assertEquals(emptyList<ULong>(), reader.cancelled)
     }
 
     /** Back is ignored while a tapped person's chat is being created, as on New message. */
