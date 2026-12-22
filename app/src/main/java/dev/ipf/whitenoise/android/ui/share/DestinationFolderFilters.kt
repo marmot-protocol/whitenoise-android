@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -181,13 +182,7 @@ internal fun DestinationFolderFilters(
     }
     if (!alwaysShow && rows.isEmpty() && selected.isEmpty()) return
     val listState = rememberLazyListState()
-    // The list keeps its first item in place when the Selected pill is added before it, which hides the pill.
-    // This runs before the list is measured. A strip the reader scrolled stays where it is.
-    DisposableEffect(selected.isNotEmpty()) {
-        val atStart = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
-        if (selected.isNotEmpty() && atStart) listState.requestScrollToItem(0)
-        onDispose {}
-    }
+    RevealFirstSelection(listState, hasSelection = selected.isNotEmpty())
     LaunchedEffect(state, state.reviewRequestCount) {
         if (state.reviewingSelected) listState.scrollToItem(0)
     }
@@ -238,5 +233,23 @@ internal fun DestinationFolderFilters(
                 )
             }
         }
+    }
+}
+
+/**
+ * Shows the Selected pill with the first selection. The list keeps its first item in place when the pill is added
+ * before it, which hides the pill, so this asks for the start before the list is measured. A strip the reader
+ * scrolled stays where it is.
+ */
+@Composable
+@Suppress("FunctionNaming")
+private fun RevealFirstSelection(
+    listState: LazyListState,
+    hasSelection: Boolean,
+) {
+    DisposableEffect(hasSelection) {
+        val atStart = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+        if (hasSelection && atStart) listState.requestScrollToItem(0)
+        onDispose {}
     }
 }
