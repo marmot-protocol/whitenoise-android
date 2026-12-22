@@ -3,9 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.ui.conversation.finishCollectionDraftCleanup
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 private val storedDraftAdmissionLocks = KeyedMutexPool()
@@ -176,38 +174,6 @@ private suspend fun ConversationController.recordStoredDraftAdmission(
             sentCaption = caption,
         )
     return startDraftCleanupRecord(account, record)
-}
-
-/**
- * Journals the cleanup-only [record] under the chat's admission fence before its send is offered to MDK, so a restart
- * can finish removing what MDK accepted. A start cancelled after writing is kept paused for reconciliation.
- */
-internal suspend fun ConversationController.startDraftCleanupRecord(
-    account: String,
-    record: AttachmentCollectionOperation,
-): AttachmentCollectionOperation {
-    val registry = appState.attachmentCollections
-    val groupIdHex = group.groupIdHex
-    val admission = registry.admissions.begin(account, groupIdHex)
-    var recorded = false
-    try {
-        withContext(Dispatchers.IO) {
-            recorded =
-                // Sign-out and wipe cancel the send; an account switch lets it finish (#5666).
-                registry.start(record, admission) { isActive }
-        }
-        check(recorded) { "Could not record draft cleanup before admission" }
-        return record
-    } catch (cancelled: CancellationException) {
-        // A retry may reuse a token MDK already knows. Reconcile it rather than discarding that evidence.
-        if (recorded) {
-            registry.update(record.id) { it.copy(paused = true) }
-            appState.retainedConversationStates.recordNativeComposerCleanup(account, groupIdHex)
-        }
-        throw cancelled
-    } finally {
-        registry.admissions.release(admission)
-    }
 }
 
 /** Completes a recorded admission, leaving the record recoverable until exact-ID cleanup succeeds. */

@@ -1,6 +1,10 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 
 private const val REPLY_DRAFT_ID_PREFIX = "reply-draft-"
 
@@ -53,7 +57,9 @@ internal suspend fun ConversationController.recordReplyDraftAdmission(
     return startDraftCleanupRecord(account, record).also { retained.bindStagedReplyCleanupRecord(it.id) }
 }
 
-/** A staged reply row the record can remove after acceptance: the same id, size and, for an inline row, the same body. */
+/**
+ * A staged reply row the record can remove after acceptance: the same id, size and, for an inline row, the same body.
+ */
 private fun sentReplyRow(
     id: String,
     sent: StagedAttachmentFingerprint,
@@ -86,12 +92,49 @@ internal fun WhiteNoiseAppState.releaseReplyDraftRecord(staged: MediaReplyDraft)
     registry.update(id) { operation ->
         operation.chunks
             .fold(operation) { op, chunk ->
-                op.withChunkState(chunk.id, CollectionChunkState.ACCEPTED, CollectionItemState.PUBLISHED, registry.now())
+                op.withChunkState(
+                    chunk.id,
+                    CollectionChunkState.ACCEPTED,
+                    CollectionItemState.PUBLISHED,
+                    registry.now(),
+                )
             }.let { accepted ->
                 accepted.copy(
                     items = accepted.items.map { it.copy(storedDraft = it.storedDraft?.copy(consumed = true)) },
                     sentCaption = null,
                 )
             }
+    }
+}
+
+/**
+ * Journals the cleanup-only [record] under the chat's admission fence before its send is offered to MDK, so a restart
+ * can finish removing what MDK accepted. A start cancelled after writing is kept paused for reconciliation.
+ */
+internal suspend fun ConversationController.startDraftCleanupRecord(
+    account: String,
+    record: AttachmentCollectionOperation,
+): AttachmentCollectionOperation {
+    val registry = appState.attachmentCollections
+    val groupIdHex = group.groupIdHex
+    val admission = registry.admissions.begin(account, groupIdHex)
+    var recorded = false
+    try {
+        withContext(Dispatchers.IO) {
+            recorded =
+                // Sign-out and wipe cancel the send; an account switch lets it finish (#5666).
+                registry.start(record, admission) { isActive }
+        }
+        check(recorded) { "Could not record draft cleanup before admission" }
+        return record
+    } catch (cancelled: CancellationException) {
+        // A retry may reuse a token MDK already knows. Reconcile it rather than discarding that evidence.
+        if (recorded) {
+            registry.update(record.id) { it.copy(paused = true) }
+            appState.retainedConversationStates.recordNativeComposerCleanup(account, groupIdHex)
+        }
+        throw cancelled
+    } finally {
+        registry.admissions.release(admission)
     }
 }

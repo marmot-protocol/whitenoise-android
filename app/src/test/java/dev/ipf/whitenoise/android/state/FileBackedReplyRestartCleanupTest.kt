@@ -26,14 +26,16 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * A reply MDK accepted without consuming its staged draft is cleaned by Android afterwards. These tests stop the process
- * between those two steps and check that reopening the chat finishes the cleanup from the journal (#5848).
+ * A reply MDK accepted without consuming its staged draft is cleaned by Android afterwards. These tests stop the
+ * process between those two steps and check that reopening the chat finishes the cleanup from the journal (#5848).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 class FileBackedReplyRestartCleanupTest {
-    /** The same stored document picked twice, accepted, then restarted before cleanup: nothing returns to the composer. */
+    /**
+     * The same stored document picked twice, accepted, then restarted before cleanup: nothing returns to the composer.
+     */
     @Test
     fun acceptedDuplicateStoredReplyDoesNotReturnAfterRestart() =
         runTest {
@@ -101,7 +103,9 @@ class FileBackedReplyRestartCleanupTest {
         engine.refuseDraftWrites = false
     }
 
-    /** Queues [DOC_ID] twice as a reply to [TARGET] and runs it through real admission, returning the chat's journal. */
+    /**
+     * Queues [DOC_ID] twice as a reply to [TARGET] and runs it through real admission, returning the chat's journal.
+     */
     private suspend fun TestScope.sendDuplicateReply(
         engine: FileBackedReplyEngine,
         prepare: (AttachmentCollectionJournal) -> Unit = {},
