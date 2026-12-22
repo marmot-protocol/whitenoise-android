@@ -4,6 +4,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.media.ByteSizeLruCache
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentQuestionDrafts
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -37,6 +38,12 @@ internal class RetainedConversationStates(
 
     // Transient accepted-reply cleanups deferred only after persistent CAS contention; cleared on reconcile or wipe.
     private val pendingAcceptedReplyCleanups = mutableMapOf<String, MutableList<MediaReplyDraft>>()
+
+    /**
+     * Unfinished answers to agents' questions, outside the conversation window and media session resets above: an
+     * account switch keeps them, as it keeps composer drafts. They end with the question, the chat or the account.
+     */
+    val questionDrafts = AgentQuestionDrafts()
 
     /** Returns the live optimistic-row map retained for this account and group, creating it on first use. */
     fun optimisticMessages(
