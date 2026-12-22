@@ -775,6 +775,7 @@
     <string name="developer_testing_only_detail">May expose technical information and change app behavior.</string>
     <string name="developer_debugging">Debugging</string>
     <string translatable="false" name="review_demo_section">Review environment</string>
+    <string translatable="false" name="review_demo_warning">For testing only. Creates a second profile and sends real events to your relays.</string>
     <string translatable="false" name="review_demo_create">Create demo conversation</string>
     <string translatable="false" name="review_demo_resume">Resume demo setup</string>
     <string translatable="false" name="review_demo_open">Open demo conversation</string>

@@ -111,6 +111,9 @@ class DeveloperScreenTest {
         assertEquals(tops.sorted(), tops)
         val debugging = composeRule.onNodeWithText(app.getString(R.string.developer_debugging)).getBoundsInRoot().top
         assertTrue("Debugging must label the warning", debugging > tops[0] && debugging < tops[1])
+        scrollTo("developer.demo")
+        val demoWarning = composeRule.onNodeWithTag("developer.demo.warning").assertIsDisplayed().getBoundsInRoot()
+        assertTrue(demoWarning.bottom <= composeRule.onNodeWithTag("developer.demo").getBoundsInRoot().top)
     }
 
     /** The About group states the version, build number and MarmotKit revision of this build. */

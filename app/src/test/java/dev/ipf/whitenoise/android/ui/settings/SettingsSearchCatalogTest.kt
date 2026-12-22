@@ -162,7 +162,7 @@ class SettingsSearchCatalogTest {
         assertEquals("ask_before_opening_files", entry.rowKey)
     }
 
-    /** Asking about quantum safety finds the device check without developer mode, and only for a signed-in account. */
+    /** Asking about quantum safety finds the device check while developer mode is off. */
     @Test fun quantumSafeSearchFindsTheDeviceCheckWithDeveloperModeOff() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val signedIn = SettingsSearchEligibility(true, false, false, true)

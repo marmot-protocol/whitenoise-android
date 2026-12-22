@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -50,8 +51,8 @@ internal fun developerBuildFacts(staging: Boolean): DeveloperBuildFacts {
 }
 
 /**
- * Developer tools: the warning, the switch that owns developer mode, Key packages as a recovery destination,
- * the debugging surfaces the switch reveals, and the build this app was made from. Telemetry and audit logs
+ * Developer tools: Key packages for checking this device, the debugging surfaces with their warning and switch,
+ * the demo setup with its own warning, and the build this app was made from. Telemetry and audit logs
  * stay in Privacy & security — they are privacy controls, not developer tools.
  */
 @Composable
@@ -235,7 +236,7 @@ internal fun DeveloperContent(
                     SettingsExplainer(stringResource(R.string.streaming_debug_subtitle))
                 }
             }
-            item(key = "search.Developer.4") { SettingsSection(stringResource(R.string.review_demo_section)) }
+            item(key = "search.Developer.4") { DeveloperDemoHeader() }
             item(key = "search.Developer.5") {
                 SettingsGroup(modifier = Modifier.testTag("developer.demo")) {
                     row("review_demo") { context ->
@@ -381,6 +382,18 @@ internal fun DeveloperContent(
             dismissButton = {
                 TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) }
             },
+        )
+    }
+}
+
+/** Names the demo setup and warns that it publishes real events, right above its controls. */
+@Composable
+private fun DeveloperDemoHeader() {
+    Column {
+        SettingsSection(stringResource(R.string.review_demo_section))
+        SettingsExplainer(
+            stringResource(R.string.review_demo_warning),
+            modifier = Modifier.testTag("developer.demo.warning"),
         )
     }
 }
