@@ -15,10 +15,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,19 +43,20 @@ import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
 /**
- * The one line a conversation shows about its sync. [details] opens the recovery card in a sheet; [activity] is
- * a stall or delay that the sheet explains alongside the recovery card.
+ * The conversation's sync line and the information available in its details sheet.
  */
 internal data class ConversationSyncNotice(
     @param:StringRes val message: Int,
     val indicator: GroupSyncIndicator,
-    val details: Boolean = false,
+    val showRecoveryCard: Boolean = false,
     val activity: GroupSyncIndicator? = null,
-)
+) {
+    val hasDetails: Boolean get() = showRecoveryCard || activity == GroupSyncIndicator.Stalled
+}
 
 /**
  * Chooses the conversation's sync line. A recovery fact (parked convergence, failed automatic rejoin, or a history
- * notice) outranks active warnings. When the transcript is empty the recovery card is already in view.
+ * notice) outranks a live stall. When the transcript is empty the recovery card is already in view.
  * An unrecoverable group already explains itself.
  */
 @Suppress("LongParameterList") // Each input is one independently owned fact.
@@ -80,8 +80,14 @@ internal fun conversationSyncNotice(
     val cardInView = transcriptEmpty && cardVisible
     return when {
         recoveryMessage != null && !cardInView ->
-            ConversationSyncNotice(recoveryMessage, GroupSyncIndicator.MayBeMissing, cardVisible, activity)
-        activity != null -> ConversationSyncNotice(activity.message, activity)
+            ConversationSyncNotice(
+                recoveryMessage,
+                GroupSyncIndicator.MayBeMissing,
+                showRecoveryCard = cardVisible,
+                activity = activity,
+            )
+        activity == GroupSyncIndicator.Stalled ->
+            ConversationSyncNotice(R.string.group_sync_stalled, activity, activity = activity)
         else -> null
     }
 }
@@ -100,7 +106,8 @@ internal fun ChatTopNotices(
 ) {
     val searchOpen = navigationState.searchOpen
     val sync = appState.runtimeMirrors.groupSync
-    val facts = sync.factsFor(controller.conversationAccountRef)
+    val accountRef = controller.conversationAccountRef
+    val facts = sync.factsFor(accountRef)
     val groupIdHex = controller.group.groupIdHex
     val cardVisible = controller.conversationGroupRecoveryRowVisible()
     val notice =
@@ -112,20 +119,33 @@ internal fun ChatTopNotices(
             cardVisible = cardVisible,
             transcriptEmpty = renderedTimeline.isEmpty(),
             unrecoverable = controller.group.unrecoverable,
-        ).takeUnless { searchOpen }
-    var detailsOpen by rememberSaveable(groupIdHex) { mutableStateOf(false) }
-    // The sheet closes when there is nothing left to show in it.
-    LaunchedEffect(notice?.details) { if (notice?.details != true) detailsOpen = false }
-    notice?.let { ConversationSyncStrip(it, onDetails = { detailsOpen = true }) }
-    if (detailsOpen && notice?.details == true) {
-        ConversationSyncDetailsSheet(activity = notice.activity, onDismiss = { detailsOpen = false }) {
-            ConversationGroupRecoveryCard(controller, appState)
-        }
+        ).takeUnless { searchOpen || accountRef != appState.activeAccountRef }
+    ConversationSyncNoticeHost(accountRef, groupIdHex, notice) {
+        ConversationGroupRecoveryCard(controller, appState)
     }
     AccountDevicesReadyNotice(controller, appState, searchOpen, syncNoticeShown = notice != null)
 }
 
-/** One line under the top bar: a state glyph, the message, and Details when the recovery card has more. */
+/** Details belong to the current account and chat and close when the notice can no longer explain them. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun ConversationSyncNoticeHost(
+    accountRef: String?,
+    groupIdHex: String,
+    notice: ConversationSyncNotice?,
+    recoveryCard: @Composable () -> Unit,
+) {
+    val hasDetails = notice?.hasDetails == true
+    var detailsOpen by remember(accountRef, groupIdHex, hasDetails) { mutableStateOf(false) }
+    notice?.let { ConversationSyncStrip(it, onDetails = { detailsOpen = true }) }
+    if (detailsOpen && notice?.hasDetails == true) {
+        ConversationSyncDetailsSheet(activity = notice.activity, onDismiss = { detailsOpen = false }) {
+            if (notice.showRecoveryCard) recoveryCard()
+        }
+    }
+}
+
+/** One line under the top bar with a visible Details action when there is more to show. */
 @Suppress("FunctionNaming")
 @Composable
 internal fun ConversationSyncStrip(
@@ -145,7 +165,7 @@ internal fun ConversationSyncStrip(
         border = amoledOutlineBorder(),
     ) {
         Row(
-            Modifier.padding(start = 12.dp, end = if (notice.details) 4.dp else 12.dp, top = 6.dp, bottom = 6.dp),
+            Modifier.padding(start = 12.dp, end = if (notice.hasDetails) 4.dp else 12.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -160,7 +180,7 @@ internal fun ConversationSyncStrip(
                         .padding(vertical = 4.dp)
                         .semantics { liveRegion = LiveRegionMode.Polite },
             )
-            if (notice.details) {
+            if (notice.hasDetails) {
                 TextButton(onClick = onDetails, modifier = Modifier.testTag("conversation.sync.details")) {
                     Text(stringResource(R.string.details))
                 }
@@ -169,7 +189,7 @@ internal fun ConversationSyncStrip(
     }
 }
 
-/** The recovery card in a sheet, with any active stall or delay warning. */
+/** Details for an active stall, a recovery card, or both. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("FunctionNaming")
 @Composable
@@ -179,32 +199,25 @@ internal fun ConversationSyncDetailsSheet(
     card: @Composable () -> Unit,
 ) {
     WhiteNoiseModalBottomSheet(onDismissRequest = onDismiss) {
-        WhiteNoiseSheetHeader(stringResource(R.string.details), onClose = onDismiss)
+        WhiteNoiseSheetHeader(stringResource(R.string.group_sync_details), onClose = onDismiss)
         Column(Modifier.fadingVerticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-            activity?.let { live ->
+            if (activity == GroupSyncIndicator.Stalled) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSheetInset, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    GroupSyncGlyph(live)
-                    Text(stringResource(live.message), style = MaterialTheme.typography.bodyMedium)
+                    GroupSyncGlyph(activity)
+                    Text(
+                        stringResource(R.string.group_sync_stalled_explanation),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 }
             }
             card()
         }
     }
 }
-
-/** The message for this sync warning. */
-@get:StringRes
-private val GroupSyncIndicator.message: Int
-    get() =
-        when (this) {
-            GroupSyncIndicator.MayBeMissing -> R.string.group_sync_may_be_missing
-            GroupSyncIndicator.Stalled -> R.string.group_sync_stalled
-            GroupSyncIndicator.Delayed -> R.string.group_sync_delayed
-        }
 
 /** A warning icon paired with visible text in the conversation. */
 @Suppress("FunctionNaming")

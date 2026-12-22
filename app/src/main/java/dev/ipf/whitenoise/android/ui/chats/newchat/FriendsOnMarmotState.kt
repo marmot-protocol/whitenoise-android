@@ -95,8 +95,9 @@ internal const val FOLLOW_AVAILABILITY_PAGE_LIMIT = 100
 
 /**
  * Folds one complete read. An unknown row MDK wrote as a failed check (no freshness or key package) at or after
- * [sessionStartSec] failed this visit. Other unknown rows, never checked, checked earlier, or ready or not found
- * evidence that has since expired, still need a check.
+ * [sessionStartSec] failed this visit. A negative answer returned during the request still counts as answered for
+ * that request once it expires at [retainExpiredNegativesAtSec]. Omit that time when deciding whether opening the
+ * page needs new work. Earlier checks and invalidated answers that have yet to expire still need a check.
  *
  * The failure test follows how the pinned MDK records a failed lookup (`AvailabilityWrite::unknown`: `checked_at` set,
  * no `fresh_until`); MDK's API guide does not yet promise it, so a row MDK writes that way for another reason also
@@ -106,8 +107,10 @@ internal const val FOLLOW_AVAILABILITY_PAGE_LIMIT = 100
 internal fun summarizeFollowAvailability(
     rows: List<FollowAvailabilityFfi>,
     sessionStartSec: Long,
+    retainExpiredNegativesAtSec: Long? = null,
 ): FollowAvailabilitySummary {
     val start = sessionStartSec.coerceAtLeast(0).toULong()
+    val observedAt = retainExpiredNegativesAtSec?.coerceAtLeast(0)?.toULong()
     var needsCheck = 0
     var failed = 0
     val ready = ArrayList<String>()
@@ -117,8 +120,13 @@ internal fun summarizeFollowAvailability(
             FollowAvailabilityStateFfi.NOT_FOUND -> Unit
             FollowAvailabilityStateFfi.UNKNOWN -> {
                 val checkedAt = row.checkedAt
-                val failedThisVisit = checkedAt != null && checkedAt >= start && row.freshUntil == null
-                if (failedThisVisit) failed++ else needsCheck++
+                val expiresAt = row.freshUntil
+                when {
+                    checkedAt == null || checkedAt < start -> needsCheck++
+                    expiresAt == null -> failed++
+                    observedAt != null && expiresAt <= observedAt && row.keyPackageEventId == null -> Unit
+                    else -> needsCheck++
+                }
             }
         }
     }

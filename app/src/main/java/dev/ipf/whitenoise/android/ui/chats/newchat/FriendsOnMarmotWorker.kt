@@ -35,7 +35,7 @@ class FriendsOnMarmotWorker(
             appState.withMaintenanceWakeLease {
                 appState.bootstrap()
                 val owner = appState.friendsOnMarmot
-                when (owner.continueWork(scopeKey, token, runAttemptCount)) {
+                when (owner.continueWork(scopeKey, token)) {
                     FriendsOnMarmotWorkResult.Finished -> Result.success()
                     FriendsOnMarmotWorkResult.Retry -> Result.retry()
                 }
@@ -90,6 +90,7 @@ internal data class FriendsOnMarmotRequest(
     val token: String,
     val startedAt: Long,
     val phase: FriendsOnMarmotRequestPhase,
+    val recoveryFailures: Int = 0,
 ) {
     val pendingToken: String?
         get() =
@@ -106,7 +107,7 @@ internal data class FriendsOnMarmotRequest(
     }
 }
 
-/** Stores request identity and terminal outcome only. MDK owns every availability row and the progress counts. */
+/** Stores request identity, phase and bootstrap failures. MDK owns availability rows and check progress. */
 internal class FriendsOnMarmotRequests(
     private val context: Context,
 ) {
@@ -118,14 +119,20 @@ internal class FriendsOnMarmotRequests(
     suspend fun read(scopeKey: String): FriendsOnMarmotRequest? =
         withContext(Dispatchers.IO) {
             val parts = prefs.getString(scopeKey, null)?.split('|') ?: return@withContext null
-            val (token, startedAt, phaseName) = parts.takeIf { it.size == RECEIPT_FIELDS } ?: return@withContext null
+            if (parts.size != RECEIPT_FIELDS && parts.size != RECEIPT_FIELDS + 1) return@withContext null
+            val (token, startedAt, phaseName) = parts
             val since = startedAt.toLongOrNull() ?: return@withContext null
             val phase =
                 FriendsOnMarmotRequestPhase.entries.firstOrNull { it.name == phaseName } ?: return@withContext null
-            FriendsOnMarmotRequest(token, since, phase)
+            val failures = parts.getOrElse(RECEIPT_FIELDS) { "0" }.toIntOrNull() ?: return@withContext null
+            if (failures < 0) return@withContext null
+            FriendsOnMarmotRequest(token, since, phase, failures)
         }
 
-    /** Waits for disk acknowledgement before scheduling or cancelling the corresponding Worker. */
+    /** Lists persisted account scopes so an authoritative account refresh can retire cold receipts. */
+    suspend fun scopeKeys(): Set<String> = withContext(Dispatchers.IO) { prefs.all.keys.toSet() }
+
+    /** Waits for disk acknowledgement of the receipt change. */
     suspend fun write(
         scopeKey: String,
         request: FriendsOnMarmotRequest?,
@@ -134,7 +141,9 @@ internal class FriendsOnMarmotRequests(
         if (request == null) {
             editor.remove(scopeKey)
         } else {
-            editor.putString(scopeKey, "${request.token}|${request.startedAt}|${request.phase.name}")
+            val receipt = "${request.token}|${request.startedAt}|${request.phase.name}"
+            val stored = if (request.recoveryFailures == 0) receipt else "$receipt|${request.recoveryFailures}"
+            editor.putString(scopeKey, stored)
         }
         check(editor.commit()) { "Could not persist follow availability request" }
     }

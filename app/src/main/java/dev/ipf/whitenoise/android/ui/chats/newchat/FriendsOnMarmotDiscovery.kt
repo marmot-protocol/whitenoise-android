@@ -129,25 +129,31 @@ internal class FriendsOnMarmotDiscovery(
         sessionStart: Long,
         resuming: Boolean,
     ): FriendsOnMarmotPhase =
-        coroutineScope {
-            if (retired || !currentAccount()) return@coroutineScope FriendsOnMarmotPhase.Idle
-            val current = beginVisit(sessionStart)
-            visitJob = currentCoroutineContext()[Job]
-            try {
-                runVisit(current, sessionStart, resuming)
-                state.value.phase
-            } finally {
-                if (current == run) {
-                    visitJob = null
-                    if (state.value.phase == FriendsOnMarmotPhase.Checking) {
-                        update(current) { it.copy(phase = FriendsOnMarmotPhase.Waiting) }
-                    }
-                    if (reloadPending) {
-                        reloadPending = false
-                        load()
+        try {
+            coroutineScope {
+                if (retired || !currentAccount()) return@coroutineScope FriendsOnMarmotPhase.Idle
+                val current = beginVisit(sessionStart)
+                visitJob = currentCoroutineContext()[Job]
+                try {
+                    runVisit(current, sessionStart, resuming)
+                    state.value.phase
+                } finally {
+                    if (current == run) {
+                        visitJob = null
+                        if (state.value.phase == FriendsOnMarmotPhase.Checking) {
+                            update(current) { it.copy(phase = FriendsOnMarmotPhase.Waiting) }
+                        }
+                        if (reloadPending) {
+                            reloadPending = false
+                            load()
+                        }
                     }
                 }
             }
+        } catch (_: SetupDeferred) {
+            // WorkManager may also have stopped the outer Worker while the visit was unwinding.
+            currentCoroutineContext().ensureActive()
+            FriendsOnMarmotPhase.Waiting
         }
 
     /** Rebuilds the visible result from the receipt and native cache unless a live visit owns the projection. */
@@ -171,22 +177,37 @@ internal class FriendsOnMarmotDiscovery(
         load()
     }
 
+    /** Offers retry after admission fails without inventing a receipt or overriding a live worker. */
+    fun showRequestFailure() {
+        if (retired || visitJob?.isActive == true || !currentAccount()) return
+        readJob?.cancel()
+        restoringCompletedCheck = false
+        update(++run) { it.copy(phase = FriendsOnMarmotPhase.Failed, error = savedCheckError()) }
+    }
+
     /** Lets account teardown wait for the attempt to cancel the native operation it retired. */
     suspend fun awaitCleanup() = cleanup.awaitPending()
 
     /** Ends the visit. The ready rows stay for the entry count; later results are discarded. */
-    fun stop() {
+    fun stop() = stop(null)
+
+    /** Ends only the live visit so its Worker can retry after setup becomes ready. */
+    fun deferForSetup() {
+        if (visitJob != null) stop(SetupDeferred())
+    }
+
+    private fun stop(cause: CancellationException?) {
         val reread = reloadPending || readJob?.isActive == true
         run++
         // Taken before the cancel: on an immediate dispatcher the refresh's finally clears it during cancel().
         val refresh = inFlight
         inFlight = null
-        visitJob?.cancel()
+        visitJob?.cancel(cause)
         visitJob = null
         readJob?.cancel()
         readJob = null
         reloadPending = false
-        refresh?.let { cleanup.enqueue { cancelNativeRefresh(it.baseline) } }
+        refresh?.let(::scheduleRefreshCancellation)
         mutableState.update { state ->
             if (state.phase == FriendsOnMarmotPhase.Done || state.phase == FriendsOnMarmotPhase.Failed) {
                 state
@@ -291,28 +312,33 @@ internal class FriendsOnMarmotDiscovery(
         sessionStart: Long,
     ): FollowAvailabilityRefreshStatusFfi {
         cleanup.awaitPending()
+        checkCurrentRun(current)
         val refresh = InFlightRefresh(baseline = reader.status().operationId)
         currentCoroutineContext().ensureActive() // A visit that ended during the status read never begins a refresh.
+        checkCurrentRun(current)
         inFlight = refresh
+        var settled = false
         try {
             return coroutineScope {
                 val poll = launch { pollRound(current, sessionStart, refresh.baseline) }
                 try {
                     reader.refresh()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (failure: Exception) {
-                    if (failure !is CancellationException) {
-                        publishQuietly(current, sessionStart, FriendsOnMarmotPhase.Checking)
-                    }
+                    publishQuietly(current, sessionStart, FriendsOnMarmotPhase.Checking)
+                    settled = true
                     throw failure
                 } finally {
                     poll.cancel()
                 }
-            }
-        } catch (cancelled: CancellationException) {
-            if (inFlight === refresh) cleanup.enqueue { cancelNativeRefresh(refresh.baseline) }
-            throw cancelled
+            }.also { settled = true }
         } finally {
-            if (inFlight === refresh) inFlight = null
+            if (inFlight === refresh) {
+                inFlight = null
+                // Cancellation of the host await may leave the native refresh running.
+                if (!settled) scheduleRefreshCancellation(refresh)
+            }
         }
     }
 
@@ -331,8 +357,9 @@ internal class FriendsOnMarmotDiscovery(
         var readyRead = 0u
         var completedRead = 0u
         var sinceRead = 0L
-        while (true) {
+        while (current == run && currentAccount()) {
             delay(timing.pollMillis)
+            if (current != run || !currentAccount()) break
             sinceRead += timing.pollMillis
             val status = reader.statusOrNull()
             if (status != null && status.operationId != null && status.operationId != baseline) {
@@ -369,10 +396,11 @@ internal class FriendsOnMarmotDiscovery(
         sessionStart: Long,
         phase: FriendsOnMarmotPhase?,
     ): FollowAvailabilitySummary {
+        checkCurrentRun(current)
         val ticket = readyPeople?.startRead()
         val summary =
             withContext(computeDispatcher) {
-                summarizeFollowAvailability(reader.pageAll(), sessionStart)
+                summarizeFollowAvailability(reader.pageAll(), sessionStart, retainExpiredNegativesAtSec = nowSeconds())
             }
         if (ticket != null && current == run && currentAccount()) readyPeople?.publish(ticket, summary.readyIds)
         update(current) {
@@ -390,12 +418,21 @@ internal class FriendsOnMarmotDiscovery(
         return summary
     }
 
+    /** Stops new availability reads when a visit loses its account or setup authorization. */
+    private fun checkCurrentRun(current: Long) {
+        check(current == run && currentAccount()) { "Follow availability visit is no longer authorized" }
+    }
+
     /** Applies [transform] only while [current] is still the live run, so stale and post-stop results are dropped. */
     private fun update(
         current: Long,
         transform: (FriendsOnMarmotState) -> FriendsOnMarmotState,
     ) {
         if (current == run && currentAccount()) mutableState.update(transform)
+    }
+
+    private fun scheduleRefreshCancellation(refresh: InFlightRefresh) {
+        cleanup.enqueue { cancelNativeRefresh(refresh.baseline) }
     }
 
     /**
@@ -420,6 +457,8 @@ internal class FriendsOnMarmotDiscovery(
         } catch (_: Exception) {
         }
     }
+
+    private class SetupDeferred : CancellationException("Follow availability is waiting for account setup")
 
     private class InFlightRefresh(
         val baseline: ULong?,

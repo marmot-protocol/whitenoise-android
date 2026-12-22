@@ -1250,8 +1250,9 @@
     <string name="group_recovery_review_invitation_from">Palautustarjous käyttäjältä %1$s</string>
     <string name="group_recovery_check_failed">Ryhmän palautusta ei voitu tarkistaa. Yritä uudelleen.</string>
     <string name="group_convergence_parked">Tämän keskustelun synkronointi pysähtyi. Lähettämäsi viestit odottavat, kunnes se on ajan tasalla.</string>
-    <string name="group_sync_delayed">Tämä keskustelu on jäljessä. Uudet viestit voivat viivästyä.</string>
+    <string name="group_sync_details">Synkronoinnin tiedot</string>
     <string name="group_sync_stalled">Tämä keskustelu ei pääse nyt ajan tasalle. Viestit voivat viivästyä tai puuttua.</string>
+    <string name="group_sync_stalled_explanation">Tämä laite ei päässyt ajan tasalle useista yrityksistä huolimatta. Varoitus poistuu, kun laite saavuttaa ryhmän uudemman version.</string>
     <string name="group_sync_may_be_missing">Tästä keskustelusta voi puuttua viestejä.</string>
     <string name="group_convergence_retrying">Yritetään uudelleen…</string>
     <string name="group_convergence_retry_still_parked">Tämä keskustelu ei vieläkään synkronoidu. Yritä myöhemmin uudelleen.</string>

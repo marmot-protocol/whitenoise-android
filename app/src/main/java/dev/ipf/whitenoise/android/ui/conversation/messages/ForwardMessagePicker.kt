@@ -93,8 +93,7 @@ import dev.ipf.whitenoise.android.ui.share.DestinationFilterIncomplete
 import dev.ipf.whitenoise.android.ui.share.DestinationFolderFilterState
 import dev.ipf.whitenoise.android.ui.share.DestinationFolderFilters
 import dev.ipf.whitenoise.android.ui.share.ShareChatPickerAccountSheet
-import dev.ipf.whitenoise.android.ui.share.destinationFolderInputsComplete
-import dev.ipf.whitenoise.android.ui.share.rememberDestinationFolderRows
+import dev.ipf.whitenoise.android.ui.share.rememberDestinationFolderBundle
 import dev.ipf.whitenoise.android.ui.share.rememberShareChatPickerDataSource
 import dev.ipf.whitenoise.android.ui.share.selectedDestinationsHidden
 import dev.ipf.whitenoise.android.ui.theme.Dimens
@@ -317,23 +316,17 @@ internal fun ForwardMessagePickerContent(
         onPickerStateChanged(destination.selectedAccountRef, selected.toList(), selectedTitles)
     }
     val filter = remember(destination.selectedAccountRef, originGroupIdHex) { DestinationFolderFilterState() }
-    val folderRows =
-        rememberDestinationFolderRows(
-            appState,
-            targets,
-            destination.selectedAccountRef,
-            destination.selectedAccountIdHex,
-            memberRevision,
+    val (folderRows, folderComplete) =
+        rememberDestinationFolderBundle(
+            appState = appState,
+            targets = targets,
+            accountRef = destination.selectedAccountRef,
+            accountIdHex = destination.selectedAccountIdHex,
+            memberRevision = memberRevision,
+            folderId = filter.folderId,
+            targetsComplete = dataSource.targetsComplete,
+            controller = dataSource.controller,
         )
-    val folderComplete =
-        dataSource.targetsComplete &&
-            destinationFolderInputsComplete(
-                appState,
-                targets,
-                destination.selectedAccountRef,
-                filter.folderId,
-                folderRows,
-            )
     val searched = rememberForwardSearch(appState, titledTargets, titleOwner, destination.selectedAccountIdHex, query)
     val activeSelected = if (filter.reviewingSelected) selected else emptyList()
     val filteredTargets =

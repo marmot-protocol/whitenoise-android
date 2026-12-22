@@ -74,6 +74,8 @@ internal fun rememberFriendsOnMarmot(
     accountRef: String?,
 ): FriendsOnMarmotDiscovery? {
     accountRef ?: return null
+    val authoritativeAccounts by appState.authoritativeAccounts.collectAsState()
+    if (authoritativeAccounts == null) return null
     val discovery = appState.friendsOnMarmot.forAccount(accountRef) ?: return null
     val ready = appState.phase == AppPhase.Ready
     val follows = LocalFollowedPeople.current

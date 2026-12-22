@@ -14,21 +14,27 @@ import kotlinx.coroutines.withContext
 internal suspend fun AccountSetupCoordinator.resolveBackupScheduleEligibility(
     account: AccountSummaryFfi,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    stillCurrent: () -> Boolean = { true },
 ): Boolean? =
-    eligibilityState.backupScheduleEligibility(account)
-        ?: rereadBackupScheduleEligibility(account, ioDispatcher)
+    if (stillCurrent()) {
+        eligibilityState.backupScheduleEligibility(account)
+            ?: rereadBackupScheduleEligibility(account, ioDispatcher, stillCurrent)
+    } else {
+        null
+    }
 
 /** Re-checks one read-failed account against the currently owned runtime without bypassing active setup. */
 private suspend fun AccountSetupCoordinator.rereadBackupScheduleEligibility(
     account: AccountSummaryFfi,
     ioDispatcher: CoroutineDispatcher,
+    stillCurrent: () -> Boolean,
 ): Boolean? {
     val accountRef = account.label
     val owner = appStateForBackupSetup.captureHostPerformanceRuntimeOwner()
     return when {
         controller?.account == accountRef -> false
         owner == null -> null
-        else -> rereadOnboardingForOwner(account, owner, ioDispatcher)
+        else -> rereadOnboardingForOwner(account, owner, ioDispatcher, stillCurrent)
     }
 }
 
@@ -37,6 +43,7 @@ private suspend fun AccountSetupCoordinator.rereadOnboardingForOwner(
     account: AccountSummaryFfi,
     owner: HostPerformanceRuntimeOwner,
     ioDispatcher: CoroutineDispatcher,
+    stillCurrent: () -> Boolean,
 ): Boolean? {
     val accountRef = account.label
     val keys = accountKeys(accountRef)
@@ -46,7 +53,7 @@ private suspend fun AccountSetupCoordinator.rereadOnboardingForOwner(
             runCatchingCancellable { owner.runtime.marmot.onboardingRecoveryRequired(accountRef) }
         }
     return when {
-        !appStateForBackupSetup.ownsHostPerformanceRuntimeOwner(owner) -> null
+        !stillCurrent() || !appStateForBackupSetup.ownsHostPerformanceRuntimeOwner(owner) -> null
         controller?.account in keys -> false
         !eligibilityState.isReadFailed(accountRef, keys) -> eligibilityState.backupScheduleEligibility(account)
         recoveryRead.isFailure -> null
@@ -54,7 +61,7 @@ private suspend fun AccountSetupCoordinator.rereadOnboardingForOwner(
             markRecoveryRequiredForAccount(accountRef)
             false
         }
-        else -> rereadOnboardingSnapshotForOwner(account, owner, ioDispatcher, startEpoch)
+        else -> rereadOnboardingSnapshotForOwner(account, owner, ioDispatcher, startEpoch, stillCurrent)
     }
 }
 
@@ -64,6 +71,7 @@ private suspend fun AccountSetupCoordinator.rereadOnboardingSnapshotForOwner(
     owner: HostPerformanceRuntimeOwner,
     ioDispatcher: CoroutineDispatcher,
     startEpoch: Long,
+    stillCurrent: () -> Boolean,
 ): Boolean? {
     val accountRef = account.label
     val keys = accountKeys(accountRef)
@@ -72,7 +80,7 @@ private suspend fun AccountSetupCoordinator.rereadOnboardingSnapshotForOwner(
             runCatchingCancellable { owner.runtime.marmot.onboardingSnapshot(accountRef) }
         }
     return when {
-        !appStateForBackupSetup.ownsHostPerformanceRuntimeOwner(owner) -> null
+        !stillCurrent() || !appStateForBackupSetup.ownsHostPerformanceRuntimeOwner(owner) -> null
         controller?.account in keys -> false
         !eligibilityState.isReadFailed(accountRef, keys) -> eligibilityState.backupScheduleEligibility(account)
         snapshotRead.isFailure -> null

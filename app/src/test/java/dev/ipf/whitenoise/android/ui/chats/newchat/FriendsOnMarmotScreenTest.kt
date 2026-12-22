@@ -1,10 +1,12 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
+import android.content.Context
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,14 +23,20 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.FollowAvailabilityFfi
 import dev.ipf.marmotkit.FollowAvailabilityPageFfi
 import dev.ipf.marmotkit.FollowAvailabilityRefreshPhaseFfi
 import dev.ipf.marmotkit.FollowAvailabilityRefreshStatusFfi
 import dev.ipf.marmotkit.FollowAvailabilitySourceFfi
 import dev.ipf.marmotkit.FollowAvailabilityStateFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppText
+import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.actions
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.hex
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.newDiscovery
@@ -38,16 +46,60 @@ import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.lang.reflect.Proxy
 
 @RunWith(RobolectricTestRunner::class)
 class FriendsOnMarmotScreenTest {
     @get:Rule val rule = createComposeRule()
+
+    @Test fun entryAttachesWhenUnreadAccountsBecomeAuthoritative() {
+        val account = AccountSummaryFfi("friend-owner", hex(1), true, false, false, true, false)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val marmot =
+            Proxy.newProxyInstance(
+                MarmotInterface::class.java.classLoader,
+                arrayOf(MarmotInterface::class.java),
+            ) { _, method, _ ->
+                error("Inventory publication must not call ${method.name}")
+            } as MarmotInterface
+        val appState =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore.forContext(context),
+                accountIdHexResolver = { null },
+                accounts = listOf(account),
+                activeAccountRef = account.label,
+                initialMarmotRuntime = AppMarmotRuntime("friends-screen", marmot),
+            ).apply { accountListLoaded = false }
+        try {
+            var discovery: FriendsOnMarmotDiscovery? = null
+            rule.setContent {
+                val attached = rememberFriendsOnMarmot(appState, account.label)
+                SideEffect { discovery = attached }
+            }
+            rule.runOnIdle {
+                assertNull(appState.authoritativeAccounts.value)
+                assertNull(discovery)
+                appState.accountListLoaded = true
+            }
+            rule.runOnIdle {
+                assertEquals(listOf(account), appState.authoritativeAccounts.value)
+                assertNotNull(discovery)
+            }
+        } finally {
+            appState.mutationsScope.cancel()
+            appState.notificationScope.cancel()
+            appState.profileScope.cancel()
+        }
+    }
 
     @Test fun entryIsHiddenWhenTheAccountFollowsNobody() {
         var entry: FriendsOnMarmotEntry? = FriendsOnMarmotEntry(null)

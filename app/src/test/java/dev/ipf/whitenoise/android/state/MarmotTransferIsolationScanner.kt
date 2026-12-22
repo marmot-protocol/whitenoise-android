@@ -24,6 +24,7 @@ internal object MarmotTransferIsolationScanner {
             "downloadMedia",
             "downloadGroupBlossomImage",
             "uploadProfileImage",
+            "uploadPreparedGroupImage",
             "updateGroupImage",
             "catchUpAccounts",
             "fetchStickerAsset",
