@@ -479,9 +479,9 @@ class NewGroupOwnershipTest {
                 memberRefs: List<String>,
                 options: CreateGroupOptionsFfi,
             ): DetailedGroupCreationResultFfi {
-                val attempt = createCalls.incrementAndGet()
                 capturedMembers += memberRefs
                 capturedAdmins += options.initialAdmins
+                val attempt = createCalls.incrementAndGet()
                 return onAttempt(attempt)
             }
         }
