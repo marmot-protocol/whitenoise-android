@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
@@ -119,6 +118,7 @@ internal suspend fun ConversationController.startDraftCleanupRecord(
     val groupIdHex = group.groupIdHex
     val admission = registry.admissions.begin(account, groupIdHex)
     var recorded = false
+    var returned = false
     try {
         withContext(Dispatchers.IO) {
             recorded =
@@ -126,15 +126,15 @@ internal suspend fun ConversationController.startDraftCleanupRecord(
                 registry.start(record, admission) { isActive }
         }
         check(recorded) { "Could not record draft cleanup before admission" }
+        returned = true
         return record
-    } catch (cancelled: CancellationException) {
-        // A retry may reuse a token MDK already knows. Reconcile it rather than discarding that evidence.
-        if (recorded) {
+    } finally {
+        // Recorded but never returned means the start was cancelled after writing. A retry may reuse a token MDK
+        // already knows, so keep the record paused for reconciliation rather than discarding that evidence.
+        if (recorded && !returned) {
             registry.update(record.id) { it.copy(paused = true) }
             appState.retainedConversationStates.recordNativeComposerCleanup(account, groupIdHex)
         }
-        throw cancelled
-    } finally {
         registry.admissions.release(admission)
     }
 }
