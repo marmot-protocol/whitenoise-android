@@ -130,6 +130,25 @@ class VoiceTranscriptionPlaybackCoverageTest {
         assertEquals(1, runtime.copies.size)
     }
 
+    /** The copy a failed recognition read earns no new attempt when the row offers it again. */
+    @Test
+    fun failedRecognitionIgnoresTheCopyItAlreadyRead() {
+        val played = playbackCopy("played")
+        rowFile = played
+        holdRecognition()
+        showTranscription()
+        composeRule.waitUntil(WAIT_MS) { toggle.working }
+        finishRecognition()
+
+        holdRecognition()
+        listOf(null, played).forEach { copy ->
+            composeRule.runOnIdle { rowFile = copy }
+            settle()
+            assertFalse("the same copy starts nothing", toggle.working)
+        }
+        assertTrue("the recognition read the row's copy", runtime.copies.isEmpty())
+    }
+
     /** Hiding the transcript still cancels the recognition at once and gives its copy back. */
     @Test
     fun hidingTheTranscriptCancelsTheRecognition() {
