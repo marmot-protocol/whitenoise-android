@@ -53,6 +53,14 @@
         "test_ids": [
           "MSG-007"
         ]
+      },
+      {
+        "surface": "A sent-message revision continues after App Lock",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTextState.kt",
+        "anchor": "unsavedEdits.messageRevision(id)",
+        "test_ids": [
+          "SEC-029"
+        ]
       }
     ]
   },
