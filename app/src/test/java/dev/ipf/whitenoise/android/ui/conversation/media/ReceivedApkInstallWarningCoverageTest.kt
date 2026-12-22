@@ -97,7 +97,7 @@ class ReceivedApkInstallWarningCoverageTest {
         val confirmation = appModuleSource("$MAIN/$EXTERNAL_CONFIRMATION")
         assertTrue("source.documentVerification" in confirmation)
         assertTrue("canOpenDocument(requestedInstaller = false)" in confirmation)
-        assertTrue("verification?.verifiedMime" in confirmation)
+        assertTrue("verification?.exportMime" in confirmation)
         assertTrue("AttachmentPlaintextCache.protectPublicationFile(source)" in confirmation)
         val externalOpen = appModuleSource("$MAIN/$EXTERNAL_OPEN")
         assertTrue("if (requireVerification && verification == null)" in externalOpen)

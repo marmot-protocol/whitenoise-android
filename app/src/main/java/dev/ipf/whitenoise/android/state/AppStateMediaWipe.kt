@@ -29,10 +29,12 @@ internal fun WhiteNoiseAppState.createRemoteGiphyAutoLoadPreferences(): PerAccou
 internal suspend fun WhiteNoiseAppState.prepareSharedPlaintextWipe(
     accountRef: String,
     retireSession: Boolean,
-): Boolean =
-    runCatchingCancellable {
+): Boolean {
+    attachmentHandoffs.fenceAccount(accountRef)
+    return runCatchingCancellable {
         recordSharedPlaintextWipe(appContext, accountRef, retireSession)
     }.getOrDefault(false)
+}
 
 /** Keeps the staged files when a definitive native outcome leaves the owning account intact. */
 internal suspend fun WhiteNoiseAppState.discardRejectedSharedPlaintextWipe(
@@ -94,6 +96,7 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
             runCatching { forwardRequestPersistence.removeForAccount(wipedAccountRef) }
                 .onFailure { onFailure("pending forward request", it) }
             wipeSharedPlaintext(appContext, wipedAccountRef, retireSession, onFailure)
+            attachmentHandoffs.retireAccountAndAwait(wipedAccountRef, onFailure)
             val cleanup = AccountWipeCleanup(wipedAccountRef, wipedShareAccount, removed = true)
             if (!runCatching { finishAccountWipeCleanup(cleanup, shareFiles()) }.getOrDefault(false)) {
                 failed = true
@@ -183,7 +186,9 @@ internal suspend fun WhiteNoiseAppState.wipeSignedOutMedia(accountRef: String): 
             appStateDebug { "display avatar cleanup failed: ${failure.javaClass.simpleName}" }
         }
     }
-    return !avatarFailed && wipeDecryptedMediaFromDisk() == null
+    val handoffsCleared = attachmentHandoffs.retireAccountAndAwait(accountRef)
+    val mediaWiped = wipeDecryptedMediaFromDisk() == null
+    return !avatarFailed && handoffsCleared && mediaWiped
 }
 
 /** Replays deferred derivative cleanup only for a successful, still-current native inventory. */

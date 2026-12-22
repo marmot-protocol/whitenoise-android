@@ -252,6 +252,9 @@ private suspend fun shareOwnedTextAttachment(
             chooserTitle = shareTitle,
             isCurrent = isCurrent,
             messageIdHex = messageIdHex,
+            acquireHandoff = {
+                acquireAttachmentHandoffForShare(controller, messageIdHex, attachmentIndex, reference, mine)
+            },
         ) { attachmentSource(controller, messageIdHex, attachmentIndex, reference, mine) }
     }.onFailure { failure ->
         if (isCurrent()) controller.appState.presentOutboundShareFailure("TEXT_READER_SHARE", failure)

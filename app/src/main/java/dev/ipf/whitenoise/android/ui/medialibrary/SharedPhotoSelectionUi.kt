@@ -47,9 +47,11 @@ import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.share.outboundShareHostStarted
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.OwnedAttachmentHandoff
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.conversation.media.OutboundShareTooLargeException
+import dev.ipf.whitenoise.android.ui.conversation.media.acquireAttachmentHandoffForShare
 import dev.ipf.whitenoise.android.ui.conversation.media.attachmentSource
 import dev.ipf.whitenoise.android.ui.conversation.media.presentMediaLaunchFailure
 import kotlinx.coroutines.CoroutineStart
@@ -81,6 +83,15 @@ internal fun rememberSharedPhotoShare(
         },
         accountRef = { controller.conversationAccountRef },
         currentPhotos = resolvePhotos ?: { currentTiles.visuals },
+        acquireHandoff = { photo ->
+            acquireAttachmentHandoffForShare(
+                controller = controller,
+                messageIdHex = photo.messageIdHex,
+                attachmentIndex = photo.attachmentIndex,
+                reference = photo.reference,
+                mine = photo.mine,
+            )
+        },
         source = { photo ->
             attachmentSource(controller, photo.messageIdHex, photo.attachmentIndex, photo.reference, photo.mine)
         },
@@ -101,6 +112,7 @@ internal fun rememberSharedPhotoShare(
     ownsShare: () -> Boolean,
     accountRef: () -> String?,
     currentPhotos: SelectedPhotoResolver,
+    acquireHandoff: (suspend (SharedMediaTile) -> OwnedAttachmentHandoff?)? = null,
     source: suspend (SharedMediaTile) -> AttachmentPlaintext,
     onFailure: (SharedPhotoSelection, Throwable) -> Unit,
 ): SharedPhotoShare {
@@ -122,7 +134,7 @@ internal fun rememberSharedPhotoShare(
                         // Ownership is checked again once the gallery is read, as reading it can suspend.
                         val current =
                             suspend { if (ownsShare()) currentPhotos(photos).takeIf { ownsShare() } else null }
-                        shareSelectedPhotos(context, account, photos, chooserTitle, current, source)
+                        shareSelectedPhotos(context, account, photos, chooserTitle, current, acquireHandoff, source)
                     }.onSuccess {
                         state.selection.clear()
                     }.onFailure { error ->

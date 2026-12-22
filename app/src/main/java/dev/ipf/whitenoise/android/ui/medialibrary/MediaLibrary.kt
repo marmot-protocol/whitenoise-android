@@ -682,7 +682,7 @@ internal fun FileLibraryRow(
                     scope.launch {
                         try {
                             handleLibraryFileTap(context, controller, row, openAttachment) {
-                                fetchFile(requireVerification = row.retainedLibraryFileBytes(controller) == null)
+                                fetchLibraryFileForOpen(context, controller, row)
                             }
                         } finally {
                             inFlight = false

@@ -25,6 +25,7 @@ internal suspend fun clearAndroidAppData(
         context.getSystemService(ActivityManager::class.java)?.clearApplicationUserData() == true
     },
 ): DeviceEraseResult {
+    AttachmentHandoffRuntime.retireAll(context)
     clearPlatformSurfaces(context)
     val clipboardReady = clearOwnedSensitiveClipboardBeforeStorageClear(context, hasWindowFocus)
     if (!clipboardReady) return DeviceEraseResult.AwaitingWindow

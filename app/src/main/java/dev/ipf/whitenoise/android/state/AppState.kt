@@ -2829,8 +2829,7 @@ class WhiteNoiseAppState private constructor(
     ) = accountSession.publishCreatedIdentity(summary.label) {
         if (!mayPublish()) throw CancellationException("Creating runtime was replaced")
         if (summary.label != activeAccountRef) {
-            clearInMemoryMediaCaches()
-            clearCrossAccountCaches()
+            clearStateForCreatedIdentity(summary.label)
         }
         accountListLifetime.advance {
             accounts = accountSummariesWithCreatedIdentity(accounts, summary)
