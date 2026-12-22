@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentDocumentMaterialization.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Document external-open materialization fences by ciphertext hash and tracks shared_media copies for expiry and delete-for-everyone cleanup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentDocumentMaterialization.kt",
+        "anchor": "AttachmentCachePublication.capturePermit(attachmentKey, reference.ciphertextSha256)",
+        "test_ids": [
+          "MED-016"
+        ]
+      },
+      {
+        "surface": "Refresh document checks on reopen",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentDocumentMaterialization.kt",
+        "anchor": "resolveVerification?.invoke()",
+        "test_ids": [
+          "MED-089"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

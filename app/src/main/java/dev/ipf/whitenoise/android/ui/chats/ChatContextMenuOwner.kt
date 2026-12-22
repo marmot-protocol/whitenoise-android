@@ -62,7 +62,6 @@ internal class ChatContextMenuOwner {
     }
 
     /** Dismisses the current opening when its row leaves the viewport after the pointer is released. */
-    @Suppress("FunctionNaming")
     @Composable
     @NonRestartableComposable
     fun AnchorViewportEffect(

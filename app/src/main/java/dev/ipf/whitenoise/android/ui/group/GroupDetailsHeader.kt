@@ -31,9 +31,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.AccountDevicesActivationFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.ui.EmojiLabel
@@ -75,6 +77,7 @@ internal fun GroupDetailsHeader(
     followedAccount: String? = null,
     legacyPublicUrl: Boolean = false,
     profileOwner: String? = followedAccount,
+    accountDevicesActivation: AccountDevicesActivationFfi? = null,
 ) {
     val (editOrigin, editClick) =
         dev.ipf.whitenoise.android.ui.settings
@@ -82,7 +85,6 @@ internal fun GroupDetailsHeader(
     val (descriptionOrigin, descriptionClick) =
         dev.ipf.whitenoise.android.ui.settings
             .rememberSettingsRouteClick { onAddDescription?.invoke() }
-    val copier = rememberClipboardCopier()
     val safePictureUrl = ProfileSanitizer.protocolImageUrl(pictureUrl)
     val remote =
         rememberAvatarImageAvailable(
@@ -93,13 +95,6 @@ internal fun GroupDetailsHeader(
         )
     val avatarImageAvailable = picture != null || remote
     var viewerOpen by remember(safePictureUrl, picture) { mutableStateOf(false) }
-    var copied by remember(descriptionCopyValue) { mutableStateOf(false) }
-    LaunchedEffect(copied) {
-        if (copied) {
-            delay(KEY_COPY_FEEDBACK_MILLIS)
-            copied = false
-        }
-    }
     IdentityHeader(
         modifier = Modifier.padding(top = WhiteNoiseSpacing.Section, bottom = WhiteNoiseSpacing.Related),
         avatar = { avatarSize ->
@@ -165,36 +160,15 @@ internal fun GroupDetailsHeader(
                 )
             }
         }
-        if (description.isNotBlank()) {
-            val copyValue = descriptionCopyValue
-            if (copyValue == null) {
-                EmojiLabel(
-                    description,
-                    modifier = Modifier.widthIn(max = 440.dp),
-                    style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            } else {
-                CopyablePublicKey(
-                    npub = copyValue,
-                    copied = copied,
-                    onCopy = {
-                        if (copier.copy(copyValue)) copied = true
-                    },
-                    targetTestTag = "chat_info.copy_public_key",
-                    textTestTag = "chat_info.full_public_key",
-                    explanationRes = R.string.explanation_chat_info_copy_peer_public_key,
-                )
-            }
-        } else if (onAddDescription != null) {
-            TextButton(onClick = descriptionClick, modifier = descriptionOrigin) {
-                Text(
-                    stringResource(R.string.add_group_description),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        if (accountDevicesActivation == AccountDevicesActivationFfi.ALREADY_ENABLED) {
+            GroupLinkedDevicesStatus()
         }
+        GroupHeaderDescription(
+            description,
+            descriptionCopyValue,
+            descriptionOrigin,
+            descriptionClick.takeIf { onAddDescription != null },
+        )
         GroupHeaderMetadata(subtitle, archived)
     }
     if (viewerOpen && avatarImageAvailable) {
@@ -208,6 +182,79 @@ internal fun GroupDetailsHeader(
             publicUrl = legacyPublicUrl,
             profileOwner = profileOwner,
             domain = pictureDomain,
+        )
+    }
+}
+
+/** Shows the group description, its edit affordance, or the copyable peer key for a direct chat. */
+@Composable
+@Suppress("FunctionNaming")
+private fun GroupHeaderDescription(
+    description: String,
+    copyValue: String?,
+    editOrigin: Modifier,
+    onAdd: (() -> Unit)?,
+) {
+    val copier = rememberClipboardCopier()
+    var copied by remember(copyValue) { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(KEY_COPY_FEEDBACK_MILLIS)
+            copied = false
+        }
+    }
+    if (description.isNotBlank()) {
+        if (copyValue == null) {
+            EmojiLabel(
+                description,
+                modifier = Modifier.widthIn(max = 440.dp),
+                style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        } else {
+            CopyablePublicKey(
+                npub = copyValue,
+                copied = copied,
+                onCopy = { if (copier.copy(copyValue)) copied = true },
+                targetTestTag = "chat_info.copy_public_key",
+                textTestTag = "chat_info.full_public_key",
+                explanationRes = R.string.explanation_chat_info_copy_peer_public_key,
+            )
+        }
+    } else if (onAdd != null) {
+        TextButton(onClick = onAdd, modifier = editOrigin) {
+            Text(
+                stringResource(R.string.add_group_description),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** Shows confirmed group-wide linked-device activation below the group name. */
+@Composable
+@Suppress("FunctionNaming")
+private fun GroupLinkedDevicesStatus() {
+    Row(
+        modifier =
+            Modifier
+                .widthIn(max = 440.dp)
+                .testTag("chat_info.linked_devices_enabled")
+                .semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_devices),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            stringResource(R.string.group_account_devices_enabled),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

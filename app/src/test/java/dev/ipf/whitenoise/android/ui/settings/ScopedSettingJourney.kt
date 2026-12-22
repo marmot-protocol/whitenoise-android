@@ -45,8 +45,8 @@ internal class ScopedSettingJourney<T : Any>(
 /**
  * Captures [journey] as full-screen steps. A picker setting takes five: the device row, the Chat defaults page, the
  * account picker, a chat's row inheriting the account, and that chat's picker once it chose its own value. An on/off
- * switch takes four: the device row, Chat defaults with its reset row, a chat's row inheriting the account, and that
- * chat's row with its reset row once it chose its own value. A step whose golden differs or is
+ * switch takes four: the device row, Chat defaults with its reset button, a chat's row inheriting the account, and that
+ * chat's row with its reset button once it chose its own value. A step whose golden differs or is
  * missing does not stop the later steps, so one run writes every step's actual image; the first failure is rethrown.
  */
 internal fun <T : Any> ComposeContentTestRule.captureScopedSettingJourney(journey: ScopedSettingJourney<T>) {

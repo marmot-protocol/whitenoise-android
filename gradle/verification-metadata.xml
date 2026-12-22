@@ -3591,6 +3591,17 @@
             <sha256 value="df7efd0c621fa87d23e02b4354fc40e82935ae3b746b5aa246cc74a84472a3ba" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="androidx.core" name="core-ktx" version="1.20.0">
+         <artifact name="core-ktx-1.20.0.aar">
+            <sha256 value="9b37dab1d25a6bf1e300740bde8772ecfda2d45fdfbc72382b1e0317b4b57b8d" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="core-ktx-1.20.0.module">
+            <sha256 value="0b58009ad88f74b662a3e0dc970f0816c194e36075b202271ca0aa1c523e3308" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="core-ktx-1.20.0.pom">
+            <sha256 value="0c4681a78031650c0f6efbd6a9cee01902c537e3a98f41c606a9f250bc600992" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="androidx.core" name="core-splashscreen" version="1.2.0">
          <artifact name="core-splashscreen-1.2.0.aar">
             <sha256 value="5ace865c4eb7e0f24369790d2c76eddafd0dbb1ebea3288f55c18d9605ea0ee0" origin="Independent official supplier audit" />
@@ -3630,6 +3641,17 @@
          </artifact>
          <artifact name="core-1.19.1.pom">
             <sha256 value="71341cd4c4d8d3b50c890852bacd373d9ce319b5f9c05aa2bd7a5b5610f33d6b" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="androidx.core" name="core" version="1.20.0">
+         <artifact name="core-1.20.0.aar">
+            <sha256 value="b1444c654bc768db71461ec5a9e7665911cf17e3c6818ca4a225057a497f27a7" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="core-1.20.0.module">
+            <sha256 value="12249dfbc6c866469b554e62ea446b089cec678f8a7f7bd1e202891cf2e6c8af" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="core-1.20.0.pom">
+            <sha256 value="40ea41d18447f53584d9cef62b7ad1e7331563e4703cf61009a104277e270b34" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="androidx.core" name="core" version="1.9.0">
@@ -4004,6 +4026,17 @@
          </artifact>
          <artifact name="fragment-1.9.1.pom">
             <sha256 value="a85cd6d57de5f9ee3415f9ea38e24286de9d6939b5e2a1d0b94e7f1f4c011ab4" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="androidx.fragment" name="fragment" version="1.9.2">
+         <artifact name="fragment-1.9.2.aar">
+            <sha256 value="a1dfaa6c95cc0e70442ca87e63bab1b74ce3ab675dd04e503d55b5a7d8e6729b" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="fragment-1.9.2.module">
+            <sha256 value="f862aa4a4b19acd32dea64ae4dde70906337787f6640b4e3251513050eb06459" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="fragment-1.9.2.pom">
+            <sha256 value="364c3b2935d54b7b29e7fe9d44c882443a5418e15e431b0d11c59155f0867dad" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="androidx.graphics" name="graphics-path" version="1.1.0">
@@ -7799,6 +7832,24 @@
             <sha256 value="7466339be3325c8645711d63c9cc65357dc9ecded62cff86d302e81a172e5efd" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="com.fasterxml" name="aalto-xml" version="1.3.0">
+         <artifact name="aalto-xml-1.3.0.jar">
+            <sha256 value="aa7cf475448404b1f48a5667454edf83b60b9671191415cef9baa89ead5b0b1e" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="aalto-xml-1.3.0.pom">
+            <sha256 value="d65b57505078e083e5211f50d67fd5b75f290661c6e41d8527ff969de3cad1d6" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="com.fasterxml" name="oss-parent" version="38">
+         <artifact name="oss-parent-38.pom">
+            <sha256 value="c83f8f45dfdca8d0b6b3661c60b3f84780f671b12e06f91ad5d1c1a1d1f966e8" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="com.fasterxml" name="oss-parent" version="41">
+         <artifact name="oss-parent-41.pom">
+            <sha256 value="af650fa4dd400bc5769320bcef08ed93813f349cabe8213d469acafbbd945d8a" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="com.github.ajalt.clikt" name="clikt-core-jvm" version="5.0.2">
          <artifact name="clikt-core-jvm-5.0.2.module">
             <sha256 value="2016cc15ab9bbf50ab36a60f481973535523ebd32cd1bae103998a60d9b19c38" origin="Independent official supplier audit" />
@@ -7821,6 +7872,17 @@
             <sha256 value="7f78049fa8159bac05ce09ddef4313248d4cad0014a744214c1150d14e3661e7" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="com.github.ajalt.clikt" name="clikt-core-jvm" version="5.2.1">
+         <artifact name="clikt-core-jvm-5.2.1.module">
+            <sha256 value="25b6638043c5f65f5caa1bf5219f015e0d800efdb0a58444bddfb1a2283e78d4" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="clikt-core-jvm-5.2.1.pom">
+            <sha256 value="ba23f930eb8af4b2d879a596810b0c3f21f70114fd854fd23dd2f1a4df9b3206" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="clikt-jvm-5.2.1.jar">
+            <sha256 value="472ad043f73174d7b9063c70eba7434cec1d254197d1ccb808e0ea8cd8fb30cc" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="com.github.ajalt.clikt" name="clikt-core" version="5.0.2">
          <artifact name="clikt-core-5.0.2.module">
             <sha256 value="c1ac6535f361e6cb80510b2fcf37cc8f54a48911522ae9ec62cef71dc2021af9" origin="Independent official supplier audit" />
@@ -7835,6 +7897,14 @@
          </artifact>
          <artifact name="clikt-core-5.1.0.pom">
             <sha256 value="dbfaeb14f946cd31ddc090d6bc9997a104d33cb576a31bbfe7359dbc87ab0d28" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="com.github.ajalt.clikt" name="clikt-core" version="5.2.1">
+         <artifact name="clikt-core-5.2.1.module">
+            <sha256 value="08ff0482fd234c40262a358eec6956ee7c13b64b21e3fcddd6a3f0b0646e52e4" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="clikt-core-5.2.1.pom">
+            <sha256 value="5c038eb6b2b081b10125640d067f1164945b6b9615d4ff62a5698d67dae5e1b8" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="com.github.ajalt.clikt" name="clikt-jvm" version="5.0.2">
@@ -8075,6 +8145,14 @@
             <sha256 value="221cbb4cda6aa91073c3bc62df5a0da605c0fe7179a8b74f095582d1c29c94cc" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="com.google.auto.value" name="auto-value-annotations" version="1.11.0">
+         <artifact name="auto-value-annotations-1.11.0.jar">
+            <sha256 value="5a055ce4255333b3346e1a8703da5bf8ff049532286fdcd31712d624abe111dd" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="auto-value-annotations-1.11.0.pom">
+            <sha256 value="2aec16e34ea3e011621a0322f4f36f8f9bf988bb54462b5570976e89ea07b122" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="com.google.auto.value" name="auto-value-annotations" version="1.11.1">
          <artifact name="auto-value-annotations-1.11.1.jar">
             <sha256 value="6c61a11420a5cddf3313888e9d335d5eedfbeb9a8da26591470fbfe61f5bf859" origin="Independent official supplier audit" />
@@ -8097,6 +8175,11 @@
          </artifact>
          <artifact name="auto-value-annotations-1.6.3.pom">
             <sha256 value="e1fc780f7ee025e662b3da72723dbe2ac8dac0a2f8920f265315c4e1be3d765c" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="com.google.auto.value" name="auto-value-parent" version="1.11.0">
+         <artifact name="auto-value-parent-1.11.0.pom">
+            <sha256 value="5a0d1d718552e8a45dcce0128d1b6b9623fa971a82cd245753233ba7208cb29d" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="com.google.auto.value" name="auto-value-parent" version="1.11.1">
@@ -8122,6 +8205,14 @@
       <component group="com.google.auto" name="auto-parent" version="7">
          <artifact name="auto-parent-7.pom">
             <sha256 value="a46426fccb5d32705ad9cbbc996f786bd048cc8cbdd21db046500169f15a4356" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="com.google.code.findbugs" name="jsr305" version="1.3.9">
+         <artifact name="jsr305-1.3.9.jar">
+            <sha256 value="905721a0eea90a81534abb7ee6ef4ea2e5e645fa1def0a5cd88402df1b46c9ed" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="jsr305-1.3.9.pom">
+            <sha256 value="feab9191311c3d7aeef2b66d6064afc80d3d1d52d980fb07ae43c78c987ba93a" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="com.google.code.findbugs" name="jsr305" version="2.0.2">
@@ -9290,6 +9381,17 @@
             <sha256 value="fdc7d88d1fb146fd9f9ebac6bc441a8b178b229280d07dfe4f338473ecc99c72" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="dev.detekt" name="detekt-api" version="2.0.0-alpha.8">
+         <artifact name="detekt-api-2.0.0-alpha.8.jar">
+            <sha256 value="08269fd0ac378704d48ddec931acb9b2d4dbe0702fabd907552cf93105f00a83" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-api-2.0.0-alpha.8.module">
+            <sha256 value="f6bb48680e2cd07a7c95840460af9deb3a7f110d10539a639135c8d04f16a272" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-api-2.0.0-alpha.8.pom">
+            <sha256 value="760c79f56924e27ad420bd613912e34d047350f9eee22948c861fb9a3074c2b4" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="dev.detekt" name="detekt-cli" version="2.0.0-alpha.6">
          <artifact name="detekt-cli-2.0.0-alpha.6.jar">
             <sha256 value="b721be68c1cf6ffc6be9cf38dd554ec3865622a51164e3385e7602e532e0b67e" origin="Independent official supplier audit" />
@@ -9310,6 +9412,17 @@
          </artifact>
          <artifact name="detekt-cli-2.0.0-alpha.7.pom">
             <sha256 value="27b6c29f009f6b87cb55c1b5470c4249323adcad69daa9514672abbb6a97766c" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="dev.detekt" name="detekt-cli" version="2.0.0-alpha.8">
+         <artifact name="detekt-cli-2.0.0-alpha.8.jar">
+            <sha256 value="585b7bb186be03d14b583d5cc1b9efe67f589959ff8ae414a1865e7287751b7c" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-cli-2.0.0-alpha.8.module">
+            <sha256 value="058f968fc2e74ed52869a97f161fa80683e87465f747a97c579a1d815759ccef" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-cli-2.0.0-alpha.8.pom">
+            <sha256 value="9df2dbfc5f96109d1e2ee784d0b097da5d822ba92ad2ca6de75bac99cc97bffb" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="dev.detekt" name="detekt-core" version="2.0.0-alpha.6">
@@ -9334,6 +9447,17 @@
             <sha256 value="919524c9b0f20dd8f0fb038ed0812a09ed342578fb0055aabc31abc064a4e8bb" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="dev.detekt" name="detekt-core" version="2.0.0-alpha.8">
+         <artifact name="detekt-core-2.0.0-alpha.8.jar">
+            <sha256 value="7fe748c8d0c627f9df40dd5981e5535d8738892a1eeac7536912f15f87ddb4f6" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-core-2.0.0-alpha.8.module">
+            <sha256 value="0d2cbef1fe0e69fba5c9c54450d24639439b91be25b6a977bc7f94558e4703ae" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-core-2.0.0-alpha.8.pom">
+            <sha256 value="d5ccad1b2ae6b3fa4b5d86a70610f96741513311730f2f798da6b249118fdcfe" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="dev.detekt" name="detekt-gradle-plugin" version="2.0.0-alpha.6">
          <artifact name="detekt-gradle-plugin-2.0.0-alpha.6.jar">
             <sha256 value="fdb03af32bc409fa78ce89aedfe992e5f2145435207ccd1bf4e01200654dec89" origin="Independent official supplier audit" />
@@ -9354,6 +9478,17 @@
          </artifact>
          <artifact name="detekt-gradle-plugin-2.0.0-alpha.7.pom">
             <sha256 value="48e5ce3c1316eea76934e7d5d4777be1b153bcce15ac2e58b07ad2de42c8f79b" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="dev.detekt" name="detekt-gradle-plugin" version="2.0.0-alpha.8">
+         <artifact name="detekt-gradle-plugin-2.0.0-alpha.8.jar">
+            <sha256 value="8bb0b04b5c8c7efaa65faeda1b989c3e7c3fc45c3f78c41b7896e8efc7eceabd" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-gradle-plugin-2.0.0-alpha.8.module">
+            <sha256 value="40b98973ed3a548b06fdf94f5c37b4bd33229f443a86070ab0556a4402656014" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-gradle-plugin-2.0.0-alpha.8.pom">
+            <sha256 value="eef2eeef680138275a417588626c474fe21bf50630137a2d562573ebf8e6d273" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="dev.detekt" name="detekt-kotlin-analysis-api-standalone" version="2.0.0-alpha.6">
@@ -9422,6 +9557,17 @@
             <sha256 value="27166af347b25bfbe71bd048927ed58688ab0399b9aaea8bed638f5e0b5f408a" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="dev.detekt" name="detekt-metrics" version="2.0.0-alpha.8">
+         <artifact name="detekt-metrics-2.0.0-alpha.8.jar">
+            <sha256 value="3d5ef66e366ff52c864988e1395f2c91e3e5cb8aa207cd8844548f7c96dcff60" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-metrics-2.0.0-alpha.8.module">
+            <sha256 value="cffd847a8411e3f20abe092711b9caaf7e9f86d381e9db652a23db31926887aa" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-metrics-2.0.0-alpha.8.pom">
+            <sha256 value="f252860dab26c6153a957ce6340ce6c9f5e4dab8c035c62bd7c366c4218f799b" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="dev.detekt" name="detekt-parser" version="2.0.0-alpha.6">
          <artifact name="detekt-parser-2.0.0-alpha.6.jar">
             <sha256 value="cbd3e36e3542f56621890f38e788a32585f7f205faad30310efb41af20deb336" origin="Independent official supplier audit" />
@@ -9442,6 +9588,17 @@
          </artifact>
          <artifact name="detekt-parser-2.0.0-alpha.7.pom">
             <sha256 value="b7f6b0ebb8d431d34953b10197659b30ed8b15d8d5d9bce7e1cdc544ccbea3ce" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="dev.detekt" name="detekt-parser" version="2.0.0-alpha.8">
+         <artifact name="detekt-parser-2.0.0-alpha.8.jar">
+            <sha256 value="30447e480cf3d020a17b6bc06e5e770322f9ff2b56a3394dd24448c4bca96cba" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-parser-2.0.0-alpha.8.module">
+            <sha256 value="37ff5d79b8e1e445945b1eda1d871b84a8f2666ad349be2b5b32968b087369a4" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-parser-2.0.0-alpha.8.pom">
+            <sha256 value="599040c5cb61e6b9a91e3abe19a48f61cfbe8b826e3e54b8098d9bc02250cc3e" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="dev.detekt" name="detekt-psi-utils" version="2.0.0-alpha.6">
@@ -9466,6 +9623,17 @@
             <sha256 value="c87c50be1267841404e4a869b0a3dd4f3c0ca1328f62d04b12cc82679cdf2e57" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="dev.detekt" name="detekt-psi-utils" version="2.0.0-alpha.8">
+         <artifact name="detekt-psi-utils-2.0.0-alpha.8.jar">
+            <sha256 value="6e81b5f5bd6b9961a5d6a12fc63a977fbdb41d8cf6641beb5fcfdc04425e3244" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-psi-utils-2.0.0-alpha.8.module">
+            <sha256 value="6e980ca9b3d08c0429cc33e5d351e64ebd96129dfc59b4ffec7eb7a7edb92a00" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-psi-utils-2.0.0-alpha.8.pom">
+            <sha256 value="ac6c83c43aef63ad5726f781b5a8fb68f987abf9cee8e590faa97a85fb0d1279" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="dev.detekt" name="detekt-report-checkstyle" version="2.0.0-alpha.6">
          <artifact name="detekt-report-checkstyle-2.0.0-alpha.6.jar">
             <sha256 value="d7c711544a1a0d36b853f0adde3a11eb6a71fe2b9aa8ce59a022d96b8e92ce71" origin="Independent official supplier audit" />
@@ -9486,6 +9654,17 @@
          </artifact>
          <artifact name="detekt-report-checkstyle-2.0.0-alpha.7.pom">
             <sha256 value="36de299eaec5b00a672a5ba4988ff9a5f1ada979e867370ecfc97b3ed6099aff" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="dev.detekt" name="detekt-report-checkstyle" version="2.0.0-alpha.8">
+         <artifact name="detekt-report-checkstyle-2.0.0-alpha.8.jar">
+            <sha256 value="a7708982a6b0f66214de534f0643b97e9464480d335354bd9474f1de4b3b95de" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-report-checkstyle-2.0.0-alpha.8.module">
+            <sha256 value="0dd74fc45f3cf3e97a438aa5d43177465562f3920c64df700b93f96b665e7575" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-report-checkstyle-2.0.0-alpha.8.pom">
+            <sha256 value="145fe02da0f1e82ef2669d58f560e0ff52d74a357e25c362d8de5661e0cd0df3" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="dev.detekt" name="detekt-report-html" version="2.0.0-alpha.6">
@@ -9510,6 +9689,17 @@
             <sha256 value="99d586c51871b72d9310c5e7bcca08a03ab549199c7815d95db0d6fbfd108936" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="dev.detekt" name="detekt-report-html" version="2.0.0-alpha.8">
+         <artifact name="detekt-report-html-2.0.0-alpha.8.jar">
+            <sha256 value="e2af60bd201362b107c19eea831255fe30bc7b567008a9ab25859d3b378a8899" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-report-html-2.0.0-alpha.8.module">
+            <sha256 value="11f9a5ff3eaf59deda914c490ec51336f2c82caf0068985378b7883e91928a99" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-report-html-2.0.0-alpha.8.pom">
+            <sha256 value="fbb86f617e658ece5e27f530a80e891db2a9f8c94bb188722c6d639f297c8c59" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="dev.detekt" name="detekt-report-markdown" version="2.0.0-alpha.6">
          <artifact name="detekt-report-markdown-2.0.0-alpha.6.jar">
             <sha256 value="72caa38a2817a861bb835b418e4d0a1a4010293dad978e78f90ac76ac87476a2" origin="Independent official supplier audit" />
@@ -9530,6 +9720,17 @@
          </artifact>
          <artifact name="detekt-report-markdown-2.0.0-alpha.7.pom">
             <sha256 value="a83007129c641e804bbbd8953d6977191775b1848404c56812a550d81af4d89a" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="dev.detekt" name="detekt-report-markdown" version="2.0.0-alpha.8">
+         <artifact name="detekt-report-markdown-2.0.0-alpha.8.jar">
+            <sha256 value="e2eab7ab146385a68bfc75b6ad6adfee0f1792b0aa60d24ef011800224515851" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-report-markdown-2.0.0-alpha.8.module">
+            <sha256 value="3249cc3dc77da54a2f86ff223986c39a74885c4063c98c59c0f931855532f3b8" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-report-markdown-2.0.0-alpha.8.pom">
+            <sha256 value="ba22767c7f23774c37cebdff80652f6339e9667ad16b4174c7e8a1b2e07bfa1f" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="dev.detekt" name="detekt-report-sarif" version="2.0.0-alpha.6">
@@ -9554,6 +9755,17 @@
             <sha256 value="424d7f3fbc15282c1408f24a5230c34af3823d4d376a04c370d92892d37fe85f" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="dev.detekt" name="detekt-report-sarif" version="2.0.0-alpha.8">
+         <artifact name="detekt-report-sarif-2.0.0-alpha.8.jar">
+            <sha256 value="1a6480330b3e15b4eb4812be1eb187b08ad8420f023323dea20fb7fb5845a2b8" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-report-sarif-2.0.0-alpha.8.module">
+            <sha256 value="7b61fedbf70014bdd2f69b130dcd37577eb4e2b58c5c3df5a2648347d7e1f001" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-report-sarif-2.0.0-alpha.8.pom">
+            <sha256 value="e7137df4a5cce7d8919642a89d62fa05d94e689d2456dbef504961dd5a5f7cbb" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="dev.detekt" name="detekt-rules-comments" version="2.0.0-alpha.6">
          <artifact name="detekt-rules-comments-2.0.0-alpha.6.jar">
             <sha256 value="db8ee70c4f1a70b55d7e0ad5a7adcde0eb85b5cc1e345296cdf9b01aa2336a0e" origin="Independent official supplier audit" />
@@ -9574,6 +9786,17 @@
          </artifact>
          <artifact name="detekt-rules-comments-2.0.0-alpha.7.pom">
             <sha256 value="611357d3661c8e9a81abfc91a7e90cd78790337aaf1c4646af9cd171565091d3" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="dev.detekt" name="detekt-rules-comments" version="2.0.0-alpha.8">
+         <artifact name="detekt-rules-comments-2.0.0-alpha.8.jar">
+            <sha256 value="029724dc05a71ef7c05bd0eef8faf5f8f55dacdb1f3e23129bd6757e82510179" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-rules-comments-2.0.0-alpha.8.module">
+            <sha256 value="44657049aca02dbb26dba5739221006dfaf19aa8691596c86cee0a0ad3d4822f" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-rules-comments-2.0.0-alpha.8.pom">
+            <sha256 value="17a092a249296849b5363182408eb0d0df25c0b0338849aab252a64f714a5509" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="dev.detekt" name="detekt-rules-complexity" version="2.0.0-alpha.6">
@@ -9598,6 +9821,17 @@
             <sha256 value="3003f29c525bcb70ce3c5a77eefd100f10c49ba03ec0f94997d4e9280ed4ff39" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="dev.detekt" name="detekt-rules-complexity" version="2.0.0-alpha.8">
+         <artifact name="detekt-rules-complexity-2.0.0-alpha.8.jar">
+            <sha256 value="8602cc0b2b9486d440811fd4d3f25b886cca8cf68bbee16d0c93dbec00d66bc1" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-rules-complexity-2.0.0-alpha.8.module">
+            <sha256 value="3c72bb43b85e5f53cd637c27be2c63bdcf352af56981d5da4437dfe342d44913" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-rules-complexity-2.0.0-alpha.8.pom">
+            <sha256 value="d2a873012af1bb1ee44dadf1cba5afdb66ed5d2c66b5e3d29a0dcacb98d63b21" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="dev.detekt" name="detekt-rules-coroutines" version="2.0.0-alpha.6">
          <artifact name="detekt-rules-coroutines-2.0.0-alpha.6.jar">
             <sha256 value="f827aeaf7cec376c469e85ee07621fe5b86e2e578f0c796a97d2465f81acb94a" origin="Independent official supplier audit" />
@@ -9618,6 +9852,17 @@
          </artifact>
          <artifact name="detekt-rules-coroutines-2.0.0-alpha.7.pom">
             <sha256 value="db25fc0eab346761b44c27f32774e470934e5f9f2b9dd2828e3207ebaf62e3aa" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="dev.detekt" name="detekt-rules-coroutines" version="2.0.0-alpha.8">
+         <artifact name="detekt-rules-coroutines-2.0.0-alpha.8.jar">
+            <sha256 value="18bff070c5739b97746cbe2c99c1c54562192a0abacd13c9529d4cf0eab040dc" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-rules-coroutines-2.0.0-alpha.8.module">
+            <sha256 value="5804acef9c30fb04abec58b372af1a044a18255ff0875b562fcb2138e68e4e7d" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-rules-coroutines-2.0.0-alpha.8.pom">
+            <sha256 value="685b68aa7781f5f4cd8cd72278a66986ac7817188017d069e01fec83c0f951b5" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="dev.detekt" name="detekt-rules-empty-blocks" version="2.0.0-alpha.6">
@@ -9642,6 +9887,17 @@
             <sha256 value="7d97a19b9fc7138ef8ccdb34e349398e12be0bbe0b73b241c78b6cf943355eb3" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="dev.detekt" name="detekt-rules-empty-blocks" version="2.0.0-alpha.8">
+         <artifact name="detekt-rules-empty-blocks-2.0.0-alpha.8.jar">
+            <sha256 value="2457beff62310b383d96b67c2a5242353b4852b4719c3a3263305c244304943d" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-rules-empty-blocks-2.0.0-alpha.8.module">
+            <sha256 value="33cf250b61f64746cf0b2d91c3d59e923f27fd37830f6d49b26da5dc2ea2f31c" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-rules-empty-blocks-2.0.0-alpha.8.pom">
+            <sha256 value="7be975cf0a5147808dfac2fde45bf2aa961bd1db2b3888ab9c323508d9966697" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="dev.detekt" name="detekt-rules-exceptions" version="2.0.0-alpha.6">
          <artifact name="detekt-rules-exceptions-2.0.0-alpha.6.jar">
             <sha256 value="e1db7894d72e7ce3b0cacf595beece178e9427d2550597d17e8c302ea2405850" origin="Independent official supplier audit" />
@@ -9662,6 +9918,17 @@
          </artifact>
          <artifact name="detekt-rules-exceptions-2.0.0-alpha.7.pom">
             <sha256 value="0b77653c8b18a45da7e6d213fa94f63eea52abf82a45fff9f0f6de3ffa9263fd" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="dev.detekt" name="detekt-rules-exceptions" version="2.0.0-alpha.8">
+         <artifact name="detekt-rules-exceptions-2.0.0-alpha.8.jar">
+            <sha256 value="8492016d14885c65e34a4e5a2930ab0559667c1747e8d1a0ca93ac708f8f1e41" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-rules-exceptions-2.0.0-alpha.8.module">
+            <sha256 value="88c640a60c8e0e728b6d292bf7f34339026091dbd0ebaf9a5cd8eba39cad6ad4" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-rules-exceptions-2.0.0-alpha.8.pom">
+            <sha256 value="d5b7232f9f8fd1e2ec40bfcebf4ea6539ede7aea536299de7c7e931a9b2a6878" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="dev.detekt" name="detekt-rules-naming" version="2.0.0-alpha.6">
@@ -9686,6 +9953,17 @@
             <sha256 value="e7b68d6a3653bc89fbc95bc8e8066d4351d25e9101d5a65988441f075370e0ef" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="dev.detekt" name="detekt-rules-naming" version="2.0.0-alpha.8">
+         <artifact name="detekt-rules-naming-2.0.0-alpha.8.jar">
+            <sha256 value="5c3d74115cd535c8c9c1ec305b19084d8661acb37e3da6274a3f6b570190cdd0" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-rules-naming-2.0.0-alpha.8.module">
+            <sha256 value="6574f185ad77b89cd0a026d7668de82b8faa85d36c7718e5395aadc0fbb56819" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-rules-naming-2.0.0-alpha.8.pom">
+            <sha256 value="7d8d337807f0aa3008dc27d8dc05e6e53619aa02d2562f40ef5c3fa8d000b975" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="dev.detekt" name="detekt-rules-performance" version="2.0.0-alpha.6">
          <artifact name="detekt-rules-performance-2.0.0-alpha.6.jar">
             <sha256 value="acd9eedf91ecad47a36fea47f979310c525fe6e532936be9fd3341c0a24cd30f" origin="Independent official supplier audit" />
@@ -9706,6 +9984,17 @@
          </artifact>
          <artifact name="detekt-rules-performance-2.0.0-alpha.7.pom">
             <sha256 value="da20a0af88727dfda93645a5c5f58e6b28fb6cc9d13a7dfffd5a74cdcdd5ed5b" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="dev.detekt" name="detekt-rules-performance" version="2.0.0-alpha.8">
+         <artifact name="detekt-rules-performance-2.0.0-alpha.8.jar">
+            <sha256 value="db4f3a52b9de963a44a8916fef2057b987ecd5f189d89565d87a850a8de6bcda" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-rules-performance-2.0.0-alpha.8.module">
+            <sha256 value="b1987f46de8d1c90e9623510b3674ab7fbfe69ef10389e2bb0def65f399c879a" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-rules-performance-2.0.0-alpha.8.pom">
+            <sha256 value="c266bc53b32509816b1e94de54cbd6f25f59a369d4323e4f9aab87885f2f9374" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="dev.detekt" name="detekt-rules-potential-bugs" version="2.0.0-alpha.6">
@@ -9730,6 +10019,17 @@
             <sha256 value="bd3b346f059fbf9e130c1320386523db879f2a9aec4459eaf850b00966b0327d" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="dev.detekt" name="detekt-rules-potential-bugs" version="2.0.0-alpha.8">
+         <artifact name="detekt-rules-potential-bugs-2.0.0-alpha.8.jar">
+            <sha256 value="202abe06e2b6491fe5f16b48dbe111685fdd7e0dc9c4acc6c1ea0200734b3834" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-rules-potential-bugs-2.0.0-alpha.8.module">
+            <sha256 value="f571218e9c708d9a86192c5675c7b57671be33ae859406826ceeaec09c64b4fd" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-rules-potential-bugs-2.0.0-alpha.8.pom">
+            <sha256 value="2ad94dbde38f2eccfb529124d069761f266b7d5692f6dffc4c725ce55a0e3de1" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="dev.detekt" name="detekt-rules-standard-library" version="2.0.0-alpha.7">
          <artifact name="detekt-rules-standard-library-2.0.0-alpha.7.jar">
             <sha256 value="03a082e52bcd9bcc43ecfb65e881fc47c1c3059896ab4f76f6e9d9dc6ffe50da" origin="Independent official supplier audit" />
@@ -9739,6 +10039,17 @@
          </artifact>
          <artifact name="detekt-rules-standard-library-2.0.0-alpha.7.pom">
             <sha256 value="a20b254e333e2d511aea8d1cadb10b3a7fa7ff26473b2b71d7bc7159286a26eb" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="dev.detekt" name="detekt-rules-standard-library" version="2.0.0-alpha.8">
+         <artifact name="detekt-rules-standard-library-2.0.0-alpha.8.jar">
+            <sha256 value="fe93fa08f2fa3ead4a3e52e1aed541f0700e8fe521ebeb77f6ca1b1eda04b67e" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-rules-standard-library-2.0.0-alpha.8.module">
+            <sha256 value="f808605783720c58ad58c25b3c426a6a3153892f637d2ef03a74b8fd511d06f3" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-rules-standard-library-2.0.0-alpha.8.pom">
+            <sha256 value="f097eed48d99284d122d37a98623688c73f14b1687031a2abe6dda6994c8ca73" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="dev.detekt" name="detekt-rules-style" version="2.0.0-alpha.6">
@@ -9763,6 +10074,17 @@
             <sha256 value="a292bcc66530c3328dd151dbcf6682331899c20145dfd07850541dc4c60edb25" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="dev.detekt" name="detekt-rules-style" version="2.0.0-alpha.8">
+         <artifact name="detekt-rules-style-2.0.0-alpha.8.jar">
+            <sha256 value="7a7f50321986b66d8bb57d21c9cc9a120a1d4f72c09b51e21ce05df7ad5586d3" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-rules-style-2.0.0-alpha.8.module">
+            <sha256 value="f4298fa0c2fbb4f3aa18a99fc367367c8e8ce848f50836105fc1fe7116399e85" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-rules-style-2.0.0-alpha.8.pom">
+            <sha256 value="c150badd60e14ee57d63e1fa866d72945ac90ae3eb723c0089e0e88a471d1e6f" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="dev.detekt" name="detekt-rules" version="2.0.0-alpha.6">
          <artifact name="detekt-rules-2.0.0-alpha.6.jar">
             <sha256 value="c6deada2fac53b8ea6523dbda77597b128006674616f140f04df23264c6d1aa3" origin="Independent official supplier audit" />
@@ -9785,6 +10107,17 @@
             <sha256 value="322714c73f4a38b5a742c81e80077edb54b8cbc55f3021cebe0bcabc63fb5c29" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="dev.detekt" name="detekt-rules" version="2.0.0-alpha.8">
+         <artifact name="detekt-rules-2.0.0-alpha.8.jar">
+            <sha256 value="c6deada2fac53b8ea6523dbda77597b128006674616f140f04df23264c6d1aa3" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-rules-2.0.0-alpha.8.module">
+            <sha256 value="c25e052e176826af8cb21d402babd8ce93e67bf93bce3769ed08faf27fdc8ed9" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-rules-2.0.0-alpha.8.pom">
+            <sha256 value="3d11f57e37c36150f9c486c405608c412dddf86aa47b47822b0d71d9a8bc939a" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="dev.detekt" name="detekt-suppressors" version="2.0.0-alpha.7">
          <artifact name="detekt-suppressors-2.0.0-alpha.7.jar">
             <sha256 value="eba347289d134893aa73db696a040b95a7f9b7807b745ba7f0d6748a0cf6bc83" origin="Independent official supplier audit" />
@@ -9794,6 +10127,17 @@
          </artifact>
          <artifact name="detekt-suppressors-2.0.0-alpha.7.pom">
             <sha256 value="fb1f527ace9aecfb33eebe4454c0d5aee60fca759f1d77223d680a907bdaad82" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="dev.detekt" name="detekt-suppressors" version="2.0.0-alpha.8">
+         <artifact name="detekt-suppressors-2.0.0-alpha.8.jar">
+            <sha256 value="31b5fa36cbddcc1aee729a04e1eda7251aac0f49cdac8c5a78696a48a05d0ed4" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-suppressors-2.0.0-alpha.8.module">
+            <sha256 value="b6c29a6245b01425c261f5b9ac03b3e08fe44d10311c5427dd03c9e25fa03bf0" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-suppressors-2.0.0-alpha.8.pom">
+            <sha256 value="c6767cbd70dff0ff1415d3124d571ec15843ed6bcd8f292496145b90b966d382" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="dev.detekt" name="detekt-tooling" version="2.0.0-alpha.6">
@@ -9818,6 +10162,17 @@
             <sha256 value="83185e4f151b1e0642425fb019b7205800ce51389733b6d34659ecae59f89578" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="dev.detekt" name="detekt-tooling" version="2.0.0-alpha.8">
+         <artifact name="detekt-tooling-2.0.0-alpha.8.jar">
+            <sha256 value="84ad11e22140fd323ef6a3a52cae100bf9a0f305a22547c3bc3fb327bcc7b817" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-tooling-2.0.0-alpha.8.module">
+            <sha256 value="46658f36b7341e11549a41bba2fd5ba90bb22cf5cfcb9058b0c8b2cdae6d609d" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-tooling-2.0.0-alpha.8.pom">
+            <sha256 value="1a9d09813539e12c560fad32cc2e9f6a2f7c6b01aa69831c75315e36146128bb" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="dev.detekt" name="detekt-utils" version="2.0.0-alpha.6">
          <artifact name="detekt-utils-2.0.0-alpha.6.jar">
             <sha256 value="e61a3341c0091d204c4f96d3bfe619724807b698fcb6f105df74b3051a38b474" origin="Independent official supplier audit" />
@@ -9840,6 +10195,17 @@
             <sha256 value="15f0166abe86504f65573910155afb0341497fdbe7b1e9b6ac9d5cee6ab65dd1" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="dev.detekt" name="detekt-utils" version="2.0.0-alpha.8">
+         <artifact name="detekt-utils-2.0.0-alpha.8.jar">
+            <sha256 value="c379407d263a257a94737324b67fca5a6b0e64603e3fe80a343f0dd9b970fcc5" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-utils-2.0.0-alpha.8.module">
+            <sha256 value="9b8cdbf9b205a7aa625a293c8a5903cde6e86e924a6e8c4f1bb1b2d67d60504d" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="detekt-utils-2.0.0-alpha.8.pom">
+            <sha256 value="53c5168b30d3e3c22bc2cb5829034024d338ad366121259c6a8c49dc97eb9e23" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="dev.detekt" name="dev.detekt.gradle.plugin" version="2.0.0-alpha.6">
          <artifact name="dev.detekt.gradle.plugin-2.0.0-alpha.6.pom">
             <sha256 value="8490ffa5bad1d7f069a8dbbcd8ef90fa832c2a84aa66701f4025d4a2f95e4214" origin="Independent official supplier audit" />
@@ -9848,6 +10214,11 @@
       <component group="dev.detekt" name="dev.detekt.gradle.plugin" version="2.0.0-alpha.7">
          <artifact name="dev.detekt.gradle.plugin-2.0.0-alpha.7.pom">
             <sha256 value="16d9eb75dbc806e2b6b596983494fd081086b71ae2b9ac11ac0cd023217c9e07" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="dev.detekt" name="dev.detekt.gradle.plugin" version="2.0.0-alpha.8">
+         <artifact name="dev.detekt.gradle.plugin-2.0.0-alpha.8.pom">
+            <sha256 value="e2e24d616845c5d26b0db6a8b2878133d11e9a9387686f4f506ac75be3b0b77a" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="dev.drewhamilton.poko" name="poko-annotations-jvm" version="0.18.0">
@@ -10017,6 +10388,11 @@
             <sha256 value="ff6d940779fc217405e19287025612966da75accdf8abf3acb93a721e568d562" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="io.github.takahirom.roborazzi" name="io.github.takahirom.roborazzi.gradle.plugin" version="1.82.0">
+         <artifact name="io.github.takahirom.roborazzi.gradle.plugin-1.82.0.pom">
+            <sha256 value="844795163205ee9c6f7d4711c0d41f0d195af15889eec03ede93e1daee3b8285" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="io.github.takahirom.roborazzi" name="roborazzi-compose" version="1.76.0">
          <artifact name="roborazzi-compose-1.76.0.aar">
             <sha256 value="7f064c546264c830182de055d1c6517c68e71ea98248d3427878c3ef9d605530" origin="Independent official supplier audit" />
@@ -10059,6 +10435,17 @@
          </artifact>
          <artifact name="roborazzi-compose-1.81.0.pom">
             <sha256 value="5692e5e6f146b31502ed4d2132255661f258762997dc05137fc74522fe34fbc0" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="io.github.takahirom.roborazzi" name="roborazzi-compose" version="1.82.0">
+         <artifact name="roborazzi-compose-1.82.0.aar">
+            <sha256 value="69e0513327f3ff5f9d56be8c47c50547f0acf578d4971126816b726c5ca9fb2b" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-compose-1.82.0.module">
+            <sha256 value="f9c0669b5aae822be2790e36ded00910a16606cc813ed133f0944c4a4832381d" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-compose-1.82.0.pom">
+            <sha256 value="cdb779ca1904fcb2c0b46515ee6c8b8acfc77456508690d7f9dbc3418faf57bd" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="io.github.takahirom.roborazzi" name="roborazzi-core-android" version="1.76.0">
@@ -10105,6 +10492,17 @@
             <sha256 value="4a981f64b04675d4c6260827b9fb216de6b4c246cc7c2994337ab8c8de63faf0" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="io.github.takahirom.roborazzi" name="roborazzi-core-android" version="1.82.0">
+         <artifact name="roborazzi-core-android-1.82.0.module">
+            <sha256 value="e6ae34ef31fe1749b15c564e7ac803e07e827c259b05a0b295fe242ae77124be" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-core-android-1.82.0.pom">
+            <sha256 value="b535c4a9ce4d0a8c39d01b51158bd2cd208bd6517d03e70cd016388df67df1a4" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-core.aar">
+            <sha256 value="c04b267500f6737b9cb623b2adeb409c40310f2c2f85245b136c850bc5675c96" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="io.github.takahirom.roborazzi" name="roborazzi-core-jvm" version="1.76.0">
          <artifact name="roborazzi-core-jvm-1.76.0.module">
             <sha256 value="80dde9bbf9e733e3b713c3263b915578dac4553037b759a192d0aabeda1d6ec0" origin="Independent official supplier audit" />
@@ -10149,6 +10547,17 @@
             <sha256 value="18d5a0957dccf38fed41f9270a8db55a74bccc146442e23e0423a25824581798" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="io.github.takahirom.roborazzi" name="roborazzi-core-jvm" version="1.82.0">
+         <artifact name="roborazzi-core-jvm-1.82.0.module">
+            <sha256 value="89a52083379e028c8c2fb9035f86e0332bea0456268ff2bad16f2d2f3a16fdf6" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-core-jvm-1.82.0.pom">
+            <sha256 value="7ddf01f7c0dd4bc919c2ff172b2d5e0cac16d25d1b59c0d58bac32960b3858d1" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-core-jvm.jar">
+            <sha256 value="d8f9802e790b5ee7380698309adb3bef3f32e7de5e43b4bf2970080adc57afaa" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="io.github.takahirom.roborazzi" name="roborazzi-core" version="1.76.0">
          <artifact name="roborazzi-core-1.76.0.module">
             <sha256 value="c0467838547080af4c9267520800bbcc1c0e07b26b792c6d980783d4e2033e8f" origin="Independent official supplier audit" />
@@ -10179,6 +10588,14 @@
          </artifact>
          <artifact name="roborazzi-core-1.81.0.pom">
             <sha256 value="b8e584f27ace1d863d67371fb0af0e47fec87b89ed6562846ecfc929d31861c6" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="io.github.takahirom.roborazzi" name="roborazzi-core" version="1.82.0">
+         <artifact name="roborazzi-core-1.82.0.module">
+            <sha256 value="ad749468d31e4c07172abeb23a647e99b3f2b9dc093b4cf8536815fd8b9b394c" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-core-1.82.0.pom">
+            <sha256 value="1180d8af1c3a71fbd0242ccd1bd5af648215a96525fbec80cfbaf962ea04b1cd" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="io.github.takahirom.roborazzi" name="roborazzi-gradle-plugin" version="1.76.0">
@@ -10225,6 +10642,17 @@
             <sha256 value="38dcc52abc773d9f584cfab01d9b063f05fa1caae039d04195f3a4e2a1dbddab" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="io.github.takahirom.roborazzi" name="roborazzi-gradle-plugin" version="1.82.0">
+         <artifact name="roborazzi-gradle-plugin-1.82.0.jar">
+            <sha256 value="ef5f681c90c2da8ea4eec6ad4a9a0728aceba27a6e4d8b1be2e78a1037175b0f" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-gradle-plugin-1.82.0.module">
+            <sha256 value="8125bc8f1dc21000aa3a55e715fbd45f6e94236177f1f3a26285bef3f139d015" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-gradle-plugin-1.82.0.pom">
+            <sha256 value="e36604132ff78181bbdcf076c6a892462c538695987e5a7fb186c12601c96772" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="io.github.takahirom.roborazzi" name="roborazzi-junit-rule" version="1.76.0">
          <artifact name="roborazzi-junit-rule-1.76.0.aar">
             <sha256 value="186b9feda0b9afe1339f12a3ea87132f7e62063b6fc94fe38914121e64ff7c7e" origin="Independent official supplier audit" />
@@ -10267,6 +10695,17 @@
          </artifact>
          <artifact name="roborazzi-junit-rule-1.81.0.pom">
             <sha256 value="85a15f731013b6e1e592cb49bea5bf777502b194215015a5ae688e2c7d02c85a" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="io.github.takahirom.roborazzi" name="roborazzi-junit-rule" version="1.82.0">
+         <artifact name="roborazzi-junit-rule-1.82.0.aar">
+            <sha256 value="186b9feda0b9afe1339f12a3ea87132f7e62063b6fc94fe38914121e64ff7c7e" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-junit-rule-1.82.0.module">
+            <sha256 value="8281fd1071f329b6af7e64ea662e5d920aba042fc59ee1a6850723b9a7b62246" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-junit-rule-1.82.0.pom">
+            <sha256 value="06161b5a2dddb3bfa83f7581aac699774b14fc6dc18589f93980dc212f77deb7" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="io.github.takahirom.roborazzi" name="roborazzi-painter-jvm" version="1.76.0">
@@ -10313,6 +10752,17 @@
             <sha256 value="f2c35e57406db6a39be6f444e6ad362a6d8f1fad5044917164e8d840b104c8c8" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="io.github.takahirom.roborazzi" name="roborazzi-painter-jvm" version="1.82.0">
+         <artifact name="roborazzi-painter-jvm-1.82.0.module">
+            <sha256 value="93688258ab905e3cda330811555f9377d3d5d853a593824ace90f62b08cccae1" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-painter-jvm-1.82.0.pom">
+            <sha256 value="b36f9c72448131d911adc242185857f2c8a822c30e5f14b6f9e799b9bac81454" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-painter-jvm.jar">
+            <sha256 value="94c4299f1e90825996d7b744b0d22c2053203a588053c5e36a8d935635d69d29" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="io.github.takahirom.roborazzi" name="roborazzi-painter" version="1.76.0">
          <artifact name="roborazzi-painter-1.76.0.module">
             <sha256 value="906a6d339f1f11b44dac51b42f2b0e78e3bfc40c7e3c8c9a38d102121f398193" origin="Independent official supplier audit" />
@@ -10343,6 +10793,14 @@
          </artifact>
          <artifact name="roborazzi-painter-1.81.0.pom">
             <sha256 value="e9678acfa3ee03905386df8c4994acf8cb1c1543c3c5d8c45561df6542d2a426" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="io.github.takahirom.roborazzi" name="roborazzi-painter" version="1.82.0">
+         <artifact name="roborazzi-painter-1.82.0.module">
+            <sha256 value="0b7cfe6e0dbfefd14512883ca8ba8d6394172ecfad9b634974d3d15d0087d51d" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-painter-1.82.0.pom">
+            <sha256 value="9226d8d7687f1f183edc2946f714c2ad8a54956cffedb39bd73fea2e365a0e5f" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="io.github.takahirom.roborazzi" name="roborazzi" version="1.76.0">
@@ -10389,9 +10847,63 @@
             <sha256 value="30156939ea183e2c4f36c2dbb5e29bad873f37acf7d59638e576a76d4382176f" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="io.github.takahirom.roborazzi" name="roborazzi" version="1.82.0">
+         <artifact name="roborazzi-1.82.0.aar">
+            <sha256 value="9207d97abc8f1fe101cbf3809eeb106d616f16bb632d8d24b8d156f2506bdbc7" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-1.82.0.module">
+            <sha256 value="f8aa497ea0a661858d6efbd27d3c0ef3b74414a8d681489fdfbb357e3df39ab4" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-1.82.0.pom">
+            <sha256 value="e5777bc6e2a8fb8fa7d5e03134c9d9c8e492e95287e18e325b72c30f4a0a1958" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="io.netty" name="netty-bom" version="4.2.19.Final">
          <artifact name="netty-bom-4.2.19.Final.pom">
             <sha256 value="78cd415dcfdcd550d781c64c9a03b73ec73dc34ca65fb9e567b6b84e4dfe41a3" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="io.opentelemetry" name="opentelemetry-api" version="1.41.0">
+         <artifact name="opentelemetry-api-1.41.0.jar">
+            <sha256 value="9336668f388de68a0a2c3e114154febd29db19a7644f27c4eba548f5de852258" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="opentelemetry-api-1.41.0.module">
+            <sha256 value="261468589c993b88f7ccad9338ffd8166b9df4cc34de308066932b2a5c9de956" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="opentelemetry-api-1.41.0.pom">
+            <sha256 value="bc1ef0f77b3bd6db0b7a6f1652fdb421698a0e54374504a7419fb1beb4562993" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="io.opentelemetry" name="opentelemetry-context" version="1.41.0">
+         <artifact name="opentelemetry-context-1.41.0.jar">
+            <sha256 value="5e3432a4464a432abfdab73be7142e516d25a84aa8426fce1192ffb0532faa35" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="opentelemetry-context-1.41.0.module">
+            <sha256 value="174dcda3e840226138adb8ce9043576ddc43c286b612d3dbf64531f67bd8d987" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="opentelemetry-context-1.41.0.pom">
+            <sha256 value="cb3b396259983429594d62e476675cc00bb252c90d314d647a9b56dec23e5526" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="io.vavr" name="vavr-match" version="0.10.4">
+         <artifact name="vavr-match-0.10.4.jar">
+            <sha256 value="d46f96bf59ccd5800261eec5869a6877ee0a37ea781312e6735be55539f50354" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="vavr-match-0.10.4.pom">
+            <sha256 value="98ee804de192aa556a5646ccffc49a8695d2abc9c46d3f79d514d3e77a2d4176" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="io.vavr" name="vavr-parent" version="0.10.4">
+         <artifact name="vavr-parent-0.10.4.pom">
+            <sha256 value="529629ac697f04ca17b5b9ed6d4d65d5fd875f1b16c9a6fb3b7495deabf2317e" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="io.vavr" name="vavr" version="0.10.4">
+         <artifact name="vavr-0.10.4.jar">
+            <sha256 value="12622deeea2618b59b284051a9484f1def8ccbebc847c350358f12d325ba9dd5" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="vavr-0.10.4.pom">
+            <sha256 value="19839b6d1d36020c85c1bddb58dce3f548a593700fb349dcdd0dd81d7b9db4ea" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="jakarta.activation" name="jakarta.activation-api" version="1.2.1">
@@ -10498,6 +11010,27 @@
          </artifact>
          <artifact name="kxml2-2.3.0.pom">
             <sha256 value="31ce606f4e9518936299bb0d27c978fa61e185fd1de7c9874fe959a53e34a685" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="one.util" name="streamex" version="0.7.2">
+         <artifact name="streamex-0.7.2.multi-release-jar">
+            <sha256 value="2ee26418e492a618dcdeeca33218aaf8c88e4129999d75be3a25d2153a7eb5d2" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="streamex-0.7.2.pom">
+            <sha256 value="ff0ea486bf729f6e57d10204ef42a8d4daba98d499102e497dd73821c0787098" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="org.antlr" name="antlr4-master" version="4.13.2">
+         <artifact name="antlr4-master-4.13.2.pom">
+            <sha256 value="0adda026685873f651360178bffc446ceee4833081739e3ae9d6e8f07e8d902a" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="org.antlr" name="antlr4-runtime" version="4.13.2">
+         <artifact name="antlr4-runtime-4.13.2.jar">
+            <sha256 value="dd3e8a13a2d669bf84fb8d834de35ce4875f27157698d206241ec8488aadcaf7" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="antlr4-runtime-4.13.2.pom">
+            <sha256 value="03ce07a2796c511b0c94dc14fd86ccdd6e3828c57967ad2383de304e0d11ba79" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="org.apache.commons" name="commons-compress" version="1.27.1">
@@ -10749,6 +11282,14 @@
             <sha256 value="9313bf53b3efd8aaca266eea8b96e307976b65c0b16510cc6f02319fbaebed43" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="org.codehaus.woodstox" name="stax2-api" version="4.2.1">
+         <artifact name="stax2-api-4.2.1.jar">
+            <sha256 value="678567e48b51a42c65c699f266539ad3d676d4b1a5b0ad7d89ece8b9d5772579" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="stax2-api-4.2.1.pom">
+            <sha256 value="79da410c8c0f46a3f8e8adb30d6c24ccd6065b6ef6bfde87bd97e9881ea0a2e7" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="org.conscrypt" name="conscrypt-openjdk-uber" version="2.6.2">
          <artifact name="conscrypt-openjdk-uber-2.6.2.jar">
             <sha256 value="f8a8f5020c66abc53a3d33cbc855ef8fc06187fa652fb3c0eda6c94e4335b2e9" origin="Independent official supplier audit" />
@@ -10802,6 +11343,19 @@
          </artifact>
          <artifact name="freemarker-2.3.35.pom">
             <sha256 value="f6fdf883234817798790ecd924fc0d05c0c3e20151c9fdbc70194a5dc1bf3636" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="org.fusesource.jansi" name="jansi" version="2.4.0">
+         <artifact name="jansi-2.4.0.jar">
+            <sha256 value="6cd91991323dd7b2fb28ca93d7ac12af5a86a2f53279e2b35827b30313fd0b9f" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="jansi-2.4.0.pom">
+            <sha256 value="ac40a9f2d0c1ee631fc3b08ef8e2f0bd14ba22011ca76ff1bcf65fb569eadf35" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="org.fusesource" name="fusesource-pom" version="1.12">
+         <artifact name="fusesource-pom-1.12.pom">
+            <sha256 value="c40d960daadcef7b01c1b1c6657afbac4fffb5e53168f8fcb0b28b84e6fdcca1" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="org.glassfish.jaxb" name="jaxb-bom" version="2.3.2">
@@ -11018,6 +11572,70 @@
          </artifact>
          <artifact name="fus-statistics-gradle-plugin-2.4.21.pom">
             <sha256 value="6e131e024c5977503b7ff1f20ac433f3332a50342965dbaa251ff60fd038da56" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-analysis-api-fir-diagnostics" version="2.5.0">
+         <artifact name="kotlin-analysis-api-fir-diagnostics-2.5.0.jar">
+            <sha256 value="d6a5c325b5f8d4b499bae344efd1369f90d8e27d748e413f3dbd9598dce7e290" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="kotlin-analysis-api-fir-diagnostics-2.5.0.pom">
+            <sha256 value="af9f80453c2415dc4b8f656553dbe0f4dab534196c6e634a744c6195530a7907" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-analysis-api-implementation" version="2.5.0">
+         <artifact name="kotlin-analysis-api-implementation-2.5.0.jar">
+            <sha256 value="d59c1b37e453d0af0e03a368c2dc7270556d6ac84b30e5d98f7ce6b814254c36" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="kotlin-analysis-api-implementation-2.5.0.pom">
+            <sha256 value="c7019134fb80ad7cc0592aafa3f53e8a0b68f0036c13d79b0d3ac4a241b95fe2" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-analysis-api-intellij-api-surface-components" version="2.5.0">
+         <artifact name="kotlin-analysis-api-intellij-api-surface-components-2.5.0.jar">
+            <sha256 value="69950288f3f210a62822a60725ba232f862969de31a5c6baa87151d495cc91e8" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="kotlin-analysis-api-intellij-api-surface-components-2.5.0.pom">
+            <sha256 value="3e9c1cd575c26a7b20208ac3ddee5d61d67e9a61f3482ca7879870156463610d" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-analysis-api-intellij-implementation-components" version="2.5.0">
+         <artifact name="kotlin-analysis-api-intellij-implementation-components-2.5.0.jar">
+            <sha256 value="dfd5f80781ca38acab93bf5a69a6d551e3e490ee5855cdd2e5cb6d7b1b0031d1" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="kotlin-analysis-api-intellij-implementation-components-2.5.0.pom">
+            <sha256 value="20d8844929d3ab4b9d7a0f438034111f034b1271196197a6ea0c228607359b9a" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-analysis-api-platform-interface" version="2.5.0">
+         <artifact name="kotlin-analysis-api-platform-interface-2.5.0.jar">
+            <sha256 value="fc38b9308879eb1a27b2670f5d510db8a2338e13a196207342dba21c0fdbfefa" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="kotlin-analysis-api-platform-interface-2.5.0.pom">
+            <sha256 value="b7aeee9aa180e2408b79174ec23d81185c96ea83739e65524f5922cb77924c53" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-analysis-api-standalone-implementation" version="2.5.0">
+         <artifact name="kotlin-analysis-api-standalone-implementation-2.5.0.jar">
+            <sha256 value="cc522610245bfd90525b5a17ec3cbee55dbce7b0bf915215c88bee859ad5416f" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="kotlin-analysis-api-standalone-implementation-2.5.0.pom">
+            <sha256 value="3703bea1f49b52f643c4e04bb25399779bf76bfa252411570aa2e650677e6bce" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-analysis-api-standalone-surface" version="2.5.0">
+         <artifact name="kotlin-analysis-api-standalone-surface-2.5.0.jar">
+            <sha256 value="9dff373a6804d5facc17d17cb29645d7e0f48e7a5da0ccaafc3ff3316e276083" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="kotlin-analysis-api-standalone-surface-2.5.0.pom">
+            <sha256 value="313ea3359f6b48281e8978af1eae5200a2136f6878fa5135cf14d40215dc0fd6" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-analysis-api-surface" version="2.5.0">
+         <artifact name="kotlin-analysis-api-surface-2.5.0.jar">
+            <sha256 value="963ea0f6bedd15bb8f0df964d9b4c53e62319293dade076768ee3518e662ef64" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="kotlin-analysis-api-surface-2.5.0.pom">
+            <sha256 value="4575e063aac8c08b7b0dd960e0148b27761dd2b5b3faf24c1d769be03509bc73" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="org.jetbrains.kotlin" name="kotlin-android-extensions-runtime" version="1.9.22">
@@ -11317,6 +11935,14 @@
             <sha256 value="ed535d321580ccad0f8454381126297130f1aa82c53322e11f49f93a18f75b64" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-reflect" version="2.5.0">
+         <artifact name="kotlin-reflect-2.5.0.jar">
+            <sha256 value="ab765c9368e133d98b6de21f90c629248733b1a844147d0631321e4a79d8ca75" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="kotlin-reflect-2.5.0.pom">
+            <sha256 value="8a7b227a9cf2d749131548d3e575daad9483c7945057df382d3398db2ba19441" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="org.jetbrains.kotlin" name="kotlin-script-runtime" version="2.1.0">
          <artifact name="kotlin-script-runtime-2.1.0.jar">
             <sha256 value="15a2b82119e9f145ea028029bd31166584648a419157c20948c124fa33d40e50" origin="Independent official supplier audit" />
@@ -11540,6 +12166,17 @@
             <sha256 value="b92b23ec9c444b2578b9852447565efc72c24b3ea77b4c3bf4e644f685eeef07" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-stdlib" version="2.5.0">
+         <artifact name="kotlin-stdlib-2.5.0.jar">
+            <sha256 value="6163cdd7e635d01bf9f0329f9b4e7f67bb46454497c235e82d129fee470183a7" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="kotlin-stdlib-2.5.0.module">
+            <sha256 value="cd3c4dba3b806257e8fb6b7fe0e1ad4ec936bb81efe2ea9ae960810a070cb5f8" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="kotlin-stdlib-2.5.0.pom">
+            <sha256 value="973b92508b62cc1571f5aad582a8e1c0702b7fc327ff06c40ba488e0272cb292" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="org.jetbrains.kotlin" name="kotlin-tooling-core" version="2.4.21">
          <artifact name="kotlin-tooling-core-2.4.21.jar">
             <sha256 value="5fc5db083803232857408ed5c25bcc307c703b04bdef6cb2c34ebf4db611a622" origin="Independent official supplier audit" />
@@ -11594,6 +12231,17 @@
          </artifact>
          <artifact name="atomicfu-0.28.0.pom">
             <sha256 value="c9ba01ef3e6899d42cf070d59ba39d572fc5863bf296c729a99722c0647df6ca" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlinx" name="kotlinx-collections-immutable-jvm" version="0.5.1">
+         <artifact name="kotlinx-collections-immutable-jvm-0.5.1.jar">
+            <sha256 value="d5e4bb25d6e90f7471662b3500259e247523a410e6a820dcc4000d386b0c248c" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="kotlinx-collections-immutable-jvm-0.5.1.module">
+            <sha256 value="2876790acdd7a07c57cb986d8afd6a22d69d4fc9c13cb9f25067dea940bff8fe" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="kotlinx-collections-immutable-jvm-0.5.1.pom">
+            <sha256 value="96efde31046fb12538b888f6a94138bf8a9b0f289cf77899e0350b89b5d9f2c5" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="org.jetbrains.kotlinx" name="kotlinx-coroutines-android" version="1.11.0">
@@ -12245,6 +12893,17 @@
             <sha256 value="c9490f655132328df2cfbcfdf743f53fc3916d6c1d10437175a6ca6e3a67771c" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="org.jetbrains" name="annotations" version="26.0.2">
+         <artifact name="annotations-26.0.2.jar">
+            <sha256 value="2037be378980d3ba9333e97955f3b2cde392aa124d04ca73ce2eee6657199297" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="annotations-26.0.2.module">
+            <sha256 value="bef0b8352b2dfd4cb7155ecc2a39227bf16a3e08667babec650c76b1abbfcecb" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="annotations-26.0.2.pom">
+            <sha256 value="7ebeceade8dada7cb17eff3e014922c39022d2a378e3e2d2461f28f016ffc7f7" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="org.jlleitschuh.gradle.ktlint" name="org.jlleitschuh.gradle.ktlint.gradle.plugin" version="14.2.0">
          <artifact name="org.jlleitschuh.gradle.ktlint.gradle.plugin-14.2.0.pom">
             <sha256 value="9124e34344dca9abea1e28618a83a3a714ed8fa193dac90bf73561aee177cf8b" origin="Independent official supplier audit" />
@@ -12283,6 +12942,14 @@
          </artifact>
          <artifact name="json-20260814.pom">
             <sha256 value="61937e25d261f93d16e8d9f5ccdb1b700780ec1ccb4876444654736628c62095" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="org.json" name="json" version="20261213">
+         <artifact name="json-20261213.jar">
+            <sha256 value="a7c05b8479650a14f0cd84efc117682b942d911306960c078f4c4d2cfec31a5c" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="json-20261213.pom">
+            <sha256 value="c3fdb55e4d3dc75c67772dadd6b8c4366e42d7ffb456eba8f0e3beb23a5fb71e" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="org.jsoup" name="jsoup" version="1.24.1">
@@ -12506,6 +13173,14 @@
          </artifact>
          <artifact name="stax-ex-1.8.1.pom">
             <sha256 value="8fc84f36ce6da6ce8c893b6538199a7f69a69a0706d9b17a3ee6a3a09452eed6" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="org.lz4" name="lz4-java" version="1.7.1">
+         <artifact name="lz4-java-1.7.1.jar">
+            <sha256 value="f1167a45d4b8002053670ef6991ca66d1bab9dcc03e4ef00183674d2f3fb9cac" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="lz4-java-1.7.1.pom">
+            <sha256 value="2cb726d89098c141879cceadcee532ac99a9c016d5429e440123aa112fc96a02" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="org.maplibre.gl" name="android-sdk-geojson" version="6.0.1">
@@ -13182,6 +13857,14 @@
          </artifact>
          <artifact name="snakeyaml-2.7.pom">
             <sha256 value="59e8bbfd43e3541c1a3e26f168c95ec8fee0076db91acfa4d78ede95509f26b4" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="oro" name="oro" version="2.0.8">
+         <artifact name="oro-2.0.8.jar">
+            <sha256 value="e00ccdad5df7eb43fdee44232ef64602bf63807c2d133a7be83ba09fd49af26e" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="oro-2.0.8.pom">
+            <sha256 value="9aa9dfeb2e85e1d5e7932c87140697cecc2b0fadd933d679fd420a2e43831a82" origin="Independent official supplier audit" />
          </artifact>
       </component>
    </components>

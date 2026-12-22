@@ -9,6 +9,8 @@ import dev.ipf.whitenoise.android.state.EventCardConversationFixture.Companion.L
 import dev.ipf.whitenoise.android.state.EventCardConversationFixture.Companion.NOTE
 import dev.ipf.whitenoise.android.state.EventCardConversationFixture.Companion.READ_BLOCK_SECONDS
 import dev.ipf.whitenoise.android.state.EventCardConversationFixture.Companion.describe
+import dev.ipf.whitenoise.android.ui.conversation.nostr.MAX_CARDS_PER_MESSAGE
+import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,6 +18,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -27,6 +30,7 @@ import org.robolectric.annotation.Config
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Exercises the envelope against an in-memory AES key; the Keystore provider is covered by instrumented tests. */
 @RunWith(RobolectricTestRunner::class)
@@ -60,6 +64,83 @@ class LaterPageEventCardFirstFrameTest {
                 fixture.composed.map(::describe).distinct(),
             )
             assertEquals(listOf(CARD_OLDER_ID, PLAIN_OLDER_ID, NEWEST_ID), timelineMessageIds(fixture.controller))
+        }
+    }
+
+    /** Automatic paging issues the older-window command while the unchanged anchor's card refresh is held. */
+    @Test
+    fun automaticOlderPageIsRequestedBeforeRefreshingItsUnchangedAnchor() {
+        val read = CountDownLatch(1)
+        val holdRefresh = AtomicBoolean()
+        val anchor = timelineRecord(NEWEST_ID, 3uL, plaintext = "nostr:$NOTE")
+        val anchored = timelinePage(anchor).copy(hasMoreBefore = true)
+        val fixture =
+            EventCardConversationFixture(
+                composeRule = composeRule,
+                snapshotPage = anchored,
+                anchorPage = anchored,
+                backwardsPage = timelinePage(timelineRecord(PLAIN_OLDER_ID, 2uL), anchor),
+                cacheRead = { if (holdRefresh.get()) read.await(READ_BLOCK_SECONDS, TimeUnit.SECONDS) },
+            )
+        try {
+            val snapshots = fixture.controller.eventCardSnapshots
+            fixture.awaitIdleCondition {
+                fixture.controller.hasPreparedInitialPresentation && snapshots.isKnown(CARD_STABLE_ID)
+            }
+            repeat(CONVERSATION_WINDOW_MAX_ROWS.toInt() * MAX_CARDS_PER_MESSAGE) { index ->
+                snapshots.put("eviction-$index", NostrEventCardState.NotFound)
+            }
+            assertFalse(snapshots.isKnown(CARD_STABLE_ID))
+            val initialReads = fixture.cacheReads.get()
+            holdRefresh.set(true)
+            pagingScope.launch { fixture.controller.loadOlder(NEWEST_ID, PagingOrigin.AUTOMATIC) }
+            fixture.awaitIdleCondition { fixture.cacheReads.get() > initialReads }
+            val pagingEvents = fixture.timelineScript.lifecycleEventOrder
+            assertEquals(
+                listOf("setVisibleAnchor", "paginateBackwards"),
+                pagingEvents.filter { it == "setVisibleAnchor" || it == "paginateBackwards" },
+            )
+            assertEquals(listOf(NEWEST_ID), timelineMessageIds(fixture.controller))
+            read.countDown()
+            fixture.awaitIdleCondition { timelineMessageIds(fixture.controller) == listOf(PLAIN_OLDER_ID, NEWEST_ID) }
+            assertEquals(initialReads + 1, fixture.cacheReads.get())
+        } finally {
+            read.countDown()
+            fixture.close()
+        }
+    }
+
+    /** A card added to the anchor still reads the cache before the edited row can publish. */
+    @Test
+    fun automaticOlderAnchorWarmsAnEditedCardBeforeItPublishes() {
+        val read = CountDownLatch(1)
+        val anchor = timelineRecord(NEWEST_ID, 3uL, plaintext = "plain newest")
+        val edited = anchor.copy(plaintext = "nostr:$NOTE")
+        val fixture =
+            EventCardConversationFixture(
+                composeRule = composeRule,
+                snapshotPage = timelinePage(anchor).copy(hasMoreBefore = true),
+                anchorPage = timelinePage(edited).copy(hasMoreBefore = true),
+                backwardsPage = timelinePage(timelineRecord(PLAIN_OLDER_ID, 2uL), edited),
+                cacheRead = { read.await(READ_BLOCK_SECONDS, TimeUnit.SECONDS) },
+            )
+        try {
+            fixture.compose()
+            fixture.awaitIdleCondition { fixture.controller.hasPreparedInitialPresentation }
+            pagingScope.launch { fixture.controller.loadOlder(NEWEST_ID, PagingOrigin.AUTOMATIC) }
+            fixture.awaitIdleCondition { fixture.cacheReads.get() == 1 }
+            assertEquals(0, fixture.timelineScript.backwardsCallCount)
+            assertEquals(anchor.plaintext, fixture.controller.timelineRecords[NEWEST_ID]?.plaintext)
+            assertTrue(fixture.composed.isEmpty())
+            read.countDown()
+            fixture.awaitIdleCondition {
+                PLAIN_OLDER_ID in timelineMessageIds(fixture.controller) && fixture.composed.isNotEmpty()
+            }
+            assertEquals(listOf("$LOADED $EVENT_ID"), fixture.composed.map(::describe).distinct())
+            assertEquals(1, fixture.cacheReads.get())
+        } finally {
+            read.countDown()
+            fixture.close()
         }
     }
 

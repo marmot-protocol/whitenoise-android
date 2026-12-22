@@ -3,14 +3,14 @@ name: presentation-modal-syncdetails-stalled
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertVisible:
-    text: Details
+    text: Sync details
 - assertVisible:
-    text: This chat can’t catch up right now\. Messages may be delayed or missing\.
+    text: This device couldn’t catch up after several attempts\. The warning clears when it reaches a newer version of the group\.
 - assertVisible:
     text: This chat stopped syncing\. Messages you send will wait until it catches up\.
 - tapOn:
     text: Close
 - assertNotVisible:
-    text: Details
+    text: Sync details
 - assertVisible:
     id: presentation.complete

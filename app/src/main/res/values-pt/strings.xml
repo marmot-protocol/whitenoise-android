@@ -905,6 +905,7 @@
     <string name="toast_chat_still_loading">Esta conversa ainda está carregando. Tente de novo em instantes.</string>
     <string name="toast_send_membership_verifying">Verificando sua participação no grupo — sua mensagem não foi enviada. Ela ficou na caixa de texto; tente novamente em instantes.</string>
     <string name="notification_action_unlock_required">Desbloqueie o White Noise e tente novamente.</string>
+    <string name="notification_reply_saved_as_draft">Não enviada. A sua resposta está guardada como rascunho no chat.</string>
     <string name="notification_action_device_unlock_required">Desbloqueie o dispositivo e tente novamente.</string>
     <string name="notification_mark_read_app_unlock_required">Abra e desbloqueie o White Noise para marcar esta conversa como lida.</string>
     <string name="toast_reaction_failed">A reação falhou</string>
@@ -2271,8 +2272,9 @@
     <string name="group_recovery_review_invitation_from">Oferta de recuperação de %1$s</string>
     <string name="group_recovery_check_failed">Não foi possível verificar a recuperação do grupo. Tente novamente.</string>
     <string name="group_convergence_parked">Esta conversa parou de sincronizar. As mensagens que você enviar vão aguardar até ela se atualizar.</string>
-    <string name="group_sync_delayed">Esta conversa está atrasada. Novas mensagens podem demorar a chegar.</string>
+    <string name="group_sync_details">Detalhes da sincronização</string>
     <string name="group_sync_stalled">Esta conversa não consegue se atualizar agora. Mensagens podem atrasar ou estar faltando.</string>
+    <string name="group_sync_stalled_explanation">Este dispositivo não conseguiu se atualizar após várias tentativas. O aviso desaparece quando o dispositivo chega a uma versão mais recente do grupo.</string>
     <string name="group_sync_may_be_missing">Algumas mensagens desta conversa podem estar faltando.</string>
     <string name="group_convergence_retrying">Tentando novamente…</string>
     <string name="group_convergence_retry_still_parked">Esta conversa ainda não está sincronizando. Tente novamente mais tarde.</string>

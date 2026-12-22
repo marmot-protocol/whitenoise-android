@@ -60,6 +60,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.presentFailure
+import dev.ipf.whitenoise.android.state.timelineMayHaveRetentionExpiries
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.SameInstanceKey
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
@@ -81,6 +82,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerChrom
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerForwardActions
 import dev.ipf.whitenoise.android.ui.conversation.media.resolveAttachmentPresentation
 import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
+import dev.ipf.whitenoise.android.ui.conversation.timelineRetentionExpiries
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeSurface
 import dev.ipf.whitenoise.android.ui.settings.settingsCardMorph
 import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorder
@@ -113,9 +115,7 @@ internal fun rememberSharedMediaTilesState(
     val deletedMessageIds = controller.deletedMessageIds
     val pendingTimelineRemovedMessageIds = controller.pendingTimelineRemovedMessageIds
     val retentionExpiries =
-        remember(timeline) {
-            timeline.mapNotNull { it.record.retentionExpiresAt?.takeIf { expiry -> expiry > 0uL } }
-        }
+        remember(timeline) { timelineRetentionExpiries(timeline, controller.timelineMayHaveRetentionExpiries) }
     val nowSeconds = rememberForwardEligibilityNowSeconds(retentionExpiries)
     return key(
         controller,
@@ -682,7 +682,7 @@ internal fun FileLibraryRow(
                     scope.launch {
                         try {
                             handleLibraryFileTap(context, controller, row, openAttachment) {
-                                fetchFile(requireVerification = row.retainedLibraryFileBytes(controller) == null)
+                                fetchLibraryFileForOpen(context, controller, row)
                             }
                         } finally {
                             inFlight = false

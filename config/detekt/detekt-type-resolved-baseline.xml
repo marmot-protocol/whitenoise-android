@@ -7,7 +7,7 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <!-- MissingUseCall / CLOSED_EXPLICITLY (40): Closed on every path by a following use, a finally or the owning release path. -->
+    <!-- MissingUseCall / CLOSED_EXPLICITLY (39): Closed on every path by a following use, a finally or the owning release path. -->
     <ID>MissingUseCall:AgentActivityThreadParents.kt:openConversationWindow( account, group, ConversationOpenModeFfi.MESSAGE, id, 1u, CONVERSATION_WINDOW_DEFAULT_DEADLINE, )</ID>
     <ID>MissingUseCall:AgentAnswerAttribution.kt:subscribeMessages(account, group, null, listOf(AgentItemReader.REQUEST_KIND))</ID>
     <ID>MissingUseCall:AnimatedProfileAvatar.kt:groupDemand()</ID>
@@ -19,7 +19,6 @@
     <ID>MissingUseCall:AuditLogShare.kt:outputStream()</ID>
     <ID>MissingUseCall:ConversationCameraController.kt:ConversationCameraController$openFileDescriptor(outputs.video, "rwt")</ID>
     <ID>MissingUseCall:ConversationCameraController.kt:ConversationCameraController$openOutputStream(outputs.photo, "wt")</ID>
-    <ID>MissingUseCall:ConversationWidgets.kt:ConversationWidgets$openChatListWindow(account, ChatListViewFfi.CHATS, WIDGET_NATIVE_PAGE_SIZE)</ID>
     <ID>MissingUseCall:EditorSourceStore.kt:EditorSourceStore$openInputStream(uri)</ID>
     <ID>MissingUseCall:FileBackedComposerUpload.kt:stageFileUploadSources(attachments, stagingDirectory, maxCiphertextBytes)</ID>
     <ID>MissingUseCall:FileBackedPicks.kt:FileBackedPickBudget$StagedUploadSource(target, byteCount)</ID>
@@ -57,23 +56,18 @@
     <ID>MissingUseCall:DraftFileCopies.kt:DraftFileCopy$heldRevision()</ID>
     <ID>MissingUseCall:DraftFilesUpload.kt:exactInlineDraftRevision(account, group, retained)</ID>
     <ID>MissingUseCall:DraftSend.kt:saveDraftForSend(accountRef, selected, caption.orEmpty(), content.replyToMessageIdHex)</ID>
-    <!-- MissingUseCall / IN_MEMORY (7): Heap-only stream, reader or byte source whose close releases nothing. -->
+    <!-- MissingUseCall / IN_MEMORY (6): Heap-only stream, reader or byte source whose close releases nothing. -->
     <ID>MissingUseCall:AttachmentPlaintext.kt:BoundedPlaintextSink(expected = declared.toInt(), limit = limit.toInt(), cancellationCheck)</ID>
     <ID>MissingUseCall:AttachmentPlaintextResolver.kt:Bytes(outcome.bytes)</ID>
     <ID>MissingUseCall:GroupSvgPolicy.kt:GroupSvgPolicy$reader()</ID>
-    <ID>MissingUseCall:PdfXmpPacket.kt:StringReader(text)</ID>
     <ID>MissingUseCall:PersistentDisplayThumbnails.kt:PersistentDisplayThumbnails$DataInputStream(input)</ID>
     <ID>MissingUseCall:PersistentDisplayThumbnails.kt:PersistentDisplayThumbnails$DataOutputStream(output)</ID>
     <ID>MissingUseCall:VideoViewerControls.kt:Formatter()</ID>
-    <!-- MissingUseCall / LIFETIME_OWNER (37): Long-lived owner (remembered in Compose, a field, or process-wide) closed in onDispose, close or shutdown. -->
-    <ID>MissingUseCall:AndroidTtsSpeechEngine.kt:ThreadPoolExecutor(0, 1, HAND_OFF_IDLE_SECONDS, TimeUnit.SECONDS, LinkedBlockingQueue()) { task -&gt; Thread(task, "tts-hand-off").apply { isDaemon = true } }</ID>
+    <!-- MissingUseCall / LIFETIME_OWNER (31): Long-lived owner (remembered in Compose, a field, or process-wide) closed in onDispose, close or shutdown. -->
     <ID>MissingUseCall:ChatsScreen.kt:rememberGlobalAttachmentPager( appState, libraryAccount, libraryQuery, browsingAttachments &amp;&amp; !scopeUnresolved, searchViewport?.libraryExtent, )</ID>
     <ID>MissingUseCall:ComposerAttachmentShelf.kt:rememberComposerPdfPageRenderer()</ID>
     <ID>MissingUseCall:ComposerPdfShelfItem.kt:ComposerPdfPageRenderer(context)</ID>
     <ID>MissingUseCall:ConversationCameraController.kt:ConversationCameraController$start(mainExecutor) { event -&gt; when (event) { is VideoRecordEvent.Status -&gt; onSeconds(TimeUnit.NANOSECONDS.toSeconds(event.recordingStats.recordedDurationNanos)) is VideoRecordEvent.Finalize -&gt; finishRecording(event, onFinished) else -&gt; Unit } }</ID>
-    <ID>MissingUseCall:ConversationScreen.kt:NostrEventCardResolver( parentScope = scope, readCached = { references -&gt; appState.readCachedPublicEventCards(conversationAccountRef, references) }, refresh = { reference -&gt; appState.refreshPublicEventCard(conversationAccountRef, reference) }, refreshAuthor = { loaded -&gt; appState.refreshPublicEventCardAuthor(loaded) }, snapshots = controller.eventCardSnapshots, )</ID>
-    <ID>MissingUseCall:DictationDiagnostics.kt:DictationDiagnostics$DictationDiagnosticRecorder( DictationDiagnosticStore( File(context.noBackupFilesDir, "dictation-diagnostics"), AppRevision.SHORT_SHA, ), )</ID>
-    <ID>MissingUseCall:DmCreationDiagnostics.kt:DmCreationDiagnostics$DictationDiagnosticRecorder( DictationDiagnosticStore( File(context.noBackupFilesDir, "dm-create-diagnostics"), AppRevision.SHORT_SHA, filePrefix = "dm-create", ), )</ID>
     <ID>MissingUseCall:GlobalAttachmentLibraryHost.kt:rememberGlobalAttachmentOpener(appState, account, chats, library.items, viewInChat)</ID>
     <ID>MissingUseCall:GlobalAttachmentLibrarySession.kt:AccountAttachmentPager( reader = object : AccountAttachmentReader { /** Native async discovery is already off the host thread. */ override suspend fun page(cursor: AccountAttachmentCursor?): AccountAttachmentPageReadFfi { val limit = ACCOUNT_ATTACHMENT_PAGE_LIMIT return runtime.accountAttachmentHistoryPage(active, nativeQuery, limit, cursor) } /** The retained runtime and account are identical to the page owner. */ override suspend fun version() = runtime.accountAttachmentHistoryVersion(active) }, admits = query::admits, isCurrent = { appState.runtimeGeneration == generation &amp;&amp; appState.activeAccountRef == active }, resumeCount = extent?.resumeCount(query) ?: 0, )</ID>
     <ID>MissingUseCall:GlobalAttachmentOpeners.kt:GlobalAttachmentOpener(appState, active, context, scope, openFile, titleCopy)</ID>
@@ -89,10 +83,8 @@
     <ID>MissingUseCall:IsolatedMediaDecoder.kt:IsolatedMediaDecoder$IsolatedAutomaticAvTransport( context.applicationContext, "automatic_av", )</ID>
     <ID>MissingUseCall:IsolatedMediaDecoder.kt:IsolatedMediaDecoder$IsolatedMediaTransport( context.applicationContext, "images", MediaWorkerPool.DOMAIN_SPARES, liveLimit = MediaWorkerPool.MAX_LIVE_GENERATIONS, )</ID>
     <ID>MissingUseCall:IsolatedMediaTransport.kt:IsolatedMediaTransport$MediaSourceAccess(context)</ID>
-    <ID>MissingUseCall:MainActivity.kt:MainActivity$AndroidFramePerformanceReporter(window = window, emit = { operation, durationMs -&gt; window.decorView.post { frameCallbackGuard.runIfCurrent { owner -&gt; appState.recordHostPerformance( owner = owner, operation = operation, durationMs = durationMs, outcome = HostPerformanceOutcomeFfi.SUCCESS, ) } } })</ID>
     <ID>MissingUseCall:ManageStorageScreen.kt:ManageStorageController(appState.manageStorageAccess(), scope)</ID>
     <ID>MissingUseCall:ManageStorageScreen.kt:rememberManageStorageController( appState = appState, readUsage = isOverview, readKeepMedia = isOverview, readChats = readChats, )</ID>
-    <ID>MissingUseCall:MarmotClient.kt:MarmotClient$newWithConfiguration( rootPath = rootPath, relayUrls = relayUrls, options = MarmotOptions( deployment = marmotDeploymentWhiteNoise(), clientName = CLIENT_NAME, cursorPersistence = CursorPersistenceFfi.ADVANCE, attachmentAcquisitionMode = AttachmentAcquisitionModeFfi.HOST_MANAGED, moderationReportConfig = moderationReportConfig(), ), )</ID>
     <ID>MissingUseCall:MediaLibrary.kt:rememberGroupAttachmentPager(controller, appState)</ID>
     <ID>MissingUseCall:OfflineTranslatorClient.kt:ThreadPoolExecutor(2, 2, 30L, TimeUnit.SECONDS, ArrayBlockingQueue(2)) { operation -&gt; Thread(operation, "offline-translator-binder").apply { isDaemon = true } }</ID>
     <ID>MissingUseCall:PdfDocumentPages.kt:IsolatedMediaTransport( context.applicationContext, "documents", spares = 0, liveLimit = 1, )</ID>
@@ -103,11 +95,9 @@
     <ID>MissingUseCall:RawPcmOutput.kt:RawPcmOutput$RawSonicSegment(sampleRate, channels, requestedSpeed)</ID>
     <ID>MissingUseCall:StoredAttachmentRows.kt:rememberGlobalAttachmentOpener(appState, account, chats, shown, unavailable)</ID>
     <ID>MissingUseCall:StoredAttachmentsScreen.kt:StoredAttachmentsController(appState.manageStorageAccess(), scope, groupIdHex)</ID>
-    <!-- MissingUseCall / OWNED_ACROSS_DISPATCH (14): Fixed in this PR (#3718): opened through openOwnedAcrossDispatch or subscribeEventsOwned, which close an undelivered handle, the caller closes a delivered one. -->
-    <ID>MissingUseCall:AccountHistoryNoticeBanner.kt:subscribeEventsOwned()</ID>
+    <!-- MissingUseCall / OWNED_ACROSS_DISPATCH (12): Fixed in this PR (#3718): opened through openOwnedAcrossDispatch or subscribeEventsOwned, which close an undelivered handle, the caller closes a delivered one. -->
     <ID>MissingUseCall:AppStateAccountAttention.kt:subscribeAccountAttention()</ID>
     <ID>MissingUseCall:AppStateNotificationContent.kt:takeStartupReceiptSubscription(marmot)</ID>
-    <ID>MissingUseCall:BlockList.kt:subscribeBlockedUsers(account)</ID>
     <ID>MissingUseCall:ChatListLiveSubscriptions.kt:ChatListLiveSubscriptions.Companion$openChatListQueryWindow(account, query, CHAT_LIST_WINDOW_INITIAL_ROWS)</ID>
     <ID>MissingUseCall:ChatListLiveSubscriptions.kt:ChatListLiveSubscriptions.Companion$openChatListWindow(account, view, CHAT_LIST_WINDOW_INITIAL_ROWS)</ID>
     <ID>MissingUseCall:ChatListLiveSubscriptions.kt:ChatListLiveSubscriptions.Companion$openPresentedChatList(account, true)</ID>
@@ -118,18 +108,12 @@
     <ID>MissingUseCall:PollVotesSheet.kt:subscribeEventsOwned()</ID>
     <ID>MissingUseCall:RecipientUserSearch.kt:searchUsers( accountIdHex = activeAccountIdHex, query = query, radiusStart = USER_SEARCH_RADIUS_START, radiusEnd = USER_SEARCH_RADIUS_END, )</ID>
     <ID>MissingUseCall:RemoteSignerFlow.kt:AppRemoteSignerHost$nip46New(configJson)</ID>
-    <!-- MissingUseCall / OWNERSHIP_TRANSFER (77): The Closeable is returned, stored or passed to an owner that closes it (use, finally, NonCancellable release). -->
+    <!-- MissingUseCall / OWNERSHIP_TRANSFER (63): The Closeable is returned, stored or passed to an owner that closes it (use, finally, NonCancellable release). -->
     <ID>MissingUseCall:AppStateExternalSigners.kt:resumeOwnedRemoteSignerSession(runtime, accountRef)</ID>
     <ID>MissingUseCall:AppStateForwardTransport.kt:openNativeAttachment(request, maxBytes)</ID>
-    <ID>MissingUseCall:AttachmentControllerCache.kt:downloadAttachmentPlaintextSource( request = attachmentSourceRequest(account, messageIdHex, attachmentIndex), reference = reference, priority = priority, )</ID>
     <ID>MissingUseCall:AttachmentExternalOpen.kt:Bytes(resolveBytes())</ID>
-    <ID>MissingUseCall:AttachmentInstallerHandoffEffect.kt:downloadAttachmentPlaintextSource( request = request.transfer, reference = reference, priority = AttachmentDownloadPriority.Interactive, persistInteractiveIntent = false, )</ID>
     <ID>MissingUseCall:AttachmentPlaintextResolver.kt:acquireAttachmentPlaintextSource( cacheKey = cacheKey, request = request, priority = priority, persistInteractiveIntent = persistInteractiveIntent, demandIntent = demandIntent, diagnostics = diagnostics, openNative = openNative, ticket = ticket, )</ID>
     <ID>MissingUseCall:AttachmentPlaintextResolver.kt:loadAttachmentDiskPlaintext(cacheKey, cancellationCheck, onAcquired)</ID>
-    <ID>MissingUseCall:AttachmentPlaintextResolver.kt:openNativeAttachment(qualified, nativeReadBudget)</ID>
-    <ID>MissingUseCall:AttachmentPlaintextResolver.kt:recordAttachmentFetchOutcome { resolveAttachmentPlaintext( loadMemory = { val startedAtMs = diagnostics?.startSpan() measureHostPerformance(HostPerformanceOperationFfi.MEDIA_CACHE_READ) { withContext(Dispatchers.Main.immediate) { cachedMediaPlaintext(cacheKey) }.also { cached -&gt; diagnostics?.phase( phase = PerformancePhase.ATTACHMENT_MEMORY_LOOKUP, result = if (cached == null) PerformanceResult.PENDING else PerformanceResult.SUCCESS, layer = PerformanceLayer.STORAGE, durationMs = startedAtMs?.let { diagnostics.startSpan() - it } ?: 0L, ) } } }, loadDisk = { cancellationCheck, onAcquired -&gt; val startedAtMs = diagnostics?.startSpan() measureHostPerformance(HostPerformanceOperationFfi.MEDIA_CACHE_READ) { outgoingAttachmentCachePublications.await(cacheKey) loadAttachmentDiskPlaintext(cacheKey, cancellationCheck, onAcquired).also { cached -&gt; diagnostics?.phase( phase = PerformancePhase.ATTACHMENT_DISK_LOOKUP, result = if (cached == null) PerformanceResult.PENDING else PerformanceResult.SUCCESS, layer = PerformanceLayer.STORAGE, durationMs = startedAtMs?.let { diagnostics.startSpan() - it } ?: 0L, ) } } }, cacheMemory = { bytes -&gt; withContext(Dispatchers.Main.immediate) { cacheMediaPlaintext(cacheKey, bytes) } }, clearInteractiveIntent = { clearInteractiveAttachmentIntentAfterSuccess(request, priority, persistInteractiveIntent) }, loadNative = { openNative(request) }, preferNative = outgoingAttachmentCachePublications.isPending(cacheKey), loadMiss = { if (attachmentUserActions.admissible(cacheKey, ticket)) onCacheMiss() diagnostics?.phase( phase = PerformancePhase.ATTACHMENT_ACQUISITION_START, result = PerformanceResult.PENDING, layer = PerformanceLayer.MDK, ) measureHostPerformance(HostPerformanceOperationFfi.MEDIA_LOAD) { acquireAttachmentPlaintextSource( cacheKey = cacheKey, request = request, priority = priority, persistInteractiveIntent = persistInteractiveIntent, demandIntent = demandIntent, diagnostics = diagnostics, openNative = openNative, ticket = ticket, ) } }, ).also { diagnostics?.phase( phase = PerformancePhase.ATTACHMENT_PLAINTEXT_READY, layer = PerformanceLayer.STORAGE, ) } }</ID>
-    <ID>MissingUseCall:AttachmentPlaintextResolver.kt:resolveAttachmentPlaintext( loadMemory = { val startedAtMs = diagnostics?.startSpan() measureHostPerformance(HostPerformanceOperationFfi.MEDIA_CACHE_READ) { withContext(Dispatchers.Main.immediate) { cachedMediaPlaintext(cacheKey) }.also { cached -&gt; diagnostics?.phase( phase = PerformancePhase.ATTACHMENT_MEMORY_LOOKUP, result = if (cached == null) PerformanceResult.PENDING else PerformanceResult.SUCCESS, layer = PerformanceLayer.STORAGE, durationMs = startedAtMs?.let { diagnostics.startSpan() - it } ?: 0L, ) } } }, loadDisk = { cancellationCheck, onAcquired -&gt; val startedAtMs = diagnostics?.startSpan() measureHostPerformance(HostPerformanceOperationFfi.MEDIA_CACHE_READ) { outgoingAttachmentCachePublications.await(cacheKey) loadAttachmentDiskPlaintext(cacheKey, cancellationCheck, onAcquired).also { cached -&gt; diagnostics?.phase( phase = PerformancePhase.ATTACHMENT_DISK_LOOKUP, result = if (cached == null) PerformanceResult.PENDING else PerformanceResult.SUCCESS, layer = PerformanceLayer.STORAGE, durationMs = startedAtMs?.let { diagnostics.startSpan() - it } ?: 0L, ) } } }, cacheMemory = { bytes -&gt; withContext(Dispatchers.Main.immediate) { cacheMediaPlaintext(cacheKey, bytes) } }, clearInteractiveIntent = { clearInteractiveAttachmentIntentAfterSuccess(request, priority, persistInteractiveIntent) }, loadNative = { openNative(request) }, preferNative = outgoingAttachmentCachePublications.isPending(cacheKey), loadMiss = { if (attachmentUserActions.admissible(cacheKey, ticket)) onCacheMiss() diagnostics?.phase( phase = PerformancePhase.ATTACHMENT_ACQUISITION_START, result = PerformanceResult.PENDING, layer = PerformanceLayer.MDK, ) measureHostPerformance(HostPerformanceOperationFfi.MEDIA_LOAD) { acquireAttachmentPlaintextSource( cacheKey = cacheKey, request = request, priority = priority, persistInteractiveIntent = persistInteractiveIntent, demandIntent = demandIntent, diagnostics = diagnostics, openNative = openNative, ticket = ticket, ) } }, )</ID>
-    <ID>MissingUseCall:ComposerAttachmentShelf.kt:openInputStream(uri)</ID>
     <ID>MissingUseCall:ComposerDocumentReader.kt:Bytes(attachment.plaintext)</ID>
     <ID>MissingUseCall:ConversationAttachmentReader.kt:ConversationAttachmentReader$openInputStream(uri)</ID>
     <ID>MissingUseCall:ConversationLiveSubscriptions.kt:ConversationLiveSubscriptions.Companion$subscribeGroupState(account, groupIdHex)</ID>
@@ -153,7 +137,6 @@
     <ID>MissingUseCall:IsolatedAnimationSession.kt:IsolatedAnimationSession.Companion$openAdmitted(context, bytes, edge, lease, viewerOutput)</ID>
     <ID>MissingUseCall:IsolatedMediaDecoder.kt:IsolatedMediaDecoder$create(ctx, bytes, edge, decorative, waitForDecorativeAdmission)</ID>
     <ID>MissingUseCall:IsolatedMediaDecoder.kt:IsolatedMediaDecoder$createGroup(it, bytes, edge, demand)</ID>
-    <ID>MissingUseCall:IsolatedMediaDecoder.kt:IsolatedMediaDecoder$createViewer(context, bytes)</ID>
     <ID>MissingUseCall:IsolatedMediaDecoder.kt:IsolatedMediaDecoder$groupDemand()</ID>
     <ID>MissingUseCall:IsolatedMediaDecoder.kt:IsolatedMediaDecoder$openFile( context, file, wantVideo = false, wantAudio = true, lane = AvStreamLane.Analysis, )</ID>
     <ID>MissingUseCall:KeyFileExport.kt:openOutputStream(file.uri)</ID>
@@ -161,21 +144,16 @@
     <ID>MissingUseCall:LocalNotificationPresenter.kt:LocalNotificationPresenter$notificationEmojiArtwork(context, text, source)</ID>
     <ID>MissingUseCall:MediaCachePresentationSession.kt:openNativeAttachment(request, maxBytes)</ID>
     <ID>MissingUseCall:MediaFileAccess.kt:Bytes( controller .requestAttachmentTransfer( messageIdHex = messageIdHex, attachmentIndex = attachmentIndex, reference = reference, retainedPlaintext = retained, ).await(), )</ID>
-    <ID>MissingUseCall:MediaFileAccess.kt:downloadAttachmentSource( messageIdHex, attachmentIndex, reference, AttachmentDownloadPriority.Interactive, )</ID>
     <ID>MissingUseCall:MediaFileBubble.kt:attachmentSource(controller, messageIdHex, attachmentIndex, reference, mine)</ID>
-    <ID>MissingUseCall:MediaPreview.kt:openInputStream(uri)</ID>
     <ID>MissingUseCall:MediaSourceAccess.kt:MediaSourceAccess$own(ParcelFileDescriptor.dup(input.fileDescriptor))</ID>
     <ID>MissingUseCall:MediaSourceAccess.kt:MediaSourceAccess$own(ParcelFileDescriptor.dup(slice.fileDescriptor))</ID>
     <ID>MissingUseCall:MediaSourceAccess.kt:MediaSourceAccess$own(value)</ID>
-    <ID>MissingUseCall:MediaVideoCache.kt:downloadAttachmentSource( messageIdHex, attachmentIndex, resolvedReference, priority, )</ID>
-    <ID>MissingUseCall:MediaViewer.kt:attachmentSource( controller, request.messageIdHex, request.attachmentIndex, request.reference, request.mine, )</ID>
     <ID>MissingUseCall:MediaVoice.kt:downloadAttachmentSource(messageIdHex, attachmentIndex, reference, priority)</ID>
     <ID>MissingUseCall:MessageOutboundShare.kt:Bytes( checkNotNull(source.attachment.inMemoryBytes) { "Attachment is still uploading" }, )</ID>
     <ID>MissingUseCall:MessageOutboundShare.kt:Bytes(it)</ID>
     <ID>MissingUseCall:MessageOutboundShare.kt:attachmentSource( controller = controller, messageIdHex = messageIdHex, attachmentIndex = source.attachmentIndex, reference = source.reference, mine = mine, )</ID>
     <ID>MissingUseCall:MessageOutboundShare.kt:downloadAttachmentSource(messageIdHex, attachmentIndex, resolvedReference, priority)</ID>
     <ID>MissingUseCall:MessageOutboundShare.kt:outputStream()</ID>
-    <ID>MissingUseCall:NativeAttachmentLocalAccess.kt:NativeAttachmentLocalAccess$Lease(DiskByteCacheLease(file))</ID>
     <ID>MissingUseCall:NativeAttachmentLocalAccess.kt:NativeAttachmentLocalAccess$Oversized(declared, maxBytes)</ID>
     <ID>MissingUseCall:NativeAttachmentLocalAccess.kt:NativeAttachmentLocalAccess$materialize(asset, maxBytes)</ID>
     <ID>MissingUseCall:NativeAttachmentProgress.kt:openNativeAttachmentFeed(request, it)</ID>
@@ -219,8 +197,7 @@
     <ID>SuspendFunInFinallySection:NotificationDeliveryControllerModeSelection.kt:endDeliveryModeTransaction</ID>
     <ID>SuspendFunInFinallySection:NotificationDeliveryControllerModeSelection.kt:finishNotificationDeliveryModeTransaction</ID>
     <ID>SuspendFunInFinallySection:PhotoDraftStager.kt:PhotoDraftStager$releaseOwned</ID>
-    <!-- SuspendFunInFinallySection / INSIDE_NONCANCELLABLE (36): The flagged call is withContext(NonCancellable + dispatcher) itself or runs inside it, the rule does not recognise NonCancellable combined with a dispatcher. -->
-    <ID>SuspendFunInFinallySection:AccountHistoryNoticeBanner.kt:withContext</ID>
+    <!-- SuspendFunInFinallySection / INSIDE_NONCANCELLABLE (35): The flagged call is withContext(NonCancellable + dispatcher) itself or runs inside it, the rule does not recognise NonCancellable combined with a dispatcher. -->
     <ID>SuspendFunInFinallySection:AccountSetupClient.kt:MarmotAccountSetupClient$withContext</ID>
     <ID>SuspendFunInFinallySection:AppHostSettings.kt:AppHostSettings$withContext</ID>
     <ID>SuspendFunInFinallySection:AppRuntimeListenerTeardownOwner.kt:AppRuntimeListenerTeardownOwner$withContext</ID>
@@ -256,12 +233,12 @@
     <ID>SuspendFunInFinallySection:ShareShelfCommit.kt:withContext</ID>
     <ID>SuspendFunInFinallySection:TtsAutoReadContinuation.kt:TtsAutoReadContinuation$withContext</ID>
     <ID>SuspendFunInFinallySection:VoiceRecordingController.kt:VoiceRecordingController$withContext</ID>
-    <!-- SuspendFunSwallowedCancellation / DELIBERATE (5): Catches CancellationException on purpose and documents why (an explicit stop, a foreign fetch cancellation, its own timeout). -->
+    <!-- SuspendFunSwallowedCancellation / DELIBERATE (4): Catches CancellationException on purpose and documents why (an explicit stop, a foreign fetch cancellation, its own timeout). -->
     <ID>SuspendFunSwallowedCancellation:AttachmentDownloadJobRuns.kt:AttachmentDownloadJobRuns$catch (expectedCancellation: CancellationException) { // A cancelled shared fetch is terminal for this transfer. Only // cancellation of the Android run itself should skip jobFinished // and leave retry/notification ownership with the scheduler. currentCoroutineContext().ensureActive() }</ID>
     <ID>SuspendFunSwallowedCancellation:AttachmentDownloadWorker.kt:AttachmentDownloadWorker$catch (cancel: CancellationException) { // A cancelled shared fetch finishes this worker; scheduler cancellation propagates and retains intent. if (!currentCoroutineContext().isActive) { val reason = if (Build.VERSION.SDK_INT &gt;= Build.VERSION_CODES.S) stopReason.toString() else "unavailable" Log.w(TAG, "attachment_work_stopped reason=$reason run_attempt=$runAttemptCount") throw cancel } currentCoroutineContext().ensureActive() Log.w(TAG, "attachment_fetch_cancelled type=${cancel.javaClass.simpleName}") finishTransfer(intentStore, request, Result.failure()) }</ID>
     <ID>SuspendFunSwallowedCancellation:ConversationControllerOptimisticSend.kt:catch (cancel: CancellationException) { requireOptimisticSendNotCancelled(optimisticKey) throw cancel }</ID>
     <ID>SuspendFunSwallowedCancellation:RawAvPlaybackEngine.kt:RawAvPlaybackEngine$catch (_: CancellationException) { // Release revokes the worker and all callbacks. }</ID>
-    <!-- SuspendFunSwallowedCancellation / NONCANCELLABLE (17): Runs inside withContext(NonCancellable), so parent cancellation cannot arrive, best-effort cleanup steps must all run. -->
+    <!-- SuspendFunSwallowedCancellation / NONCANCELLABLE (16): Runs inside withContext(NonCancellable), so parent cancellation cannot arrive, best-effort cleanup steps must all run. -->
     <ID>SuspendFunSwallowedCancellation:AccountSetupRelayTimeout.kt:catch (expectedCleanupFailure: Exception) { if (originalFailure == null) throw expectedCleanupFailure originalFailure.addSuppressed(expectedCleanupFailure) null }</ID>
     <ID>SuspendFunSwallowedCancellation:AppReviewDemo.kt:AppReviewDemo$runCatching</ID>
     <ID>SuspendFunSwallowedCancellation:AppRuntimeListenerTeardownOwner.kt:AppRuntimeListenerTeardownOwner$runCatching</ID>
@@ -278,12 +255,12 @@
     <ID>SuspendFunSwallowedCancellation:NotificationReactionWorker.kt:NotificationReactionWorker$runCatching</ID>
     <ID>SuspendFunSwallowedCancellation:NotificationReactionWorker.kt:NotificationReactionWorker.Companion$runCatching</ID>
     <ID>SuspendFunSwallowedCancellation:TtsAutoReadContinuation.kt:TtsAutoReadContinuation$catch (_: Exception) { withContext(scope.coroutineContext + NonCancellable) { stopForGap(run) } }</ID>
-    <!-- SuspendFunSwallowedCancellation / RESULT_HANDOFF (6): The outcome, cancellation included, is captured on purpose and delivered to the owner that rethrows or settles it. -->
+    <!-- SuspendFunSwallowedCancellation / RESULT_HANDOFF (4): The outcome, cancellation included, is captured on purpose and delivered to the owner that rethrows or settles it. -->
     <ID>SuspendFunSwallowedCancellation:AvatarImageLoader.kt:AvatarImageLoader$runCatching</ID>
     <ID>SuspendFunSwallowedCancellation:BoundedInitialRead.kt:catch (cancel: java.util.concurrent.CancellationException) { withContext(NonCancellable) { abandonHandoff() } throw cancel }</ID>
     <ID>SuspendFunSwallowedCancellation:BoundedInitialRead.kt:catch (throwable: Throwable) { Result.failure(throwable) }</ID>
     <ID>SuspendFunSwallowedCancellation:NotificationDeliveryControllerPushClears.kt:runCatching</ID>
-    <!-- SuspendFunSwallowedCancellation / RETHROWN (155): Cancellation is rethrown, after cleanup or through getOrElse/onFailure, rethrowIfCancellation, getOrThrow or a handler that does, the rule only accepts an immediate rethrow. -->
+    <!-- SuspendFunSwallowedCancellation / RETHROWN (136): Cancellation is rethrown, after cleanup or through getOrElse/onFailure, rethrowIfCancellation, getOrThrow or a handler that does, the rule only accepts an immediate rethrow. -->
     <ID>SuspendFunSwallowedCancellation:AccountSetupClient.kt:MarmotAccountSetupClient$catch (expectedFailure: Exception) { failure = expectedFailure throw expectedFailure }</ID>
     <ID>SuspendFunSwallowedCancellation:AccountWipeAndSignOut.kt:catch (error: Exception) { rethrowIfCancellation(error) onUnconfirmed(error) }</ID>
     <ID>SuspendFunSwallowedCancellation:AppAttachmentDownloads.kt:AppAttachmentDownloads$catch (cancellation: CancellationException) { queueAttempt.cancel() throw cancellation }</ID>
@@ -292,7 +269,6 @@
     <ID>SuspendFunSwallowedCancellation:AppProfilePresentations.kt:AppProfilePresentations$catch (cancel: CancellationException) { hostAttempt.cancel() throw cancel }</ID>
     <ID>SuspendFunSwallowedCancellation:AppProfilePresentations.kt:AppProfilePresentations$runCatching</ID>
     <ID>SuspendFunSwallowedCancellation:AppProfileSignUp.kt:AppProfileSignUp$catch (error: Throwable) { rethrowIfCancellation(error) appState.presentFailure(R.string.toast_couldnt_create_identity, "IDENTITY_CREATE", error) }</ID>
-    <ID>SuspendFunSwallowedCancellation:AppReviewDemo.kt:AppReviewDemo$catch (_: CancellationException) { status = ReviewDemoStatus.Failed(stage, ReviewDemoProblem.Interrupted) }</ID>
     <ID>SuspendFunSwallowedCancellation:AppReviewDemo.kt:AppReviewDemo$catch (failure: Exception) { // Account activation can publish the selection before its post-activation refresh fails. if (backend.runtimeGeneration == generation &amp;&amp; backend.activeAccountRef == ref) { expectedActive = ref } throw failure }</ID>
     <ID>SuspendFunSwallowedCancellation:AppSelfUpdateDownloader.kt:AppSelfUpdateDownloader$catch (error: CancellationException) { AppSelfUpdateStorage.deleteFile(partial) AppSelfUpdateStorage.deleteFile(destination) throw error }</ID>
     <ID>SuspendFunSwallowedCancellation:AppState.kt:WhiteNoiseAppState$catch (cancel: CancellationException) { accountSwitchOutcome = HostPerformanceOutcomeFfi.CANCELLED throw cancel }</ID>
@@ -303,8 +279,6 @@
     <ID>SuspendFunSwallowedCancellation:AppState.kt:WhiteNoiseAppState$catch (error: Throwable) { val outcome = bootstrapFailureOutcome(error) recordHostPerformanceSince(HostPerformanceOperationFfi.RUNTIME_INIT, startedAtElapsedMs, outcome) throw error }</ID>
     <ID>SuspendFunSwallowedCancellation:AppStateAuditLogs.kt:runCatching</ID>
     <ID>SuspendFunSwallowedCancellation:AppStateConversationFixtureSeeding.kt:runCatching</ID>
-    <ID>SuspendFunSwallowedCancellation:AppStateForwarding.kt:catch (throwable: Throwable) { if (throwable is CancellationException) throw throwable if (firstFailure == null) firstFailure = throwable targetComplete = false }</ID>
-    <ID>SuspendFunSwallowedCancellation:AppStateKeyPackages.kt:runCatching</ID>
     <ID>SuspendFunSwallowedCancellation:AppUpdateAdmission.kt:AppUpdateAdmission$catch (error: Throwable) { flight.completeExceptionally(error) throw error }</ID>
     <ID>SuspendFunSwallowedCancellation:AppUpdateWorker.kt:AppUpdateWorker$catch (error: RuntimeException) { logRefreshFailure() resultForRefreshFailure(error) }</ID>
     <ID>SuspendFunSwallowedCancellation:AttachmentDownloadGate.kt:AttachmentDownloadGate$catch (cancellation: CancellationException) { synchronized(lock) { if (waiter.ownsPermit) { releaseLocked(waiter) } else { lane(waiter.priority).remove(waiter) keyedWaiters.unregister(waiter) } } throw cancellation }</ID>
@@ -335,7 +309,6 @@
     <ID>SuspendFunSwallowedCancellation:ConversationControllerReadState.kt:runCatching</ID>
     <ID>SuspendFunSwallowedCancellation:ConversationControllerReactions.kt:ConversationControllerReactions$catch (cancel: CancellationException) { recomputeReactions(optimisticReactionChanges.clearReactionIntent(optimisticId, target)) throw cancel }</ID>
     <ID>SuspendFunSwallowedCancellation:ConversationControllerRoster.kt:catch (cancel: CancellationException) { memberRosterRefreshGeneration.runIfCurrent(generation) { if (ownsCurrentMemberRead(generation, runtimeGeneration)) { memberRosterLoadTracker.restoreAfterCancellation() if (inviteAcceptanceResolutionPending) inviteAcceptanceResolutionState = GroupRosterLoadState.FAILED } } throw cancel }</ID>
-    <ID>SuspendFunSwallowedCancellation:ConversationControllerSend.kt:catch ( @Suppress("TooGenericExceptionCaught") failure: Throwable, ) { // Copied under the lock, before another send of this chat can clear the draft. if (failure !is CancellationException &amp;&amp; failure !is UnverifiedStoredDraftPdf &amp;&amp; !retained.isTransferCancelRequested ) { keepDraftFiles(account, retained) } throw failure }</ID>
     <ID>SuspendFunSwallowedCancellation:ConversationControllerSend.kt:catch ( @Suppress("TooGenericExceptionCaught") failure: Throwable, ) { withContext(controllerContext) { recordSendAdmissionFailure(optimisticKey, failure) } throw failure }</ID>
     <ID>SuspendFunSwallowedCancellation:ConversationControllerSend.kt:catch (throwable: Throwable) { // Presentation may still be parsing when this child // returns. Retire host cancellation before releasing // the commit lock if publication may have happened. recordSendAdmissionFailure(optimisticKey, throwable) sendTrace( trace, PerformancePhase.FFI_ERROR, durationMs = ffiStartMs?.let { traceNowMs() - it } ?: 0L, result = PerformanceResult.FAILURE, layer = PerformanceLayer.FFI, attempt = attempt, ) throw throwable }</ID>
     <ID>SuspendFunSwallowedCancellation:ConversationControllerSubscriptions.kt:catch (cancel: CancellationException) { timelineOpen.cancel() throw cancel }</ID>
@@ -352,8 +325,6 @@
     <ID>SuspendFunSwallowedCancellation:DiagnosticsScreen.kt:catch (throwable: Throwable) { // A re-key (account/runtime change) cancels this effect; let that // propagate instead of logging it as a stream failure. if (throwable is CancellationException) throw throwable entries = ( entries + DiagnosticLogEntry( text = "event stream failed: ${throwable.message ?: throwable.javaClass.simpleName}", ) ).takeLast(500) }</ID>
     <ID>SuspendFunSwallowedCancellation:DirectChatOpenAttempt.kt:catch (failure: Exception) { diagnosticAttempt?.failed(DmCreationPhase.EXISTING_LOOKUP, failure) if (failure is kotlinx.coroutines.CancellationException) { abandonCreateOpenTiming(ChatCreateOpenTiming.STAGE_CANCELLED) } throw failure }</ID>
     <ID>SuspendFunSwallowedCancellation:DirectChatResolution.kt:catch (cancel: CancellationException) { diagnosticAttempt?.failed(DmCreationPhase.EXISTING_LOOKUP, cancel) throw cancel }</ID>
-    <ID>SuspendFunSwallowedCancellation:DisappearingMessageSweepWorker.kt:DisappearingMessageSweepWorker$runCatching</ID>
-    <ID>SuspendFunSwallowedCancellation:DisappearingTimerSheet.kt:catch (interrupted: CancellationException) { // A gesture can interrupt hide(); leaving composition cancels this job and must not apply. if (!currentCoroutineContext().isActive) throw interrupted }</ID>
     <ID>SuspendFunSwallowedCancellation:DmCreationDiagnostics.kt:catch (cancelled: CancellationException) { failed(DmCreationPhase.OWNER, cancelled) throw cancelled }</ID>
     <ID>SuspendFunSwallowedCancellation:EmojiSetImages.kt:EmojiSetImages$catch (cancelled: CancellationException) { // A blocking native read can unwind after its tile already came back and found it Loading; the new // attempt restarts that tile's effect, and a tile still off screen loads when it returns. images.remove(shortcode) attempts[shortcode] = attempt(shortcode) + 1 throw cancelled }</ID>
     <ID>SuspendFunSwallowedCancellation:EmojiSetImages.kt:EmojiSetImages$catch (cancelled: CancellationException) { cover = null coverAttempt++ throw cancelled }</ID>
@@ -373,20 +344,11 @@
     <ID>SuspendFunSwallowedCancellation:ManageStorageController.kt:catch (_: CancellationException) { currentCoroutineContext().ensureActive() null }</ID>
     <ID>SuspendFunSwallowedCancellation:MediaImageBubbles.kt:catch (cancel: kotlinx.coroutines.CancellationException) { materializationIntent = materializationIntent.afterProducerCancellation(cancel) }</ID>
     <ID>SuspendFunSwallowedCancellation:MediaLibraryVoiceTab.kt:runCatching</ID>
-    <ID>SuspendFunSwallowedCancellation:MediaVideo.kt:catch (t: Throwable) { currentCoroutineContext().ensureActive() if (t is CancellationException) throw t markFailed(t) localFile = null }</ID>
-    <ID>SuspendFunSwallowedCancellation:MediaVideo.kt:runCatching</ID>
-    <ID>SuspendFunSwallowedCancellation:MediaVideoGridTile.kt:runCatching</ID>
-    <ID>SuspendFunSwallowedCancellation:MediaVideoViewer.kt:&lt;no name provided&gt;$catch (t: Throwable) { if (t is CancellationException) throw t localFile = null }</ID>
-    <ID>SuspendFunSwallowedCancellation:MediaVideoViewer.kt:catch (t: Throwable) { currentCoroutineContext().ensureActive() if (t is CancellationException) throw t playbackInvalidated = true }</ID>
-    <ID>SuspendFunSwallowedCancellation:MediaVideoViewer.kt:runCatching</ID>
-    <ID>SuspendFunSwallowedCancellation:MediaVoice.kt:runCatching</ID>
     <ID>SuspendFunSwallowedCancellation:MessageAttachmentSave.kt:runCatching</ID>
     <ID>SuspendFunSwallowedCancellation:MessageForwarding.kt:ForwardSession$catch (cancellation: CancellationException) { if (preparedMessages == null) transport.cancelStalledMaterializationBestEffort() _state.update { it.asCancelled() } clearSessionState(clearRetryState = true) throw cancellation }</ID>
     <ID>SuspendFunSwallowedCancellation:MessageOutboundShare.kt:catch (failure: Throwable) { staged.deletePlaintext() throw failure }</ID>
-    <ID>SuspendFunSwallowedCancellation:MessageOutboundShare.kt:catch (failure: Throwable) { withContext(NonCancellable + Dispatchers.IO) { protectedFiles.forEach { file -&gt; AttachmentPlaintextCache.unprotectPublicationFile(file) runCatching { file.delete() } } protectedFiles.clear() } throw failure }</ID>
     <ID>SuspendFunSwallowedCancellation:NativeAttachmentLocalAccess.kt:NativeAttachmentLocalAccess$catch (failure: Throwable) { acquired.forEach { it?.close() } throw failure }</ID>
     <ID>SuspendFunSwallowedCancellation:DirectChatOpenAttempt.kt:catch (error: Throwable) { val committedGroupId = createdGroupIdAfterProjectionUnavailable(error) if (committedGroupId == null) diagnosticAttempt?.failed(DmCreationPhase.CREATE, error) if (error is kotlinx.coroutines.CancellationException) { abandonCreateOpenTiming(ChatCreateOpenTiming.STAGE_CANCELLED) throw error } committedGroupId?.also { diagnosticAttempt?.record(DmCreationPhase.CREATE, DmCreationOutcome.SUCCESS) diagnosticAttempt?.failed(DmCreationPhase.PROJECTION, error) markCreateOpenStage(ChatCreateOpenTiming.STAGE_MDK_CREATE_RETURN) } ?: run { abandonCreateOpenTiming(ChatCreateOpenTiming.STAGE_CREATE_FAILED) return StartChatAttemptResult.Failed( startChatErrorUiState( npub = npub, progressHex = progressHex, error = error, recipientName = recipientName, invitationRecipientName = invitationRecipientName, displayName = displayName, ), ) } }</ID>
-    <ID>SuspendFunSwallowedCancellation:NewGroupSetupScreen.kt:catch (cancelled: CancellationException) { diagnostic.failed(DmCreationPhase.OWNER, cancelled) if (owner.isCurrent()) appState.abandonGroupCreateTiming(ChatCreateOpenTiming.STAGE_CANCELLED) throw cancelled }</ID>
     <ID>SuspendFunSwallowedCancellation:NewMessageRecipientPreparation.kt:catch (_: CancellationException) { currentCoroutineContext().ensureActive() null }</ID>
     <ID>SuspendFunSwallowedCancellation:NewMessageRecipientPreparation.kt:catch (cancelled: CancellationException) { attempt?.failed(phase, cancelled) throw cancelled }</ID>
     <ID>SuspendFunSwallowedCancellation:NostrEventCardResolver.kt:NostrEventCardResolver$catch (cancelled: CancellationException) { batch.forEach { (_, deferred) -&gt; deferred.cancel(cancelled) } throw cancelled }</ID>
@@ -418,7 +380,6 @@
     <ID>SuspendFunSwallowedCancellation:ShareChatPickerBack.kt:catch (e: CancellationException) { currentOnCancel() throw e }</ID>
     <ID>SuspendFunSwallowedCancellation:SharedPhotoSelection.kt:catch (failure: Exception) { // A photo removed while it was read usually fails its read; report it as unavailable so it is deselected. val settled = failure is CancellationException || failure is SharedPhotosUnavailableException throw sharedPhotosFailure(failure, if (settled) null else unavailable(), photos) }</ID>
     <ID>SuspendFunSwallowedCancellation:SignUpController.kt:SignUpController$catch (cancelled: CancellationException) { // Interrupted native transactions must never automatically repeat after runtime shutdown. stage = SignUpStage.OwnerChanged throw cancelled }</ID>
-    <ID>SuspendFunSwallowedCancellation:SingleFlight.kt:SingleFlight$catch (throwable: Throwable) { shared.completeExceptionally(throwable) throw throwable }</ID>
     <ID>SuspendFunSwallowedCancellation:StartupPerformanceDiagnostics.kt:StartupPerformanceDiagnostics$runCatching</ID>
     <ID>SuspendFunSwallowedCancellation:StickerConversationActions.kt:catch (throwable: Throwable) { rethrowIfCancellation(throwable) appState.presentFailure( R.string.sticker_send_failed, "STICKER_SEND", throwable, stickerFailureDetail(throwable), ) false }</ID>
     <ID>SuspendFunSwallowedCancellation:StickerSheet.kt:catch (throwable: Throwable) { rethrowIfCancellation(throwable) throwable }</ID>
@@ -435,9 +396,9 @@
     <ID>SuspendFunSwallowedCancellation:VoicePlaybackController.kt:VoicePlaybackController$catch (cancelled: CancellationException) { prepared?.runCatching { release() } // The serializer keeps newer plays out until this returns and no player is adopted, // so the route listener is ours; the loading UI is ours only while it shows this session. noisyListener.disarm() if (_state.value.sessionId == sessionId) _state.value = PlaybackState() throw cancelled }</ID>
     <ID>SuspendFunSwallowedCancellation:VoiceRecordingController.kt:VoiceRecordingController$catch (c: CancellationException) { cleanupFailedStart(r) throw c }</ID>
     <ID>SuspendFunSwallowedCancellation:ZapstoreAppSelfUpdateFlow.kt:ZapstoreAppSelfUpdateFlow$runCatching</ID>
-    <!-- SuspendFunSwallowedCancellation / TERMINAL (4): Last step of a job whose scope only its own owner cancels, nothing stateful follows the catch. -->
+    <!-- SuspendFunSwallowedCancellation / TERMINAL (3): Last step of a job whose scope only its own owner cancels, nothing stateful follows the catch. -->
+    <ID>SuspendFunSwallowedCancellation:AppReviewDemo.kt:AppReviewDemo$catch (_: CancellationException) { status = ReviewDemoStatus.Failed(stage, ReviewDemoProblem.Interrupted) }</ID>
     <ID>SuspendFunSwallowedCancellation:BoundedInitialRead.kt:SingleFlightBoundedInitialResourceRead$runCatching</ID>
-    <ID>SuspendFunSwallowedCancellation:ConversationVoiceAutoplayChain.kt:runCatching</ID>
     <ID>SuspendFunSwallowedCancellation:NotificationGroupDismissReceiver.kt:NotificationGroupDismissReceiver$catch (_: RuntimeException) { // A platform failure cannot crash an otherwise healthy notification process. }</ID>
   </CurrentIssues>
 </SmellBaseline>

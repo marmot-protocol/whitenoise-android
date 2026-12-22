@@ -53,7 +53,6 @@ internal fun ChatListBatchCommand.labelResource(): Int =
     }
 
 /** Recovery retains the captured scope even when a mutation removes every selected filtered row. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ChatListBatchDialog(
     request: PendingChatListBatch,
@@ -118,7 +117,6 @@ internal fun ChatListBatchDialog(
 }
 
 /** Stateless rendering permits exact failure/progress visual and accessibility coverage. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun ChatListBatchStatusDialog(
     command: ChatListBatchCommand,
@@ -175,7 +173,7 @@ internal fun ChatListBatchStatusDialog(
 
 /** Recovery stays in the list after filtering removes selected rows; ordinary success has no surface. */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming", "LongParameterList", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 internal fun ChatListBatchRecoveryControls(
     command: ChatListBatchCommand,

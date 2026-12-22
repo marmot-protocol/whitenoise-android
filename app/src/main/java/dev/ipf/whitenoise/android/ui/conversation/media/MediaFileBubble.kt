@@ -232,19 +232,21 @@ internal fun MediaFileBubble(
         val canDispatch = appState.attachmentOpens.captureDispatchGuard(request)
         AttachmentOpenTrace.phase(request, AttachmentOpenPhase.MaterializationStarted)
         openRequested = true
+        var acquiredFile: java.io.File? = null
         try {
             val removalFence = captureAttachmentRemovalFence(messageIdHex, reference.ciphertextSha256)
             val file =
                 materializePersistedAttachmentOpen(
                     materialize = {
-                        materializeMediaFile(
-                            context = context,
-                            controller = controller,
-                            messageIdHex = messageIdHex,
-                            attachmentIndex = attachmentIndex,
-                            reference = reference,
-                            mine = mine,
-                        )
+                        acquireMediaFileForExternalOpenOrNull(
+                            context,
+                            controller,
+                            messageIdHex,
+                            attachmentIndex,
+                            reference,
+                            mine,
+                            removalFence,
+                        )?.also { acquiredFile = it }
                     },
                     durableAvailabilityExpected = reference.sourceEpoch != 0uL,
                     awaitNextDurableAvailability = {
@@ -331,27 +333,20 @@ internal fun MediaFileBubble(
                     "attachment_open_outcome=${resolvedOpenResult.name}",
                 )
             }
-            when (resolvedOpenResult) {
-                OpenAttachmentResult.Opened -> Unit
-                OpenAttachmentResult.DestinationNotVisible -> Unit
-                OpenAttachmentResult.SaveOnly -> appState.present(R.string.verified_attachment_save_only)
-                OpenAttachmentResult.NoHandler -> appState.present(noOpenAppMessage)
-                OpenAttachmentResult.NoInstaller -> appState.present(noInstallerMessage)
-                OpenAttachmentResult.InstallPermissionDenied,
-                OpenAttachmentResult.InstallPermissionRequired,
-                -> appState.present(installPermissionDeniedMessage)
-                OpenAttachmentResult.InstallPermissionUnavailable -> {
-                    appState.present(installPermissionUnavailableMessage, copyable = true)
-                }
-                OpenAttachmentResult.InstallUnsupported -> appState.present(installUnsupportedMessage)
-                OpenAttachmentResult.InvalidPackage -> appState.present(invalidPackageMessage)
-                OpenAttachmentResult.MissingArtifact,
-                OpenAttachmentResult.SecurityFailure,
-                OpenAttachmentResult.Error,
-                -> appState.present(couldntOpenMessage, copyable = true)
-            }
+            presentBubbleOpenOutcome(
+                appState = appState,
+                result = resolvedOpenResult,
+                noOpenAppMessage = noOpenAppMessage,
+                noInstallerMessage = noInstallerMessage,
+                installPermissionDeniedMessage = installPermissionDeniedMessage,
+                installPermissionUnavailableMessage = installPermissionUnavailableMessage,
+                installUnsupportedMessage = installUnsupportedMessage,
+                invalidPackageMessage = invalidPackageMessage,
+                couldntOpenMessage = couldntOpenMessage,
+            )
             AttachmentOpenTrace.finish(request, resolvedOpenResult.name.lowercase(java.util.Locale.ROOT))
         } finally {
+            acquiredFile.releaseHandoffIfUndispatched()
             openRequested = false
         }
     }

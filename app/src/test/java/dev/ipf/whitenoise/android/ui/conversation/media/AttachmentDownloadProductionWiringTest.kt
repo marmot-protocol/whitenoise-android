@@ -162,7 +162,7 @@ class AttachmentDownloadProductionWiringTest {
         val file = source("MediaFileBubble.kt").normalized()
 
         assertFalse("materializeMediaFileOrNotify(" in file)
-        assertTrue("materialize = { materializeMediaFile(" in file)
+        assertTrue("materialize = { acquireMediaFileForExternalOpenOrNull(" in file)
         assertTrue("awaitNextDurableAvailability = { controller.awaitNextAttachmentAvailability(" in file)
         assertTrue("awaitDurableWorkFinished = { controller.attachmentTransferRequest(" in file)
         assertTrue("attachmentDownloadWorkState(context, transfer)" in file)

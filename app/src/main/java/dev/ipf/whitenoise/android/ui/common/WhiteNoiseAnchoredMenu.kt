@@ -37,7 +37,6 @@ import kotlin.math.roundToInt
 
 /** Expressive anchored commands; optional focus leaves a held native row pointer with its original owner. */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("LongParameterList")
 @Composable
 internal fun WhiteNoiseAnchoredMenu(
     expanded: Boolean,

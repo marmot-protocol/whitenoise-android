@@ -7,20 +7,23 @@ name: presentation-modal-trust-peer
 - tapOn:
     text: "Review"
 - assertVisible:
-    text: "I verified this"
     id: "confirmation.confirm"
+    containsChild:
+      text: "^I verified this$"
 - tapOn:
     id: "confirmation.cancel"
 - assertNotVisible:
-    text: "I verified this"
     id: "confirmation.confirm"
+    containsChild:
+      text: "^I verified this$"
 - assertVisible:
     text: "Review"
 - tapOn:
     text: "Review"
 - assertVisible:
-    text: "I verified this"
     id: "confirmation.confirm"
+    containsChild:
+      text: "^I verified this$"
 - tapOn:
     id: "confirmation.confirm"
 - assertVisible:

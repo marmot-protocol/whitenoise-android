@@ -402,7 +402,6 @@ internal fun ContactPickerScreen(
 
 /** Keep the same lazy list and selection while its account's trusted references refresh. */
 @Composable
-@Suppress("FunctionNaming")
 private fun ContactPickerList(
     appState: WhiteNoiseAppState,
     listState: LazyListState,
@@ -421,7 +420,6 @@ private fun ContactPickerList(
 
 /** Hosts the contact picker's QR scanner with lifecycle, account, and latest-scan guards. */
 @Composable
-@Suppress("FunctionNaming")
 private fun ContactPickerQrScanner(
     showScanner: Boolean,
     appState: WhiteNoiseAppState,

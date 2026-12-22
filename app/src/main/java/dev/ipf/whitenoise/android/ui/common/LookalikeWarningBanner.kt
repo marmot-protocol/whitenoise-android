@@ -22,7 +22,6 @@ internal const val LOOKALIKE_WARNING_DISMISS_TAG = "lookalike-warning-dismiss"
  * Monochrome Material 3 callout warning that an unknown sender's profile resembles an existing
  * trusted contact while using a different public key. Caution-level warnings offer a local Dismiss action.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun LookalikeWarningBanner(
     match: LookalikeMatch,

@@ -64,11 +64,16 @@ internal suspend fun WhiteNoiseAppState.runRetentionSweep(
     handledGroupIdHex: String? = null,
 ): RetentionSweepGroupOutcomeFfi? {
     val report =
-        runCatchingCancellable { marmotIo { sweepExpiredRetention(accountRef, nowMillis.toULong()) } }
-            .onFailure {
-                retentionWakes.pruneFailed(accountRef)
-                appStateDebug(it) { "retention sweep failed acct=${accountRef.take(8)}: ${it.readableMessage()}" }
-            }.getOrNull()
+        runCatchingCancellable {
+            try {
+                marmotIo { sweepExpiredRetention(accountRef, nowMillis.toULong()) }
+            } finally {
+                withContext(NonCancellable) { requestAttachmentRemovalDrain(accountRef) }
+            }
+        }.onFailure {
+            retentionWakes.pruneFailed(accountRef)
+            appStateDebug(it) { "retention sweep failed acct=${accountRef.take(8)}: ${it.readableMessage()}" }
+        }.getOrNull()
             ?: return null
     if (report.groups.any { it.status == RetentionSweepStatusFfi.FAILED }) retentionWakes.pruneFailed(accountRef)
     retentionWakes.invalidate()

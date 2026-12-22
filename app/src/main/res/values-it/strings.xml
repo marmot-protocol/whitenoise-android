@@ -905,6 +905,7 @@
     <string name="toast_chat_still_loading">Questa chat si sta ancora caricando. Riprova tra un attimo.</string>
     <string name="toast_send_membership_verifying">Verifica dell’appartenenza al gruppo — il messaggio non è stato inviato. È rimasto nella casella; riprova tra un istante.</string>
     <string name="notification_action_unlock_required">Sblocca White Noise e riprova.</string>
+    <string name="notification_reply_saved_as_draft">Non inviata. La tua risposta è salvata come bozza nella chat.</string>
     <string name="notification_action_device_unlock_required">Sblocca il dispositivo e riprova.</string>
     <string name="notification_mark_read_app_unlock_required">Apri e sblocca White Noise per contrassegnare questa chat come letta.</string>
     <string name="toast_reaction_failed">La reazione è fallita</string>
@@ -2271,8 +2272,9 @@
     <string name="group_recovery_review_invitation_from">Offerta di recupero da %1$s</string>
     <string name="group_recovery_check_failed">Impossibile verificare il recupero del gruppo. Riprova.</string>
     <string name="group_convergence_parked">Questa chat ha smesso di sincronizzarsi. I messaggi che invii resteranno in attesa finché non si aggiorna.</string>
-    <string name="group_sync_delayed">Questa chat è in ritardo. I nuovi messaggi potrebbero arrivare in ritardo.</string>
+    <string name="group_sync_details">Dettagli della sincronizzazione</string>
     <string name="group_sync_stalled">Questa chat non riesce ad aggiornarsi al momento. I messaggi potrebbero essere in ritardo o mancanti.</string>
+    <string name="group_sync_stalled_explanation">Questo dispositivo non è riuscito ad aggiornarsi dopo diversi tentativi. L’avviso scompare quando il dispositivo raggiunge una versione più recente del gruppo.</string>
     <string name="group_sync_may_be_missing">Alcuni messaggi in questa chat potrebbero mancare.</string>
     <string name="group_convergence_retrying">Nuovo tentativo…</string>
     <string name="group_convergence_retry_still_parked">Questa chat ancora non si sincronizza. Riprova più tardi.</string>

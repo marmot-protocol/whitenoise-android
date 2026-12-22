@@ -8,11 +8,19 @@ internal fun WhiteNoiseAppState.pickerSnapshot(prep: PreparedAccountSessionActiv
     return latestPickerProfiles(snapshot)
 }
 
-/** Drops the previous account's in-memory media, caches and notification settings at publication. */
+/** Drops the previous account's in-memory media, caches, handoffs and notification settings at publication. */
 internal fun WhiteNoiseAppState.clearPreviousAccountState(preserveRetainedAccountRef: String? = null) {
+    attachmentHandoffs.retireAccountsExcept(preserveRetainedAccountRef)
     clearInMemoryMediaCaches(preserveRetainedAccountRef = preserveRetainedAccountRef)
     clearCrossAccountCaches(interactiveSwitch = true)
     notificationDelivery.localNotificationSettings = null
+}
+
+/** Retires prior-account handoffs and clears in-memory and cross-account caches when activating a new identity. */
+internal fun WhiteNoiseAppState.clearStateForCreatedIdentity(newAccountRef: String) {
+    attachmentHandoffs.retireAccountsExcept(newAccountRef)
+    clearInMemoryMediaCaches()
+    clearCrossAccountCaches()
 }
 
 /** An authoritative profile edit can land while rows, avatars or shortcut removal are pending. */

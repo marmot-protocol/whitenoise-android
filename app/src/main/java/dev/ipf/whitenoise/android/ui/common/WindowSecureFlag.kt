@@ -167,7 +167,6 @@ private fun View.releaseSecretSurfaceProtection() {
  * Compose host's parent: the host view resets its own autofill importance when it attaches, and both settings apply
  * to every descendant.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SecretSurfaceProtection() {
     val composeView = LocalView.current
@@ -179,7 +178,6 @@ internal fun SecretSurfaceProtection() {
 }
 
 /** Applies both [WindowSecureFlag] and [SecretSurfaceProtection] for a secret-bearing surface. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SecureSecretSurface() {
     WindowSecureFlag()

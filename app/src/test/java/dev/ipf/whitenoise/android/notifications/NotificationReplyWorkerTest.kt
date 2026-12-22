@@ -16,6 +16,7 @@ import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.audio.awaitSignal
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
+import dev.ipf.whitenoise.android.state.handoffDraftRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -80,6 +81,7 @@ class NotificationReplyWorkerTest {
                     sendFailure?.let { throw it }
                     LocalSendAcceptanceFfi(token, sendSummary.messageIds.firstOrNull().orEmpty())
                 },
+                messageDraftRepository = handoffDraftRepository(),
             )
         workerContext = NotificationWorkerTestApplication(realContext, fixture.appState)
     }
@@ -249,7 +251,7 @@ class NotificationReplyWorkerTest {
             assertEquals(Result.failure(), pumpingMainLooper { worker.doWork() })
             val store = NotificationReplyCompletionStore.create(realContext)
             val key = NotificationReplyWorker.notificationReplyCompletionKey(workId)
-            assertEquals(NotificationReplyAbandonedOutcome.Failure, store.abandonedOutcome(key))
+            assertEquals(NotificationReplyAbandonedOutcome.DraftPending, store.abandonedOutcome(key))
             assertEquals(0, fixture.sendTextCalls.get())
         }
 
@@ -279,7 +281,7 @@ class NotificationReplyWorkerTest {
             assertEquals(0, fixture.sendTextCalls.get())
             assertEquals(
                 "giving up must persist a durable failure marker for crash recovery",
-                NotificationReplyAbandonedOutcome.Failure,
+                NotificationReplyAbandonedOutcome.DraftPending,
                 NotificationReplyCompletionStore
                     .create(realContext)
                     .abandonedOutcome(NotificationReplyWorker.notificationReplyCompletionKey(workId)),
@@ -357,7 +359,7 @@ class NotificationReplyWorkerTest {
 
             assertEquals(listOf(Result.retry(), Result.retry(), Result.failure()), results)
             assertEquals(
-                NotificationReplyAbandonedOutcome.Failure,
+                NotificationReplyAbandonedOutcome.DraftPending,
                 NotificationReplyCompletionStore
                     .create(realContext)
                     .abandonedOutcome(NotificationReplyWorker.notificationReplyCompletionKey(workId)),

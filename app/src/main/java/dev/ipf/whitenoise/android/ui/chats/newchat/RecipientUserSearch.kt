@@ -149,7 +149,6 @@ internal suspend fun <T : AutoCloseable, R> withClosedRecipientSearchSubscriptio
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-@Suppress("FunctionNaming")
 internal fun UserSearchStatusRow(
     @StringRes messageRes: Int,
     showProgress: Boolean = false,

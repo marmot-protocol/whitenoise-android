@@ -646,8 +646,8 @@ internal fun ConversationScreen(
     /** Records the first visible frame after a recovery projection for diagnostics. */
     @Composable
     fun recoveryFirstFrameEffect() {
-        LaunchedEffect(controller, controller.recoveryProjectionGeneration, renderedTimeline) {
-            val generation = controller.recoveryProjectionGeneration
+        val generation = controller.recoveryProjectionGeneration
+        LaunchedEffect(controller, generation, renderedTimeline.takeIf { generation > 0L }) {
             if (generation > 0L) {
                 withFrameNanos { }
                 appState.recoveryDiagnostics.recordFirstVisibleFrame(generation)
@@ -658,13 +658,12 @@ internal fun ConversationScreen(
 
     /** Captures the logical first visible message against the latest filtered timeline. */
     fun currentScrollAnchor(): ConversationScrollAnchor {
-        val liveRenderedTimeline = controller.timeline.filter(::conversationTimelineRowVisible)
+        val rows = visibleConversationTimeline(controller.timeline, controller.timelineMayContainHiddenRows)
         return conversationScrollAnchor(
             listState = listState,
+            renderedTimeline = rows,
+            trailingRowCount = controller.conversationTrailingRowCount(rows.size),
             timelineViewport = timelineViewport,
-            renderedItemIds = liveRenderedTimeline.map { it.presentationId },
-            renderedMessageIds = liveRenderedTimeline.map { it.record.messageIdHex },
-            trailingRowCount = controller.conversationTrailingRowCount(liveRenderedTimeline.size),
         )
     }
 
@@ -728,10 +727,12 @@ internal fun ConversationScreen(
     viewportEvidenceEffect()
 
     messageDragSelection.messageDragSelectionEffects(selectionTimeline)
+    val selectionMode = presentationState.hasSelectedMessages
+    val activeSelectionTimeline = selectionTimeline.takeIf { selectionMode }
     LaunchedEffect(
         controller,
         selectedMessages,
-        selectionTimeline,
+        activeSelectionTimeline,
         eligibilityNowSeconds,
         controller.deletedMessageIds,
         controller.pendingTimelineRemovedMessageIds,
@@ -743,14 +744,13 @@ internal fun ConversationScreen(
         observeBatchSelectionCache(
             controller = controller,
             selectedMessages = selectedMessages,
-            timeline = selectionTimeline,
+            timeline = activeSelectionTimeline,
             pendingTimelineRemovedMessageIds = pendingTimelineRemovals,
             eligibilityNowSeconds = eligibilityNowSeconds,
             mediaCacheRevisionState = mediaCacheRevisionState,
             actionStates = batchActionStates,
         )
     }
-    val selectionMode = presentationState.hasSelectedMessages
     LaunchedEffect(selectionMode) {
         if (selectionMode) clearTextSelection()
         if (!selectionMode) clearBatchSelectionOverlays(batchActionStates, batchDeleteStates)
@@ -799,26 +799,27 @@ internal fun ConversationScreen(
 
     /** Resolves a saved logical anchor after current header and error rows. */
     fun resolveScrollAnchorIndex(anchor: ConversationScrollAnchor): Int? {
-        val liveRenderedTimeline = controller.timeline.filter(::conversationTimelineRowVisible)
+        val rows = visibleConversationTimeline(controller.timeline, controller.timelineMayContainHiddenRows)
         val timelineIndex =
             anchor.messageId
                 ?.takeIf { it.isNotBlank() }
-                ?.let { messageId -> liveRenderedTimeline.indexOfFirst { it.record.messageIdHex == messageId } }
+                ?.let { messageId -> rows.indexOfFirst { it.record.messageIdHex == messageId } }
                 ?.takeIf { it >= 0 }
                 ?: anchor.itemId
-                    ?.let { itemId -> liveRenderedTimeline.indexOfFirst { it.presentationId == itemId } }
+                    ?.let { itemId -> rows.indexOfFirst { it.presentationId == itemId } }
                     ?.takeIf { it >= 0 }
                 ?: return null
         return conversationTimelineListIndex(
             timelineIndex = timelineIndex,
-            timelineSize = liveRenderedTimeline.size,
-            trailingRowCount = controller.conversationTrailingRowCount(liveRenderedTimeline.size),
+            timelineSize = rows.size,
+            trailingRowCount = controller.conversationTrailingRowCount(rows.size),
         )
     }
 
     /** Reads near-bottom from the live rows, so a settle never sees stale derived state. */
     fun liveNearBottom(): Boolean {
-        val liveRenderedSize = controller.timeline.count(::conversationTimelineRowVisible)
+        val rows = visibleConversationTimeline(controller.timeline, controller.timelineMayContainHiddenRows)
+        val liveRenderedSize = rows.size
         return isNearBottom(
             listState = listState,
             timelineViewport = timelineViewport,
@@ -1451,16 +1452,13 @@ internal fun ConversationScreen(
     searchBackAndPagingEffects()
     val entryUnreadDividerRetiredState = remember(entryUnreadSessionIdentity) { mutableStateOf(false) }
     var entryUnreadDividerRetired by entryUnreadDividerRetiredState
-    LaunchedEffect(controller, entryFirstUnreadMessageId, controller.timeline) {
-        if (hasSentMessageAfterUnreadBoundary(controller.timeline, entryFirstUnreadMessageId)) {
-            entryUnreadDividerRetired = true
-        }
-    }
+    EntryUnreadDividerRetirementEffect(controller, entryFirstUnreadMessageId, entryUnreadDividerRetiredState)
     var unreadDivergenceLogged by remember(controller) { mutableStateOf(false) }
 
     /** Reports unread-count divergence once per controller and re-anchors the transcript across keyboard changes. */
     val unreadReportAndImeReanchorEffects: @Composable () -> Unit = {
-        LaunchedEffect(controller, initialTimelineAnchored, controller.timeline.size) {
+        val divergenceKey = controller.timeline.size.takeIf { !unreadDivergenceLogged }
+        LaunchedEffect(controller, initialTimelineAnchored, divergenceKey) {
             if (!initialTimelineAnchored || unreadDivergenceLogged || controller.timeline.isEmpty()) {
                 return@LaunchedEffect
             }

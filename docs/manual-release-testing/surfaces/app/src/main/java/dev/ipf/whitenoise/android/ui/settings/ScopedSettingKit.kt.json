@@ -144,32 +144,6 @@
           "SET-106",
           "SET-124"
         ]
-      },
-      {
-        "surface": "R.string.setting_reset_to_default_cd",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
-        "anchor": "R.string.setting_reset_to_default_cd",
-        "test_ids": [
-          "SET-124"
-        ]
-      },
-      {
-        "surface": "R.string.setting_on",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
-        "anchor": "R.string.setting_on",
-        "test_ids": [
-          "SET-120",
-          "SET-124"
-        ]
-      },
-      {
-        "surface": "R.string.setting_off",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
-        "anchor": "R.string.setting_off",
-        "test_ids": [
-          "SET-120",
-          "SET-124"
-        ]
       }
     ]
   },

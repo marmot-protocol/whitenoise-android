@@ -518,6 +518,28 @@ class AppPerformanceHotPathCoverageTest {
         )
     }
 
+    /** Conversation scroll-anchor capture, index resolution, and near-bottom avoid full-timeline ID copies. */
+    @Test
+    fun conversationScrollAnchorReusesVisibleTimelineWithoutEagerIdCopies() {
+        val conversationScreen =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
+        val scrollAnchor = conversationScreen.functionBody("currentScrollAnchor")
+        assertTrue(
+            "currentScrollAnchor must reuse visibleConversationTimeline without eager ID list maps",
+            "visibleConversationTimeline(" in scrollAnchor &&
+                ".map {" !in scrollAnchor &&
+                ".filter(" !in scrollAnchor,
+        )
+        assertTrue(
+            "resolveScrollAnchorIndex must reuse visibleConversationTimeline",
+            "visibleConversationTimeline(" in conversationScreen.functionBody("resolveScrollAnchorIndex"),
+        )
+        assertTrue(
+            "liveNearBottom must reuse visibleConversationTimeline",
+            "visibleConversationTimeline(" in conversationScreen.functionBody("liveNearBottom"),
+        )
+    }
+
     /** Guards collapse reactivity, diagnostics gating, pull reset, selection animation, and date rollover. */
     @Test
     fun reviewRegressionGuardsHold() {

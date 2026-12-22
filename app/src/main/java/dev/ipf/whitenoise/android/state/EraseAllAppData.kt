@@ -146,8 +146,9 @@ internal fun WhiteNoiseAppState.forgetEraseAllFinishing() {
  * drops the mark because the user is directed to Android Settings to finish.
  */
 internal suspend fun WhiteNoiseAppState.finishErasingDevice(clear: (suspend () -> DeviceEraseResult)? = null) =
-    runCatchingCancellable { clear?.invoke() ?: clearAndroidAppData(appContext) }
-        .getOrDefault(DeviceEraseResult.Refused)
+    runCatchingCancellable {
+        withAttachmentRemovalErasePaused { clear?.invoke() ?: clearAndroidAppData(appContext) }
+    }.getOrDefault(DeviceEraseResult.Refused)
         .also { result ->
             if (result == DeviceEraseResult.Refused) forgetEraseAllFinishing()
         }

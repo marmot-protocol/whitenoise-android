@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaFileTransferControlFfi
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
+import dev.ipf.whitenoise.android.media.AttachmentBodyFence
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
 import dev.ipf.whitenoise.android.ui.conversation.media.closeQuietly
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -106,6 +107,9 @@ internal class RetainedMediaUpload(
     // Private copies of this send's stored draft files, by draft id, taken once an upload from the draft failed.
     private var draftCopies: Map<String, StagedUploadSource> = emptyMap()
     private var stagedSourcesReleased = false
+
+    /** Captured before upload work and retained through accepted-send projection handoff. */
+    var bodyPublicationToken: AttachmentBodyFence.Token? = null
     var localAcceptance: SendSummaryFfi? = null
     var recoveredWithoutUpload: Boolean = false
     var acceptedPending: Boolean = false

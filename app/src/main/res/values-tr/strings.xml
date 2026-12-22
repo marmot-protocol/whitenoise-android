@@ -903,6 +903,7 @@
     <string name="toast_chat_still_loading">Bu sohbet hâlâ yükleniyor. Birazdan yeniden deneyin.</string>
     <string name="toast_send_membership_verifying">Grup üyeliğin doğrulanıyor — mesajın gönderilmedi. Metin kutusunda saklandı; birazdan tekrar dene.</string>
     <string name="notification_action_unlock_required">White Noise kilidini açıp tekrar deneyin.</string>
+    <string name="notification_reply_saved_as_draft">Gönderilmedi. Yanıtınız sohbette taslak olarak kaydedildi.</string>
     <string name="notification_action_device_unlock_required">Cihazının kilidini aç ve tekrar dene.</string>
     <string name="notification_mark_read_app_unlock_required">Bu sohbeti okundu olarak işaretlemek için White Noise’u aç ve kilidini kaldır.</string>
     <string name="toast_reaction_failed">Tepki başarısız oldu</string>
@@ -2263,8 +2264,9 @@
     <string name="group_recovery_review_invitation_from">%1$s kişisinin kurtarma teklifi</string>
     <string name="group_recovery_check_failed">Grup kurtarma denetlenemedi. Tekrar deneyin.</string>
     <string name="group_convergence_parked">Bu sohbetin eşitlenmesi durdu. Gönderdiğiniz mesajlar sohbet güncellenene kadar bekleyecek.</string>
-    <string name="group_sync_delayed">Bu sohbet geride kaldı. Yeni mesajlar gecikebilir.</string>
+    <string name="group_sync_details">Senkronizasyon ayrıntıları</string>
     <string name="group_sync_stalled">Bu sohbet şu anda güncellenemiyor. Mesajlar gecikebilir veya eksik olabilir.</string>
+    <string name="group_sync_stalled_explanation">Bu cihaz birkaç denemeden sonra sohbeti güncelleyemedi. Cihaz grubun daha yeni bir sürümüne geçtiğinde uyarı kaybolur.</string>
     <string name="group_sync_may_be_missing">Bu sohbetteki bazı mesajlar eksik olabilir.</string>
     <string name="group_convergence_retrying">Yeniden deneniyor…</string>
     <string name="group_convergence_retry_still_parked">Bu sohbet hâlâ eşitlenmiyor. Daha sonra tekrar deneyin.</string>

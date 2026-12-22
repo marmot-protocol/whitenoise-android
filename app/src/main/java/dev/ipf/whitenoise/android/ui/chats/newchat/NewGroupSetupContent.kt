@@ -19,11 +19,14 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +66,7 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsSection
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsRouteClick
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** Current group form rendering; native work and draft ownership remain in NewGroupSetupScreen. */
@@ -80,6 +84,7 @@ internal data class NewGroupSetupPresentation(
     val emojiOpen: Boolean,
     val recoveryRecipient: String? = null,
     val hasUnacceptedFailure: Boolean = false,
+    val activeAccountIdHex: String? = null,
 )
 
 /** Existing owner callbacks for editing and submitting the native group draft. */
@@ -90,6 +95,7 @@ internal data class NewGroupSetupActions(
     val retention: () -> Unit,
     val emoji: () -> Unit,
     val removeFailedRecipient: () -> Unit = {},
+    val setInitialAdmin: (String, Boolean) -> Unit = { _, _ -> },
 )
 
 /** Start with the essential fields and reveal any existing draft customization on entry. */
@@ -105,9 +111,7 @@ internal fun NewGroupSetupContent(
     var customize by rememberSaveable {
         mutableStateOf(draft.description.text.isNotBlank() || draft.imageDraft != null || draft.imageNeedsReselection)
     }
-    LaunchedEffect(draft.imageNeedsReselection) {
-        if (draft.imageNeedsReselection) customize = true
-    }
+    LaunchedEffect(draft.imageNeedsReselection) { if (draft.imageNeedsReselection) customize = true }
     SettingsScaffold(
         topBarActions = { StartingAccountIndicator(startingAs) },
         title = stringResource(R.string.group_setup_title),
@@ -182,7 +186,8 @@ internal fun NewGroupSetupContent(
                     SettingsSection(pluralStringResource(R.plurals.group_setup_selected_members, count, count))
                 }
                 itemsIndexed(state.members, key = { _, person -> person.candidate.accountIdHex }) { index, person ->
-                    GroupCreationPersonRow(person, index, state.members.size, selected = null)
+                    val role = groupSetupMemberRoleContent(person, draft, state, actions)
+                    GroupCreationPersonRow(person, index, state.members.size, selected = null, secondaryContent = role)
                 }
             } else {
                 item {
@@ -330,7 +335,6 @@ private fun GroupSetupPhotoStatus(
 
 /** Placeholder for an unnamed group with no chosen photo. */
 @Composable
-@Suppress("FunctionNaming")
 private fun GroupSetupEmptyAvatar(photoDescription: String) {
     Surface(
         shape = androidx.compose.foundation.shape.CircleShape,
@@ -426,7 +430,6 @@ internal fun GroupCreationBottomAction(
 
 /** Pre-creation recovery never offers founding-member edits once a canonical group exists. */
 @Composable
-@Suppress("FunctionNaming")
 private fun GroupSetupRecovery(
     state: NewGroupSetupPresentation,
     actions: NewGroupSetupActions,
@@ -451,6 +454,45 @@ private fun GroupSetupRecovery(
             modifier = Modifier.fillMaxWidth().testTag("group_setup.editMembers"),
         ) {
             Text(stringResource(R.string.group_create_edit_members))
+        }
+    }
+}
+
+/** Returns the per-member initial co-admin switch slot, or null for the group creator. */
+private fun groupSetupMemberRoleContent(
+    person: NewMessagePerson,
+    draft: NewGroupDraft,
+    state: NewGroupSetupPresentation,
+    actions: NewGroupSetupActions,
+): (@Composable () -> Unit)? {
+    val candidateHex = canonicalMemberHex(person.candidate.accountIdHex)
+    val creatorKey = state.activeAccountIdHex?.let(::canonicalMemberHex)
+    if (creatorKey != null && candidateHex == creatorKey) return null
+    val enabled = state.detailsEditable
+    return {
+        CompositionLocalProvider(
+            LocalContentColor provides
+                if (enabled) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                },
+            LocalTextStyle provides MaterialTheme.typography.bodyLarge,
+        ) {
+            Box(
+                Modifier
+                    .padding(top = Dimens.spaceXxs)
+                    .testTag("group_setup.admin.${person.candidate.accountIdHex}"),
+            ) {
+                SelectedMemberRoleControl(
+                    name = person.candidate.displayName,
+                    admin = candidateHex in draft.initialAdminIds,
+                    enabled = enabled,
+                    compact = false,
+                    inset = 0.dp,
+                    onChange = { actions.setInitialAdmin(person.candidate.accountIdHex, it) },
+                )
+            }
         }
     }
 }

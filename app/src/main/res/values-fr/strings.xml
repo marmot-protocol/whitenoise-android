@@ -905,6 +905,7 @@
     <string name="toast_chat_still_loading">Cette discussion est encore en cours de chargement. Réessayez dans un instant.</string>
     <string name="toast_send_membership_verifying">Vérification de votre appartenance au groupe — votre message n’a pas été envoyé. Il est conservé dans le champ ; réessayez dans un instant.</string>
     <string name="notification_action_unlock_required">Déverrouillez White Noise et réessayez.</string>
+    <string name="notification_reply_saved_as_draft">Non envoyée. Votre réponse est enregistrée comme brouillon dans la discussion.</string>
     <string name="notification_action_device_unlock_required">Déverrouillez votre appareil et réessayez.</string>
     <string name="notification_mark_read_app_unlock_required">Ouvrez et déverrouillez White Noise pour marquer cette conversation comme lue.</string>
     <string name="toast_reaction_failed">La réaction a échoué</string>
@@ -2271,8 +2272,9 @@
     <string name="group_recovery_review_invitation_from">Offre de récupération de %1$s</string>
     <string name="group_recovery_check_failed">Impossible de vérifier la récupération du groupe. Réessayez.</string>
     <string name="group_convergence_parked">Cette discussion ne se synchronise plus. Les messages que vous envoyez attendront qu’elle soit à jour.</string>
-    <string name="group_sync_delayed">Cette discussion est en retard. Les nouveaux messages peuvent être retardés.</string>
+    <string name="group_sync_details">Détails de synchronisation</string>
     <string name="group_sync_stalled">Cette discussion ne peut pas se mettre à jour pour le moment. Des messages peuvent être retardés ou manquants.</string>
+    <string name="group_sync_stalled_explanation">Cet appareil n’a pas réussi à se mettre à jour après plusieurs tentatives. L’avertissement disparaît quand l’appareil atteint une version plus récente du groupe.</string>
     <string name="group_sync_may_be_missing">Certains messages de cette discussion peuvent manquer.</string>
     <string name="group_convergence_retrying">Nouvelle tentative…</string>
     <string name="group_convergence_retry_still_parked">Cette discussion ne se synchronise toujours pas. Réessayez plus tard.</string>

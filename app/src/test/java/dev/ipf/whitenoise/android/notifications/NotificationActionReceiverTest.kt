@@ -19,7 +19,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -268,11 +267,11 @@ class NotificationActionReceiverTest {
         }
 
     /**
-     * Under app lock a reply is refused before its text is read, whatever its length, so an over-limit
-     * reply gets the lock's refusal rather than a length notice that would require reading it while locked.
+     * Under App Lock a refused reply is read so that it can be kept as a draft (#5977). An over-limit one is still
+     * never stored, and its notice names the length, because unlocking would not make it sendable.
      */
     @Test
-    fun anOverLimitReplyUnderAppLockIsRefusedUnreadAndNotQueued() =
+    fun anOverLimitReplyUnderAppLockIsRefusedForItsLengthAndNotQueued() =
         runTest {
             application.appState.setAppLockScreenVisibleForTest(true)
             val action = testNotificationAction(NotificationActionKind.REPLY)
@@ -281,8 +280,14 @@ class NotificationActionReceiverTest {
 
             dispatch(intent)
 
+            val notice = application.getString(R.string.toast_message_too_long)
+            // The card restore retries in real time before the toast, so wait off the virtual clock.
+            pumpingMainLooper {
+                withTimeout(10_000L) {
+                    while (ShadowToast.getTextOfLatestToast() != notice) delay(10L)
+                }
+            }
             assertEquals(0, replyWorkCount())
-            assertNotEquals(application.getString(R.string.toast_message_too_long), ShadowToast.getTextOfLatestToast())
         }
 
     @Test

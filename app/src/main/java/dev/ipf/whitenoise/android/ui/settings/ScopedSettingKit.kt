@@ -8,7 +8,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import dev.ipf.whitenoise.android.R
@@ -23,10 +22,10 @@ import dev.ipf.whitenoise.android.state.settingForDevice
 import dev.ipf.whitenoise.android.state.toggleSetting
 import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
 
-/** The test tag of the separate reset-to-default action row underneath a boolean scoped switch tagged [rowTag]. */
+/** The test tag of the reset-to-default button inside a boolean scoped switch row tagged [rowTag]. */
 internal fun scopedSettingResetTag(rowTag: String): String = "$rowTag.reset"
 
-/** State for a direct boolean scoped setting rendered as a one-tap switch with a separate reset action. */
+/** State for a direct boolean scoped setting rendered as a one-tap switch with an in-row reset button. */
 internal class ScopedBooleanSwitchState(
     val checked: Boolean,
     val parentValue: Boolean,
@@ -75,7 +74,7 @@ internal fun <T : Any> ScopedSettingSpec<T>.rowState(
 
 /**
  * Adds a scoped setting row to a [SettingsGroup]. Direct boolean settings render as a full-row one-tap switch
- * with a separate reset-to-default action underneath while overridden; other settings render as a link row.
+ * with a compact reset-to-default button beside the switch while overridden; other settings render as a link row.
  */
 internal fun SettingsGroupScope.scopedSettingRow(
     state: ScopedSettingRowState,
@@ -90,7 +89,10 @@ internal fun SettingsGroupScope.scopedSettingRow(
     }
 }
 
-/** A direct on/off scoped setting: one-tap full-row switch, plus a separate reset row underneath when overridden. */
+/**
+ * A direct on/off scoped setting: one-tap full-row switch. While overridden, a compact reset button sits
+ * just before the switch as its own click target, so restoring the default never toggles the value.
+ */
 private fun SettingsGroupScope.scopedBooleanSwitchRows(
     state: ScopedSettingRowState,
     toggle: ScopedBooleanSwitchState,
@@ -124,28 +126,8 @@ private fun SettingsGroupScope.scopedBooleanSwitchRows(
             enabled = toggle.enabled,
             modifier = Modifier.testTag(tag).semantics { stateDescription = spokenState },
             leading = { SettingsLeadingIcon(spec.icon) },
+            trailingAction = if (state.setHere) ({ ScopedResetButton(state, toggle, tag) }) else null,
         )
-    }
-    if (state.setHere) {
-        row("${spec.key.id}.reset") { context ->
-            val defaultTitle = scopedDefaultTitle(state.level)
-            val parentLabel = stringResource(if (toggle.parentValue) R.string.setting_on else R.string.setting_off)
-            val settingTitle = stringResource(spec.title)
-            val resetDescription =
-                stringResource(R.string.setting_reset_to_default_cd, defaultTitle, settingTitle, parentLabel)
-            SettingsAction(
-                context = context,
-                title = defaultTitle,
-                subtitle = parentLabel,
-                onClick = toggle.onResetToDefault,
-                enabled = toggle.enabled,
-                modifier =
-                    Modifier
-                        .testTag(scopedSettingResetTag(tag))
-                        .semantics { contentDescription = resetDescription },
-                leading = { SettingsLeadingIcon(spec.resetIcon) },
-            )
-        }
     }
 }
 

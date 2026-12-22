@@ -37,7 +37,6 @@ import dev.ipf.whitenoise.android.ui.common.followedPersonBadgeSize
  * neither marker is cut by it; when both are shown the pin moves to the top corner.
  */
 @Composable
-@Suppress("FunctionNaming", "LongParameterList")
 internal fun ChatRowAvatar(
     appState: WhiteNoiseAppState,
     item: ChatListItem,
@@ -77,7 +76,6 @@ internal fun ChatRowAvatar(
  * it moves to the top corner.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun ChatRowAvatarMarkers(
     followedAccount: String?,
     pinned: Boolean,
@@ -112,7 +110,6 @@ internal val CHAT_ROW_AVATAR_SIZE = 52.dp
  * The picture a chat row draws for [item], shared by every surface that lists chats. [followedAccount] is the direct
  * chat's peer, as public-key hex, for the followed-person badge; a caller whose avatar is clipped draws it outside.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ChatListItemAvatar(
     item: ChatListItem,
@@ -174,7 +171,6 @@ internal fun chatListItemFollowedPeer(
 ): String? = chatListItemAvatarAccount(item)?.takeIf { item.isDm() && accountRef == activeAccountRef }
 
 /** Decoration follows the engine's typed attachment kind; text remains the production projected preview. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun PinnedBadge(modifier: Modifier = Modifier) {
     Icon(
