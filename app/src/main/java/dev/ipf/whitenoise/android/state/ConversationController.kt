@@ -563,12 +563,12 @@ class ConversationController(
 
     internal fun pendingEditKey(token: String): String = "${conversationAccountRef.orEmpty()}|${group.groupIdHex}|$token"
 
-    /** Set when the user has tapped Edit on a kind-9 they sent — the composer
-     * banner reflects this and the next [send] routes through [editMessage]
-     * instead of producing a new chat. Cleared on submit, cancel, or
-     * navigation away. */
+    internal val unsavedEdits = ConversationUnsavedEdits()
     internal var editSessionRevision = 0L
-    var editingMessageId by mutableStateOf<String?>(null)
+
+    /** Set when the user has tapped Edit on a kind-9 they sent. The composer banner reflects
+     * this and [send] calls [editMessage]. Cleared on submit, cancel, or navigation away. */
+    var editingMessageId by unsavedEdits::messageId
 
     fun beginMessageEdit(messageId: String) {
         if (editingMessageId != messageId) cancelMessageEdit()

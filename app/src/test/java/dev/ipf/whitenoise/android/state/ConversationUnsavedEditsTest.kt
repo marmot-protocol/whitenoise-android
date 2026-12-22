@@ -1,0 +1,71 @@
+package dev.ipf.whitenoise.android.state
+
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** The composer replaced by a new one, as after the lock, over the edits its controller keeps. */
+@RunWith(RobolectricTestRunner::class)
+class ConversationUnsavedEditsTest {
+    private val edits = ConversationUnsavedEdits()
+
+    /** Only the edit in progress continues. The ordinary draft stays separate and returns when that edit ends. */
+    @Test fun aNewComposerContinuesTheEditAndKeepsTheOrdinaryDraft() {
+        edits.messageId = "one"
+        composer().apply {
+            beginEdit("one", "First")
+            updateValueFromUser(TextFieldValue("First, revised", TextRange(5), composition = TextRange(0, 5)))
+        }
+        val remounted = composer()
+        remounted.beginEdit("one", "First")
+        assertEquals(TextFieldValue("First, revised", TextRange(5)), remounted.valueState.value)
+        remounted.finishEdit()
+        assertEquals(DRAFT, remounted.valueState.value)
+        assertEquals("the returning draft is not a revision", "First, revised", edits.messageRevision("one")?.text)
+    }
+
+    /** Moving to another message drops the first revision, for the new edit and for a later return to the first. */
+    @Test fun aDifferentEditDropsTheRevision() {
+        edits.messageId = "one"
+        val composer = composer()
+        composer.beginEdit("one", "First")
+        composer.updateValueFromUser(TextFieldValue("First, revised"))
+        edits.messageId = "two"
+        composer.beginEdit("two", "Second")
+        assertEquals("Second", composer.valueState.value.text)
+        edits.messageId = "one"
+        composer.beginEdit("one", "First")
+        assertEquals("First", composer.valueState.value.text)
+    }
+
+    /** Typing that lands after the edit was sent or cancelled, before the composer left edit mode, is not kept. */
+    @Test fun typingAfterTheEditEndedIsNotKept() {
+        edits.messageId = "one"
+        val composer = composer()
+        composer.beginEdit("one", "First")
+        edits.messageId = null
+        composer.updateValueFromUser(TextFieldValue("Too late"))
+        edits.messageId = "one"
+        assertNull(edits.messageRevision("one"))
+    }
+
+    /** Reopening the mounted editor keeps its opened values, so another admin's change is not mistaken for ours. */
+    @Test fun anOpenGroupEditKeepsTheValuesItOpenedWith() {
+        val opened = conversationTimelineTestGroup().copy(description = "Opened")
+        val draft = GroupEditDraft(opened)
+        assertEquals("Opened", draft.openedDescription)
+        assertEquals("Opened", draft.description.text.toString())
+    }
+
+    /** A composer over the same kept edits, starting from the ordinary draft. */
+    private fun composer() = ComposerTextState(DRAFT, unsavedEdits = edits)
+
+    private companion object {
+        val DRAFT = TextFieldValue("Ordinary draft", TextRange(3))
+    }
+}

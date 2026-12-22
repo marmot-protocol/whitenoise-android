@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
@@ -41,7 +40,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import dev.ipf.marmotkit.AppGroupRecordFfi
@@ -57,6 +55,7 @@ import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.ScopedGroupImageMutation
 import dev.ipf.whitenoise.android.state.StalenessGuard
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.openGroupEdit
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.IMAGE_DOCUMENT_MIME_TYPES
@@ -136,20 +135,9 @@ internal fun GroupEditScreen(
             val available = !appState.signOutInProgress && !appState.wipeInProgress
             return imageOwner.isCurrent(imageOwnerEpoch) && ownsController && ownsSession && available
         }
-        // Key only on the group id, not on name/description: the group-state
-        // subscription can converge a backend update (another admin's edit, a
-        // kind-1210 row) while this screen is open, and re-keying on those values
-        // would re-init the fields and discard the user's in-progress edit. State
-        // resets only when navigating to a different group. (CodeRabbit, #512.)
-        val name =
-            rememberSaveable(controller.group.groupIdHex, saver = TextFieldState.Saver) {
-                TextFieldState(controller.group.name, initialSelection = TextRange.Zero)
-            }
-        val description = remember(controller.group.groupIdHex) { TextFieldState(controller.group.description) }
-        // The values the editor opened with: a field the user left alone is not sent, even when
-        // another admin changes it while the editor is open (#3704).
-        val openedName = rememberSaveable(controller.group.groupIdHex) { controller.group.name }
-        val openedDescription = rememberSaveable(controller.group.groupIdHex) { controller.group.description }
+        val draft = remember(controller) { controller.openGroupEdit() }
+        val name = draft.name
+        val description = draft.description
         var showEmojiPicker by rememberSaveable(controller.group.groupIdHex) { mutableStateOf(false) }
         val nameEmojiAnchor = rememberEmojiSheetFieldAnchor()
         var showImageSearch by remember { mutableStateOf(false) }
@@ -232,8 +220,8 @@ internal fun GroupEditScreen(
                         controller.updateGroupProfile(
                             name.text.toString(),
                             description.text.toString(),
-                            openedName,
-                            openedDescription,
+                            draft.openedName,
+                            draft.openedDescription,
                         )
                     if (saved) onBack()
                 } finally {
