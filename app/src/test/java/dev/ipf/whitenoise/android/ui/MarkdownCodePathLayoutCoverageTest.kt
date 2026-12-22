@@ -11,11 +11,13 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
@@ -131,6 +133,31 @@ class MarkdownCodePathLayoutCoverageTest {
         scrollToEnd(content)
     }
 
+    /** The scrolled leaf reaches both block edges while the first and last glyphs keep their resting inset. */
+    @Test fun scrollingUsesTheWholeBlockAndCarriesBothInsets() {
+        val content = "directory/".repeat(16) + "ending.md"
+        render(MarkdownBlockFfi.CodeBlock(MarkdownCodeBlockKindFfi.FENCED, "", content))
+        val block = composeRule.onNodeWithTag("markdown-code-block").fetchSemanticsNode().boundsInWindow
+        val leaf = requireNotNull(coordinates)
+        val text = requireNotNull(layout)
+        assertEquals(block.left + 12f, leaf.localToWindow(text.getBoundingBox(0).topLeft).x, 0.1f)
+
+        val range = horizontalRange(content)
+        composeRule.onNodeWithText(content).performSemanticsAction(SemanticsActions.ScrollBy) { action ->
+            assertTrue(action(range.maxValue() / 2f, 0f))
+        }
+        composeRule.waitForIdle()
+        val middle = leaf.boundsInWindow()
+        assertEquals(block.left, middle.left, 0.1f)
+        assertEquals(block.right, middle.right, 0.1f)
+
+        scrollToEnd(content)
+        val lastGlyph = leaf.localToWindow(text.getBoundingBox(content.lastIndex).center)
+        val end = leaf.boundsInWindow()
+        assertEquals(block.right - 12f, end.right, 0.1f)
+        assertTrue(end.contains(lastGlyph))
+    }
+
     /** Horizontal placement changes must update both native-selection hits and spoken-word geometry. */
     @Test fun scrolledCodeUsesTheSameAuthoredOffsetForSelectionAndSpeech() {
         val content = "directory/" + "long_filename_".repeat(20) + "ending.md"
@@ -162,8 +189,9 @@ class MarkdownCodePathLayoutCoverageTest {
             val localEdge = placed.windowToLocal(visible.centerLeft)
             val edgeOffset = measured.getOffsetForPosition(localEdge)
             assertTrue("The visible left edge must be past the original source start", edgeOffset > 0)
+            val visibleWordOffset = (edgeOffset until content.length).first { !content[it].isWhitespace() }
             assertEquals(
-                measured.getWordBoundary(edgeOffset),
+                measured.getWordBoundary(visibleWordOffset),
                 textSelectionSeedRange(
                     listOf(SelectableTextLayout(Any(), measured, placed)),
                     visible.centerLeft.copy(x = visible.left - 30f),
@@ -206,7 +234,7 @@ class MarkdownCodePathLayoutCoverageTest {
                     selection = controller
                     MarkdownMessageBody(
                         document = MarkdownDocumentFfi(listOf(block), false, byteArrayOf()),
-                        modifier = Modifier.width(240.dp),
+                        modifier = Modifier.width(240.dp).testTag("markdown-code-block"),
                         onSelectableTextLayoutChanged = { key, measured, placed ->
                             controller.selectableTextLayoutReporter(key, measured, placed)
                             if (measured != null && placed != null) {
