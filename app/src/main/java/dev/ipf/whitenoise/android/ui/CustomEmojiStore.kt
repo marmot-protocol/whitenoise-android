@@ -280,24 +280,42 @@ internal class CustomEmojiStore(
     ): ImageBitmap? {
         synchronized(cacheLock) { artworkCache.get(cacheKey) }?.let { return it }
         val capturedTrimGen = trimGeneration.get()
-        return decodeSemaphore.withPermit {
-            synchronized(cacheLock) { artworkCache.get(cacheKey) }?.let { return@withPermit it }
-            val stillLive = synchronized(cacheLock) { cacheKey in liveCacheKeys }
-            if (!stillLive) return@withPermit null
-            val decoded =
-                withContext(Dispatchers.IO) {
-                    val bytes = runCatching { file.readBytes() }.getOrNull() ?: return@withContext null
-                    if (bytes.isEmpty() || bytes.size > MAX_BYTES) return@withContext null
-                    decodeImage(bytes, domain())
+        var undecodable = false
+        val decoded =
+            decodeSemaphore.withPermit {
+                synchronized(cacheLock) { artworkCache.get(cacheKey) }?.let { return@withPermit it }
+                val stillLive = synchronized(cacheLock) { cacheKey in liveCacheKeys }
+                if (!stillLive) return@withPermit null
+                val image =
+                    withContext(Dispatchers.IO) {
+                        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return@withContext null
+                        if (bytes.isEmpty() || bytes.size > MAX_BYTES) return@withContext null
+                        decodeImage(bytes, domain())
+                    }
+                if (image == null) {
+                    undecodable = true
+                    return@withPermit null
                 }
-            if (decoded == null) return@withPermit null
-            synchronized(cacheLock) {
-                if (cacheKey !in liveCacheKeys) return@withPermit null
-                if (trimGeneration.get() == capturedTrimGen) {
-                    artworkCache.put(cacheKey, decoded)
+                synchronized(cacheLock) {
+                    if (cacheKey !in liveCacheKeys) return@withPermit null
+                    if (trimGeneration.get() == capturedTrimGen) {
+                        artworkCache.put(cacheKey, image)
+                    }
                 }
+                image
             }
-            decoded
+        if (undecodable) dropUndecodable(cacheKey)
+        return decoded
+    }
+
+    /**
+     * Unlists the entry whose artwork under [cacheKey] decoded to nothing, so its shortcode stays plain text in
+     * messages, the composer and the picker, as a file that failed to decode at scan time always did.
+     */
+    private suspend fun dropUndecodable(cacheKey: String) {
+        mutex.withLock {
+            val remaining = emoji.entries.filterNot { (it.art as? EmojiArt.Deferred)?.key == cacheKey }
+            if (remaining.size != emoji.entries.size) publishEntries(remaining)
         }
     }
 
