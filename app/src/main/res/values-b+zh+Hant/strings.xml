@@ -885,6 +885,7 @@
     <string name="toast_chat_still_loading">此聊天仍在載入中，稍後再試。</string>
     <string name="toast_send_membership_verifying">正在確認群組成員身分 — 訊息尚未送出。文字已保留在輸入框中，請稍後再試。</string>
     <string name="notification_action_unlock_required">請解鎖 White Noise 後再試一次。</string>
+    <string name="notification_reply_saved_as_draft">未傳送。您的回覆已在聊天中儲存為草稿。</string>
     <string name="notification_action_device_unlock_required">請解鎖裝置後再試一次。</string>
     <string name="notification_mark_read_app_unlock_required">請開啟並解鎖 White Noise，將這則聊天標為已讀。</string>
     <string name="toast_reaction_failed">反應失敗</string>

@@ -2451,6 +2451,17 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShellNoticeLayout.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "navigation",
+      "policy": "Fade only clipped notification recovery content. Keep the selection controls and dictation capsule outside the notice viewport.",
+      "test_ids": [
+        "DIC-002"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchContent.kt",
       "calls": {
         "SettingsList": 1

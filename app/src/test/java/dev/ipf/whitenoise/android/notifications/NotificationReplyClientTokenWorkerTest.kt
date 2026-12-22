@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.state.FORWARD_PUBLISH_ADMISSION_MILLIS
 import dev.ipf.whitenoise.android.state.FORWARD_PUBLISH_STATUS_POLL_MILLIS
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.NotificationReplyHandoffTiming
+import dev.ipf.whitenoise.android.state.handoffDraftRepository
 import dev.ipf.whitenoise.android.state.sendNotificationReply
 import dev.ipf.whitenoise.android.state.stateBTimelineRecord
 import kotlinx.coroutines.CancellationException
@@ -96,6 +97,7 @@ class NotificationReplyClientTokenWorkerTest {
                         LocalSendAcceptanceFfi(token, "ab".repeat(32))
                     }
                 },
+                messageDraftRepository = handoffDraftRepository(),
             )
         workerContext = NotificationWorkerTestApplication(realContext, fixture.appState)
     }
@@ -182,7 +184,7 @@ class NotificationReplyClientTokenWorkerTest {
 
             assertEquals(Result.failure(), result)
             assertEquals(0, fixture.sendTextCalls.get())
-            assertEquals(NotificationReplyAbandonedOutcome.Failure, store.abandonedOutcome(completionKey))
+            assertEquals(NotificationReplyAbandonedOutcome.DraftPending, store.abandonedOutcome(completionKey))
         }
 
     /** Recovery probes run outside the commit lock so concurrent foreground sends proceed unimpeded (#1752). */
@@ -466,7 +468,7 @@ class NotificationReplyClientTokenWorkerTest {
             val store = NotificationReplyCompletionStore.create(realContext)
             assertEquals(Result.failure(), result)
             assertFalse(store.isCompleted(key))
-            assertEquals(NotificationReplyAbandonedOutcome.Failure, store.abandonedOutcome(key))
+            assertEquals(NotificationReplyAbandonedOutcome.DraftPending, store.abandonedOutcome(key))
             assertEquals(1, fixture.sendTextCalls.get())
             assertEquals(0, fixture.markReadCalls.get())
         }

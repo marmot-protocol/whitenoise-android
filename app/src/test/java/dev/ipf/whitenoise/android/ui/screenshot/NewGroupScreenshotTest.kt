@@ -4,6 +4,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
@@ -37,6 +38,39 @@ class NewGroupScreenshotTest : ShotsComposeV2Test() {
 
     /** The group name and selected identities lead the default form. */
     @Test fun setupLight() = setup("group_setup_light.png")
+
+    /** Founding co-admin switches in Light mode with one co-admin enabled and two off. */
+    @Test fun setupInitialAdminLight() =
+        setup(
+            "group_setup_initial_admin_light.png",
+            initialAdminIds = setOf("1".repeat(64)),
+        )
+
+    /** Founding co-admin switches in Dark mode with one co-admin enabled and two off. */
+    @Test fun setupInitialAdminDark() =
+        setup(
+            "group_setup_initial_admin_dark.png",
+            darkTheme = true,
+            initialAdminIds = setOf("1".repeat(64)),
+        )
+
+    /** Founding co-admin switches in AMOLED mode preserve pure-black card borders and contrast. */
+    @Test fun setupInitialAdminAmoled() =
+        setup(
+            "group_setup_initial_admin_amoled.png",
+            darkTheme = true,
+            amoled = true,
+            initialAdminIds = setOf("1".repeat(64)),
+        )
+
+    /** Founding co-admin switches remain readable and mirrored at 200% font scale in RTL. */
+    @Test fun setupInitialAdminLargeRtl() =
+        setup(
+            "group_setup_initial_admin_large_rtl.png",
+            largeRtl = true,
+            initialAdminIds = setOf("1".repeat(64)),
+            scrollToMembers = true,
+        )
 
     /** An authored description reopens customization at large RTL text sizes. */
     @Test fun setupCustomizedLargeRtl() =
@@ -122,6 +156,8 @@ class NewGroupScreenshotTest : ShotsComposeV2Test() {
     /** Production setup renderer with native-operation display fixtures and no simulated success transitions. */
     private fun setup(
         file: String?,
+        darkTheme: Boolean = false,
+        amoled: Boolean = false,
         largeRtl: Boolean = false,
         preparing: Boolean = false,
         reselect: Boolean = false,
@@ -129,6 +165,8 @@ class NewGroupScreenshotTest : ShotsComposeV2Test() {
         recovery: Boolean = false,
         unknown: Boolean = false,
         description: String = "",
+        initialAdminIds: Set<String> = emptySet(),
+        scrollToMembers: Boolean = false,
     ) {
         val draft =
             NewGroupDraft(
@@ -136,9 +174,15 @@ class NewGroupScreenshotTest : ShotsComposeV2Test() {
                 TextFieldState(description),
                 retryGroupIdHex = if (canonical) "canonical" else null,
                 imageNeedsReselection = reselect,
+                initialAdminIds = initialAdminIds,
             )
         composeRule.setContent {
-            ShotsTheme(darkTheme = false, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
+            ShotsTheme(
+                darkTheme = darkTheme,
+                amoled = amoled,
+                fontScale = if (largeRtl) 2f else 1f,
+                rtl = largeRtl,
+            ) {
                 NewGroupSetupContent(
                     draft,
                     NewGroupSetupPresentation(
@@ -166,6 +210,9 @@ class NewGroupScreenshotTest : ShotsComposeV2Test() {
                     startingAs = StartingAccount("a".repeat(64), "Carol", null, "npub1carol"),
                 )
             }
+        }
+        if (scrollToMembers) {
+            composeRule.onNodeWithTag("group_setup.content").performScrollToKey("group_setup.members")
         }
         if (file != null) composeRule.onNodeWithTag("group_setup.screen").captureRoboImage("src/test/snapshots/$file")
     }

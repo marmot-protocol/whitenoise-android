@@ -17,7 +17,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.test.ext.junit.rules.ActivityScenarioRule
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.v2.runAndroidComposeUiTest
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -38,7 +44,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.editor.PhotoEditorDialog
 import dev.ipf.whitenoise.android.ui.conversation.media.editor.PhotoEditorStateHolder
 import dev.ipf.whitenoise.android.ui.profile.AvatarFullScreenViewer
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -46,8 +51,6 @@ import org.junit.runner.RunWith
 @ManualDeviceFixture
 @RunWith(AndroidJUnit4::class)
 class ImageToolsMotionDeviceTest {
-    @get:Rule val scenario = ActivityScenarioRule(BackOptInFixtureActivity::class.java)
-
     /** Run each dialog from the same window and verify its exit before opening the next one. */
     @Test
     fun avatarCropAndPhotoEditorReturnToTheSameHost() {
@@ -55,43 +58,46 @@ class ImageToolsMotionDeviceTest {
         val device = UiDevice.getInstance(instrumentation)
         val context = instrumentation.targetContext
         val rotate = By.desc(context.getString(R.string.photo_editor_rotate_clockwise))
-        scenario.scenario.onActivity { activity ->
-            activity.enableEdgeToEdge()
-            activity.setContent { WhiteNoiseTheme(darkTheme = true, amoled = true) { ImageTools() } }
+        ActivityScenario.launch(BackOptInFixtureActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.enableEdgeToEdge()
+                activity.setContent { WhiteNoiseTheme(darkTheme = true, amoled = true) { ImageTools() } }
+            }
+            device.settled(By.text("Avatar")).click()
+            val image = device.settled(By.desc("Striped avatar")).visibleBounds
+            val x = image.exactCenterX() + image.width() * 0.05f
+            injectViewerPinch(x, image.exactCenterY(), image.width() * 0.06f, image.width() * 0.16f)
+            SystemClock.sleep(650)
+            device.pressBack()
+            device.settled(By.text("Crop image")).click()
+            device.settled(rotate).click()
+            device.settled(By.desc(context.getString(R.string.close))).click()
+            device.settled(By.text("Edit image")).click()
+            device.settled(rotate).click()
+            device.settled(By.desc(context.getString(R.string.photo_editor_draw))).click()
+            SystemClock.sleep(650)
+            device.pressBack()
+            device.settled(By.text(context.getString(R.string.photo_editor_discard))).click()
+            device.settled(By.text("Avatar"))
         }
-        device.settled(By.text("Avatar")).click()
-        val image = device.settled(By.desc("Striped avatar")).visibleBounds
-        val x = image.exactCenterX() + image.width() * 0.05f
-        injectViewerPinch(x, image.exactCenterY(), image.width() * 0.06f, image.width() * 0.16f)
-        SystemClock.sleep(650)
-        device.pressBack()
-        device.settled(By.text("Crop image")).click()
-        device.settled(rotate).click()
-        device.settled(By.desc(context.getString(R.string.close))).click()
-        device.settled(By.text("Edit image")).click()
-        device.settled(rotate).click()
-        device.settled(By.desc(context.getString(R.string.photo_editor_draw))).click()
-        SystemClock.sleep(650)
-        device.pressBack()
-        device.settled(By.text(context.getString(R.string.photo_editor_discard))).click()
-        device.settled(By.text("Avatar"))
     }
 
     /** Page both ways across the actual staged attachment strip and close without sending. */
     @Test
-    fun selectDistantPreviewThenReturnToFirstImage() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val device = UiDevice.getInstance(instrumentation)
-        val context = instrumentation.targetContext
-        val frames =
-            List(4) { index ->
-                val uri = GeneratedDocumentProvider.uri(instrumentation.context.packageName, 256, "frame-$index.png")
-                PendingMediaSlot("frame-$index", uri)
-            }
-        val photos = frames.mapIndexed { index, slot -> slot.id to preparedFrame(index) }.toMap()
-        scenario.scenario.onActivity { activity ->
-            activity.enableEdgeToEdge()
-            activity.setContent {
+    fun selectDistantPreviewThenReturnToFirstImage() =
+        runAndroidComposeUiTest<BackOptInFixtureActivity> {
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val device = UiDevice.getInstance(instrumentation)
+            val context = instrumentation.targetContext
+            val providerPackage = instrumentation.context.packageName
+            val frames =
+                List(4) { index ->
+                    val uri = GeneratedDocumentProvider.uri(providerPackage, 256, "frame-$index.png")
+                    PendingMediaSlot("frame-$index", uri)
+                }
+            val photos = frames.mapIndexed { index, slot -> slot.id to preparedFrame(index) }.toMap()
+            runOnUiThread { requireNotNull(activity).enableEdgeToEdge() }
+            setContent {
                 WhiteNoiseTheme(darkTheme = true, amoled = true) {
                     var visible by remember { mutableStateOf(false) }
                     Column(Modifier.safeDrawingPadding()) {
@@ -114,30 +120,36 @@ class ImageToolsMotionDeviceTest {
                     }
                 }
             }
+            device.settled(By.text("Review photos")).click()
+            holdPreparedFrame(device, 0)
+            for (page in listOf(3, 0)) {
+                val badge = context.getString(R.string.media_preview_position_badge, page + 1)
+                device.settled(By.descContains(badge)).click()
+                holdPreparedFrame(device, page)
+            }
+            device.settled(By.desc(context.getString(R.string.cancel_media_changes))).click()
+            waitForIdle()
+            device.settled(By.text("Review photos"))
         }
-        device.settled(By.text("Review photos")).click()
-        val prepared = By.desc(context.getString(R.string.photo_editor_prepared))
-        device.holdPreparedFrame(frames.first(), prepared)
-        for (page in listOf(3, 0)) {
-            device.settled(By.descContains(context.getString(R.string.media_preview_position_badge, page + 1))).click()
-            device.holdPreparedFrame(frames[page], prepared)
-        }
-        device.settled(By.desc(context.getString(R.string.cancel_media_changes))).click()
-        device.settled(By.text("Review photos"))
-    }
 
     /** Check the page-specific inclusion control and a full-size image, excluding thumbnails and error cards. */
-    private fun UiDevice.holdPreparedFrame(
-        slot: PendingMediaSlot,
-        prepared: BySelector,
+    private fun ComposeUiTest.holdPreparedFrame(
+        device: UiDevice,
+        page: Int,
     ) {
-        val label = requireNotNull(slot.uri.lastPathSegment)
-        val frame = By.desc(label)
-        settled(frame, timeoutMs = 10_000L)
-        val minWidth = minOf(displayWidth, displayHeight) / 2
-        check(hasObject(frame) && findObjects(prepared).any { it.visibleBounds.width() > minWidth }) {
-            "Expected a prepared image for $label in the pager"
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val onPage = hasAnyAncestor(hasTestTag("conversation.media.preview.image.$page"))
+        val photo = hasContentDescription(context.getString(R.string.reply_media_photo))
+        val inclusion = onPage and hasTestTag("conversation.media.inclusion.target") and photo
+        val prepared = onPage and hasContentDescription(context.getString(R.string.photo_editor_prepared))
+        val minWidth = minOf(device.displayWidth, device.displayHeight) / 2
+        waitUntil(timeoutMillis = 10_000) {
+            val frame = onAllNodes(prepared).fetchSemanticsNodes().singleOrNull()
+            frame != null && frame.boundsInWindow.width > minWidth
         }
+        onNode(inclusion).assertIsDisplayed()
+        onNode(prepared).assertIsDisplayed()
+        SystemClock.sleep(650)
     }
 
     /** The static landmark and changing page number identify restored pages and any missing intermediate images. */
