@@ -16,6 +16,7 @@ import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.whitenoise.android.ui.CustomEmojiStore
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
+import dev.ipf.whitenoise.android.ui.decodedArtwork
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -230,7 +231,8 @@ class NotificationEmojiArtworkTest {
                 File(directory, "party.PNG").outputStream().use { source.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 val store = CustomEmojiStore(directory)
                 store.load()
-                val expected = requireNotNull(store.emoji[":party:"]).image.asAndroidBitmap().getPixel(16, 16)
+                val entry = requireNotNull(store.emoji[":party:"])
+                val expected = requireNotNull(entry.decodedArtwork()).asAndroidBitmap().getPixel(16, 16)
                 val artifact = requireNotNull(notificationEmojiArtwork(context, ":party:"))
                 artifact.use {
                     val actual =

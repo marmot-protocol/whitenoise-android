@@ -26,12 +26,7 @@ class DocumentMentionsAccountTest {
 
     private fun mention(npub: String) = MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, npub))
 
-    private fun docOf(vararg inlines: MarkdownInlineFfi) =
-        MarkdownDocumentFfi(
-            truncated = false,
-            blocks = listOf(MarkdownBlockFfi.Paragraph(inlines.toList())),
-            blankLinesBefore = ByteArray(0),
-        )
+    private fun docOf(vararg inlines: MarkdownInlineFfi) = mdDoc(mdParagraph(inlines.toList()))
 
     @Test fun mentionOfSelfMatches() {
         val doc = docOf(MarkdownInlineFfi.Text("hey "), mention(aliceNpub))

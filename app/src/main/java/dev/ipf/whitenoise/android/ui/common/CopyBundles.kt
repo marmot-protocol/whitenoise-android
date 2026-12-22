@@ -20,7 +20,6 @@ import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.core.RelativeTimeCopy
-import dev.ipf.whitenoise.android.state.ConversationControllerCopy
 import java.time.Instant
 import java.time.ZoneId
 
@@ -155,18 +154,6 @@ private val groupSystemCopy =
 
 @Composable
 internal fun rememberGroupSystemCopy(): GroupSystemCopy = currentCopy(groupSystemCopy)
-
-private val conversationControllerCopy =
-    ConfigurationCopy { resources, _ ->
-        ConversationControllerCopy(
-            couldntAddMemberDuplicateFormat = resources.getString(R.string.toast_couldnt_add_member_duplicate_detail),
-            groupRosterChanged = resources.getString(R.string.toast_group_roster_changed),
-        )
-    }
-
-/** Resolves the localized copy the conversation controller formats into its own messages. */
-@Composable
-internal fun rememberConversationControllerCopy(): ConversationControllerCopy = currentCopy(conversationControllerCopy)
 
 // Sub-day units resolve through getQuantityString so inflected locales render the correct grammatical form for the
 // count. Past 24h, IdentityFormatter switches to localized day/date labels with no time.

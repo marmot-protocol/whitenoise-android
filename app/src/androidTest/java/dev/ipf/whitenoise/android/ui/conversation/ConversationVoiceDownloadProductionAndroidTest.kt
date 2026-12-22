@@ -397,7 +397,6 @@ class ConversationVoiceDownloadProductionAndroidTest {
                     chatId = savedGroupId,
                     accountRef = savedAccountRef,
                     runtimeGeneration = 1,
-                    presentationKey = 1,
                     create = { rebuilt.controller },
                 )
             reconstructedControllerOwned = true

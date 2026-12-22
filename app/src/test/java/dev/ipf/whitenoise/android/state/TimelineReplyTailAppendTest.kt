@@ -1,10 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
 import android.os.Looper
-import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
-import dev.ipf.marmotkit.TimelineReplyPreviewFfi
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -48,25 +46,15 @@ class TimelineReplyTailAppendTest {
             ),
         )
 
+    /** Uses nested tokens so tail appends exercise reply render equality beyond plaintext. */
     private fun replyPreview(
         quotedId: String,
         text: String,
-    ) = TimelineReplyPreviewFfi(
+    ) = timelineReplyPreviewRecord(
         messageIdHex = quotedId,
-        replyToMessageIdHex = null,
         sender = ConversationTimelineTestIds.SENDER_ID,
         plaintext = text,
         contentTokens = stateBNestedMarkdown(text),
-        kind = 9uL,
-        sticker = null,
-        mediaJson = null,
-        media = emptyList(),
-        deleted = false,
-        deletionSource = DeletionSourceFfi.UNKNOWN,
-        invalidationStatus = null,
-        thread = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
     )
 
     private fun hexId(index: Int): String = index.toString(16).padStart(64, '0')

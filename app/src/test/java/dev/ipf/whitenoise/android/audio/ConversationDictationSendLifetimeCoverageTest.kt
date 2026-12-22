@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,6 +20,26 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConversationDictationSendLifetimeCoverageTest {
     private val request = ConversationDictationSendRequest("account", "group", 1L, "draft", "draft transcript")
+
+    /** A failed notice publication leaves recovery available to announce without replaying the notice. */
+    @Test
+    fun blockedNoticeRemembersPublicationOutcomeUntilTheNextSend() {
+        val owner = ConversationDictationCompletionDispatchOwner { error("No draft recovery requested") }
+        var publications = 0
+        assertFalse(
+            owner.publishBlockedNoticeOnce(1L) {
+                publications += 1
+                error("Notice unavailable")
+            },
+        )
+        assertFalse(owner.publishBlockedNoticeOnce(1L) { publications += 1 })
+        assertEquals(1, publications)
+
+        owner.resetBlockedNotice()
+        assertTrue(owner.publishBlockedNoticeOnce(1L) { publications += 1 })
+        assertTrue(owner.publishBlockedNoticeOnce(1L) { publications += 1 })
+        assertEquals(2, publications)
+    }
 
     @Test
     fun pendingSendSurvivesOldDeadlineAndCompletesOnce() =
