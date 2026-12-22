@@ -6,6 +6,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.cachedHiddenMessageIdsInGroup
 import dev.ipf.whitenoise.android.state.timelineMayContainHiddenRows
 import dev.ipf.whitenoise.android.state.timelineMayHaveRetentionExpiries
 
@@ -28,17 +29,25 @@ internal fun visibleConversationTimeline(
         else -> timeline
     }
 
-/** Reads the same live rows used for drawing the transcript, including pending device-only hides. */
+/** Keeps an accepted local hide masked until this controller publishes the filtered transcript. */
+internal fun ConversationController.unpublishedLocalHideIds(): Set<String> {
+    val pending = batchDeletePresentation.pendingLocalHideIds.value
+    val cached = appState.cachedHiddenMessageIdsInGroup(conversationAccountRef, group.groupIdHex)
+    val applied = publishedTimelineScanFlags.appliedLocalHideIds
+    return if (cached === applied || cached.isEmpty()) pending else pending + (cached - applied)
+}
+
+/** Reads the same live rows used for drawing the transcript, including unpublished local hides. */
 internal fun ConversationController.visibleConversationTimeline(): List<TimelineMessage> =
     visibleConversationTimeline(
         timeline = timeline,
         mayContainHiddenRows = timelineMayContainHiddenRows,
-        pendingLocalHideIds = batchDeletePresentation.pendingLocalHideIds.value,
+        pendingLocalHideIds = unpublishedLocalHideIds(),
     )
 
 /** Checks a single row against the transcript filter without materializing the visible list. */
 internal fun ConversationController.isVisibleConversationRow(row: TimelineMessage): Boolean =
-    row.record.messageIdHex !in batchDeletePresentation.pendingLocalHideIds.value && conversationTimelineRowVisible(row)
+    row.record.messageIdHex !in unpublishedLocalHideIds() && conversationTimelineRowVisible(row)
 
 /**
  * Returns detached `(presentationId, messageIdHex)` anchor keys without retaining [TimelineMessage]

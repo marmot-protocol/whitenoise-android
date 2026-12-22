@@ -571,6 +571,7 @@ internal fun ConversationController.publishTimelineFromIndexesInternal() {
         nextTimeline = orderTimelineMessagesForDisplay(withOptimisticEditOverlays(visible)),
         mayContainHiddenRows = timelineItemsById.maybeHiddenRowCount > 0,
         mayHaveRetentionExpiries = hasExpiryCandidate,
+        appliedLocalHideIds = hiddenIds,
     )
     if (timelinePresentationIds.isNotEmpty()) {
         timelinePresentationIds.keys.retainAll(timeline.mapTo(HashSet()) { it.record.messageIdHex })

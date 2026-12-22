@@ -172,7 +172,7 @@ internal class ConversationUnreadMentionJump(
         lookup: ConversationMentionLookup,
         isCurrent: () -> Boolean,
     ): Boolean {
-        if (targetMessageId in controller.batchDeletePresentation.pendingLocalHideIds.value) return false
+        if (targetMessageId in controller.unpublishedLocalHideIds()) return false
         val loaded = hasRenderedMention(targetMessageId)
         if (loaded && timelineViewport.hasMeasuredTimeline(controller.timeline)) return true
         return (

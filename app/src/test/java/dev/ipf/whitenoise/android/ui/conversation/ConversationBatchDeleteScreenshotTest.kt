@@ -32,6 +32,7 @@ import dev.ipf.whitenoise.android.state.conversationTimelineGroupRoster
 import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
 import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.publishTimelineFromIndexes
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_PILL_SURFACE_TAG
@@ -41,6 +42,7 @@ import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.setFeatureShotContent
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -109,6 +111,44 @@ class ConversationBatchDeleteScreenshotTest : ShotsComposeV2Test() {
                 assertEquals(RETAINED_ID, evidence.latest?.anchor?.messageId)
             }
         } finally {
+            firstReply.complete(Unit)
+            fixture.controller.onCleared()
+            awaitOpenedTimelineSubscriptionsClosed(fixture.subscriptions)
+        }
+    }
+
+    @Test
+    fun successfulLocalHideStaysMaskedDuringDeferredTimelinePublication() {
+        val fixture = fixture(mixedScope = true)
+        val settlement = Job()
+        try {
+            showConversation(fixture)
+            confirmBatchDelete()
+            awaitConversationCondition { nativeDeletes.isNotEmpty() }
+            composeRule.runOnIdle { fixture.controller.timelinePositionSettlementJob = settlement }
+            firstReply.complete(Unit)
+            awaitConversationCondition { !fixture.controller.batchDeletePresentation.inFlight.value }
+
+            composeRule.runOnIdle {
+                val controller = fixture.controller
+                assertTrue(
+                    controller.batchDeletePresentation.pendingLocalHideIds.value
+                        .isEmpty(),
+                )
+                assertTrue(controller.timeline.any { it.record.messageIdHex == SECOND_ID })
+                assertTrue(controller.visibleConversationTimeline().none { it.record.messageIdHex == SECOND_ID })
+            }
+            composeRule.onNodeWithText(SECOND_TEXT, useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithText(RETAINED_TEXT, useUnmergedTree = true).assertIsDisplayed()
+
+            composeRule.runOnIdle {
+                settlement.cancel()
+                fixture.controller.publishTimelineFromIndexes()
+                assertTrue(fixture.controller.timeline.none { it.record.messageIdHex == SECOND_ID })
+            }
+            composeRule.onNodeWithText(SECOND_TEXT, useUnmergedTree = true).assertDoesNotExist()
+        } finally {
+            settlement.cancel()
             firstReply.complete(Unit)
             fixture.controller.onCleared()
             awaitOpenedTimelineSubscriptionsClosed(fixture.subscriptions)

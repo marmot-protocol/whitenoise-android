@@ -314,6 +314,59 @@ class ConversationDeleteForEveryoneTest {
             }
         }
 
+    @Test
+    fun duplicateBatchSubmissionIsRejectedWhileTheFirstReplyIsHeld() =
+        runTest {
+            withBatchDispatchers { io ->
+                val original = open(io)
+                val firstReply = holdFirstBatchDelete()
+                var duplicateAccepted = false
+                original.submitBatchDelete(listOf(batchAttempt(THIRD_MESSAGE)), priorRetryState = null) {
+                    duplicateAccepted = true
+                }
+                runCurrent()
+                assertFalse(duplicateAccepted)
+                assertEquals(listOf(MESSAGE), deletes.map { it[2] })
+                val presentation = original.batchDeletePresentation
+                assertEquals(setOf(MESSAGE, OTHER_MESSAGE), presentation.pendingIds.value)
+
+                firstReply.resume(Unit)
+                runCurrent()
+                assertEquals(listOf(MESSAGE, OTHER_MESSAGE), deletes.map { it[2] })
+                assertFalse(presentation.inFlight.value)
+                assertNull(presentation.retryState.value)
+            }
+        }
+
+    @Test
+    fun unrelatedAccountWipeKeepsOnlyUntouchedBatchItemsForRetry() =
+        runTest {
+            withBatchDispatchers { io ->
+                val original = open(io)
+                val firstReply = holdFirstBatchDelete()
+                state.accountSession.teardownSuppression.suppressing(PREVIOUS_REF) {
+                    state.endMediaSessionSends(endedAccount = PREVIOUS_REF)
+                    state.advanceLocalDeleteTestRuntime()
+                    firstReply.resume(Unit)
+                    runCurrent()
+                }
+
+                val presentation = original.batchDeletePresentation
+                assertEquals(listOf(MESSAGE), deletes.map { it[2] })
+                assertFalse(presentation.inFlight.value)
+                assertTrue(presentation.pendingIds.value.isEmpty())
+                val retry = checkNotNull(presentation.retryState.value)
+                assertEquals(listOf(OTHER_MESSAGE), retry.failures.map { it.attempt.selection.action.messageId })
+                val reopened = controller(state)
+                try {
+                    assertSame(retry, reopened.batchDeletePresentation.retryState.value)
+                } finally {
+                    reopened.onCleared()
+                }
+                assertNull(state.transientNotice)
+            }
+        }
+
     /** A retired account cannot submit the next item or publish its result after the original route closes. */
     @Test
     fun pinnedAccountWipeDiscardsLateReplyAfterBack() =

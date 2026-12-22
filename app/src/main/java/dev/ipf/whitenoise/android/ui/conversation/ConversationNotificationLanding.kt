@@ -97,7 +97,7 @@ internal sealed interface NotificationLandingResolution {
  */
 @Suppress("ReturnCount") // Guard clauses keep the ordered availability, reaction and classification steps explicit.
 internal suspend fun ConversationController.resolveLandingTarget(sourceId: String): NotificationLandingResolution {
-    if (sourceId in batchDeletePresentation.pendingLocalHideIds.value) {
+    if (sourceId in unpublishedLocalHideIds()) {
         return NotificationLandingResolution.Unavailable(MessageAvailability.MISSING)
     }
     var availability = loadMessageAvailability(sourceId)
@@ -109,7 +109,7 @@ internal suspend fun ConversationController.resolveLandingTarget(sourceId: Strin
         }
     }
     if (availability != MessageAvailability.AVAILABLE) return NotificationLandingResolution.Unavailable(availability)
-    if (targetId in batchDeletePresentation.pendingLocalHideIds.value) {
+    if (targetId in unpublishedLocalHideIds()) {
         return NotificationLandingResolution.Unavailable(MessageAvailability.MISSING)
     }
     val row =

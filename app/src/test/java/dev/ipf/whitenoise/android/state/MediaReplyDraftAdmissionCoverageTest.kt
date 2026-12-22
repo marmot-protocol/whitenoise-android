@@ -14,6 +14,16 @@ import dev.ipf.whitenoise.android.media.pdf.PdfMetadataResult
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataScrubber
 import dev.ipf.whitenoise.android.media.pdf.pdfFixture
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.ACCOUNT_REF
+import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.SENDER_PICKS_AUTHORITY
+import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.composerSender
+import dev.ipf.whitenoise.android.state.FileBackedReplyFixtures.GENUINE_LARGE_FILE_BYTES
+import dev.ipf.whitenoise.android.state.FileBackedReplyFixtures.draftContent
+import dev.ipf.whitenoise.android.state.FileBackedReplyFixtures.fileUploadResult
+import dev.ipf.whitenoise.android.state.FileBackedReplyFixtures.realAdmissionController
+import dev.ipf.whitenoise.android.state.FileBackedReplyFixtures.sparseDocPick
+import dev.ipf.whitenoise.android.state.FileBackedReplyFixtures.storedDescriptor
+import dev.ipf.whitenoise.android.state.FileBackedReplyFixtures.storedPick
+import dev.ipf.whitenoise.android.state.FileBackedReplyFixtures.stripKotlinComments
 import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.AGENT_HEX
 import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.AGENT_NPUB
 import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.GROUP_ID
@@ -23,6 +33,7 @@ import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.replyApp
 import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.replyController
 import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.replyRecord
 import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.stagedComposer
+import dev.ipf.whitenoise.android.ui.conversation.ScriptedPickProvider
 import dev.ipf.whitenoise.android.ui.conversation.media.safeDocumentDisplayName
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -37,8 +48,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
@@ -56,6 +70,7 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [36], qualifiers = "en")
 @OptIn(ExperimentalCoroutinesApi::class)
 class MediaReplyDraftAdmissionCoverageTest {
+    @get:Rule val tempDir = TemporaryFolder()
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
     /** Clears shared agent preferences between tests. */
@@ -388,10 +403,14 @@ class MediaReplyDraftAdmissionCoverageTest {
         val publishBody = appModuleSource("$STATE/AgentModelMediaSend.kt").functionBody("publishQueuedMedia")
         assertTrue("publishQueuedMedia marks admissionDispatched", "retained.admissionDispatched = true" in publishBody)
         assertTrue("publishQueuedMedia consumes accepted reply rows", "consumeAcceptedReplyDraft(" in publishBody)
-        val uploadBody = appModuleSource("$STATE/ComposerUploadCommitLock.kt").functionBody("uploadComposerSend")
+        val commitLockSource = stripKotlinComments(appModuleSource("$STATE/ComposerUploadCommitLock.kt"))
+        val outsideBody = commitLockSource.functionBody("uploadOutsideCommitLock")
+        val uploadBody = commitLockSource.functionBody("uploadComposerSend")
         assertTrue(
-            "uploadComposerSend owned-send recovery must consume staged reply cleanup",
-            "retained.takeStagedReplyForAcceptance()" in uploadBody && "consumeAcceptedReplyDraft(" in uploadBody,
+            "uploadOutsideCommitLock owned-send recovery must consume staged reply cleanup",
+            "retainedReply?.takeStagedReplyForAcceptance()" in outsideBody &&
+                "consumeAcceptedReplyDraft(" in outsideBody &&
+                "retainedReply = retained" in uploadBody,
         )
         val replyDraft = appModuleSource("$STATE/MediaReplyDraft.kt")
         val replyMatching = appModuleSource("$STATE/MediaReplyDraftMatching.kt")
@@ -409,6 +428,141 @@ class MediaReplyDraftAdmissionCoverageTest {
         assertTrue("safeDisplayName clamps through clampSafeDisplayName", "clampSafeDisplayName(" in safeNameBody)
 
         assertStrictUtf8ClampingAcrossEntryPoints()
+    }
+
+    /**
+     * Behavioral invariant gate for #5848: genuine >32 MiB fresh replies, stored-draft replies (0 inline reads),
+     * duplicate stored picks (against MDK's strict `InvalidMessageDraft` contract), and the >10 reply count cap.
+     */
+    @Test
+    fun fileBackedAndStoredRepliesEndToEndInvariants() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val target = "f1".repeat(32)
+            val body = ByteArray(1024) { 6 }
+            val docId = "${DOCUMENT_ATTACHMENT_ID_PREFIX}gate-1"
+            val desc = storedDescriptor(docId, "archive.bin", "application/octet-stream", body.size.toULong())
+            val storedEngine = FileBackedReplyEngine(draftContent("caption", null, desc), mapOf(docId to body))
+            val state = FileBackedReplyFixtures.replyAppState(dispatcher, storedEngine.marmot)
+            val controller = realAdmissionController(state) { request -> fileUploadResult(request) }
+            Robolectric.setupContentProvider(ScriptedPickProvider::class.java, SENDER_PICKS_AUTHORITY)
+            try {
+                controller.retryMembers()
+                val pick = storedPick(docId, "archive.bin", "application/octet-stream", body.size.toLong())
+                val overflow = List(ATTACHMENT_CHUNK_MAX_ITEMS + 1) { pick }
+                assertNull("reply >10 refuses", controller.queueAttachments(overflow, null, replyTarget = target))
+                assertEquals(AppText.Resource(R.string.media_album_too_large), state.toast?.title)
+
+                val dupSeed =
+                    requireNotNull(controller.queueAttachments(listOf(pick, pick), "caption", replyTarget = target))
+                requireNotNull(controller.retainedMediaUploads.get(dupSeed.key)).newTransferControl =
+                    ::fakeFileTransferControl
+                controller.uploadQueued(dupSeed)
+                joinMutations(state)
+                assertFalse("stored reply must never read inline", "readInline" in storedEngine.calls)
+                assertFalse("duplicate stored picks must not call uploadDraft", "uploadDraft" in storedEngine.calls)
+                assertEquals(target, storedEngine.admittedReplyTarget)
+                assertNull("duplicate stored picks pass consumingDraft = null", storedEngine.admittedConsuming)
+                assertNull("post-acceptance cleanup must clear unchanged draft", storedEngine.currentDraft)
+
+                controller.replyingTo = FileBackedReplyFixtures.replyRecord(target)
+                val accepted = CompletableDeferred<Unit>()
+                val uri = sparseDocPick(tempDir, "gate-33m.bin", GENUINE_LARGE_FILE_BYTES)
+                composerSender(state, controller).sendStagedAttachments(
+                    imageSlots = emptyList(),
+                    documentUris = listOf(uri),
+                    caption = "fresh 33m",
+                    onAccepted = { accepted.complete(Unit) },
+                )
+                accepted.await()
+                assertEquals(target, storedEngine.admittedReplyTarget)
+                assertFalse("replies skip standalone send", "sendPreparedMedia" in storedEngine.calls)
+            } finally {
+                ScriptedPickProvider.picks.clear()
+                finishMediaFixture(controller, state)
+                Dispatchers.resetMain()
+            }
+        }
+
+    /**
+     * Comment-stripped structural gate for #5848: shared single-message budget threading, prepared-reply admission
+     * ordering, consuming-revision gating, non-direct copy fail-closed routing, and reply-safe ownership recovery.
+     */
+    @Test
+    fun fileBackedReplyWiringAndGuardsCannotBeBypassed() {
+        val sender = stripKotlinComments(appModuleSource("$CONVERSATION/ConversationMediaSender.kt"))
+        assertTrue("allowFileBacked", "allowFileBacked = true" in sender.functionBody("sendStagedAttachments"))
+        val prep = sender.functionBody("prepareStagedAttachments")
+        assertTrue("prepareStagedAttachments threads albumFileBudget", "albumFileBudget," in prep)
+        val readDocs = sender.functionBody("readStagedDocuments")
+        assertTrue("readStagedDocuments threads fileBacked to PDF", "{ fileBacked }" in readDocs)
+        assertTrue("readStagedDocuments threads fileBacked", "stageDraftDocumentToFile(staged, fileBacked)" in readDocs)
+        assertTrue("readStagedDocuments finalizes budget", "finalizeStagedDocument(" in readDocs)
+        val budgets = stripKotlinComments(appModuleSource("$CONVERSATION/StagedAttachmentBudgets.kt"))
+        assertTrue(
+            "admitAttachment reserves stored draft disk",
+            "storedDraftId = item.draftFile?.attachmentId" in budgets,
+        )
+        assertTrue("pre-read helper checks canAdmit", "canAdmit(declaredSize, inMemory = true)" in budgets)
+        val reader = stripKotlinComments(appModuleSource("$CONVERSATION/ConversationAttachmentReader.kt"))
+        assertTrue("readRawDocument pre-checks budget", "preReadSmallDocRefusal(" in reader)
+        assertTrue(
+            "readFileBackedDocument uses shared budget first",
+            "state.fileBacked ?: fileBackedBudget(state.staging)" in reader.functionBody("readFileBackedDocument"),
+        )
+        val canQueue =
+            stripKotlinComments(appModuleSource("$STATE/ConversationControllerMedia.kt"))
+                .functionBody("canQueueAttachmentBytes")
+        assertFalse("queueAttachments must not refuse file-backed replies", "isFileBacked" in canQueue)
+        assertTrue("replies keep single-message count cap", "ATTACHMENT_CHUNK_MAX_ITEMS" in canQueue)
+        val publish =
+            stripKotlinComments(appModuleSource("$STATE/DraftFilesUpload.kt")).functionBody("publishRetainedMedia")
+        assertTrue(
+            "admitsPreparedReply must precede isDraftStored",
+            publish.indexOf("retained.admitsPreparedReply ->") in 0 until publish.indexOf("retained.isDraftStored"),
+        )
+        assertFileBackedReplyDraftRoutingAndCleanup()
+    }
+
+    /** Pins comment-stripped file-backed reply staging, consuming-revision gating, copy routing, and recovery. */
+    private fun assertFileBackedReplyDraftRoutingAndCleanup() {
+        val replyDraft = stripKotlinComments(appModuleSource("$STATE/MediaReplyDraft.kt"))
+        val stageReply = replyDraft.functionBody("stageMediaReply")
+        assertTrue("any file-backed item routes", "attachments.any { it.isFileBacked }" in stageReply)
+        assertTrue("stageMediaReply calls stageFileBackedMediaReply", "stageFileBackedMediaReply(" in stageReply)
+        val stageFileBacked = replyDraft.functionBody("stageFileBackedMediaReply")
+        val consumeExpr = "consumingRevision = revision.takeIf { canConsumeOnAdmission }"
+        assertTrue("file-backed staging gates native consumption", consumeExpr in stageFileBacked)
+        assertTrue("file-backed staging uses inputs save", "saveMessageDraftInputsIfRevision(" in stageFileBacked)
+        assertFalse("file-backed staging avoids inline save", "saveMessageDraftIfRevision(" in stageFileBacked)
+        val send = stripKotlinComments(appModuleSource("$STATE/ConversationControllerSend.kt"))
+        val storedUpload = send.functionBody("uploadDraftStoredRetained")
+        assertTrue("non-direct stored routes to copies", "!retained.uploadsDirectlyFromDraft" in storedUpload)
+        assertTrue("direct failure copy respects cancel", "untilSendCancelled(key) { keepDraftFiles(" in storedUpload)
+        assertTrue("stored upload uses storedDraftRecovery", "storedDraftRecovery(" in storedUpload)
+        val retainedSrc = stripKotlinComments(appModuleSource("$STATE/RetainedMediaUpload.kt"))
+        assertTrue("uncopied stored files protect draft on exit", "needsStoredDraftFiles" in retainedSrc)
+        val stagedUpload = stripKotlinComments(appModuleSource("$STATE/FileBackedComposerUpload.kt"))
+        assertTrue("withStagedFileUpload checks fileUploadFits", "fileUploadFits(" in stagedUpload)
+        val ownedCopies = send.functionBody("uploadOwnedDraftCopies")
+        val outerLock = ownedCopies.indexOf("uploadOutsideCommitLock(")
+        val cancelCopy = ownedCopies.indexOf("untilSendCancelled(key) { keepDraftFiles(")
+        assertTrue("owned copy checks cancel/recovery before copying", outerLock in 0 until cancelCopy)
+        assertTrue("owned copy fails closed when copy fails", "check(retained.ownsDraftCopies)" in ownedCopies)
+        assertTrue("owned copy uses storedDraftRecovery", "storedDraftRecovery(" in ownedCopies)
+        val fingerprint =
+            stripKotlinComments(appModuleSource("$STATE/MediaReplyDraftReconciliation.kt"))
+                .functionBody("matchesFingerprint")
+        assertTrue(
+            "file-backed cleanup skips inline byte read",
+            fingerprint.indexOf("if (expected.fileBacked) return true") in
+                0 until fingerprint.indexOf("messageDraftAttachmentIfRevision("),
+        )
+        val tracks = stripKotlinComments(appModuleSource("$STATE/SentCaptionCapture.kt"))
+        val tracksDecl = tracks.indexOf("RetainedMediaUpload.tracksDraftAcceptance")
+        val tracksSnippet = tracks.substring(tracksDecl, tracks.indexOf("draftAttachmentIds", tracksDecl))
+        assertTrue("replies skip standalone stored-draft journal", "replyTarget == null" in tracksSnippet)
     }
 
     /** Verifies every filename sanitization entry point produces strictly valid UTF-8 within 120 chars / 255 bytes. */

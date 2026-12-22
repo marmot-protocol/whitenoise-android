@@ -27,7 +27,7 @@ internal class ConversationPagingRows(
             mayContainHiddenRows = controller.timelineMayContainHiddenRows,
             account = controller.collectionAccount(),
             groupIdHex = controller.group.groupIdHex,
-            pendingLocalHideIds = controller.batchDeletePresentation.pendingLocalHideIds.value,
+            pendingLocalHideIds = controller.unpublishedLocalHideIds(),
         )
 
     /** Recounts when either immutable input is replaced, even if its size is unchanged. */

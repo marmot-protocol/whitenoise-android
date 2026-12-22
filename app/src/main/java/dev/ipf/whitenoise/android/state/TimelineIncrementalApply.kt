@@ -166,6 +166,7 @@ internal data class PublishedTimelineScanFlags(
     val mayContainAgentItems: Boolean,
     val mayContainAgentSettlements: Boolean,
     val mayContainEmojiSources: Boolean,
+    val appliedLocalHideIds: Set<String> = emptySet(),
 ) {
     companion object {
         /** Conservative flags for construction seeds before the first authoritative publication. */
@@ -198,6 +199,7 @@ internal fun ConversationController.publishTimelineSnapshot(
             optimisticEdits.isNotEmpty(),
     anchorKeys: PersistentTimelineList<Pair<String, String>>? = null,
     publishMode: TimelinePublishMode = TimelinePublishMode.FULL,
+    appliedLocalHideIds: Set<String> = emptySet(),
 ) {
     val published = UniqueTimelineList.from(nextTimeline)
     publishedTimelineScanFlags =
@@ -208,6 +210,7 @@ internal fun ConversationController.publishTimelineSnapshot(
             mayContainAgentItems = mayContainAgentItems,
             mayContainAgentSettlements = mayContainAgentSettlements,
             mayContainEmojiSources = mayContainEmojiSources,
+            appliedLocalHideIds = appliedLocalHideIds,
         )
     publishedTimelineAnchorKeys =
         anchorKeys

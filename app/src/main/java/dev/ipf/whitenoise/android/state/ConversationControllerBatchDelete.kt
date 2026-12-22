@@ -8,12 +8,10 @@ import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteOperationKind
 import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteOperationOutcome
 import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteRetryState
 import dev.ipf.whitenoise.android.ui.conversation.executeBatchDelete
-import dev.ipf.whitenoise.android.ui.conversation.reconcileCancelledBatchDelete
 import kotlinx.coroutines.flow.first
 import java.io.IOException
 
 /** Deletes one message through its normal confirmation and preserves the structured outcome. */
-@Suppress("TooGenericExceptionCaught") // Restore the optimistic tombstone on every native failure.
 internal suspend fun ConversationController.deleteMessageResult(
     message: AppMessageRecordFfi,
     presentFailure: Boolean = true,
@@ -43,18 +41,17 @@ internal suspend fun ConversationController.deleteMessageResult(
         else -> {
             val target = message.messageIdHex
             optimisticDeleteTombstones = optimisticDeleteTombstones + target
-            try {
+            runCatchingCancellable(
+                onCancellation = { optimisticDeleteTombstones = optimisticDeleteTombstones - target },
+            ) {
                 deleteMessageForEveryone(account, target) {
                     appState.marmotIo { deleteMessage(account, group.groupIdHex, target) }
                 }
-                Result.success(Unit)
-            } catch (throwable: Throwable) {
+            }.onFailure { failure ->
                 optimisticDeleteTombstones = optimisticDeleteTombstones - target
-                rethrowIfCancellation(throwable)
                 if (presentFailure) {
-                    appState.presentFailure(R.string.toast_couldnt_delete_message, "MESSAGE_DELETE", throwable)
+                    appState.presentFailure(R.string.toast_couldnt_delete_message, "MESSAGE_DELETE", failure)
                 }
-                Result.failure(throwable)
             }
         }
     }
@@ -76,27 +73,27 @@ internal fun ConversationController.submitBatchDelete(
     onAccepted()
     appState.launchMutation {
         val completedOutcomes = mutableListOf<BatchDeleteOperationOutcome>()
+        var started = 0
         try {
             val result =
                 runCatchingCancellable(
                     onCancellation = {
-                        if (ownsPreparedBatchDelete()) {
-                            presentation.retryState.value =
-                                reconcileCancelledBatchDelete(
-                                    completedOutcomes = completedOutcomes,
-                                    priorRetryState = priorRetryState,
-                                    restrictLocalActions = restrictsLocalMessageActions,
-                                )
-                        }
+                        publishInterruptedBatchDeleteRetry(
+                            distinctAttempts,
+                            started,
+                            completedOutcomes,
+                            priorRetryState,
+                        )
                     },
                 ) {
                     executeBatchDelete(
                         attempts = distinctAttempts,
                         deleteForEveryone = this::commitPreparedBatchDelete,
                         hideLocally = this::commitPreparedBatchLocalHide,
+                        onStart = { started++ },
                         onOutcome = { outcome ->
-                            requirePreparedBatchDeleteOwner()
                             completedOutcomes += outcome
+                            requirePreparedBatchDeleteOwner()
                             val target = outcome.attempt.selection.action.messageId
                             presentation.pendingIds.value -= target
                             presentation.pendingLocalHideIds.value -= target
@@ -219,9 +216,13 @@ internal suspend fun ConversationController.commitPreparedBatchLocalHide(message
         }
         check(!currentBatchDeleteConversation().restrictsLocalMessageActions)
         val hidden =
-            appState.hideMessageForMe(boundAccountRef, group.groupIdHex, messageId) {
-                requirePreparedBatchDeleteOwner()
-            }
+            appState.hideMessageForMe(
+                boundAccountRef,
+                group.groupIdHex,
+                messageId,
+                mayPublish = this::ownsBatchDeleteAccount,
+                requireOwner = this::requirePreparedBatchDeleteOwner,
+            )
         if (!hidden) throw IOException("Local message hide was not persisted")
         requirePreparedBatchDeleteOwner()
         currentBatchDeleteConversation().publishTimelineFromIndexes()

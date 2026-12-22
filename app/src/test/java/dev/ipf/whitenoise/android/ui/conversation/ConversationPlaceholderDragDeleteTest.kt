@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestT
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -135,15 +136,15 @@ internal class ConversationPlaceholderDragDeleteTest {
                 .performClick()
             composeRule.onNodeWithText(string(R.string.delete_for_everyone)).assertDoesNotExist()
             composeRule.onNodeWithText(string(R.string.delete_for_me)).performClick()
-            // Each hide retracts its notification cards on Dispatchers.Default and resumes on the test dispatcher,
-            // which only runs while the rule idles; waitUntil alone sleeps without draining it.
+            composeRule.runOnIdle { assertTrue(surfaceState.selectedMessages.isEmpty()) }
+            // Selection closes before the sequential hides finish. Keep pumping until the actual batch settles.
             val deadline = System.nanoTime() + ASYNC_TIMEOUT_MILLIS * 1_000_000
-            while (System.nanoTime() < deadline && !surfaceState.selectedMessages.isEmpty()) {
+            while (System.nanoTime() < deadline && controller.batchDeletePresentation.inFlight.value) {
                 composeRule.waitForIdle()
                 Thread.sleep(POLL_MILLIS)
             }
-            composeRule.waitUntil(timeoutMillis = ASYNC_TIMEOUT_MILLIS) { surfaceState.selectedMessages.isEmpty() }
             composeRule.runOnIdle {
+                assertFalse(controller.batchDeletePresentation.inFlight.value)
                 assertEquals(
                     records.map { it.messageIdHex }.toSet(),
                     appState
