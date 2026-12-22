@@ -117,7 +117,8 @@ internal fun DeveloperScreen(
 }
 
 /**
- * The list itself. Debugging appears only while developer mode is on; Key packages never depends on it.
+ * The list itself. Key packages comes first and never depends on developer mode, which only adds controls under
+ * Debugging, below its own warning.
  * [onSeedConversationFixture] is null outside debuggable builds, and its row is then absent.
  */
 @Suppress("LongMethod", "CyclomaticComplexMethod")
@@ -152,17 +153,19 @@ internal fun DeveloperContent(
         if (demoHasSavedSetup) R.string.review_demo_resume_confirm_action else R.string.review_demo_confirm_action
     SettingsScaffold(title = stringResource(R.string.developer_tools), onBack = onBack) {
         SettingsList {
+            item(key = "search.Developer.7") { DeveloperKeyPackagesEntry(onOpenKeyPackages) }
+            item(key = "search.Developer.9") { SettingsSection(stringResource(R.string.developer_debugging)) }
             item(key = "search.Developer.1") {
                 SettingsCallout(
                     text = stringResource(R.string.developer_testing_only_detail),
-                    modifier = Modifier.padding(top = WhiteNoiseSpacing.Section).testTag("developer.warning"),
+                    modifier = Modifier.testTag("developer.warning"),
                     title = stringResource(R.string.developer_testing_only),
                     icon = R.drawable.ic_warning,
                 )
             }
             item(key = "search.Developer.2") {
                 SettingsGroup(
-                    modifier = Modifier.padding(top = WhiteNoiseSpacing.Section).testTag("developer.mode"),
+                    modifier = Modifier.testTag("developer.mode"),
                     destination = SettingsDetail.Developer,
                     surface = "developer-mode",
                 ) {
@@ -178,6 +181,60 @@ internal fun DeveloperContent(
                 }
             }
             item(key = "search.Developer.3") { SettingsExplainer(stringResource(R.string.developer_mode_subtitle)) }
+            if (developerMode) {
+                item(key = "search.Developer.8") {
+                    SettingsGroup {
+                        row("quarantined_groups") { context ->
+                            SettingsLink(
+                                context = context,
+                                title = stringResource(R.string.quarantined_groups),
+                                routeKey = SettingsDetail.QuarantinedGroups,
+                                onClick = onOpenQuarantinedGroups,
+                                subtitle = quarantineSummary,
+                                explanation = stringResource(R.string.explanation_developer_quarantined_groups),
+                                modifier = Modifier.testTag("developer.quarantined_groups"),
+                                leading = { SettingsLeadingIcon(R.drawable.ic_gpp_maybe) },
+                            )
+                        }
+                    }
+                }
+                item(key = "search.Developer.10") {
+                    SettingsGroup(modifier = Modifier.testTag("developer.debugging")) {
+                        switchRow(
+                            "streaming_debug",
+                            R.string.streaming_debug,
+                            streamingDebug,
+                            onStreamingDebugChange,
+                            iconRes = R.drawable.ic_stream,
+                            explanationRes = R.string.explanation_developer_streaming_debug,
+                            modifier = Modifier.testTag("developer.streaming_debug"),
+                        )
+                        linkRow(
+                            "diagnostics",
+                            R.string.diagnostics,
+                            onOpenDiagnostics,
+                            iconRes = R.drawable.ic_monitor_heart,
+                            explanationRes = R.string.explanation_organize_dev_diagnostics,
+                            subtitleRes = R.string.diagnostics_settings_subtitle,
+                            modifier = Modifier.testTag("developer.diagnostics"),
+                        )
+                        if (onSeedConversationFixture != null) {
+                            linkRow(
+                                "seed_fixture",
+                                R.string.developer_seed_fixture,
+                                onSeedConversationFixture,
+                                iconRes = R.drawable.ic_data_object,
+                                explanationRes = R.string.explanation_organize_dev_seed_fixture,
+                                subtitleRes = R.string.developer_seed_fixture_subtitle,
+                                modifier = Modifier.testTag("developer.seed_fixture"),
+                            )
+                        }
+                    }
+                }
+                item(key = "search.Developer.11") {
+                    SettingsExplainer(stringResource(R.string.streaming_debug_subtitle))
+                }
+            }
             item(key = "search.Developer.4") { SettingsSection(stringResource(R.string.review_demo_section)) }
             item(key = "search.Developer.5") {
                 SettingsGroup(modifier = Modifier.testTag("developer.demo")) {
@@ -241,75 +298,6 @@ internal fun DeveloperContent(
             }
             item(key = "search.Developer.6") {
                 SettingsExplainer(stringResource(R.string.review_demo_clear_explanation))
-            }
-            item(key = "search.Developer.7") {
-                SettingsGroup(modifier = Modifier.testTag("developer.key_packages")) {
-                    linkRow(
-                        "key_packages",
-                        R.string.key_packages,
-                        onOpenKeyPackages,
-                        iconRes = R.drawable.ic_package_2,
-                        explanationRes = R.string.explanation_developer_key_packages,
-                        subtitleRes = R.string.key_packages_settings_subtitle,
-                        modifier = Modifier.testTag("developer.key_packages.row"),
-                        routeKey = SettingsDetail.KeyPackages,
-                    )
-                }
-            }
-            if (developerMode) {
-                item(key = "search.Developer.8") {
-                    SettingsGroup {
-                        row("quarantined_groups") { context ->
-                            SettingsLink(
-                                context = context,
-                                title = stringResource(R.string.quarantined_groups),
-                                routeKey = SettingsDetail.QuarantinedGroups,
-                                onClick = onOpenQuarantinedGroups,
-                                subtitle = quarantineSummary,
-                                explanation = stringResource(R.string.explanation_developer_quarantined_groups),
-                                modifier = Modifier.testTag("developer.quarantined_groups"),
-                                leading = { SettingsLeadingIcon(R.drawable.ic_gpp_maybe) },
-                            )
-                        }
-                    }
-                }
-                item(key = "search.Developer.9") { SettingsSection(stringResource(R.string.developer_debugging)) }
-                item(key = "search.Developer.10") {
-                    SettingsGroup(modifier = Modifier.testTag("developer.debugging")) {
-                        switchRow(
-                            "streaming_debug",
-                            R.string.streaming_debug,
-                            streamingDebug,
-                            onStreamingDebugChange,
-                            iconRes = R.drawable.ic_stream,
-                            explanationRes = R.string.explanation_developer_streaming_debug,
-                            modifier = Modifier.testTag("developer.streaming_debug"),
-                        )
-                        linkRow(
-                            "diagnostics",
-                            R.string.diagnostics,
-                            onOpenDiagnostics,
-                            iconRes = R.drawable.ic_monitor_heart,
-                            explanationRes = R.string.explanation_organize_dev_diagnostics,
-                            subtitleRes = R.string.diagnostics_settings_subtitle,
-                            modifier = Modifier.testTag("developer.diagnostics"),
-                        )
-                        if (onSeedConversationFixture != null) {
-                            linkRow(
-                                "seed_fixture",
-                                R.string.developer_seed_fixture,
-                                onSeedConversationFixture,
-                                iconRes = R.drawable.ic_data_object,
-                                explanationRes = R.string.explanation_organize_dev_seed_fixture,
-                                subtitleRes = R.string.developer_seed_fixture_subtitle,
-                                modifier = Modifier.testTag("developer.seed_fixture"),
-                            )
-                        }
-                    }
-                }
-                item(key = "search.Developer.11") {
-                    SettingsExplainer(stringResource(R.string.streaming_debug_subtitle))
-                }
             }
             item(key = "search.Developer.12") { SettingsSection(stringResource(R.string.about)) }
             item(key = "search.Developer.13") {
@@ -393,6 +381,23 @@ internal fun DeveloperContent(
             dismissButton = {
                 TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) }
             },
+        )
+    }
+}
+
+/** The way to Key packages, open to everyone who can see Developer tools. */
+@Composable
+private fun DeveloperKeyPackagesEntry(onOpenKeyPackages: () -> Unit) {
+    SettingsGroup(modifier = Modifier.padding(top = WhiteNoiseSpacing.Section).testTag("developer.key_packages")) {
+        linkRow(
+            "key_packages",
+            R.string.key_packages,
+            onOpenKeyPackages,
+            iconRes = R.drawable.ic_package_2,
+            explanationRes = R.string.explanation_developer_key_packages,
+            subtitleRes = R.string.key_packages_settings_subtitle,
+            modifier = Modifier.testTag("developer.key_packages.row"),
+            routeKey = SettingsDetail.KeyPackages,
         )
     }
 }

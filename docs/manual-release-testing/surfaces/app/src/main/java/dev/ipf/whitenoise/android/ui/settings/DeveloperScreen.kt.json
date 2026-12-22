@@ -76,6 +76,15 @@
         "test_ids": [
           "SET-053"
         ]
+      },
+      {
+        "surface": "DeveloperKeyPackagesEntry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DeveloperScreen.kt",
+        "anchor": "fun DeveloperKeyPackagesEntry(",
+        "test_ids": [
+          "SET-019",
+          "SET-020"
+        ]
       }
     ],
     "settings_controls": [

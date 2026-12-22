@@ -576,7 +576,7 @@
     <string name="settings">Einstellungen</string>
     <string name="account">Profil</string>
     <string name="key_packages">Schlüsselpaket-Verwaltung</string>
-    <string name="key_packages_settings_subtitle">Veröffentlichte Schlüsselpakete und Rotation</string>
+    <string name="key_packages_settings_subtitle">Prüfen, ob dieses Gerät für quantensichere Chats bereit ist</string>
     <string name="notifications">Benachrichtigungen</string>
     <string name="require_app_unlock">App-Sperre</string>
     <string name="app_lock_delay_immediately">Sofort</string>
@@ -2342,9 +2342,9 @@
     <string name="profile_lightning_address">Lightning-Adresse</string>
     <string name="profile_image_failed">Dieses Bild konnte nicht geladen werden. Wähle ein anderes Bild oder versuche es erneut.</string>
     <string name="profile_publish_failed">Das Profil konnte nicht gespeichert werden. Versuche es erneut.</string>
-    <string name="developer_republish_help">Veröffentlicht aktuelles lokales Material erneut, ohne es zu erneuern.</string>
+    <string name="developer_republish_help">Sendet die aktuellen Schlüsselpakete dieses Geräts erneut an deine Relays. An ihnen ändert sich nichts.</string>
     <string name="developer_publish_new">Neues Schlüsselpaket veröffentlichen</string>
-    <string name="developer_rotate_help">Erstellt neues Material für künftige Einladungen. Vorhandenes bleibt erhalten.</string>
+    <string name="developer_rotate_help">Erstellt ein neues Schlüsselpaket und veröffentlicht es für künftige Einladungen. Vorhandene bleiben erhalten.</string>
     <string name="developer_not_published">Kein Schlüsselpaket veröffentlicht. Veröffentliche eines, um Gruppeneinladungen zu erhalten.</string>
     <string name="developer_seen_on">Gesehen auf</string>
     <string name="developer_delete_package">Schlüsselpaket löschen</string>

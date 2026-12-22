@@ -578,7 +578,7 @@
     <string name="settings">Impostazioni</string>
     <string name="account">Profilo</string>
     <string name="key_packages">Gestione pacchetti chiavi</string>
-    <string name="key_packages_settings_subtitle">Pacchetti chiave pubblicati e rotazione</string>
+    <string name="key_packages_settings_subtitle">Controlla se questo dispositivo è pronto per le chat a sicurezza quantistica</string>
     <string name="notifications">Notifiche</string>
     <string name="require_app_unlock">Blocco app</string>
     <string name="app_lock_delay_immediately">Subito</string>
@@ -2328,9 +2328,9 @@
     <string name="profile_lightning_address">Indirizzo Lightning</string>
     <string name="profile_image_failed">Impossibile caricare questa immagine. Scegli un’altra immagine o riprova.</string>
     <string name="profile_publish_failed">Impossibile salvare il profilo. Riprova.</string>
-    <string name="developer_republish_help">Ripubblica il materiale locale attuale senza ruotarlo.</string>
+    <string name="developer_republish_help">Invia di nuovo ai tuoi relay i pacchetti di chiavi attuali di questo dispositivo. Non cambia nulla al loro interno.</string>
     <string name="developer_publish_new">Pubblica nuovo pacchetto di chiavi</string>
-    <string name="developer_rotate_help">Crea nuovo materiale per i futuri inviti. Quello esistente viene conservato.</string>
+    <string name="developer_rotate_help">Crea un nuovo pacchetto di chiavi e lo pubblica per i futuri inviti. Quelli esistenti vengono conservati.</string>
     <string name="developer_not_published">Nessun pacchetto di chiavi pubblicato. Pubblicane uno per ricevere inviti ai gruppi.</string>
     <string name="developer_seen_on">Visto su</string>
     <string name="developer_delete_package">Elimina pacchetto di chiavi</string>

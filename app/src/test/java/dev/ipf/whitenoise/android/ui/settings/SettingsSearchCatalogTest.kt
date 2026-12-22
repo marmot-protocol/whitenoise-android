@@ -162,6 +162,18 @@ class SettingsSearchCatalogTest {
         assertEquals("ask_before_opening_files", entry.rowKey)
     }
 
+    /** Asking about quantum safety finds the device check without developer mode, and only for a signed-in account. */
+    @Test fun quantumSafeSearchFindsTheDeviceCheckWithDeveloperModeOff() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val signedIn = SettingsSearchEligibility(true, false, false, true)
+        val documents = prepareSettingsSearch(catalog, signedIn) { context.getString(it) }
+        val entry = searchSettings(documents, "quantum-safe").map { it.entry }.single { it.id == "Developer.key_packages" }
+        assertEquals(SettingsDetail.Developer, entry.destination)
+        assertEquals("search.Developer.7", entry.itemKey)
+        assertEquals("key_packages", entry.rowKey)
+        assertFalse(entry.developerRequired)
+    }
+
     /** The Devices row is still found by the words of its earlier name, which the rest of the app keeps using. */
     @Test fun devicesRowIsFoundByItsEarlierName() {
         val context = ApplicationProvider.getApplicationContext<Context>()

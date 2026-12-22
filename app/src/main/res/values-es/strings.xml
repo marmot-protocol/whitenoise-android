@@ -578,7 +578,7 @@
     <string name="settings">Configuración</string>
     <string name="account">Perfil</string>
     <string name="key_packages">Gestión de paquetes de llaves</string>
-    <string name="key_packages_settings_subtitle">Paquetes clave publicados y rotación</string>
+    <string name="key_packages_settings_subtitle">Comprueba si este dispositivo está listo para chats con seguridad cuántica</string>
     <string name="notifications">Notificaciones</string>
     <string name="require_app_unlock">Bloqueo de la app</string>
     <string name="app_lock_delay_immediately">Inmediatamente</string>
@@ -2328,9 +2328,9 @@
     <string name="profile_lightning_address">Dirección Lightning</string>
     <string name="profile_image_failed">No se pudo cargar esta imagen. Elige otra imagen o vuelve a intentarlo.</string>
     <string name="profile_publish_failed">No se pudo guardar el perfil. Vuelve a intentarlo.</string>
-    <string name="developer_republish_help">Vuelve a publicar el material local actual sin renovarlo.</string>
+    <string name="developer_republish_help">Vuelve a enviar a tus relays los paquetes de llaves actuales de este dispositivo. No cambia nada en ellos.</string>
     <string name="developer_publish_new">Publicar nuevo paquete de claves</string>
-    <string name="developer_rotate_help">Crea material nuevo para futuras invitaciones. El existente se conserva.</string>
+    <string name="developer_rotate_help">Crea un paquete de llaves nuevo y lo publica para futuras invitaciones. Los existentes se conservan.</string>
     <string name="developer_not_published">No hay paquete de claves publicado. Publica uno para recibir invitaciones a grupos.</string>
     <string name="developer_seen_on">Visto en</string>
     <string name="developer_delete_package">Eliminar paquete de claves</string>

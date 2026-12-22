@@ -559,7 +559,7 @@
     <string name="settings">设置</string>
     <string name="account">个人资料</string>
     <string name="key_packages">密钥包管理</string>
-    <string name="key_packages_settings_subtitle">已发布的密钥包和轮换</string>
+    <string name="key_packages_settings_subtitle">检查此设备是否已准备好进行抗量子安全聊天</string>
     <string name="notifications">通知</string>
     <string name="require_app_unlock">应用锁</string>
     <string name="app_lock_delay_immediately">立即</string>
@@ -2273,9 +2273,9 @@
     <string name="profile_lightning_address">Lightning 地址</string>
     <string name="profile_image_failed">无法加载此图片。请选择其他图片或重试。</string>
     <string name="profile_publish_failed">您的配置文件无法保存 。 检查你的细节再试一次</string>
-    <string name="developer_republish_help">重新发布当前本地材料，不进行轮换。</string>
+    <string name="developer_republish_help">将此设备当前的密钥包重新发送到你的中继。密钥包本身不会改变。</string>
     <string name="developer_publish_new">发布新 密钥软件包</string>
-    <string name="developer_rotate_help">为今后的邀请创建新材料。现有材料会保留。</string>
+    <string name="developer_rotate_help">创建新的密钥包并发布，用于今后的邀请。现有密钥包会保留。</string>
     <string name="developer_not_published">没有已发布的密钥包。发布一个才能接收群组邀请。</string>
     <string name="developer_seen_on">看见了</string>
     <string name="developer_delete_package">删除密钥包</string>

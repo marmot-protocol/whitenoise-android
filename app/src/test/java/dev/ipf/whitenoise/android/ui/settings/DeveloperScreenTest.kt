@@ -2,9 +2,11 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -22,6 +24,7 @@ import dev.ipf.whitenoise.android.state.ReviewDemoStatus
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,11 +55,11 @@ class DeveloperScreenTest {
         composeRule.runOnIdle { assertEquals(listOf(true), developerModeWrites) }
     }
 
-    /** With developer mode off the debugging surfaces are absent, and the warning is still shown. */
+    /** With developer mode off only the warning and the mode switch are listed under Debugging. */
     @Test fun debuggingSurfacesAppearOnlyWithDeveloperModeOn() {
         render(developerMode = false)
         composeRule.onNodeWithTag("developer.warning").assertExists()
-        composeRule.onNodeWithText(app.getString(R.string.developer_debugging)).assertDoesNotExist()
+        composeRule.onNodeWithTag("developer.mode.switch").assertIsOff()
         composeRule.onNodeWithTag("developer.streaming_debug").assertDoesNotExist()
         composeRule.onNodeWithTag("developer.diagnostics").assertDoesNotExist()
         composeRule.onNodeWithTag("developer.quarantined_groups").assertDoesNotExist()
@@ -95,6 +98,19 @@ class DeveloperScreenTest {
         scrollTo("developer.key_packages.row")
         composeRule.onNodeWithTag("developer.key_packages.row").performClick()
         composeRule.runOnIdle { assertEquals(1, keyPackages) }
+    }
+
+    /** Key packages opens the page, and every warning sits with the controls it is about. */
+    @Test fun keyPackagesComesFirstAndTheWarningSitsWithDebugging() {
+        render(developerMode = true, streamingDebug = true)
+        composeRule.onNodeWithTag("developer.key_packages.row").assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.key_packages_settings_subtitle)).assertIsDisplayed()
+        val tops =
+            listOf("developer.key_packages", "developer.warning", "developer.mode")
+                .map { composeRule.onNodeWithTag(it).getBoundsInRoot().top }
+        assertEquals(tops.sorted(), tops)
+        val debugging = composeRule.onNodeWithText(app.getString(R.string.developer_debugging)).getBoundsInRoot().top
+        assertTrue("Debugging must label the warning", debugging > tops[0] && debugging < tops[1])
     }
 
     /** The About group states the version, build number and MarmotKit revision of this build. */

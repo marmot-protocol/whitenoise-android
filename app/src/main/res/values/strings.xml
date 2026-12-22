@@ -707,7 +707,7 @@
     <string name="settings">Settings</string>
     <string name="account">Account</string>
     <string name="key_packages">Key packages</string>
-    <string name="key_packages_settings_subtitle">Published key packages and rotation</string>
+    <string name="key_packages_settings_subtitle">Check if this device is ready for quantum-safe chats</string>
     <string name="notifications">Notifications</string>
     <string name="require_app_unlock">App lock</string>
     <string name="app_lock_delay_immediately">Immediately</string>
@@ -2526,9 +2526,9 @@
     <string name="profile_lightning_address">Lightning address</string>
     <string name="profile_image_failed">This image could not be loaded. Choose another image or try again.</string>
     <string name="profile_publish_failed">Your profile could not be saved. Check your details and try again.</string>
-    <string name="developer_republish_help">Republishes current local material without rotating.</string>
+    <string name="developer_republish_help">Sends this device’s current key packages to your relays again. Nothing about them changes.</string>
     <string name="developer_publish_new">Publish new key package</string>
-    <string name="developer_rotate_help">Creates new material for future invitations. Existing material is kept.</string>
+    <string name="developer_rotate_help">Creates a new key package and publishes it for future invitations. Existing ones are kept.</string>
     <string name="developer_not_published">No key package published. Publish one to receive group invitations.</string>
     <string name="developer_seen_on">Seen on</string>
     <string name="developer_delete_package">Delete key package</string>
