@@ -1211,6 +1211,7 @@
     <string name="share_contact_title">Compartir contacto</string>
     <string name="share_location_title">Compartir ubicación</string>
     <string name="location_use_current">Usar ubicación actual</string>
+    <string name="location_not_found">No se encontró tu ubicación. Mueve el mapa o inténtalo de nuevo.</string>
     <string name="location_send_this">Enviar esta ubicación</string>
     <string name="location_open_in_maps">Abrir en Mapas</string>
     <string name="contact_field_phone">Teléfono</string>
