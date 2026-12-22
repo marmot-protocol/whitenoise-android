@@ -32,12 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -176,7 +172,7 @@ private fun BubbleNotice(
         modifier =
             Modifier.padding(horizontal = 12.dp, vertical = BubbleAnchorVerticalPadding).then(
                 if (current) {
-                    Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.testTag(tag)
+                    Modifier.transientNoticeAnnouncement(notice, tag, context, mergeDescendants = true)
                 } else {
                     Modifier.clearAndSetSemantics {}
                 },

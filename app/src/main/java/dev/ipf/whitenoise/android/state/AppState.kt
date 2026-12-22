@@ -425,7 +425,7 @@ class WhiteNoiseAppState private constructor(
 
                     override fun presentMessageTooLong() = present(R.string.toast_message_too_long)
 
-                    override fun presentDictationSendBlocked() = presentTransient(R.string.dictation_send_blocked, kind = TransientNoticeKind.Information)
+                    override fun presentDictationSendBlocked(cause: AppText?) = transientNotices.publishDictationSendBlocked(cause)
                 },
         )
     internal val conversationDictation: ConversationDictationController
