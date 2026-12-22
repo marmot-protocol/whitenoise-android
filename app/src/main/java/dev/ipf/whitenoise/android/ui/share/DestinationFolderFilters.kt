@@ -182,10 +182,7 @@ internal fun DestinationFolderFilters(
     }
     if (!alwaysShow && rows.isEmpty() && selected.isEmpty()) return
     val listState = rememberLazyListState()
-    RevealFirstSelection(listState, hasSelection = selected.isNotEmpty())
-    LaunchedEffect(state, state.reviewRequestCount) {
-        if (state.reviewingSelected) listState.scrollToItem(0)
-    }
+    RevealSelectedPill(listState, state, hasSelection = selected.isNotEmpty())
     val title = stringResource(R.string.destination_filter_label)
     Row(
         modifier
@@ -237,19 +234,23 @@ internal fun DestinationFolderFilters(
 }
 
 /**
- * Shows the Selected pill with the first selection. The list keeps its first item in place when the pill is added
- * before it, which hides the pill, so this asks for the start before the list is measured. A strip the reader
- * scrolled stays where it is.
+ * Shows the Selected pill with the first selection and whenever the selection is reviewed. The list keeps its first
+ * item in place when the pill is added before it, which hides the pill, so the first selection asks for the start
+ * before the list is measured. A strip the reader scrolled stays where it is until they review the selection.
  */
 @Composable
 @Suppress("FunctionNaming")
-private fun RevealFirstSelection(
+private fun RevealSelectedPill(
     listState: LazyListState,
+    state: DestinationFolderFilterState,
     hasSelection: Boolean,
 ) {
     DisposableEffect(hasSelection) {
         val atStart = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
         if (hasSelection && atStart) listState.requestScrollToItem(0)
         onDispose {}
+    }
+    LaunchedEffect(state, state.reviewRequestCount) {
+        if (state.reviewingSelected) listState.scrollToItem(0)
     }
 }
