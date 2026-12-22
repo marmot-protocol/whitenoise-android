@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.conversationAppState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -54,6 +55,20 @@ class ConversationUnsavedEditsTest {
         composer.updateValueFromUser(TextFieldValue("Too late"))
         edits.messageId = "one"
         assertNull(edits.messageRevision("one"))
+    }
+
+    /** A send that settles late empties the composer it came from, not the edit its replacement continued. */
+    @Test fun aLateSendInAReplacedComposerKeepsTheNewerRevision() {
+        val replaced = composer()
+        replaced.updateValueFromUser(TextFieldValue("First"))
+        val settleSend = replaced.captureCaptionSettlementOwnership()
+        edits.messageId = "one"
+        replaced.beginEdit("one", "First")
+        val current = composer()
+        current.beginEdit("one", "First")
+        current.updateValueFromUser(TextFieldValue("First, revised"))
+        assertTrue("the late send still owns its own composer", settleSend())
+        assertEquals("First, revised", edits.messageRevision("one")?.text)
     }
 
     /** A returning group editor keeps its opened values, so another admin's change does not look like an edit. */

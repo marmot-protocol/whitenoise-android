@@ -57,7 +57,7 @@ internal class ComposerTextState(
     ) {
         if (editOwnerId == id) return
         if (preEditState.value == null) preEditState.value = valueState.value
-        updateValue(unsavedEdits.messageRevision(id) ?: TextFieldValue(text, TextRange(text.length)))
+        updateValue(unsavedEdits.continueMessageRevision(id, this) ?: TextFieldValue(text, TextRange(text.length)))
         editOwnerId = id
         focusRequestedForEdit = false
     }
@@ -132,7 +132,7 @@ internal class ComposerTextState(
             collapseFlight = null
         }
         valueState.value = value
-        editOwnerId?.let { unsavedEdits.keepMessageRevision(it, value) }
+        editOwnerId?.let { unsavedEdits.keepMessageRevision(it, this, value) }
     }
 
     /** Applies an editor-originated value, preserving a shared explicit intent signal across both composer surfaces. */

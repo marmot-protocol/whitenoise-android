@@ -16,6 +16,7 @@ import dev.ipf.marmotkit.AppGroupRecordFfi
 internal class ConversationUnsavedEdits {
     private var editedMessageId by mutableStateOf<String?>(null)
     private var messageRevision: TextFieldValue? = null
+    private var messageEditor: Any? = null
 
     /** The sent message being edited. Cancelling, sending or moving to another message drops the typed revision. */
     var messageId: String?
@@ -28,12 +29,25 @@ internal class ConversationUnsavedEdits {
     /** The open Edit Group form, or null while that editor is closed, so closing it drops what was typed. */
     var group by mutableStateOf<GroupEditDraft?>(null)
 
-    /** Keeps what the composer shows for the edit of [id], unless that edit has already ended. */
+    /**
+     * Makes [editor] the composer whose text is kept, and returns what was typed so far in the edit of [id]. The
+     * composer it replaces can still be reached by a send that settles late, which must not touch this edit.
+     */
+    fun continueMessageRevision(
+        id: String,
+        editor: Any,
+    ): TextFieldValue? {
+        messageEditor = editor
+        return messageRevision(id)
+    }
+
+    /** Keeps what [editor] shows for the edit of [id], unless that edit ended or another composer continued it. */
     fun keepMessageRevision(
         id: String,
+        editor: Any,
         value: TextFieldValue,
     ) {
-        if (id == editedMessageId) messageRevision = value
+        if (id == editedMessageId && editor === messageEditor) messageRevision = value
     }
 
     /** What was typed so far in the edit of [id], without the composing region of the closed input connection. */

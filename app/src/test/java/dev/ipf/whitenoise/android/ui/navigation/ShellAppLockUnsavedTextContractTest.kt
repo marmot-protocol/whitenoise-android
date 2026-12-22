@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.navigation
 
 import android.content.res.Configuration
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalConfiguration
@@ -20,9 +21,12 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
+import dev.ipf.whitenoise.android.state.emptyTimelinePage
+import dev.ipf.whitenoise.android.state.openGroupEdit
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_EDIT_CANCEL_TAG
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -169,6 +173,34 @@ class ShellAppLockUnsavedTextContractTest {
             composeRule.onNode(conversationHeader()).performClick()
             app.settle()
             assertTrue("reopened details show their overview", app.shown(DETAILS_TAG))
+            assertFalse(app.reads(TYPED))
+        }
+    }
+
+    /**
+     * Leaving for another chat and coming back before the transition ends reuses the conversation, but with its
+     * details closed, so the abandoned group edit is dropped.
+     */
+    @Test fun aGroupEditIsDroppedWhenItsChatIsReopenedDuringTheTransition() {
+        val scripts = List(4) { ScriptedConversationTimelineSubscription(emptyTimelinePage()) }
+        val chats = ReturnFixture(timelineScripts = scripts, distinctGroupsPerRow = true)
+        shell.withMountedShell(width = mutableStateOf(1280.dp), fixture = chats) { fixture, holder ->
+            shell.openTarget(fixture, holder)
+            val controller = fixture.appState.attachedConversationControllers().single()
+            composeRule.onNode(conversationHeader()).performClick()
+            shell.awaitCondition { app.shown(DETAILS_TAG) }
+            composeRule.runOnIdle { controller.openGroupEdit().description.setTextAndPlaceCursorAtEnd(TYPED) }
+            shell.awaitCondition { app.reads(TYPED) }
+            composeRule.mainClock.autoAdvance = false
+            listOf(fixture.rows.first(), fixture.target).forEach { row ->
+                composeRule.onNodeWithTag("chat.row.${row.groupIdHex}").performClick()
+                repeat(3) { composeRule.mainClock.advanceTimeByFrame() }
+                assertEquals(row.groupIdHex, holder.selectedChat.value?.id)
+            }
+            composeRule.mainClock.autoAdvance = true
+            shell.settle()
+            assertTrue("the quick return reuses it", controller in fixture.appState.attachedConversationControllers())
+            assertNull(controller.unsavedEdits.group)
             assertFalse(app.reads(TYPED))
         }
     }
