@@ -295,6 +295,7 @@ internal class DiskByteCache(
                     directoryMutationLock.read {
                         if (!isEntryCurrent(hashed, entry, generation)) return@executeEncryptedRead null
                         cacheDir.mkdirs()
+                        synchronized(this) { activeTempFiles[tmp.name] = bodyToken }
                         openPrivateCacheLease(tmp)
                     }
                 // Publication performs the fsync after moving or copying the lease to its presentation directory.
@@ -308,13 +309,14 @@ internal class DiskByteCache(
                 touchEntryIfStale(entry)
                 leased = true
                 @Suppress("MissingUseCall") // Caller owns closing the returned lease.
-                DiskByteCacheLease(tmp)
+                DiskByteCacheLease(tmp, onClosed = { synchronized(this) { activeTempFiles.remove(tmp.name) } })
             }
         } finally {
-            // Cache materialization is optional. Preserve the encrypted envelope
-            // and delete the partial plaintext lease here so the caller can
-            // continue through its miss path.
-            if (!leased) runCatching { tmp.delete() }
+            // Preserve the encrypted envelope and drop the partial plaintext lease on miss.
+            if (!leased) {
+                synchronized(this) { activeTempFiles.remove(tmp.name) }
+                runCatching { tmp.delete() }
+            }
         }
     }
 

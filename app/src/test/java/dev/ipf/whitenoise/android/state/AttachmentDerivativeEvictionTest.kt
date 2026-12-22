@@ -144,9 +144,9 @@ class AttachmentDerivativeEvictionTest {
             assertFalse(state.cacheMediaPlaintext(key, byteArrayOf(1), null))
             assertFalse(state.cacheMediaPlaintext(key, byteArrayOf(1), wrongToken))
             assertFalse(state.cacheMediaPlaintext(key, byteArrayOf(1), retiredToken))
-            state.cacheMediaThumbnail(key, bitmap, 128, null)
-            state.cacheMediaThumbnail(key, bitmap, 128, wrongToken)
-            state.cacheMediaThumbnail(key, bitmap, 128, retiredToken)
+            assertFalse(state.cacheMediaThumbnail(key, bitmap, 128, null))
+            assertFalse(state.cacheMediaThumbnail(key, bitmap, 128, wrongToken))
+            assertFalse(state.cacheMediaThumbnail(key, bitmap, 128, retiredToken))
             assertNull(state.cachedMediaPlaintext(key))
             assertNull(state.cachedMediaThumbnail(key))
 
@@ -353,14 +353,15 @@ class AttachmentDerivativeEvictionTest {
                 }
             }
         ioThread.start()
-        assertTrue(ioEntered.await(5, TimeUnit.SECONDS))
         try {
+            assertTrue(ioEntered.await(5, TimeUnit.SECONDS))
             var ran = false
             assertTrue(AttachmentBodyFence.publishMemoryFor(token, account) { ran = true })
             assertTrue(ran)
         } finally {
             ioRelease.countDown()
             ioThread.join(5_000)
+            assertFalse(ioThread.isAlive)
         }
     }
 

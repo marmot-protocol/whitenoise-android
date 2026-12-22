@@ -61,7 +61,7 @@ internal fun MediaVideoGridTile(
 ) {
     val context = LocalContext.current
     val epoch = reference.sourceEpoch
-    val probe = rememberOwnedVideoProbe(controller, cacheFileProbe)
+    val probe = rememberOwnedVideoProbe(controller, cacheFileProbe, videoFileResolver)
     val cacheAvailability =
         rememberCachedVideoAttachmentFileState(context, messageIdHex, attachmentIndex, reference, probe)
     var localFile by cacheAvailability.file

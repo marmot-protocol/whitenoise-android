@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -52,6 +53,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.AttachmentSpeechException
 import dev.ipf.whitenoise.android.audio.AttachmentSpeechFailure
 import dev.ipf.whitenoise.android.audio.transcribeAttachment
+import dev.ipf.whitenoise.android.media.AttachmentBodyFence
 import dev.ipf.whitenoise.android.translation.MessageSideDisc
 import dev.ipf.whitenoise.android.translation.MessageSideDiscProgress
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_CLOSE_MILLIS
@@ -199,8 +201,9 @@ internal fun ReceivedAudioTranscription(
     }
     DisposableEffect(toggle) { onDispose { toggle.unregister(slotKey) } }
 
+    val reconciliationChange by AttachmentBodyFence.reconciliationChanges.collectAsState()
     val canRecognize = shown && complete == null && hasAudioSource && started
-    LaunchedEffect(scope, attachmentKey, canRecognize, explicit, file, attempt) {
+    LaunchedEffect(scope, attachmentKey, canRecognize, explicit, file, attempt, reconciliationChange) {
         listingFailed = false
         pending =
             if (canRecognize) {

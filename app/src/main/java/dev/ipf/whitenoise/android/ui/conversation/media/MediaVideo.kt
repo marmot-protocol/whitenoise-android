@@ -82,7 +82,7 @@ internal fun MediaVideoBubble(
     val epoch = reference.sourceEpoch
     val bubbleAspectRatio = rememberMediaBubbleAspectRatio(messageIdHex, attachmentIndex, reference.dim)
     val playbackRecoveryJob = rememberStopCancelledJob(pillKey, epoch, reference.mediaType)
-    val probe = rememberOwnedVideoProbe(controller, cacheFileProbe)
+    val probe = rememberOwnedVideoProbe(controller, cacheFileProbe, videoFileResolver)
     val cacheAvailability =
         rememberCachedVideoAttachmentFileState(context, messageIdHex, attachmentIndex, reference, probe)
     var localFile by cacheAvailability.file

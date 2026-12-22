@@ -481,13 +481,14 @@ internal fun rememberControllerCachedVideoFile(
     messageIdHex: String,
     attachmentIndex: Int,
     reference: MediaAttachmentReferenceFfi,
+    videoFileResolver: VideoViewerFileResolver = ::resolveVideoViewerFile,
 ): VideoCacheAvailability =
     rememberCachedVideoAttachmentFileState(
         context = androidx.compose.ui.platform.LocalContext.current,
         messageIdHex = messageIdHex,
         attachmentIndex = attachmentIndex,
         reference = reference,
-        probe = rememberOwnedVideoProbe(controller),
+        probe = rememberOwnedVideoProbe(controller, videoFileResolver = videoFileResolver),
     )
 
 /**

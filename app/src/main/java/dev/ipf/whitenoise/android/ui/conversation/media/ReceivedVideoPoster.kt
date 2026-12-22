@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -75,11 +77,20 @@ internal fun videoPosterEffects(
     retainedPendingVideoBytes: ByteArray?,
 ) {
     val requestedMaxEdgePx = decodeRequest.maxEdgePx
-    pendingVideoPosterEffect(binding, state, decodeRequest, retainedPendingVideoBytes, requestedMaxEdgePx)
-    materializedVideoPosterEffect(binding, state, decodeRequest, localFile, requestedMaxEdgePx)
+    val reconciliationChange by AttachmentBodyFence.reconciliationChanges.collectAsState()
+    pendingVideoPosterEffect(
+        binding,
+        state,
+        decodeRequest,
+        retainedPendingVideoBytes,
+        requestedMaxEdgePx,
+        reconciliationChange,
+    )
+    materializedVideoPosterEffect(binding, state, decodeRequest, localFile, requestedMaxEdgePx, reconciliationChange)
 }
 
 /** Decodes a pending upload's poster frame and duration at [requestedMaxEdgePx]. */
+@Suppress("LongParameterList")
 @Composable
 private fun pendingVideoPosterEffect(
     binding: VideoTileBinding,
@@ -87,8 +98,9 @@ private fun pendingVideoPosterEffect(
     decodeRequest: ThumbnailDecodeRequest,
     retainedPendingVideoBytes: ByteArray?,
     requestedMaxEdgePx: Int,
+    reconciliationChange: Long,
 ) {
-    LaunchedEffect(binding.pillKey, retainedPendingVideoBytes, requestedMaxEdgePx) {
+    LaunchedEffect(binding.pillKey, retainedPendingVideoBytes, requestedMaxEdgePx, reconciliationChange) {
         val bytes = retainedPendingVideoBytes ?: return@LaunchedEffect
         val needsPoster = state.needsPosterFor(requestedMaxEdgePx)
         if (requestedMaxEdgePx <= 0 || (!needsPoster && state.durationMs > 0L)) return@LaunchedEffect
@@ -99,19 +111,21 @@ private fun pendingVideoPosterEffect(
                 val probed = pendingVideoPosterFrame(bytes, needsPoster, requestedMaxEdgePx)
                 probed.copy(bitmap = probed.bitmap?.let(DisplayBitmaps::toHardwareForDisplay))
             }
-        if (!AttachmentBodyFence.isCurrentFor(bodyToken, account)) {
-            frame.bitmap?.recycle()
-            return@LaunchedEffect
+        var published = false
+        AttachmentBodyFence.publishMemoryFor(bodyToken, account) {
+            if (frame.durationMs > 0L) {
+                state.durationMs = frame.durationMs
+                if (frame.bitmap == null) state.recordCachedDuration(binding, frame.durationMs, bodyToken)
+            }
+            frame.bitmap?.let { state.applyDecodedPoster(binding, decodeRequest, it, requestedMaxEdgePx, bodyToken) }
+            published = true
         }
-        if (frame.durationMs > 0L) {
-            state.durationMs = frame.durationMs
-            if (frame.bitmap == null) state.recordCachedDuration(binding, frame.durationMs, bodyToken)
-        }
-        frame.bitmap?.let { state.applyDecodedPoster(binding, decodeRequest, it, requestedMaxEdgePx, bodyToken) }
+        if (!published) frame.bitmap?.recycle()
     }
 }
 
 /** Probes a materialized video file for duration and a poster frame at [requestedMaxEdgePx]. */
+@Suppress("LongParameterList")
 @Composable
 private fun materializedVideoPosterEffect(
     binding: VideoTileBinding,
@@ -119,8 +133,9 @@ private fun materializedVideoPosterEffect(
     decodeRequest: ThumbnailDecodeRequest,
     localFile: File?,
     requestedMaxEdgePx: Int,
+    reconciliationChange: Long,
 ) {
-    LaunchedEffect(localFile, requestedMaxEdgePx) {
+    LaunchedEffect(localFile, requestedMaxEdgePx, reconciliationChange) {
         val file = localFile ?: return@LaunchedEffect
         // Poster may already be seeded from cache after a sourceEpoch upgrade; still read duration without decoding.
         val needsPoster = state.needsPosterFor(requestedMaxEdgePx)

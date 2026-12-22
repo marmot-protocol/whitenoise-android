@@ -339,19 +339,23 @@ class PersistentDisplayThumbnailsTest {
             assertTrue(AttachmentBodyFence.beginReconciliation(account))
             val resumed = kotlinx.coroutines.CompletableDeferred<Unit>()
             val waiter =
-                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+                launch(kotlinx.coroutines.Dispatchers.Default) {
                     cache.awaitRemovals(fencedSource)
                     resumed.complete(Unit)
                 }
             try {
-                assertTrue(!cache.captureGeneration(fencedSource).admitted)
-                kotlinx.coroutines.delay(50)
-                assertTrue(!resumed.isCompleted)
+                try {
+                    assertTrue(!cache.captureGeneration(fencedSource).admitted)
+                    kotlinx.coroutines.delay(50)
+                    assertTrue(!resumed.isCompleted)
+                } finally {
+                    AttachmentBodyFence.endReconciliation(account)
+                }
+                kotlinx.coroutines.withTimeout(5_000) { resumed.await() }
+                waiter.join()
             } finally {
-                AttachmentBodyFence.endReconciliation(account)
+                waiter.cancel()
             }
-            kotlinx.coroutines.withTimeout(5_000) { resumed.await() }
-            waiter.join()
             assertTrue(cache.captureGeneration(fencedSource).admitted)
         }
 

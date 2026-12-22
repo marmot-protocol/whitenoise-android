@@ -39,14 +39,18 @@ internal fun ConversationController.cachedOwnedVideoFile(
     return cachedVideoAttachmentFile(context, messageIdHex, attachmentIndex, reference, account, group.groupIdHex)
 }
 
-/** Resolves the video cache probe for [controller], scoping non-blank accounts while preserving custom probes. */
+/**
+ * Resolves the video cache probe for [controller], scoping non-blank production accounts to their account and chat
+ * while preserving custom probes and custom test [videoFileResolver] seams.
+ */
 internal fun videoCacheProbeForController(
     controller: ConversationController,
     probe: VideoAttachmentCacheProbe = defaultVideoCacheProbe,
+    videoFileResolver: VideoViewerFileResolver = ::resolveVideoViewerFile,
 ): VideoAttachmentCacheProbe {
     val account = controller.boundAccountRef?.takeIf(String::isNotBlank)
     val group = controller.group.groupIdHex
-    return if (account != null && probe == defaultVideoCacheProbe) {
+    return if (account != null && probe == defaultVideoCacheProbe && videoFileResolver == ::resolveVideoViewerFile) {
         { context, messageIdHex, attachmentIndex, reference ->
             cachedVideoAttachmentFile(context, messageIdHex, attachmentIndex, reference, account, group)
         }
@@ -55,15 +59,18 @@ internal fun videoCacheProbeForController(
     }
 }
 
-/** Scopes the default video cache probe to [controller]'s active account and chat, preserving custom test probes. */
+/** Scopes the default video cache probe to [controller]'s active account and chat, preserving custom test seams. */
 @Composable
 internal fun rememberOwnedVideoProbe(
     controller: ConversationController,
     probe: VideoAttachmentCacheProbe = defaultVideoCacheProbe,
+    videoFileResolver: VideoViewerFileResolver = ::resolveVideoViewerFile,
 ): VideoAttachmentCacheProbe {
     val account = controller.boundAccountRef?.takeIf(String::isNotBlank)
     val group = controller.group.groupIdHex
-    return remember(account, group, probe) { videoCacheProbeForController(controller, probe) }
+    return remember(account, group, probe, videoFileResolver) {
+        videoCacheProbeForController(controller, probe, videoFileResolver)
+    }
 }
 
 /** Remembers a cancellable job slot that cancels when the host stops or leaves composition. */

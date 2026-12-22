@@ -19,6 +19,7 @@ class AttachmentBodyFenceTest {
         val account = UUID.randomUUID().toString()
         val before = checkNotNull(AttachmentBodyFence.capture(account))
         val other = checkNotNull(AttachmentBodyFence.capture("$account-other"))
+        val changesBefore = AttachmentBodyFence.reconciliationChanges.value
         assertTrue(AttachmentBodyFence.beginReconciliation(account))
         try {
             assertNull(AttachmentBodyFence.capture(account))
@@ -28,6 +29,7 @@ class AttachmentBodyFenceTest {
         } finally {
             AttachmentBodyFence.endReconciliation(account)
         }
+        assertTrue(AttachmentBodyFence.reconciliationChanges.value > changesBefore)
         assertNotNull(AttachmentBodyFence.capture(account))
         assertFalse(AttachmentBodyFence.isCurrent(before))
     }

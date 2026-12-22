@@ -139,7 +139,11 @@ class MediaVideoCacheTest {
             assertTrue(replacement.exists())
             val blankProbe = videoCacheProbeForController(blankController)
             val ownedProbe = videoCacheProbeForController(ownedController)
+            val customResolver: VideoViewerFileResolver = { _, _, _, _, _, _, _ -> replacement }
+            val customResolverProbe =
+                videoCacheProbeForController(ownedController, videoFileResolver = customResolver)
             assertTrue(blankProbe(context, messageId, 0, epoch2)?.absolutePath == replacement.absolutePath)
+            assertTrue(customResolverProbe(context, messageId, 0, epoch2)?.absolutePath == replacement.absolutePath)
             assertNull(ownedProbe(context, messageId, 0, epoch2))
             EphemeralPlaybackStore.retireIfTracked(replacement)
         }

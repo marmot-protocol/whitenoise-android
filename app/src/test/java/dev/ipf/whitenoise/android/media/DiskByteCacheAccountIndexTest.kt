@@ -136,4 +136,29 @@ internal class DiskByteCacheAccountIndexTest : DiskByteCacheTestBase() {
         assertFalse(recovered.contains(keyB))
         assertTrue(recovered.get(keyA)!!.contentEquals(byteArrayOf(10, 20, 30)))
     }
+
+    /** Active materialize() leases for one account survive checkedClearAccount for another account until closed. */
+    @Test
+    fun activeMaterializeLeaseSurvivesOtherAccountsCheckedClear() {
+        val accountA = "acct-lease-a-${UUID.randomUUID()}"
+        val accountB = "acct-lease-b-${UUID.randomUUID()}"
+        val keyA = "$accountA|grp|msg-a|0"
+        val keyB = "$accountB|grp|msg-b|0"
+        val tokenA = checkNotNull(AttachmentBodyFence.capture(accountA))
+        val tokenB = checkNotNull(AttachmentBodyFence.capture(accountB))
+        val cache = DiskByteCache(dir, 8192, keyProvider, bodyFenceAccount = ::attachmentCacheAccount)
+        cache.put(keyA, byteArrayOf(1, 2, 3, 4), cache.capturePublicationToken(), bodyToken = tokenA)
+        cache.put(keyB, byteArrayOf(5, 6, 7, 8), cache.capturePublicationToken(), bodyToken = tokenB)
+
+        val leaseA = checkNotNull(cache.materialize(keyA))
+        try {
+            assertTrue(leaseA.file.isFile)
+            assertTrue(cache.checkedClearAccount(accountB))
+            assertTrue(leaseA.file.isFile)
+            assertTrue(leaseA.file.readBytes().contentEquals(byteArrayOf(1, 2, 3, 4)))
+        } finally {
+            leaseA.close()
+        }
+        assertFalse(leaseA.file.exists())
+    }
 }

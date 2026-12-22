@@ -58,6 +58,22 @@ internal class ReceivedVoiceTranscripts(
         putVoiceTranscriptEntry(results, resultOrder, key, value, capacity)
     }
 
+    /** Atomically verifies [isActive], ensures provenance is registered, and stores [value] under [recognitionLock]. */
+    fun storeResultIfActive(
+        attachmentKey: String,
+        messageKey: String,
+        defaultOwner: PlaybackAttachmentOwner?,
+        value: AudioTranscriptUi,
+        isActive: () -> Boolean,
+    ) = synchronized(recognitionLock) {
+        if (!isActive()) return@synchronized
+        if (attachmentKey !in owners && defaultOwner != null) {
+            owners[attachmentKey] = defaultOwner
+            owners[messageKey] = defaultOwner
+        }
+        putVoiceTranscriptEntry(results, resultOrder, attachmentKey, value, capacity)
+    }
+
     /** Records process-only provenance for transcript results and visibility choices. */
     fun registerOwner(
         key: String,
@@ -311,14 +327,24 @@ internal class VoiceTranscriptionScope(
         return transcripts.result(attachmentKey(attachmentKey))
     }
 
-    /** Drops late recognition results when this scope has been revoked. */
+    /** Drops late recognition results when this scope has been revoked, atomically with owner registration. */
     fun storeResult(
         attachmentKey: String,
         value: AudioTranscriptUi,
     ) {
-        if (!active) return
-        if (!transcripts.hasOwner(attachmentKey(attachmentKey))) registerAttachment(attachmentKey)
-        transcripts.storeResult(attachmentKey(attachmentKey), value)
+        val parts = attachmentKey.split('#').takeIf { it.size >= 2 } ?: attachmentKey.split(':')
+        val message = parts.first()
+        val defaultOwner =
+            parts.getOrNull(1)?.toIntOrNull()?.let { index ->
+                PlaybackAttachmentOwner(account, group, message, message, index)
+            }
+        transcripts.storeResultIfActive(
+            attachmentKey = attachmentKey(attachmentKey),
+            messageKey = messageKey(message),
+            defaultOwner = defaultOwner,
+            value = value,
+            isActive = ::active,
+        )
     }
 
     /** Tracks recognition so exact-slot eviction can cancel an active provider request. */
