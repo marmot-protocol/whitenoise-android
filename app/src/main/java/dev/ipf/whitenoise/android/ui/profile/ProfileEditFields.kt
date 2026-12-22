@@ -4,18 +4,53 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.core.Nip05Address
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 
-/** Native text states stay with the account-scoped owner across read/edit presentation changes. */
+/**
+ * Native text states stay with the account-scoped owner across read/edit presentation changes, together with the
+ * [loaded] profile they started from. A field that differs from that profile was typed by the user.
+ */
 @Stable
 internal class ProfileEditFields(
-    initial: ProfileEditDraft,
+    loaded: ProfileEditDraft?,
 ) {
-    val name = TextFieldState(initial.displayName)
-    val address = TextFieldState(initial.nip05)
-    val lightning = TextFieldState(initial.lud16)
-    val about = TextFieldState(initial.about)
+    val name = TextFieldState(loaded?.displayName.orEmpty())
+    val address = TextFieldState(loaded?.nip05.orEmpty())
+    val lightning = TextFieldState(loaded?.lud16.orEmpty())
+    val about = TextFieldState(loaded?.about.orEmpty())
+
+    /** The profile last read or published, or null before the first read settles. */
+    var loaded by mutableStateOf(loaded)
+        private set
+
+    /** The profile that Cancel returns to and typed text is told apart from. */
+    var baseline: ProfileEditDraft
+        get() = loaded ?: ProfileEditDraft()
+        set(value) {
+            loaded = value
+        }
+
+    /** The profile as the fields show it, with the images of [baseline], whose drafts are kept separately. */
+    fun shown(): ProfileEditDraft =
+        baseline.copy(
+            displayName = name.text.toString(),
+            about = about.text.toString(),
+            nip05 = address.text.toString(),
+            lud16 = lightning.text.toString(),
+        )
+
+    /** Makes [refreshed] the baseline. Typed fields keep their text, and the ones left alone show the new values. */
+    fun rebase(refreshed: ProfileEditDraft) {
+        restore(shown().mergeUntouchedFields(baseline, refreshed))
+        baseline = refreshed
+    }
 
     /** Use the original field for editing. Read mode exposes only the domain of a root address. */
     @Composable
@@ -33,4 +68,69 @@ internal class ProfileEditFields(
         if (lightning.text.toString() != draft.lud16) lightning.setTextAndPlaceCursorAtEnd(draft.lud16)
         if (about.text.toString() != draft.about) about.setTextAndPlaceCursorAtEnd(draft.about)
     }
+}
+
+/**
+ * The profile editor's text for [accountId], starting from [cached]. App Lock and Activity recreation restore it with
+ * the profile it started from, so a later read still tells typed fields from untouched ones. [cached] is used
+ * then only if the editor had read no profile, because it can be older than the last one read.
+ */
+@Composable
+internal fun rememberProfileEditFields(
+    appState: WhiteNoiseAppState,
+    accountId: String?,
+    cached: ProfileEditDraft?,
+): ProfileEditFields =
+    rememberSaveable(appState, accountId, saver = profileEditFieldsSaver(accountId, cached)) {
+        ProfileEditFields(cached)
+    }
+
+/**
+ * Saves the text with its account, so a page restored under another account starts from that account's profile. Text
+ * over [MAX_SAVED_CHARACTERS] is not saved, because Android stops an app whose saved state is too large.
+ */
+private fun profileEditFieldsSaver(
+    accountId: String?,
+    cached: ProfileEditDraft?,
+): Saver<ProfileEditFields, Any> =
+    Saver(
+        save = { fields ->
+            val typed = listOf(fields.name, fields.about, fields.address, fields.lightning).map { it.text.toString() }
+            val saved = listOf(accountId.orEmpty()) + typed + fields.loaded?.toSaved().orEmpty()
+            ArrayList(saved).takeIf { saved.sumOf(String::length) <= MAX_SAVED_CHARACTERS }
+        },
+        restore = { value ->
+            val saved = (value as List<*>).map { it as String }
+            if (saved.first() != accountId.orEmpty()) {
+                null
+            } else {
+                val fields = ProfileEditFields(savedDraft(saved.drop(1 + TYPED_FIELDS)))
+                val typed = saved.drop(1).iterator()
+                listOf(fields.name, fields.about, fields.address, fields.lightning).forEach { field ->
+                    field.setTextAndPlaceCursorAtEnd(typed.next())
+                }
+                if (fields.loaded == null) cached?.let(fields::rebase)
+                fields
+            }
+        },
+    )
+
+private const val TYPED_FIELDS = 4
+private const val MAX_SAVED_CHARACTERS = 65_536
+
+/** The draft as a flat list that Android can save. */
+private fun ProfileEditDraft.toSaved(): List<String> = listOf(displayName, about, picture, banner, nip05, lud16)
+
+/** Reads back what [toSaved] wrote, or null when no profile had been read. */
+private fun savedDraft(saved: List<String>): ProfileEditDraft? {
+    if (saved.isEmpty()) return null
+    val text = saved.iterator()
+    return ProfileEditDraft(
+        displayName = text.next(),
+        about = text.next(),
+        picture = text.next(),
+        banner = text.next(),
+        nip05 = text.next(),
+        lud16 = text.next(),
+    )
 }

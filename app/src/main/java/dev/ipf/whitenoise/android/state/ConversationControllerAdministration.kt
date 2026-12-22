@@ -34,7 +34,7 @@ internal fun ConversationController.presentRosterChanged(
 ) {
     lastMutationError =
         ErrorPresentation(
-            message = AppText.Plain(copy.groupRosterChanged),
+            message = AppText.Resource(R.string.toast_group_roster_changed),
             report = "White Noise error report\noperation=GROUP_ROSTER_UPDATE\nerror=STALE_STATE",
         )
     appState.present(title, R.string.toast_group_roster_changed)
@@ -96,7 +96,7 @@ internal fun ConversationController.presentInviteFailure(
             R.string.toast_couldnt_add_members,
             "GROUP_INVITE_DUPLICATE_MEMBER",
             throwable,
-            AppText.Plain(copy.couldntAddMemberDuplicate(name)),
+            AppText.Resource(R.string.toast_couldnt_add_member_duplicate_detail, listOf(name)),
         )
     } else {
         val singleName =

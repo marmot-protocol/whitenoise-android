@@ -92,14 +92,6 @@ internal fun <T> newestMatchingController(
     matches: (T) -> Boolean,
 ): T? = controllers.lastOrNull(matches)
 
-data class ConversationControllerCopy(
-    val couldntAddMemberDuplicateFormat: String =
-        "Couldn't add %1\$s. They're already a member, or their signing key conflicts with an existing member.",
-    val groupRosterChanged: String = "Group membership changed. Review the group and try again.",
-) {
-    fun couldntAddMemberDuplicate(name: String): String = String.format(couldntAddMemberDuplicateFormat, name)
-}
-
 /**
  * Whether [detail] is the MLS "duplicate signature key" commit rejection
  * (issue #899). The engine surfaces this as a raw enum path, e.g.
@@ -223,7 +215,6 @@ class ConversationController(
     // active account catches up.
     accountRefOverride: String? = null,
     private val startOnConstruction: Boolean = false,
-    internal val copy: ConversationControllerCopy = ConversationControllerCopy(),
     internal val groupRosterReader: suspend (String, String) -> GroupRosterFfi = { account, groupIdHex ->
         appState.marmotIo(MarmotTraceSection.REFRESH_GROUP_ROSTER) {
             groupRoster(account, groupIdHex)
@@ -562,12 +553,12 @@ class ConversationController(
 
     internal fun pendingEditKey(token: String): String = "${conversationAccountRef.orEmpty()}|${group.groupIdHex}|$token"
 
-    /** Set when the user has tapped Edit on a kind-9 they sent — the composer
-     * banner reflects this and the next [send] routes through [editMessage]
-     * instead of producing a new chat. Cleared on submit, cancel, or
-     * navigation away. */
+    internal val unsavedEdits = ConversationUnsavedEdits()
     internal var editSessionRevision = 0L
-    var editingMessageId by mutableStateOf<String?>(null)
+
+    /** Set when the user has tapped Edit on a kind-9 they sent. The composer banner reflects
+     * this and [send] calls [editMessage]. Cleared on submit, cancel, or navigation away. */
+    var editingMessageId by unsavedEdits::messageId
 
     fun beginMessageEdit(messageId: String) {
         if (editingMessageId != messageId) cancelMessageEdit()

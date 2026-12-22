@@ -167,6 +167,8 @@ on:
       - 'app/src/main/java/dev/ipf/whitenoise/android/state/EraseAllAppData.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/state/PendingEraseCleanup.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData*.kt'
+      # The translation owner reset test mounts this route across an authoritative group change.
+      - 'app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationRoute.kt'
       - 'app/src/androidTest/AndroidManifest.xml'
       # Every @PullRequestDeviceSmoke test starts this run when it changes (scripts/test_select_instrumented_lanes.py).
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/amber/SignerCertificatePinDeviceTest.kt'
