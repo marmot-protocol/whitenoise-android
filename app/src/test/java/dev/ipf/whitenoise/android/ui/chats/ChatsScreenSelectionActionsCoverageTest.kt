@@ -170,7 +170,7 @@ class ChatsScreenSelectionActionsCoverageTest {
         )
         assertTrue(
             "changing scope cancels the complete claim",
-            "LaunchedEffect(completeSelectAllScope) { completeSelection = null }" in source,
+            "LaunchedEffect(completeSelectAllScope?.logicalKey) { completeSelection = null }" in source,
         )
         assertTrue("delete is hidden beyond loaded chats", "showDelete = !selectionBeyondLoaded," in source)
         assertTrue(
