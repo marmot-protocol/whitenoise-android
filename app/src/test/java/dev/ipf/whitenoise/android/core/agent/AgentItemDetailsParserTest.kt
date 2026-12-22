@@ -385,6 +385,38 @@ class AgentItemDetailsParserTest {
         assertEquals(listOf("q0"), question.questions.filter { it.secret }.map { it.id })
     }
 
+    /** Questions past the limit are only checked for a secret id, so a huge list does not decode texts and options. */
+    @Test
+    fun questionsPastTheLimitAreNotDecoded() {
+        val decoded = mutableListOf<String>()
+
+        /** Records its id when its options are read, which only a full decode does. */
+        class RecordingQuestion(
+            private val id: String,
+        ) : JSONObject() {
+            /** Notes the read, then answers as usual. */
+            override fun optJSONArray(name: String): JSONArray? {
+                decoded += id
+                return super.optJSONArray(name)
+            }
+        }
+        val questions = JSONArray()
+        repeat(MAX_AGENT_QUESTIONS + 5) { i ->
+            questions.put(
+                RecordingQuestion("q$i")
+                    .put("id", "q$i")
+                    .put("text", "Question $i")
+                    .put("secret", true),
+            )
+        }
+
+        AgentItemBodyParser.parse(
+            JSONObject().put("type", "question").put("body", JSONObject().put("questions", questions)),
+        )
+
+        assertEquals(List(MAX_AGENT_QUESTIONS) { "q$it" }, decoded)
+    }
+
     /** Approval choices mark labelTruncated only when the rendered label or fallback id exceeded the cap. */
     @Test
     fun approvalChoicesRecordLabelTruncationBoundaries() {
