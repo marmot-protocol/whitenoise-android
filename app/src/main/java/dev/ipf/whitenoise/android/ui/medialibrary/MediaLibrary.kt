@@ -347,17 +347,12 @@ internal fun MediaLibraryRoute(
     onBack: () -> Unit,
     onJumpToMessage: (String) -> Unit,
 ) {
-    key(controller, appState.activeAccountRef, appState.runtimeGeneration) {
+    key(controller, appState.activeAccountRef, controller.group.groupIdHex, appState.runtimeGeneration) {
         val pager = rememberGroupAttachmentPager(controller, appState)
         val state = pager?.state ?: GroupAttachmentState()
         val nativeTiles by
-            key(state.entries, controller.boundAccountIdHex) {
-                produceState(emptySharedMediaTiles().copy(isLoading = true)) {
-                    value =
-                        withContext(Dispatchers.Default) {
-                            attachmentLibraryTiles(state.entries, controller.boundAccountIdHex)
-                        }
-                }
+            key(pager) {
+                rememberGroupAttachmentTiles(state, controller.boundAccountIdHex)
             }
         val scope = rememberCoroutineScope()
         val isLinks = category == SharedContentCategory.Links

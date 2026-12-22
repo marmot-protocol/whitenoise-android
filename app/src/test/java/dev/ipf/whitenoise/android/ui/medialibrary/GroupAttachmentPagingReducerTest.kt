@@ -3,6 +3,8 @@
 package dev.ipf.whitenoise.android.ui.medialibrary
 
 import dev.ipf.marmotkit.AttachmentCategoryFfi
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -90,7 +92,22 @@ class GroupAttachmentPagingReducerTest {
             val old = pager.state.entries
             source.rows = listOf(historyEntry(99), historyEntry(98)) + source.rows
             source.additions++
-            pager.refresh()
+            val generation = pager.state.projectionGeneration
+            val headRead = CompletableDeferred<Unit>()
+            val releaseHead = CompletableDeferred<Unit>()
+            source.beforePage = {
+                headRead.complete(Unit)
+                releaseHead.await()
+            }
+            val refresh = launch { pager.refresh() }
+            headRead.await()
+            try {
+                assertEquals(old, pager.state.entries)
+                assertEquals(generation, pager.state.projectionGeneration)
+            } finally {
+                releaseHead.complete(Unit)
+            }
+            refresh.join()
             assertEquals(
                 "message-99",
                 pager.state.entries
@@ -98,6 +115,7 @@ class GroupAttachmentPagingReducerTest {
                     .messageIdHex,
             )
             assertTrue(pager.state.entries.containsAll(old))
+            assertEquals(generation, pager.state.projectionGeneration)
             assertEquals(
                 pager.state.entries.size,
                 pager.state.entries
@@ -115,9 +133,16 @@ class GroupAttachmentPagingReducerTest {
             pager.refresh()
             pager.loadMore()
             val removed = pager.state.entries.last()
+            val generation = pager.state.projectionGeneration
             source.rows = source.rows.filterNot { it == removed || it.messageIdHex == "message-300" }
             source.removals++
-            source.beforePage = { if (pager.state.entries.isEmpty()) assertTrue(pager.state.loading) }
+            source.beforePage = {
+                if (source.calls == 3) {
+                    assertTrue(pager.state.entries.isEmpty())
+                    assertTrue(pager.state.loading)
+                    assertTrue(pager.state.projectionGeneration > generation)
+                }
+            }
             pager.refresh()
             assertFalse(pager.state.entries.contains(removed))
             assertFalse(pager.state.entries.any { it.messageIdHex == "message-300" })
@@ -134,6 +159,7 @@ class GroupAttachmentPagingReducerTest {
                 pager.refresh()
                 pager.loadMore()
                 val oldTail = pager.state.entries.last()
+                val generation = pager.state.projectionGeneration
                 source.rows = listOf(historyEntry(999)) + source.rows
                 source.additions++
                 source.beforePage = {
@@ -149,6 +175,7 @@ class GroupAttachmentPagingReducerTest {
                 }
                 assertEquals(26, pager.state.entries.size)
                 assertEquals(source.rows.take(26), pager.state.entries)
+                assertTrue(pager.state.projectionGeneration > generation)
                 assertTrue(pager.state.hasMore)
                 assertEquals(if (retry != "none") 5 else 4, source.calls)
                 val calls = source.calls

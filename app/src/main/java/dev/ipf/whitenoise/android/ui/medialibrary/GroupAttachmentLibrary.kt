@@ -3,12 +3,17 @@ package dev.ipf.whitenoise.android.ui.medialibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.repeatOnLifecycle
@@ -31,20 +36,23 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-/** Starts a fresh screen owner after resume; stopping releases pages, native handles and observers. */
+/** Starts fresh native reads after resume, keeping only the loaded count for this chat and account. */
 @Composable
 internal fun rememberGroupAttachmentPager(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
 ): GroupAttachmentPager? {
-    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    val account = attachmentLibraryAccount(controller.boundAccountRef, appState.activeAccountRef)
-    if (account == null || !lifecycleState.isAtLeast(Lifecycle.State.STARTED)) return null
+    val owner = LocalLifecycleOwner.current
+    val lifecycleState by owner.lifecycle.currentStateAsState()
+    val account = attachmentLibraryAccount(controller.boundAccountRef, appState.activeAccountRef) ?: return null
     val group = controller.group.groupIdHex
     val generation = appState.runtimeGeneration
+    var loadedCount by remember(controller, account, group, generation) { mutableIntStateOf(0) }
+    var sessionGeneration by remember(owner) { mutableIntStateOf(0) }
+    if (!lifecycleState.isAtLeast(Lifecycle.State.STARTED)) return null
     val runtime = remember(generation) { appState.marmot() }
     val pager =
-        remember(controller, account, group, generation) {
+        remember(controller, account, group, generation, owner, sessionGeneration) {
             GroupAttachmentPager(
                 reader =
                     object : GroupAttachmentReader {
@@ -55,6 +63,7 @@ internal fun rememberGroupAttachmentPager(
                         /** The retained runtime and account are identical to the page owner. */
                         override suspend fun version() = runtime.attachmentHistoryVersion(account, group)
                     },
+                resumeCount = loadedCount,
                 isCurrent = {
                     appState.runtimeGeneration == generation &&
                         appState.activeAccountRef == account &&
@@ -62,12 +71,38 @@ internal fun rememberGroupAttachmentPager(
                 },
             )
         }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP, owner) {
+        pager.close()
+        sessionGeneration++
+    }
     DisposableEffect(pager) { onDispose { pager.close() } }
+    val state = pager.state
+    SideEffect {
+        val settled = !state.resuming && !state.loading && !state.failed
+        if (state.initialized && settled) loadedCount = state.entries.size
+    }
     val wakeups = attachmentWakeups(pager, controller, appState, runtime, account, group)
     LaunchedEffect(pager) {
         for (ignored in wakeups) pager.refresh()
     }
     return pager
+}
+
+/** Keeps the existing projection during append and drops it when the pager invalidates its rows. */
+@Composable
+internal fun rememberGroupAttachmentTiles(
+    state: GroupAttachmentState,
+    accountId: String?,
+    project: suspend (List<AttachmentEntryFfi>, String?) -> SharedMediaTiles = { entries, id ->
+        withContext(Dispatchers.Default) { attachmentLibraryTiles(entries, id) }
+    },
+): State<SharedMediaTiles> {
+    val entries = state.entries.takeUnless { state.resuming }
+    return key(state.projectionGeneration, accountId) {
+        produceState(emptySharedMediaTiles().copy(isLoading = true), entries) {
+            if (entries != null) value = project(entries, accountId)
+        }
+    }
 }
 
 /**

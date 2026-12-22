@@ -22,22 +22,29 @@ internal interface GroupAttachmentReader {
     suspend fun version(): AttachmentHistoryVersion
 }
 
-/** Transient rendering state; only native cursor/version handles determine pagination and validity. */
+/**
+ * Transient rendering state; only native cursor/version handles determine pagination and validity.
+ * [resuming] keeps the scroll container off screen until its previous extent has been read again.
+ */
 internal data class GroupAttachmentState(
     val entries: List<AttachmentEntryFfi> = emptyList(),
     val loading: Boolean = true,
     val failed: Boolean = false,
     val hasMore: Boolean = false,
     val initialized: Boolean = false,
+    val resuming: Boolean = false,
+    val projectionGeneration: Int = 0,
 )
 
 /**
  * Owns one screen's loaded native pages. Calls serialize so cursors cannot be consumed twice. The
  * initial version remains the baseline until a refresh, including after later pages and exhaustion.
+ * A returning screen rereads its earlier [resumeCount] from the head with fresh native handles.
  * Closing fences late callbacks immediately and defers borrowed-handle disposal until the call ends.
  */
 internal class GroupAttachmentPager(
     private val reader: GroupAttachmentReader,
+    resumeCount: Int = 0,
     isCurrent: () -> Boolean = { true },
 ) : AttachmentHistoryPager<AttachmentHistoryCursor, AttachmentHistoryVersion, AttachmentEntryFfi, Pair<String, UInt>>(
         isCurrent = isCurrent,
@@ -53,13 +60,14 @@ internal class GroupAttachmentPager(
             }
         },
         readVersion = reader::version,
+        initialRestoreCount = resumeCount,
     ) {
-    var state by mutableStateOf(GroupAttachmentState())
+    var state by mutableStateOf(GroupAttachmentState(resuming = resumeCount > 0))
         private set
 
     // Keep the baseline across an additions refresh so a racing deletion stops tail-seeking.
     override val keepBaselineOnAdditions = true
-    override val holdDuringChange = false
+    override val heldRowChanges = setOf(AttachmentHistoryChangeFfi.ADDITIONS)
 
     /**
      * Projects [slots] from version-validated loaded rows when possible. Missing or invalidated rows use an
@@ -84,6 +92,8 @@ internal class GroupAttachmentPager(
                 failed = work.failure != null,
                 hasMore = work.hasMore,
                 initialized = work.initialized,
+                resuming = work.resuming,
+                projectionGeneration = projectionGeneration,
             )
     }
 }

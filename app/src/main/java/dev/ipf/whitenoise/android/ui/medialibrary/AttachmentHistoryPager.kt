@@ -14,7 +14,7 @@ import java.io.IOException
 /**
  * Shared serialization, typed native handle ownership, range restoration, and terminal disposal for
  * [AccountAttachmentPager] and [GroupAttachmentPager]. Subclasses own their Compose state, batching,
- * [keepBaselineOnAdditions], and [holdDuringChange] policies.
+ * [keepBaselineOnAdditions], and [heldRowChanges] policies.
  */
 internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoCloseable, E, K : Any>(
     private val isCurrent: () -> Boolean,
@@ -27,8 +27,8 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
     /** Retains the prior baseline across an additions refresh so a racing deletion stops tail-seeking. */
     protected open val keepBaselineOnAdditions: Boolean = false
 
-    /** Holds the previously published rows on screen while a change reread rebuilds the loaded range. */
-    protected open val holdDuringChange: Boolean = false
+    /** Changes that can be reread while keeping the previously published rows on screen. */
+    protected open val heldRowChanges: Set<AttachmentHistoryChangeFfi> = emptySet()
 
     /** Optional per-entry admission filter applied inside [readNext] while cleanup owns the page handles. */
     protected open val admitsEntry: (E) -> Boolean = { true }
@@ -39,9 +39,15 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
     private var closed = false
     private var busy = false
     private var holding = false
+    private val keepRowsOnRestart: Boolean
+        get() = holding && AttachmentHistoryChangeFfi.RESTART_REQUIRED in heldRowChanges
     private var restoreThrough: K? = null
     private var restoreCount = initialRestoreCount.coerceAtLeast(0)
     private var retryProbe = false
+
+    /** Changes when the screen must discard projections of the previously published rows. */
+    protected var projectionGeneration = 0
+        private set
 
     /** Working pagination state; assigning publishes immediately unless [holding] is active. */
     protected var work = AttachmentPageState<E>(resuming = initialRestoreCount > 0)
@@ -65,8 +71,8 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
                     val additions = change == AttachmentHistoryChangeFfi.ADDITIONS
                     restoreThrough = if (additions) work.entries.lastOrNull()?.let(slotKey) else null
                     restoreCount = work.entries.size
-                    if (holdDuringChange) holding = true
-                    clearCollection(keepBaseline = keepBaselineOnAdditions && additions)
+                    holding = change in heldRowChanges
+                    clearCollection(keepBaseline = keepBaselineOnAdditions && additions, additions = additions)
                     restoreRange()
                 }
             }
@@ -150,7 +156,6 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
         val restart: suspend () -> Unit = {
             checkCurrent()
             restoreThrough = null
-            restoreCount = 0
             clearCollection()
             if (!restartAllowed) throw IOException("Attachment history changed during refresh")
             readNext(restartAllowed = false)
@@ -179,7 +184,11 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
                 check(read.hasMore == (read.nextCursor != null)) { "Invalid attachment page continuation" }
                 cursor?.close()
                 cursor = read.nextCursor
-                if (destructive) restoreThrough = null
+                if (destructive) {
+                    restoreThrough = null
+                    projectionGeneration++
+                    holding = keepRowsOnRestart
+                }
                 if (!work.initialized) {
                     baseline?.close()
                     baseline = read.version
@@ -224,6 +233,7 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
         mutex.withLock {
             if (closed || !isCurrent()) return@withLock
             val fail = { failure: AccountAttachmentFailure ->
+                if (holding) projectionGeneration++
                 holding = false
                 if (!closed && isCurrent()) work = work.copy(loading = false, failure = failure, resuming = false)
             }
@@ -242,6 +252,7 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
             } finally {
                 busy = false
                 if (holding) {
+                    projectionGeneration++
                     holding = false
                     publishState()
                 }
@@ -250,14 +261,21 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
         }
 
     /** Drops rows and cursor, optionally retaining a baseline witness until the replacement head arrives. */
-    private fun clearCollection(keepBaseline: Boolean = false) {
+    private fun clearCollection(
+        keepBaseline: Boolean = false,
+        additions: Boolean = false,
+    ) {
         cursor?.close()
         cursor = null
         if (!keepBaseline) {
             baseline?.close()
             baseline = null
         }
-        work = AttachmentPageState(batches = work.batches)
+        if (!additions) {
+            projectionGeneration++
+            holding = keepRowsOnRestart
+        }
+        work = AttachmentPageState(batches = work.batches, resuming = work.resuming)
     }
 }
 
