@@ -167,7 +167,8 @@ class SettingsSearchCatalogTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val signedIn = SettingsSearchEligibility(true, false, false, true)
         val documents = prepareSettingsSearch(catalog, signedIn) { context.getString(it) }
-        val entry = searchSettings(documents, "quantum-safe").map { it.entry }.single { it.id == "Developer.key_packages" }
+        val entries = searchSettings(documents, "quantum-safe").map { it.entry }
+        val entry = entries.single { it.id == "Developer.key_packages" }
         assertEquals(SettingsDetail.Developer, entry.destination)
         assertEquals("search.Developer.7", entry.itemKey)
         assertEquals("key_packages", entry.rowKey)

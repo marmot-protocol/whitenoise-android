@@ -150,7 +150,7 @@ class KeyPackagesContentTest {
         composeRule.runOnIdle { assertEquals(1, calls) }
     }
 
-    /** Only a status with a published, account-backed quantum-safe slot reads as ready, every other case says why not. */
+    /** Only a published, account-backed quantum-safe slot reads as ready, every other case says why not. */
     @Test fun deviceReadinessNeverClaimsMoreThanTheStatusProves() {
         val ready = DeviceSecurityReadOutcome(deviceStatus(slot()), failed = false)
         val missing = DeviceSecurityReadOutcome(status = null, failed = false)
@@ -170,7 +170,10 @@ class KeyPackagesContentTest {
                     deviceStatus(slot(published = false)),
                     deviceStatus(slot(accountKey = null)),
                     deviceStatus(slot(ciphersuite = 0x0001u)),
-                ).map { Triple(DeviceSecurityReadOutcome(it, failed = false), false, KeyPackageDeviceReadiness.NotPublished) }
+                ).map { status ->
+                    val read = DeviceSecurityReadOutcome(status, failed = false)
+                    Triple(read, false, KeyPackageDeviceReadiness.NotPublished)
+                }
         cases.forEach { (read, loading, expected) ->
             assertEquals("$read loading=$loading", expected, keyPackageDeviceReadiness(read, loading))
         }
