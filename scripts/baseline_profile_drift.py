@@ -6,6 +6,9 @@ composables that take inline-class parameters (`ComposerBar-uw92nbY`). A paramet
 renames the method, and its old rule silently stops matching. ART ignores unmatched rules, so the code
 they used to cover is interpreted and JIT-compiled again, while every existing check still passes.
 
+The hand-written package rules in app/src/main/baseline-prof.txt survive a parameter change but not a
+moved or renamed package, so each of them must still match a method.
+
 Run it on unminified D8 output (devZapstoreBenchmarkRelease), whose names match the source profile.
 """
 import argparse
@@ -22,6 +25,7 @@ from scripts.dex_method_budget import BudgetInputError, DexFile, MAX_DEX_BYTES, 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_PROFILE = REPO_ROOT / 'app/src/main/generated/baselineProfiles/baseline-prof.txt'
+DEFAULT_PACKAGE_RULES = REPO_ROOT / 'app/src/main/baseline-prof.txt'
 DEFAULT_PREFIX = 'Ldev/ipf/whitenoise/'
 DEFAULT_MAX_STALE_PERCENT = 10.0
 RULE = re.compile(r'^([HSP]*)(L[^;]+;)(?:->([^(]+)(\(.*))?$')
@@ -77,6 +81,19 @@ def classify(profile_lines, identities, names, prefix):
     return counts, stale_by_class, examples
 
 
+def rule_pattern(rule):
+    """Compile a wildcard rule: `**` matches anything, `*` and `?` stay within one package level."""
+    wildcards = {'**': '.*', '*': '[^/]*', '?': '[^/]'}
+    return re.compile(''.join(wildcards.get(part) or re.escape(part) for part in re.split(r'(\*\*|\*|\?)', rule)))
+
+
+def unmatched_package_rules(profile_lines, identities):
+    """Return the hand-written rules that match no method in the APK."""
+    rules = [line.strip() for line in profile_lines if line.strip() and not line.lstrip().startswith('#')]
+    patterns = [(rule, rule_pattern(re.sub(r'^[HSP]+(?=L)', '', rule))) for rule in rules]
+    return [rule for rule, pattern in patterns if not any(map(pattern.fullmatch, identities))]
+
+
 def stale_percent(counts):
     """Share of checked method rules that no longer match, as a percentage."""
     stale = counts['gone'] + counts['signature_changed']
@@ -115,9 +132,12 @@ def markdown_report(counts, stale_by_class, examples, percent, limit, profile, p
 
 
 def parse_args(argv):
+    """Read the APK, the profiles to check against it and the drift limit."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--apk', required=True, type=Path, help='unminified APK to compare against')
     parser.add_argument('--profile', type=Path, default=DEFAULT_PROFILE, help='committed Baseline Profile')
+    parser.add_argument('--package-rules', type=Path, default=DEFAULT_PACKAGE_RULES,
+                        help='hand-written wildcard rules, each of which must match a method')
     parser.add_argument('--prefix', default=DEFAULT_PREFIX, help='class descriptor prefix of app code')
     parser.add_argument('--max-stale-percent', type=float, default=DEFAULT_MAX_STALE_PERCENT)
     parser.add_argument('--summary', type=Path, help='append the Markdown report to this file')
@@ -125,10 +145,12 @@ def parse_args(argv):
 
 
 def main(argv=None):
+    """Run the check and return its exit code; unreadable inputs and unmatched package rules are input errors."""
     args = parse_args(sys.argv[1:] if argv is None else argv)
     try:
         if not args.profile.is_file():
             raise BudgetInputError(f'{args.profile}: profile not found')
+        package_rules = args.package_rules.read_text().splitlines()
         identities, names = read_apk_methods(args.apk)
         counts, stale_by_class, examples = classify(args.profile.read_text().splitlines(), identities, names,
                                                     args.prefix)
@@ -138,6 +160,12 @@ def main(argv=None):
     if not counts['current']:
         print(f'Baseline Profile drift: no {args.prefix} method rule matches {args.apk}; '
               'is it minified or the wrong APK?', file=sys.stderr)
+        return EXIT_INPUT
+    unmatched = unmatched_package_rules(package_rules, identities)
+    if unmatched:
+        print(f'Baseline Profile drift: rules in {display_path(args.package_rules)} match no method, so their code '
+              f'is no longer compiled ahead of time. Point them at its new package: {", ".join(unmatched)}',
+              file=sys.stderr)
         return EXIT_INPUT
     percent = stale_percent(counts)
     report = markdown_report(counts, stale_by_class, examples, percent, args.max_stale_percent, args.profile,
