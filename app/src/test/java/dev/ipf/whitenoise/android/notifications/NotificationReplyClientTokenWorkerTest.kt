@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.state.FORWARD_PUBLISH_ADMISSION_MILLIS
 import dev.ipf.whitenoise.android.state.FORWARD_PUBLISH_STATUS_POLL_MILLIS
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.NotificationReplyHandoffTiming
+import dev.ipf.whitenoise.android.state.handoffDraftRepository
 import dev.ipf.whitenoise.android.state.sendNotificationReply
 import dev.ipf.whitenoise.android.state.stateBTimelineRecord
 import kotlinx.coroutines.CancellationException
@@ -96,6 +97,7 @@ class NotificationReplyClientTokenWorkerTest {
                         LocalSendAcceptanceFfi(token, "ab".repeat(32))
                     }
                 },
+                messageDraftRepository = handoffDraftRepository(),
             )
         workerContext = NotificationWorkerTestApplication(realContext, fixture.appState)
     }

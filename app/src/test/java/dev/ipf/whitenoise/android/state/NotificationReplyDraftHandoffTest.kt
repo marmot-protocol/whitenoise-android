@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.notifications.NotificationReplyDraft
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -440,6 +441,10 @@ private class DraftHandoffFixture(
     var hydrations = 0
     var failures = 0
 }
+
+/** The app's draft repository over [gateway], by default an empty working store. */
+internal fun handoffDraftRepository(gateway: HandoffDraftGateway = HandoffDraftGateway()): MessageDraftRepository =
+    MessageDraftRepository(gateway, EditorSessionStore(NoOpEditorStringStore), Dispatchers.IO)
 
 /** An in-memory draft store whose reads and saves can be made to fail. */
 internal class HandoffDraftGateway : MessageDraftGateway {

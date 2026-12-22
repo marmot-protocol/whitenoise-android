@@ -26,14 +26,12 @@ import dev.ipf.marmotkit.MessageDraftFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.awaitCondition
 import dev.ipf.whitenoise.android.audio.awaitSignal
-import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
-import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
-import dev.ipf.whitenoise.android.media.editor.NoOpEditorStringStore
 import dev.ipf.whitenoise.android.state.FORWARD_PUBLISH_ADMISSION_MILLIS
 import dev.ipf.whitenoise.android.state.FORWARD_PUBLISH_STATUS_POLL_MILLIS
 import dev.ipf.whitenoise.android.state.HandoffDraftGateway
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.NotificationReplyHandoffTiming
+import dev.ipf.whitenoise.android.state.handoffDraftRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -54,7 +52,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * A notification reply that will not be sent ends in its chat's draft, once, and only the user can send it (#5977).
+ * A notification reply that will not be sent ends in its chat's draft, and only the user can send it (#5977).
  * Runs the real receiver, WorkManager queue, worker and draft writer over a fake draft store.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -149,10 +147,10 @@ class NotificationReplySavedAsDraftTest {
 
     /**
      * A reply queued before App Lock gives up after the lock wait. If the work stops right after the save, a rerun in
-     * an unlocked new process neither sends the reply nor adds it again.
+     * an unlocked new process does not send the reply. It cannot know about the save, so it adds the text again.
      */
     @Test
-    fun workStoppedAfterTheSaveNeverSendsOrRepeatsTheReply() =
+    fun workStoppedAfterTheSaveNeverSendsTheReply() =
         runTest {
             fixture.bootstrap()
             fixture.appState.setAppLockScreenVisibleForTest(true)
@@ -164,7 +162,7 @@ class NotificationReplySavedAsDraftTest {
                 saved.countDown()
                 stopped.awaitSignal()
             }
-            val firstRun = async(Dispatchers.Default) { acceptedReplyWorker(host, "only once", workId).doWork() }
+            val firstRun = async(Dispatchers.Default) { queuedReplyWorker(host, "not sent", workId).doWork() }
             awaitCondition("the reply must reach the draft") {
                 shadowOf(Looper.getMainLooper()).idle()
                 saved.count == 0L
@@ -175,28 +173,72 @@ class NotificationReplySavedAsDraftTest {
             appFixture().use { restarted ->
                 restarted.bootstrap()
                 val newProcess = NotificationWorkerTestApplication(context, restarted.appState)
-                val rerun = acceptedReplyWorker(newProcess, "only once", workId)
+                val rerun = queuedReplyWorker(newProcess, "not sent", workId)
                 assertEquals(Result.failure(), pumpingMainLooper { rerun.doWork() })
                 assertEquals(0, restarted.sendTextCalls.get())
             }
 
-            assertEquals("only once", drafts.drafts.getValue(chat).content)
-            assertEquals(1, drafts.saves)
+            assertEquals("not sent\nnot sent", drafts.drafts.getValue(chat).content)
             assertNotice(R.string.notification_reply_saved_as_draft)
         }
 
-    /** When the draft cannot be saved, the user still gets the unlock instruction. */
+    /** Work that stopped before its save adds the reply on the rerun, also when the draft already ends in that text. */
     @Test
-    fun failedSaveKeepsTheUnlockNotice() =
+    fun workStoppedBeforeTheSaveKeepsAReplyThatMatchesTheDraft() =
+        runTest {
+            drafts.drafts[chat] = MessageDraftFfi(chat.second, "yes", null, emptyList(), 1L, 2L)
+            val workId = UUID.randomUUID()
+            val key = NotificationReplyWorker.notificationReplyCompletionKey(workId)
+            val store = NotificationReplyCompletionStore.create(context)
+            assertTrue(store.markAbandoned(key, NotificationReplyAbandonedOutcome.DraftPending))
+
+            assertEquals(Result.failure(), runAcceptedReply("yes", workId))
+
+            assertEquals("yes\nyes", drafts.drafts.getValue(chat).content)
+            assertNotice(R.string.notification_reply_saved_as_draft)
+        }
+
+    /** A save that fails is tried again later, and the reply is then in the draft once. */
+    @Test
+    fun failedSaveIsRetried() =
+        runTest {
+            drafts.failBeforeSaveCount = SAVES_PER_ATTEMPT
+            val workId = UUID.randomUUID()
+
+            assertEquals(Result.retry(), runRefusedReply("try again", workId))
+            assertNull(ShadowToast.getTextOfLatestToast())
+            assertEquals(Result.failure(), runRefusedReply("try again", workId))
+
+            assertEquals("try again", drafts.drafts.getValue(chat).content)
+            assertNotice(R.string.notification_reply_saved_as_draft)
+        }
+
+    /** When the draft can never be saved, the retries end and the user still gets the unlock instruction. */
+    @Test
+    fun lastFailedSaveKeepsTheUnlockNotice() =
         runTest {
             drafts.failBeforeSaveCount = Int.MAX_VALUE
-            fixture.appState.setAppLockScreenVisibleForTest(true)
+            val workId = UUID.randomUUID()
 
-            submitReply("typed in the shade")
-            awaitQueuedReply()
+            val results = List(NOTIFICATION_ACTION_MAX_ATTEMPTS) { runRefusedReply("lost", workId) }
 
+            assertEquals(listOf(Result.retry(), Result.retry(), Result.failure()), results)
             assertTrue(drafts.drafts.isEmpty())
             assertNotice(R.string.notification_action_unlock_required)
+        }
+
+    /** A reply queued by a build without the length limit is refused for its length, never saved. */
+    @Test
+    fun overLimitReplyFromAnOlderBuildIsNeverStored() =
+        runTest {
+            fixture.appState.setAppLockScreenVisibleForTest(true)
+            val workId = UUID.randomUUID()
+            expireLockWait(workId)
+
+            assertEquals(Result.failure(), runAcceptedReply("x".repeat(8_001), workId))
+
+            assertTrue(drafts.drafts.isEmpty())
+            assertNotice(R.string.toast_message_too_long)
         }
 
     /** A private key is dropped before anything is queued, also while App Lock refuses the send. */
@@ -281,8 +323,7 @@ class NotificationReplySavedAsDraftTest {
                 LocalSendAcceptanceFfi(token, "ab".repeat(32))
             },
             onLocalSendStatus = { _, _, _ -> sendStatus },
-            messageDraftRepository =
-                MessageDraftRepository(drafts, EditorSessionStore(NoOpEditorStringStore), Dispatchers.IO),
+            messageDraftRepository = handoffDraftRepository(drafts),
         )
 
     /** Delivers a direct reply from an unlocked phone through the production receiver. */
@@ -343,21 +384,36 @@ class NotificationReplySavedAsDraftTest {
         text: String,
         id: UUID = UUID.randomUUID(),
     ): Result {
-        val worker = acceptedReplyWorker(host, text, id)
+        val worker = queuedReplyWorker(host, text, id)
         return pumpingMainLooper { worker.doWork() }
     }
 
-    /** The worker for a reply that was accepted while the app was unlocked, running in [app]. */
-    private fun acceptedReplyWorker(
+    /** Runs one attempt of a reply that App Lock refused when it was submitted. */
+    private suspend fun runRefusedReply(
+        text: String,
+        id: UUID,
+    ): Result {
+        val worker = queuedReplyWorker(host, text, id, draftOnly = true)
+        return pumpingMainLooper { worker.doWork() }
+    }
+
+    /** The worker for a queued reply, running in [app]. App Lock had accepted the reply unless it is [draftOnly]. */
+    private fun queuedReplyWorker(
         app: NotificationWorkerTestApplication,
         text: String,
         id: UUID,
+        draftOnly: Boolean = false,
     ): NotificationReplyWorker {
         val sealed = NotificationReplyCipher.create().encrypt(text, id, action)
         return TestListenableWorkerBuilder
             .from<NotificationReplyWorker>(app, NotificationReplyWorker::class.java)
             .setId(id)
-            .setInputData(NotificationReplyWorker.notificationReplyInputData(action, sealed))
+            .setInputData(NotificationReplyWorker.notificationReplyInputData(action, sealed, draftOnly))
             .build()
+    }
+
+    private companion object {
+        /** Writes the handoff tries before one attempt fails. */
+        const val SAVES_PER_ATTEMPT = 3
     }
 }

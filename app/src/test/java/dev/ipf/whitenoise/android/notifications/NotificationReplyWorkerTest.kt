@@ -16,6 +16,7 @@ import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.audio.awaitSignal
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
+import dev.ipf.whitenoise.android.state.handoffDraftRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -80,6 +81,7 @@ class NotificationReplyWorkerTest {
                     sendFailure?.let { throw it }
                     LocalSendAcceptanceFfi(token, sendSummary.messageIds.firstOrNull().orEmpty())
                 },
+                messageDraftRepository = handoffDraftRepository(),
             )
         workerContext = NotificationWorkerTestApplication(realContext, fixture.appState)
     }

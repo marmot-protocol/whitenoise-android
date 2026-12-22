@@ -19,30 +19,20 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
 
 /**
- * Adds an unsent notification reply to its chat's draft, once per [requestKey], and reports whether it is there.
- * A [replayed] request may have saved the text before it was stopped. Receipts end with the process, so a replay first
- * looks for the reply at the end of the stored draft, where the merge puts it.
+ * Adds an unsent notification reply to its chat's draft and reports whether it is there. One [requestKey] adds it once
+ * per process. A request replayed in a new process adds it again, because losing the reply is worse than repeating it.
  */
 internal suspend fun WhiteNoiseAppState.saveUnsentNotificationReply(
     target: NotificationTarget,
     requestKey: String,
     text: String,
-    replayed: Boolean,
 ): Boolean =
     withContext(Dispatchers.Main.immediate) {
         ensureNotificationActionRuntimeReady()
-        val alreadySaved =
-            replayed &&
-                messageDraftRepository
-                    .draft(target.accountRef, target.groupIdHex)
-                    .getOrNull()
-                    ?.content
-                    ?.let { it == text || it.endsWith("\n$text") } == true
-        alreadySaved ||
-            notificationReplyDraftHandoff.stage(
-                target.copy(replyDraft = NotificationReplyDraft(requestKey, text)),
-                waitMillis = UNSENT_REPLY_SAVE_WAIT_MILLIS,
-            )
+        notificationReplyDraftHandoff.stage(
+            target.copy(replyDraft = NotificationReplyDraft(requestKey, text)),
+            waitMillis = UNSENT_REPLY_SAVE_WAIT_MILLIS,
+        )
     }
 
 /** Background work has no navigation to hold up, so it outwaits a cold start's slow first writes. */
@@ -63,15 +53,16 @@ internal class NotificationReplyDraftHandoff(
     private val pending = linkedMapOf<String, PendingReply>()
 
     /**
-     * Saves the target's reply and waits up to [waitMillis] for it. A cancelled waiter cannot cancel or replay an
+     * Saves the target's reply and waits for it, up to [waitMillis] from this call when given, and otherwise up to the
+     * one deadline that all navigation calls for this reply share. A cancelled waiter cannot cancel or replay an
      * already-started local save.
      */
     suspend fun stage(
         target: NotificationTarget,
-        waitMillis: Long = HANDOFF_WAIT_MILLIS,
+        waitMillis: Long? = null,
     ): Boolean {
         val draft = target.replyDraft ?: return true
-        val intake = pending.getOrPut(draft.id) { PendingReply(target, nowMillis() + waitMillis) }
+        val intake = pending.getOrPut(draft.id) { PendingReply(target, nowMillis() + HANDOFF_WAIT_MILLIS) }
         val previous = deliveries[draft.id]?.result
         previous?.let { cached ->
             val retryable = cached.isCancelled || (cached.isCompleted && !awaitDelivery(cached))
@@ -82,7 +73,7 @@ internal class NotificationReplyDraftHandoff(
                 Delivery(target.accountRef, scope.async { deliver(intake) })
             }
         val delivery = record.result
-        val remainingWait = (intake.deadlineMillis - nowMillis()).coerceAtLeast(0L)
+        val remainingWait = waitMillis ?: (intake.deadlineMillis - nowMillis()).coerceAtLeast(0L)
         val applied = withTimeoutOrNull(remainingWait) { awaitDelivery(delivery) } == true
         if (applied || !available(target)) pending.remove(draft.id)
         if (!applied && delivery.isCompleted) deliveries.remove(draft.id, record)
