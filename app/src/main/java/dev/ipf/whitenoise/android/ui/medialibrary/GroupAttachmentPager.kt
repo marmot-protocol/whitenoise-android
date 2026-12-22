@@ -36,15 +36,23 @@ internal data class GroupAttachmentState(
     val projectionGeneration: Int = 0,
 )
 
+/** The size and last native slot of a settled range, without retaining its rows or handles. */
+internal data class GroupAttachmentExtent(
+    val count: Int = 0,
+    val tail: Pair<String, UInt>? = null,
+)
+
+internal const val GROUP_ATTACHMENT_PAGE_SIZE = 100
+
 /**
  * Owns one screen's loaded native pages. Calls serialize so cursors cannot be consumed twice. The
  * initial version remains the baseline until a refresh, including after later pages and exhaustion.
- * A returning screen rereads its earlier [resumeCount] from the head with fresh native handles.
+ * A returning screen rereads its earlier [resume] from the head with fresh native handles.
  * Closing fences late callbacks immediately and defers borrowed-handle disposal until the call ends.
  */
 internal class GroupAttachmentPager(
     private val reader: GroupAttachmentReader,
-    resumeCount: Int = 0,
+    resume: GroupAttachmentExtent = GroupAttachmentExtent(),
     isCurrent: () -> Boolean = { true },
 ) : AttachmentHistoryPager<AttachmentHistoryCursor, AttachmentHistoryVersion, AttachmentEntryFfi, Pair<String, UInt>>(
         isCurrent = isCurrent,
@@ -60,9 +68,12 @@ internal class GroupAttachmentPager(
             }
         },
         readVersion = reader::version,
-        initialRestoreCount = resumeCount,
+        initialRestoreCount = resume.count,
+        initialRestoreThrough = resume.tail,
+        // A missing tail cannot turn lifecycle restoration into a scan of all retained history.
+        initialRestoreLimit = resume.count + GROUP_ATTACHMENT_PAGE_SIZE,
     ) {
-    var state by mutableStateOf(GroupAttachmentState(resuming = resumeCount > 0))
+    var state by mutableStateOf(GroupAttachmentState(resuming = resume.count > 0))
         private set
 
     // Keep the baseline across an additions refresh so a racing deletion stops tail-seeking.

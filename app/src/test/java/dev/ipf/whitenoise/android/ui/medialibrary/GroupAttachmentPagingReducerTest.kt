@@ -13,6 +13,25 @@ import org.junit.Test
 
 /** Consumer tests exercise the authoritative native contract; native eligibility remains MDK's responsibility. */
 class GroupAttachmentPagingReducerTest {
+    /** When the saved tail was removed, restoration stays bounded and the retained cursor still advances. */
+    @Test
+    fun missingResumeTailStopsOnePagePastThePriorExtent() =
+        runTest {
+            val rows = (700 downTo 1).map { historyEntry(it) }
+            val source = GroupAttachmentFixture(rows, size = 100)
+            val removedTail = historyEntry(701).slotKey()
+            GroupAttachmentPager(source, resume = GroupAttachmentExtent(300, removedTail)).use { pager ->
+                pager.refresh()
+                assertEquals(4, source.calls)
+                assertEquals(rows.take(400), pager.state.entries)
+                assertFalse(pager.state.resuming)
+                assertTrue(pager.state.hasMore)
+                pager.loadMore()
+                assertEquals(rows.take(500), pager.state.entries)
+            }
+            assertAllHandlesClosed(source)
+        }
+
     /** A 350-message corpus has no recent attachments and includes albums on both sides of the chat cap. */
     @Test fun completeSparseHistoryPreservesNativeOrderAndAlbumIndexes() =
         runTest {

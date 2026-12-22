@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -36,7 +37,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-/** Starts fresh native reads after resume, keeping only the loaded count for this chat and account. */
+/** Starts fresh native reads after resume, keeping only the loaded extent for this chat and account. */
 @Composable
 internal fun rememberGroupAttachmentPager(
     controller: ConversationController,
@@ -47,10 +48,12 @@ internal fun rememberGroupAttachmentPager(
     val account = attachmentLibraryAccount(controller.boundAccountRef, appState.activeAccountRef) ?: return null
     val group = controller.group.groupIdHex
     val generation = appState.runtimeGeneration
-    var loadedCount by remember(controller, account, group, generation) { mutableIntStateOf(0) }
+    var extent by remember(controller, account, group, generation) { mutableStateOf(GroupAttachmentExtent()) }
     var sessionGeneration by remember(owner) { mutableIntStateOf(0) }
     if (!lifecycleState.isAtLeast(Lifecycle.State.STARTED)) return null
     val runtime = remember(generation) { appState.marmot() }
+
+    @Suppress("MissingUseCall") // The pager spans composition and is closed on stop and disposal below.
     val pager =
         remember(controller, account, group, generation, owner, sessionGeneration) {
             GroupAttachmentPager(
@@ -58,12 +61,12 @@ internal fun rememberGroupAttachmentPager(
                     object : GroupAttachmentReader {
                         /** Native async discovery is already off the host thread. */
                         override suspend fun page(cursor: AttachmentHistoryCursor?): AttachmentPageReadFfi =
-                            runtime.attachmentHistoryPage(account, group, 100u, cursor)
+                            runtime.attachmentHistoryPage(account, group, GROUP_ATTACHMENT_PAGE_SIZE.toUInt(), cursor)
 
                         /** The retained runtime and account are identical to the page owner. */
                         override suspend fun version() = runtime.attachmentHistoryVersion(account, group)
                     },
-                resumeCount = loadedCount,
+                resume = extent,
                 isCurrent = {
                     appState.runtimeGeneration == generation &&
                         appState.activeAccountRef == account &&
@@ -79,7 +82,9 @@ internal fun rememberGroupAttachmentPager(
     val state = pager.state
     SideEffect {
         val settled = !state.resuming && !state.loading && !state.failed
-        if (state.initialized && settled) loadedCount = state.entries.size
+        if (state.initialized && settled) {
+            extent = GroupAttachmentExtent(state.entries.size, state.entries.lastOrNull()?.slotKey())
+        }
     }
     val wakeups = attachmentWakeups(pager, controller, appState, runtime, account, group)
     LaunchedEffect(pager) {
@@ -97,8 +102,9 @@ internal fun rememberGroupAttachmentTiles(
         withContext(Dispatchers.Default) { attachmentLibraryTiles(entries, id) }
     },
 ): State<SharedMediaTiles> {
-    val entries = state.entries.takeUnless { state.resuming }
-    return key(state.projectionGeneration, accountId) {
+    if (!state.initialized && state.failed) return rememberUpdatedState(emptySharedMediaTiles())
+    val entries = state.entries.takeIf { state.initialized && !state.resuming }
+    return key(state.projectionGeneration, state.initialized, accountId) {
         produceState(emptySharedMediaTiles().copy(isLoading = true), entries) {
             if (entries != null) value = project(entries, accountId)
         }

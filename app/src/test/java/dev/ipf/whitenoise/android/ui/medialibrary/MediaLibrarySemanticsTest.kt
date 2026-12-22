@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.ui.medialibrary
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,6 +22,7 @@ import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -67,6 +70,54 @@ class MediaLibrarySemanticsTest {
         composeRule.onNodeWithTag("shared.history.more").assertDoesNotExist()
         assertEquals(3, source.calls)
         pager.close()
+    }
+
+    /** A slow first projection stays loading, and destructive revalidation keeps a surviving viewer selection. */
+    @Test fun firstPageAndDestructiveReplacementStayLoadingUntilTilesAreReady() {
+        val photo = historyEntry(3)
+        val removed = historyEntry(2)
+        var state by mutableStateOf(GroupAttachmentState())
+        val viewer = SharedMediaViewerSelection()
+        val firstProjection = CompletableDeferred<Unit>()
+        val replacementProjection = CompletableDeferred<Unit>()
+        var rendering = emptySharedMediaTiles()
+        composeRule.setUiOtherContent {
+            val tiles by rememberGroupAttachmentTiles(state, null) { entries, id ->
+                when (entries.size) {
+                    2 -> firstProjection.await()
+                    1 -> replacementProjection.await()
+                }
+                attachmentLibraryTiles(entries, id)
+            }
+            val pages = tiles.visuals.toGalleryViewerPages()
+            LaunchedEffect(tiles.isLoading, pages, state.loading) {
+                viewer.reconcile(tiles.isLoading || state.loading, pages)
+            }
+            SideEffect { rendering = tiles }
+        }
+        composeRule.runOnIdle { assertTrue(rendering.isLoading) }
+        publish { state = GroupAttachmentState(entries = listOf(photo, removed), loading = false, initialized = true) }
+        composeRule.runOnIdle {
+            assertTrue(rendering.isLoading)
+            firstProjection.complete(Unit)
+        }
+        composeRule.waitUntil(5_000) { rendering.visuals.size == 2 }
+        val selected = photo.messageIdHex to 0
+        publish { viewer.select(selected.first, selected.second) }
+        publish { state = GroupAttachmentState(projectionGeneration = 1) }
+        composeRule.runOnIdle {
+            assertTrue(rendering.isLoading)
+            assertTrue(rendering.visuals.isEmpty())
+            assertEquals(selected, viewer.source)
+        }
+        publish { state = state.copy(entries = listOf(photo), loading = false, initialized = true) }
+        composeRule.runOnIdle {
+            assertTrue(rendering.isLoading)
+            assertEquals(selected, viewer.source)
+            replacementProjection.complete(Unit)
+        }
+        composeRule.waitUntil(5_000) { rendering.visuals.size == 1 }
+        composeRule.runOnIdle { assertEquals(selected, viewer.source) }
     }
 
     /** A slow append keeps the old tiles; a destructive replacement hides those tiles before projection finishes. */

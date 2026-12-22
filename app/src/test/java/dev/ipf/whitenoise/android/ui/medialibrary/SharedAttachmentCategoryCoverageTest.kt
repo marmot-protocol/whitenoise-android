@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -30,10 +31,12 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.group.detailsGroup
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -129,8 +132,9 @@ class SharedAttachmentCategoryCoverageTest {
         assertTrue(source.calls >= 2)
     }
 
-    /** Two load-more requests survive a stopped lifecycle with a fresh pager and the same grid anchor. */
+    /** A remount reads through the prior tail after new arrivals and keeps the first visible tile and offset. */
     @Test
+    @Suppress("LongMethod") // One composed grid spans initial paging, a blocked resume, and rapid lifecycle changes.
     fun resumedGridRestoresThreePagesAndItsScrollAnchor() {
         val source = GroupAttachmentFixture((400 downTo 1).map { historyEntry(it) }, size = 100)
         val state = appState(source)
@@ -149,10 +153,10 @@ class SharedAttachmentCategoryCoverageTest {
                 }
                 if (pager != null) {
                     val loaded = pager.state
+                    val tiles by key(pager) { rememberGroupAttachmentTiles(loaded, ACCOUNT) }
                     Column {
                         Box(Modifier.weight(1f)) {
-                            if (!loaded.loading) {
-                                val tiles = attachmentLibraryTiles(loaded.entries, ACCOUNT)
+                            if (!tiles.isLoading) {
                                 MediaTileGrid(tiles.visualSections, gridState, "No media") { Text(it.messageIdHex) }
                             }
                         }
@@ -166,33 +170,64 @@ class SharedAttachmentCategoryCoverageTest {
             compose.onNodeWithTag("shared.history.more").performClick()
             compose.waitUntil(5_000) { currentPager?.state?.entries?.size == extent }
         }
-        compose.runOnIdle { grid.requestScrollToItem(175, 8) }
-        val anchor = compose.runOnIdle { grid.firstVisibleItemIndex to grid.firstVisibleItemScrollOffset }
-        assertTrue(anchor.first > 100)
+        compose.waitUntil(5_000) { grid.layoutInfo.totalItemsCount >= 300 }
+        compose.runOnIdle { grid.requestScrollToItem(246, 8) }
+        val (anchorKey, anchorTop) =
+            compose.runOnIdle {
+                assertTrue(grid.firstVisibleItemIndex > 220)
+                assertTrue(grid.firstVisibleItemScrollOffset > 0)
+                val tile = grid.layoutInfo.visibleItemsInfo.first { it.index == grid.firstVisibleItemIndex }
+                tile.key to tile.offset.y
+            }
         val oldPager = compose.runOnIdle { checkNotNull(currentPager) }
+        val previouslyLoaded = oldPager.state.entries
 
         compose.runOnIdle { owner.moveTo(Lifecycle.State.CREATED) }
         compose.waitUntil(5_000) { currentPager == null }
         assertTrue(oldPager.state.entries.isEmpty())
         assertAllHandlesClosed(source)
-        // A deletion before the next start must be read from history, never from a saved row list.
-        val deleted = source.rows[250]
+        val deleted = source.rows[270]
+        val inserted = (480 downTo 401).map { historyEntry(it) }
+        val holdFourthPage = CompletableDeferred<Unit>()
+        val fourthPageStarted = CompletableDeferred<Unit>()
         compose.runOnIdle {
-            source.rows = source.rows - deleted
+            source.rows = inserted + (source.rows - deleted)
+            source.additions++
             source.removals++
+            var pages = 0
+            source.beforePage = {
+                if (++pages == 4) {
+                    fourthPageStarted.complete(Unit)
+                    holdFourthPage.await()
+                }
+            }
             owner.moveTo(Lifecycle.State.STARTED)
         }
-        compose.waitUntil(5_000) { currentPager?.state?.entries?.size == 300 }
+        compose.waitUntil(5_000) { fourthPageStarted.isCompleted }
+        compose.onNodeWithTag("shared.media.grid").assertDoesNotExist()
+        compose.runOnIdle { holdFourthPage.complete(Unit) }
+        compose.waitUntil(5_000) { currentPager?.state?.entries?.size == 400 && grid.layoutInfo.totalItemsCount >= 400 }
         compose.runOnIdle {
-            assertEquals(source.rows.take(300), checkNotNull(currentPager).state.entries)
-            assertEquals(anchor, grid.firstVisibleItemIndex to grid.firstVisibleItemScrollOffset)
+            val restored = checkNotNull(currentPager).state.entries
+            assertEquals(source.rows.take(400), restored)
+            assertTrue(restored.containsAll(previouslyLoaded - deleted))
+            assertFalse(deleted in restored)
+            assertEquals(anchorTop, grid.visibleTileTop(anchorKey))
         }
 
         val restoredPager = compose.runOnIdle { checkNotNull(currentPager) }
         compose.runOnIdle { stopAndRestart(owner, restoredPager, source) }
-        compose.waitUntil(5_000) { currentPager !== restoredPager && currentPager?.state?.entries?.size == 300 }
-        compose.runOnIdle { assertEquals(anchor, grid.firstVisibleItemIndex to grid.firstVisibleItemScrollOffset) }
+        compose.waitUntil(5_000) { currentPager !== restoredPager && currentPager?.state?.entries?.size == 400 }
+        compose.waitUntil(5_000) { grid.layoutInfo.totalItemsCount >= 400 }
+        compose.runOnIdle { assertEquals(anchorTop, grid.visibleTileTop(anchorKey)) }
     }
+
+    /** After rows reflow, the original tile can stay at the same height in a different column. */
+    private fun LazyGridState.visibleTileTop(key: Any): Int? =
+        layoutInfo.visibleItemsInfo
+            .firstOrNull { it.key == key }
+            ?.offset
+            ?.y
 
     /** Requires the stop event to release the pager before Compose gets a stopped frame. */
     private fun stopAndRestart(

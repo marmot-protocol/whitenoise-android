@@ -356,12 +356,11 @@ internal fun MediaLibraryRoute(
             }
         val scope = rememberCoroutineScope()
         val isLinks = category == SharedContentCategory.Links
-        val loading = nativeTiles.isLoading || (state.loading && !state.initialized)
         val displayedTiles =
             if (isLinks) {
                 tiles.copy(isLoading = tiles.urlSections.isEmpty() && (tiles.linkStatus?.loading ?: tiles.isLoading))
             } else {
-                nativeTiles.copy(isLoading = loading)
+                nativeTiles
             }
         MediaLibraryContent(
             displayedTiles,
@@ -427,8 +426,9 @@ private fun MediaLibraryContent(
             onCurrentPageChange = { viewerSelection.select(it.messageIdHex, it.attachmentIndex) },
         )
     }
-    LaunchedEffect(tiles.isLoading, viewerPages, viewerStart) {
-        viewerSelection.reconcile(tiles.isLoading, viewerPages)
+    val rangeLoading = tiles.isLoading || paging?.loading == true
+    LaunchedEffect(rangeLoading, viewerPages, viewerStart) {
+        viewerSelection.reconcile(rangeLoading, viewerPages)
     }
     val allGridState = rememberLazyGridState()
     val imagesGridState = rememberLazyGridState()
@@ -449,8 +449,7 @@ private fun MediaLibraryContent(
             SharedVisualFilter.Videos -> videosGridState
         }
     // A refresh restores its pages one at a time, so a chosen day waits for the whole range to return.
-    val jumpReady = !tiles.isLoading && paging?.loading != true
-    MediaDateJumpEffect(pendingDay, sections, gridState, jumpReady) { pendingDay = null }
+    MediaDateJumpEffect(pendingDay, sections, gridState, !rangeLoading) { pendingDay = null }
     SharedContentScaffold(
         category = category,
         filter = filter,
@@ -464,7 +463,7 @@ private fun MediaLibraryContent(
         paging = paging,
         onLoadMore = onLoadMore,
         selectionBar = photoShare.selectionBar(tiles.isLoading),
-        filterRowAction = { MediaDateJumpAction(sections, gridState, jumpReady) { pendingDay = it } },
+        filterRowAction = { MediaDateJumpAction(sections, gridState, !rangeLoading) { pendingDay = it } },
         showFilters = showVisualFilters,
     ) {
         val selectedEmpty =

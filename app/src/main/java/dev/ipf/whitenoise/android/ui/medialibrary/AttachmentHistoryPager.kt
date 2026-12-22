@@ -23,6 +23,8 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
     private val readPage: suspend (C?) -> AttachmentPageOutcome<C, V, E>,
     private val readVersion: suspend () -> V,
     initialRestoreCount: Int = 0,
+    initialRestoreThrough: K? = null,
+    initialRestoreLimit: Int? = null,
 ) : AutoCloseable {
     /** Retains the prior baseline across an additions refresh so a racing deletion stops tail-seeking. */
     protected open val keepBaselineOnAdditions: Boolean = false
@@ -41,8 +43,9 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
     private var holding = false
     private val keepRowsOnRestart: Boolean
         get() = holding && AttachmentHistoryChangeFfi.RESTART_REQUIRED in heldRowChanges
-    private var restoreThrough: K? = null
+    private var restoreThrough = initialRestoreThrough
     private var restoreCount = initialRestoreCount.coerceAtLeast(0)
+    private var restoreLimit = initialRestoreLimit
     private var retryProbe = false
 
     /** Changes when the screen must discard projections of the previously published rows. */
@@ -71,6 +74,7 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
                     val additions = change == AttachmentHistoryChangeFfi.ADDITIONS
                     restoreThrough = if (additions) work.entries.lastOrNull()?.let(slotKey) else null
                     restoreCount = work.entries.size
+                    restoreLimit = null
                     holding = change in heldRowChanges
                     clearCollection(keepBaseline = keepBaselineOnAdditions && additions, additions = additions)
                     restoreRange()
@@ -211,16 +215,21 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
     /** Publishes [work] to the subclass's Compose state. */
     protected abstract fun publishState()
 
-    /** Rereads from the head until [restoreThrough] reappears, [restoreCount] rows load, or history ends. */
+    /** Rereads the prior range up to its tail, the restore budget, or the end of local history. */
     private suspend fun restoreRange() {
         do {
             readStep()
             val target = restoreThrough
             val restored =
-                if (target != null) work.entries.any { slotKey(it) == target } else work.entries.size >= restoreCount
+                if (target != null) {
+                    work.entries.any { slotKey(it) == target } || restoreLimit?.let { work.entries.size >= it } == true
+                } else {
+                    work.entries.size >= restoreCount
+                }
             if (restored || !work.hasMore) {
                 restoreThrough = null
                 restoreCount = 0
+                restoreLimit = null
             }
         } while (restoreThrough != null || restoreCount > 0)
         holding = false
