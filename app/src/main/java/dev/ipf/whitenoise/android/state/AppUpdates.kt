@@ -104,13 +104,20 @@ internal class AppUpdates(
         appUpdateInfo = repository.loadInfo()
     }
 
+    /**
+     * Shows the window of a running download or verification again and returns true, or returns false when
+     * nothing runs. Entry points call it before any release check, so a failed or empty check cannot strand it.
+     */
+    fun reopenRunningSelfUpdate(): Boolean {
+        if (!appSelfUpdateState.runsWithoutWindow) return false
+        showSelfUpdateWindow()
+        return true
+    }
+
     /** Starts the flow for [version], or shows the window again when a confirmed download is still running. */
     fun startSelfUpdate(version: String?) {
         val targetVersion = version ?: return
-        if (appSelfUpdateState.runsWithoutWindow) {
-            showSelfUpdateWindow()
-            return
-        }
+        if (reopenRunningSelfUpdate()) return
         if (
             !shouldStartInAppSelfUpdate(
                 selfUpdateEnabled = BuildConfig.SELF_UPDATE_ENABLED,

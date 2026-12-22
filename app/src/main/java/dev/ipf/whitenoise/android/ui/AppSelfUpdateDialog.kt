@@ -128,15 +128,9 @@ internal fun AppSelfUpdateContent(
                     AppSelfUpdateCancelActions(onCancel, stringResource(R.string.cancel), canRemindLater, onRemindLater)
                 },
             )
-        is AppSelfUpdateState.Downloading -> AppSelfUpdateDownloadingDialog(state, onCancel, onHide)
-        is AppSelfUpdateState.Verifying ->
-            AppSelfUpdateProgressDialog(
-                title = stringResource(R.string.app_self_update_verifying),
-                body = stringResource(R.string.app_self_update_verifying_body),
-                cancellable = state.cancellable,
-                onCancel = onCancel,
-                onHide = onHide,
-            )
+        // One call site for both running phases keeps a Hide accepted during the exit across the switch.
+        is AppSelfUpdateState.Downloading, is AppSelfUpdateState.Verifying ->
+            AppSelfUpdateRunningDialog(state, onCancel, onHide)
         is AppSelfUpdateState.Verified ->
             WhiteNoiseAlertDialog(
                 modifier = Modifier.testTag(APP_UPDATE_DIALOG_TAG),
@@ -203,34 +197,45 @@ internal fun AppSelfUpdateContent(
     }
 }
 
-/** Shows real byte progress for the confirmed download, which Hide, Back and a tap outside leave running. */
+/**
+ * Shows real byte progress for the confirmed download, then its checks, in one window that Hide, Back and a tap
+ * outside leave running. Both phases share this window, so verification starting while a Hide is still
+ * animating out neither drops that Hide nor opens a new window.
+ */
 @Composable
 @Suppress("FunctionNaming")
-private fun AppSelfUpdateDownloadingDialog(
-    state: AppSelfUpdateState.Downloading,
+private fun AppSelfUpdateRunningDialog(
+    state: AppSelfUpdateState,
     onCancel: () -> Unit,
     onHide: () -> Unit,
 ) {
     val context = LocalContext.current
-    val total = state.totalBytes?.takeIf { it > 0L }
-    val progress = total?.let { (state.bytesRead.toFloat() / it.toFloat()).coerceIn(0f, 1f) }
+    val download = state as? AppSelfUpdateState.Downloading
+    val total = download?.totalBytes?.takeIf { it > 0L }
+    val progress = total?.let { (download.bytesRead.toFloat() / it.toFloat()).coerceIn(0f, 1f) }
     AppSelfUpdateProgressDialog(
-        title = stringResource(R.string.app_self_update_downloading),
+        title =
+            stringResource(
+                if (download != null) R.string.app_self_update_downloading else R.string.app_self_update_verifying,
+            ),
         body =
-            if (total != null) {
-                stringResource(
-                    R.string.app_self_update_download_progress,
-                    formatApkSize(context, state.bytesRead),
-                    formatApkSize(context, total),
-                )
-            } else {
-                stringResource(
-                    R.string.app_self_update_download_progress_unknown_total,
-                    formatApkSize(context, state.bytesRead),
-                )
+            when {
+                download == null -> stringResource(R.string.app_self_update_verifying_body)
+                total != null ->
+                    stringResource(
+                        R.string.app_self_update_download_progress,
+                        formatApkSize(context, download.bytesRead),
+                        formatApkSize(context, total),
+                    )
+                else ->
+                    stringResource(
+                        R.string.app_self_update_download_progress_unknown_total,
+                        formatApkSize(context, download.bytesRead),
+                    )
             },
         indeterminate = progress == null,
         progress = progress,
+        cancellable = (state as? AppSelfUpdateState.Verifying)?.cancellable ?: true,
         onCancel = onCancel,
         onHide = onHide,
     )

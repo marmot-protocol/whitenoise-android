@@ -37,7 +37,7 @@ internal fun showAppUpdateEntry(
 /**
  * Opens Settings for a real newer release; it never starts resolution, downloads or installation.
  * While a confirmed download or its checks run with the window hidden, it rings the emblem with
- * that progress and [onShowSelfUpdate] opens the window again.
+ * that progress and [onShowSelfUpdate] opens the window again, whatever the latest release check says.
  */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
@@ -49,8 +49,9 @@ internal fun AppUpdateIconButton(
     selfUpdateState: AppSelfUpdateState = AppSelfUpdateState.Idle,
     onShowSelfUpdate: () -> Unit = {},
 ) {
-    if (!showAppUpdateEntry(info, selfUpdateEnabled)) return
-    val running = selfUpdateState.runsWithoutWindow
+    val running = selfUpdateEnabled && selfUpdateState.runsWithoutWindow
+    // A running update keeps its way back even when a later check fails or stops advertising a newer release.
+    if (!running && !showAppUpdateEntry(info, selfUpdateEnabled)) return
     val availability =
         stringResource(
             when {

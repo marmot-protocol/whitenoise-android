@@ -57,3 +57,6 @@ fun WhiteNoiseAppState.hideAppSelfUpdateWindow() = updates.hideSelfUpdateWindow(
 
 /** Shows the hidden window of a running update download again. */
 fun WhiteNoiseAppState.showAppSelfUpdateWindow() = updates.showSelfUpdateWindow()
+
+/** Shows a hidden running update download or verification again, returning false when none runs. */
+fun WhiteNoiseAppState.reopenRunningAppSelfUpdate(): Boolean = updates.reopenRunningSelfUpdate()

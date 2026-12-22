@@ -45,9 +45,9 @@
         ]
       },
       {
-        "surface": "AppSelfUpdateDownloadingDialog",
+        "surface": "AppSelfUpdateRunningDialog",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
-        "anchor": "fun AppSelfUpdateDownloadingDialog(",
+        "anchor": "fun AppSelfUpdateRunningDialog(",
         "test_ids": [
           "SYS-008",
           "SYS-018"

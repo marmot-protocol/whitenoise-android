@@ -51,6 +51,16 @@ class AppUpdatesSelfUpdateWindowTest {
         assertEquals(AppSelfUpdateState.Verifying(updateTestAsset()), updates.appSelfUpdateState)
     }
 
+    /** Reopening shows only a running download or verification, and reports whether it did. */
+    @Test fun reopenRunningShowsOnlyARunningUpdate() {
+        flow.emit(AppSelfUpdateState.Confirming(updateTestAsset()))
+        assertFalse(updates.reopenRunningSelfUpdate())
+        flow.emit(AppSelfUpdateState.Downloading(updateTestAsset(), 40, 100))
+        updates.hideSelfUpdateWindow()
+        assertTrue(updates.reopenRunningSelfUpdate())
+        assertFalse(updates.selfUpdateWindowHidden)
+    }
+
     /** A verified file or a failure shows its window again, so install and errors are never hidden. */
     @Test fun finishedPhasesShowTheWindowAgain() {
         listOf(

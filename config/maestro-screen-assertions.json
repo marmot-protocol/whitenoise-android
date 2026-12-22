@@ -51,7 +51,7 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
-      "symbol": "AppSelfUpdateDownloadingDialog",
+      "symbol": "AppSelfUpdateRunningDialog",
       "bindings": [
         {
           "case": "presentation-update-download",

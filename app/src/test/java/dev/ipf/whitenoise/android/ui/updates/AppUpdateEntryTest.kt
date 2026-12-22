@@ -142,6 +142,30 @@ class AppUpdateEntryTest {
         }
     }
 
+    /** A failed or empty release check never removes the entry that reopens a hidden running download (#5978). */
+    @Test fun runningDownloadKeepsItsEntryThroughAFailedOrEmptyCheck() {
+        var shown = 0
+        val failed = updateTestInfo().copy(lastAttemptErrorReport = "metadata unavailable", latestVersion = null)
+        val empty = updateTestInfo().copy(latestVersion = updateTestInfo().installedVersion)
+        info.value = failed
+        composeRule.setUiOtherContent {
+            AppUpdateIconButton(
+                info = info.value,
+                selfUpdateEnabled = true,
+                onOpenSettings = { opened++ },
+                selfUpdateState = AppSelfUpdateState.Downloading(updateTestAsset(), 25, 100),
+                onShowSelfUpdate = { shown++ },
+            )
+        }
+        composeRule.onNodeWithTag("appUpdate.openSettings").performClick()
+        composeRule.runOnIdle { info.value = empty }
+        composeRule.onNodeWithTag("appUpdate.openSettings").performClick()
+        composeRule.runOnIdle {
+            assertEquals(2, shown)
+            assertEquals(0, opened)
+        }
+    }
+
     /** Numeric comparison handles older/equal releases and the capability gate without consulting dismissal. */
     @Test fun availabilityPolicyRetainsRealVersionFacts() {
         assertTrue(showAppUpdateEntry(updateTestInfo(), true))
