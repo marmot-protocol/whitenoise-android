@@ -633,6 +633,7 @@
     <string name="seed_fixture_no_groups">Ce compte n’a aucune discussion à remplir.</string>
     <string name="seed_fixture_stopped">Arrêté · %1$d sur %2$d envoyés</string>
     <string name="developer_testing_only_detail">Peut exposer des informations techniques et modifier le comportement de l’app.</string>
+    <string name="review_demo_warning">Réservé aux tests. Crée un second profil et envoie de vrais événements à vos relais.</string>
     <string name="developer_debugging">Débogage</string>
     <string name="diagnostics">Diagnostic</string>
     <string name="diagnostics_settings_subtitle">État de santé du relais et composants internes MLS</string>

@@ -633,6 +633,7 @@
     <string name="seed_fixture_no_groups">Questo account non ha chat da popolare.</string>
     <string name="seed_fixture_stopped">Interrotto · %1$d di %2$d inviati</string>
     <string name="developer_testing_only_detail">Può esporre informazioni tecniche e cambiare il comportamento dell’app.</string>
+    <string name="review_demo_warning">Solo per test. Crea un secondo profilo e invia eventi reali ai tuoi relay.</string>
     <string name="developer_debugging">Debug</string>
     <string name="diagnostics">Diagnostica</string>
     <string name="diagnostics_settings_subtitle">Stato dei relay e componenti interni MLS</string>

@@ -633,6 +633,7 @@
     <string name="seed_fixture_no_groups">Esta cuenta no tiene chats que rellenar.</string>
     <string name="seed_fixture_stopped">Detenido · %1$d de %2$d enviados</string>
     <string name="developer_testing_only_detail">Puede exponer información técnica y cambiar el comportamiento de la app.</string>
+    <string name="review_demo_warning">Solo para pruebas. Crea un segundo perfil y envía eventos reales a tus relés.</string>
     <string name="developer_debugging">Depuración</string>
     <string name="diagnostics">Diagnóstico</string>
     <string name="diagnostics_settings_subtitle">Estado del relé y elementos internos de MLS</string>

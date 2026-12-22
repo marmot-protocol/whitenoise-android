@@ -748,6 +748,7 @@
     <string name="seed_fixture_no_groups">Tällä tilillä ei ole täytettäviä keskusteluja.</string>
     <string name="seed_fixture_stopped">Pysäytetty · %1$d/%2$d lähetetty</string>
     <string name="developer_testing_only_detail">Voi paljastaa teknisiä tietoja ja muuttaa sovelluksen toimintaa.</string>
+    <string name="review_demo_warning">Vain testaukseen. Luo toisen profiilin ja lähettää oikeita tapahtumia releisiisi.</string>
     <string name="developer_debugging">Vianetsintä</string>
     <string name="diagnostics">Diagnostiikka</string>
     <string name="diagnostics_settings_subtitle">Releiden tila ja MLS:n sisäiset tiedot</string>

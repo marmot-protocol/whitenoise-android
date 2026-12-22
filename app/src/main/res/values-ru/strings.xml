@@ -673,6 +673,7 @@
     <string name="seed_fixture_no_groups">В этом аккаунте нет чатов для заполнения.</string>
     <string name="seed_fixture_stopped">Остановлено · отправлено %1$d из %2$d</string>
     <string name="developer_testing_only_detail">Может раскрыть технические сведения и изменить поведение приложения.</string>
+    <string name="review_demo_warning">Только для тестирования. Создаёт второй профиль и отправляет настоящие события на ваши реле.</string>
     <string name="developer_debugging">Отладка</string>
     <string name="diagnostics">Диагностика</string>
     <string name="diagnostics_settings_subtitle">Состояние реле и внутреннее устройство MLS</string>

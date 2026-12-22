@@ -614,6 +614,7 @@
     <string name="seed_fixture_no_groups">此帳號沒有可填充的聊天。</string>
     <string name="seed_fixture_stopped">已停止 · 已傳送 %1$d/%2$d</string>
     <string name="developer_testing_only_detail">可能暴露技術資訊並改變應用程式行為。</string>
+    <string name="review_demo_warning">僅用於測試。會建立第二個個人資料，並向你的中繼站傳送真實事件。</string>
     <string name="developer_debugging">除錯</string>
     <string name="diagnostics">診斷</string>
     <string name="diagnostics_settings_subtitle">中繼站健康狀況和 MLS 內部結構</string>

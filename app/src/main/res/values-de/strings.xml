@@ -631,6 +631,7 @@
     <string name="seed_fixture_no_groups">Dieses Konto hat keine Chats zum Befüllen.</string>
     <string name="seed_fixture_stopped">Gestoppt · %1$d von %2$d gesendet</string>
     <string name="developer_testing_only_detail">Kann technische Informationen offenlegen und das App-Verhalten ändern.</string>
+    <string name="review_demo_warning">Nur zum Testen. Erstellt ein zweites Profil und sendet echte Ereignisse an deine Relays.</string>
     <string name="developer_debugging">Fehlersuche</string>
     <string name="diagnostics">Diagnose</string>
     <string name="diagnostics_settings_subtitle">Relay-Zustand und MLS-Interna</string>

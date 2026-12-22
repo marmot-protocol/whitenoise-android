@@ -614,6 +614,7 @@
     <string name="seed_fixture_no_groups">此账号没有可填充的聊天。</string>
     <string name="seed_fixture_stopped">已停止 · 已发送 %1$d/%2$d</string>
     <string name="developer_testing_only_detail">可能暴露技术信息并改变应用行为。</string>
+    <string name="review_demo_warning">仅用于测试。会创建第二个个人资料，并向你的中继发送真实事件。</string>
     <string name="developer_debugging">调试</string>
     <string name="diagnostics">诊断</string>
     <string name="diagnostics_settings_subtitle">中继器健康状况和 MLS 内部结构</string>

@@ -631,6 +631,7 @@
     <string name="seed_fixture_no_groups">Bu hesapta doldurulacak sohbet yok.</string>
     <string name="seed_fixture_stopped">Durduruldu · %2$d mesajdan %1$d gönderildi</string>
     <string name="developer_testing_only_detail">Teknik bilgileri açığa çıkarabilir ve uygulamanın davranışını değiştirebilir.</string>
+    <string name="review_demo_warning">Yalnızca test amaçlıdır. İkinci bir profil oluşturur ve rölelerinize gerçek olaylar gönderir.</string>
     <string name="developer_debugging">Hata ayıklama</string>
     <string name="diagnostics">Teşhis</string>
     <string name="diagnostics_settings_subtitle">Aktarma durumu ve MLS dahili bilgileri</string>
