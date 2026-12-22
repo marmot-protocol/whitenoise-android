@@ -44,9 +44,12 @@ internal fun ChatsController.deferHiddenRecompute(attentionReady: Boolean): Bool
 
 /** Runs deferred profile, entering-avatar decode, and forward-target catch-up after a stopped background interval. */
 internal fun ChatsController.flushStoppedChatListCatchUp(previousShownKeys: Set<String> = emptySet()) {
+    val deferredSummary = folderMembershipLazy.isInitialized() && smartFolderSummary.consumeDeferredWhileStopped()
     if (pendingStoppedRecompute) {
         pendingStoppedRecompute = false
         forwardTargetsRevision += 1L
+        refreshSmartFolderSummary()
+    } else if (deferredSummary) {
         refreshSmartFolderSummary()
     }
     if (pendingStoppedProfileRefresh) {

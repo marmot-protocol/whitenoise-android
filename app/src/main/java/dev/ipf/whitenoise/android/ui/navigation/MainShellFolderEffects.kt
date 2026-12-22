@@ -9,8 +9,8 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.folderQueries
 import dev.ipf.whitenoise.android.state.folderQuery
+import dev.ipf.whitenoise.android.state.refreshSmartFolderSummary
 import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
-import dev.ipf.whitenoise.android.state.smartFolderSummary
 
 /** Keeps the shell's selected folder windows, native folder memberships, and Smart Folder summary synchronized. */
 @Composable
@@ -53,6 +53,6 @@ internal fun mainShellFolderEffects(
         chatsController.folderMembership.refresh(chatListBindAccountRef, folderQueries)
     }
     LaunchedEffect(chatsController, chatListBindAccountRef, appState.runtimeGeneration, folderState) {
-        chatsController.smartFolderSummary.refresh(chatListBindAccountRef, appState.runtimeGeneration)
+        chatsController.refreshSmartFolderSummary(chatListBindAccountRef, appState.runtimeGeneration)
     }
 }

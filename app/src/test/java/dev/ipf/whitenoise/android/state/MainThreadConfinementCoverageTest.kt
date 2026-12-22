@@ -379,17 +379,13 @@ class MainThreadConfinementCoverageTest {
         assertFalse("ttsSentenceAccessibilityActions(leafId" in body)
     }
 
-    /** Account-wide Smart Folder pending-send and unread-mention FFI reads stay off Main (#5968). */
+    /** Account-wide Smart Folder pending-send FFI reads stay off Main (#5968). */
     @Test
     fun smartFolderSummaryFfiReadsStayOffMain() {
         val subscriptions = sourceFile("ChatListLiveSubscriptions.kt").readText().functionSection("bind")
         assertTrue(
             "folderPendingSends binding must run through marmotIo",
             "appState.marmotIo(MarmotTraceSection.CHAT_LIST_READ) { folderPendingSends(account) }" in subscriptions,
-        )
-        assertTrue(
-            "folderUnreadMentions binding must run through marmotIo",
-            "appState.marmotIo(MarmotTraceSection.CHAT_LIST_READ) { folderUnreadMentions(account) }" in subscriptions,
         )
         val summary = sourceFile("SmartFolderSummary.kt").readText()
         assertTrue(

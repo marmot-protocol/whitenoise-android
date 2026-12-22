@@ -21,22 +21,35 @@ private const val QUERY_MAX_TEXT_BYTES = 1024
 internal data class ChatFolderQuery(
     val views: List<ChatListViewFfi>,
     val filter: List<ChatListFilterNodeFfi>,
+    val logicalFilter: List<ChatListFilterNodeFfi> = filter,
 ) {
     /** Whether the folder is every chat in the views it covers, so the plain windows already hold it. */
     val wholeView: Boolean get() = filter == WHOLE_VIEW
+
+    private val logicalIdentity get() = views to logicalFilter
+
+    /** Same views and rule/manual/exclusion structure, ignoring only refreshed pending-send group IDs. */
+    fun sameLogicalFolder(other: ChatFolderQuery?): Boolean = other?.logicalIdentity == logicalIdentity
 
     /** The query for one of [views]. */
     fun forView(view: ChatListViewFfi): ChatListViewQueryFfi = ChatListViewQueryFfi(view, filter)
 
     /** The same folder narrowed to chats showing an unread badge, for the folder chip's count. */
-    fun unread(): ChatFolderQuery = copy(filter = flatten(FolderNode.All(listOf(unflatten(0), UNREAD))))
+    fun unread(): ChatFolderQuery =
+        copy(
+            filter = flatten(FolderNode.All(listOf(unflatten(filter, 0), UNREAD))),
+            logicalFilter = flatten(FolderNode.All(listOf(unflatten(logicalFilter, 0), UNREAD))),
+        )
 
-    /** Rebuilds the tree below [index] so a narrowed query can wrap it. */
-    private fun unflatten(index: Int): FolderNode =
-        when (val node = filter[index]) {
-            is ChatListFilterNodeFfi.All -> FolderNode.All(node.children.map { unflatten(it.toInt()) })
-            is ChatListFilterNodeFfi.Any -> FolderNode.Any(node.children.map { unflatten(it.toInt()) })
-            is ChatListFilterNodeFfi.Not -> FolderNode.Not(unflatten(node.child.toInt()))
+    /** Rebuilds the tree below [index] in [nodes] so a narrowed query can wrap it. */
+    private fun unflatten(
+        nodes: List<ChatListFilterNodeFfi>,
+        index: Int,
+    ): FolderNode =
+        when (val node = nodes[index]) {
+            is ChatListFilterNodeFfi.All -> FolderNode.All(node.children.map { unflatten(nodes, it.toInt()) })
+            is ChatListFilterNodeFfi.Any -> FolderNode.Any(node.children.map { unflatten(nodes, it.toInt()) })
+            is ChatListFilterNodeFfi.Not -> FolderNode.Not(unflatten(nodes, node.child.toInt()))
             is ChatListFilterNodeFfi.Condition -> FolderNode.Is(node.condition)
             is ChatListFilterNodeFfi.GroupIds -> FolderNode.Ids(node.groupIds)
             is ChatListFilterNodeFfi.Text -> FolderNode.Text(node.text)
@@ -57,6 +70,10 @@ internal data class ChatListSelectAllScope(
     val view: ChatListViewFfi,
     val folder: ChatFolderQuery? = null,
 ) {
+    /** Logical scope identity that stays stable when only hydrated pending-send IDs refresh. */
+    val logicalKey: Any
+        get() = view to (folder?.let { it.views to it.logicalFilter })
+
     companion object {
         /** The scope of every chat [folder] matches. */
         fun of(folder: ChatFolderQuery): ChatListSelectAllScope {
@@ -82,17 +99,26 @@ internal fun chatFolderQuery(
     val decoded = advanced?.let { SmartFolderCodec.decode(it)?.takeIf(SmartFolderCodec::valid) }
     if (rule.needsLoadedRows(decoded, accountFacts)) return null
     val match =
-        if (advanced != null) {
-            decoded?.let { smartFolderNode(it, accountFacts) }
-        } else {
-            rule?.let { legacyRuleNode(it, accountFacts) }
-        }
+        if (advanced != null) decoded?.let { smartFolderNode(it, accountFacts) } else rule?.let(::legacyRuleNode)
     val included = listOfNotNull(manualChatIds.toIdNode(), match)
     val root = FolderNode.All(listOfNotNull(excludedChatIds.toIdNode()?.let(FolderNode::Not), FolderNode.Any(included)))
     val views = folderViews(advanced = advanced != null, archived = rule?.archivedOnly == true)
     // The chip's unread count wraps the root one level deeper, so it must fit as well.
     val fits = FolderNode.All(listOf(root, FolderNode.Is(ChatListConditionFfi.UNREAD))).withinLimits()
-    return root.takeIf { fits }?.let { ChatFolderQuery(views, flatten(it)) }
+    val flat = flatten(root)
+    val logicalFlat =
+        if (advanced != null && decoded?.references(FolderField.PENDING_SEND) == true) {
+            val logicalMatch = decoded.let { smartFolderNode(it, SmartFolderAccountFacts.of(emptyList())) }
+            val logicalIncluded = listOfNotNull(manualChatIds.toIdNode(), logicalMatch)
+            flatten(
+                FolderNode.All(
+                    listOfNotNull(excludedChatIds.toIdNode()?.let(FolderNode::Not), FolderNode.Any(logicalIncluded)),
+                ),
+            )
+        } else {
+            flat
+        }
+    return root.takeIf { fits }?.let { ChatFolderQuery(views, flat, logicalFlat) }
 }
 
 /**
@@ -132,15 +158,12 @@ private fun folderViews(
  * A legacy rule: its keyword, or every chat when it is a pure category rule, narrowed by each selected category. A
  * rule with neither matches nothing and the folder stays manual-only.
  */
-private fun legacyRuleNode(
-    rule: ChatFolderRule,
-    accountFacts: SmartFolderAccountFacts,
-): FolderNode? {
+private fun legacyRuleNode(rule: ChatFolderRule): FolderNode? {
     val keyword = rule.keyword?.trim()?.takeIf { it.isNotEmpty() }
     val categories =
         listOfNotNull(
             FolderNode.Is(ChatListConditionFfi.UNREAD).takeIf { rule.unreadOnly },
-            unreadMentionNode(accountFacts).takeIf { rule.unreadMentionsOnly },
+            FolderNode.Is(ChatListConditionFfi.MENTION).takeIf { rule.unreadMentionsOnly },
             FolderNode.Is(ChatListConditionFfi.PINNED).takeIf { rule.pinnedOnly },
             // Not Direct rather than Group, so a chat whose kind is still unknown stays a group chat, as before.
             FolderNode.Not(FolderNode.Is(ChatListConditionFfi.DIRECT)).takeIf { rule.groupsOnly },
@@ -177,7 +200,7 @@ private fun smartConditionNode(
 ): FolderNode? =
     when (condition.field) {
         FolderField.UNREAD -> FolderNode.Is(ChatListConditionFfi.UNREAD)
-        FolderField.MENTIONS -> unreadMentionNode(accountFacts)
+        FolderField.MENTIONS -> FolderNode.Is(ChatListConditionFfi.MENTION)
         FolderField.MUTED -> FolderNode.Is(ChatListConditionFfi.MUTED)
         FolderField.PINNED -> FolderNode.Is(ChatListConditionFfi.PINNED)
         FolderField.ARCHIVED -> FolderNode.Is(ChatListConditionFfi.ARCHIVED)
@@ -208,15 +231,6 @@ private fun pendingSendNode(accountFacts: SmartFolderAccountFacts): FolderNode? 
         val pendingPreview = FolderNode.Is(ChatListConditionFfi.PENDING_SEND)
         ids.toIdNode()?.let { FolderNode.Any(listOf(pendingPreview, it)) } ?: pendingPreview
     }
-
-/** Translates a mention condition, augmenting native `MENTION` with hydrated account-wide mention IDs. */
-private fun unreadMentionNode(accountFacts: SmartFolderAccountFacts): FolderNode {
-    val nativeMention = FolderNode.Is(ChatListConditionFfi.MENTION)
-    return accountFacts.unreadMentionGroupIds
-        ?.toIdNode()
-        ?.let { FolderNode.Any(listOf(nativeMention, it)) }
-        ?: nativeMention
-}
 
 /** A filter tree before it is flattened into MarmotKit's indexed node list. */
 private sealed interface FolderNode {

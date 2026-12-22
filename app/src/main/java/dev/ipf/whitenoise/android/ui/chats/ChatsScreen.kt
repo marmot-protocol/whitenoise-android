@@ -305,7 +305,7 @@ internal fun ChatsScreen(
             folderQuery = selectedFolderQuery?.takeIf { it.wholeView || controller.hasFolderWindows() },
         )
     // A scope change ends any complete selection; pending reads see the cleared holder and are discarded.
-    LaunchedEffect(completeSelectAllScope) { completeSelection = null }
+    LaunchedEffect(completeSelectAllScope?.logicalKey) { completeSelection = null }
     // A confirmation still holding the previous account's or list variant's rows must not survive
     // into the next one, where those rows are not even addressable.
     val pendingBulkDeleteState =

@@ -84,7 +84,7 @@ internal fun chatFolderChatIds(
         )
     val matched = HashSet<String>(manualChatIds)
     items.forEach { item ->
-        if (chatFolderRuleMatches(criteria, item, activeAccountIdHex, isMuted, displayTitle, accountFacts)) {
+        if (chatFolderRuleMatches(criteria, item, activeAccountIdHex, isMuted, displayTitle)) {
             matched.add(item.foldedId)
         }
     }
@@ -98,15 +98,13 @@ private data class FolderRuleCriteria(
     val ciKeyword: String?,
 )
 
-/** Evaluates a legacy [ChatFolderRule] against one chat-list row and hydrated account-wide facts. */
-@Suppress("LongParameterList")
+/** Evaluates a legacy [ChatFolderRule] against one chat-list row. */
 private fun chatFolderRuleMatches(
     criteria: FolderRuleCriteria,
     item: ChatListItem,
     activeAccountIdHex: String?,
     isMuted: (groupIdHex: String) -> Boolean,
     displayTitle: (ChatListItem) -> String,
-    accountFacts: SmartFolderAccountFacts,
 ): Boolean {
     // With no member or keyword criterion the rule matches every chat only
     // when a category constraint narrows it (or archived-only already picked
@@ -121,7 +119,7 @@ private fun chatFolderRuleMatches(
         }
     return base &&
         rule.archivedOnly == item.group.archived &&
-        rule.matchesAttention(item, activeAccountIdHex, accountFacts) &&
+        rule.matchesAttention(item, activeAccountIdHex) &&
         rule.matchesConversationKind(item) &&
         (rule.includeMuted || !isMuted(item.group.groupIdHex))
 }
@@ -137,11 +135,8 @@ private fun ChatFolderRule.hasCategoryConstraint(): Boolean {
 private fun ChatFolderRule.matchesAttention(
     item: ChatListItem,
     activeAccountIdHex: String?,
-    accountFacts: SmartFolderAccountFacts,
 ): Boolean {
-    val nativeUnreadMention =
-        (item.unreadMention && item.projection?.hasUnread == true) ||
-            (accountFacts.unreadMentionGroupIds?.contains(item.foldedId) == true)
+    val nativeUnreadMention = item.unreadMention && item.projection?.hasUnread == true
     return (!unreadOnly || item.effectiveHasUnread(activeAccountIdHex)) &&
         (!unreadMentionsOnly || (nativeUnreadMention && item.effectiveHasUnread(activeAccountIdHex))) &&
         (!pinnedOnly || item.pinned())

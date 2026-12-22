@@ -59,7 +59,7 @@ private fun smartFolderCondition(
     val value: Boolean? =
         when (condition.field) {
             FolderField.UNREAD -> folderUnread(item)
-            FolderField.MENTIONS -> folderMentions(item, accountFacts)
+            FolderField.MENTIONS -> folderMentions(item)
             FolderField.MUTED -> item.projection?.muted
             FolderField.PINNED -> item.projection?.pinned
             FolderField.ARCHIVED -> item.projection?.archived
@@ -81,22 +81,11 @@ private fun folderUnread(item: ChatListItem): Boolean? =
         it.hasUnread || it.manuallyMarkedUnread || it.unreadCount > 0uL
     }
 
-/**
- * Whether the chat has unread mentions, combining MDK's account-wide mention query with per-row
- * projection fields. Returns null only when neither the row projection nor the account query has facts.
- */
-private fun folderMentions(
-    item: ChatListItem,
-    accountFacts: SmartFolderAccountFacts,
-): Boolean? {
-    val rowMention = item.projection?.let { it.unreadMention || it.unreadMentionCount > 0uL }
-    val queryMention = accountFacts.unreadMentionGroupIds?.let { item.foldedId in it }
-    return when {
-        rowMention == true || queryMention == true -> true
-        rowMention == false || queryMention == false -> false
-        else -> null
+/** Whether the chat has unread mentions, or null without a projection. */
+private fun folderMentions(item: ChatListItem): Boolean? =
+    item.projection?.let {
+        it.unreadMention || it.unreadMentionCount > 0uL
     }
-}
 
 /**
  * Whether the chat has a queued or unpublished send. An active sending preview always proves presence

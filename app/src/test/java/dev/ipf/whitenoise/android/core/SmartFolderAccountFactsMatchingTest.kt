@@ -22,13 +22,17 @@ import dev.ipf.whitenoise.android.ui.settings.smartFolderUnresolvedCount
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Account-wide hydrated pending-send and unread-mention matching behavior (#5968). */
+/** Account-wide hydrated pending-send matching behavior (#5968). */
 class SmartFolderAccountFactsMatchingTest {
     /** Builds one leaf condition for [field] and [mode]. */
     private fun condition(
         field: FolderField,
         mode: FolderMode = FolderMode.PRESENT,
     ) = SmartFolderFilter.Condition(field, mode)
+
+    /** Wraps [condition] into a smart-folder [ChatFolderRule]. */
+    private fun smartRule(condition: SmartFolderFilter.Condition): ChatFolderRule =
+        ChatFolderRule(smartFilter = SmartFolderCodec.encode(SmartFolderFilter.Group(children = listOf(condition))))
 
     /** Evaluates [filter] against [row] with [facts] and a fixed title. */
     private fun matches(
@@ -82,42 +86,14 @@ class SmartFolderAccountFactsMatchingTest {
         assertEquals(FolderTruth.FALSE, matches(none, optimisticSending, nonePending))
     }
 
-    /** Hydrated account-wide unread mentions combine cleanly with per-row mention fields. */
-    @Test fun hydratedUnreadMentionsCombineWithRowProjection() {
-        val noRowMention = chatItem("AA", mention = false)
-        val noProjection = chatItem("BB", mention = false).copy(projection = null)
-        val rowMention = chatItem("CC", mention = true)
-        val present = condition(FolderField.MENTIONS, FolderMode.PRESENT)
-        val none = condition(FolderField.MENTIONS, FolderMode.NONE)
-
-        assertEquals(FolderTruth.UNKNOWN, matches(present, noProjection))
-        assertEquals(FolderTruth.UNKNOWN, matches(none, noProjection))
-
-        val facts = SmartFolderAccountFacts.of(unreadMentions = listOf("aa", "BB"))
-        assertEquals(FolderTruth.TRUE, matches(present, noRowMention, facts))
-        assertEquals(FolderTruth.FALSE, matches(none, noRowMention, facts))
-        assertEquals(FolderTruth.TRUE, matches(present, noProjection, facts))
-        assertEquals(FolderTruth.FALSE, matches(none, noProjection, facts))
-        assertEquals(FolderTruth.TRUE, matches(present, rowMention, facts))
-        assertEquals(FolderTruth.FALSE, matches(none, rowMention, facts))
-
-        val emptyMentions = SmartFolderAccountFacts.of(unreadMentions = emptyList())
-        assertEquals(FolderTruth.FALSE, matches(present, noProjection, emptyMentions))
-        assertEquals(FolderTruth.TRUE, matches(none, noProjection, emptyMentions))
-    }
-
-    /** Wraps one [condition] in an encoded smart-folder rule. */
-    private fun smartRule(condition: SmartFolderFilter.Condition) =
-        ChatFolderRule(smartFilter = SmartFolderCodec.encode(SmartFolderFilter.Group(children = listOf(condition))))
-
-    /** Verifies chatFolderChatIds propagates account facts to both smart and legacy mention rules. */
-    @Test fun chatFolderChatIdsPropagatesAccountFactsForSmartAndLegacyRules() {
+    /** Verifies chatFolderChatIds propagates pending-send account facts for smart folder rules. */
+    @Test fun chatFolderChatIdsPropagatesAccountFactsForSmartRules() {
         val olderQueued = chatItem("AA", deliveryState = ChatListMessageDeliveryStateFfi.DELIVERED, unread = true)
         val clean = chatItem("bb", unread = true)
         val rows = listOf(olderQueued, clean)
         val pendingRule = smartRule(condition(FolderField.PENDING_SEND))
         val nonePendingRule = smartRule(condition(FolderField.PENDING_SEND, FolderMode.NONE))
-        val facts = SmartFolderAccountFacts.of(pendingSends = listOf("AA"), unreadMentions = listOf("BB"))
+        val facts = SmartFolderAccountFacts.of(pendingSends = listOf("AA"))
 
         // Before hydration, NONE rule must match nothing automatically.
         assertEquals(
@@ -131,18 +107,6 @@ class SmartFolderAccountFactsMatchingTest {
         assertEquals(
             setOf("bb"),
             chatFolderChatIds(rows, emptySet(), nonePendingRule, null, { false }, { "Team" }, accountFacts = facts),
-        )
-        assertEquals(
-            setOf("bb"),
-            chatFolderChatIds(
-                rows,
-                emptySet(),
-                ChatFolderRule(unreadMentionsOnly = true, includeMuted = true),
-                null,
-                { false },
-                { "Team" },
-                accountFacts = facts,
-            ),
         )
     }
 

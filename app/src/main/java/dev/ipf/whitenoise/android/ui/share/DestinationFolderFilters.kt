@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.core.smartFolderMatches
 import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ChatFolderRule
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.FolderField
 import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.SmartFolderFilter
@@ -42,19 +43,56 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.forwardTargetDisplayT
 import dev.ipf.whitenoise.android.ui.settings.chatFolderDisplayName
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 
+/** Bundled destination-picker folder rows and completeness using the picker's own account controller. */
+@Composable
+@Suppress("LongParameterList")
+internal fun rememberDestinationFolderBundle(
+    appState: WhiteNoiseAppState,
+    targets: List<ChatListItem>,
+    accountRef: String?,
+    accountIdHex: String?,
+    memberRevision: Long,
+    folderId: String?,
+    targetsComplete: Boolean,
+    controller: ChatsController? = null,
+): DestinationFolderBundle {
+    val rows =
+        rememberDestinationFolderRows(
+            appState = appState,
+            targets = targets,
+            accountRef = accountRef,
+            accountIdHex = accountIdHex,
+            memberRevision = memberRevision,
+            controller = controller,
+        )
+    val complete =
+        targetsComplete &&
+            destinationFolderInputsComplete(
+                appState = appState,
+                targets = targets,
+                accountRef = accountRef,
+                folderId = folderId,
+                rows = rows,
+                controller = controller,
+            )
+    return DestinationFolderBundle(rows = rows, complete = complete)
+}
+
 /** Reuses current folder rules and observed account projections; no history scan or wider target window is added. */
 @Composable
+@Suppress("LongParameterList")
 internal fun rememberDestinationFolderRows(
     appState: WhiteNoiseAppState,
     targets: List<ChatListItem>,
     accountRef: String?,
     accountIdHex: String?,
     memberRevision: Long,
+    controller: ChatsController? = null,
 ): List<Pair<ChatFolder, List<String>>> {
     val copy = rememberGroupTitleCopy()
     val states by appState.chatFolderPreferences.state.collectAsStateWithLifecycle()
     val folders = states[accountRef?.trim()]
-    val smartFolderFacts = appState.smartFolderAccountFacts(accountRef)
+    val smartFolderFacts = appState.smartFolderAccountFacts(accountRef, controller)
     return remember(
         appState,
         targets,
@@ -65,9 +103,10 @@ internal fun rememberDestinationFolderRows(
         copy,
         appState.profileRevisionForCompose,
         appState.chatFolderMembership?.folders,
+        controller,
         smartFolderFacts,
     ) {
-        destinationFolderMembershipRows(appState, targets, copy, accountRef, accountIdHex)
+        destinationFolderMembershipRows(appState, targets, copy, accountRef, accountIdHex, controller)
     }
 }
 
@@ -76,13 +115,14 @@ internal fun rememberDestinationFolderRows(
  * Memoizes decoded smart-folder JSON and completeness evaluation across recompositions.
  */
 @Composable
-@Suppress("ReturnCount") // Missing/manual/unsupported rules do not require automatic membership facts.
+@Suppress("LongParameterList", "ReturnCount") // Missing/manual/unsupported rules do not require automatic facts.
 internal fun destinationFolderInputsComplete(
     appState: WhiteNoiseAppState,
     targets: List<ChatListItem>,
     accountRef: String?,
     folderId: String?,
     rows: List<Pair<ChatFolder, List<String>>>,
+    controller: ChatsController? = null,
 ): Boolean {
     val copy = rememberGroupTitleCopy()
     if (accountRef == null || folderId == null) return true
@@ -104,7 +144,7 @@ internal fun destinationFolderInputsComplete(
         } else {
             emptySet()
         }
-    val smartFolderFacts = appState.smartFolderAccountFacts(accountRef)
+    val smartFolderFacts = appState.smartFolderAccountFacts(accountRef, controller)
     return remember(
         appState,
         targets,

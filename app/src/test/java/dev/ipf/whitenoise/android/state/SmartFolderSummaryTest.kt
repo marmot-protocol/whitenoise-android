@@ -15,28 +15,21 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** Account-wide Smart Folder summary hydration, scoping, error degradation, and staleness fences (#5968). */
+/** Account-wide Smart Folder pending-send hydration, scoping, error degradation, and staleness fences (#5968). */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class SmartFolderSummaryTest {
-    /** Hydrates both sets off Main and normalizes whitespace and hex casing. */
-    @Test fun hydratesPendingSendsAndUnreadMentionsWithNormalizedIds() =
+    /** Hydrates pending sends off Main and normalizes whitespace and hex casing. */
+    @Test fun hydratesPendingSendsWithNormalizedIds() =
         runTest {
-            var generation = 1
-            val summary =
-                summary(
-                    generation = { generation },
-                    readPending = { listOf("  AA ", "bb", "") },
-                    readMentions = { listOf("CC") },
-                )
+            val generation = 1
+            val summary = summary(generation = { generation }) { listOf("  AA ", "bb", "") }
             assertEquals(SmartFolderAccountFacts.UNKNOWN, summary.current("acct", generation))
 
             summary.refresh("acct", generation)
             advanceUntilIdle()
 
-            val facts = summary.current("acct", generation)
-            assertEquals(setOf("aa", "bb"), facts.pendingSendGroupIds)
-            assertEquals(setOf("cc"), facts.unreadMentionGroupIds)
+            assertEquals(setOf("aa", "bb"), summary.current("acct", generation).pendingSendGroupIds)
             assertEquals(SmartFolderAccountFacts.UNKNOWN, summary.current("other", generation))
         }
 
@@ -45,20 +38,14 @@ class SmartFolderSummaryTest {
         runTest {
             val firstGate = CompletableDeferred<Unit>()
             val summary =
-                summary(
-                    generation = { 1 },
-                    readPending = { account ->
-                        if (account == "first") {
-                            firstGate.await()
-                            listOf("aa")
-                        } else {
-                            listOf("bb")
-                        }
-                    },
-                    readMentions = { account ->
-                        if (account == "first") listOf("m1") else emptyList()
-                    },
-                )
+                summary(generation = { 1 }) { account ->
+                    if (account == "first") {
+                        firstGate.await()
+                        listOf("aa")
+                    } else {
+                        listOf("bb")
+                    }
+                }
             summary.refresh("first", 1)
             runCurrent()
             // Switch before the first read finishes; stale results must never leak into the new account.
@@ -71,7 +58,6 @@ class SmartFolderSummaryTest {
 
             assertEquals(SmartFolderAccountFacts.UNKNOWN, summary.current("first", 1))
             assertEquals(setOf("bb"), summary.current("second", 1).pendingSendGroupIds)
-            assertEquals(emptySet<String>(), summary.current("second", 1).unreadMentionGroupIds)
         }
 
     /** Runtime generation resets immediately invalidate reads and drop late results. */
@@ -80,14 +66,10 @@ class SmartFolderSummaryTest {
             var generation = 1
             val gate = CompletableDeferred<Unit>()
             val summary =
-                summary(
-                    generation = { generation },
-                    readPending = {
-                        if (generation == 1) gate.await()
-                        listOf("g$generation")
-                    },
-                    readMentions = { emptyList() },
-                )
+                summary(generation = { generation }) {
+                    if (generation == 1) gate.await()
+                    listOf("g$generation")
+                }
             summary.refresh("acct", 1)
             runCurrent()
 
@@ -110,13 +92,7 @@ class SmartFolderSummaryTest {
     /** Late refresh calls for an outdated generation (non-null or null) never wipe current facts. */
     @Test fun staleGenerationRefreshDoesNotClearCurrentHydratedFacts() =
         runTest {
-            var generation = 2
-            val summary =
-                summary(
-                    generation = { generation },
-                    readPending = { listOf("aa") },
-                    readMentions = { listOf("bb") },
-                )
+            val summary = summary(generation = { 2 }) { listOf("aa") }
             summary.refresh("acct", 2)
             advanceUntilIdle()
             assertEquals(setOf("aa"), summary.current("acct", 2).pendingSendGroupIds)
@@ -126,7 +102,6 @@ class SmartFolderSummaryTest {
             summary.refresh(null, 1)
             advanceUntilIdle()
             assertEquals(setOf("aa"), summary.current("acct", 2).pendingSendGroupIds)
-            assertEquals(setOf("bb"), summary.current("acct", 2).unreadMentionGroupIds)
         }
 
     /** Sign-out clear cancels in-flight reads and resets all sets to unknown. */
@@ -134,14 +109,10 @@ class SmartFolderSummaryTest {
         runTest {
             val gate = CompletableDeferred<Unit>()
             val summary =
-                summary(
-                    generation = { 1 },
-                    readPending = {
-                        gate.await()
-                        listOf("aa")
-                    },
-                    readMentions = { listOf("bb") },
-                )
+                summary(generation = { 1 }) {
+                    gate.await()
+                    listOf("aa")
+                }
             summary.refresh("acct", 1)
             runCurrent()
             summary.clear()
@@ -150,89 +121,76 @@ class SmartFolderSummaryTest {
             assertEquals(SmartFolderAccountFacts.UNKNOWN, summary.current("acct", 1))
         }
 
-    /** Native read errors degrade only the failed query to null without keeping stale sets. */
-    @Test fun readFailureDegradesOnlyFailedQueryToNullAndDoesNotKeepStaleSet() =
+    /** Native read errors degrade to null without keeping stale sets so NONE never falsely matches. */
+    @Test fun readFailureDegradesToNullAndDoesNotKeepStaleSet() =
         runTest {
             var failPending = false
             val summary =
-                summary(
-                    generation = { 1 },
-                    readPending = {
-                        if (failPending) error("db locked") else listOf("aa")
-                    },
-                    readMentions = { listOf("bb") },
-                )
+                summary(generation = { 1 }) {
+                    if (failPending) error("db locked") else listOf("aa")
+                }
             summary.refresh("acct", 1)
             advanceUntilIdle()
             assertEquals(setOf("aa"), summary.current("acct", 1).pendingSendGroupIds)
-            assertEquals(setOf("bb"), summary.current("acct", 1).unreadMentionGroupIds)
 
-            // Subsequent pending-sends failure must degrade pendingSendGroupIds to null (never emptySet or stale),
-            // while keeping the independently succeeding unreadMentionGroupIds hydrated.
             failPending = true
             summary.refresh("acct", 1)
             advanceUntilIdle()
             assertNull(summary.current("acct", 1).pendingSendGroupIds)
-            assertEquals(setOf("bb"), summary.current("acct", 1).unreadMentionGroupIds)
         }
 
-    /** A read superseded mid-flight does not publish a stale empty set and debounces its retry. */
-    @Test fun supersededInFlightReadDoesNotPublishStaleEmptySetBeforeFollowUpCompletes() =
+    /** A refresh arriving during every read still publishes each completed round instead of starving. */
+    @Test fun sustainedRefreshesDuringReadsStillPublishEachCompletedRound() =
         runTest {
             var calls = 0
-            val firstGate = CompletableDeferred<Unit>()
-            val secondGate = CompletableDeferred<Unit>()
+            val gates = List(3) { CompletableDeferred<Unit>() }
             val summary =
-                summary(
-                    generation = { 1 },
-                    readPending = {
-                        calls += 1
-                        if (calls == 1) {
-                            firstGate.await()
-                            emptyList()
-                        } else {
-                            secondGate.await()
-                            listOf("aa")
-                        }
-                    },
-                    readMentions = { emptyList() },
-                    debounceMs = 100L,
-                )
+                summary(generation = { 1 }, debounceMs = 100L) {
+                    val round = calls++
+                    gates[round].await()
+                    listOf("g$round")
+                }
             summary.refresh("acct", 1)
             runCurrent()
 
-            // A newer update arrives while the first read is still suspended.
+            // Refresh arrives during read 0: round 0 still publishes g0, then schedules debounced follow-up.
             summary.refresh("acct", 1)
-            firstGate.complete(Unit)
+            gates[0].complete(Unit)
             runCurrent()
-
-            // The superseded emptyList() must NOT be published while the follow-up read is pending,
-            // and the retry must wait for the debounce window rather than spinning immediately.
-            assertNull(summary.current("acct", 1).pendingSendGroupIds)
+            assertEquals(setOf("g0"), summary.current("acct", 1).pendingSendGroupIds)
             assertEquals(1, calls)
 
+            // Debounce holds before starting read 1.
             advanceTimeBy(50L)
             runCurrent()
             assertEquals(1, calls)
 
-            secondGate.complete(Unit)
-            advanceTimeBy(100L)
-            advanceUntilIdle()
+            // Refresh arrives during read 1 too: round 1 still publishes g1 rather than starving.
+            advanceTimeBy(60L)
+            runCurrent()
             assertEquals(2, calls)
-            assertEquals(setOf("aa"), summary.current("acct", 1).pendingSendGroupIds)
+            summary.refresh("acct", 1)
+            gates[1].complete(Unit)
+            runCurrent()
+            assertEquals(setOf("g1"), summary.current("acct", 1).pendingSendGroupIds)
+
+            // Final follow-up completes cleanly with g2.
+            gates[2].complete(Unit)
+            advanceTimeBy(150L)
+            advanceUntilIdle()
+            assertEquals(3, calls)
+            assertEquals(setOf("g2"), summary.current("acct", 1).pendingSendGroupIds)
         }
 
     /** Constructs a [SmartFolderSummary] wired to this [TestScope]'s scheduler. */
     private fun TestScope.summary(
         generation: () -> Int,
-        readPending: (suspend (String) -> List<String>)?,
-        readMentions: (suspend (String) -> List<String>)?,
         debounceMs: Long = 0L,
+        readPending: (suspend (String) -> List<String>)?,
     ): SmartFolderSummary =
         SmartFolderSummary(
             scope = this,
             readPendingSends = readPending,
-            readUnreadMentions = readMentions,
             currentRuntimeGeneration = generation,
             ioDispatcher = StandardTestDispatcher(testScheduler),
             refreshDebounceMs = debounceMs,

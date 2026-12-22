@@ -175,21 +175,33 @@ class ChatFolderQueryTest {
         )
     }
 
-    /** Hydrated account-wide unread mentions augment native MENTION predicates for smart and legacy rules. */
-    @Test fun hydratedUnreadMentionsAugmentNativeMentionPredicates() {
-        val mentions = SmartFolderFilter.Condition(FolderField.MENTIONS)
-        val smartRule =
-            ChatFolderRule(smartFilter = SmartFolderCodec.encode(SmartFolderFilter.Group(children = listOf(mentions))))
-        val hydrated = SmartFolderAccountFacts.of(unreadMentions = listOf("BB", "aa"))
-        assertEquals(
-            "All[Any[All[Any[MENTION, Ids(aa,bb)]]]]",
-            requireNotNull(chatFolderQuery(smartRule, emptySet(), emptySet(), hydrated)).render(),
-        )
-        val legacyRule = ChatFolderRule(unreadMentionsOnly = true, includeMuted = true)
-        assertEquals(
-            "All[Any[All[Any[MENTION, Ids(aa,bb)]]]]",
-            requireNotNull(chatFolderQuery(legacyRule, emptySet(), emptySet(), hydrated)).render(),
-        )
+    /** Refreshing hydrated pending-send IDs keeps logical folder and select-all scope identity stable. */
+    @Test fun pendingSendIdRefreshPreservesLogicalFolderAndSelectAllScope() {
+        val pending = SmartFolderFilter.Condition(FolderField.PENDING_SEND)
+        val rule =
+            ChatFolderRule(smartFilter = SmartFolderCodec.encode(SmartFolderFilter.Group(children = listOf(pending))))
+        val onePending = SmartFolderAccountFacts.of(listOf("aa"))
+        val twoPending = SmartFolderAccountFacts.of(listOf("aa", "bb"))
+        val nonePending = SmartFolderAccountFacts.of(emptyList())
+        val first = requireNotNull(chatFolderQuery(rule, emptySet(), emptySet(), onePending))
+        val second = requireNotNull(chatFolderQuery(rule, emptySet(), emptySet(), twoPending))
+        val empty = requireNotNull(chatFolderQuery(rule, emptySet(), emptySet(), nonePending))
+        val otherRule =
+            ChatFolderRule(
+                smartFilter =
+                    SmartFolderCodec.encode(
+                        SmartFolderFilter.Group(children = listOf(SmartFolderFilter.Condition(FolderField.MENTIONS))),
+                    ),
+            )
+        val mentions = requireNotNull(chatFolderQuery(otherRule, emptySet(), emptySet(), onePending))
+
+        assertTrue(first.sameLogicalFolder(second))
+        assertTrue(first.sameLogicalFolder(empty))
+        assertTrue(first.unread().sameLogicalFolder(second.unread()))
+        assertEquals(ChatListSelectAllScope.of(first).logicalKey, ChatListSelectAllScope.of(second).logicalKey)
+        assertEquals(ChatListSelectAllScope.of(first).logicalKey, ChatListSelectAllScope.of(empty).logicalKey)
+        assertTrue(!first.sameLogicalFolder(mentions))
+        assertEquals("All[Any[All[MENTION]]]", mentions.render())
     }
 
     /** Nested any/negated groups keep their shape, and an incomplete filter with an empty group stays manual-only. */

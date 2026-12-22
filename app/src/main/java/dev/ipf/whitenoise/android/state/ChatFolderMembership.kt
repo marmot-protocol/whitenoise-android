@@ -91,14 +91,17 @@ internal class ChatFolderMembership(
     private var pending: Map<String, ChatFolderQuery> = emptyMap()
     private var dirty = false
 
-    /** The native membership of [folderId] for [account], when it answers [query] and is current. */
+    /**
+     * The native membership of [folderId] for [account], when it answers [query] (or its same logical folder
+     * while refreshed pending-send IDs are being read).
+     */
     fun current(
         account: String?,
         folderId: String,
         query: ChatFolderQuery?,
     ): NativeFolderMembership? {
         val current = account != null && account == this.account
-        return folders[folderId]?.takeIf { current && query != null && it.query == query }
+        return folders[folderId]?.takeIf { current && it.query.sameLogicalFolder(query) }
     }
 
     /**

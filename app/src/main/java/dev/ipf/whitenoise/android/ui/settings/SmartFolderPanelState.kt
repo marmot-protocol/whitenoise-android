@@ -11,6 +11,7 @@ internal data class SmartFolderPanelState(
     val advanced: Boolean,
     val root: SmartFolderFilter.Group?,
     val confirmSimpleReplacement: Boolean = false,
+    val pendingSendsHydrated: Boolean = false,
 )
 
 /** Only complete automatic rules can have unresolved source data; an empty root is manual-only. */

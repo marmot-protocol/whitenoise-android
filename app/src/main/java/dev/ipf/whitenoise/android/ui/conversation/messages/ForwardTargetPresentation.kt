@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.core.chatFolderChatIds
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.nativeFolderMembership
 import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
@@ -20,12 +21,14 @@ import kotlinx.coroutines.flow.map
 import java.util.Locale
 
 /** Resolves all saved folders against the same bounded, eligible account-owned destinations. */
+@Suppress("LongParameterList")
 internal fun destinationFolderMembershipRows(
     appState: WhiteNoiseAppState,
     targets: List<ChatListItem>,
     groupTitleCopy: GroupTitleCopy,
     ownerAccountRef: String? = appState.activeAccountRef,
     ownerAccountIdHex: String? = appState.activeAccount?.accountIdHex,
+    controller: ChatsController? = null,
 ): List<Pair<ChatFolder, List<String>>> {
     val accountRef = ownerAccountRef ?: return emptyList()
     val store = appState.chatFolderPreferences
@@ -38,7 +41,7 @@ internal fun destinationFolderMembershipRows(
             }.filter { it.isNotEmpty() }
             .distinct()
     val mutedGroupIds = targets.filter(ChatListItem::engineMuted).mapTo(hashSetOf()) { it.group.groupIdHex }
-    val accountFacts = appState.smartFolderAccountFacts(accountRef)
+    val accountFacts = appState.smartFolderAccountFacts(accountRef, controller)
     return store
         .foldersFor(accountRef)
         .map { folder ->

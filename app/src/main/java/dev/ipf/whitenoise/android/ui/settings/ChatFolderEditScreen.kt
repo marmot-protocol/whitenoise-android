@@ -21,12 +21,15 @@ import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.state.ChatFolderRule
 import dev.ipf.whitenoise.android.state.ChatFolderSort
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.FolderField
 import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.allLoadedFolderChats
 import dev.ipf.whitenoise.android.state.chatFolderSource
+import dev.ipf.whitenoise.android.state.references
 import dev.ipf.whitenoise.android.state.restoreExcludedChat
 import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
+import dev.ipf.whitenoise.android.state.smartFolderSummary
 import dev.ipf.whitenoise.android.ui.chats.chatPickerItem
 import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
@@ -331,8 +334,8 @@ private fun ChatFolderEditSession(
     val excludedIds = remember(folderId, storeState) { folderId?.let { store.excludedChats(accountRef, it) }.orEmpty() }
     val unavailable = stringResource(R.string.folder_excluded_unavailable_chat)
     val excludedRows = excludedPickerRows(chatRows, excludedIds, unavailable)
-    val previewRows =
-        rememberFolderPreviewRows(
+    val preview =
+        rememberFolderPreviewState(
             appState = appState,
             accountRef = accountRef,
             source = source,
@@ -366,9 +369,10 @@ private fun ChatFolderEditSession(
                 manualChatCount = manualChatIds.size,
                 excludedChatCount = excludedRows.size,
                 peopleCount = memberHexes.size,
-                previewCount = previewRows.size,
+                previewCount = preview.rows.size,
                 advancedRules = smartPayload != null,
                 smartRoot = smartRoot,
+                pendingSendsHydrated = preview.pendingSendsHydrated,
                 canSave =
                     name.text.isNotBlank() &&
                         !missing &&
@@ -438,7 +442,7 @@ private fun ChatFolderEditSession(
     picker?.let { mode ->
         ChatFolderChatSelection(
             mode = mode,
-            rows = ChatFolderPickerRows(memberRows, previewRows, chatRows, excludedRows),
+            rows = ChatFolderPickerRows(memberRows, preview.rows, chatRows, excludedRows),
             selection = ChatFolderPickerSelection(memberHexes, manualChatIds, excludedRows),
             onToggle = { id ->
                 if (mode == FolderPicker.People) {
@@ -460,10 +464,16 @@ private fun ChatFolderEditSession(
     }
 }
 
-/** Memoizes the live folder editor preview using hydrated account-wide Smart Folder facts. */
+/** Live preview rows paired with whether account-wide pending sends have hydrated for the editor. */
+private data class FolderPreviewState(
+    val rows: List<WhiteNoisePickerItem>,
+    val pendingSendsHydrated: Boolean,
+)
+
+/** Memoizes the live folder editor preview and registers editor demand for pending-send hydration. */
 @Composable
 @Suppress("LongParameterList")
-private fun rememberFolderPreviewRows(
+private fun rememberFolderPreviewState(
     appState: WhiteNoiseAppState,
     accountRef: String,
     source: List<ChatListItem>,
@@ -475,37 +485,55 @@ private fun rememberFolderPreviewRows(
     groupTitleCopy: GroupTitleCopy,
     sort: ChatFolderSort,
     storeState: Any,
-): List<WhiteNoisePickerItem> {
-    val smartFolderFacts = appState.smartFolderAccountFacts(accountRef)
-    return remember(
-        source,
-        manualChatIds,
-        excludedChatIds,
-        rule,
-        activeHex,
-        profileRevision,
-        groupTitleCopy,
-        sort,
-        storeState,
-        smartFolderFacts,
-    ) {
-        val ids =
-            chatFolderChatIds(
-                items = source,
-                manualChatIds = manualChatIds,
-                excludedChatIds = excludedChatIds,
-                rule = rule.takeIf { it != ChatFolderRule() },
-                activeAccountIdHex = activeHex,
-                isMuted = { groupIdHex -> source.any { it.group.groupIdHex == groupIdHex && it.engineMuted() } },
-                displayTitle = { chatListItemDisplayTitle(it, appState, groupTitleCopy) },
-                accountFacts = smartFolderFacts,
-            )
-        dev.ipf.whitenoise.android.ui.chats
-            .sortFolderChats(
-                source.filter { it.group.groupIdHex.lowercase(Locale.ROOT) in ids },
-                sort,
-                activeHex,
-            ) { chatListItemDisplayTitle(it, appState, groupTitleCopy) }
-            .map { chatPickerItem(it, chatListItemDisplayTitle(it, appState, groupTitleCopy)) }
+): FolderPreviewState {
+    val needsPendingSends =
+        remember(rule.smartFilter) {
+            rule.smartFilter
+                ?.let { SmartFolderCodec.decode(it)?.takeIf(SmartFolderCodec::valid) }
+                ?.references(FolderField.PENDING_SEND) == true
+        }
+    val runtimeGeneration = appState.runtimeGeneration
+    DisposableEffect(appState, accountRef, runtimeGeneration, needsPendingSends) {
+        val release =
+            if (needsPendingSends) {
+                appState.chatsController?.smartFolderSummary?.acquireEditorDemand(accountRef, runtimeGeneration)
+            } else {
+                null
+            }
+        onDispose { release?.invoke() }
     }
+    val smartFolderFacts = appState.smartFolderAccountFacts(accountRef)
+    val rows =
+        remember(
+            source,
+            manualChatIds,
+            excludedChatIds,
+            rule,
+            activeHex,
+            profileRevision,
+            groupTitleCopy,
+            sort,
+            storeState,
+            smartFolderFacts,
+        ) {
+            val ids =
+                chatFolderChatIds(
+                    items = source,
+                    manualChatIds = manualChatIds,
+                    excludedChatIds = excludedChatIds,
+                    rule = rule.takeIf { it != ChatFolderRule() },
+                    activeAccountIdHex = activeHex,
+                    isMuted = { groupIdHex -> source.any { it.group.groupIdHex == groupIdHex && it.engineMuted() } },
+                    displayTitle = { chatListItemDisplayTitle(it, appState, groupTitleCopy) },
+                    accountFacts = smartFolderFacts,
+                )
+            dev.ipf.whitenoise.android.ui.chats
+                .sortFolderChats(
+                    source.filter { it.group.groupIdHex.lowercase(Locale.ROOT) in ids },
+                    sort,
+                    activeHex,
+                ) { chatListItemDisplayTitle(it, appState, groupTitleCopy) }
+                .map { chatPickerItem(it, chatListItemDisplayTitle(it, appState, groupTitleCopy)) }
+        }
+    return FolderPreviewState(rows = rows, pendingSendsHydrated = smartFolderFacts.pendingSendGroupIds != null)
 }
