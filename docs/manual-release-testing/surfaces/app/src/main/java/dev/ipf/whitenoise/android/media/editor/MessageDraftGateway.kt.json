@@ -14,7 +14,7 @@
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/media/editor/MessageDraftGateway.kt",
         "surface": "Keep inline picks during text edits",
-        "anchor": "descriptor.fileBacked || !hydrate(descriptor.id)",
+        "anchor": "descriptor.fileBacked || !bodies.includes(descriptor.id)",
         "test_ids": [
           "MED-067"
         ]
