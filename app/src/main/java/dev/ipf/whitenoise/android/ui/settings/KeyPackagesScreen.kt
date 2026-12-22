@@ -160,16 +160,16 @@ private fun KeyPackagesScreenForAccount(
     var inventory by remember { mutableStateOf<List<AccountKeyPackageInventoryEntryFfi>>(emptyList()) }
     var relayEvents by remember { mutableStateOf<List<AccountKeyPackageRelayEventFfi>>(emptyList()) }
     var deviceSecurityStatus by remember { mutableStateOf<DeviceSecurityStatusFfi?>(null) }
-    var loading by remember { mutableStateOf(false) }
+    val reloads = remember { KeyPackagesReloads() }
     var publishing by remember { mutableStateOf(false) }
     val deletion = remember(appState, accountRef) { appState.keyPackageDeletionState(accountRef) }
     var loaded by remember { mutableStateOf(false) }
     var refreshFailed by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<AccountKeyPackageFfi?>(null) }
 
-    /** Reloads inventory, security status, and relay events concurrently while preserving prior data on failure. */
+    /** Reloads all three reads concurrently, keeps prior data on failure and drops a result a newer reload replaced. */
     suspend fun reload(refreshFromNetwork: Boolean = false) {
-        loading = true
+        val turn = reloads.begin()
         try {
             val loadedSnapshot =
                 loadKeyPackagesSnapshot(
@@ -179,6 +179,7 @@ private fun KeyPackagesScreenForAccount(
                     loadDeviceSecurityStatus,
                     loadRelayEvents,
                 )
+            if (!reloads.isNewest(turn)) return
             loadedSnapshot.inventory.onSuccess {
                 inventory = it
                 loaded = true
@@ -187,11 +188,11 @@ private fun KeyPackagesScreenForAccount(
             loadedSnapshot.events.onSuccess { relayEvents = it }
             refreshFailed = loadedSnapshot.failed
         } finally {
-            loading = false
+            reloads.end(turn)
         }
     }
 
-    // An acknowledged deletion replaces a load still in flight, whose result would list the deleted package.
+    // An acknowledged deletion replaces any load still in flight, whose result would list the deleted package.
     val acknowledgedDeletions = deletion.acknowledged
     LaunchedEffect(accountRef, acknowledgedDeletions) {
         if (accountRef != null) reload(refreshFromNetwork = acknowledgedDeletions != deletion.reloaded)
@@ -203,7 +204,7 @@ private fun KeyPackagesScreenForAccount(
         keyPackagesState(
             hasActiveAccount = accountRef != null,
             loaded = loaded,
-            loading = loading,
+            loading = reloads.loading,
             working = publishing || deletion.running || acknowledgedDeletions != deletion.reloaded,
             packageCount = records.relayBacked().size,
             refreshFailed = refreshFailed,
@@ -270,6 +271,29 @@ private fun DeleteKeyPackageDialog(
             )
         },
     )
+}
+
+/** Orders one screen's overlapping reloads, so only the newest one updates the page or ends its loading state. */
+private class KeyPackagesReloads {
+    private var newest = 0
+
+    /** True from the first reload's start until the newest one ends. */
+    var loading by mutableStateOf(false)
+        private set
+
+    /** Starts a reload that replaces every earlier one, and returns its turn. */
+    fun begin(): Int {
+        loading = true
+        return ++newest
+    }
+
+    /** Tells whether no later reload began after [turn]. */
+    fun isNewest(turn: Int): Boolean = turn == newest
+
+    /** Ends the loading state unless a later reload is still running. */
+    fun end(turn: Int) {
+        if (isNewest(turn)) loading = false
+    }
 }
 
 /** Concurrent reload outcome combining KeyPackage inventory, device security status, and relay events. */

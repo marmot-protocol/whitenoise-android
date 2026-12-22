@@ -80,6 +80,40 @@ class KeyPackagesDeletionFlowTest {
         assertEquals(target.sourceRelays, deletedRelays)
     }
 
+    /** A refresh that began before the deletion and ends after its reload cannot bring the deleted package back. */
+    @Test fun refreshOlderThanTheDeletionCannotRestoreTheDeletedPackage() {
+        val target = relayPackage()
+        val olderRefresh = CompletableDeferred<Unit>()
+        val loads = AtomicInteger()
+        val olderRefreshes = AtomicInteger()
+        render(
+            load = {
+                when (loads.incrementAndGet()) {
+                    1 -> listOf(target)
+                    2 -> {
+                        olderRefresh.await()
+                        olderRefreshes.incrementAndGet()
+                        listOf(target)
+                    }
+                    else -> emptyList()
+                }
+            },
+            delete = { _, _, _ -> true },
+        )
+        waitForLoads(1, loads)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.refresh)).performClick()
+        waitForLoads(2, loads)
+        confirmDeletion()
+        waitForLoads(3, loads)
+        composeRule.onNodeWithText(IdentityFormatter.short(target.keyPackageId)).assertDoesNotExist()
+
+        olderRefresh.complete(Unit)
+        waitForLoads(1, olderRefreshes)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(IdentityFormatter.short(target.keyPackageId)).assertDoesNotExist()
+        assertEquals(3, loads.get())
+    }
+
     /** Keeps the existing inventory when deletion is cancelled before acknowledgement. */
     @Test fun cancelledDeletionDoesNotReportSuccessOrReloadStaleInventory() {
         val target = relayPackage()
