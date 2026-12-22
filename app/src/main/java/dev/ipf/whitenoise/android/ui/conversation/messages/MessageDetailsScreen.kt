@@ -2,7 +2,11 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,7 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -27,8 +32,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -36,6 +43,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
@@ -59,12 +67,13 @@ import dev.ipf.whitenoise.android.ui.common.AdaptiveContent
 import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.SectionHeader
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.common.allowedAvatarSource
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
-import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
+import dev.ipf.whitenoise.android.ui.group.groupMemberRowKeys
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
@@ -75,8 +84,14 @@ internal const val MESSAGE_DETAILS_TAG = "message.details"
 internal const val MESSAGE_DETAILS_LIST_TAG = "message.details.list"
 internal const val MESSAGE_FACTS_TAG = "message.facts"
 
-/** One person an outgoing message was delivered to, for the prototype's delivery list. */
-internal data class MessageDetailsRecipient(
+/** One person an outgoing message was delivered to. Only a composed row calls [identity] for the name and picture. */
+internal class MessageDetailsRecipient(
+    val key: String,
+    val identity: () -> MessageRecipientIdentity,
+)
+
+/** The name and picture a delivery row shows for one recipient. */
+internal data class MessageRecipientIdentity(
     val title: String,
     val seed: String,
     val avatarUrl: String?,
@@ -91,26 +106,36 @@ internal fun messageDetailsRecipients(
 ): List<MessageDetailsRecipient> {
     if (!mine) return emptyList()
     val self = appState.activeAccount?.accountIdHex
-    return controller.presentedMembers
-        .filterNot { it.memberIdHex.equals(self, ignoreCase = true) }
-        .map { member ->
-            val allowRemote = !controller.automaticMediaBlockedFor(member.memberIdHex)
-            MessageDetailsRecipient(
-                title = appState.displayName(member.memberIdHex),
-                seed = member.memberIdHex,
-                avatarUrl =
-                    allowedAvatarSource(
-                        appState.contactAvatarSource(member.memberIdHex, controller.boundAccountRef),
-                        allowRemoteFetch = allowRemote,
-                    ),
-                allowRemoteAvatarFetch = allowRemote,
-            )
-        }
+    val members = controller.presentedMembers.filterNot { it.memberIdHex.equals(self, ignoreCase = true) }
+    return members.zip(groupMemberRowKeys(members)) { member, key ->
+        MessageDetailsRecipient(key) { messageRecipientIdentity(controller, appState, member.memberIdHex) }
+    }
+}
+
+/** Resolves one recipient's name and picture, failing closed for people whose media is blocked. */
+private fun messageRecipientIdentity(
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    memberIdHex: String,
+): MessageRecipientIdentity {
+    val allowRemote = !controller.automaticMediaBlockedFor(memberIdHex)
+    return MessageRecipientIdentity(
+        title = appState.displayName(memberIdHex),
+        seed = memberIdHex,
+        avatarUrl =
+            allowedAvatarSource(
+                appState.contactAvatarSource(memberIdHex, controller.boundAccountRef),
+                allowRemoteFetch = allowRemote,
+            ),
+        allowRemoteAvatarFetch = allowRemote,
+    )
 }
 
 /**
  * The prototype's Message details page: the message on its own card, the facts table, reactions and the
  * delivery list, presented full screen under the shared top bar with a Back arrow, as a pushed detail page.
+ * Everything above the delivery list is one lazy item; each recipient is its own, so a large group builds only
+ * the rows on screen.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("LongParameterList")
@@ -155,30 +180,29 @@ internal fun MessageDetailsScreen(
             topBar = { WhiteNoiseTopBar(title = stringResource(R.string.message_details), onBack = dismiss) },
         ) { padding ->
             AdaptiveContent(Modifier.fillMaxSize().padding(padding)) {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .whiteNoiseVerticalScroll(rememberScrollState())
-                            .padding(WhiteNoiseSpacing.CompactScreenMargin)
-                            .testTag(MESSAGE_DETAILS_LIST_TAG),
-                    verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
+                WhiteNoiseLazyColumn(
+                    modifier = Modifier.fillMaxSize().testTag(MESSAGE_DETAILS_LIST_TAG),
+                    contentPadding = PaddingValues(WhiteNoiseSpacing.CompactScreenMargin),
                 ) {
-                    MessageDetailsContentCard(contentText, attachmentLabels)
-                    MessageFactsSection(record, status, mine, senderNpub, onCopy)
-                    if (reactions.isNotEmpty()) MessageReactionsSection(reactions)
-                    if (reports != null) {
-                        MessageReportsSection(reports, reporterName, canDismissReports, onDismissReport)
+                    item(key = "overview") {
+                        Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField)) {
+                            MessageDetailsContentCard(contentText, attachmentLabels)
+                            MessageFactsSection(record, status, mine, senderNpub, onCopy)
+                            if (reactions.isNotEmpty()) MessageReactionsSection(reactions)
+                            if (reports != null) {
+                                MessageReportsSection(reports, reporterName, canDismissReports, onDismissReport)
+                            }
+                            if (!mine) {
+                                MessageSenderCard(
+                                    displayName = senderDisplayName,
+                                    seed = record.sender,
+                                    avatarUrl = senderAvatarUrl,
+                                    allowRemoteAvatarFetch = allowSenderRemoteAvatarFetch,
+                                )
+                            }
+                        }
                     }
-                    MessageDeliverySection(
-                        mine = mine,
-                        status = status,
-                        senderDisplayName = senderDisplayName,
-                        senderSeed = record.sender,
-                        senderAvatarUrl = senderAvatarUrl,
-                        allowSenderRemoteAvatarFetch = allowSenderRemoteAvatarFetch,
-                        recipients = recipients,
-                    )
+                    if (mine) messageRecipientItems(recipients, status)
                 }
             }
         }
@@ -456,66 +480,101 @@ private fun MessageReportRow(
     )
 }
 
-/** Incoming: who sent it. Outgoing: every other member with the message's delivery state. */
-@Suppress("LongParameterList")
+/** Who sent an incoming message. */
 @Composable
-private fun MessageDeliverySection(
-    mine: Boolean,
-    status: MessageStatus,
-    senderDisplayName: String,
-    senderSeed: String,
-    senderAvatarUrl: String?,
-    allowSenderRemoteAvatarFetch: Boolean,
-    recipients: List<MessageDetailsRecipient>,
+private fun MessageSenderCard(
+    displayName: String,
+    seed: String,
+    avatarUrl: String?,
+    allowRemoteAvatarFetch: Boolean,
 ) {
-    if (mine && recipients.isEmpty()) return
-    val statusText = labelFor(status, messageStatusLabels())
     Surface(
         modifier = Modifier.fillMaxWidth(),
         border = amoledOutlineBorder(),
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column {
-            if (!mine) {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.sent_from)) },
-                    supportingContent = { EmojiLabel(senderDisplayName) },
-                    leadingContent = {
-                        Avatar(
-                            title = senderDisplayName,
-                            seed = senderSeed,
-                            size = DeliveryAvatarSize,
-                            pictureUrl = senderAvatarUrl,
-                            pictureDomain = AvatarImageLoader.publicProfiles(),
-                            followedAccount = senderSeed,
-                            allowRemoteFetch = allowSenderRemoteAvatarFetch,
-                        )
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.sent_from)) },
+            supportingContent = { EmojiLabel(displayName) },
+            leadingContent = {
+                Avatar(
+                    title = displayName,
+                    seed = seed,
+                    size = DeliveryAvatarSize,
+                    pictureUrl = avatarUrl,
+                    pictureDomain = AvatarImageLoader.publicProfiles(),
+                    followedAccount = seed,
+                    allowRemoteFetch = allowRemoteAvatarFetch,
                 )
-            } else {
-                recipients.forEach { recipient ->
-                    ListItem(
-                        headlineContent = { EmojiLabel(recipient.title) },
-                        supportingContent = { Text(statusText) },
-                        leadingContent = {
-                            Avatar(
-                                title = recipient.title,
-                                seed = recipient.seed,
-                                size = DeliveryAvatarSize,
-                                pictureUrl = recipient.avatarUrl,
-                                pictureDomain = AvatarImageLoader.publicProfiles(),
-                                followedAccount = recipient.seed,
-                                allowRemoteFetch = recipient.allowRemoteAvatarFetch,
-                            )
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    )
-                }
-            }
+            },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        )
+    }
+}
+
+/** Every recipient of an outgoing message with its delivery state, on one card below the overview. */
+private fun LazyListScope.messageRecipientItems(
+    recipients: List<MessageDetailsRecipient>,
+    status: MessageStatus,
+) {
+    itemsIndexed(recipients, key = { _, it -> it.key }, contentType = { _, _ -> "recipient" }) { index, recipient ->
+        Box(Modifier.padding(top = if (index == 0) WhiteNoiseSpacing.FormField else 0.dp).clipToBounds()) {
+            MessageRecipientsCardSlice(first = index == 0, last = index == recipients.lastIndex)
+            MessageRecipientRow(recipient, status)
         }
     }
+}
+
+/** One recipient's name, picture and delivery state. */
+@Composable
+private fun MessageRecipientRow(
+    delivery: MessageDetailsRecipient,
+    status: MessageStatus,
+) {
+    val recipient = delivery.identity()
+    val statusText = labelFor(status, messageStatusLabels())
+    ListItem(
+        headlineContent = { EmojiLabel(recipient.title) },
+        supportingContent = { Text(statusText) },
+        leadingContent = {
+            Avatar(
+                title = recipient.title,
+                seed = recipient.seed,
+                size = DeliveryAvatarSize,
+                pictureUrl = recipient.avatarUrl,
+                pictureDomain = AvatarImageLoader.publicProfiles(),
+                followedAccount = recipient.seed,
+                allowRemoteFetch = recipient.allowRemoteAvatarFetch,
+            )
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    )
+}
+
+/**
+ * Draws one row's part of the card all recipients share. The card runs a row's height past an edge that joins
+ * another row, and the clipping parent hides that part, so the corners and outline appear only at the ends.
+ */
+@Composable
+private fun BoxScope.MessageRecipientsCardSlice(
+    first: Boolean,
+    last: Boolean,
+) {
+    val shape = MaterialTheme.shapes.large
+    val outline = amoledOutlineBorder()
+    Box(
+        Modifier
+            .matchParentSize()
+            .layout { measurable, constraints ->
+                val row = constraints.maxHeight
+                val above = if (first) 0 else row
+                val below = if (last) 0 else row
+                val card = measurable.measure(Constraints.fixed(constraints.maxWidth, above + row + below))
+                layout(constraints.maxWidth, row) { card.place(0, -above) }
+            }.then(if (outline != null) Modifier.border(outline, shape) else Modifier)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow, shape),
+    )
 }
 
 private val AttachmentGlyphSize = 20.dp
