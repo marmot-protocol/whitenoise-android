@@ -223,7 +223,8 @@ internal fun GroupEditScreen(
                             draft.openedName,
                             draft.openedDescription,
                         )
-                    if (saved) onBack()
+                    // The editor may have been closed and opened again since, and that edit is not the saved one.
+                    if (saved && controller.unsavedEdits.group === draft) onBack()
                 } finally {
                     saving = false
                 }
