@@ -34,6 +34,7 @@ import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.folderMemberIds
+import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.AdaptiveContent
 import dev.ipf.whitenoise.android.ui.common.Avatar
@@ -324,6 +325,7 @@ private fun DmContentAndGroupsHub(inputs: GroupDetailsOverviewInputs) {
     }
 }
 
+/** Memoizes the folders that currently include [chatIdLower], pairing each with its manual-member flag. */
 @Composable
 internal fun rememberChatDetailsFolders(
     inputs: GroupDetailsOverviewInputs,
@@ -333,6 +335,7 @@ internal fun rememberChatDetailsFolders(
     val folderStoreState by appState.chatFolderPreferences.state.collectAsState()
     val folderAccountRef = inputs.folderAccountRef
     val groupTitleCopy = inputs.groupTitleCopy
+    val smartFolderFacts = appState.smartFolderAccountFacts(folderAccountRef)
     return remember(
         folderStoreState,
         appState.chatListItems,
@@ -342,6 +345,7 @@ internal fun rememberChatDetailsFolders(
         chatIdLower,
         groupTitleCopy,
         appState.chatFolderMembership?.folders,
+        smartFolderFacts,
     ) {
         val accountRef = folderAccountRef ?: return@remember emptyList()
         val thisChatRow =
@@ -363,6 +367,7 @@ internal fun rememberChatDetailsFolders(
                                 thisChatRow.any { it.group.groupIdHex == groupIdHex && it.engineMuted() }
                             },
                             displayTitle = { chatListItemDisplayTitle(it, appState, groupTitleCopy) },
+                            accountFacts = smartFolderFacts,
                         )
                     }
             if (effective) folder to manual else null

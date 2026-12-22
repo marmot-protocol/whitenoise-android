@@ -24,6 +24,7 @@ internal fun ChatsController.advanceBindEpoch() {
 internal fun ChatsController.resetPresentationAndUpgrades() {
     presentationLifetime.reset()
     upgrades.cancelDiscoveryRetry()
+    if (accountRef == null) clearSmartFolderSummary()
 }
 
 /** Invalidates connection readiness and cancels scheduled cold-start discovery retries when detaching. */

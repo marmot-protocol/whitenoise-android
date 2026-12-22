@@ -204,7 +204,10 @@ internal fun ConversationController.applyManagementSnapshot(
     androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
         val applied = applyMutationDetails(account, details, freshLeaveReadback = true)
         if (applied) {
-            managementState = management.takeIf { group == details.group }
+            // Local edits affect presentation only. Any other divergence still invalidates capabilities.
+            val native = details.group
+            val displayed = native.copy(name = group.name, description = group.description)
+            managementState = management.takeIf { group == displayed }
         }
         applied && managementState != null
     }

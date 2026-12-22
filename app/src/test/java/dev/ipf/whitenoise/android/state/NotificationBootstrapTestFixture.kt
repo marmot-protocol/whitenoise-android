@@ -67,6 +67,7 @@ import dev.ipf.marmotkit.UsageDiagnosticsSettingsFfi
 import dev.ipf.marmotkit.UsageDiagnosticsStatusFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.marmotkit.WipeOutcomeFfi
+import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
@@ -203,6 +204,7 @@ internal class NotificationBootstrapTestFixture(
     schedulePushWakeRecovery: () -> Boolean = { true },
     groupIdHex: String = "group-a",
     hostPreferences: SharedPreferences? = null,
+    messageDraftRepository: MessageDraftRepository? = null,
 ) : AutoCloseable {
     init {
         // Lets writes through the process-wide pacer at once until close; pacing is not under test.
@@ -255,6 +257,7 @@ internal class NotificationBootstrapTestFixture(
     val clearedPushRegistrations = CopyOnWriteArrayList<String>()
     val upsertedPushRegistrations = CopyOnWriteArrayList<String>()
     val upsertedPushTokens = CopyOnWriteArrayList<String>()
+    val upsertedPushKemPublicKeys = CopyOnWriteArrayList<ByteArray?>()
     val markdownParseCalls = AtomicInteger(0)
     val notificationTimelineCalls = AtomicInteger(0)
     val notificationMessageHistoryCalls = AtomicInteger(0)
@@ -383,7 +386,7 @@ internal class NotificationBootstrapTestFixture(
                     clearedPushRegistrations += accountRef
                     onClearPushRegistration?.invoke(accountRef) ?: stateBShareOutcome()
                 }
-                "upsertPushRegistration" -> handleUpsertPushRegistration(arguments!!)
+                "upsertPushRegistrationV2" -> handleUpsertPushRegistrationV2(arguments!!)
                 "setChatManuallyUnread" -> {
                     val marked = arguments!![2] as Boolean
                     manualUnreadWrites += Triple(arguments.str(0), arguments.str(1), marked)
@@ -577,6 +580,7 @@ internal class NotificationBootstrapTestFixture(
             nativePushCapabilityResolver = nativePushCapabilityResolver,
             notificationFirstPostTimingObserver = notificationFirstPostTimingObserver,
             preferences = hostPreferences,
+            messageDraftRepository = messageDraftRepository,
         )
 
     private fun handleSetNativePushEnabled(
@@ -589,10 +593,12 @@ internal class NotificationBootstrapTestFixture(
         }
     }
 
-    private fun handleUpsertPushRegistration(arguments: Array<Any?>): Any {
+    /** Records a v2 push registration upsert and returns a synthetic completed share outcome. */
+    private fun handleUpsertPushRegistrationV2(arguments: Array<Any?>): Any {
         val accountRef = arguments.str(0)
         upsertedPushRegistrations += accountRef
         upsertedPushTokens += arguments.str(2)
+        upsertedPushKemPublicKeys += (arguments[4] as ByteArray?)?.copyOf()
         // A failing hook resumes the call with its error, as the binding does, so callers see its type.
         runCatching { onUpsertPushRegistration?.invoke(accountRef) }
             .exceptionOrNull()
@@ -604,7 +610,7 @@ internal class NotificationBootstrapTestFixture(
                 PushPlatformFfi.FCM,
                 arguments.str(2),
                 arguments.str(3),
-                arguments[4] as String?,
+                arguments[5] as String?,
                 0L,
                 0L,
                 null,

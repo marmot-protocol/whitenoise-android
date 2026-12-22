@@ -148,6 +148,16 @@
           "GRP-057"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerAdministration.kt",
+        "surface": "Keep management actions for locally edited group profiles",
+        "anchor": "internal fun ConversationController.applyManagementSnapshot(",
+        "test_ids": [
+          "GRP-002"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

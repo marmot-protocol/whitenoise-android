@@ -227,9 +227,8 @@ class ConversationController(
             }
         },
     // Test seams: whether MDK parked this chat's convergence, the explicit retry, and the raw event stream.
-    internal val groupConvergenceParkedReader: suspend (String, String) -> Boolean = { account, groupIdHex ->
-        appState.marmotIo { groupMlsState(account, groupIdHex).convergenceParked }
-    },
+    internal val groupConvergenceReader: suspend (String, String) -> GroupConvergenceState =
+        appState::readGroupConvergence,
     private val groupConvergenceRetrier: suspend (String, String) -> Unit = { account, groupIdHex ->
         appState.marmotIo { retryGroupConvergence(account, groupIdHex) }
     },
@@ -929,6 +928,7 @@ class ConversationController(
                     override val controllerCleared: Boolean get() = this@ConversationController.controllerCleared
                     override val timelineSessionLock: Any get() = timelineSession.lock
                     override val freshGroupCreations: FreshGroupCreationRegistry get() = appState.freshGroupCreations
+                    override val groupSync: GroupSyncStatus get() = appState.runtimeMirrors.groupSync
 
                     override fun isAccountTeardownRequested(): Boolean = this@ConversationController.isAccountTeardownRequested()
 
@@ -961,7 +961,7 @@ class ConversationController(
                     override suspend fun reloadTimeline(account: String) = refreshCurrentTimeline(account)
                 },
             groupRecoveryStatusReader = groupRecoveryStatusReader,
-            groupConvergenceParkedReader = groupConvergenceParkedReader,
+            groupConvergenceReader = groupConvergenceReader,
             groupConvergenceRetrier = groupConvergenceRetrier,
             historyNoticeDismisser = historyNoticeDismisser,
             historyNoticesReader = historyNoticesReader,

@@ -105,12 +105,13 @@ internal fun TopBarUnderTest(
     openDetailsDescription: String,
     compactHeight: Boolean = false,
     frozen: Boolean = false,
+    selectionMode: Boolean = false,
     onOpenDetails: () -> Unit = {},
     actions: @Composable RowScope.(capacity: Int) -> Unit = {},
 ) {
     ConversationTopBar(
-        selectionMode = false,
-        selectedCount = 0,
+        selectionMode = selectionMode,
+        selectedCount = if (selectionMode) 1 else 0,
         onCloseSelection = {},
         searchOpen = false,
         searchQuery = "",

@@ -903,6 +903,7 @@
     <string name="toast_chat_still_loading">Dieser Chat wird noch geladen. Versuche es gleich noch einmal.</string>
     <string name="toast_send_membership_verifying">Deine Gruppenmitgliedschaft wird überprüft — deine Nachricht wurde nicht gesendet. Sie bleibt im Eingabefeld; versuche es gleich erneut.</string>
     <string name="notification_action_unlock_required">Entsperre White Noise und versuche es erneut.</string>
+    <string name="notification_reply_saved_as_draft">Nicht gesendet. Deine Antwort ist als Entwurf im Chat gespeichert.</string>
     <string name="notification_action_device_unlock_required">Entsperre dein Gerät und versuche es erneut.</string>
     <string name="notification_mark_read_app_unlock_required">Öffne und entsperre White Noise, um diesen Chat als gelesen zu markieren.</string>
     <string name="toast_reaction_failed">Reaktion fehlgeschlagen</string>
@@ -2285,8 +2286,9 @@
     <string name="group_recovery_review_invitation_from">Wiederherstellungsangebot von %1$s</string>
     <string name="group_recovery_check_failed">Die Gruppenwiederherstellung konnte nicht geprüft werden. Versuche es erneut.</string>
     <string name="group_convergence_parked">Dieser Chat wird nicht mehr synchronisiert. Nachrichten, die du sendest, warten, bis er aufgeholt hat.</string>
-    <string name="group_sync_delayed">Dieser Chat hängt hinterher. Neue Nachrichten kommen möglicherweise verzögert an.</string>
+    <string name="group_sync_details">Synchronisierungsdetails</string>
     <string name="group_sync_stalled">Dieser Chat kann gerade nicht aufholen. Nachrichten können verzögert sein oder fehlen.</string>
+    <string name="group_sync_stalled_explanation">Dieses Gerät konnte nach mehreren Versuchen nicht aufholen. Die Warnung verschwindet, sobald das Gerät einen neueren Stand der Gruppe erreicht.</string>
     <string name="group_sync_may_be_missing">In diesem Chat fehlen möglicherweise einige Nachrichten.</string>
     <string name="group_convergence_retrying">Wird erneut versucht…</string>
     <string name="group_convergence_retry_still_parked">Dieser Chat wird immer noch nicht synchronisiert. Versuche es später erneut.</string>

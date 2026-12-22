@@ -331,6 +331,12 @@ val productionPushServerPubkeyHex =
         suffix = "PUSH_SERVER_PUBKEY_HEX",
         includeGlobalFallbacks = true,
     )
+val productionPushServerKemPublicKeyHex =
+    environmentRuntimeConfigProperty(
+        environment = "production",
+        suffix = "PUSH_SERVER_KEM_PUBLIC_KEY_HEX",
+        includeGlobalFallbacks = true,
+    )
 val productionPushRelayHint =
     runtimeConfigProperty("WHITENOISE_PUSH_RELAY_HINT", "wss://relay.eu.whitenoise.chat")
 
@@ -488,6 +494,11 @@ android {
             )
             buildConfigField(
                 "String",
+                "WHITENOISE_PUSH_SERVER_KEM_PUBLIC_KEY_HEX",
+                environmentRuntimeConfigProperty("dev", "PUSH_SERVER_KEM_PUBLIC_KEY_HEX").asBuildConfigString(),
+            )
+            buildConfigField(
+                "String",
                 "WHITENOISE_PUSH_RELAY_HINT",
                 environmentRuntimeConfigProperty("dev", "PUSH_RELAY_HINT").asBuildConfigString(),
             )
@@ -509,6 +520,7 @@ android {
             buildConfigField("boolean", "ENABLE_LOCAL_PERFORMANCE_DIAGNOSTICS", "true")
             buildConfigField("String", "WHITENOISE_TELEMETRY_TENANT", "whitenoise-android-preview".asBuildConfigString())
             buildConfigField("String", "WHITENOISE_PUSH_SERVER_PUBKEY_HEX", "".asBuildConfigString())
+            buildConfigField("String", "WHITENOISE_PUSH_SERVER_KEM_PUBLIC_KEY_HEX", "".asBuildConfigString())
             buildConfigField("String", "WHITENOISE_PUSH_RELAY_HINT", "".asBuildConfigString())
             versionCode = prPreviewVersionCode
             when (previewChannel) {
@@ -589,6 +601,11 @@ android {
             )
             buildConfigField(
                 "String",
+                "WHITENOISE_PUSH_SERVER_KEM_PUBLIC_KEY_HEX",
+                productionPushServerKemPublicKeyHex.asBuildConfigString(),
+            )
+            buildConfigField(
+                "String",
                 "WHITENOISE_PUSH_RELAY_HINT",
                 productionPushRelayHint.asBuildConfigString(),
             )
@@ -653,6 +670,11 @@ android {
                 "String",
                 "WHITENOISE_PUSH_SERVER_PUBKEY_HEX",
                 environmentRuntimeConfigProperty("staging", "PUSH_SERVER_PUBKEY_HEX").asBuildConfigString(),
+            )
+            buildConfigField(
+                "String",
+                "WHITENOISE_PUSH_SERVER_KEM_PUBLIC_KEY_HEX",
+                environmentRuntimeConfigProperty("staging", "PUSH_SERVER_KEM_PUBLIC_KEY_HEX").asBuildConfigString(),
             )
             buildConfigField(
                 "String",
@@ -977,6 +999,7 @@ fun releaseSigningHintForPackageTask(taskName: String): String =
 
 val productionApplicationId = "dev.ipf.whitenoise.android"
 val mip05PubkeyRegex = Regex("^[0-9a-fA-F]{64}$")
+val mip05KemPublicKeyRegex = Regex("^[0-9a-fA-F]{2432}$")
 
 fun isValidProductionPushRelayHint(rawRelayHint: String): Boolean {
     val relayUri = runCatching { URI(rawRelayHint) }.getOrNull() ?: return false
@@ -1059,6 +1082,17 @@ val verifyProductionPushConfig =
                     "Production release packaging requires " +
                         "WHITENOISE_PRODUCTION_PUSH_SERVER_PUBKEY_HEX " +
                         "(or WHITENOISE_PUSH_SERVER_PUBKEY_HEX) to be exactly 64 hexadecimal characters.",
+                )
+            }
+            if (
+                productionPushServerKemPublicKeyHex.isNotBlank() &&
+                !mip05KemPublicKeyRegex.matches(productionPushServerKemPublicKeyHex.trim())
+            ) {
+                throw GradleException(
+                    "Production release packaging requires " +
+                        "WHITENOISE_PRODUCTION_PUSH_SERVER_KEM_PUBLIC_KEY_HEX " +
+                        "(or WHITENOISE_PUSH_SERVER_KEM_PUBLIC_KEY_HEX), when set, to be " +
+                        "exactly 2432 hexadecimal characters (1216 bytes).",
                 )
             }
             if (!isValidProductionPushRelayHint(productionPushRelayHint)) {

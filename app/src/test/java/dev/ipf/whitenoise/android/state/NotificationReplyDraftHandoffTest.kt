@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.notifications.NotificationReplyDraft
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -441,7 +442,12 @@ private class DraftHandoffFixture(
     var failures = 0
 }
 
-private class HandoffDraftGateway : MessageDraftGateway {
+/** The app's draft repository over [gateway], by default an empty working store. */
+internal fun handoffDraftRepository(gateway: HandoffDraftGateway = HandoffDraftGateway()): MessageDraftRepository =
+    MessageDraftRepository(gateway, EditorSessionStore(NoOpEditorStringStore), Dispatchers.IO)
+
+/** An in-memory draft store whose reads and saves can be made to fail. */
+internal class HandoffDraftGateway : MessageDraftGateway {
     val drafts = mutableMapOf<Pair<String, String>, MessageDraftFfi>()
     var saves = 0
     var failAfterSave = false
@@ -451,6 +457,7 @@ private class HandoffDraftGateway : MessageDraftGateway {
     var failBeforeSaveCount = 0
     var attempts = 0
     var onNextRead: (() -> Unit)? = null
+    var onSaved: () -> Unit = {}
 
     override fun read(
         accountRef: String,
@@ -485,6 +492,7 @@ private class HandoffDraftGateway : MessageDraftGateway {
         saves += 1
         val draft = MessageDraftFfi(groupIdHex, content, replyToMessageIdHex, mediaAttachments, 1L, 2L)
         drafts[accountRef to groupIdHex] = draft
+        onSaved()
         if (failAfterSave) {
             failAfterSave = false
             if (failReadAfterCommit) failReads = 1

@@ -106,6 +106,91 @@ class NewGroupSubmissionTest {
             }
         }
 
+    /** A default group with an uploaded prepared image routes to `createGroupWithPreparedInitialImage`. */
+    @Test fun preparedUploadFastPathRunsWhenDefaultOptionsApply() =
+        runTest {
+            val draft = ImageUploadDraft(byteArrayOf(1, 2, 3), "image/png", "https://example.org/pic", "12x12", "hash")
+            val request =
+                NewGroupSubmission(
+                    name = "Launch",
+                    description = "Notes",
+                    members = listOf("a".repeat(64)),
+                    image = draft,
+                    disappearingMessageSecs = 0L,
+                    preparedImageUploadId = "upload-1",
+                )
+            var preparedCalls = 0
+            var optionCalls = 0
+            val result =
+                request.createWith(
+                    createWithPreparedImage = { name, members, description, uploadId ->
+                        preparedCalls++
+                        assertEquals("Launch", name)
+                        assertEquals(listOf("a".repeat(64)), members)
+                        assertEquals("Notes", description)
+                        assertEquals("upload-1", uploadId)
+                        "canonical-fast"
+                    },
+                    createWithOptions = { _, _, _ ->
+                        optionCalls++
+                        "canonical-inline"
+                    },
+                )
+            assertEquals("canonical-fast", result)
+            assertEquals(1, preparedCalls)
+            assertEquals(0, optionCalls)
+        }
+
+    /** Disappearing messages, explicit initial admins, or missing upload IDs fall back to founding options. */
+    @Test fun preparedUploadFallsBackWhenUnsupportedOptionsOrMissingUploadId() =
+        runTest {
+            val draft = ImageUploadDraft(byteArrayOf(4, 5, 6), "image/png", null, null, null)
+            val cases =
+                listOf(
+                    NewGroupSubmission(
+                        "Retention",
+                        null,
+                        emptyList(),
+                        draft,
+                        disappearingMessageSecs = 300L,
+                        preparedImageUploadId = "u1",
+                    ),
+                    NewGroupSubmission(
+                        "Admins",
+                        null,
+                        listOf("b".repeat(64)),
+                        draft,
+                        initialAdmins = listOf("b".repeat(64)),
+                        preparedImageUploadId = "u1",
+                    ),
+                    NewGroupSubmission("Unuploaded", null, emptyList(), draft, preparedImageUploadId = null),
+                    NewGroupSubmission("NoImage", null, emptyList(), null, preparedImageUploadId = "u1"),
+                )
+            cases.forEach { request ->
+                var preparedCalls = 0
+                var optionCalls = 0
+                val result =
+                    request.createWith(
+                        createWithPreparedImage = { _, _, _, _ ->
+                            preparedCalls++
+                            "fast"
+                        },
+                        createWithOptions = { _, _, options ->
+                            optionCalls++
+                            if (request.image != null) {
+                                assertArrayEquals(draft.plaintext, options.initialImage!!.plaintext)
+                            } else {
+                                assertNull(options.initialImage)
+                            }
+                            "inline"
+                        },
+                    )
+                assertEquals("inline", result)
+                assertEquals(0, preparedCalls)
+                assertEquals(1, optionCalls)
+            }
+        }
+
     /** Switching accounts while the real media loader is suspended rejects its late bytes before draft mutation. */
     @Test fun latePreparedImageCannotMutateReplacementOwner() = lateValue(dispose = false)
 

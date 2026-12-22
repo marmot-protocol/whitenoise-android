@@ -8,10 +8,13 @@ import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.chatFolderChatIds
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.state.ChatFolder
+import dev.ipf.whitenoise.android.state.ChatFolderQuery
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatFolderSource
 import dev.ipf.whitenoise.android.state.folderMemberIds
+import dev.ipf.whitenoise.android.state.folderQuery
+import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
 
 internal data class SearchFolderContext(
     val folders: List<ChatFolder>,
@@ -41,6 +44,7 @@ internal fun rememberSearchFolderContext(
         }
     // Only keyword and smart rules match on chat titles; other rules must not recompose the caller on profile updates.
     val titleRevision = if (titleRules) appState.profileRevisionForCompose else null
+    val smartFolderFacts = appState.smartFolderAccountFacts(account)
     val resolve: (String) -> Set<String> =
         remember(
             storeState,
@@ -50,6 +54,7 @@ internal fun rememberSearchFolderContext(
             titleCopy,
             titleRevision,
             appState.chatFolderMembership?.folders,
+            smartFolderFacts,
         ) {
             { folderId ->
                 account
@@ -68,10 +73,27 @@ internal fun rememberSearchFolderContext(
                                 activeAccountIdHex = appState.accounts.firstOrNull { it.label == owner }?.accountIdHex,
                                 isMuted = { it in mutedIds },
                                 displayTitle = { chatListItemDisplayTitle(it, appState, titleCopy) },
+                                accountFacts = smartFolderFacts,
                             )
                         }
                     }.orEmpty()
             }
         }
     return SearchFolderContext(folders, resolve)
+}
+
+/** Memoizes the selected folder's native query with current account-wide Smart Folder facts. */
+@Composable
+internal fun rememberSelectedFolderQuery(
+    appState: WhiteNoiseAppState,
+    folderStoreState: Any,
+    selectedFolder: ChatFolder?,
+): ChatFolderQuery? {
+    val account = appState.activeAccountRef
+    val smartFolderFacts = appState.smartFolderAccountFacts(account)
+    return remember(folderStoreState, account, selectedFolder, smartFolderFacts) {
+        selectedFolder?.let { folder ->
+            account?.let { owner -> appState.chatFolderPreferences.folderQuery(owner, folder.id, smartFolderFacts) }
+        }
+    }
 }

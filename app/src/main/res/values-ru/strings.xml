@@ -947,6 +947,7 @@
     <string name="toast_chat_still_loading">Этот чат ещё загружается. Повторите попытку чуть позже.</string>
     <string name="toast_send_membership_verifying">Проверяем ваше участие в группе — сообщение не отправлено. Оно сохранено в поле ввода; повторите попытку через мгновение.</string>
     <string name="notification_action_unlock_required">Разблокируйте White Noise и попробуйте снова.</string>
+    <string name="notification_reply_saved_as_draft">Не отправлено. Ваш ответ сохранён как черновик в чате.</string>
     <string name="notification_action_device_unlock_required">Разблокируйте устройство и попробуйте снова.</string>
     <string name="notification_mark_read_app_unlock_required">Откройте и разблокируйте White Noise, чтобы отметить этот чат как прочитанный.</string>
     <string name="toast_reaction_failed">Реакция не удалась</string>
@@ -2367,8 +2368,9 @@
     <string name="group_recovery_review_invitation_from">Предложение восстановления от %1$s</string>
     <string name="group_recovery_check_failed">Не удалось проверить восстановление группы. Повторите попытку.</string>
     <string name="group_convergence_parked">Этот чат перестал синхронизироваться. Отправленные вами сообщения будут ждать, пока он не обновится.</string>
-    <string name="group_sync_delayed">Этот чат отстаёт. Новые сообщения могут приходить с задержкой.</string>
+    <string name="group_sync_details">Сведения о синхронизации</string>
     <string name="group_sync_stalled">Этот чат сейчас не может обновиться. Сообщения могут задерживаться или отсутствовать.</string>
+    <string name="group_sync_stalled_explanation">Этому устройству не удалось синхронизировать чат после нескольких попыток. Предупреждение исчезнет, когда устройство перейдёт на более новую версию группы.</string>
     <string name="group_sync_may_be_missing">В этом чате могут отсутствовать некоторые сообщения.</string>
     <string name="group_convergence_retrying">Повторная попытка…</string>
     <string name="group_convergence_retry_still_parked">Этот чат всё ещё не синхронизируется. Повторите попытку позже.</string>
