@@ -52,6 +52,7 @@ internal class TtsHighlightProjectionResolver(
         preparedSpeech.sentences.associateBy(PreparedSentence::ordinal)
     private val sentenceIntervalsCache = ConcurrentHashMap<Int, List<SentenceSourceInterval>>()
     private val sentenceLayoutIntervalsCache = ConcurrentHashMap<Int, List<SentenceSourceInterval>>()
+    private val sentenceCoverageCache = ConcurrentHashMap<Int, SentenceCoverage>()
     private val spanCache = Collections.synchronizedMap(HashMap<Pair<String, String>, List<RenderedProjectionSpan>?>())
 
     /** The sentences each rendered leaf offers. Built once on first use, so prepare it off the main thread. */
@@ -67,10 +68,11 @@ internal class TtsHighlightProjectionResolver(
         renderedText: String,
     ): List<RenderedProjectionSpan>? =
         mapProjectionSpansToRenderedLeaf(
-            projection = projection.copy(spans = spansByRenderedLeaf[renderedLeafId].orEmpty()),
+            projection = projection,
             renderedLeafId = renderedLeafId,
             renderedText = renderedText,
             leafSpanCache = spanCache,
+            candidates = spansByRenderedLeaf[renderedLeafId].orEmpty(),
         )
 
     /** Cached rendered intervals of one spoken sentence, shared by every word update inside it. */
@@ -91,6 +93,22 @@ internal class TtsHighlightProjectionResolver(
                 excludeRepeatedTableHeaders = true,
             )
         }
+
+    /** All a sentence covers in the document. Every leaf that shows a part of it shares this one scan. */
+    private fun cachedCoverageFor(ordinal: Int): SentenceCoverage =
+        sentenceCoverageCache.computeIfAbsent(ordinal) {
+            cachedLayoutIntervalsFor(it).flatMap { interval -> projection.sentenceCoverage(interval) }.toSet()
+        }
+
+    /** Where one leaf shows a sentence, or an empty list. Reads only that leaf's own spans. */
+    private fun renderedRangesFor(
+        ordinal: Int,
+        renderedLeafId: String,
+        renderedText: String,
+    ): List<IntRange> {
+        val mappedSpans = cachedSpansFor(renderedLeafId, renderedText).orEmpty()
+        return cachedLayoutIntervalsFor(ordinal).flatMap { mappedSpans.sentenceRenderedRanges(it) }.distinct()
+    }
 
     /** Inverts the highlight projection for an exact rendered-leaf hit. */
     @Suppress("ReturnCount")
@@ -113,9 +131,10 @@ internal class TtsHighlightProjectionResolver(
             .orEmpty()
             .asSequence()
             .mapNotNull { sentence ->
-                val layout = sentenceLayoutFor(sentence.ordinal, leafId, original) ?: return@mapNotNull null
+                val ranges = renderedRangesFor(sentence.ordinal, leafId, original)
+                if (ranges.isEmpty()) return@mapNotNull null
                 val excerpt =
-                    layout.renderedRanges
+                    ranges
                         .joinToString(" ") { range ->
                             original.substring(
                                 range.first.coerceIn(0, original.length),
@@ -182,14 +201,13 @@ internal class TtsHighlightProjectionResolver(
         renderedText: String,
     ): TtsSentenceLeafLayout? {
         if (renderedText.isEmpty()) return null
-        val intervals = cachedLayoutIntervalsFor(sentenceIndex)
-        if (intervals.isEmpty()) return null
-        val mappedSpans = cachedSpansFor(renderedLeafId, renderedText) ?: return null
-        val expectedCoverage = intervals.flatMap { projection.sentenceCoverage(it) }.toSet()
-        val coverage = intervals.flatMap { mappedSpans.sentenceCoverage(it) }.toSet()
-        if (expectedCoverage.isEmpty() || coverage.isEmpty()) return null
-        val ranges = intervals.flatMap { mappedSpans.sentenceRenderedRanges(it) }.distinct()
+        // Most leaves show none of the sentence, so find that out before asking for its whole coverage.
+        val ranges = renderedRangesFor(sentenceIndex, renderedLeafId, renderedText)
         if (ranges.isEmpty()) return null
+        val mappedSpans = cachedSpansFor(renderedLeafId, renderedText) ?: return null
+        val coverage = cachedLayoutIntervalsFor(sentenceIndex).flatMap { mappedSpans.sentenceCoverage(it) }.toSet()
+        val expectedCoverage = cachedCoverageFor(sentenceIndex)
+        if (expectedCoverage.isEmpty() || coverage.isEmpty()) return null
         return TtsSentenceLeafLayout(
             renderedRanges = ranges,
             coverage = coverage,
@@ -348,17 +366,19 @@ private fun sourceOffsetAtRenderedHit(
  * (plain/code/math) use their visible offsets. Composite Markdown leaves align
  * all child segments in order and require the forward and backward placements
  * to agree, so repeated/hidden content never causes a guessed range.
+ * [candidates] may name just the spans under the leaf, so the others are not searched.
  */
 private fun mapProjectionSpansToRenderedLeaf(
     projection: SpeakableTextProjection,
     renderedLeafId: String,
     renderedText: String,
     leafSpanCache: MutableMap<Pair<String, String>, List<RenderedProjectionSpan>?>? = null,
+    candidates: List<SpeakableTextProjectionSpan> = projection.spans,
 ): List<RenderedProjectionSpan>? {
     val cacheKey = renderedLeafId to renderedText
     if (leafSpanCache != null && leafSpanCache.containsKey(cacheKey)) return leafSpanCache[cacheKey]
     val spans =
-        projection.spans
+        candidates
             .filter { it.isValidForRenderedLeaf(renderedLeafId, projection.text.length) }
             .sortedBy(SpeakableTextProjectionSpan::spokenStart)
     val mapped =

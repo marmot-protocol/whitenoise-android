@@ -328,7 +328,8 @@ private fun rememberReaderSentenceLayoutReporter(
             null
         } else {
             { leaf, text, layout, position ->
-                val mapped = resolver.sentenceLayoutFor(target.sentenceIndex, leaf, text)
+                val measured = layout != null && position != null
+                val mapped = if (measured) resolver.sentenceLayoutFor(target.sentenceIndex, leaf, text) else null
                 val bounds =
                     if (layout != null && position != null && mapped != null) {
                         ttsSentenceBoundsInWindow(layout, position, mapped.renderedRanges)
