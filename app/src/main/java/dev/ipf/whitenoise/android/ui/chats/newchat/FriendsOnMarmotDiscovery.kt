@@ -128,15 +128,17 @@ internal class FriendsOnMarmotDiscovery(
     suspend fun runScheduled(
         sessionStart: Long,
         resuming: Boolean,
-    ): FriendsOnMarmotPhase =
+    ): FriendsOnMarmotVisitOutcome =
         try {
             coroutineScope {
-                if (retired || !currentAccount()) return@coroutineScope FriendsOnMarmotPhase.Idle
+                if (retired || !currentAccount()) {
+                    return@coroutineScope FriendsOnMarmotVisitOutcome(FriendsOnMarmotPhase.Idle)
+                }
                 val current = beginVisit(sessionStart)
                 visitJob = currentCoroutineContext()[Job]
                 try {
-                    runVisit(current, sessionStart, resuming)
-                    state.value.phase
+                    val unanswered = runVisit(current, sessionStart, resuming)
+                    FriendsOnMarmotVisitOutcome(state.value.phase, unanswered)
                 } finally {
                     if (current == run) {
                         visitJob = null
@@ -153,7 +155,7 @@ internal class FriendsOnMarmotDiscovery(
         } catch (_: SetupDeferred) {
             // WorkManager may also have stopped the outer Worker while the visit was unwinding.
             currentCoroutineContext().ensureActive()
-            FriendsOnMarmotPhase.Waiting
+            FriendsOnMarmotVisitOutcome(FriendsOnMarmotPhase.Waiting)
         }
 
     /** Rebuilds the visible result from the receipt and native cache unless a live visit owns the projection. */
@@ -230,29 +232,33 @@ internal class FriendsOnMarmotDiscovery(
         current: Long,
         sessionStart: Long,
         resuming: Boolean,
-    ) {
-        try {
-            val first = readAndPublish(current, sessionStart, FriendsOnMarmotPhase.Checking)
-            val last = refreshRounds(current, sessionStart, first, resuming)
-            update(current) {
-                it.copy(phase = FriendsOnMarmotPhase.Done, failed = last.failed, unchecked = last.needsCheck)
+    ): String? {
+        val unanswered =
+            try {
+                val first = readRound(current, sessionStart)
+                val last = refreshRounds(current, sessionStart, first, resuming)
+                update(current) {
+                    it.copy(phase = FriendsOnMarmotPhase.Done, failed = last.failed, unchecked = last.needsCheck)
+                }
+                last.unansweredFingerprint
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                val error =
+                    privacySafeErrorPresentation(
+                        "FOLLOW_AVAILABILITY",
+                        failure,
+                        AppText.Resource(R.string.friends_on_marmot_error),
+                    )
+                update(current) { it.copy(phase = FriendsOnMarmotPhase.Failed, error = error) }
+                null
             }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            val error =
-                privacySafeErrorPresentation(
-                    "FOLLOW_AVAILABILITY",
-                    failure,
-                    AppText.Resource(R.string.friends_on_marmot_error),
-                )
-            update(current) { it.copy(phase = FriendsOnMarmotPhase.Failed, error = error) }
-        }
         if (requestWork == null && reloadPending && current == run) {
             reloadPending = false
             visitJob = null // The visit is over; hand the reread to load() so stop() restarts it if interrupted.
             load()
         }
+        return unanswered
     }
 
     /**
@@ -289,13 +295,13 @@ internal class FriendsOnMarmotDiscovery(
                     throw FollowAvailabilityRefreshFailed()
                 }
                 FollowAvailabilityRefreshPhaseFfi.CANCELLED -> {
-                    summary = readAndPublish(current, sessionStart, FriendsOnMarmotPhase.Checking)
+                    summary = readRound(current, sessionStart)
                     gaveUp = ++cancelled > MAX_CANCELLED_RETRIES
                 }
                 else -> {
                     rounds++
                     throttledMillis = 0L
-                    summary = readAndPublish(current, sessionStart, FriendsOnMarmotPhase.Checking)
+                    summary = readRound(current, sessionStart)
                 }
             }
         }
@@ -390,17 +396,35 @@ internal class FriendsOnMarmotDiscovery(
             false
         }
 
+    /** Captures the context needed by the receipt from the same rows used to decide whether another round is needed. */
+    private suspend fun readRound(
+        current: Long,
+        sessionStart: Long,
+    ): FollowAvailabilitySummary =
+        readAndPublish(
+            current,
+            sessionStart,
+            FriendsOnMarmotPhase.Checking,
+            captureUnanswered = requestWork != null,
+        )
+
     /** Reads every row and summarizes availability off-main, publishing counts on the caller's dispatcher. */
     private suspend fun readAndPublish(
         current: Long,
         sessionStart: Long,
         phase: FriendsOnMarmotPhase?,
+        captureUnanswered: Boolean = false,
     ): FollowAvailabilitySummary {
         checkCurrentRun(current)
         val ticket = readyPeople?.startRead()
         val summary =
             withContext(computeDispatcher) {
-                summarizeFollowAvailability(reader.pageAll(), sessionStart, retainExpiredNegativesAtSec = nowSeconds())
+                summarizeFollowAvailability(
+                    reader.pageAll(),
+                    sessionStart,
+                    retainExpiredNegativesAtSec = nowSeconds(),
+                    captureUnanswered = captureUnanswered,
+                )
             }
         if (ticket != null && current == run && currentAccount()) readyPeople?.publish(ticket, summary.readyIds)
         update(current) {

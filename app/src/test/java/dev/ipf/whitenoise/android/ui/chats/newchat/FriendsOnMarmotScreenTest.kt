@@ -34,6 +34,7 @@ import dev.ipf.marmotkit.FollowAvailabilityStateFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -44,6 +45,8 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.peopl
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.state
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
+import dev.ipf.whitenoise.android.ui.common.ReadyPeopleSource
+import dev.ipf.whitenoise.android.ui.common.rememberReadyPeopleSource
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
@@ -93,6 +96,53 @@ class FriendsOnMarmotScreenTest {
             rule.runOnIdle {
                 assertEquals(listOf(account), appState.authoritativeAccounts.value)
                 assertNotNull(discovery)
+            }
+        } finally {
+            appState.mutationsScope.cancel()
+            appState.notificationScope.cancel()
+            appState.profileScope.cancel()
+        }
+    }
+
+    @Test fun readyBadgesAttachWhenInventoryRecoversInTheSameComposition() {
+        val account = AccountSummaryFfi("badge-owner", hex(1), true, false, false, true, false)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val marmot =
+            Proxy.newProxyInstance(
+                MarmotInterface::class.java.classLoader,
+                arrayOf(MarmotInterface::class.java),
+            ) { _, method, _ ->
+                check(method.name.substringBefore('-') == "followAvailabilityPage")
+                FollowAvailabilityPageFfi(emptyList(), null)
+            } as MarmotInterface
+        val appState =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore.forContext(context),
+                accountIdHexResolver = { null },
+                accounts = listOf(account),
+                activeAccountRef = account.label,
+                initialMarmotRuntime = AppMarmotRuntime("ready-badges", marmot),
+            ).apply { accountListLoaded = false }
+        try {
+            WhiteNoiseAppState::class.java
+                .getDeclaredMethod("setPhase", AppPhase::class.java)
+                .apply { isAccessible = true }
+                .invoke(appState, AppPhase.Ready)
+            var source: ReadyPeopleSource? = null
+            rule.setContent {
+                val attached = rememberReadyPeopleSource(appState, FollowedPeople.None)
+                SideEffect { source = attached }
+            }
+            rule.runOnIdle {
+                assertEquals(AppPhase.Ready, appState.phase)
+                assertNull(appState.authoritativeAccounts.value)
+                assertNull(source)
+                appState.accountListLoaded = true
+            }
+            rule.runOnIdle {
+                assertEquals(AppPhase.Ready, appState.phase)
+                assertEquals(account.label, source?.accountRef)
             }
         } finally {
             appState.mutationsScope.cancel()

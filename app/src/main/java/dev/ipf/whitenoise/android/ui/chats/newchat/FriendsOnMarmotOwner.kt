@@ -101,7 +101,7 @@ internal class FriendsOnMarmotOwner(
         retry: Boolean,
     ) {
         appState.mutationsScope.launch {
-            val expired = if (retry) null else expiredCompletedRequest(key, discovery)
+            val renewable = if (retry) null else renewableCompletedRequest(key, discovery)
             scheduling.withLock {
                 if (!current(key, discovery)) return@withLock
                 runCatchingException {
@@ -111,7 +111,7 @@ internal class FriendsOnMarmotOwner(
                         when {
                             saved == null -> FriendsOnMarmotRequest.new()
                             saved.pendingToken != null -> saved
-                            retry || saved == expired -> FriendsOnMarmotRequest.new()
+                            retry || saved == renewable -> FriendsOnMarmotRequest.new()
                             else -> saved
                         }
                     // A failed commit may leave only the in-memory preference updated. Recommit before enqueueing.
@@ -129,7 +129,7 @@ internal class FriendsOnMarmotOwner(
     }
 
     /** Reads cached pages without holding the scheduler lock. The caller must recheck the returned receipt. */
-    private suspend fun expiredCompletedRequest(
+    private suspend fun renewableCompletedRequest(
         key: AccountKey,
         discovery: FriendsOnMarmotDiscovery,
     ): FriendsOnMarmotRequest? {
@@ -138,18 +138,30 @@ internal class FriendsOnMarmotOwner(
         val saved = runCatchingException { requests.read(key.scope) }.getOrNull()
         if (saved?.phase != FriendsOnMarmotRequestPhase.Done || !current(key, discovery)) return null
         val reader = accounts.getValue(key).reader
-        val expired =
+        val needsCheck =
             runCatchingException {
                 withContext(Dispatchers.Default) {
-                    val now = TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis()).toULong()
-                    reader.pageAll().any { row ->
-                        row.state == FollowAvailabilityStateFfi.UNKNOWN &&
-                            row.checkedAt != null &&
-                            row.freshUntil?.let { it <= now } == true
-                    }
+                    val now = TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis())
+                    val rows = reader.pageAll()
+                    val expired =
+                        rows.any { row ->
+                            row.state == FollowAvailabilityStateFfi.UNKNOWN &&
+                                row.checkedAt != null &&
+                                row.hasExpiredAnswerAt(now.toULong())
+                        }
+                    if (expired) return@withContext true
+                    val previous = saved.unansweredFingerprint ?: return@withContext false
+                    val summary =
+                        summarizeFollowAvailability(
+                            rows,
+                            saved.startedAt,
+                            retainExpiredNegativesAtSec = now,
+                            captureUnanswered = true,
+                        )
+                    summary.needsCheck > 0 && summary.unansweredFingerprint != previous
                 }
             }.getOrDefault(false)
-        return saved.takeIf { expired }
+        return saved.takeIf { needsCheck }
     }
 
     /** Revalidates the installed account and serializes its Worker attempts after a cold or warm bootstrap. */
@@ -246,10 +258,12 @@ internal class FriendsOnMarmotOwner(
             if (saved?.pendingToken != token) return@withLock FriendsOnMarmotWorkResult.Finished
             if (!stillFailed() || !appState.network.hasActiveNetwork()) return@withLock FriendsOnMarmotWorkResult.Retry
             if (saved.recoveryFailures >= MAX_RECOVERY_RETRIES) {
-                requests.write(scopeKey, saved.copy(phase = FriendsOnMarmotRequestPhase.Failed, recoveryFailures = 0))
+                val failed = saved.copy(phase = FriendsOnMarmotRequestPhase.Failed, recoveryFailures = 0)
+                requests.write(scopeKey, failed, restoreOnFailure = saved)
                 return@withLock FriendsOnMarmotWorkResult.Finished
             }
-            requests.write(scopeKey, saved.copy(recoveryFailures = saved.recoveryFailures + 1))
+            val retrying = saved.copy(recoveryFailures = saved.recoveryFailures + 1)
+            requests.write(scopeKey, retrying, restoreOnFailure = saved)
             FriendsOnMarmotWorkResult.Retry
         }
 
@@ -268,16 +282,14 @@ internal class FriendsOnMarmotOwner(
                     discovery.restore(saved)
                     return FriendsOnMarmotWorkResult.Retry
                 }
-                // A connected run with a current account has recovered from startup unavailability.
-                if (saved.phase == FriendsOnMarmotRequestPhase.Queued || saved.recoveryFailures != 0) {
-                    val running = saved.copy(phase = FriendsOnMarmotRequestPhase.Running, recoveryFailures = 0)
-                    requests.write(key.scope, running)
-                }
+                // A prior failed commit can already look Running in memory. Acknowledge it before native work.
+                val running = saved.copy(phase = FriendsOnMarmotRequestPhase.Running, recoveryFailures = 0)
+                requests.write(key.scope, running)
                 saved
             }
         val resuming = request.phase == FriendsOnMarmotRequestPhase.Running
-        val phase = discovery.runScheduled(request.startedAt, resuming)
-        return finishWork(key, discovery, token, phase)
+        val outcome = discovery.runScheduled(request.startedAt, resuming)
+        return finishWork(key, discovery, token, outcome)
     }
 
     /** Publishes or retries the outcome only while the same request and account still own the check. */
@@ -285,7 +297,7 @@ internal class FriendsOnMarmotOwner(
         key: AccountKey,
         discovery: FriendsOnMarmotDiscovery,
         token: String,
-        phase: FriendsOnMarmotPhase,
+        outcome: FriendsOnMarmotVisitOutcome,
     ): FriendsOnMarmotWorkResult =
         scheduling.withLock {
             val saved = requests.read(key.scope)
@@ -293,16 +305,18 @@ internal class FriendsOnMarmotOwner(
             if (!current(key, discovery)) return@withLock finishUnadmittedWork(key.scope)
             val terminal =
                 when {
-                    phase == FriendsOnMarmotPhase.Done -> FriendsOnMarmotRequestPhase.Done
-                    phase == FriendsOnMarmotPhase.Failed && appState.network.hasActiveNetwork() ->
+                    outcome.phase == FriendsOnMarmotPhase.Done -> FriendsOnMarmotRequestPhase.Done
+                    outcome.phase == FriendsOnMarmotPhase.Failed && appState.network.hasActiveNetwork() ->
                         FriendsOnMarmotRequestPhase.Failed
                     else -> {
                         discovery.restore(saved)
                         return@withLock FriendsOnMarmotWorkResult.Retry
                     }
                 }
-            val completed = saved.copy(phase = terminal)
-            requests.write(key.scope, completed)
+            val completed = saved.copy(phase = terminal, unansweredFingerprint = outcome.unansweredFingerprint)
+            runCatchingException { requests.write(key.scope, completed, restoreOnFailure = saved) }
+                .onFailure { discovery.restore(saved) }
+                .getOrThrow()
             discovery.restore(completed)
             FriendsOnMarmotWorkResult.Finished
         }

@@ -1209,6 +1209,7 @@
     <string name="share_contact_title">Kontakt teilen</string>
     <string name="share_location_title">Standort teilen</string>
     <string name="location_use_current">Aktuellen Standort verwenden</string>
+    <string name="location_not_found">Dein Standort wurde nicht gefunden. Verschiebe die Karte oder versuche es erneut.</string>
     <string name="location_send_this">Diesen Standort senden</string>
     <string name="location_open_in_maps">In Karten öffnen</string>
     <string name="contact_field_phone">Telefon</string>

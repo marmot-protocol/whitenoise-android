@@ -12,6 +12,8 @@ import androidx.work.WorkerParameters
 import androidx.work.await
 import androidx.work.workDataOf
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.state.appStateDebug
+import dev.ipf.whitenoise.android.state.runCatchingException
 import dev.ipf.whitenoise.android.state.withMaintenanceWakeLease
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -35,7 +37,11 @@ class FriendsOnMarmotWorker(
             appState.withMaintenanceWakeLease {
                 appState.bootstrap()
                 val owner = appState.friendsOnMarmot
-                when (owner.continueWork(scopeKey, token)) {
+                val outcome =
+                    runCatchingException { owner.continueWork(scopeKey, token) }
+                        .onFailure { appStateDebug { "follow availability worker could not continue the receipt" } }
+                        .getOrDefault(FriendsOnMarmotWorkResult.Retry)
+                when (outcome) {
                     FriendsOnMarmotWorkResult.Finished -> Result.success()
                     FriendsOnMarmotWorkResult.Retry -> Result.retry()
                 }
@@ -86,11 +92,13 @@ internal enum class FriendsOnMarmotWorkResult { Finished, Retry }
 
 internal enum class FriendsOnMarmotRequestPhase { Queued, Running, Done, Failed }
 
+/** [unansweredFingerprint] records which rows still needed checking at Done. Older receipts have no snapshot. */
 internal data class FriendsOnMarmotRequest(
     val token: String,
     val startedAt: Long,
     val phase: FriendsOnMarmotRequestPhase,
     val recoveryFailures: Int = 0,
+    val unansweredFingerprint: String? = null,
 ) {
     val pendingToken: String?
         get() =
@@ -124,31 +132,52 @@ internal class FriendsOnMarmotRequests(
             val since = startedAt.toLongOrNull() ?: return@withContext null
             val phase =
                 FriendsOnMarmotRequestPhase.entries.firstOrNull { it.name == phaseName } ?: return@withContext null
-            val failures = parts.getOrElse(RECEIPT_FIELDS) { "0" }.toIntOrNull() ?: return@withContext null
+            val detail = parts.getOrElse(RECEIPT_FIELDS) { "0" }
+            val fingerprint =
+                detail.removePrefix(UNANSWERED_PREFIX).takeIf {
+                    phase == FriendsOnMarmotRequestPhase.Done &&
+                        detail.startsWith(UNANSWERED_PREFIX) &&
+                        FINGERPRINT.matches(it)
+                }
+            val failures = if (fingerprint != null) 0 else detail.toIntOrNull() ?: return@withContext null
             if (failures < 0) return@withContext null
-            FriendsOnMarmotRequest(token, since, phase, failures)
+            FriendsOnMarmotRequest(token, since, phase, failures, fingerprint)
         }
 
     /** Lists persisted account scopes so an authoritative account refresh can retire cold receipts. */
     suspend fun scopeKeys(): Set<String> = withContext(Dispatchers.IO) { prefs.all.keys.toSet() }
 
-    /** Waits for disk acknowledgement of the receipt change. */
+    /** Waits for disk acknowledgement, restoring the prior owned receipt if a failed commit changed it in memory. */
     suspend fun write(
         scopeKey: String,
         request: FriendsOnMarmotRequest?,
+        restoreOnFailure: FriendsOnMarmotRequest? = null,
     ) = withContext(Dispatchers.IO) {
         val editor = prefs.edit()
         if (request == null) {
             editor.remove(scopeKey)
         } else {
-            val receipt = "${request.token}|${request.startedAt}|${request.phase.name}"
-            val stored = if (request.recoveryFailures == 0) receipt else "$receipt|${request.recoveryFailures}"
-            editor.putString(scopeKey, stored)
+            editor.putString(scopeKey, request.encode())
         }
-        check(editor.commit()) { "Could not persist follow availability request" }
+        runCatchingException { check(editor.commit()) { "Could not persist follow availability request" } }
+            .onFailure {
+                if (restoreOnFailure != null) prefs.edit().putString(scopeKey, restoreOnFailure.encode()).apply()
+            }.getOrThrow()
+    }
+
+    private fun FriendsOnMarmotRequest.encode(): String {
+        val receipt = "$token|$startedAt|${phase.name}"
+        return when {
+            phase == FriendsOnMarmotRequestPhase.Done && unansweredFingerprint != null ->
+                "$receipt|$UNANSWERED_PREFIX$unansweredFingerprint"
+            recoveryFailures != 0 -> "$receipt|$recoveryFailures"
+            else -> receipt
+        }
     }
 
     private companion object {
         const val RECEIPT_FIELDS = 3
+        const val UNANSWERED_PREFIX = "unanswered:"
+        val FINGERPRINT = Regex("[0-9a-f]{64}")
     }
 }

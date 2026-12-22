@@ -79,7 +79,7 @@ internal class FriendsOnMarmotContinuationTest : FriendsOnMarmotDiscoveryFixture
             val reader = FakeReader(listOf(row(1, READY, checkedAt), row(2, UNKNOWN, checkedAt)))
             val ready = ReadyPeopleSource("account", ownAccountIdHex = null)
             val restored = discovery(reader, readyPeople = ready)
-            assertEquals(FriendsOnMarmotPhase.Done, restored.runScheduled(BASE_SECONDS, resuming = true))
+            assertEquals(FriendsOnMarmotPhase.Done, restored.runScheduled(BASE_SECONDS, resuming = true).phase)
             assertEquals(0, reader.refreshes)
             assertEquals(1, restored.state.value.failed)
             assertEquals(0, restored.state.value.unchecked)
@@ -114,7 +114,7 @@ internal class FriendsOnMarmotContinuationTest : FriendsOnMarmotDiscoveryFixture
             assertEquals(1, reader.refreshes)
             reader.statusValue = status(FollowAvailabilityRefreshPhaseFfi.CANCELLED, operationId = 7uL)
             cancelGate.complete(Unit)
-            assertEquals(FriendsOnMarmotPhase.Done, resumed.await())
+            assertEquals(FriendsOnMarmotPhase.Done, resumed.await().phase)
             assertEquals(2, reader.refreshes)
             assertEquals(listOf(hex(1)), discovery.state.value.readyIds)
         }
@@ -125,7 +125,7 @@ internal class FriendsOnMarmotContinuationTest : FriendsOnMarmotDiscoveryFixture
             val reader = FakeReader(listOf(row(1, UNKNOWN, checkedAt = null)))
             val discovery = discovery(reader)
             discovery.retire()
-            assertEquals(FriendsOnMarmotPhase.Idle, discovery.runScheduled(BASE_SECONDS, resuming = true))
+            assertEquals(FriendsOnMarmotPhase.Idle, discovery.runScheduled(BASE_SECONDS, resuming = true).phase)
             assertEquals(0, reader.pageAttempts)
             assertEquals(0, reader.refreshes)
         }

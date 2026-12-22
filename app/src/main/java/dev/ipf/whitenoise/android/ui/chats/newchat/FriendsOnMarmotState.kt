@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.FollowAvailabilityPageFfi
 import dev.ipf.marmotkit.FollowAvailabilityRefreshStatusFfi
 import dev.ipf.marmotkit.FollowAvailabilityStateFfi
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.notifications.sha256Hex
 import dev.ipf.whitenoise.android.state.ErrorPresentation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -48,6 +49,12 @@ internal data class FriendsOnMarmotActions(
 /** Where the People you follow check stands. [Waiting] sits between bounded MDK refresh rounds. */
 internal enum class FriendsOnMarmotPhase { Idle, Loading, Checking, Waiting, Done, Failed }
 
+/** Result of one Worker attempt, including the final round's unanswered cohort on completion. */
+internal data class FriendsOnMarmotVisitOutcome(
+    val phase: FriendsOnMarmotPhase,
+    val unansweredFingerprint: String? = null,
+)
+
 /**
  * Transient screen state rendered from MDK rows. [checked] counts follows that need no further check this visit;
  * [failed] counts follows whose check this visit ended without an answer and [unchecked] those not checked yet, so a
@@ -88,6 +95,7 @@ internal data class FollowAvailabilitySummary(
     val needsCheck: Int,
     val failed: Int,
     val readyIds: List<String>,
+    val unansweredFingerprint: String? = null,
 )
 
 /** Rows per page, and MDK's `MAX_FOLLOW_AVAILABILITY_TARGETS`, the follows one refresh checks. */
@@ -98,6 +106,7 @@ internal const val FOLLOW_AVAILABILITY_PAGE_LIMIT = 100
  * [sessionStartSec] failed this visit. A negative answer returned during the request still counts as answered for
  * that request once it expires at [retainExpiredNegativesAtSec]. Omit that time when deciding whether opening the
  * page needs new work. Earlier checks and invalidated answers that have yet to expire still need a check.
+ * [captureUnanswered] fingerprints the rows that still need checking for comparison against a later entry.
  *
  * The failure test follows how the pinned MDK records a failed lookup (`AvailabilityWrite::unknown`: `checked_at` set,
  * no `fresh_until`); MDK's API guide does not yet promise it, so a row MDK writes that way for another reason also
@@ -108,12 +117,14 @@ internal fun summarizeFollowAvailability(
     rows: List<FollowAvailabilityFfi>,
     sessionStartSec: Long,
     retainExpiredNegativesAtSec: Long? = null,
+    captureUnanswered: Boolean = false,
 ): FollowAvailabilitySummary {
     val start = sessionStartSec.coerceAtLeast(0).toULong()
     val observedAt = retainExpiredNegativesAtSec?.coerceAtLeast(0)?.toULong()
     var needsCheck = 0
     var failed = 0
     val ready = ArrayList<String>()
+    val unanswered = if (captureUnanswered) ArrayList<String>() else null
     rows.forEach { row ->
         when (row.state) {
             FollowAvailabilityStateFfi.READY -> ready += row.accountIdHex
@@ -121,17 +132,29 @@ internal fun summarizeFollowAvailability(
             FollowAvailabilityStateFfi.UNKNOWN -> {
                 val checkedAt = row.checkedAt
                 val expiresAt = row.freshUntil
+                val checkedThisVisit = checkedAt != null && checkedAt >= start
                 when {
-                    checkedAt == null || checkedAt < start -> needsCheck++
-                    expiresAt == null -> failed++
-                    observedAt != null && expiresAt <= observedAt && row.keyPackageEventId == null -> Unit
-                    else -> needsCheck++
+                    checkedThisVisit && expiresAt == null -> failed++
+                    checkedThisVisit && row.hasExpiredAnswerAt(observedAt) && row.keyPackageEventId == null -> Unit
+                    else -> {
+                        needsCheck++
+                        unanswered?.add(row.accountIdHex)
+                    }
                 }
             }
         }
     }
-    return FollowAvailabilitySummary(rows.size, needsCheck, failed, ready)
+    return FollowAvailabilitySummary(rows.size, needsCheck, failed, ready, unanswered?.followAvailabilityFingerprint())
 }
+
+/** An answer with a known end of freshness expires at the inclusive boundary. */
+internal fun FollowAvailabilityFfi.hasExpiredAnswerAt(at: ULong?): Boolean {
+    val expiry = freshUntil ?: return false
+    return at != null && expiry <= at
+}
+
+/** Identifies unanswered rows independently of page order and keeps individual follow IDs out of the receipt. */
+internal fun List<String>.followAvailabilityFingerprint() = sha256Hex(sorted().joinToString("\u0000"))
 
 /** MDK checks at most 100 follows per refresh, so a visit runs one round per hundred follows plus one. */
 internal fun followAvailabilityRoundCap(total: Int): Int {

@@ -12,6 +12,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidedValue
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -179,7 +180,8 @@ internal fun rememberReadyPeopleSource(
     follows: FollowedPeople,
 ): ReadyPeopleSource? {
     val accountRef = appState.activeAccountRef
-    val source = accountRef?.let { appState.friendsOnMarmot.forAccount(it)?.readyPeople }
+    val accounts by appState.authoritativeAccounts.collectAsState()
+    val source = accountRef?.takeIf { accounts != null }?.let { appState.friendsOnMarmot.forAccount(it)?.readyPeople }
     val currentFollows by rememberUpdatedState(follows)
     var foregroundCount by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { foregroundCount++ }

@@ -26,6 +26,7 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotRequestPhase
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotRequests
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotWorkResult
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotWorker
+import dev.ipf.whitenoise.android.ui.chats.newchat.followAvailabilityFingerprint
 import dev.ipf.whitenoise.android.ui.onboarding.setup.markPendingForAccount
 import dev.ipf.whitenoise.android.ui.onboarding.setup.markReadFailedForAccount
 import dev.ipf.whitenoise.android.ui.onboarding.setup.markReadyForAccount
@@ -100,7 +101,11 @@ class FriendsOnMarmotAccountWipeTest {
                 assertEquals(FriendsOnMarmotWorkResult.Finished, survivorCheck.await())
                 assertEquals(FriendsOnMarmotPhase.Done, survivor.state.value.phase)
                 assertEquals(listOf(READY_FOLLOW), survivor.state.value.readyIds)
-                val completed = survivorRequest.copy(phase = FriendsOnMarmotRequestPhase.Done)
+                val completed =
+                    survivorRequest.copy(
+                        phase = FriendsOnMarmotRequestPhase.Done,
+                        unansweredFingerprint = emptyList<String>().followAvailabilityFingerprint(),
+                    )
                 assertEquals(completed, requests.read(SURVIVOR_SCOPE))
             } finally {
                 native.release.countDown()
@@ -185,7 +190,13 @@ class FriendsOnMarmotAccountWipeTest {
 
             state.accountSetup.markReadyForAccount(SURVIVOR_ACCOUNT.accountIdHex)
             assertEquals(FriendsOnMarmotWorkResult.Finished, owner.continueWork(SURVIVOR_SCOPE, request.token))
-            assertEquals(request.copy(phase = FriendsOnMarmotRequestPhase.Done), requests.read(SURVIVOR_SCOPE))
+            assertEquals(
+                request.copy(
+                    phase = FriendsOnMarmotRequestPhase.Done,
+                    unansweredFingerprint = emptyList<String>().followAvailabilityFingerprint(),
+                ),
+                requests.read(SURVIVOR_SCOPE),
+            )
             assertEquals(listOf(READY_FOLLOW), checkNotNull(owner.forAccount(SURVIVING)).state.value.readyIds)
         }
 
@@ -210,7 +221,13 @@ class FriendsOnMarmotAccountWipeTest {
 
             native.failOnboardingRead.set(false)
             assertEquals(FriendsOnMarmotWorkResult.Finished, owner.continueWork(SURVIVOR_SCOPE, request.token))
-            assertEquals(request.copy(phase = FriendsOnMarmotRequestPhase.Done), requests.read(SURVIVOR_SCOPE))
+            assertEquals(
+                request.copy(
+                    phase = FriendsOnMarmotRequestPhase.Done,
+                    unansweredFingerprint = emptyList<String>().followAvailabilityFingerprint(),
+                ),
+                requests.read(SURVIVOR_SCOPE),
+            )
             val recovered = checkNotNull(owner.forAccount(SURVIVING))
             assertEquals(listOf(READY_FOLLOW), recovered.state.value.readyIds)
         }
@@ -272,7 +289,13 @@ class FriendsOnMarmotAccountWipeTest {
 
                 state.accountSetup.markReadyForAccount(SURVIVOR_ACCOUNT.accountIdHex)
                 assertEquals(FriendsOnMarmotWorkResult.Finished, owner.continueWork(SURVIVOR_SCOPE, request.token))
-                assertEquals(request.copy(phase = FriendsOnMarmotRequestPhase.Done), requests.read(SURVIVOR_SCOPE))
+                assertEquals(
+                    request.copy(
+                        phase = FriendsOnMarmotRequestPhase.Done,
+                        unansweredFingerprint = emptyList<String>().followAvailabilityFingerprint(),
+                    ),
+                    requests.read(SURVIVOR_SCOPE),
+                )
                 assertEquals(listOf(READY_FOLLOW), discovery.state.value.readyIds)
             } finally {
                 native.refreshRelease.countDown()

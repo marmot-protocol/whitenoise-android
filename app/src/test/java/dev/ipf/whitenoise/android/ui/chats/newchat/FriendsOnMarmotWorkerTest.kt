@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker.Result
@@ -24,6 +25,7 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.onboarding.setup.markReadFailedForAccount
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -158,6 +160,83 @@ class FriendsOnMarmotWorkerTest {
             assertEquals(0, fixture.refreshes.get())
         }
 
+    /** A reopened complete check accepts a fresh follow while preserving unexpired answers. */
+    @Test
+    fun reenteringAnAnsweredCheckReusesItUntilANeverCheckedFollowAppears() =
+        runMainLooperTest {
+            val request = FriendsOnMarmotRequest.new()
+            val answer = row(1, NOT_FOUND, request.startedAt, request.startedAt + 900L)
+            val fixture = AvailabilityFixture(listOf(answer))
+            installFixture(fixture)
+            requests.write(OWNER_SCOPE, request)
+            assertEquals(Result.success(), worker(request.token, OWNER_SCOPE).doWork())
+            val completed = request.completed()
+            assertEquals(completed, FriendsOnMarmotRequests(application).read(OWNER_SCOPE))
+
+            application.fixtureState?.mutationsScope?.cancel()
+            val discovery = installFixture(fixture)
+            discovery.enter()
+            discovery.state.first { it.loaded && it.phase == FriendsOnMarmotPhase.Done && it.unchecked == 0 }
+            assertEquals(completed, requests.read(OWNER_SCOPE))
+            assertTrue(ownerSpecs().first().isEmpty())
+
+            fixture.rows = fixture.rows + row(2, UNKNOWN)
+            discovery.enter()
+            val enqueued = ownerSpecs().first { it.isNotEmpty() }.single()
+            val renewed = checkNotNull(requests.read(OWNER_SCOPE))
+            assertEquals(FriendsOnMarmotRequestPhase.Queued, renewed.phase)
+            assertNotEquals(completed.token, renewed.token)
+            assertEquals(NetworkType.CONNECTED, enqueued.constraints.requiredNetworkType)
+        }
+
+    @Test
+    fun reenteringAPartialCheckKeepsTheSameRowsAndQueuesWhenAnotherFollowIsUnchecked() =
+        runMainLooperTest {
+            val request = FriendsOnMarmotRequest.new()
+            val unchecked = row(2, UNKNOWN)
+            val rows = listOf(row(1, NOT_FOUND, request.startedAt), unchecked, row(3, UNKNOWN, request.startedAt))
+            val fixture = AvailabilityFixture(rows, rounds = listOf(rows, rows))
+            installFixture(fixture)
+            requests.write(OWNER_SCOPE, request)
+            assertEquals(Result.success(), worker(request.token, OWNER_SCOPE).doWork())
+            val completed = request.completed(listOf(unchecked.accountIdHex))
+            assertEquals(completed, requests.read(OWNER_SCOPE))
+
+            application.fixtureState?.mutationsScope?.cancel()
+            fixture.rows = rows.reversed()
+            val discovery = installFixture(fixture)
+            discovery.enter()
+            val restored = discovery.state.first { it.loaded && it.phase == FriendsOnMarmotPhase.Done }
+            assertEquals(1, restored.unchecked)
+            assertEquals(1, restored.failed)
+            assertEquals(completed, requests.read(OWNER_SCOPE))
+            assertTrue(ownerSpecs().first().isEmpty())
+
+            fixture.rows = rows + row(4, UNKNOWN)
+            discovery.enter()
+            val renewed = ownerSpecs().first { it.isNotEmpty() }.single()
+            assertEquals(WorkInfo.State.ENQUEUED, renewed.state)
+            assertNotEquals(completed.token, requests.read(OWNER_SCOPE)?.pendingToken)
+        }
+
+    @Test
+    fun reenteringAfterAReadyFollowIsInvalidatedRenewsBeforeItsOldExpiry() =
+        runMainLooperTest {
+            val request = FriendsOnMarmotRequest.new()
+            val ready = row(1, FollowAvailabilityStateFfi.READY, request.startedAt, request.startedAt + 900L)
+            val fixture = AvailabilityFixture(listOf(ready))
+            val discovery = installFixture(fixture)
+            requests.write(OWNER_SCOPE, request)
+            assertEquals(Result.success(), worker(request.token, OWNER_SCOPE).doWork())
+            assertEquals(request.completed(), requests.read(OWNER_SCOPE))
+
+            fixture.rows = listOf(ready.copy(state = UNKNOWN))
+            discovery.enter()
+            val renewed = ownerSpecs().first { it.isNotEmpty() }.single()
+            assertEquals(WorkInfo.State.ENQUEUED, renewed.state)
+            assertNotEquals(request.token, requests.read(OWNER_SCOPE)?.pendingToken)
+        }
+
     @Test
     fun reenteringRestoresPartialResultUntilExplicitRetry() =
         runMainLooperTest {
@@ -237,6 +316,82 @@ class FriendsOnMarmotWorkerTest {
             assertEquals(FriendsOnMarmotRequestPhase.Queued, requests.read(OWNER_SCOPE)?.phase)
         }
 
+    /** A failed disk acknowledgement must retry the same running receipt before starting native work. */
+    @Test
+    fun workerRetriesRunningReceiptCommitBeforeStartingTheCheck() =
+        runMainLooperTest {
+            val request = FriendsOnMarmotRequest.new()
+            val answered = row(1, NOT_FOUND, request.startedAt, request.startedAt + 900L)
+            val fixture = AvailabilityFixture(listOf(row(1, UNKNOWN)), rounds = listOf(listOf(answered)))
+            installFixture(fixture)
+            requests.write(OWNER_SCOPE, request)
+            val commits = AtomicInteger()
+            application.commitReceipt = { editor ->
+                if (commits.getAndIncrement() == 0) {
+                    editor.apply() // SharedPreferences can expose the edit in memory even when commit returns false.
+                    false
+                } else {
+                    editor.commit()
+                }
+            }
+
+            assertEquals(Result.retry(), worker(request.token, OWNER_SCOPE).doWork())
+            assertEquals(request.copy(phase = FriendsOnMarmotRequestPhase.Running), requests.read(OWNER_SCOPE))
+            assertEquals(0, fixture.refreshes.get())
+            assertEquals(1, commits.get())
+
+            assertEquals(Result.success(), worker(request.token, OWNER_SCOPE).doWork())
+            assertEquals(
+                request.completed(),
+                requests.read(OWNER_SCOPE),
+            )
+            assertEquals(1, fixture.refreshes.get())
+            assertEquals(3, commits.get())
+        }
+
+    @Test
+    fun workerRestoresTheSamePendingReceiptAfterFailedCompletionCommit() =
+        runMainLooperTest {
+            val request = FriendsOnMarmotRequest.new()
+            val answered = row(1, NOT_FOUND, request.startedAt, request.startedAt + 900L)
+            val fixture = AvailabilityFixture(listOf(row(1, UNKNOWN)), rounds = listOf(listOf(answered)))
+            val discovery = installFixture(fixture)
+            requests.write(OWNER_SCOPE, request)
+            val commits = AtomicInteger()
+            application.commitReceipt = { editor ->
+                if (commits.incrementAndGet() == 2) {
+                    editor.apply()
+                    false
+                } else {
+                    editor.commit()
+                }
+            }
+
+            assertEquals(Result.retry(), worker(request.token, OWNER_SCOPE).doWork())
+            assertEquals(request.copy(phase = FriendsOnMarmotRequestPhase.Running), requests.read(OWNER_SCOPE))
+            assertEquals(FriendsOnMarmotPhase.Waiting, discovery.state.value.phase)
+
+            assertEquals(Result.success(), worker(request.token, OWNER_SCOPE).doWork())
+            assertEquals(request.completed(), requests.read(OWNER_SCOPE))
+            assertEquals(1, fixture.refreshes.get())
+        }
+
+    /** A cancellation during admission belongs to WorkManager and leaves the exact request pending. */
+    @Test
+    fun workerPropagatesCancellationWhenMarkingTheRequestRunning() =
+        runMainLooperTest {
+            val request = FriendsOnMarmotRequest.new()
+            val fixture = AvailabilityFixture(listOf(row(1, UNKNOWN)))
+            installFixture(fixture)
+            requests.write(OWNER_SCOPE, request)
+            application.commitReceipt = { throw CancellationException("Worker stopped") }
+
+            val result = runCatching { worker(request.token, OWNER_SCOPE).doWork() }
+            assertTrue(result.exceptionOrNull() is CancellationException)
+            assertEquals(request, requests.read(OWNER_SCOPE))
+            assertEquals(0, fixture.refreshes.get())
+        }
+
     /** Worker's last round keeps the first round's negative answer in the check counts after its TTL elapses. */
     @Test
     fun workerCompletesLongCheckAfterAnEarlierNegativeExpires() =
@@ -258,7 +413,10 @@ class FriendsOnMarmotWorkerTest {
             requests.write(OWNER_SCOPE, request)
 
             assertEquals(Result.success(), worker(request.token, OWNER_SCOPE).doWork())
-            assertEquals(request.copy(phase = FriendsOnMarmotRequestPhase.Done), requests.read(OWNER_SCOPE))
+            assertEquals(
+                request.completed(),
+                requests.read(OWNER_SCOPE),
+            )
             assertEquals(FriendsOnMarmotPhase.Done, discovery.state.value.phase)
             assertEquals(2, discovery.state.value.checked)
             assertEquals(0, discovery.state.value.missing)
@@ -290,7 +448,7 @@ class FriendsOnMarmotWorkerTest {
             state.network.hasActiveNetworkSnapshot = true
             assertEquals(Result.success(), worker(request.token, OWNER_SCOPE, runAttemptCount = 12).doWork())
             assertEquals(
-                request.copy(phase = FriendsOnMarmotRequestPhase.Done, recoveryFailures = 0),
+                request.completed(),
                 requests.read(OWNER_SCOPE),
             )
             assertEquals(FriendsOnMarmotPhase.Done, discovery.state.value.phase)
@@ -324,6 +482,28 @@ class FriendsOnMarmotWorkerTest {
             state.network.hasActiveNetworkSnapshot = true
             assertEquals(Result.success(), worker(request.token, OWNER_SCOPE, runAttemptCount = 12).doWork())
             assertEquals(request.copy(phase = FriendsOnMarmotRequestPhase.Failed), requests.read(OWNER_SCOPE))
+            assertEquals(0, fixture.refreshes.get())
+        }
+
+    @Test
+    fun workerRetriesWhenRecoveryBudgetCannotBePersisted() =
+        runMainLooperTest {
+            val request = FriendsOnMarmotRequest.new()
+            val fixture = AvailabilityFixture(emptyList())
+            val state = installFixtureState(fixture)
+            state.accountListLoaded = false
+            requests.write(OWNER_SCOPE, request)
+            application.commitReceipt = { editor ->
+                editor.apply()
+                false
+            }
+
+            assertEquals(Result.retry(), worker(request.token, OWNER_SCOPE).doWork())
+            assertEquals(request, requests.read(OWNER_SCOPE))
+
+            application.commitReceipt = null
+            assertEquals(Result.retry(), worker(request.token, OWNER_SCOPE).doWork())
+            assertEquals(request.copy(recoveryFailures = 1), requests.read(OWNER_SCOPE))
             assertEquals(0, fixture.refreshes.get())
         }
 
@@ -459,6 +639,13 @@ class FriendsOnMarmotWorkerTest {
 
         fun nowSeconds() = System.currentTimeMillis() / 1_000L
 
+        fun FriendsOnMarmotRequest.completed(unanswered: List<String> = emptyList()) =
+            copy(
+                phase = FriendsOnMarmotRequestPhase.Done,
+                recoveryFailures = 0,
+                unansweredFingerprint = unanswered.followAvailabilityFingerprint(),
+            )
+
         fun row(
             index: Int,
             state: FollowAvailabilityStateFfi,
@@ -479,6 +666,25 @@ class FriendsOnMarmotWorkerTest {
 class FriendsOnMarmotWorkerTestApplication : MediaDecodeTestApplication() {
     internal var fixtureState: WhiteNoiseAppState? = null
 
+    internal var commitReceipt: ((SharedPreferences.Editor) -> Boolean)? = null
+
     override val appState: WhiteNoiseAppState
         get() = fixtureState ?: super.appState
+
+    /** Allows the worker test to model a single failed durable receipt commit. */
+    override fun getSharedPreferences(
+        name: String?,
+        mode: Int,
+    ): SharedPreferences {
+        val preferences = super.getSharedPreferences(name, mode)
+        if (name != "friends_on_marmot_requests") return preferences
+        return object : SharedPreferences by preferences {
+            override fun edit(): SharedPreferences.Editor {
+                val editor = preferences.edit()
+                return object : SharedPreferences.Editor by editor {
+                    override fun commit(): Boolean = commitReceipt?.invoke(editor) ?: editor.commit()
+                }
+            }
+        }
+    }
 }

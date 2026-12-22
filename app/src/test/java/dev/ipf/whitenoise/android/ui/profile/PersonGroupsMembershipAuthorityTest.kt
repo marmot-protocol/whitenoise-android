@@ -7,6 +7,8 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -135,23 +137,59 @@ class PersonGroupsMembershipAuthorityTest {
         }
     }
 
-    /** An unavailable confirmation-time read reports missing evidence, never a fabricated roster change. */
-    @Test fun confirmationRefreshFailureReportsUnavailableMembershipEvidence() {
+    /** A slow confirmation-time read marks its own row and leaves sibling navigation usable. */
+    @Test fun pendingRemovalMarksOnlyItsRowAndFailedAuthorityRestoresTheAction() {
         val fixture = MembershipAuthorityFixture()
         val mounted = mutableStateOf(true)
+        val opened = mutableListOf<String>()
         var feedback: ToastMessage? = null
         try {
-            mount(fixture, mutableStateOf(listOf(fixture.fast)), mounted, onFeedback = { feedback = it })
+            mount(
+                fixture,
+                mutableStateOf(listOf(fixture.fast, fixture.slow)),
+                mounted,
+                onFeedback = { feedback = it },
+                onOpen = opened::add,
+            )
             awaitMenu(fixture, fixture.fast.id)
+            awaitMenu(fixture, fixture.slow.id)
             openConfirmation(fixture)
+            fixture.hold(fixture.fast.id)
             fixture.failures += fixture.fast.id
+            rule.onNodeWithTag("confirmation.confirm").performClick()
+            awaitAuthority { fixture.entered.getValue(fixture.fast.id).count == 0L }
+
+            val pending = rule.onNodeWithTag("groups_in_common.removing.${fixture.fast.id}", useUnmergedTree = true)
             val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-            rule.onNodeWithText(context.getString(R.string.remove_from_group)).performClick()
+            pending.assertIsDisplayed().assertContentDescriptionEquals("Remove River from Fast group")
+            pending.assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    context.getString(R.string.button_in_progress),
+                ),
+            )
+            rule.onNodeWithTag("groups_in_common.menu.${fixture.fast.id}").assertDoesNotExist()
+            rule
+                .onNodeWithTag("groups_in_common.removing.${fixture.slow.id}", useUnmergedTree = true)
+                .assertDoesNotExist()
+            rule.onNodeWithTag("groups_in_common.group.${fixture.slow.id}").performClick()
+            rule.runOnIdle {
+                assertEquals(listOf(fixture.slow.id), opened)
+                assertTrue(fixture.commits.isEmpty())
+                assertEquals(null, feedback)
+            }
+
+            fixture.releases.getValue(fixture.fast.id).countDown()
             awaitAuthority { feedback != null }
+            pending.assertDoesNotExist()
             rule.runOnIdle {
                 assertEquals(AppText.Resource(R.string.toast_couldnt_remove_member), feedback?.title)
                 assertEquals(AppText.Resource(R.string.person_group_memberships_unavailable), feedback?.detail)
             }
+            awaitAuthority { rule.onAllNodesWithTag("groups_in_common.retry").fetchSemanticsNodes().isNotEmpty() }
+            fixture.failures.clear()
+            rule.onNodeWithTag("groups_in_common.retry").performClick()
+            awaitMenu(fixture, fixture.fast.id)
         } finally {
             fixture.close()
             rule.runOnIdle { mounted.value = false }
@@ -300,6 +338,7 @@ class PersonGroupsMembershipAuthorityTest {
         mounted: MutableState<Boolean>,
         onFeedback: (ToastMessage?) -> Unit = {},
         onMembershipChanged: suspend () -> Unit = {},
+        onOpen: (String) -> Unit = {},
     ) {
         rule.setUiOtherContent {
             if (mounted.value) {
@@ -315,7 +354,7 @@ class PersonGroupsMembershipAuthorityTest {
                     rows = groups.value.map { PersonSharedGroupRow(it.id, it.group.name.orEmpty()) },
                     unresolved = false,
                     onBack = {},
-                    onOpen = {},
+                    onOpen = onOpen,
                     onAdd = {},
                     onRetry = {},
                     avatar = { null },
