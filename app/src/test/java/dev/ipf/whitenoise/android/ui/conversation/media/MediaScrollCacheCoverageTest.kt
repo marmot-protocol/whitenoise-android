@@ -192,16 +192,17 @@ class MediaScrollCacheCoverageTest {
 
     /**
      * Waits until the tile shows the saved length and offers Play, which it does only once its local probes have
-     * answered and the copy decision is made, then checks that no copy started.
+     * answered and the copy decision is made, then checks that no copy started. The poster carries the same label as
+     * Play and can appear while those probes still run and a tap does nothing, so both labels must be present.
      */
     private fun assertLengthShownWithoutACopy() {
         composeRule.waitUntil(WAIT_MILLIS) {
             composeRule.waitForIdle()
             composeRule.onAllNodesWithText(LENGTH_TEXT).fetchSemanticsNodes().isNotEmpty() &&
                 composeRule
-                    .onAllNodesWithContentDescription(appString(R.string.reply_media_video))
+                    .onAllNodesWithContentDescription(appString(R.string.reply_media_video), useUnmergedTree = true)
                     .fetchSemanticsNodes()
-                    .isNotEmpty()
+                    .size == POSTER_AND_PLAY_LABELS
         }
         composeRule.runOnIdle {
             assertEquals("a clip on the phone with a saved poster was copied", 0, copies.get())
@@ -344,6 +345,7 @@ class MediaScrollCacheCoverageTest {
         const val LENGTH_MS = 9_000L
         const val LENGTH_TEXT = "0:09"
         const val WAIT_MILLIS = 30_000L
+        const val POSTER_AND_PLAY_LABELS = 2
         const val SMALL_EDGE_PX = 128
         const val FULL_EDGE_PX = MediaPipeline.THUMBNAIL_MAX_EDGE_PX
     }
