@@ -63,6 +63,11 @@ internal class TtsSentenceActions(
     ) {
         if (leafChoices[leafId] === choices) leafChoices.remove(leafId)
     }
+
+    companion object {
+        /** Offers nothing. A document that can be read aloud uses it while no sentence can be chosen. */
+        val Idle = TtsSentenceActions(choices = { _, _ -> emptyList() }, select = { false })
+    }
 }
 
 /** Sentences shown on one page of the chooser, which pages on instead of dropping later sentences. */
@@ -141,14 +146,15 @@ private fun rememberLeafChoices(
             .orEmpty()
     }
 
-/** Offers [choices] as one read action, or as a paged chooser dialog when there are several. */
+/** Offers [choices] as one read action, or as a paged chooser dialog when there are several. None without [owner]. */
 @Composable
 private fun sentenceChooserActions(
     choices: List<TtsSentenceChoice>,
     owner: TtsSentenceActions?,
 ): List<CustomAccessibilityAction> {
-    // Most leaves and rows offer no sentence, and new choices reset the chooser state below anyway, so they skip it.
-    if (choices.isEmpty()) return emptyList()
+    // Only the owner decides whether the chooser is composed. Choices can arrive for every leaf of a long document at
+    // once, and adding a group to each of them then freezes the page (#5955).
+    if (owner == null) return emptyList()
     val currentOwner = rememberUpdatedState(owner)
     val currentChoices = rememberUpdatedState(choices)
     var choosing by remember(owner, choices) { mutableStateOf(false) }
@@ -196,15 +202,31 @@ private fun sentenceChooserActions(
             },
         )
     }
-    return when (choices.size) {
-        1 -> listOf(CustomAccessibilityAction(readLabel) { owner?.select?.invoke(choices.single()) == true })
+    return sentenceActionList(choices, owner, readLabel, chooseLabel) {
+        page = 0
+        choosing = true
+    }
+}
+
+/**
+ * One action that reads the only sentence, or one that opens the chooser. Not composable, because Compose keeps a
+ * lambda written inside a branch as a group, which every leaf would swap when the choices arrive (#5955).
+ */
+private fun sentenceActionList(
+    choices: List<TtsSentenceChoice>,
+    owner: TtsSentenceActions,
+    readLabel: String,
+    chooseLabel: String,
+    openChooser: () -> Unit,
+): List<CustomAccessibilityAction> =
+    when (choices.size) {
+        0 -> emptyList()
+        1 -> listOf(CustomAccessibilityAction(readLabel) { owner.select(choices.single()) })
         else ->
             listOf(
                 CustomAccessibilityAction(chooseLabel) {
-                    page = 0
-                    choosing = true
+                    openChooser()
                     true
                 },
             )
     }
-}

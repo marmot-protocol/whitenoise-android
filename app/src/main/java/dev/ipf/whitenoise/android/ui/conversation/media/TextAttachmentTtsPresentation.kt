@@ -22,10 +22,12 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.text.TextLayoutResult
 import dev.ipf.whitenoise.android.audio.tts.TtsPassage
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSpeechMessage
+import dev.ipf.whitenoise.android.ui.TtsActiveLeaves
 import dev.ipf.whitenoise.android.ui.TtsLeafHighlightResolver
 import dev.ipf.whitenoise.android.ui.TtsSentenceActions
 import dev.ipf.whitenoise.android.ui.TtsSentenceChoice
@@ -69,14 +71,18 @@ internal fun textAttachmentPlaybackPassage(playback: TextAttachmentPlayback?): T
         ?.takeIf { it.isCurrent() && (it.state is TtsState.Speaking || it.state is TtsState.Paused) }
         ?.let { effectiveTtsHighlightPassage(it.state.passage, it.entry.messageIdHex, it.entry.projectionId, false) }
 
-/** Optional renderer hooks, with only document-local geometry and follow controls. */
+/**
+ * Optional renderer hooks, with only document-local geometry and follow controls. [layoutReporter] and
+ * [sentenceActions] are idle rather than absent while nothing is read, because giving either to every leaf of a long
+ * document when reading starts freezes the page (#5955).
+ */
 internal data class TextAttachmentTtsUi(
     val bodyModifier: Modifier,
     val viewportModifier: Modifier,
     val highlight: TtsLeafHighlightResolver?,
     val style: TtsReadAloudHighlightStyle,
-    val layoutReporter: TtsSentenceLayoutReporter?,
-    val sentenceActions: TtsSentenceActions?,
+    val layoutReporter: TtsSentenceLayoutReporter,
+    val sentenceActions: TtsSentenceActions,
     val deferLinkActivation: ((() -> Unit) -> Unit),
     val showResumeFollow: Boolean,
     val resumeFollow: () -> Unit,
@@ -322,37 +328,62 @@ private fun rememberReaderSentenceLayoutReporter(
     layouts: ConversationTtsSentenceLayoutRegistry,
     row: Any,
     selecting: Boolean,
-): TtsSentenceLayoutReporter? =
+): TtsSentenceLayoutReporter =
     remember(target, resolver, layouts, row, selecting, layouts.viewportBoundsInWindow) {
         if (target == null || resolver == null || selecting) {
-            null
+            IdleSentenceLayoutReporter
         } else {
-            { leaf, text, layout, position ->
-                val measured = layout != null && position != null
-                val mapped = if (measured) resolver.sentenceLayoutFor(target.sentenceIndex, leaf, text) else null
-                val bounds =
-                    if (layout != null && position != null && mapped != null) {
-                        ttsSentenceBoundsInWindow(layout, position, mapped.renderedRanges)
-                    } else {
-                        null
-                    }
-                if (mapped == null || bounds == null) {
-                    layouts.clear(target, row, leaf)
-                } else {
-                    layouts.report(
-                        ConversationTtsSentenceLayoutReport(
-                            target,
-                            row,
-                            leaf,
-                            bounds,
-                            mapped.coverage,
-                            mapped.expectedCoverage,
-                        ),
-                    )
-                }
-            }
+            ReaderSentenceLayoutReporter(target, resolver, layouts, row)
         }
     }
+
+/** Concerns no leaf, for a reader that has no sentence to locate. */
+private object IdleSentenceLayoutReporter : TtsSentenceLayoutReporter, TtsActiveLeaves {
+    override val activeLeafIds: Set<String> = emptySet()
+
+    /** Ignores the layout. */
+    override fun invoke(
+        leafId: String,
+        renderedText: String,
+        layoutResult: TextLayoutResult?,
+        coordinates: LayoutCoordinates?,
+    ) = Unit
+}
+
+/** Reports where [target]'s sentence is drawn, for the leaves that show a part of it. */
+private class ReaderSentenceLayoutReporter(
+    private val target: ConversationTtsFollowTarget,
+    private val resolver: TtsHighlightProjectionResolver,
+    private val layouts: ConversationTtsSentenceLayoutRegistry,
+    private val row: Any,
+) : TtsSentenceLayoutReporter,
+    TtsActiveLeaves {
+    override val activeLeafIds: Set<String> = resolver.activeLeavesOf(target.sentenceIndex)
+
+    /** Records one leaf's part of the sentence, or clears it when the leaf shows none or is no longer laid out. */
+    override fun invoke(
+        leafId: String,
+        renderedText: String,
+        layoutResult: TextLayoutResult?,
+        coordinates: LayoutCoordinates?,
+    ) {
+        val measured = layoutResult != null && coordinates != null
+        val mapped = if (measured) resolver.sentenceLayoutFor(target.sentenceIndex, leafId, renderedText) else null
+        val bounds =
+            if (layoutResult != null && coordinates != null && mapped != null) {
+                ttsSentenceBoundsInWindow(layoutResult, coordinates, mapped.renderedRanges)
+            } else {
+                null
+            }
+        if (mapped == null || bounds == null) {
+            layouts.clear(target, row, leafId)
+        } else {
+            val coverage = mapped.coverage
+            val expected = mapped.expectedCoverage
+            layouts.report(ConversationTtsSentenceLayoutReport(target, row, leafId, bounds, coverage, expected))
+        }
+    }
+}
 
 /**
  * Keeps accessibility sentence actions stable across sentence advances within one document and session. They are
@@ -365,7 +396,7 @@ private fun rememberReaderSentenceActions(
     interactions: ReaderSpeechInteractions,
     target: ConversationTtsFollowTarget?,
     selecting: Boolean,
-): TtsSentenceActions? {
+): TtsSentenceActions {
     val dispatcher = LocalReaderPreparationDispatcher.current
     val indexed by produceState<TtsHighlightProjectionResolver?>(null, resolver, dispatcher) {
         value = resolver?.takeIf { withContext(dispatcher) { it.sentencesByRenderedLeaf.isNotEmpty() } }
@@ -374,7 +405,7 @@ private fun rememberReaderSentenceActions(
     val ready = resolver?.takeIf { it === indexed }
     return remember(ready, interactions, target?.sessionId, target?.messageIdHex, target?.projectionId, selecting) {
         if (ready == null || target == null || selecting) {
-            null
+            TtsSentenceActions.Idle
         } else {
             TtsSentenceActions(choices = ready::sentenceChoices, select = interactions::choose)
         }

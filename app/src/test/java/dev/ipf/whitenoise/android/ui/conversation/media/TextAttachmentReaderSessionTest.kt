@@ -48,9 +48,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -208,7 +206,7 @@ class TextAttachmentReaderSessionTest {
             Text(source, Modifier.semantics { customActions = a11yActions })
         }
         // The sentence index is built off the main thread first.
-        composeRule.waitUntil(5_000) { latestActions != null }
+        composeRule.waitUntil(5_000) { latestActions !in listOf(null, TtsSentenceActions.Idle) }
         composeRule.waitForIdle()
         val initialActions = requireNotNull(latestActions)
         val customActions =
@@ -233,13 +231,13 @@ class TextAttachmentReaderSessionTest {
         // Replacing the session invalidates the chooser owner; going Idle clears it completely.
         composeRule.runOnIdle { ttsState = readerSpeakingState(entry, sessionId = 2L, sentenceIndex = 0) }
         composeRule.waitForIdle()
-        assertNotNull(latestActions)
+        assertNotSame(TtsSentenceActions.Idle, latestActions)
         assertNotSame(initialActions, latestActions)
         composeRule.onNodeWithText("2. Second sentence.").assertDoesNotExist()
 
         composeRule.runOnIdle { ttsState = TtsState.Idle() }
         composeRule.waitForIdle()
-        assertNull(latestActions)
+        assertSame(TtsSentenceActions.Idle, latestActions)
     }
 
     /** An index that finishes after its document changed, or after playback stopped, offers no sentence (#5955). */
@@ -274,19 +272,19 @@ class TextAttachmentReaderSessionTest {
         }
         composeRule.waitForIdle()
         val firstIndex = pending.removeFirst()
-        assertNull("no sentence is offered before the index is ready", latestActions)
+        assertSame("no sentence is offered before the index is ready", TtsSentenceActions.Idle, latestActions)
 
         composeRule.runOnIdle { text = replacement }
         composeRule.waitForIdle()
         composeRule.runOnIdle { firstIndex.run() }
         composeRule.waitForIdle()
-        assertNull("the replaced document's index must not be used", latestActions)
+        assertSame("the replaced document's index must not be used", TtsSentenceActions.Idle, latestActions)
 
         composeRule.runOnIdle { speaking = false }
         composeRule.waitForIdle()
         composeRule.runOnIdle { while (pending.isNotEmpty()) pending.removeFirst().run() }
         composeRule.waitForIdle()
-        assertNull("stopped playback must not regain actions", latestActions)
+        assertSame("stopped playback must not regain actions", TtsSentenceActions.Idle, latestActions)
 
         composeRule.runOnIdle { speaking = true }
         composeRule.waitForIdle()

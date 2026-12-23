@@ -3,9 +3,11 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.currentComposer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.tooling.CompositionData
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -16,6 +18,10 @@ import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.audio.tts.TtsVisibleTextSpan
 import dev.ipf.whitenoise.android.audio.tts.prepareSpeech
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechContext
+import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
+import dev.ipf.whitenoise.android.ui.TtsActiveLeaves
+import dev.ipf.whitenoise.android.ui.TtsLeafHighlight
+import dev.ipf.whitenoise.android.ui.TtsLeafHighlightResolver
 import dev.ipf.whitenoise.android.ui.TtsSentenceActions
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.markdownDocumentOf
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
@@ -30,6 +36,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.Locale
+import kotlin.math.abs
 
 /** A spoken word in a long Markdown attachment updates only the paragraphs whose highlight changes (#5955). */
 @RunWith(RobolectricTestRunner::class)
@@ -53,6 +60,7 @@ class MarkdownReadAloudUpdateCoverageTest {
     private val entry = textAttachmentTtsEntry(preview, "alice", "Alice", "message", 0)
     private var state by mutableStateOf<TtsState>(speaking(sentence = 0, word = "Paragraph"))
     private var ui: TextAttachmentTtsUi? = null
+    private var composition: CompositionData? = null
 
     /** The next word runs its own paragraph, and the next sentence runs only the two paragraphs it moves between. */
     @Test
@@ -63,6 +71,30 @@ class MarkdownReadAloudUpdateCoverageTest {
         assertEquals("next sentence", 2, paragraphRuns { state = speaking(sentence = 1, word = "Paragraph") })
         assertHighlighted(1)
         assertEquals("pausing", 0, paragraphRuns { state = paused(sentence = 1, word = "Paragraph") })
+    }
+
+    /**
+     * A word asks only the paragraph being read for its highlight, and a sentence only the two it moves between. On a
+     * phone, asking all of them took longer than a frame even though none ran again.
+     */
+    @Test
+    fun spokenWordAsksOnlyTheParagraphsItConcerns() {
+        val asked = mutableListOf<String>()
+        var spoken by mutableStateOf(CountingResolver(sentence = 0, asked))
+        composeRule.setThemed {
+            Column { MarkdownMessageBody(requireNotNull(preview.markdownDocument), ttsLeafHighlightResolver = spoken) }
+        }
+        composeRule.waitForIdle()
+
+        asked.clear()
+        composeRule.runOnIdle { spoken = CountingResolver(sentence = 0, asked) }
+        composeRule.waitForIdle()
+        assertEquals("next word", setOf("b0"), asked.toSet())
+
+        asked.clear()
+        composeRule.runOnIdle { spoken = CountingResolver(sentence = 1, asked) }
+        composeRule.waitForIdle()
+        assertEquals("next sentence", setOf("b1"), asked.toSet())
     }
 
     /** The next sentence is measured and followed although its paragraph reported its layout long before. */
@@ -78,25 +110,70 @@ class MarkdownReadAloudUpdateCoverageTest {
         assertHighlighted(PARAGRAPHS - 1)
     }
 
-    /** Mounts the reader's own body and speech presentation, and waits for the sentence index. */
+    /**
+     * Starting and stopping keep every paragraph's composition groups. On a phone, adding, removing or swapping one in
+     * each paragraph of a long document froze the page for seconds, because each change walks the whole page.
+     */
+    @Test
+    fun startingToReadKeepsTheStructureOfThePage() {
+        state = TtsState.Idle()
+        mountBody()
+        val silent = groupKeys()
+
+        state = speaking(sentence = 0, word = "Paragraph")
+        awaitActions()
+        assertHighlighted(0)
+        assertStructureKept(silent, groupKeys())
+
+        state = TtsState.Idle()
+        composeRule.waitForIdle()
+        assertStructureKept(silent, groupKeys())
+    }
+
+    /** Mounts the reader while its first sentence is spoken, and waits for the sentence index. */
     private fun mountReader() {
+        mountBody()
+        awaitActions()
+        assertHighlighted(0)
+    }
+
+    /** Waits until the document's sentences can be chosen. */
+    private fun awaitActions() {
+        composeRule.waitForIdle()
+        composeRule.waitUntil(5_000) { requireNotNull(ui).sentenceActions !== TtsSentenceActions.Idle }
+        composeRule.waitForIdle()
+    }
+
+    /** How often each kind of composition group occurs in the mounted page. */
+    private fun groupKeys(): Map<Any, Int> =
+        composeRule.runOnIdle {
+            allGroupKeys(requireNotNull(composition)).groupingBy { it }.eachCount()
+        }
+
+    /** No kind of group appeared or disappeared once per paragraph. */
+    private fun assertStructureKept(
+        before: Map<Any, Int>,
+        after: Map<Any, Int>,
+    ) {
+        val changes = (before.keys + after.keys).associateWith { (after[it] ?: 0) - (before[it] ?: 0) }
+        assertEquals(emptyMap<Any, Int>(), changes.filterValues { abs(it) >= PARAGRAPHS / 2 })
+    }
+
+    /** Mounts the reader's own body and speech presentation. */
+    private fun mountBody() {
         val prepared = requireNotNull(entry.prepareSpeech(SpeechContext(Locale.US)))
-        var actions: TtsSentenceActions? = null
         composeRule.setThemed {
+            composition = currentComposer.compositionData
             val selection =
                 rememberTextAttachmentSelectionController(candidate, TextAttachmentReaderState.Ready(preview))
             val scroll = rememberScrollState()
             val playback = TextAttachmentPlayback(entry, state, prepared, { true }, { _, _ -> null }, {})
             val speech = rememberTextAttachmentTtsUi(playback, selection, scroll)
             ui = speech
-            actions = speech.sentenceActions
             Column(speech.viewportModifier.verticalScroll(scroll)) {
                 TextAttachmentSelectableContent(preview, selection, null, null, {}, speech)
             }
         }
-        composeRule.waitUntil(5_000) { actions != null }
-        composeRule.waitForIdle()
-        assertHighlighted(0)
     }
 
     /** Counts paragraph text runs caused by [change]. */
@@ -158,7 +235,31 @@ class MarkdownReadAloudUpdateCoverageTest {
         return TtsPassage(entry.messageIdHex, sentence, entry.projectionId, visibleWord = listOf(span))
     }
 
+    /** Highlights all of paragraph [sentence] and records in [asked] every leaf that looks its highlight up. */
+    private class CountingResolver(
+        sentence: Int,
+        private val asked: MutableList<String>,
+    ) : TtsLeafHighlightResolver,
+        TtsActiveLeaves {
+        override val activeLeafIds = setOf("b$sentence", "b$sentence/n0")
+
+        /** Records the question and answers it for the spoken paragraph. */
+        override fun invoke(
+            leafId: String,
+            renderedText: String,
+        ): TtsLeafHighlight? {
+            asked += leafId
+            return TtsLeafHighlight(listOf(renderedText.indices), null).takeIf { leafId in activeLeafIds }
+        }
+    }
+
     private companion object {
         const val PARAGRAPHS = 250
     }
 }
+
+/** The keys of [data]'s groups and of those nested in them. */
+private fun allGroupKeys(data: CompositionData): List<Any> =
+    data.compositionGroups.flatMap { group ->
+        listOf(group.key) + allGroupKeys(group)
+    }
