@@ -39,6 +39,7 @@ class NewGroupScreenshotTest : ShotsComposeV2Test() {
             lookup = RecipientLookupFeedback(directoryIncomplete = true),
         )
 
+    /** A failed address lookup keeps the person already found and offers Retry. */
     @Test fun addressFailedLight() =
         picker(
             "new_group_address_failed_light.png",

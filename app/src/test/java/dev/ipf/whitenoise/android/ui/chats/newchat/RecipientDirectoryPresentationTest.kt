@@ -164,6 +164,7 @@ class RecipientDirectoryPresentationTest {
         )
     }
 
+    /** Projects the feedback for [query] with every search idle unless a test says otherwise. */
     private fun feedback(
         query: String,
         consent: RecipientLookupConsent = RecipientLookupConsent(),

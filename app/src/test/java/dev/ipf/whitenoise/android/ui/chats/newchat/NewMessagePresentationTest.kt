@@ -94,6 +94,7 @@ class NewMessagePresentationTest {
         composeRule.onNodeWithText(context.getString(R.string.new_group)).assertIsDisplayed()
     }
 
+    /** A finished search that found nobody still offers to invite a friend. */
     @Test fun noResultsStillOffersContextualInvitation() {
         show(
             people = emptyList(),

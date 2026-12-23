@@ -64,6 +64,7 @@ class NativeEntryDestinationCompositionTest {
             )
         }
 
+    /** An empty New group screen still measures its real search field for the entry animation. */
     @Test fun emptyStartGroupStillMeasuresItsRealSearchOutline() =
         assertEntry(1) {
             NewGroupRecipientContent(

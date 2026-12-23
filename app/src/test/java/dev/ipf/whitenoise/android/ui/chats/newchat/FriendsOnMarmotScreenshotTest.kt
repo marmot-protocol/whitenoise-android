@@ -118,6 +118,7 @@ class FriendsOnMarmotScreenshotTest : ShotsComposeTest() {
         CompositionLocalProvider(LocalReadyPeople provides readyPeople) { newMessage(rows) }
     }
 
+    /** New message with [rows] and five friends ready to chat. */
     @Composable
     private fun newMessage(rows: List<NewMessagePerson>) =
         NewMessageContent(

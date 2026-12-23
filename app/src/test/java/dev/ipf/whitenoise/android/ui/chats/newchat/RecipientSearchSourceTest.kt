@@ -75,6 +75,7 @@ class RecipientSearchSourceTest {
         assertEquals(listOf("searchCachedUsers:Al", "searchUsers:Al"), calls.toList())
     }
 
+    /** Waits until the element with [tag] is on screen. */
     private fun await(tag: String) {
         composeRule.waitUntil(5_000L) { composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
     }

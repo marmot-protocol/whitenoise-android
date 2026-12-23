@@ -30,14 +30,17 @@ internal class RecipientLookupConsent {
     var deviceAttempt by mutableIntStateOf(0)
         private set
 
+    /** Allows one directory search of this exact query. */
     fun searchDirectory() {
         directoryAttempt = ++issued
     }
 
+    /** Allows one request to the domain of this exact address. */
     fun lookUpAddress() {
         addressAttempt = ++issued
     }
 
+    /** Repeats the on-device search after it failed. */
     fun retryDevice() {
         deviceAttempt++
     }

@@ -47,6 +47,7 @@ class NewMessageScreenshotTest : ShotsComposeV2Test() {
         capture("new_message_offer_light.png", lookup = RecipientLookupFeedback(offersDirectory = true))
     }
 
+    /** The directory offer below local matches on the AMOLED theme. */
     @Test fun offersDirectoryAmoled() =
         capture(
             "new_message_offer_amoled.png",
@@ -58,11 +59,13 @@ class NewMessageScreenshotTest : ShotsComposeV2Test() {
     /** Nobody on this device: a complete address can go to its own domain or to the directory. */
     @Test fun addressOfferLight() = addressOffer("new_message_address_offer_light.png")
 
+    /** The address and directory offers on the dark theme. */
     @Test fun addressOfferDark() = addressOffer("new_message_address_offer_dark.png", dark = true)
 
     /** Long labels wrap at 200% text in a right-to-left layout. */
     @Test fun addressOfferLargeRtl() = addressOffer("new_message_address_offer_large_rtl.png", largeRtl = true)
 
+    /** Captures both offers for a complete address that matches nobody on this device. */
     private fun addressOffer(
         file: String,
         dark: Boolean = false,
@@ -96,6 +99,7 @@ class NewMessageScreenshotTest : ShotsComposeV2Test() {
     /** A failed directory search names the service and offers retry. */
     @Test fun failed() = capture("new_message_failed.png", lookup = RecipientLookupFeedback(directoryFailed = true))
 
+    /** A finished search that found nobody offers an invitation. */
     @Test fun noMatches() =
         capture(
             "new_message_no_matches.png",
@@ -174,6 +178,7 @@ class NewMessageScreenshotTest : ShotsComposeV2Test() {
             lookup = RecipientLookupFeedback(directoryFailed = true),
         )
 
+    /** Renders New message in the given state and compares it with [file] when one is named. */
     private fun capture(
         file: String?,
         dark: Boolean = false,

@@ -33,6 +33,7 @@ internal interface RecipientSearchSource {
 
 /** One open directory search. Closing it cancels the native work. */
 internal interface RecipientDirectoryStream : AutoCloseable {
+    /** Waits for the next batch of results, or returns null once the search has ended. */
     suspend fun nextUpdate(): UserSearchUpdateFfi?
 }
 
@@ -49,6 +50,7 @@ internal fun rememberRecipientSearchSource(appState: WhiteNoiseAppState): Recipi
 private class MarmotRecipientSearchSource(
     private val appState: WhiteNoiseAppState,
 ) : RecipientSearchSource {
+    /** Reads MDK's cached profiles without opening a network search. */
     override suspend fun searchDevice(
         accountIdHex: String,
         query: String,
@@ -57,6 +59,7 @@ private class MarmotRecipientSearchSource(
         return appState.marmotIo { searchCachedUsers(accountIdHex, query, limit) }
     }
 
+    /** Starts the native search; the caller closes the returned stream. */
     @Suppress("MissingUseCall") // The returned stream owns the subscription and closes it.
     override suspend fun openDirectory(
         accountIdHex: String,
@@ -73,12 +76,15 @@ private class MarmotRecipientSearchSource(
                 )
             }
         return object : RecipientDirectoryStream {
+            /** Reads the native subscription off the main thread. */
             override suspend fun nextUpdate() = appState.marmotIo { subscription.nextUpdate() }
 
+            /** Cancels the native search. */
             override fun close() = subscription.close()
         }
     }
 
+    /** Contacts only the domain named in [address]. */
     override suspend fun resolveAddress(address: String): String? = Nip05Resolver.resolve(address)
 }
 

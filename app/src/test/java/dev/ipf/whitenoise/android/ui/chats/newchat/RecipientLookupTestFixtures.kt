@@ -22,6 +22,7 @@ internal class RecordingRecipientSearchSource(
     /** Everything that would have left the device, in either direction. */
     val external: List<String> get() = directoryQueries + addressLookups
 
+    /** Records an on-device search and answers it from [device]. */
     override suspend fun searchDevice(
         accountIdHex: String,
         query: String,
@@ -30,6 +31,7 @@ internal class RecordingRecipientSearchSource(
         return device(query)
     }
 
+    /** Records a query sent to the directory and hands the test its stream. */
     override suspend fun openDirectory(
         accountIdHex: String,
         query: String,
@@ -38,6 +40,7 @@ internal class RecordingRecipientSearchSource(
         return RecordingDirectoryStream().also { directoryStreams += it }
     }
 
+    /** Records an address sent to its domain and waits for the test to answer. */
     override suspend fun resolveAddress(address: String): String? {
         addressLookups += address
         return addressAnswers.receive()
@@ -52,17 +55,21 @@ internal class RecordingDirectoryStream : RecipientDirectoryStream {
     var closed = false
         private set
 
+    /** Delivers [results] and ends the search. */
     fun complete(vararg results: UserDirectorySearchResultFfi) {
         updates.trySend(Result.success(searchUpdate(SearchUpdateTriggerFfi.CachedResultsFound, results.toList())))
         updates.trySend(Result.success(searchUpdate(SearchUpdateTriggerFfi.SearchCompleted)))
     }
 
+    /** Makes the search fail as it would offline. */
     fun fail() {
         updates.trySend(Result.failure(IllegalStateException("offline")))
     }
 
+    /** Waits for the update or failure the test sends next. */
     override suspend fun nextUpdate(): UserSearchUpdateFfi? = updates.receive().getOrThrow()
 
+    /** Records that the picker cancelled the search. */
     override fun close() {
         closed = true
     }
@@ -84,6 +91,7 @@ internal fun searchRow(
     profile = UserProfileMetadataFfi(null, name, null, null, null, null, null),
 )
 
+/** One native update that adds [new] results. */
 private fun searchUpdate(
     trigger: SearchUpdateTriggerFfi,
     new: List<UserDirectorySearchResultFfi> = emptyList(),

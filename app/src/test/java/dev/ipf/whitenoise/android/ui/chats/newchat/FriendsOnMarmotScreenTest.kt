@@ -189,6 +189,7 @@ class FriendsOnMarmotScreenTest {
         assertEquals(FriendsOnMarmotEntry(readyCount = null), entry)
     }
 
+    /** The New message entry shows how many friends are ready and opens their screen. */
     @Test fun entryRowShowsTheCountAndOpensTheScreen() {
         var opened = 0
         val actions =
@@ -211,6 +212,7 @@ class FriendsOnMarmotScreenTest {
         assertEquals(1, opened)
     }
 
+    /** Without an entry, New message shows no friends row. */
     @Test fun entryRowIsAbsentWithoutAnEntry() {
         rule.setUiOtherContent {
             NewMessageContent(

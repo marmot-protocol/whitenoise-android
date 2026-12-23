@@ -72,6 +72,7 @@ class ContactPickerScreenshotTest : ShotsComposeTest() {
         assertEquals(1, closes)
     }
 
+    /** A failed on-device search is reported instead of claiming there are no matches. */
     @Test fun failedDeviceSearchShowsTheFailureStatus() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val failure = context.getString(R.string.user_search_device_failed)

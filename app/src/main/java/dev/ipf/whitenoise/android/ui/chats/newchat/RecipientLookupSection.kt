@@ -122,6 +122,7 @@ private fun RecipientLookupStatus(
     }
 }
 
+/** One running or failed lookup, with the action that stops or repeats it. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RecipientLookupStatusRow(

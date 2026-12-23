@@ -200,12 +200,16 @@ class RecipientLookupEntryPointsTest(
     /** Leaving, switching account or signing out closes the search and authorizes nothing afterwards. */
     @Test fun leavingCancels() = replacementCancels { visible.value = false }
 
+    /** Switching account stops a running directory search and drops its late result. */
     @Test fun accountSwitchCancels() = replacementCancels { state.replaceActiveAccountForTest("second") }
 
+    /** Signing out stops a running directory search and drops its late result. */
     @Test fun signOutCancels() = replacementCancels { state.signOutInProgress = true }
 
+    /** A new native runtime stops a running directory search and drops its late result. */
     @Test fun runtimeReplacementCancels() = replacementCancels { state.replaceRuntimeForTest() }
 
+    /** Runs [replace] during a directory search and checks that it is closed, not repeated, and shows nothing late. */
     private fun replacementCancels(replace: () -> Unit) {
         open()
         type("Bob")
@@ -219,6 +223,7 @@ class RecipientLookupEntryPointsTest(
         assertEquals(listOf("Bob"), source.external)
     }
 
+    /** Shows the picker under test with two accounts and the recording search source. */
     private fun open() {
         state =
             emptyAppState(
@@ -242,23 +247,29 @@ class RecipientLookupEntryPointsTest(
         }
     }
 
+    /** Replaces the text in the search field. */
     private fun type(query: String) = composeRule.onNode(hasSetTextAction()).performTextReplacement(query)
 
+    /** Waits until the lookup action with [tag] is offered. */
     private fun awaitOffer(tag: String) {
         composeRule.waitUntil(TIMEOUT) { composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    /** Taps the lookup action with [tag] once it is offered. */
     private fun tap(tag: String) {
         awaitOffer(tag)
         composeRule.onNodeWithTag(tag).performClick()
     }
 
+    /** Waits until [value] is on screen. */
     private fun awaitText(value: String) {
         composeRule.waitUntil(TIMEOUT) { composeRule.onAllNodesWithText(value).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    /** Waits until [count] directory searches have been opened. */
     private fun awaitDirectory(count: Int) = composeRule.waitUntil(TIMEOUT) { source.directoryStreams.size == count }
 
+    /** Reads the app string for [id]. */
     private fun text(
         id: Int,
         vararg args: Any,
@@ -269,6 +280,7 @@ class RecipientLookupEntryPointsTest(
         private const val DIRECTORY = "people.lookup.directory"
         private const val ADDRESS = "people.lookup.address"
 
+        /** Runs every test for each recipient picker. */
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
         fun entries() = Entry.entries.map { arrayOf(it) }
@@ -281,6 +293,7 @@ private fun WhiteNoiseAppState.bumpFollowRevision() = setDelegate("relationshipR
 /** Publishes a new native runtime generation, as a restart does. */
 private fun WhiteNoiseAppState.replaceRuntimeForTest() = setDelegate("runtimeGeneration") { (it as Int) + 1 }
 
+/** Moves a privately set Compose state of the app to its [next] value. */
 @Suppress("UNCHECKED_CAST")
 private fun WhiteNoiseAppState.setDelegate(
     name: String,
