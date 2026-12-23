@@ -445,15 +445,23 @@ class DeviceLinkFlowTest {
                     mine = setOf("earlier"),
                     linkHere = linkHere,
                 )
-            LinkedDevicesContent(fixtureRosterState(), onBack = {}, health = LinkedDevicesHealth(review = review))
+            LinkedDevicesContent(
+                state = state.value,
+                onBack = {},
+                linking = LinkedDevicesLinking(newDevice = link.value),
+                health = LinkedDevicesHealth(review = review),
+            )
         }
         val here = compose.onNodeWithText(context.getString(R.string.sign_in_link_here), substring = true)
         val elsewhere = compose.onNodeWithText(context.getString(R.string.sign_in_link_there), substring = true)
+        val linkRow = compose.onNodeWithText(context.getString(R.string.link_device_this_title))
         here.assertDoesNotExist()
         elsewhere.assertExists()
+        linkRow.assertDoesNotExist()
         compose.runOnIdle { link.value = NewDeviceLinkStateFfi.WaitingForAnswer }
         here.assertExists()
         elsewhere.assertDoesNotExist()
+        linkRow.assertExists()
         compose.runOnIdle {
             link.value = null
             state.value = LinkedDeviceRosterState()
@@ -464,6 +472,7 @@ class DeviceLinkFlowTest {
             state.value = LinkedDeviceRosterState(roster = LinkedDeviceRoster(self, emptyList(), emptyList()))
         }
         here.assertExists()
+        linkRow.assertExists()
     }
 
     /** Before an answer arrives there is no code to compare yet. */
