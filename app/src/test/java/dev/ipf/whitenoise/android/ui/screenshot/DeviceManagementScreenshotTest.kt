@@ -17,15 +17,19 @@ import dev.ipf.whitenoise.android.state.LinkedDeviceChatCounts
 import dev.ipf.whitenoise.android.state.SignInListState
 import dev.ipf.whitenoise.android.ui.devices.DEVICE_DETAIL_REMOVE_TAG
 import dev.ipf.whitenoise.android.ui.devices.DEVICE_DETAIL_RENAME_TAG
+import dev.ipf.whitenoise.android.ui.devices.FIXTURE_LINKED_AT
 import dev.ipf.whitenoise.android.ui.devices.LINKED_DEVICES_REPAIR_TAG
 import dev.ipf.whitenoise.android.ui.devices.LinkedDeviceDetailContent
 import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesContent
 import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesHealth
+import dev.ipf.whitenoise.android.ui.devices.PendingDeviceRemovalDialog
 import dev.ipf.whitenoise.android.ui.devices.RepairDeviceLinkDialog
 import dev.ipf.whitenoise.android.ui.devices.SignInReviewDialog
 import dev.ipf.whitenoise.android.ui.devices.SignInReviewState
 import dev.ipf.whitenoise.android.ui.devices.fixtureDevice
+import dev.ipf.whitenoise.android.ui.devices.fixtureRoster
 import dev.ipf.whitenoise.android.ui.devices.fixtureRosterState
+import dev.ipf.whitenoise.android.ui.devices.pendingDeviceRemovalAdvice
 import dev.ipf.whitenoise.android.ui.devices.signIn
 import org.junit.Rule
 import org.junit.Test
@@ -150,6 +154,23 @@ class DeviceManagementScreenshotTest : ShotsComposeTest() {
     @Test fun repairDialogLight() {
         show(dark = false) { RepairDeviceLinkDialog(onRepair = {}, onDismiss = {}) }
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/linked_devices_repair_light.png")
+    }
+
+    /** A recent link approved on a different device, on a narrow phone at 200% font size. */
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h720dp-mdpi", fontScale = 2f)
+    fun pendingRemovalLargeFont() {
+        val roster = fixtureRoster()
+        val pending = fixtureDevice("tablet").copy(linkedBySlotIdHex = "laptop")
+        val named = roster.copy(others = listOf(pending, fixtureDevice("laptop", label = "Laptop")))
+        val advice = pendingDeviceRemovalAdvice(named, "tablet", FIXTURE_LINKED_AT + 900)
+        composeRule.setThemedContent(ShotsLook(darkTheme = true, amoled = true)) {
+            PendingDeviceRemovalDialog(advice, onDismiss = {})
+        }
+        val dialog = composeRule.onNode(isDialog())
+        val dialogNode = dialog.fetchSemanticsNode()
+        check(dialogNode.layoutInfo.density.fontScale == 2f) { "Dialog must use 200% font size" }
+        dialog.captureRoboImage("src/test/snapshots/linked_device_pending_removal_large_font.png")
     }
 
     /**
