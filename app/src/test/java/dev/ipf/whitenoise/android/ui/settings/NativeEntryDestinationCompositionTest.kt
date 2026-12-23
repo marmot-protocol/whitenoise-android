@@ -22,6 +22,8 @@ import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupRecipientActions
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupRecipientContent
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessagePerson
+import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientLookupFeedback
+import dev.ipf.whitenoise.android.ui.chats.newchat.recipientLookupActions
 import dev.ipf.whitenoise.android.ui.common.motionBoundsOnScreen
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingAction
 import dev.ipf.whitenoise.android.ui.profile.AddAccountSheetContent
@@ -56,10 +58,8 @@ class NativeEntryDestinationCompositionTest {
                     )
                 },
                 emptyList(),
-                false,
-                false,
-                false,
-                NewGroupRecipientActions({}, {}, {}, {}, {}, {}, { _, _ -> }),
+                RecipientLookupFeedback(),
+                NewGroupRecipientActions({}, {}, {}, {}, recipientLookupActions(), {}, { _, _ -> }),
                 isValidNpub = { true },
             )
         }
@@ -70,10 +70,8 @@ class NativeEntryDestinationCompositionTest {
                 TextFieldState(),
                 emptyList(),
                 emptyList(),
-                false,
-                false,
-                false,
-                NewGroupRecipientActions({}, {}, {}, {}, {}, {}, { _, _ -> }),
+                RecipientLookupFeedback(),
+                NewGroupRecipientActions({}, {}, {}, {}, recipientLookupActions(), {}, { _, _ -> }),
                 isValidNpub = { true },
             )
         }

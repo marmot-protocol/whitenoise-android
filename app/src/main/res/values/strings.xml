@@ -1924,9 +1924,14 @@
     <string name="no_matches">No matches</string>
     <string name="new_message">New message</string>
     <string name="search_people_hint">Name, Nostr address, or npub</string>
-    <string name="user_search_searching">Searching the network…</string>
+    <string name="user_search_directory_name" translatable="false">Vertex</string>
+    <string name="user_search_device_empty">No matches on this device</string>
+    <string name="user_search_directory_action">Search public directory (%1$s)</string>
+    <string name="user_search_directory_searching">Searching %1$s…</string>
+    <string name="user_search_address_searching">Asking %1$s…</string>
+    <string name="user_search_directory_failed">Couldn’t search %1$s. Check your connection.</string>
+    <string name="user_search_device_failed">Couldn’t search this device.</string>
     <string name="user_search_incomplete">Some network results may be missing.</string>
-    <string name="user_search_failed">Couldn’t search the network. Check your connection and try again.</string>
     <string name="user_search_you_follow">You follow</string>
     <string name="user_search_result">Search result</string>
     <string name="user_search_address_unverified">Couldn’t verify this address.</string>

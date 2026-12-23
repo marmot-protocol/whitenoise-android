@@ -63,7 +63,6 @@ class DmCreationDiagnosticsTest {
                             runtimeGeneration = 1,
                             query = "private-query",
                             targetReference = "private-recipient",
-                            retryKey = 0,
                         ),
                         prewarm = {
                             finishPrewarm.await()

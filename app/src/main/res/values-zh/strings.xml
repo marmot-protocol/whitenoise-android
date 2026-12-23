@@ -1599,9 +1599,13 @@
     <string name="no_matches">无匹配结果</string>
     <string name="new_message">新消息</string>
     <string name="search_people_hint">姓名、Nostr 地址或 npub</string>
-    <string name="user_search_searching">正在搜索网络…</string>
+    <string name="user_search_device_empty">此设备上无匹配结果</string>
+    <string name="user_search_directory_action">搜索公共目录（%1$s）</string>
+    <string name="user_search_directory_searching">正在搜索 %1$s…</string>
+    <string name="user_search_address_searching">正在查询 %1$s…</string>
+    <string name="user_search_directory_failed">无法搜索 %1$s。请检查网络连接。</string>
+    <string name="user_search_device_failed">无法搜索此设备。</string>
     <string name="user_search_incomplete">部分网络结果可能缺失。</string>
-    <string name="user_search_failed">无法搜索网络。请检查网络连接后重试。</string>
     <string name="user_search_you_follow">你已关注</string>
     <string name="user_search_result">搜索结果</string>
     <string name="start_chat">开始聊天</string>

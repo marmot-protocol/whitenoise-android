@@ -72,9 +72,9 @@ class ContactPickerScreenshotTest : ShotsComposeTest() {
         assertEquals(1, closes)
     }
 
-    @Test fun failedDirectorySearchShowsTheFailureStatus() {
+    @Test fun failedDeviceSearchShowsTheFailureStatus() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val failure = context.getString(R.string.user_search_failed)
+        val failure = context.getString(R.string.user_search_device_failed)
         setPicker()
         composeRule.onNode(hasSetTextAction()).performTextInput("Unlisted person")
         composeRule.waitUntil(timeoutMillis = 5_000) {

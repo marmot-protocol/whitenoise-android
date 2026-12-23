@@ -16,9 +16,12 @@ import dev.ipf.whitenoise.android.ui.account.StartingAccount
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageActions
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageContent
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessagePerson
-import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientUserSearchState
+import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientLookupFeedback
+import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientLookupProgress
+import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientSearchReach
 import dev.ipf.whitenoise.android.ui.chats.newchat.StartChatErrorUiState
 import dev.ipf.whitenoise.android.ui.chats.newchat.recipientDirectoryMatches
+import dev.ipf.whitenoise.android.ui.chats.newchat.recipientLookupActions
 import dev.ipf.whitenoise.android.ui.chats.newchat.startChatErrorUiState
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
@@ -39,24 +42,66 @@ class NewMessageScreenshotTest : ShotsComposeV2Test() {
 
     @Test fun clearedRestoresShortcuts() = capture("new_message_cleared.png", clearQuery = true)
 
-    /** Local people remain visible while native search is pending. */
+    /** On-device matches come first, with the wider search one tap below them. */
+    @Test fun offersDirectoryLight() {
+        capture("new_message_offer_light.png", lookup = RecipientLookupFeedback(offersDirectory = true))
+    }
+
+    @Test fun offersDirectoryAmoled() =
+        capture(
+            "new_message_offer_amoled.png",
+            dark = true,
+            amoled = true,
+            lookup = RecipientLookupFeedback(offersDirectory = true),
+        )
+
+    /** Nobody on this device: a complete address can go to its own domain or to the directory. */
+    @Test fun addressOfferLight() = addressOffer("new_message_address_offer_light.png")
+
+    @Test fun addressOfferDark() = addressOffer("new_message_address_offer_dark.png", dark = true)
+
+    /** Long labels wrap at 200% text in a right-to-left layout. */
+    @Test fun addressOfferLargeRtl() = addressOffer("new_message_address_offer_large_rtl.png", largeRtl = true)
+
+    private fun addressOffer(
+        file: String,
+        dark: Boolean = false,
+        largeRtl: Boolean = false,
+    ) = capture(
+        file,
+        dark = dark,
+        largeRtl = largeRtl,
+        query = "ada@example.com",
+        people = emptyList(),
+        lookup =
+            RecipientLookupFeedback(
+                offersDirectory = true,
+                offeredDomain = "example.com",
+                finished = RecipientSearchReach.Device,
+            ),
+    )
+
+    /** Local people remain visible while the directory is searched. */
     @Test fun searchingWithLocalPeople() =
         capture(
             "new_message_searching.png",
-            search = RecipientUserSearchState(isSearching = true),
+            lookup = RecipientLookupFeedback(progress = RecipientLookupProgress.Directory),
         )
 
     /** Partial discovery offers explicit retry without losing available people. */
-    @Test fun partial() =
+    @Test fun partial() {
+        capture("new_message_partial.png", lookup = RecipientLookupFeedback(directoryIncomplete = true))
+    }
+
+    /** A failed directory search names the service and offers retry. */
+    @Test fun failed() = capture("new_message_failed.png", lookup = RecipientLookupFeedback(directoryFailed = true))
+
+    @Test fun noMatches() =
         capture(
-            "new_message_partial.png",
-            search = RecipientUserSearchState(isIncomplete = true),
+            "new_message_no_matches.png",
+            people = emptyList(),
+            lookup = RecipientLookupFeedback(finished = RecipientSearchReach.Everywhere),
         )
-
-    /** Failed discovery reports the actual incomplete capability with retry. */
-    @Test fun failed() = capture("new_message_failed.png", search = RecipientUserSearchState(failed = true))
-
-    @Test fun noMatches() = capture("new_message_no_matches.png", people = emptyList())
 
     /** Address lookup does not replace available people with an empty loading page. */
     @Test fun addressPendingLight() =
@@ -64,16 +109,16 @@ class NewMessageScreenshotTest : ShotsComposeV2Test() {
             "new_message_address_pending_light.png",
             query = "ada@example.com",
             people = addressPeople(),
-            resolving = true,
+            lookup = RecipientLookupFeedback(progress = RecipientLookupProgress.Address("example.com")),
         )
 
-    /** Failed address verification retains the directory results and retry. */
+    /** Failed address verification retains the on-device results, retry and the separate wider search. */
     @Test fun addressFailed() =
         capture(
             "new_message_address_failed.png",
             query = "ada@example.com",
             people = addressPeople(),
-            lookupFailed = true,
+            lookup = RecipientLookupFeedback(offersDirectory = true, addressFailed = true),
         )
 
     /** A recipient with no KeyPackage is presented as an invitation with Send invite and Retry. */
@@ -126,7 +171,7 @@ class NewMessageScreenshotTest : ShotsComposeV2Test() {
         capture(
             "new_message_large_rtl_failure.png",
             largeRtl = true,
-            search = RecipientUserSearchState(failed = true),
+            lookup = RecipientLookupFeedback(directoryFailed = true),
         )
 
     private fun capture(
@@ -136,10 +181,8 @@ class NewMessageScreenshotTest : ShotsComposeV2Test() {
         largeRtl: Boolean = false,
         query: String = "Ada",
         people: List<NewMessagePerson> = people(),
-        search: RecipientUserSearchState = RecipientUserSearchState(),
+        lookup: RecipientLookupFeedback = RecipientLookupFeedback(),
         error: StartChatErrorUiState? = null,
-        resolving: Boolean = false,
-        lookupFailed: Boolean = false,
         clearQuery: Boolean = false,
     ) {
         composeRule.setContent {
@@ -147,15 +190,13 @@ class NewMessageScreenshotTest : ShotsComposeV2Test() {
                 NewMessageContent(
                     TextFieldState(query),
                     people,
-                    search,
-                    resolving,
+                    lookup,
                     true,
                     null,
                     error,
-                    NewMessageActions({}, {}, {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {}),
+                    NewMessageActions({}, {}, {}, {}, recipientLookupActions(), {}, {}, { _, _ -> }, { _, _ -> }, {}),
                     isValidNpub = { true },
                     startingAs = StartingAccount("a".repeat(64), "Carol", null, "npub1carol"),
-                    identifierLookupFailed = lookupFailed,
                 )
             }
         }

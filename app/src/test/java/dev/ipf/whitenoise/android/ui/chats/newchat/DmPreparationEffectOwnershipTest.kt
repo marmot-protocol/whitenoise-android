@@ -28,7 +28,7 @@ class DmPreparationEffectOwnershipTest {
         val records = mutableListOf<Map<String, Any>>()
         val interaction = DmCreationInteraction(records::add)
         val coordinator = NewMessageRecipientPreparationCoordinator()
-        val key = mutableStateOf(NewMessageRecipientPreparationKey("a", 1, "q", "p", 0))
+        val key = mutableStateOf(NewMessageRecipientPreparationKey("a", 1, "q", "p"))
         val mounted = mutableStateOf(true)
         var disposed = false
         val heldPrewarm = CompletableDeferred<Unit>()
@@ -47,9 +47,9 @@ class DmPreparationEffectOwnershipTest {
                         .prepare(
                             this,
                             capturedKey,
-                            prewarm = { if (capturedKey.retryKey == 0) heldPrewarm.await() },
+                            prewarm = { if (capturedKey.runtimeGeneration == 1) heldPrewarm.await() },
                             lookup = {
-                                if (capturedKey.retryKey == 0) {
+                                if (capturedKey.runtimeGeneration == 1) {
                                     heldLookup.await()
                                 } else {
                                     NewMessageDirectChatResolution(null, true)
@@ -62,7 +62,7 @@ class DmPreparationEffectOwnershipTest {
         }
         composeRule.runOnIdle {
             assertEquals(2, records.count { it["attempt"] == 0L && it["outcome"] == "start" })
-            key.value = key.value.copy(retryKey = 1)
+            key.value = key.value.copy(runtimeGeneration = 2)
             Snapshot.sendApplyNotifications()
         }
         composeRule.runOnIdle {

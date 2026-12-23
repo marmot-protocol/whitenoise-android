@@ -95,7 +95,11 @@ class NewMessagePresentationTest {
     }
 
     @Test fun noResultsStillOffersContextualInvitation() {
-        show(people = emptyList(), query = TextFieldState("No such person"))
+        show(
+            people = emptyList(),
+            query = TextFieldState("No such person"),
+            lookup = RecipientLookupFeedback(finished = RecipientSearchReach.Everywhere),
+        )
         composeRule.onNodeWithText(context.getString(R.string.no_matches)).assertExists()
         composeRule.onNodeWithText(context.getString(R.string.new_message_invite_friend)).performClick()
         assertEquals(listOf("invite"), calls)
@@ -130,75 +134,90 @@ class NewMessagePresentationTest {
         composeRule.onNodeWithContentDescription(context.getString(R.string.clear)).assertIsNotEnabled()
     }
 
-    /** Partial remote results never remove local matches; retry invokes the real owner's retry boundary. */
+    /** Partial directory results never remove local matches; retry asks the directory again. */
     @Test fun partialSearchRetainsPeopleAndOffersRetry() {
-        show(search = RecipientUserSearchState(isIncomplete = true), query = TextFieldState("Ada"))
+        show(lookup = RecipientLookupFeedback(directoryIncomplete = true), query = TextFieldState("Ada"))
         composeRule.onNodeWithTag("creation.person.${person.accountIdHex}").assertExists()
         composeRule.onNodeWithTag("people.retry").performClick()
-        assertEquals(listOf("retrySearch"), calls)
+        assertEquals(listOf("directory"), calls)
     }
 
-    /** Resolving an identifier is not a completed empty search and never exposes a premature invitation. */
-    @Test fun identifierResolutionDoesNotClaimNoMatches() {
-        show(people = emptyList(), resolving = true, query = TextFieldState("npub1ada"))
+    /** Each action names who receives the query and starts only that lookup. */
+    @Test fun offersNameTheirServiceAndRunSeparately() {
+        show(
+            people = emptyList(),
+            query = TextFieldState("ada@example.com"),
+            lookup =
+                RecipientLookupFeedback(
+                    offersDirectory = true,
+                    offeredDomain = "example.com",
+                    finished = RecipientSearchReach.Device,
+                ),
+        )
+        composeRule.onNodeWithText(context.getString(R.string.user_search_device_empty)).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.new_message_invite_friend)).assertExists()
+        composeRule.onNodeWithText("Look up on example.com").performClick()
+        composeRule.onNodeWithText("Search public directory (Vertex)").performClick()
+        assertEquals(listOf("address", "directory"), calls)
+    }
+
+    /** A running lookup is not a completed empty search and never exposes a premature invitation. */
+    @Test fun runningLookupDoesNotClaimNoMatches() {
+        show(
+            people = emptyList(),
+            query = TextFieldState("Ada"),
+            lookup = RecipientLookupFeedback(progress = RecipientLookupProgress.Directory),
+        )
         composeRule.onNodeWithText(context.getString(R.string.no_matches)).assertDoesNotExist()
-        composeRule.onNodeWithText(context.getString(R.string.user_search_searching)).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.new_message_invite_friend)).assertDoesNotExist()
+        composeRule.onNodeWithText("Searching Vertex…").assertExists()
+        composeRule.onNodeWithTag("people.lookup_cancel").performClick()
+        assertEquals(listOf("cancel"), calls)
     }
 
-    /** Complete addresses still show ordinary directory rows while HTTPS lookup is pending. */
-    @Test fun addressLookupKeepsDirectoryRowActionable() {
-        show(resolving = true, query = TextFieldState("ada@example.com"))
+    /** Known people stay tappable while an address's domain is asked. */
+    @Test fun addressLookupKeepsPersonActionable() {
+        show(
+            query = TextFieldState("ada@example.com"),
+            lookup = RecipientLookupFeedback(progress = RecipientLookupProgress.Address("example.com")),
+        )
         composeRule.onNodeWithTag("creation.person.${person.accountIdHex}").performClick()
-        composeRule.onNodeWithText(context.getString(R.string.user_search_searching)).assertExists()
+        composeRule.onNodeWithText("Asking example.com…").assertExists()
         assertEquals(listOf("person"), calls)
     }
 
-    /** Directory failure copy is not hidden just because the query also has address syntax. */
-    @Test fun addressDirectoryFailureKeepsRowAndRetry() {
-        show(query = TextFieldState("ada@example.com"), search = RecipientUserSearchState(failed = true))
+    /** A directory failure names the service, even when the query is also an address. */
+    @Test fun directoryFailureKeepsRowAndRetry() {
+        show(query = TextFieldState("ada@example.com"), lookup = RecipientLookupFeedback(directoryFailed = true))
         composeRule.onNodeWithTag("creation.person.${person.accountIdHex}").assertExists()
-        composeRule.onNodeWithText(context.getString(R.string.user_search_failed)).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.user_search_directory_failed, "Vertex")).assertExists()
         composeRule.onNodeWithTag("people.retry").performClick()
-        assertEquals(listOf("retrySearch"), calls)
+        assertEquals(listOf("directory"), calls)
     }
 
-    /** A failed HTTPS lookup remains retryable even when ordinary directory matches exist. */
+    /** A failed address lookup retries the address only and leaves the directory a separate choice. */
     @Test fun addressLookupFailureKeepsRowAndRetry() {
-        show(query = TextFieldState("ada@example.com"), lookupFailed = true)
-        composeRule.onNodeWithTag("creation.person.${person.accountIdHex}").assertExists()
-        composeRule.onNodeWithText(context.getString(R.string.user_search_address_unverified)).assertExists()
-        composeRule.onNodeWithTag("people.retry").performClick()
-        assertEquals(listOf("retrySearch"), calls)
-    }
-
-    /** Continuing discovery does not hide retry for an already-failed address lookup. */
-    @Test fun addressLookupRetryRemainsAvailableDuringDiscovery() {
         show(
             query = TextFieldState("ada@example.com"),
-            lookupFailed = true,
-            search = RecipientUserSearchState(isSearching = true),
+            lookup = RecipientLookupFeedback(offersDirectory = true, addressFailed = true),
         )
+        composeRule.onNodeWithTag("creation.person.${person.accountIdHex}").assertExists()
         composeRule.onNodeWithText(context.getString(R.string.user_search_address_unverified)).assertExists()
-        composeRule.onNodeWithTag("people.retry").performClick()
-        assertEquals(listOf("retrySearch"), calls)
+        composeRule.onNodeWithTag("people.lookup.directory").assertExists()
+        composeRule.onNodeWithTag("people.retry_address").performClick()
+        assertEquals(listOf("address"), calls)
     }
 
-    /** An unresolved address offers a deliberate retry without implying it is a valid recipient. */
-    @Test fun unresolvedAddressOffersRetry() {
-        composeRule.setUiOtherContent {
-            NewMessageSearchFeedback(
-                false,
-                false,
-                false,
-                true,
-                false,
-                { calls += "retryAddress" },
-                {},
-                retryableIdentifier = true,
-            )
-        }
-        composeRule.onNodeWithTag("people.retry").performClick()
-        assertEquals(listOf("retryAddress"), calls)
+    /** A failed on-device search has its own retry and still allows the wider search. */
+    @Test fun deviceFailureOffersItsOwnRetry() {
+        show(
+            people = emptyList(),
+            query = TextFieldState("Ada"),
+            lookup = RecipientLookupFeedback(offersDirectory = true, deviceFailed = true),
+        )
+        composeRule.onNodeWithText(context.getString(R.string.user_search_device_failed)).assertExists()
+        composeRule.onNodeWithTag("people.retry_device").performClick()
+        assertEquals(listOf("device"), calls)
     }
 
     /** Native canonical creation recovery shows Open chat and keeps the original diagnostics copy/retry callbacks. */
@@ -241,8 +260,7 @@ class NewMessagePresentationTest {
             NewMessageContent(
                 queryState = TextFieldState("Ada"),
                 people = emptyList(),
-                search = RecipientUserSearchState(failed = true),
-                resolvingIdentifier = false,
+                lookup = RecipientLookupFeedback(directoryFailed = true),
                 connectQrEnabled = true,
                 creatingHex = null,
                 error = null,
@@ -252,7 +270,7 @@ class NewMessagePresentationTest {
                         newGroup = {},
                         scanQr = {},
                         invite = {},
-                        retrySearch = { calls += "retrySearch" },
+                        lookup = recipientLookupActions(searchDirectory = { calls += "directory" }),
                         retryChat = {},
                         pasteRejected = {},
                         person = { _, _ -> },
@@ -266,17 +284,15 @@ class NewMessagePresentationTest {
         val bounds = retry.fetchSemanticsNode().boundsInRoot
         org.junit.Assert.assertTrue(bounds.height >= 48f)
         retry.performClick()
-        assertEquals(listOf("retrySearch"), calls)
+        assertEquals(listOf("directory"), calls)
     }
 
     /** Display fixtures supply no search engine or mutation success; callback tests use the production composables. */
     private fun show(
-        search: RecipientUserSearchState = RecipientUserSearchState(),
+        lookup: RecipientLookupFeedback = RecipientLookupFeedback(),
         people: List<NewMessagePerson> = listOf(NewMessagePerson(person, "npub1ada", null)),
         creating: String? = null,
-        resolving: Boolean = false,
         query: TextFieldState = TextFieldState(),
-        lookupFailed: Boolean = false,
         fontScale: Float = 1f,
         inviteSharing: () -> Boolean = { false },
     ) {
@@ -284,8 +300,7 @@ class NewMessagePresentationTest {
             NewMessageContent(
                 query,
                 people,
-                search,
-                resolving,
+                lookup,
                 true,
                 creating,
                 null,
@@ -294,7 +309,12 @@ class NewMessagePresentationTest {
                     { calls += "group" },
                     { calls += "scan" },
                     { calls += "invite" },
-                    { calls += "retrySearch" },
+                    recipientLookupActions(
+                        searchDirectory = { calls += "directory" },
+                        lookUpAddress = { calls += "address" },
+                        cancel = { calls += "cancel" },
+                        retryDevice = { calls += "device" },
+                    ),
                     { calls += "retryChat" },
                     {},
                     { _, _ -> calls += "person" },
@@ -303,7 +323,6 @@ class NewMessagePresentationTest {
                     agentSettings = { calls += "agent" },
                 ),
                 isValidNpub = { true },
-                identifierLookupFailed = lookupFailed,
                 inviteShareInProgress = inviteSharing(),
             )
         }

@@ -123,12 +123,11 @@ class FriendsOnMarmotScreenshotTest : ShotsComposeTest() {
         NewMessageContent(
             TextFieldState(""),
             rows,
-            RecipientUserSearchState(),
-            resolvingIdentifier = false,
+            RecipientLookupFeedback(),
             connectQrEnabled = true,
             creatingHex = null,
             error = null,
-            actions = NewMessageActions({}, {}, {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {}),
+            actions = NewMessageActions({}, {}, {}, {}, recipientLookupActions(), {}, {}, { _, _ -> }, { _, _ -> }, {}),
             isValidNpub = { true },
             friendsEntry = FriendsOnMarmotEntry(readyCount = 5),
         )

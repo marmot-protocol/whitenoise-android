@@ -1832,9 +1832,13 @@
     <string name="no_matches">Ei osumia</string>
     <string name="new_message">Uusi viesti</string>
     <string name="search_people_hint">Nimi, Nostr-osoite tai npub</string>
-    <string name="user_search_searching">Haetaan verkosta…</string>
+    <string name="user_search_device_empty">Ei osumia tällä laitteella</string>
+    <string name="user_search_directory_action">Hae julkisesta hakemistosta (%1$s)</string>
+    <string name="user_search_directory_searching">Haetaan palvelusta %1$s…</string>
+    <string name="user_search_address_searching">Kysytään osoitteesta %1$s…</string>
+    <string name="user_search_directory_failed">Haku palvelusta %1$s epäonnistui. Tarkista yhteytesi.</string>
+    <string name="user_search_device_failed">Tältä laitteelta ei voitu hakea.</string>
     <string name="user_search_incomplete">Osa verkon tuloksista voi puuttua.</string>
-    <string name="user_search_failed">Verkosta ei voitu hakea. Tarkista yhteys ja yritä uudelleen.</string>
     <string name="user_search_you_follow">Seuraat</string>
     <string name="user_search_result">Hakutulos</string>
     <string name="user_search_address_unverified">Tätä osoitetta ei voitu vahvistaa.</string>

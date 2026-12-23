@@ -396,6 +396,5 @@ class NewMessageSessionTest {
             runtimeGeneration = 1,
             query = target,
             targetReference = target,
-            retryKey = 0,
         )
 }

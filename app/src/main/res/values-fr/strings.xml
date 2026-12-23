@@ -1640,9 +1640,13 @@
     <string name="no_matches">Aucun résultat</string>
     <string name="new_message">Nouveau message</string>
     <string name="search_people_hint">Nom, adresse Nostr ou npub</string>
-    <string name="user_search_searching">Recherche sur le réseau…</string>
+    <string name="user_search_device_empty">Aucun résultat sur cet appareil</string>
+    <string name="user_search_directory_action">Rechercher dans l’annuaire public (%1$s)</string>
+    <string name="user_search_directory_searching">Recherche sur %1$s…</string>
+    <string name="user_search_address_searching">Interrogation de %1$s…</string>
+    <string name="user_search_directory_failed">Impossible d’effectuer la recherche sur %1$s. Vérifiez votre connexion.</string>
+    <string name="user_search_device_failed">Impossible d’effectuer la recherche sur cet appareil.</string>
     <string name="user_search_incomplete">Certains résultats du réseau peuvent manquer.</string>
-    <string name="user_search_failed">Impossible d’effectuer la recherche sur le réseau. Vérifiez votre connexion et réessayez.</string>
     <string name="user_search_you_follow">Vous suivez</string>
     <string name="user_search_result">Résultat de recherche</string>
     <string name="start_chat">Démarrer la discussion</string>
