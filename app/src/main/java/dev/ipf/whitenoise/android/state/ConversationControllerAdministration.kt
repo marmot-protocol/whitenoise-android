@@ -40,6 +40,20 @@ internal fun ConversationController.presentRosterChanged(
     appState.present(title, R.string.toast_group_roster_changed)
 }
 
+/** Keeps a returned but unverifiable member change visible in Details and Members. */
+internal fun ConversationController.presentUnconfirmedRosterChange(
+    @StringRes title: Int,
+    operationCode: String,
+) {
+    val detail = R.string.toast_group_member_change_unconfirmed
+    lastMutationError =
+        ErrorPresentation(
+            message = AppText.Resource(detail),
+            report = "White Noise error report\noperation=$operationCode\nerror=UNCONFIRMED",
+        )
+    appState.present(title, detail)
+}
+
 internal suspend fun ConversationController.resolveCanonicalInviteRefs(
     memberRefs: List<String>,
     diagnostic: DmCreationAttempt? = null,
@@ -216,11 +230,25 @@ internal fun ConversationController.applyManagementSnapshot(
 internal suspend fun ConversationController.refreshRemovalAuthority(
     refresh: Boolean,
     ownsPresentation: () -> Boolean,
+    retrySuperseded: Boolean = false,
 ): Boolean {
     if (!refresh) return true
-    val epoch = mutationPresentation.groupAuthorityEpoch
-    val applied = refreshManagementState()
-    return applied && mutationPresentation.groupAuthorityEpoch != epoch && ownsPresentation()
+    return ownsPresentation() &&
+        run {
+            val epoch = mutationPresentation.groupAuthorityEpoch
+            when (readManagementSnapshot()) {
+                ManagementSnapshotRead.APPLIED ->
+                    mutationPresentation.groupAuthorityEpoch != epoch && ownsPresentation()
+                ManagementSnapshotRead.SUPERSEDED ->
+                    retrySuperseded &&
+                        refreshRemovalAuthority(
+                            refresh = true,
+                            ownsPresentation = ownsPresentation,
+                            retrySuperseded = false,
+                        )
+                ManagementSnapshotRead.UNAVAILABLE -> false
+            }
+        }
 }
 
 /**

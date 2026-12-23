@@ -95,6 +95,7 @@ class StalenessGuardCoverageTest {
         val chats = productionSource("ChatsController.kt")
         val memberFetches = productionSource("ChatsControllerMemberFetches.kt")
         val conversation = productionSource("ConversationController.kt")
+        val managementSnapshot = productionSource("ManagementSnapshotRead.kt")
         val nativePushFallback = productionSource("NativePushFallbackRuntime.kt")
         val directChatResolution = productionSource("DirectChatResolution.kt")
         val timelineSession = productionSource("ConversationTimelineSession.kt")
@@ -231,7 +232,9 @@ class StalenessGuardCoverageTest {
                     ),
                 "ConversationController.kt:performMediaUpload" to
                     listOf("appState.trackInFlightMediaUpload", "currentCoroutineContext().ensureActive()"),
-                "ConversationController.kt:refreshManagementState" to
+                "ConversationControllerGroupManagement.kt:refreshManagementState" to
+                    listOf("readManagementSnapshot() == APPLIED"),
+                "ManagementSnapshotRead.kt:readManagementSnapshot" to
                     listOf("managementStateLifetime.advance", "managementStateLifetime.runIfCurrent"),
                 "ConversationControllerGroupRecovery.kt:runGroupConvergenceEventLoop" to
                     listOf(
@@ -270,6 +273,7 @@ class StalenessGuardCoverageTest {
                     "NotificationDeliveryController.kt" -> notificationDelivery
                     "NativePushFallbackRuntime.kt" -> nativePushFallback
                     "DirectChatResolution.kt" -> directChatResolution
+                    "ManagementSnapshotRead.kt" -> managementSnapshot
                     else -> productionSource(fileName)
                 }
             val body = source.functionSection(functionName)
@@ -445,6 +449,11 @@ class StalenessGuardCoverageTest {
                     "ConversationController.kt",
                     conversation,
                     controllerFunctionSections(conversationControllerFiles()),
+                ) +
+                asyncPublicationCandidates(
+                    "ManagementSnapshotRead.kt",
+                    conversation,
+                    managementSnapshot.functionSections(indentation = ""),
                 ) +
                 asyncPublicationCandidates("ConversationControllerGroupRecovery.kt", groupRecovery) +
                 asyncPublicationCandidates("DirectChatResolution.kt", directChatResolution) +

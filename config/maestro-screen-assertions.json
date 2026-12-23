@@ -2936,6 +2936,25 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+      "symbol": "GroupPendingInviteRow",
+      "bindings": [
+        {
+          "case": "presentation-extra-native-pending-invite-menu",
+          "selector": {
+            "text": "Copy public key"
+          },
+          "scope": "Opening a locally pending invite over the fixture's verified roster shows the public key and removal actions before native handoff.",
+          "entry_assertion": {
+            "text": "Remove"
+          },
+          "opened_by": {
+            "text": "Maestro Carol"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
       "symbol": "GroupMemberListViewButton",
       "bindings": [

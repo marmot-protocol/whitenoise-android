@@ -193,10 +193,7 @@ class FreshSweepCoverageTest {
         val conversationLeave =
             source("state/ConversationControllerGroupManagement.kt").functionBody("leaveGroup")
         val invite =
-            source.section(
-                "suspend fun ConversationController.inviteMembers",
-                "suspend fun ConversationController.removeMember",
-            )
+            source("state/ConversationControllerMembership.kt").functionBody("inviteMembers")
 
         assertTrue(chatListLeave.contains("withContext(NonCancellable)"))
         assertTrue(conversationLeave.contains("leaveWithRoster("))
@@ -204,7 +201,7 @@ class FreshSweepCoverageTest {
         val legacyLeave = "leaveAsAdmin(account, group.groupIdHex) { demoteThenLeave(account, onDemoted) }"
         assertTrue(adminLeave.contains(legacyLeave))
         val resolver =
-            source.section(
+            source("state/ConversationControllerAdministration.kt").section(
                 "suspend fun ConversationController.resolveCanonicalInviteRefs",
                 "fun ConversationController.presentAdminCommitOutcome",
             )
@@ -215,16 +212,13 @@ class FreshSweepCoverageTest {
         assertTrue(resolver.contains("diagnostic?.failed(DmCreationPhase.RECIPIENTS, throwable)"))
         assertTrue(resolver.contains("throwable.rethrowIfCancellation()"))
         assertTrue(resolver.contains("recordMutationFailure("))
-        assertTrue(
-            invite.contains(
-                "resolveCanonicalInviteRefs(memberRefs, diagnostic, resolve) ?: " +
-                    "return@runIfIdle false",
-            ),
-        )
-        assertTrue(
-            invite.contains("resolveCanonicalInviteRefs(initialAdminRefs, diagnostic, resolve) ?: return@track false"),
-        )
-        val adminResolution = invite.indexOf("resolveCanonicalInviteRefs(initialAdminRefs, diagnostic, resolve)")
+        val inviteFlow = invite.replace(Regex("\\s+"), " ")
+        val rejectedRecipients =
+            "resolveCanonicalInviteRefs(memberRefs, diagnostic, resolve) ?: return@traceInvitation false"
+        assertTrue(rejectedRecipients in inviteFlow)
+        val adminResolutionCall = "resolveCanonicalInviteRefs(initialAdminRefs, diagnostic, resolve)"
+        assertTrue("$adminResolutionCall ?: return@track GroupRosterChangeResult(listOf(false))" in inviteFlow)
+        val adminResolution = invite.indexOf(adminResolutionCall)
         val recipientSuccess = "DmCreationPhase.RECIPIENTS, DmCreationOutcome.SUCCESS"
         val acceptedRecipients = invite.indexOf(recipientSuccess, adminResolution)
         assertTrue(adminResolution >= 0)

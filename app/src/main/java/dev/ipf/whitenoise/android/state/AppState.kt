@@ -665,8 +665,7 @@ class WhiteNoiseAppState private constructor(
     /** Publishes a runtime, invalidates obsolete permission work, and seeds synchronization for retained accounts. */
     private fun publishMarmotRuntime(runtime: AppMarmotRuntime) {
         if (marmotRuntime !== runtime) {
-            profileSave.clear()
-            profileGroupInvites.clear()
+            clearTransientProfileAndRosterActions()
             AvatarImageLoader.clearStoredAvatars()
             network.invalidateRelayHealth()
         }
@@ -684,8 +683,7 @@ class WhiteNoiseAppState private constructor(
     /** Clears only the runtime that failed and immediately fences its permission callbacks. */
     private fun clearMarmotRuntime(runtime: AppMarmotRuntime) {
         if (marmotRuntime !== runtime) return
-        profileSave.clear()
-        profileGroupInvites.clear()
+        clearTransientProfileAndRosterActions()
         chatMuteOwner.upgrades.endBootstrap()
         StartupDiagnostics.unbindNative(runtime.marmot)
         HistoryBackupConditions.detach(runtime.marmot)
@@ -1390,6 +1388,7 @@ class WhiteNoiseAppState private constructor(
 
     /** App-wide progress for the Add to groups flow. */
     internal val profileGroupInvites = ProfileGroupInvites(mutationsScope)
+    internal val groupRosterChanges = GroupRosterChangeQueue()
     internal val draftWriter =
         CoalescingMessageDraftWriter(
             scope = mutationsScope,
@@ -2136,8 +2135,7 @@ class WhiteNoiseAppState private constructor(
     /** Retires observation tickets whenever destructive recovery replaces the runtime generation. */
     private fun applyDestructiveWipeRuntimeState(state: DestructiveAccountWipeRuntimeState) {
         if (runtimeGeneration != state.runtimeGeneration) {
-            profileSave.clear()
-            profileGroupInvites.clear()
+            clearTransientProfileAndRosterActions()
             AvatarImageLoader.clearStoredAvatars()
             shortcutSwitchWarmCache.clear()
             actionColors.clear()
@@ -3290,8 +3288,7 @@ class WhiteNoiseAppState private constructor(
      */
     internal fun clearCrossAccountCaches(interactiveSwitch: Boolean = false) {
         assertMainThread { "clearCrossAccountCaches" }
-        profileSave.clear()
-        profileGroupInvites.clear()
+        clearTransientProfileAndRosterActions()
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .resetForAccount()
         // Revoke decrypted speech and voice playback before another identity can use controls.
