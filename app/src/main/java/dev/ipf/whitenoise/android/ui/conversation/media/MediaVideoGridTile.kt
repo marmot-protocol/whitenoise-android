@@ -99,7 +99,7 @@ internal fun MediaVideoGridTile(
         when {
             // The reader's own clip still held in memory for its upload is on the device whatever its file did.
             load.retainedPlaintextOnEntry -> onTap()
-            load.isLocalReady(localFile) && !retry ->
+            load.tapOpensLocally(localFile) && !retry ->
                 tapScope.launch {
                     reopenGridTileVideo(localFile, controller, messageIdHex, attachmentIndex, load, onTap) {
                         localFile = null

@@ -410,6 +410,7 @@ class ConversationPeerKeyWarningScreenshotTest : ShotsComposeTest() {
                                     inviterName = "Nico",
                                     mutationInFlight = false,
                                     keyCheck = rememberInviteKeyCheck(fixture.appState, controller()),
+                                    retryKeys = fixture.appState.peerKeyChanges::invalidate,
                                     onAccept = { error("A blocked fixture invitation cannot be accepted") },
                                     onDecline = {},
                                 )

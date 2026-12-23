@@ -28,6 +28,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.SupportContact
 import dev.ipf.whitenoise.android.ui.conversation.InvitationActions
+import dev.ipf.whitenoise.android.ui.conversation.InviteKeyCheck
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -123,6 +124,8 @@ private fun OfficialAccountIndicatorsFixture() {
             mutationInFlight = false,
             onAccept = {},
             onDecline = {},
+            keyCheck = InviteKeyCheck.CLEAR,
+            retryKeys = {},
             inviterAccountId = SupportContact.NPUB,
         )
         InvitationActions(
@@ -130,6 +133,8 @@ private fun OfficialAccountIndicatorsFixture() {
             mutationInFlight = false,
             onAccept = {},
             onDecline = {},
+            keyCheck = InviteKeyCheck.CLEAR,
+            retryKeys = {},
             inviterAccountId = "a".repeat(64),
             inviterNip05 = "help@whitenoise-support.com",
         )

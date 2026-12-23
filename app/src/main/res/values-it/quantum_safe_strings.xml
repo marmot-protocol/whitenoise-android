@@ -20,11 +20,15 @@
     <string name="key_package_previous_key">Chiave precedente</string>
     <string name="key_package_d_tag">Tag d</string>
     <string name="key_package_quantum_safe_key">Chiave a sicurezza quantistica</string>
+    <string name="chat_encryption">Crittografia della chat</string>
+    <string name="chat_encryption_loading">Caricamento…</string>
+    <string name="chat_encryption_status_unavailable">Stato non disponibile</string>
     <string name="chat_encryption_quantum_safe_title">Crittografia a sicurezza quantistica</string>
     <string name="chat_encryption_upgrading_title">Aggiornamento alla sicurezza quantistica…</string>
     <string name="chat_encryption_upgrading_subtitle">In attesa della chat aggiornata.</string>
     <string name="chat_encryption_unavailable_title">Aggiornamento a sicurezza quantistica non disponibile</string>
     <string name="chat_encryption_not_received_subtitle">La chat aggiornata non è arrivata.</string>
+    <string name="required_components_detail">Ciò che questa chat si aspetta che l’app di ogni membro supporti. Non indica quale crittografia è in uso.</string>
     <string name="mls_component_unknown">Sconosciuto</string>
     <string name="explanation_settings_quantum_safe_badge">Mostra se questo dispositivo ha un pacchetto chiavi a sicurezza quantistica pubblicato.</string>
     <string name="explanation_relays_key_package_quantum_safe_key">Impronta della chiave a sicurezza quantistica dell’account inclusa in questo pacchetto chiavi.</string>

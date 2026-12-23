@@ -20,11 +20,15 @@
     <string name="key_package_previous_key">Previous key</string>
     <string name="key_package_d_tag">d-tag</string>
     <string name="key_package_quantum_safe_key">Quantum-safe key</string>
+    <string name="chat_encryption">Chat encryption</string>
+    <string name="chat_encryption_loading">Loading…</string>
+    <string name="chat_encryption_status_unavailable">Status unavailable</string>
     <string name="chat_encryption_quantum_safe_title">Quantum-safe encryption</string>
     <string name="chat_encryption_upgrading_title">Upgrading to quantum-safe…</string>
     <string name="chat_encryption_upgrading_subtitle">Waiting for the upgraded chat to arrive.</string>
     <string name="chat_encryption_unavailable_title">Quantum-safe upgrade unavailable</string>
     <string name="chat_encryption_not_received_subtitle">The upgraded chat didn’t arrive.</string>
+    <string name="required_components_detail">What this chat expects everyone’s app to support. This doesn’t show which encryption is in use.</string>
     <string name="mls_component_unknown">Unknown</string>
     <string name="explanation_settings_quantum_safe_badge">Shows whether this device has a published quantum-safe key package.</string>
     <string name="explanation_relays_key_package_quantum_safe_key">Fingerprint of the account quantum-safe key carried by this key package.</string>
