@@ -116,7 +116,13 @@
     <string name="device_detail_remove_detail">Rimuove questo dispositivo dai dispositivi collegati e da ogni chat. L’account viene disconnesso lì.</string>
     <string name="device_detail_remove_confirm">Rimuovere %1$s? Il dispositivo verrà scollegato e uscirà dall’account. Gli altri dispositivi lo rimuoveranno dalle chat dove possibile.</string>
     <string name="device_action_busy">I tuoi dispositivi stanno ancora applicando una modifica precedente. Riprova tra un momento.</string>
-    <string name="device_action_link_pending">Questo dispositivo è ancora in fase di collegamento. Attendi il termine del collegamento, poi rimuovilo.</string>
+    <string name="device_action_link_pending">Non puoi ancora rimuovere il dispositivo</string>
+    <string name="device_link_pending_approver_here">Tieni White Noise aperto e resta online. Questo dispositivo ha approvato il collegamento.</string>
+    <string name="device_link_pending_approver_named">Apri White Noise e resta online su %1$s, che ha approvato il collegamento.</string>
+    <string name="device_link_pending_approver_unknown">Non si sa quale dispositivo abbia approvato il collegamento. Al termine, rimuovi il dispositivo in sospeso.</string>
+    <string name="device_link_pending_cleanup_window">I collegamenti incompleti possono essere cancellati circa un\'ora dopo l\'avvio.</string>
+    <string name="device_link_pending_next_step">Al termine del collegamento, rimuovi il dispositivo che stai collegando. Se il collegamento viene cancellato, collega di nuovo il dispositivo.</string>
+    <string name="device_repair_busy">I tuoi dispositivi stanno ancora applicando una modifica precedente. Riprova più tardi.</string>
     <string name="device_action_failed">Impossibile modificare questo dispositivo</string>
     <string name="devices_closed_chats">Chat non condivise con i dispositivi collegati: %1$d</string>
     <string name="devices_closed_chats_detail">Queste chat non possono ancora accogliere un altro dispositivo di questo account. Un amministratore può attivarlo nei dettagli della chat. Zero non significa che ogni dispositivo abbia raggiunto ogni chat.</string>
