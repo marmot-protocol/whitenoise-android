@@ -304,6 +304,7 @@ class ChatsScreenUnreadReadLifetimeTest {
         rule.onNodeWithTag("chat.row.$ACTION_SURVIVOR").assertExists()
     }
 
+    /** A failed unread read offers Retry on the scrolled empty page and still allows a pull to clear the filter. */
     @Test
     @Config(qualifiers = "en-w240dp-h300dp-mdpi")
     fun mountedUnreadRetryAllowsPullAfterScrolledEmptyState() {
@@ -613,6 +614,7 @@ class ChatsScreenUnreadReadLifetimeTest {
 
     private enum class Exit { Pill, Pull, Accessibility }
 
+    /** Shows the production chat list over [model] until the test unmounts it. */
     private fun mount(
         model: OffWindowActionFixture,
         folderId: String? = null,

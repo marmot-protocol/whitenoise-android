@@ -80,7 +80,7 @@ class ChatsScreenSelectionActionsCoverageTest {
         assertTrue(
             "the library names and opens archived and off-window chats, which the account index includes",
             "rememberLibraryChats(controller, libraryEntries)" in source &&
-                "LibraryViewerNavigation(searchNavigationOwner, ::openSearchSource)" in source &&
+                "LibraryViewerNavigation(presentedSearchOwner, ::openSearchSource)" in source &&
                 "controller.items + controller.archivedItems" in session &&
                 "controller.resolveChatListActionItem(group, owner)" in session,
         )
@@ -298,7 +298,7 @@ class ChatsScreenSelectionActionsCoverageTest {
                 end = "\n\n    fun otherSheetOpen(): Boolean",
             )
         listOf(
-            "globalSearchState:",
+            "currentSearch:",
             "onGlobalSearchStateChange:",
             // Keyed by the viewport's owner — account, runtime generation and list variant — so a
             // retained frame cannot carry one account's position into another's list.
@@ -315,7 +315,7 @@ class ChatsScreenSelectionActionsCoverageTest {
         )
         assertTrue(
             "global search must be shell-owned so the editor swap does not reset it",
-            "globalSearchState = scopedGlobalSearchState" in mainShellSource().readText(),
+            "currentSearch = globalSearch.scopedState" in mainShellSource().readText(),
         )
         assertTrue(
             "folder filter must be parent-owned so the editor swap does not reset it",

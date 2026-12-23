@@ -34,6 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Native ListItem and the real ChatListRow must share one tap/hold/range owner without fall-through. */
 @RunWith(RobolectricTestRunner::class)
@@ -48,6 +49,7 @@ class ChatRowPortGestureTest {
     private val visible = mutableStateOf(true)
     private val swipeSettings = mutableStateOf(SwipePreferenceState())
     private val swipes = mutableListOf<SwipeAction>()
+    private var listScope = AtomicBoolean(true)
     private val heldMenu = mutableStateOf(false)
 
     /** A physical tap opens exactly once, through the native ListItem callback. */
@@ -74,6 +76,53 @@ class ChatRowPortGestureTest {
     /** Range drag survives the actual row recomposing from normal mode to active selection during the gesture. */
     @Test fun verticalHoldDragKeepsItsOwnerThroughSelectionRecomposition() {
         verifyVerticalHold()
+    }
+
+    /** A swipe that started before the list's search or filter changed is refused, and the next one is not (#5951). */
+    @Test fun swipeKeepsTheListGuardItStartedUnder() {
+        swipeSettings.value = SwipePreferenceState(chatRight = SwipeAction.PinUnpin)
+        render()
+        row().performTouchInput {
+            down(center)
+            moveBy(Offset(110f, 0f))
+        }
+        listScope.set(false)
+        listScope = AtomicBoolean(true)
+        row().performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertTrue(swipes.isEmpty())
+
+        row().performTouchInput {
+            down(center)
+            moveBy(Offset(110f, 0f))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(SwipeAction.PinUnpin), swipes)
+    }
+
+    /** A row grabbed again while it still springs back from a refused swipe starts a new swipe (#5951). */
+    @Test fun aNewSwipeCountsBeforeTheRefusedOneSettles() {
+        swipeSettings.value = SwipePreferenceState(chatRight = SwipeAction.PinUnpin)
+        render()
+        composeRule.mainClock.autoAdvance = false
+        row().performTouchInput {
+            down(center)
+            moveBy(Offset(110f, 0f))
+        }
+        listScope.set(false)
+        listScope = AtomicBoolean(true)
+        row().performTouchInput { up() }
+        assertTrue(swipes.isEmpty())
+
+        row().performTouchInput {
+            down(center)
+            moveBy(Offset(110f, 0f))
+            up()
+        }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertEquals(listOf(SwipeAction.PinUnpin), swipes)
     }
 
     /** An enabled ancestor swipe must not cancel the child when the menu opens or range selection begins. */
@@ -370,6 +419,7 @@ class ChatRowPortGestureTest {
                                 hasUnread = item.effectiveHasUnread(null),
                                 isMuted = item.engineMuted(),
                                 isPinned = item.pinned(),
+                                gestureScope = { listScope },
                                 onCommit = { swipes.add(it) },
                             ) {
                                 ChatListRow(

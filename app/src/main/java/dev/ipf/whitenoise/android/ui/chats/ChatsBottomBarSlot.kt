@@ -216,7 +216,9 @@ internal fun ChatsBottomBarSlot(
 private fun startCompleteSelectAll(inputs: ChatListSelectionBarInputs) {
     val target = inputs.completeSelectAllScope ?: return
     val controller = inputs.screen.controller
-    val owner = controller.captureChatListActionOwner { inputs.screen.actionScope.get() } ?: return
+    val listInputs = inputs.screen.chatListActions.currentInputs()
+    val actionScope = listInputs.actionScope
+    val owner = controller.captureChatListActionOwner { actionScope.get() } ?: return
     val selectedChatIds = inputs.selection.selectedChatIds
     var completeSelection by inputs.selection.completeSelection
     val pending = ChatListCompleteSelection(target, resolved = false)
