@@ -65,6 +65,20 @@ class ShellChatOpenFrameContractTest {
         }
     }
 
+    /** Member details load in the background after the list appears, often while the first chat is being tapped. */
+    @Test
+    fun membersLoadingWithoutARowChangeDoesNotComposeTheListAgain() {
+        shell.withMountedShell(mutableStateOf(360.dp), messageFixture()) { fixture, _ ->
+            val controller = requireNotNull(fixture.appState.chatsController)
+            val runs =
+                composableRuns {
+                    composeRule.runOnIdle { controller.memberSnapshotsRevision += 1L }
+                    composeRule.waitForIdle()
+                }
+            assertEquals(emptyList<String>(), runs.filter { it in LIST_PARTS })
+        }
+    }
+
     /** Beside the list, each open hands over from the chat on screen, not from the one open when the list composed. */
     @Config(qualifiers = "en-w1280dp-h800dp-mdpi")
     @Test
