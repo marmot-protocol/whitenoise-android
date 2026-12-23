@@ -449,13 +449,7 @@ internal class MediaDownloadIntegrationFixture(
                     } else {
                         explicitDemands.incrementAndGet()
                         onExplicitDemand()
-                        // Match pinned MDK controls.rs: ordinary explicit promotion refuses persisted SIZE_LIMIT rows.
-                        if (
-                            nativePhases[key] == AttachmentTransferStateFfi.POLICY_BLOCKED &&
-                            nativePolicyBlockReasons[key] == PolicyBlockReasonFfi.SIZE_LIMIT
-                        ) {
-                            return@newProxyInstance key
-                        }
+                        // As in MarmotKit 0.25.0, explicit promotion also admits an automatic SIZE_LIMIT block.
                         nativePhases.remove(key)
                         nativePolicyBlockReasons.remove(key)
                     }

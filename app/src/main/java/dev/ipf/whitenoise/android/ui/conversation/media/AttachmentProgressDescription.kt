@@ -47,6 +47,7 @@ internal fun nativeProgressDescription(
         else -> nativePhaseOrActiveDescription(progress, host, untrustedSenderBlocked, policyBlockReason)
     }
 
+/** Describes the live native phase, or the host's active transfer when MDK reports no phase. */
 @Composable
 private fun nativePhaseOrActiveDescription(
     progress: NativeAttachmentProgress?,
@@ -101,6 +102,7 @@ private fun compactCancellationMetadata(cancellationState: AttachmentCancellatio
         AttachmentCancellationState.None -> null
     }
 
+/** Builds compact file-card metadata from host transfer state, preferring an actionable policy-block label. */
 @Composable
 @Suppress("LongParameterList")
 private fun compactHostFileMetadata(
@@ -127,6 +129,7 @@ private fun compactHostFileMetadata(
             progress?.let { compactActiveProgressLabel(it) } ?: stringResource(R.string.media_downloading)
     }
 
+/** Builds compact file-card metadata for a retained automatic policy block, or null when none applies. */
 @Composable
 private fun compactRetainedFileMetadata(
     progress: NativeAttachmentProgress?,

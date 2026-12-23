@@ -3,12 +3,11 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AttachmentLocalTargetFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.MarmotInterface
-import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import dev.ipf.whitenoise.android.media.sandbox.MediaRefusalLedger
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
 
-private val NATIVE_TRANSFER_DELIBERATE_RETRY_STATES =
+private val DELIBERATE_RETRY_STATES =
     setOf(
         AttachmentTransferStateFfi.FAILED,
         AttachmentTransferStateFfi.CANCELLED,
@@ -23,15 +22,11 @@ private val NATIVE_TRANSFER_DELIBERATE_RETRY_STATES =
 
 /**
  * True when MDK requires `downloadAttachmentAgain` (deliberate user recovery) rather than `requestExplicitAttachment`:
- * terminal/cancelled/removed/storage-parked transfers, and persisted automatic `POLICY_BLOCKED(SIZE_LIMIT)` rows whose
- * `size_blocked_max` restriction ordinary explicit promotion refuses to clear.
+ * terminal, cancelled, removed and storage-parked transfers. Since MarmotKit 0.25.0 an automatic
+ * `POLICY_BLOCKED(SIZE_LIMIT)` row is promoted by an ordinary explicit request, and an explicit download past MDK's
+ * hard size ceiling reports `FAILED`.
  */
-internal fun isDeliberateRetryTransferState(
-    state: AttachmentTransferStateFfi,
-    policyBlockReason: PolicyBlockReasonFfi? = null,
-): Boolean =
-    state in NATIVE_TRANSFER_DELIBERATE_RETRY_STATES ||
-        (state == AttachmentTransferStateFfi.POLICY_BLOCKED && policyBlockReason == PolicyBlockReasonFfi.SIZE_LIMIT)
+internal fun isDeliberateRetryTransferState(state: AttachmentTransferStateFfi) = state in DELIBERATE_RETRY_STATES
 
 /** Host action intent; observing or joining native work never authorizes a retry-budget reset. */
 internal enum class AttachmentDemandIntent {
@@ -123,7 +118,6 @@ internal suspend fun MarmotInterface.requestNativeInteractiveAttachmentOutcome(
                     .also { admittedOutcome = it }
                     .state
             },
-            currentPolicyBlockReason = snapshot.policyBlockReason,
         )
     return admittedOutcome ?: state?.let { NativeTransferOutcome(it, snapshot.policyBlockReason) }
 }
@@ -158,29 +152,21 @@ private suspend fun MarmotInterface.nativeDemandAdmissionOutcome(
  * Separates joining current demand from a deliberate retry of terminal work.
  * The caller must supply retry permission from a deliberate user action, not
  * infer that permission from an Android worker's attempt count or native state.
- * A persisted automatic `POLICY_BLOCKED(SIZE_LIMIT)` row is cleared via [retryTerminal]
- * (`downloadAttachmentAgain`) for both explicit [AttachmentDemandIntent.Join] and
- * [AttachmentDemandIntent.Retry] taps so a tap before idle probing settles still downloads
- * in one tap, while background [AttachmentDemandIntent.Observe] leaves it untouched.
+ * Automatic policy blocks, `SIZE_LIMIT` included, are promoted through [requestExplicit] on a `Join` or `Retry` tap,
+ * while background [AttachmentDemandIntent.Observe] leaves them untouched.
  */
 internal suspend fun requestInteractiveAttachmentDemand(
     current: AttachmentTransferStateFfi,
     demandIntent: AttachmentDemandIntent,
     requestExplicit: suspend () -> AttachmentTransferStateFfi?,
     retryTerminal: suspend () -> AttachmentTransferStateFfi?,
-    currentPolicyBlockReason: PolicyBlockReasonFfi? = null,
-): AttachmentTransferStateFfi? {
-    val automaticSizeBlocked =
-        current == AttachmentTransferStateFfi.POLICY_BLOCKED &&
-            currentPolicyBlockReason == PolicyBlockReasonFfi.SIZE_LIMIT
-    return when {
+): AttachmentTransferStateFfi? =
+    when {
         demandIntent == AttachmentDemandIntent.Observe && current != AttachmentTransferStateFfi.NOT_REQUESTED -> current
-        automaticSizeBlocked -> retryTerminal()
         demandIntent != AttachmentDemandIntent.Retry && isDeliberateRetryTransferState(current) -> current
         isDeliberateRetryTransferState(current) -> retryTerminal()
         else -> requestExplicit()
     }
-}
 
 /**
  * Runs [acquire]. When MDK refused it by policy or never admitted it, and the user tapped the attachment, runs it once

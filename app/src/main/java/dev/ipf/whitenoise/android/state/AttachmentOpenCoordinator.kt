@@ -99,6 +99,16 @@ internal class AttachmentOpenCoordinator(
         return intentStore.hasDownloadIntent(request)
     }
 
+    /**
+     * Retires an in-place download that ended in a terminal transfer failure for the visible destination, so only a
+     * new tap arms it again. Mounted download effects re-read the cleared intent through [revision].
+     */
+    suspend fun retireFailedDownload(request: AttachmentTransferRequest) {
+        val openRequest = openRequest(request) ?: return
+        val retired = withContext(persistence) { intentStore.consumeDownloadIntent(openRequest) }
+        if (retired) withContext(Dispatchers.Main.immediate) { revision += 1 }
+    }
+
     /** Retires a finished in-place download exactly once. */
     suspend fun consumeDownload(request: AttachmentOpenRequest): Boolean {
         val consumed = withContext(persistence) { intentStore.consumeDownloadIntent(request) }

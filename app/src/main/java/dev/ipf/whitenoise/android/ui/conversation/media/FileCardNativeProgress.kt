@@ -78,14 +78,12 @@ internal data class FileCardTarget(
 internal data class FileCardPolicyState(
     val untrustedSenderBlocked: Boolean,
     val retainedPolicyBlockReason: PolicyBlockReasonFfi?,
-    val effectivePolicyBlockReason: PolicyBlockReasonFfi?,
 )
 
-/** Resolves sender trust, retained refusal reason, and effective actionable policy block for one file card. */
+/** Resolves sender trust and the retained automatic refusal reason for one file card. */
 @Composable
 internal fun rememberFileCardPolicyState(
     target: FileCardTarget,
-    nativeProgress: NativeAttachmentProgress?,
     transferState: AttachmentTransferState,
 ): FileCardPolicyState {
     val untrustedSenderBlocked = target.controller.isUntrustedRemoteSender(target.mine, target.senderKey)
@@ -97,9 +95,7 @@ internal fun rememberFileCardPolicyState(
             target.reference,
             transferState,
         )
-    val effectiveReason =
-        effectiveFilePolicyBlock(nativeProgress, transferState, untrustedSenderBlocked, retainedReason)
-    return FileCardPolicyState(untrustedSenderBlocked, retainedReason, effectiveReason)
+    return FileCardPolicyState(untrustedSenderBlocked, retainedReason)
 }
 
 /** Reconciles file-card availability whenever [cacheRevision] advances after first-frame resolution. */

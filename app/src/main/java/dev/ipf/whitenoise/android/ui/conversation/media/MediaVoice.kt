@@ -141,7 +141,7 @@ internal data class VoiceAttachmentMaterializationRequest(
     val attachmentIndex: Int,
     val reference: MediaAttachmentReferenceFfi,
     val mine: Boolean,
-    val priority: AttachmentDownloadPriority,
+    val priority: AttachmentDownloadPriority = AttachmentDownloadPriority.Interactive,
 )
 
 internal fun voicePlaybackKey(
@@ -249,7 +249,6 @@ internal fun MediaVoiceBubble(
             attachmentIndex = attachmentIndex,
             reference = reference,
             mine = mine,
-            priority = AttachmentDownloadPriority.Interactive,
         )
     var reloadToken by remember(pillKey, epoch) { mutableIntStateOf(0) }
     val voiceTransfer =
@@ -263,7 +262,6 @@ internal fun MediaVoiceBubble(
             hasLocal,
         ) { reloadToken++ }
     storageReadmissionEffect(controller, messageIdHex, attachmentIndex, parked = failed && storageFailed) {
-        voiceTransfer.clearPolicyBlock()
         failed = false
         storageFailed = false
         reloadToken++
@@ -346,10 +344,7 @@ internal fun MediaVoiceBubble(
         deferLocalMaterialization =
             voiceReadyDeferred || (waitingForAvailability && !materializationIntent.readerRequested),
         onLoadingChanged = { loading = it },
-        onSucceeded = {
-            voiceTransfer.clearPolicyBlock()
-            failed = false
-        },
+        onSucceeded = { failed = false },
         onFailed = { cause ->
             Log.w("MediaVoiceBubble", "voice_auto_materialize_failed")
             markFailed(cause)

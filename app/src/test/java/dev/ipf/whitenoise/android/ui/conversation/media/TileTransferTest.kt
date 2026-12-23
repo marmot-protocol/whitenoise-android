@@ -419,9 +419,9 @@ class TileTransferTest {
         assertFalse("available attachments must never show policy block", available.visible)
     }
 
-    /** Size-limit routes calm one-tap download via deliberate retry across visual tiles and voice actions. */
+    /** Size-limit routes calm one-tap download via explicit promotion across visual tiles and voice actions. */
     @Test
-    fun sizeLimitRoutesViaDeliberateRecoveryOnTileAndVoice() {
+    fun sizeLimitRoutesViaExplicitDownloadOnTileAndVoice() {
         val sizeBlocked =
             TileTransfer(
                 state = AttachmentTransferState.Remote,
@@ -432,7 +432,7 @@ class TileTransferTest {
                 onCancel = {},
             )
         assertTrue(sizeBlocked.visible && sizeBlocked.policyBlocked && !sizeBlocked.failed)
-        assertTrue("SIZE_LIMIT must use deliberate recovery", sizeBlocked.needsDeliberateRetry)
+        assertFalse("SIZE_LIMIT must promote explicitly, not download again", sizeBlocked.needsDeliberateRetry)
         var tileDownloads = 0
         var tileRetries = 0
         var voiceDownloads = 0
@@ -459,12 +459,12 @@ class TileTransferTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText(string(R.string.media_download_large_file)).assertExists()
         composeRule.onNodeWithContentDescription(string(R.string.media_download_size_limit)).performClick()
-        assertEquals(0, tileDownloads)
-        assertEquals(1, tileRetries)
+        assertEquals(1, tileDownloads)
+        assertEquals(0, tileRetries)
         assertEquals(string(R.string.media_download_size_limit), voiceDescription)
         voiceActionHandler!!.invoke()
-        assertEquals(0, voiceDownloads)
-        assertEquals(1, voiceRetries)
+        assertEquals(1, voiceDownloads)
+        assertEquals(0, voiceRetries)
     }
 
     /** File cards surface untrusted-host metadata and accessible descriptions calmly without Retry styling. */

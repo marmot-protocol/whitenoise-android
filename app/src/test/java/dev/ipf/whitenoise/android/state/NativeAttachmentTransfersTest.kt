@@ -371,6 +371,7 @@ class NativeAttachmentTransfersTest {
         assertTrue(failed)
     }
 
+    /** Builds one native status with an optional typed policy-block reason. */
     private fun status(
         state: AttachmentTransferStateFfi,
         policyBlockReason: PolicyBlockReasonFfi? = null,

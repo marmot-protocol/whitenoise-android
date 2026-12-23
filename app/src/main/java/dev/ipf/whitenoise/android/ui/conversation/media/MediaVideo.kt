@@ -333,7 +333,7 @@ internal data class VideoTileBinding(
 }
 
 /** Snapshot of local disk, MDK-retained, and pending-upload availability for one video tile. */
-private data class VideoTileAvailability(
+internal data class VideoTileAvailability(
     val hasLocalFile: Boolean,
     val cachedPlaintextOnEntry: Boolean,
     val retainedPlaintextOnEntry: Boolean,
@@ -584,37 +584,6 @@ private fun rememberVideoIntentAndTransfer(
         intentState = intentState,
         transfer = transfer,
         policySettled = appliedPolicy == policyAllowsMaterialization,
-    )
-}
-
-/** Observes video tile transfer state and clears stale policy-block reasons once local, cancelled, or readmitted. */
-@Suppress("LongParameterList")
-@Composable
-private fun rememberVideoTileTransfer(
-    binding: VideoTileBinding,
-    state: VideoTileState,
-    availability: VideoTileAvailability,
-    cancelledByReader: Boolean,
-    intentState: MutableState<AttachmentMaterializationIntent>,
-    policyAllowsMaterialization: Boolean,
-): TileTransfer {
-    val startDownload = intentState.value.shouldMaterialize
-    val hasLocal =
-        availability.hasLocalFile || availability.cachedPlaintextOnEntry || availability.retainedPlaintextOnEntry
-    videoPermissionRecoveryEffect(binding, state, intentState, policyAllowsMaterialization, hasLocal, cancelledByReader)
-    return rememberTileTransfer(
-        controller = binding.controller,
-        messageIdHex = binding.messageIdHex,
-        attachmentIndex = binding.attachmentIndex,
-        reference = binding.reference,
-        mine = binding.mine,
-        suppressed = cancelledByReader,
-        observeNative = startDownload,
-        failedLocally = state.failed && !availability.hasLocalFile && !state.loading,
-        storageBlockedLocally = state.storageFailed && state.failed && !availability.hasLocalFile && !state.loading,
-        idleRemoteReady = availability.isIdleRemoteReady(startDownload),
-        policyBlockReason = state.policyBlockReason,
-        interactiveActive = intentState.value.readerRequested,
     )
 }
 

@@ -354,6 +354,7 @@ class NativeAttachmentFeedTest {
         }
 
     private companion object {
+        /** Builds one native status with an optional typed policy-block reason. */
         fun status(
             state: AttachmentTransferStateFfi,
             policyBlockReason: PolicyBlockReasonFfi? = null,

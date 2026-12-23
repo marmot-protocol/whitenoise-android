@@ -103,17 +103,26 @@ internal fun effectiveFilePolicyBlock(
         else -> policyBlockReason.takeIf { it.isActionablePolicyBlock() }
     }
 
+/** Terminal phases an idle tile shows as they are: the reader cancelled it, or the transfer failed for good. */
+private val IDLE_TERMINAL_PROBE_PHASES =
+    setOf(
+        AttachmentTransferStateFfi.CANCELLED,
+        AttachmentTransferStateFfi.FAILED,
+        AttachmentTransferStateFfi.RETRY_EXHAUSTED,
+    )
+
 /**
- * Projects a bounded one-shot idle status read into [NativeAttachmentProgress] for locally removed, cancelled, or
- * policy-held attachments so idle tiles never silently regress to a bare download arrow and non-actionable holds
+ * Projects a bounded one-shot idle status read into [NativeAttachmentProgress] for locally removed, cancelled, failed,
+ * or policy-held attachments so idle tiles never silently regress to a bare download arrow and non-actionable holds
  * supersede stale retained reasons without turning idle tiles into active transfers.
  */
 internal fun probedTileProgress(outcome: NativeTransferOutcome?): NativeAttachmentProgress? =
     when {
         outcome == null -> null
         outcome.state in LOCALLY_REMOVED_PHASES -> locallyRemovedProgress(outcome.state)
-        outcome.state == AttachmentTransferStateFfi.CANCELLED ->
-            NativeAttachmentProgress(AttachmentTransferStateFfi.CANCELLED, 0uL, 0uL, null, null, null)
+        // A terminal failure, such as an explicit download past MDK's hard size ceiling, keeps its Retry on reopen.
+        outcome.state in IDLE_TERMINAL_PROBE_PHASES ->
+            NativeAttachmentProgress(outcome.state, 0uL, 0uL, null, null, null)
         outcome.state == AttachmentTransferStateFfi.POLICY_BLOCKED && outcome.policyBlockReason != null ->
             NativeAttachmentProgress(
                 AttachmentTransferStateFfi.POLICY_BLOCKED,

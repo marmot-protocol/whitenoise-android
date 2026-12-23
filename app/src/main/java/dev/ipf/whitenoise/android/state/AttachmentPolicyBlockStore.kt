@@ -105,8 +105,10 @@ internal class AttachmentPolicyBlockStore {
         outcomeReads.remove(key)
     }
 
+    /** Returns the retained-reason flow for [key], creating an empty one on first use. */
     private fun mutableReasonFlow(key: String) = reasons.getOrPut(key) { MutableStateFlow(null) }
 
+    /** Returns the interactive-demand flag flow for [key], creating a cleared one on first use. */
     private fun mutableInteractiveFlow(key: String) = interactiveFlags.getOrPut(key) { MutableStateFlow(false) }
 }
 

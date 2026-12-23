@@ -288,12 +288,8 @@ internal fun ForegroundImageAutomaticAdmissionCoverageTest.verifyActionablePolic
     composeRule.onAllNodesWithContentDescription(desc).assertCountEquals(0)
     composeRule.runOnIdle { fixture.calls.single().succeed(imageBytes()) }
     awaitLoaded()
-    if (reason == PolicyBlockReasonFfi.SIZE_LIMIT) {
-        assertEquals(1, fixture.retryDemands.get())
-    } else {
-        assertEquals(0, fixture.retryDemands.get())
-        assertEquals(1, fixture.explicitDemands.get())
-    }
+    assertEquals(0, fixture.retryDemands.get())
+    assertEquals(1, fixture.explicitDemands.get())
 }
 
 /** Verifies a newer allowing permission revision clears a retained policy block and resumes automatically. */

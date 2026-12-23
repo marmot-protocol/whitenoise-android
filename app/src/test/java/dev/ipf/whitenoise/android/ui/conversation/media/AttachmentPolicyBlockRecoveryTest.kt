@@ -35,6 +35,7 @@ import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.attachmentFilePresentationState
 import dev.ipf.whitenoise.android.state.attachmentNativeOutcome
 import dev.ipf.whitenoise.android.state.cacheKey
+import dev.ipf.whitenoise.android.state.cacheMediaPlaintext
 import dev.ipf.whitenoise.android.state.localTimelineMessage
 import dev.ipf.whitenoise.android.state.promoteActiveAttachmentDownload
 import dev.ipf.whitenoise.android.state.timelineAppMessage
@@ -70,6 +71,7 @@ class AttachmentPolicyBlockRecoveryTest {
     private lateinit var fixture: MediaDownloadIntegrationFixture
     private lateinit var controller: ConversationController
 
+    /** Opens a visible conversation with native permission enforced and image/document auto-download on Wi-Fi. */
     @Before
     fun setUp() {
         fixture =
@@ -87,6 +89,7 @@ class AttachmentPolicyBlockRecoveryTest {
         fixture.state.setMediaAutoDownload(MediaAutoDownloadType.Document, MediaAutoDownloadNetwork.WiFi, true)
     }
 
+    /** Stops the trusted-fetch mirror and releases the fixture. */
     @After
     fun tearDown() {
         fixture.state.runtimeMirrors.trustedFetch
@@ -94,7 +97,7 @@ class AttachmentPolicyBlockRecoveryTest {
         fixture.close()
     }
 
-    /** An idle tile opened with auto-download OFF surfaces persisted SIZE_LIMIT and recovers via download-again. */
+    /** An idle tile opened with auto-download OFF surfaces persisted SIZE_LIMIT and recovers via explicit promotion. */
     @Test
     fun idleTileProbesPersistedSizeLimitBlockAndRecoversOnTap() {
         fixture.state.setMediaAutoDownload(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.WiFi, false)
@@ -119,7 +122,8 @@ class AttachmentPolicyBlockRecoveryTest {
             composeRule.waitForIdle()
             composeRule.onAllNodesWithContentDescription(reference(0).fileName).fetchSemanticsNodes().isNotEmpty()
         }
-        assertEquals(1, fixture.retryDemands.get())
+        assertEquals(0, fixture.retryDemands.get())
+        assertEquals(1, fixture.explicitDemands.get())
     }
 
     /** Background local bytes + mediaCacheRevision clear a retained policy block and render without a tap. */
@@ -247,7 +251,7 @@ class AttachmentPolicyBlockRecoveryTest {
         )
     }
 
-    /** Mounted file cards recover persisted SIZE_LIMIT via download-again, re-admit on newer permissions, and rekey. */
+    /** Mounted file cards recover persisted SIZE_LIMIT via explicit promotion and clear it on a reference swap. */
     @Test
     fun fileCardRecoversPersistedSizeLimitAndClearsOnReferenceSwap() {
         applyWifiPermission()
@@ -288,7 +292,8 @@ class AttachmentPolicyBlockRecoveryTest {
             composeRule.waitForIdle()
             fixture.calls.size == 1
         }
-        assertEquals(1, fixture.retryDemands.get())
+        assertEquals(0, fixture.retryDemands.get())
+        assertEquals(1, fixture.explicitDemands.get())
         composeRule.runOnIdle { fixture.calls.single().succeed(byteArrayOf(1, 2, 3, 4)) }
         composeRule.waitUntil(WAIT_MILLIS) {
             composeRule.waitForIdle()
@@ -503,6 +508,7 @@ class AttachmentPolicyBlockRecoveryTest {
         assertEquals(1, fixture.explicitDemands.get())
     }
 
+    /** Selects validated Wi-Fi and waits until the native automatic permission applies. */
     private fun applyWifiPermission() {
         val network = fixture.state.network
         network.hasActiveNetworkSnapshot = true
@@ -515,6 +521,7 @@ class AttachmentPolicyBlockRecoveryTest {
         awaitOnMainLooper(WAIT_MILLIS) { permissions.appliedRevision(ACCOUNT) != null }
     }
 
+    /** Mounts one received single-image bubble for attachment 0. */
     private fun mountSingleImage() {
         val message = localTimelineMessage(timelineAppMessage(request(0).messageIdHex).copy(sender = "aa".repeat(32)))
         controller.timeline = listOf(message)
@@ -533,6 +540,7 @@ class AttachmentPolicyBlockRecoveryTest {
         }
     }
 
+    /** Mounts one received file card whose reference [refProvider] can swap. */
     private fun mountFileCard(refProvider: () -> MediaAttachmentReferenceFfi) {
         val message = localTimelineMessage(timelineAppMessage(request(0).messageIdHex).copy(sender = "aa".repeat(32)))
         controller.timeline = listOf(message)
@@ -552,6 +560,7 @@ class AttachmentPolicyBlockRecoveryTest {
         }
     }
 
+    /** A PDF reference for attachment 0 with [ciphertextSha256] as its identity. */
     private fun pdfReference(ciphertextSha256: String) =
         reference(0).copy(
             ciphertextSha256 = ciphertextSha256,
@@ -559,8 +568,10 @@ class AttachmentPolicyBlockRecoveryTest {
             mediaType = "application/pdf",
         )
 
+    /** A small decodable PNG. */
     private fun pngBytes() = msgMediaPng { it.eraseColor(0xff286a9a.toInt()) }
 
+    /** Reads an English app string. */
     private fun appString(id: Int): String {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         return context.getString(id)

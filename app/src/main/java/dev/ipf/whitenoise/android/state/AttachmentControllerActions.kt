@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AttachmentTransferStateFfi.NOT_REQUESTED
-import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -151,22 +150,14 @@ internal suspend fun ConversationController.readerDownloadParkedForStorage(
  * An actual Retry/Download again gesture may recover terminal work; ordinary Open/Save only joins. A reference the
  * engine has not projected yet re-runs [onAccepted], the caller's own download, rather than reporting a failure.
  */
-@Suppress("LongParameterList") // Carries message identity, presentation state, policy-block reason, and callbacks.
 internal fun ConversationController.performAttachmentUserAction(
     messageIdHex: String,
     attachmentIndex: Int,
     state: AttachmentTransferState,
     onAccepted: () -> Unit,
     onFailure: () -> Unit,
-    policyBlockReason: PolicyBlockReasonFfi? = null,
 ) {
-    if (
-        attachmentActionNeedsRetry(
-            state,
-            automaticAttachmentDownloadSuppressed(messageIdHex, attachmentIndex),
-            policyBlockReason,
-        )
-    ) {
+    if (attachmentActionNeedsRetry(state, automaticAttachmentDownloadSuppressed(messageIdHex, attachmentIndex))) {
         retryAttachmentTransfer(
             messageIdHex,
             attachmentIndex,
@@ -187,18 +178,11 @@ internal fun ConversationController.performAttachmentUserAction(
     }
 }
 
-/** Cancellation suppression and automatic size blocks require deliberate recovery, never on verified local files. */
+/** Cancellation suppression blocks automatic restart without turning a verified local Open into Retry. */
 internal fun attachmentActionNeedsRetry(
     state: AttachmentTransferState,
     automaticSuppressed: Boolean,
-    policyBlockReason: PolicyBlockReasonFfi? = null,
-): Boolean =
-    state != AttachmentTransferState.Available &&
-        (
-            state in DELIBERATE_RECOVERY_STATES ||
-                automaticSuppressed ||
-                policyBlockReason == PolicyBlockReasonFfi.SIZE_LIMIT
-        )
+): Boolean = state != AttachmentTransferState.Available && (state in DELIBERATE_RECOVERY_STATES || automaticSuppressed)
 
 /** Exposes acknowledgement separately from host detachment so a spinner cannot falsely imply a stopped socket. */
 internal fun ConversationController.attachmentCancellationState(

@@ -213,11 +213,12 @@ class NativeAttachmentDemandTest {
         }
 
     /**
-     * Background `Observe` leaves persisted `POLICY_BLOCKED(SIZE_LIMIT)` untouched, both explicit `Join` and `Retry`
-     * clear `size_blocked_max` via `downloadAttachmentAgain`, and `POLICY_BLOCKED(UNTRUSTED_HOST)` promotes explicitly.
+     * MarmotKit 0.25.0 lets `requestExplicitAttachment` promote an automatic `POLICY_BLOCKED(SIZE_LIMIT)` row, so
+     * `Join` and `Retry` taps promote it like `UNTRUSTED_HOST` and never call `downloadAttachmentAgain`, background
+     * `Observe` leaves it blocked, and a hard-ceiling `FAILED` row is never restarted by `Join`.
      */
     @Test
-    fun persistedSizeLimitClearsOnExplicitJoinOrRetryWhileObserveLeavesItBlocked() =
+    fun automaticSizeLimitPromotesExplicitlyAndHardCeilingFailureStaysFailed() =
         runTest {
             assertEquals(
                 AttachmentTransferStateFfi.POLICY_BLOCKED,
@@ -226,37 +227,28 @@ class NativeAttachmentDemandTest {
                     demandIntent = AttachmentDemandIntent.Observe,
                     requestExplicit = { error("Observe must not call requestExplicit on SIZE_LIMIT") },
                     retryTerminal = { error("Observe must not call downloadAttachmentAgain") },
-                    currentPolicyBlockReason = PolicyBlockReasonFfi.SIZE_LIMIT,
                 ),
             )
+            for (intent in listOf(AttachmentDemandIntent.Join, AttachmentDemandIntent.Retry)) {
+                for (reason in listOf(PolicyBlockReasonFfi.SIZE_LIMIT, PolicyBlockReasonFfi.UNTRUSTED_HOST)) {
+                    assertEquals(
+                        AttachmentTransferStateFfi.QUEUED,
+                        requestInteractiveAttachmentDemand(
+                            current = AttachmentTransferStateFfi.POLICY_BLOCKED,
+                            demandIntent = intent,
+                            requestExplicit = { AttachmentTransferStateFfi.QUEUED },
+                            retryTerminal = { error("$intent on $reason must promote, not download again") },
+                        ),
+                    )
+                }
+            }
             assertEquals(
-                AttachmentTransferStateFfi.QUEUED,
+                AttachmentTransferStateFfi.FAILED,
                 requestInteractiveAttachmentDemand(
-                    current = AttachmentTransferStateFfi.POLICY_BLOCKED,
+                    current = AttachmentTransferStateFfi.FAILED,
                     demandIntent = AttachmentDemandIntent.Join,
-                    requestExplicit = { error("Join must clear persisted SIZE_LIMIT via downloadAttachmentAgain") },
-                    retryTerminal = { AttachmentTransferStateFfi.QUEUED },
-                    currentPolicyBlockReason = PolicyBlockReasonFfi.SIZE_LIMIT,
-                ),
-            )
-            assertEquals(
-                AttachmentTransferStateFfi.QUEUED,
-                requestInteractiveAttachmentDemand(
-                    current = AttachmentTransferStateFfi.POLICY_BLOCKED,
-                    demandIntent = AttachmentDemandIntent.Retry,
-                    requestExplicit = { error("Retry must clear SIZE_LIMIT through downloadAttachmentAgain") },
-                    retryTerminal = { AttachmentTransferStateFfi.QUEUED },
-                    currentPolicyBlockReason = PolicyBlockReasonFfi.SIZE_LIMIT,
-                ),
-            )
-            assertEquals(
-                AttachmentTransferStateFfi.QUEUED,
-                requestInteractiveAttachmentDemand(
-                    current = AttachmentTransferStateFfi.POLICY_BLOCKED,
-                    demandIntent = AttachmentDemandIntent.Join,
-                    requestExplicit = { AttachmentTransferStateFfi.QUEUED },
-                    retryTerminal = { error("UNTRUSTED_HOST must use explicit promotion, not retry") },
-                    currentPolicyBlockReason = PolicyBlockReasonFfi.UNTRUSTED_HOST,
+                    requestExplicit = { error("Join must not promote a hard-ceiling failure") },
+                    retryTerminal = { error("Join must not download a hard-ceiling failure again") },
                 ),
             )
         }

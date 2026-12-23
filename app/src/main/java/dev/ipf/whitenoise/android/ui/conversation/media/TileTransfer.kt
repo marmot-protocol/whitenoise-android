@@ -159,10 +159,10 @@ internal class TileTransfer(
 
     /**
      * Only a deliberate recovery (`downloadAttachmentAgain`) unblocks this body: it failed, the reader cancelled it,
-     * this device removed it, or MDK persisted an automatic size block (`size_blocked_max`).
+     * or this device removed it. An automatic size block is promoted by an ordinary explicit download instead.
      */
     val needsDeliberateRetry: Boolean
-        get() = failed || cancelled || removed || policyBlock == PolicyBlockReasonFfi.SIZE_LIMIT
+        get() = failed || cancelled || removed
 
     /** The tile replaces its spinner or Download action with the transfer control. */
     val visible: Boolean get() = cancelling || active || cancelled || failed || removed || policyBlocked

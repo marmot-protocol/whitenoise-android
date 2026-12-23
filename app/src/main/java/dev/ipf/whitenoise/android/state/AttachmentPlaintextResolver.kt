@@ -337,11 +337,13 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
         owner.await()
     }
     val resolved =
-        acquireOrRecoverByTap(
-            tapped = { acquiring == AttachmentDownloadPriority.Interactive || tapSignal?.joined?.invoke() == true },
-        ) { recovering ->
-            if (recovering) acquiring = AttachmentDownloadPriority.Interactive
-            acquire(acquiring)
+        retiringFailedInPlaceDownload(request, { acquiring }, persistInteractiveIntent) {
+            acquireOrRecoverByTap(
+                tapped = { acquiring == AttachmentDownloadPriority.Interactive || tapSignal?.joined?.invoke() == true },
+            ) { recovering ->
+                if (recovering) acquiring = AttachmentDownloadPriority.Interactive
+                acquire(acquiring)
+            }
         }
     return materializeAttachmentAcquisition(
         outcome = resolved,

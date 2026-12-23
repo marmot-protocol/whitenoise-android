@@ -335,8 +335,7 @@ internal fun MediaFileBubble(
         }
     }
 
-    val visibleProgress = presentationProgress.takeUnless { heldUntilDelivered }
-    val policy = rememberFileCardPolicyState(fileTarget, visibleProgress, transferState)
+    val policy = rememberFileCardPolicyState(fileTarget, transferState)
     val cardPress = remember { MutableInteractionSource() }
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -383,7 +382,6 @@ internal fun MediaFileBubble(
                                 }
                             },
                             onFailure = {},
-                            policyBlockReason = policy.effectivePolicyBlockReason,
                         )
                     },
                 ),
