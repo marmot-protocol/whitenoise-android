@@ -324,7 +324,7 @@ class DeviceManagementContentTest {
         compose.runOnIdle { assertEquals(1, repairs) }
     }
 
-    /** The warning says what to do and offers only Hide on this device, described as hiding it here only. */
+    /** The warning says what to do and offers only Hide, described as hiding it here only. */
     @Test fun theWarningCanOnlyBeHiddenHere() {
         var dismissals = 0
         val warning = CompromiseWarningItemFfi(CompromiseWarningReasonFfi.REJECTED_SIGN_IN, "slot", null, 1u)

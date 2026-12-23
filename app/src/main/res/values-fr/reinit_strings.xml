@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="group_upgrade_event">Cette discussion a été mise à niveau</string>
-    <string name="group_upgrade_history">Cette discussion est en lecture seule après sa mise à niveau.</string>
-    <string name="group_upgrade_pending">En attente de la discussion mise à niveau sur cet appareil.</string>
-    <string name="group_upgrade_missing">La discussion mise à niveau n’est pas arrivée sur cet appareil. Vous pouvez toujours lire les anciens messages.</string>
+    <string name="group_upgrade_history">Cette discussion a été mise à niveau. Vous pouvez toujours y lire les anciens messages.</string>
+    <string name="group_upgrade_pending">Cette discussion est en cours de mise à niveau. En attente de l’arrivée de la nouvelle version.</string>
+    <string name="group_upgrade_missing">La discussion mise à niveau n’est pas encore arrivée. Vos anciens messages sont ici.</string>
     <string name="group_upgrade_dismiss_title">Ne plus attendre cette discussion ?</string>
-    <string name="group_upgrade_dismiss_message">Vous aurez besoin d’une nouvelle invitation pour rejoindre la discussion mise à niveau sur cet appareil. Votre historique sera conservé ici.</string>
-    <string name="toast_group_changing">Cette discussion est en lecture seule. Si une mise à niveau est en cours, réessayez une fois qu’elle sera terminée.</string>
+    <string name="group_upgrade_dismiss_message">Il vous faudra une nouvelle invitation pour rejoindre la discussion mise à niveau. Vos anciens messages restent ici.</string>
+    <string name="group_upgrade_stop_waiting">Ne plus attendre</string>
+    <string name="toast_group_changing">Cette discussion est en cours de mise à niveau. Réessayez quand ce sera terminé.</string>
 </resources>

@@ -5,6 +5,6 @@
     <string name="link_request_missing_capability">Bu cihazlar aynı bağlama yöntemini desteklemiyor.</string>
     <string name="device_repair_done">Bağlantı sıfırlandı. Artık bu cihazı tekrar bağlayabilirsiniz.</string>
     <string name="device_repair_not_needed">Bu cihazda sıfırlanacak bir bağlantı yok.</string>
-    <string name="sign_in_other_key">Bu oturumda farklı bir güvenlik anahtarı kullanılıyor veya anahtar yok. Kişileriniz bir güvenlik uyarısı görebilir.</string>
-    <string name="sign_in_reject_warning">Cihazlarınız bu oturumu bağlamayı reddedecek. Bu işlemi geri almak zordur ve cihazdaki oturumu kapatmaz. Yalnızca orada oturum açan siz değilseniz devam edin.</string>
+    <string name="sign_in_other_key">Cihaz henüz kuantum güvenli değil. Bağlamak bunu düzeltir.</string>
+    <string name="sign_in_reject_warning">Gizli anahtarınız başka birinde olabilir. Cihazlarınız bu oturumu bağlamayı reddedecek ve bunu geri almak zordur.</string>
 </resources>

@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="group_upgrade_event">Keskustelu päivitettiin</string>
-    <string name="group_upgrade_history">Päivityksen jälkeen tätä keskustelua voi vain lukea.</string>
-    <string name="group_upgrade_pending">Odotetaan päivitettyä keskustelua tälle laitteelle.</string>
-    <string name="group_upgrade_missing">Päivitetty keskustelu ei ole saapunut tälle laitteelle. Voit edelleen lukea vanhoja viestejä.</string>
+    <string name="group_upgrade_history">Tämä keskustelu päivitettiin. Voit edelleen lukea aiempia viestejä täällä.</string>
+    <string name="group_upgrade_pending">Tätä keskustelua päivitetään. Odotetaan uuden version saapumista.</string>
+    <string name="group_upgrade_missing">Päivitetty keskustelu ei ole vielä saapunut. Aiemmat viestisi ovat täällä.</string>
     <string name="group_upgrade_dismiss_title">Lopetetaanko keskustelun odottaminen?</string>
-    <string name="group_upgrade_dismiss_message">Tarvitset uuden kutsun liittyäksesi päivitettyyn keskusteluun tällä laitteella. Viestihistoria säilyy täällä.</string>
-    <string name="toast_group_changing">Tätä keskustelua voi vain lukea. Jos päivitys on käynnissä, yritä uudelleen sen valmistuttua.</string>
+    <string name="group_upgrade_dismiss_message">Tarvitset uuden kutsun liittyäksesi päivitettyyn keskusteluun. Aiemmat viestisi säilyvät täällä.</string>
+    <string name="group_upgrade_stop_waiting">Lopeta odottaminen</string>
+    <string name="toast_group_changing">Tätä keskustelua päivitetään. Yritä uudelleen, kun päivitys on valmis.</string>
 </resources>

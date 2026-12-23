@@ -1,0 +1,116 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInRow.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "SignInRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInRow.kt",
+        "anchor": "fun SignInRow(",
+        "test_ids": [
+          "SET-065",
+          "SET-080"
+        ]
+      },
+      {
+        "surface": "SignInQuestion",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInRow.kt",
+        "anchor": "fun SignInQuestion(",
+        "test_ids": [
+          "SET-065",
+          "SET-077"
+        ]
+      },
+      {
+        "surface": "SignInAnswer",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInRow.kt",
+        "anchor": "fun SignInAnswer(",
+        "test_ids": [
+          "SET-065",
+          "SET-077",
+          "SET-080"
+        ]
+      },
+      {
+        "surface": "RejectSignInDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInRow.kt",
+        "anchor": "fun RejectSignInDialog(",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "Sign-in review: new sign-in question",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInRow.kt",
+        "anchor": "R.string.sign_in_question_new",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "Sign-in review: earlier sign-in question",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInRow.kt",
+        "anchor": "R.string.sign_in_question_before",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "Sign-in review: confirm a No",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInRow.kt",
+        "anchor": "R.string.sign_in_reject_warning",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "Sign-in review: your device, not linked",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInRow.kt",
+        "anchor": "R.string.sign_in_mine_state",
+        "test_ids": [
+          "SET-077"
+        ]
+      },
+      {
+        "surface": "Sign-in review: link it from here",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInRow.kt",
+        "anchor": "R.string.sign_in_link_here",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "Sign-in review: link it from the other device",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInRow.kt",
+        "anchor": "R.string.sign_in_link_there",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "Sign-in review: not quantum-safe yet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInRow.kt",
+        "anchor": "R.string.sign_in_other_key",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "Sign-in review: linked on another device",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInRow.kt",
+        "anchor": "R.string.sign_in_linked_elsewhere",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "Sign-in review: rejected on another device",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInRow.kt",
+        "anchor": "R.string.sign_in_rejected_elsewhere",
+        "test_ids": [
+          "SET-065"
+        ]
+      }
+    ]
+  }
+}

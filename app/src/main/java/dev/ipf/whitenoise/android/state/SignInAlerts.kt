@@ -147,13 +147,13 @@ internal class SignInAlerts(
             revision++
         }
 
-    /** The sign-ins the user answered "Mine, don't link" on this device for the account [accountIdHex]. */
+    /** The sign-ins the user answered Yes on this device for the account [accountIdHex]. */
     fun mine(accountIdHex: String): Set<String> {
         revision
         return store.read(accountIdHex).mine
     }
 
-    /** Records "Mine, don't link" for [slotIdHex] on this device. The sign-in stops being announced at once. */
+    /** Records a Yes for [slotIdHex] on this device. The sign-in stops being announced at once. */
     fun markMine(
         accountRef: String,
         accountIdHex: String,

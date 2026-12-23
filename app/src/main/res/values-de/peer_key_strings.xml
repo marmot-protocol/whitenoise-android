@@ -1,18 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="peer_key_invite_blocked">Prüfe die Schlüsseländerung vor dem Beitritt.</string>
+    <string name="peer_key_invite_blocked">Prüfe den Hinweis oben, bevor du beitrittst.</string>
     <string name="peer_key_checking">Schlüssel werden geprüft…</string>
     <string name="peer_key_check_failed">Schlüssel konnten nicht geprüft werden</string>
     <string name="peer_key_retry">Schlüssel erneut prüfen</string>
-    <string name="peer_key_missing">Der quantensichere Schlüssel eines Kontakts fehlt</string>
-    <string name="peer_key_changed">Der quantensichere Schlüssel eines Kontakts hat sich geändert</string>
-    <string name="peer_key_failed">Schlüssel konnte nicht bestätigt werden. Versuche es erneut.</string>
-    <string name="peer_key_confirm">Ich habe es geprüft</string>
-    <string name="peer_key_verify">Frage %1$s auf anderem Weg. Akzeptiere nur, wenn der Kontakt diesen neuen Fingerabdruck bestätigt.\n\n%2$s</string>
-    <string name="peer_key_contact_blocked">Prüfe die Schlüsseländerung im Profil des Kontakts vor der Einladung.</string>
-    <string name="peer_key_changed_named">Der quantensichere Schlüssel von %1$s hat sich geändert</string>
-    <string name="peer_key_missing_named">Der quantensichere Schlüssel von %1$s fehlt</string>
+    <string name="peer_key_missing">Ein Kontakt muss ein Gerät umstellen</string>
+    <string name="peer_key_changed">Der Identitätsschlüssel eines Kontakts hat sich geändert</string>
+    <string name="peer_key_failed">Der Schlüssel konnte nicht geprüft werden. Versuche es erneut.</string>
+    <string name="peer_key_confirm">Er stimmt überein</string>
+    <string name="peer_key_verify">Frage %1$s persönlich oder in einem Anruf nach dem quantensicheren Schlüssel, der unter Entwicklertools → Schlüsselpaket-Verwaltung angezeigt wird. Fahre nur fort, wenn er übereinstimmt:\n\n%2$s</string>
+    <string name="peer_key_contact_blocked">Öffne das Profil dieses Kontakts und prüfe den Hinweis, bevor du den Kontakt einlädst.</string>
+    <string name="peer_key_changed_named">Der Identitätsschlüssel von %1$s hat sich geändert</string>
+    <string name="peer_key_missing_named">%1$s muss ein Gerät umstellen</string>
+    <string name="peer_key_hide_notice">Ausblenden</string>
+    <string name="peer_key_details">Details</string>
+    <string name="peer_key_compare">Schlüssel vergleichen</string>
+    <string name="peer_key_upgrade_state_named">Eines der Geräte von %1$s ist noch nicht quantensicher. Deine Nachrichten sind trotzdem verschlüsselt.</string>
+    <string name="peer_key_upgrade_state_unnamed">Eines der Geräte dieses Kontakts ist noch nicht quantensicher. Deine Nachrichten sind trotzdem verschlüsselt.</string>
+    <string name="peer_key_upgrade_ask_named">Bitte %1$s, White Noise auf allen Geräten zu aktualisieren.</string>
+    <string name="peer_key_upgrade_ask_unnamed">Bitte den Kontakt, White Noise auf allen Geräten zu aktualisieren.</string>
+    <string name="peer_key_upgrade_ask_or_continue_named">Bitte %1$s, White Noise auf allen Geräten zu aktualisieren, oder fahre ohne das Update fort.</string>
+    <string name="peer_key_upgrade_ask_or_continue_unnamed">Bitte den Kontakt, White Noise auf allen Geräten zu aktualisieren, oder fahre ohne das Update fort.</string>
+    <string name="peer_key_continue">Trotzdem fortfahren</string>
+    <string name="peer_key_changed_detail_named">%1$s hat möglicherweise ein neues Gerät eingerichtet, oder jemand anderes nutzt möglicherweise das Konto. Frag bei %1$s nach.</string>
+    <string name="peer_key_changed_detail_unnamed">Der Kontakt hat möglicherweise ein neues Gerät eingerichtet, oder jemand anderes nutzt möglicherweise das Konto. Frag beim Kontakt nach.</string>
     <string name="key_refresh_open_devices">Geräte öffnen</string>
-    <string name="key_refresh_overdue_title">Einladungsschlüssel überfällig</string>
+    <string name="key_refresh_overdue_title">Lass White Noise geöffnet</string>
     <string name="key_refresh_overdue_detail">Dieses Gerät kann möglicherweise bald nicht mehr zu neuen Chats hinzugefügt werden.</string>
 </resources>

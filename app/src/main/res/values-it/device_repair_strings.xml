@@ -5,6 +5,6 @@
     <string name="link_request_missing_capability">Questi dispositivi non supportano lo stesso metodo di collegamento.</string>
     <string name="device_repair_done">Collegamento reimpostato. Ora puoi collegare di nuovo questo dispositivo.</string>
     <string name="device_repair_not_needed">Questo dispositivo non ha collegamenti da reimpostare.</string>
-    <string name="sign_in_other_key">Questo accesso usa una chiave di sicurezza diversa o non ne ha una. I tuoi contatti potrebbero vedere un avviso di sicurezza.</string>
-    <string name="sign_in_reject_warning">I tuoi dispositivi rifiuteranno di collegare questo accesso. È difficile annullare questa azione e il dispositivo resterà connesso. Continua solo se non hai effettuato tu l’accesso.</string>
+    <string name="sign_in_other_key">Non è ancora a sicurezza quantistica. Collegandolo si risolve.</string>
+    <string name="sign_in_reject_warning">Qualcuno potrebbe avere la tua chiave segreta. I tuoi dispositivi rifiuteranno di collegare questo accesso, e annullare questa scelta è difficile.</string>
 </resources>

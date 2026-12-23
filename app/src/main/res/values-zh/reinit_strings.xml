@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="group_upgrade_event">此聊天已升级</string>
-    <string name="group_upgrade_history">升级后，此聊天为只读状态。</string>
-    <string name="group_upgrade_pending">正在等待升级后的聊天到达此设备。</string>
-    <string name="group_upgrade_missing">此设备未收到升级后的聊天。你仍可以查看过去的消息。</string>
+    <string name="group_upgrade_history">此聊天已升级。你仍可以在这里查看过去的消息。</string>
+    <string name="group_upgrade_pending">此聊天正在升级。正在等待新版本的聊天到达。</string>
+    <string name="group_upgrade_missing">升级后的聊天尚未到达。你过去的消息在这里。</string>
     <string name="group_upgrade_dismiss_title">停止等待此聊天？</string>
-    <string name="group_upgrade_dismiss_message">你需要新的邀请才能在此设备上加入升级后的聊天。聊天记录将保留在这里。</string>
-    <string name="toast_group_changing">此聊天为只读状态。如果正在升级，请在升级完成后重试。</string>
+    <string name="group_upgrade_dismiss_message">你需要新的邀请才能加入升级后的聊天。你过去的消息会保留在这里。</string>
+    <string name="group_upgrade_stop_waiting">停止等待</string>
+    <string name="toast_group_changing">此聊天正在升级。请在升级完成后重试。</string>
 </resources>

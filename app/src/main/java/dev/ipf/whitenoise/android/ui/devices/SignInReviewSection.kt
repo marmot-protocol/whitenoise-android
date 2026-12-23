@@ -35,7 +35,7 @@ internal const val COMPROMISE_WARNING_DISMISS_TAG = "devices.compromise_warning.
 
 /**
  * What the review section needs: the sign-ins, the open warning, whether this device started fresh, busyness, and
- * the sign-ins answered Mine, don't link on this device.
+ * the sign-ins answered Yes on this device.
  */
 internal data class SignInReviewState(
     val list: SignInListState = SignInListState(),

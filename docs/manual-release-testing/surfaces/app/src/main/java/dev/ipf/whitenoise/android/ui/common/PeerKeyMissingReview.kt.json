@@ -12,17 +12,9 @@
         ]
       },
       {
-        "surface": "PeerKeyMissingIdentity",
+        "surface": "PeerKeyIdentity",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
-        "anchor": "fun PeerKeyMissingIdentity(",
-        "test_ids": [
-          "SEC-025"
-        ]
-      },
-      {
-        "surface": "Short contact ID before compact unnamed confirmation",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
-        "anchor": "if (shortIdentityBeforeConfirm) PeerKeyMissingIdentity(shortIdentity)",
+        "anchor": "fun PeerKeyIdentity(",
         "test_ids": [
           "SEC-025"
         ]
@@ -30,81 +22,81 @@
     ],
     "settings_controls": [
       {
-        "surface": "R.string.peer_key_review_missing_title",
+        "surface": "R.string.peer_key_upgrade_state_named",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
-        "anchor": "R.string.peer_key_review_missing_title",
+        "anchor": "R.string.peer_key_upgrade_state_named",
         "test_ids": [
           "SEC-025"
         ]
       },
       {
-        "surface": "R.string.peer_key_review_missing_named",
+        "surface": "R.string.peer_key_upgrade_state_unnamed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
-        "anchor": "R.string.peer_key_review_missing_named",
+        "anchor": "R.string.peer_key_upgrade_state_unnamed",
         "test_ids": [
           "SEC-025"
         ]
       },
       {
-        "surface": "R.string.peer_key_review_missing_unnamed",
+        "surface": "R.string.peer_key_upgrade_ask_named",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
-        "anchor": "R.string.peer_key_review_missing_unnamed",
+        "anchor": "R.string.peer_key_upgrade_ask_named",
         "test_ids": [
           "SEC-025"
         ]
       },
       {
-        "surface": "R.string.peer_key_review_missing_consequence",
+        "surface": "R.string.peer_key_upgrade_ask_unnamed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
-        "anchor": "R.string.peer_key_review_missing_consequence",
+        "anchor": "R.string.peer_key_upgrade_ask_unnamed",
         "test_ids": [
           "SEC-025"
         ]
       },
       {
-        "surface": "R.string.peer_key_review_missing_requirement",
+        "surface": "R.string.peer_key_upgrade_ask_or_continue_named",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
-        "anchor": "R.string.peer_key_review_missing_requirement",
+        "anchor": "R.string.peer_key_upgrade_ask_or_continue_named",
         "test_ids": [
           "SEC-025"
         ]
       },
       {
-        "surface": "R.string.peer_key_review_unseen_named",
+        "surface": "R.string.peer_key_upgrade_ask_or_continue_unnamed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
-        "anchor": "R.string.peer_key_review_unseen_named",
+        "anchor": "R.string.peer_key_upgrade_ask_or_continue_unnamed",
         "test_ids": [
           "SEC-025"
         ]
       },
       {
-        "surface": "R.string.peer_key_review_unseen_unnamed",
+        "surface": "R.string.peer_key_changed_detail_named",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
-        "anchor": "R.string.peer_key_review_unseen_unnamed",
+        "anchor": "R.string.peer_key_changed_detail_named",
         "test_ids": [
           "SEC-025"
         ]
       },
       {
-        "surface": "R.string.peer_key_review_missing_wait_to_join",
+        "surface": "R.string.peer_key_changed_detail_unnamed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
-        "anchor": "R.string.peer_key_review_missing_wait_to_join",
+        "anchor": "R.string.peer_key_changed_detail_unnamed",
         "test_ids": [
           "SEC-025"
         ]
       },
       {
-        "surface": "R.string.peer_key_review_missing_accept",
+        "surface": "R.string.peer_key_continue",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
-        "anchor": "R.string.peer_key_review_missing_accept",
+        "anchor": "R.string.peer_key_continue",
         "test_ids": [
           "SEC-025"
         ]
       },
       {
-        "surface": "R.string.peer_key_hide_warning",
+        "surface": "R.string.peer_key_hide_notice",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
-        "anchor": "R.string.peer_key_hide_warning",
+        "anchor": "R.string.peer_key_hide_notice",
         "test_ids": [
           "SEC-025"
         ]

@@ -1,18 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="peer_key_invite_blocked">请先核实密钥变更，再加入。</string>
+    <string name="peer_key_invite_blocked">加入前，请先查看上方的提示。</string>
     <string name="peer_key_checking">正在检查密钥…</string>
     <string name="peer_key_check_failed">无法检查密钥</string>
     <string name="peer_key_retry">重新检查密钥</string>
-    <string name="peer_key_missing">联系人缺少抗量子安全密钥</string>
-    <string name="peer_key_changed">联系人的抗量子安全密钥已更改</string>
-    <string name="peer_key_failed">无法验证密钥。请重试。</string>
-    <string name="peer_key_confirm">已核实</string>
-    <string name="peer_key_verify">请通过其他方式联系 %1$s。仅在对方确认以下新密钥指纹后接受。\n\n%2$s</string>
-    <string name="peer_key_contact_blocked">请先在联系人资料中核实密钥变更，再发出邀请。</string>
-    <string name="peer_key_changed_named">%1$s 的抗量子安全密钥已更改</string>
-    <string name="peer_key_missing_named">%1$s 缺少抗量子安全密钥</string>
+    <string name="peer_key_missing">有联系人需要升级一台设备</string>
+    <string name="peer_key_changed">有联系人的加密密钥已更改</string>
+    <string name="peer_key_failed">无法检查密钥。请重试。</string>
+    <string name="peer_key_confirm">一致</string>
+    <string name="peer_key_verify">请当面或在通话中向 %1$s 询问“开发者工具 → 密钥包管理”中显示的抗量子安全密钥。仅在与以下密钥一致时继续：\n\n%2$s</string>
+    <string name="peer_key_contact_blocked">邀请对方前，请先打开此联系人的个人资料并查看提示。</string>
+    <string name="peer_key_changed_named">%1$s 的加密密钥已更改</string>
+    <string name="peer_key_missing_named">%1$s 需要升级一台设备</string>
+    <string name="peer_key_hide_notice">隐藏</string>
+    <string name="peer_key_details">详情</string>
+    <string name="peer_key_compare">比较密钥</string>
+    <string name="peer_key_upgrade_state_named">%1$s 的一台设备尚未达到抗量子安全。你的消息仍然是加密的。</string>
+    <string name="peer_key_upgrade_state_unnamed">此联系人的一台设备尚未达到抗量子安全。你的消息仍然是加密的。</string>
+    <string name="peer_key_upgrade_ask_named">请让 %1$s 在每台设备上更新 White Noise。</string>
+    <string name="peer_key_upgrade_ask_unnamed">请让对方在每台设备上更新 White Noise。</string>
+    <string name="peer_key_upgrade_ask_or_continue_named">请让 %1$s 在每台设备上更新 White Noise，或在未更新的情况下继续。</string>
+    <string name="peer_key_upgrade_ask_or_continue_unnamed">请让对方在每台设备上更新 White Noise，或在未更新的情况下继续。</string>
+    <string name="peer_key_continue">仍然继续</string>
+    <string name="peer_key_changed_detail_named">%1$s 可能设置了新设备，也可能有其他人正在使用该账号。请向 %1$s 确认。</string>
+    <string name="peer_key_changed_detail_unnamed">对方可能设置了新设备，也可能有其他人正在使用该账号。请向对方确认。</string>
     <string name="key_refresh_open_devices">打开设备</string>
-    <string name="key_refresh_overdue_title">邀请密钥更新已逾期</string>
+    <string name="key_refresh_overdue_title">请保持 White Noise 打开</string>
     <string name="key_refresh_overdue_detail">其他人可能很快就无法将此设备添加到新聊天中。</string>
 </resources>

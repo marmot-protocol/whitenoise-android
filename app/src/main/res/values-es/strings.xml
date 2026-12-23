@@ -577,7 +577,7 @@
     <string name="settings">Configuración</string>
     <string name="account">Perfil</string>
     <string name="key_packages">Gestión de paquetes de llaves</string>
-    <string name="key_packages_settings_subtitle">Comprueba si este dispositivo está listo para chats con seguridad cuántica</string>
+    <string name="key_packages_settings_subtitle">Comprueba la actualización a seguridad cuántica de este dispositivo</string>
     <string name="notifications">Notificaciones</string>
     <string name="require_app_unlock">Bloqueo de la app</string>
     <string name="app_lock_delay_immediately">Inmediatamente</string>

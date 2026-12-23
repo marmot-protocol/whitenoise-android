@@ -575,7 +575,7 @@
     <string name="settings">Einstellungen</string>
     <string name="account">Profil</string>
     <string name="key_packages">Schlüsselpaket-Verwaltung</string>
-    <string name="key_packages_settings_subtitle">Prüfen, ob dieses Gerät für quantensichere Chats bereit ist</string>
+    <string name="key_packages_settings_subtitle">Prüfen, ob dieses Gerät auf quantensicher umgestellt ist</string>
     <string name="notifications">Benachrichtigungen</string>
     <string name="require_app_unlock">App-Sperre</string>
     <string name="app_lock_delay_immediately">Sofort</string>

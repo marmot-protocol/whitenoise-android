@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="quantum_safe_ready">抗量子安全已就绪</string>
-    <string name="quantum_safe_ready_details">此设备已准备好进行抗量子安全加密聊天。</string>
+    <string name="quantum_safe_ready">已升级为抗量子安全</string>
+    <string name="quantum_safe_ready_details">此设备已升级。当其中所有人也都已升级时，新聊天可以达到抗量子安全。</string>
     <string name="quantum_safe_badge">抗量子安全</string>
     <string name="classical_badge">经典</string>
     <string name="key_package_current_slots">此设备</string>
     <string name="key_package_device_checking">正在检查此设备…</string>
-    <string name="key_package_device_ready_detail">他人可以邀请此设备加入抗量子安全聊天。</string>
-    <string name="key_package_device_not_published">没有已发布的抗量子安全密钥包</string>
-    <string name="key_package_device_not_published_detail">在发布之前，他人无法邀请此设备加入抗量子安全聊天。</string>
+    <string name="key_package_device_ready_detail">当其中所有人都已升级时，新聊天可以达到抗量子安全。</string>
+    <string name="key_package_device_not_published">尚未升级为抗量子安全</string>
+    <string name="key_package_device_not_published_detail">此设备升级期间，请让 White Noise 保持打开并联网。</string>
     <string name="key_package_device_unavailable">设备状态不可用</string>
     <string name="key_package_device_failed">无法检查此设备</string>
     <string name="key_package_device_refresh_detail">刷新以重新检查。</string>
-    <string name="key_package_device_help">已发布的密钥包仅用于新的邀请，不会升级现有聊天。要检查某个聊天，请打开它并点按其名称。如果该聊天使用抗量子安全加密，会在那里显示。</string>
+    <string name="key_package_device_help">密钥包仅用于新的邀请。要查看某个聊天是否达到抗量子安全，请打开该聊天并点按其名称。</string>
     <string name="key_package_other_relay">其他密钥包</string>
     <string name="key_package_status_published">已发布</string>
     <string name="key_package_status_not_published">未发布</string>
@@ -25,11 +25,12 @@
     <string name="chat_encryption_status_unavailable">状态不可用</string>
     <string name="chat_encryption_quantum_safe_title">抗量子安全加密</string>
     <string name="chat_encryption_upgrading_title">正在升级为抗量子安全…</string>
-    <string name="chat_encryption_upgrading_subtitle">正在等待升级后的聊天到达。</string>
-    <string name="chat_encryption_unavailable_title">抗量子安全升级不可用</string>
-    <string name="chat_encryption_not_received_subtitle">未收到升级后的聊天。</string>
+    <string name="chat_encryption_upgrading_subtitle">正在等待此聊天的新版本到达。</string>
+    <string name="chat_encryption_unavailable_title">升级未完成</string>
+    <string name="chat_encryption_not_received_subtitle">升级后的聊天尚未到达此设备。</string>
+    <string name="chat_encryption_dismissed_subtitle">你已停止等待升级后的聊天。</string>
     <string name="required_components_detail">此聊天要求每位成员的应用支持的功能。这不表示当前使用的加密方式。</string>
     <string name="mls_component_unknown">未知</string>
-    <string name="explanation_settings_quantum_safe_badge">显示此设备是否已发布抗量子安全密钥包。</string>
+    <string name="explanation_settings_quantum_safe_badge">表示此设备可以加入抗量子安全聊天。</string>
     <string name="explanation_relays_key_package_quantum_safe_key">此密钥包携带的账号抗量子安全密钥指纹。</string>
 </resources>

@@ -558,7 +558,7 @@
     <string name="settings">设置</string>
     <string name="account">个人资料</string>
     <string name="key_packages">密钥包管理</string>
-    <string name="key_packages_settings_subtitle">检查此设备是否已准备好进行抗量子安全聊天</string>
+    <string name="key_packages_settings_subtitle">检查此设备的抗量子安全升级</string>
     <string name="notifications">通知</string>
     <string name="require_app_unlock">应用锁</string>
     <string name="app_lock_delay_immediately">立即</string>

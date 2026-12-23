@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="group_upgrade_event">Esta conversa foi atualizada</string>
-    <string name="group_upgrade_history">Esta conversa está em modo somente leitura após uma atualização.</string>
-    <string name="group_upgrade_pending">Aguardando a conversa atualizada neste dispositivo.</string>
-    <string name="group_upgrade_missing">A conversa atualizada não chegou a este dispositivo. Você ainda pode ler as mensagens anteriores.</string>
+    <string name="group_upgrade_history">Esta conversa foi atualizada. Você ainda pode ler as mensagens anteriores aqui.</string>
+    <string name="group_upgrade_pending">Esta conversa está sendo atualizada. Aguardando a chegada da nova versão.</string>
+    <string name="group_upgrade_missing">A conversa atualizada ainda não chegou. Suas mensagens anteriores estão aqui.</string>
     <string name="group_upgrade_dismiss_title">Parar de aguardar esta conversa?</string>
-    <string name="group_upgrade_dismiss_message">Você precisará de um novo convite para entrar na conversa atualizada neste dispositivo. Seu histórico ficará aqui.</string>
-    <string name="toast_group_changing">Esta conversa está em modo somente leitura. Se uma atualização estiver em andamento, tente novamente após a conclusão.</string>
+    <string name="group_upgrade_dismiss_message">Você precisará de um novo convite para entrar na conversa atualizada. Suas mensagens anteriores ficam aqui.</string>
+    <string name="group_upgrade_stop_waiting">Parar de aguardar</string>
+    <string name="toast_group_changing">Esta conversa está sendo atualizada. Tente novamente quando terminar.</string>
 </resources>

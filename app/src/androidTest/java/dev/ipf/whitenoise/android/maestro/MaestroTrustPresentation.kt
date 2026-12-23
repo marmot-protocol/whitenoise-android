@@ -57,9 +57,9 @@ private fun MissingPeerKeyPresentation(fixture: MaestroPresentationFixture) {
                 decisionFailed = false,
                 retry = { error("A successful observation cannot be retried") },
             ) { decision, completed ->
-                check(decision == PeerKeyDecision.CONFIRM)
+                check(decision == PeerKeyDecision.DISMISS)
                 completed()
-                fixture.finish("peer-confirm-missing")
+                fixture.finish("peer-hide-missing")
             }
         }
     Row { PeerKeyHeaderActions(warning, capacity = 1) {} }
