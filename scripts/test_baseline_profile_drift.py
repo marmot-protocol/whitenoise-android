@@ -126,8 +126,8 @@ class DriftTest(unittest.TestCase):
 
     def test_every_committed_package_rule_names_a_package_with_kotlin_sources(self):
         """Catches a moved package on pull requests that build no APK to compare with."""
-        rules = [line for line in DEFAULT_PACKAGE_RULES.read_text(encoding='utf-8').splitlines()
-                 if line and not line.startswith('#')]
+        lines = map(str.strip, DEFAULT_PACKAGE_RULES.read_text(encoding='utf-8').splitlines())
+        rules = [line for line in lines if line and not line.startswith('#')]
         self.assertTrue(rules)
         for rule in rules:
             with self.subTest(rule=rule):

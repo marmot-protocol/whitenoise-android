@@ -23,13 +23,16 @@ printf '%s\n' 'Lexample/App;' 'SPLexample/App;->launch()V' >"$GENERATED_PROFILE_
 
 # The hand-written rules stand in for app/src/main/baseline-prof.txt.
 export WRITTEN_PROFILE="$tmp_dir/written.txt"
-printf '%s\n' '# A comment is not a rule.' 'HPLexample/chat/*;->**(**)**' >"$WRITTEN_PROFILE"
+printf '%s\n' '# A comment is not a rule.' '  # Nor is an indented one.' '  ' 'HPLexample/chat/*;->**(**)**' >"$WRITTEN_PROFILE"
 
 # AGP merges the app profiles with library rules and may combine flags.
 printf '%s\n' 'Lexample/Library;' 'Lexample/App;' 'HSPLexample/App;->launch()V' 'HLexample/App;->open()V' \
   'HSPLexample/chat/*;->**(**)**' >"$tmp_dir/complete.txt"
 # A build that stopped reading the hand-written file still merges the generated profile.
 grep -v 'example/chat' "$tmp_dir/complete.txt" >"$tmp_dir/generated-only.txt"
+# Dropping only `H` from a hand-written or generated rule leaves its methods uncompiled.
+sed 's#^HSPLexample/chat#SPLexample/chat#' "$tmp_dir/complete.txt" >"$tmp_dir/cold-written.txt"
+sed 's#^HLexample/App#PLexample/App#' "$tmp_dir/complete.txt" >"$tmp_dir/cold-generated.txt"
 printf '%s\n' 'Lexample/Library;' 'HSPLexample/Library;->load()V' >"$tmp_dir/library-only.txt"
 # A stub naming only the app class must not pass for the whole profile.
 printf '%s\n' 'Lexample/Library;' 'Lexample/App;' >"$tmp_dir/stub.txt"
@@ -58,6 +61,8 @@ expect_success "$tmp_dir/app.apk" "$tmp_dir/complete.txt"
 # text profile shows that the app's own profile was left out.
 expect_failure "$tmp_dir/app.apk" "$tmp_dir/library-only.txt"
 expect_failure "$tmp_dir/app.apk" "$tmp_dir/generated-only.txt"
+expect_failure "$tmp_dir/app.apk" "$tmp_dir/cold-written.txt"
+expect_failure "$tmp_dir/app.apk" "$tmp_dir/cold-generated.txt"
 expect_failure "$tmp_dir/app.apk" "$tmp_dir/stub.txt"
 expect_failure "$tmp_dir/app.apk" "$tmp_dir/empty.txt"
 expect_failure "$tmp_dir/app.apk" "$tmp_dir/blank.txt"
