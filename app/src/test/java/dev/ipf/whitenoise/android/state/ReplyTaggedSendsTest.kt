@@ -18,6 +18,11 @@ import dev.ipf.whitenoise.android.state.ConversationActionFixtures.native
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.summary
 import dev.ipf.whitenoise.android.ui.conversation.createPollAction
 import dev.ipf.whitenoise.android.ui.conversation.stickerSheetAction
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -191,7 +196,85 @@ class ReplyTaggedSendsTest {
             assertFalse(controller.sendSticker(STICKER, controller.snapshotReply()))
             assertEquals("submitTaggedSticker", recorder.sends.single().first)
             assertSame(selected, controller.replyingTo)
+            assertEquals(emptyList<TimelineMessage>(), controller.timeline)
             assertNotNull(state.toast)
+        }
+
+    /** When a relay may already have the sticker, it stays Pending, because sending it again could show it twice. */
+    @Test
+    fun aStickerOfUnknownDeliveryStaysPending() =
+        runTest {
+            val recorder = SendRecorder(failure = MarmotKitException.Runtime("send event timed out"))
+            val state = appState(recorder.engine)
+            val controller = controller(state)
+            controller.replyingTo = record(MESSAGE_ID)
+            assertTrue(controller.sendSticker(STICKER, controller.snapshotReply()))
+            assertEquals(1, recorder.sends.size)
+            assertEquals(MessageStatus.Pending, controller.timeline.single().status)
+            assertNull(controller.replyingTo)
+            assertNull(state.toast)
+        }
+
+    /** While another action holds the commit lock, the sticker is already in the chat as Pending with its reply. */
+    @Test
+    fun stickerIsPendingInTheChatWhileTheCommitLockIsHeld() =
+        runTest {
+            val recorder = SendRecorder()
+            val state = appState(recorder.engine)
+            val controller = controller(state)
+            controller.replyingTo = record(MESSAGE_ID)
+            withHeldCommitLock(state) { release ->
+                val send =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        controller.sendSticker(STICKER, controller.snapshotReply())
+                    }
+                val row = controller.timeline.single()
+                assertEquals(MessageStatus.Pending, row.status)
+                assertEquals(StickerRefFfi(PACK, "wave", "ab".repeat(32)), row.record.sticker)
+                assertEquals(REPLY_TAGS, row.record.tags.map { it.values })
+                assertNull(controller.replyingTo)
+                assertEquals(emptyList<Pair<String, List<Any?>>>(), recorder.sends)
+                release()
+                assertTrue(send.await())
+            }
+            val token = recorder.sends.single().second[4]
+            assertEquals("msg:$token", controller.timeline.single().id)
+        }
+
+    /** A sticker discarded while it waited for the commit lock is gone and never reaches MDK. */
+    @Test
+    fun aStickerDiscardedWhileWaitingIsNeverSent() =
+        runTest {
+            val recorder = SendRecorder()
+            val state = appState(recorder.engine)
+            val controller = controller(state)
+            withHeldCommitLock(state) { release ->
+                val send =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        controller.sendSticker(STICKER, controller.snapshotReply())
+                    }
+                controller.optimisticSendPhases[controller.timeline.single().id] = OptimisticSendPhase.CANCELLED
+                release()
+                assertFalse(send.await())
+            }
+            assertEquals(emptyList<TimelineMessage>(), controller.timeline)
+            assertEquals(emptyList<Pair<String, List<Any?>>>(), recorder.sends)
+            assertNull(state.toast)
+        }
+
+    /** MDK's own row takes the pending sticker's place by its client token, so the chat shows one sticker. */
+    @Test
+    fun theProjectedStickerReplacesItsPendingRow() =
+        runTest {
+            val recorder = SendRecorder()
+            val controller = controller(appState(recorder.engine))
+            assertTrue(controller.sendSticker(STICKER, controller.snapshotReply()))
+            val token = recorder.sends.single().second[4] as String
+            val own = projected(OTHER_ID, token).copy(plaintext = "", sticker = StickerKey.from(STICKER).ref)
+            controller.upsertProjectedRecord(own, reconcileOptimistic = true)
+            controller.publishTimelineFromIndexes()
+            val row = controller.timeline.single()
+            assertEquals(OTHER_ID, row.record.messageIdHex)
         }
 
     /** A lost admission response is resolved from MDK ownership without submitting the sticker twice. */
@@ -293,6 +376,20 @@ class ReplyTaggedSendsTest {
         status = status,
         presentationId = "msg:$PENDING_ID",
     )
+
+    /** Runs [block] while another action holds the group's commit lock, until [block] calls its release. */
+    private suspend fun TestScope.withHeldCommitLock(
+        state: WhiteNoiseAppState,
+        block: suspend (release: () -> Unit) -> Unit,
+    ) {
+        val held = CompletableDeferred<Unit>()
+        val holder =
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                state.withGroupCommitLock(TARGET_REF, GROUP_ID) { held.await() }
+            }
+        block { held.complete(Unit) }
+        holder.join()
+    }
 
     /** Records poll and sticker sends and answers them with [failure] or success; background reads fail. */
     private class SendRecorder(
