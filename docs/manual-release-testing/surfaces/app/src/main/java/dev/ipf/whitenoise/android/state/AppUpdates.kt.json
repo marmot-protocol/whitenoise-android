@@ -11,6 +11,14 @@
           "NTF-013",
           "SYS-008"
         ]
+      },
+      {
+        "surface": "A hidden update download keeps running and the update entry reopens it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppUpdates.kt",
+        "anchor": "fun hideSelfUpdateWindow(",
+        "test_ids": [
+          "SYS-018"
+        ]
       }
     ]
   }

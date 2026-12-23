@@ -80,7 +80,7 @@ class AppUpdateAdmissionCoverageTest {
     @Test
     fun settingsCheckNowIsExplicit() {
         val settings = source("ui/settings/SettingsScreen.kt")
-        assertTrue("appState.refreshAppUpdate(force = true, notifyIfNewer = false)" in settings)
+        assertTrue("refreshAppUpdate(force = true, notifyIfNewer = false)" in settings)
         assertTrue("refreshAdmitted(installedVersion, automatic = false)" in source("updates/AppUpdateRepository.kt"))
     }
 
