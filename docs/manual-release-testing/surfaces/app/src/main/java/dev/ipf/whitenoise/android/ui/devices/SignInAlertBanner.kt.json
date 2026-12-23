@@ -74,14 +74,6 @@
         ]
       },
       {
-        "surface": "Sign-in alerts: R.string.compromise_warning_explainer",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInAlertBanner.kt",
-        "anchor": "R.string.compromise_warning_explainer",
-        "test_ids": [
-          "SET-078"
-        ]
-      },
-      {
         "surface": "Sign-in alerts: R.string.compromise_warning_step_move",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInAlertBanner.kt",
         "anchor": "R.string.compromise_warning_step_move",

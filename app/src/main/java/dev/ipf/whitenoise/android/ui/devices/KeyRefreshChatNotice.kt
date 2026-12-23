@@ -65,7 +65,6 @@ internal fun KeyRefreshBanner(onDevices: () -> Unit) {
     DeviceLinkNoticeBanner(
         text = stringResource(R.string.key_refresh_overdue_title),
         detail = stringResource(R.string.key_refresh_overdue_detail),
-        icon = R.drawable.ic_warning,
         announce = true,
         modifier = Modifier.testTag("devices.key_refresh_notice"),
     ) {

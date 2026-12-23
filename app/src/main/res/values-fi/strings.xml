@@ -680,7 +680,7 @@
     <string name="settings">Asetukset</string>
     <string name="account">Tili</string>
     <string name="key_packages">Avainpaketit</string>
-    <string name="key_packages_settings_subtitle">Tarkista, onko tämä laite valmis kvanttiturvallisiin keskusteluihin</string>
+    <string name="key_packages_settings_subtitle">Tarkista, onko tämä laite päivitetty kvanttiturvalliseksi</string>
     <string name="notifications">Ilmoitukset</string>
     <string name="require_app_unlock">Sovelluksen lukitus</string>
     <string name="app_lock_delay_immediately">Heti</string>

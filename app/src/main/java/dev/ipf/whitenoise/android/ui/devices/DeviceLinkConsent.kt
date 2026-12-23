@@ -254,6 +254,7 @@ private suspend fun reportLinkRequest(
     fun ownsAccount() = appState.activeAccountRef == request.accountRef && appState.runtimeGeneration == generation
     val blocked = watcher.blocked || appState.appLock.screenVisible || appState.appLock.evaluationPending
     if (blocked || !ownsAccount() || watcher.queue.presented?.id != request.id) return
+    watcher.refuse(request)
     val previous = watcher.snapshots[request.accountRef]
     val result =
         runCatchingCancellable { appState.marmotIo { declineDeviceLink(request.accountRef, request.promptId) } }

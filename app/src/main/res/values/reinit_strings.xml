@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="group_upgrade_event">This chat was upgraded</string>
-    <string name="group_upgrade_history">This chat is read-only after an upgrade.</string>
-    <string name="group_upgrade_pending">Waiting for the upgraded chat to arrive on this device.</string>
-    <string name="group_upgrade_missing">The upgraded chat hasn’t arrived on this device. You can still read past messages.</string>
+    <string name="group_upgrade_history">This chat was upgraded. You can still read past messages here.</string>
+    <string name="group_upgrade_pending">This chat is upgrading. Waiting for the new version to arrive.</string>
+    <string name="group_upgrade_missing">The upgraded chat hasn’t arrived yet. Your past messages are here.</string>
     <string name="group_upgrade_dismiss_title">Stop waiting for this chat?</string>
-    <string name="group_upgrade_dismiss_message">You’ll need a new invite to join the upgraded chat on this device. Your history will stay here.</string>
+    <string name="group_upgrade_dismiss_message">You’ll need a new invite to join the upgraded chat. Your past messages stay here.</string>
+    <string name="group_upgrade_stop_waiting">Stop waiting</string>
     <string name="toast_group_changing">This chat is read-only. If it’s being upgraded, try again when the upgrade is complete.</string>
 </resources>

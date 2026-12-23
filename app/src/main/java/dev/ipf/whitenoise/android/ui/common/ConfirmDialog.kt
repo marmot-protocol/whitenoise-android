@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 
 /**
  * A yes/no confirmation on the app dialog; a destructive confirm takes the error role, and [dismissLabel] replaces
@@ -30,8 +29,6 @@ import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
  * body when [message] is null). The title and message draw custom emoji artwork, since they often quote a folder,
  * chat or person name. The tags, [confirmModifier] and [closeOnConfirm] exist for the few flows that keep the dialog
  * open while they run. [scrollTitleWithBody] lets a long title scroll so the actions stay reachable in short windows.
- * [compactNotice] supplies the short-window content that must precede the scrollable confirmation. Cancel stays
- * available below it.
  */
 @Suppress("LongMethod")
 @Composable
@@ -56,7 +53,6 @@ internal fun ConfirmDialog(
     protectInput: Boolean = false,
     onDismissStart: () -> Unit = {},
     scrollTitleWithBody: Boolean = false,
-    compactNotice: (@Composable () -> Unit)? = null,
 ) {
     val fixedTitle: (@Composable () -> Unit)? =
         if (scrollTitleWithBody) {
@@ -75,26 +71,25 @@ internal fun ConfirmDialog(
                 }
             }
         }
-    val confirmAction: @Composable PopupSurfaceMotion.() -> Unit = {
-        TextButton(
-            onClick = { if (closeOnConfirm) closeNow(onConfirm) else onConfirm() },
-            enabled = confirmEnabled,
-            modifier = confirmModifier.testTag(confirmTag),
-            colors =
-                if (destructive) {
-                    ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                } else {
-                    ButtonDefaults.textButtonColors()
-                },
-        ) { Text(confirmLabel) }
-    }
     WhiteNoiseAlertDialog(
         onDismissRequest = onDismiss,
         onDismissStart = onDismissStart,
         ownerKey = ownerKey,
         modifier = modifier,
         icon = icon,
-        confirmButton = { if (compactNotice == null) confirmAction() },
+        confirmButton = {
+            TextButton(
+                onClick = { if (closeOnConfirm) closeNow(onConfirm) else onConfirm() },
+                enabled = confirmEnabled,
+                modifier = confirmModifier.testTag(confirmTag),
+                colors =
+                    if (destructive) {
+                        ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    } else {
+                        ButtonDefaults.textButtonColors()
+                    },
+            ) { Text(confirmLabel) }
+        },
         dismissButton = {
             TextButton(onClick = dismiss, modifier = Modifier.testTag(cancelTag)) {
                 Text(dismissLabel ?: stringResource(R.string.cancel))
@@ -103,12 +98,6 @@ internal fun ConfirmDialog(
         title = fixedTitle,
         text = {
             val scrollingTitle = title.takeIf { scrollTitleWithBody }
-            val compactConfirm: (@Composable () -> Unit)? =
-                if (compactNotice != null) {
-                    { confirmAction() }
-                } else {
-                    null
-                }
             if (scrollTitleWithBody && protectInput) {
                 ProtectDialogInput { snackbar ->
                     Column {
@@ -118,28 +107,24 @@ internal fun ConfirmDialog(
                             message = message,
                             identity = identity,
                             emojiLabels = emojiLabels,
-                            compactNotice = compactNotice,
-                            compactConfirm = compactConfirm,
                             modifier = Modifier.weight(1f, fill = false),
                         )
                     }
                 }
             } else {
-                ConfirmationBody(scrollingTitle, message, identity, emojiLabels, compactNotice, compactConfirm)
+                ConfirmationBody(scrollingTitle, message, identity, emojiLabels)
             }
         },
     )
 }
 
-/** Keep the compact notice and its confirmation in the same scroll order, with the identity below them. */
+/** The scrolling body: the title when it scrolls too, then the message, with the identity below them. */
 @Composable
 private fun ConfirmationBody(
     title: String?,
     message: String?,
     identity: (@Composable () -> Unit)?,
     emojiLabels: Boolean,
-    compactNotice: (@Composable () -> Unit)?,
-    compactConfirm: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -147,9 +132,7 @@ private fun ConfirmationBody(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         val headingModifier = Modifier.semantics { heading() }
-        if (compactNotice != null) {
-            compactNotice()
-        } else if (title != null) {
+        if (title != null) {
             CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
                 ProvideTextStyle(MaterialTheme.typography.headlineSmall) {
                     ConfirmText(title, emojiLabels, headingModifier)
@@ -157,7 +140,6 @@ private fun ConfirmationBody(
             }
         }
         message?.let { ConfirmText(it, emojiLabels) }
-        compactConfirm?.invoke()
         identity?.invoke()
     }
 }

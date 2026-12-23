@@ -339,7 +339,7 @@ class AccountResidueWipeGapsTest {
         state.defaultDisappearingMessagesPreferences.setDuration(account, 3_600L)
         state.chatMutePreferences.setNotifyForMode(account, GROUP, ChatNotifyMode.MENTIONS_ONLY)
         LinkedDeviceNotices.shared(context).dismissPostLinkNotice(account, "slot1")
-        LinkedDeviceNotices.shared(context).dismissReadyBanner(account, GROUP)
+        linkedNoticePrefs().edit().putLong(legacyReadyKey(account), 1L).commit()
         val seenAtMs = System.currentTimeMillis()
         missedLinksPrefs().edit().putStringSet(account, setOf("$seenAtMs:false:prompt-$account")).commit()
         requestHistoryPrefs().edit().putStringSet(account, setOf("$seenAtMs:prompt-$account")).commit()
@@ -378,6 +378,7 @@ class AccountResidueWipeGapsTest {
             present,
             LinkedDeviceNotices.shared(context).postLinkNoticeDismissed(account, "slot1"),
         )
+        assertEquals("old ready banner for $account", present, legacyReadyKey(account) in linkedNoticePrefs().all)
         assertEquals("missed device links for $account", present, account in missedLinksPrefs().all)
         assertEquals("device link request history for $account", present, account in requestHistoryPrefs().all)
         val alertPrefix = "${accountId(account)}."
@@ -409,6 +410,9 @@ class AccountResidueWipeGapsTest {
                 .commit()
         }
     }
+
+    /** Written by versions that had a "Ready for linked devices" banner. */
+    private fun legacyReadyKey(account: String) = "ready_until.${account.lowercase()}:$GROUP"
 
     private fun legacyDraftKey(account: String) = "${accountId(account)} $GROUP"
 

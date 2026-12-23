@@ -49,7 +49,7 @@ private fun ChatListItem.hasSelfMembership(state: SelfMembershipFfi): Boolean =
 private fun chatRowTerminalGroupStatus(item: ChatListItem): Int? =
     when {
         item.group.reinitialized || item.projection?.lifecycleState == GroupLifecycleStateFfi.REINITIALIZED ->
-            R.string.group_upgrade_history
+            R.string.group_upgrade_event
         item.group.disbanded || item.projection?.lifecycleState == GroupLifecycleStateFfi.DISBANDED ->
             R.string.conversation_disbanded_notice
         item.group.disbanding || item.projection?.disbanding == true -> R.string.conversation_disbanding_notice

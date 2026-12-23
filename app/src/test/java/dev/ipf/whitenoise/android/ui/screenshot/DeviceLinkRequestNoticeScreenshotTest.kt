@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
-import dev.ipf.whitenoise.android.ui.devices.DEVICE_LINK_DID_NOT_START_TAG
+import dev.ipf.whitenoise.android.ui.devices.DEVICE_LINK_SECONDARY_TAG
 import dev.ipf.whitenoise.android.ui.devices.DeviceLinkRequestBanner
 import dev.ipf.whitenoise.android.ui.devices.DeviceLinkRequestContent
 import dev.ipf.whitenoise.android.ui.devices.fixtureCode
@@ -50,7 +50,7 @@ class DeviceLinkRequestNoticeScreenshotTest : ShotsComposeTest() {
         notice("device_link_request_repeated_notice_rtl_large_font", true, null, true)
     }
 
-    /** A repeated request opened from the notice: no code and no Link, only Don't link and Review devices. */
+    /** A repeated request opened from the notice: no code and no Link, only Review devices and Don't link. */
     @Test fun repeatedRequestLight() = repeatedRequest("device_link_request_repeated_light")
 
     private fun notice(
@@ -66,8 +66,8 @@ class DeviceLinkRequestNoticeScreenshotTest : ShotsComposeTest() {
 
     private fun repeatedRequest(name: String) {
         val comparing = DeviceLinkPromptStateFfi.Comparing(fixtureCode())
-        show(rtl = false) { DeviceLinkRequestContent(comparing, null, {}, {}, {}, repeated = true, onReport = {}) }
-        composeRule.onNodeWithTag(DEVICE_LINK_DID_NOT_START_TAG).assertIsDisplayed()
+        show(rtl = false) { DeviceLinkRequestContent(comparing, null, {}, {}, {}, repeated = true) }
+        composeRule.onNodeWithTag(DEVICE_LINK_SECONDARY_TAG).assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 

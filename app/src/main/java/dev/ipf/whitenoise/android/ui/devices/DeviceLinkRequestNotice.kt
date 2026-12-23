@@ -95,7 +95,8 @@ internal fun DeviceLinkRequestBanner(
             else -> stringResource(R.string.link_request_notice)
         }
     DeviceLinkNoticeBanner(
-        text = text,
+        text = if (repeated) stringResource(R.string.link_request_repeated_title) else text,
+        detail = text.takeIf { repeated },
         modifier = modifier.testTag(DEVICE_LINK_REQUEST_NOTICE_TAG),
         icon = if (repeated) R.drawable.ic_warning else null,
         announce = true,
@@ -243,7 +244,7 @@ internal fun Modifier.ignoringTouchesBefore(shownUptimeMs: Long): Modifier =
 
 /**
  * The step for a request whose profile had repeated requests: it warns that someone may have the key and offers no
- * Link and no code to compare. Don't link declines this request; Review devices opens the account's devices. A
+ * Link and no code to compare. Review devices opens the account's devices; Don't link declines this request. A
  * request already being linked or settled keeps its own step, since its answer was already given.
  */
 internal fun repeatedLinkRequestStep(state: DeviceLinkPromptStateFfi): DeviceLinkStep? =
@@ -251,8 +252,8 @@ internal fun repeatedLinkRequestStep(state: DeviceLinkPromptStateFfi): DeviceLin
         DeviceLinkStep(
             title = R.string.link_request_repeated_title,
             detail = R.string.link_request_repeated_detail,
-            primary = DeviceLinkAction.DontLink,
-            secondary = DeviceLinkAction.ReviewDevices,
+            primary = DeviceLinkAction.ReviewDevices,
+            secondary = DeviceLinkAction.DontLink,
         )
     } else {
         null

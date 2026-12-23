@@ -24,7 +24,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.PeerKeyDecision
-import dev.ipf.whitenoise.android.state.PeerKeyNotice
 
 /** Reserve the first action slot for a warning, leaving the other shortcuts their existing capacity. */
 @Composable
@@ -43,61 +42,29 @@ internal fun RowScope.PeerKeyHeaderActions(
 private fun PeerKeyHeaderWarning(warning: PeerKeyWarningState) {
     val (notice, npub) = warning.presentation ?: return
     key(notice, npub) {
-        var choice by remember { mutableStateOf<PeerKeyDecision?>(null) }
+        var open by remember { mutableStateOf(false) }
         SlotIconButton(
-            onClick = { choice = PeerKeyDecision.CONFIRM },
+            onClick = { open = true },
             enabled = !warning.busy,
             modifier = Modifier.testTag("peer.key.header.warning").semantics { liveRegion = LiveRegionMode.Polite },
             contentColor = MaterialTheme.colorScheme.error,
         ) {
             Icon(painterResource(R.drawable.ic_warning), contentDescription = peerKeyTitle(true, warning.contactName))
         }
-        choice?.let { selected ->
-            key(selected) {
-                PeerKeyHeaderDialog(warning, notice, npub, selected, setChoice = { choice = it })
-            }
+        if (open) {
+            val onDismiss = { open = false }
+            PeerKeyMissingReview(
+                notice = notice,
+                npub = npub,
+                contactName = warning.contactName,
+                onDismiss = onDismiss,
+                onContinue = { warning.decide(PeerKeyDecision.CONFIRM, onDismiss) },
+                onHide = { warning.decide(PeerKeyDecision.DISMISS, onDismiss) },
+                confirmEnabled = !warning.busy && npub.isNotEmpty(),
+                closeOnConfirm = false,
+                feedback = { PeerKeyHeaderFeedback(warning, npub.isNotEmpty()) },
+            )
         }
-    }
-}
-
-/** Keep verification and hiding as separate choices for the currently observed notice. */
-@Composable
-private fun PeerKeyHeaderDialog(
-    warning: PeerKeyWarningState,
-    notice: PeerKeyNotice,
-    npub: String,
-    selected: PeerKeyDecision,
-    setChoice: (PeerKeyDecision?) -> Unit,
-) {
-    val canDecide = !warning.busy && npub.isNotEmpty()
-    val onDismiss = { setChoice(null) }
-    val onConfirm = { warning.decide(selected, onDismiss) }
-    if (selected == PeerKeyDecision.DISMISS) {
-        ConfirmDialog(
-            title = stringResource(R.string.peer_key_hide_warning),
-            message = stringResource(R.string.peer_key_hide, npub),
-            confirmLabel = stringResource(R.string.peer_key_hide_warning),
-            identity = { PeerKeyHeaderFeedback(warning, npub.isNotEmpty()) },
-            onConfirm = onConfirm,
-            onDismiss = onDismiss,
-            confirmEnabled = canDecide && !notice.held,
-            closeOnConfirm = false,
-            protectInput = true,
-            emojiLabels = false,
-            scrollTitleWithBody = true,
-        )
-    } else {
-        PeerKeyMissingReview(
-            notice = notice,
-            npub = npub,
-            contactName = warning.contactName,
-            onDismiss = onDismiss,
-            onConfirm = onConfirm,
-            confirmEnabled = canDecide,
-            closeOnConfirm = false,
-            feedback = { PeerKeyHeaderFeedback(warning, npub.isNotEmpty()) },
-            hideAction = if (notice.held) null else ({ setChoice(PeerKeyDecision.DISMISS) }),
-        )
     }
 }
 

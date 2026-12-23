@@ -5,7 +5,6 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.DeviceLinkSnapshotFfi
 import dev.ipf.marmotkit.LinkChatProgressFfi
 import dev.ipf.marmotkit.NewDeviceLinkStateFfi
-import dev.ipf.whitenoise.android.ui.conversation.showsAccountDevicesReady
 import dev.ipf.whitenoise.android.ui.devices.LinkedDeviceChatNotice
 import dev.ipf.whitenoise.android.ui.devices.chatSyncInfoEntry
 import dev.ipf.whitenoise.android.ui.devices.linkedDeviceChatNotice
@@ -90,24 +89,6 @@ class LinkedDevicePromptsTest {
         assertNull(linkedDeviceChatNotice(null, true, false, false))
     }
 
-    /** The ready banner shows only when every condition holds; any single one failing hides it. */
-    @Test
-    fun readyBannerNeedsEveryCondition() {
-        val shown = ReadyInputs()
-        assertTrue(shown.shows())
-        val hidden =
-            listOf(
-                shown.copy(eligible = false),
-                shown.copy(activeMember = false),
-                shown.copy(invitePending = true),
-                shown.copy(ending = true),
-                shown.copy(searchOpen = true),
-                shown.copy(recoveryShown = true),
-                shown.copy(coolingDown = true),
-            )
-        hidden.forEach { assertFalse(it.toString(), it.shows()) }
-    }
-
     /** Devices offers the explanation only while MDK counts chats closed to linked devices, as iOS does. */
     @Test
     fun devicesOffersTheExplanationOnlyWithClosedChats() {
@@ -120,7 +101,7 @@ class LinkedDevicePromptsTest {
     /** Allowing linked devices anywhere advances one shared mark, so counts read elsewhere are read again. */
     @Test
     fun allowingLinkedDevicesAdvancesTheSharedMark() {
-        val notices = notices { 0L }
+        val notices = notices()
         val before = notices.chatsOpened
         notices.chatsOpened()
         assertEquals(before + 1, notices.chatsOpened)
@@ -129,61 +110,22 @@ class LinkedDevicePromptsTest {
     /** Dismissing the missing-chats notice lasts for this device's slot only, so linking again brings it back. */
     @Test
     fun missingChatsDismissalIsPerLinkedSlot() {
-        val notices = notices { 0L }
+        val notices = notices()
         notices.dismissPostLinkNotice("acct", "slot-1")
         assertTrue(notices.postLinkNoticeDismissed("acct", "slot-1"))
         assertFalse(notices.postLinkNoticeDismissed("acct", "slot-2"))
         assertFalse(notices.postLinkNoticeDismissed("other", "slot-1"))
     }
 
-    /** A dismissed ready banner stays away for three days for that chat only, then returns. */
-    @Test
-    fun readyBannerReturnsAfterItsCooldown() {
-        var now = 1_000L
-        val notices = notices { now }
-        notices.dismissReadyBanner("acct", "group")
-        assertTrue(notices.readyBannerCoolingDown("acct", "group"))
-        assertFalse(notices.readyBannerCoolingDown("acct", "other-group"))
-        now += LinkedDeviceNotices.READY_BANNER_COOLDOWN_MS - 1
-        assertTrue(notices.readyBannerCoolingDown("acct", "group"))
-        now += 1
-        assertFalse(notices.readyBannerCoolingDown("acct", "group"))
-    }
-
     /** Wiping an account forgets its dismissals and keeps every other account's. */
     @Test
     fun forgettingAnAccountKeepsOtherAccounts() {
-        val notices = notices { 0L }
+        val notices = notices()
         notices.dismissPostLinkNotice("acct", "slot")
-        notices.dismissReadyBanner("acct", "group")
         notices.dismissPostLinkNotice("other", "slot")
         notices.forgetAccount("acct")
         assertFalse(notices.postLinkNoticeDismissed("acct", "slot"))
-        assertFalse(notices.readyBannerCoolingDown("acct", "group"))
         assertTrue(notices.postLinkNoticeDismissed("other", "slot"))
-    }
-
-    /** The ready banner's conditions, all met by default. */
-    private data class ReadyInputs(
-        val eligible: Boolean = true,
-        val activeMember: Boolean = true,
-        val invitePending: Boolean = false,
-        val ending: Boolean = false,
-        val searchOpen: Boolean = false,
-        val recoveryShown: Boolean = false,
-        val coolingDown: Boolean = false,
-    ) {
-        /** Whether the banner shows for these conditions. */
-        fun shows() =
-            showsAccountDevicesReady(
-                eligible,
-                activeMember,
-                invitePending,
-                ending,
-                searchOpen,
-                recoveryShown,
-                coolingDown,
-            )
     }
 
     /** A link snapshot with [newDevice]'s state and the given chat [progress]. */
@@ -192,10 +134,10 @@ class LinkedDevicePromptsTest {
         vararg progress: LinkChatProgressFfi,
     ) = DeviceLinkSnapshotFfi(newDevice, emptyList(), emptyList(), false, progress.toList())
 
-    /** A fresh dismissal store on cleared preferences, reading time from [now]. */
-    private fun notices(now: () -> Long): LinkedDeviceNotices {
+    /** A fresh dismissal store on cleared preferences. */
+    private fun notices(): LinkedDeviceNotices {
         val preferences = context.getSharedPreferences("linked-device-notices-test", Context.MODE_PRIVATE)
         preferences.edit().clear().commit()
-        return LinkedDeviceNotices(preferences, now)
+        return LinkedDeviceNotices(preferences)
     }
 }

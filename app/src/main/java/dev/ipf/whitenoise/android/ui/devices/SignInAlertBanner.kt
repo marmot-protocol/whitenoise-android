@@ -122,8 +122,8 @@ internal fun SignInAlertBanner(
 }
 
 /**
- * The compromise warning's text: one sentence per distinct reason, then what the key can still do. With [steps] it
- * goes on to what to do. It never says the account was secured or anything was blocked.
+ * The compromise warning's text: one sentence per distinct reason. With [steps] it goes on to what to do. It never says
+ * the account was secured or anything was blocked.
  */
 @Composable
 internal fun compromiseWarningBody(
@@ -132,7 +132,6 @@ internal fun compromiseWarningBody(
 ): String =
     buildList {
         add(compromiseWarningReasons(warning))
-        add(stringResource(R.string.compromise_warning_explainer))
         if (steps) {
             add(stringResource(R.string.compromise_warning_steps_title) + "\n" + compromiseWarningSteps())
         }

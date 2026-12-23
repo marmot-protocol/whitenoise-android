@@ -5,12 +5,16 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.PeerKeyDecision
 import dev.ipf.whitenoise.android.state.PeerKeyNotice
 import dev.ipf.whitenoise.android.state.observedPeerKey
@@ -26,55 +30,79 @@ import org.robolectric.annotation.Config
 class PeerKeyWarningScreenshotTest : ShotsComposeTest() {
     private val decisions = mutableListOf<PeerKeyDecision>()
 
-    /** Opening review and backing out must be harmless. */
+    /** Opening the comparison and backing out must be harmless. */
     @Test
     fun changedFingerprint() {
         render(PeerKeyNotice(observedPeerKey(), false))
-        composeRule.onNodeWithText("Ada", substring = true).assertIsDisplayed()
+        composeRule.onAllNodesWithText("Ada", substring = true).onFirst().assertIsDisplayed()
         composeRule.onNodeWithTag("peer.key.warning").captureRoboImage("src/test/snapshots/peer_key_changed.png")
-        composeRule.onNodeWithText("Review").performClick()
-        composeRule.onNodeWithText("new key fingerprint", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Compare keys").performClick()
+        composeRule.onNodeWithText("b".repeat(64), substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText(IdentityFormatter.short(NPUB)).assertIsDisplayed()
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/peer_key_compare_dialog.png")
         composeRule.onNodeWithTag("confirmation.cancel").performClick()
         composeRule.waitForIdle()
         assertTrue(decisions.isEmpty())
     }
 
-    /** Even in large RTL text, held invites cannot hide the warning or silently accept a downgrade. */
+    /** Hiding a changed key asks first, says it accepts nothing, and only then sends a dismissal. */
     @Test
-    fun missingProofInHeldInvite() {
-        render(PeerKeyNotice(observedPeerKey().copy(observedPqKeyHashHex = null), true))
-        composeRule.onNodeWithTag("peer.key.warning").captureRoboImage("src/test/snapshots/peer_key_held_rtl.png")
-        composeRule.onNodeWithText("Dismiss").assertDoesNotExist()
-        composeRule.onNodeWithText("Review").performClick()
-        composeRule.onNodeWithText("without quantum-safe protection", substring = true).assertIsDisplayed()
+    fun hidingAChangedKeyAsksFirst() {
+        render(PeerKeyNotice(observedPeerKey(), false))
+        composeRule.onNodeWithText("Hide").performClick()
+        composeRule.onNodeWithText("This won’t accept the change.", substring = true).assertIsDisplayed()
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/peer_key_changed_hide_dialog.png")
+        composeRule.onNodeWithTag("confirmation.cancel").performClick()
+        composeRule.waitForIdle()
         assertTrue(decisions.isEmpty())
+        composeRule.onNodeWithText("Hide").performClick()
+        composeRule.onNodeWithTag("confirmation.confirm").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(PeerKeyDecision.DISMISS), decisions)
     }
 
-    /** A residual notice with no pin must describe only the observation and require explicit acceptance. */
+    /** A missing key leaves nothing to accept, so its notice hides with one tap. */
     @Test
-    fun unpinnedMissingObservationRequiresExplicitAcceptance() {
-        val alert = observedPeerKey().copy(observedPqKeyHashHex = null, pinnedPqKeyHashHex = null)
-        render(PeerKeyNotice(alert, false), name = " ")
-        composeRule.onNodeWithText("Review").performClick()
-        composeRule
-            .onNodeWithText("didn’t see a quantum-safe key for this contact", substring = true)
-            .assertIsDisplayed()
-        composeRule.onNodeWithText("previously had", substring = true).assertDoesNotExist()
-        composeRule.onNodeWithText("Retry checking keys").assertDoesNotExist()
-        assertTrue(decisions.isEmpty())
-        composeRule.onNodeWithTag("confirmation.confirm").performClick()
+    fun hidingAMissingKeyNeedsNoQuestion() {
+        render(PeerKeyNotice(observedPeerKey().copy(observedPqKeyHashHex = null), false))
+        composeRule.onNodeWithText("Hide").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNode(isDialog()).assertDoesNotExist()
+        assertEquals(listOf(PeerKeyDecision.DISMISS), decisions)
+    }
+
+    /** Even in large RTL text, a notice that holds an invite can't be hidden or accepted from the card itself. */
+    @Test
+    fun missingKeyOnHeldInvite() {
+        render(PeerKeyNotice(observedPeerKey().copy(observedPqKeyHashHex = null), true))
+        composeRule.onNodeWithTag("peer.key.warning").captureRoboImage("src/test/snapshots/peer_key_held_rtl.png")
+        composeRule.onNodeWithText("Hide").assertDoesNotExist()
+        composeRule.onNodeWithText("Continue anyway").assertDoesNotExist()
+        composeRule.onNodeWithText("Details").performClick()
+        composeRule.onNodeWithText("Continue anyway").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(PeerKeyDecision.CONFIRM), decisions)
     }
 
-    /** Long, full-width names cannot displace the verification details on a narrow large-text screen. */
+    /** In a chat the user is already in there is nothing to accept, so hiding must never send an acceptance. */
     @Test
-    fun longNameKeepsVerificationReachable() {
+    fun missingKeyInAChatCanOnlyBeHidden() {
+        val alert = observedPeerKey().copy(observedPqKeyHashHex = null, pinnedPqKeyHashHex = null)
+        render(PeerKeyNotice(alert, false), name = " ")
+        composeRule.onNodeWithText("Details").performClick()
+        composeRule.onNodeWithText("Continue anyway").assertDoesNotExist()
+        assertTrue(decisions.isEmpty())
+        composeRule.onNodeWithTag("confirmation.confirm").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(PeerKeyDecision.DISMISS), decisions)
+    }
+
+    /** Long, full-width names cannot displace the key to compare on a narrow large-text screen. */
+    @Test
+    fun longNameKeepsTheKeyReachable() {
         render(PeerKeyNotice(observedPeerKey(), true), "安".repeat(80))
-        composeRule.onNodeWithText("安…", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Review").performClick()
-        composeRule.onNodeWithText("A contact’s quantum-safe key changed").assertIsDisplayed()
-        composeRule.onNodeWithText("npub1" + "a".repeat(58), substring = true).assertIsDisplayed()
+        composeRule.onAllNodesWithText("安…", substring = true).onFirst().assertIsDisplayed()
+        composeRule.onNodeWithText("Compare keys").performClick()
         composeRule.onNodeWithText("b".repeat(64), substring = true).assertIsDisplayed()
     }
 
@@ -82,7 +110,9 @@ class PeerKeyWarningScreenshotTest : ShotsComposeTest() {
     @Test
     fun unnamedPeerKeepsGenericTitle() {
         render(PeerKeyNotice(observedPeerKey(), false), "   ")
-        composeRule.onNodeWithText("A contact’s quantum-safe key changed").assertIsDisplayed()
+        composeRule.onNodeWithTag("peer.key.warning").assertIsDisplayed()
+        composeRule.onNodeWithText("\u2068\u2069", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("contact", substring = true, ignoreCase = true).assertExists()
     }
 
     /** Exhausted key-check failures explain what happened alongside the retry control in light theme. */
@@ -154,10 +184,14 @@ class PeerKeyWarningScreenshotTest : ShotsComposeTest() {
                     LocalDensity provides Density(LocalDensity.current.density, if (notice.held) 1.5f else 1f),
                 ) {
                     Surface {
-                        PeerKeyCard(notice, "npub1" + "a".repeat(58), false, false, name) { decisions += it }
+                        PeerKeyCard(notice, NPUB, false, false, name) { decisions += it }
                     }
                 }
             }
         }
+    }
+
+    private companion object {
+        val NPUB = "npub1" + "a".repeat(58)
     }
 }
