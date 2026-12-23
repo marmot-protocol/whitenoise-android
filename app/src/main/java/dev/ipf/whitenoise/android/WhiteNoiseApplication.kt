@@ -27,6 +27,7 @@ import dev.ipf.whitenoise.android.state.HistoryBackupScheduleSignals
 import dev.ipf.whitenoise.android.state.HistoryBackupWorker
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.applyApplicationLanguageTag
+import dev.ipf.whitenoise.android.state.onChatListScreenExpected
 import dev.ipf.whitenoise.android.state.openMarmotRuntime
 import dev.ipf.whitenoise.android.state.persistedApplicationLanguageTag
 import dev.ipf.whitenoise.android.state.readHistoryBackupEnabled
@@ -111,6 +112,7 @@ open class WhiteNoiseApplication :
         lazy {
             prewarmNativeLibraryOnce()
             WhiteNoiseAppState(this).also { state ->
+                state.accountSwitchHandoff.firstList.hasScreen = { foregroundActivities.expectsConversationHost }
                 dev.ipf.whitenoise.android.widget.ConversationWidgets
                     .observe(this, state)
                 applicationScope.launch(Dispatchers.IO) {
@@ -194,6 +196,7 @@ open class WhiteNoiseApplication :
             tracks = { it is MainActivity || it is ConversationCameraActivity },
             hostsConversation = { it is MainActivity },
             onConversationHostChanged = { visible -> initializedAppState()?.setConversationHostVisible(visible) },
+            onConversationHostExpected = { expected -> initializedAppState()?.onChatListScreenExpected(expected) },
             onChanged = { activity, foreground ->
                 if (!activity.isChangingConfigurations) {
                     setEphemeralPlaybackAppBackgrounded(!foreground, cacheDir)

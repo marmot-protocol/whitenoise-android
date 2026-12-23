@@ -73,17 +73,15 @@ internal fun MainShellStateHolder.chatListOwner(
             sectionState.sectionName == MainSection.Chats.name
     }
 
-/** Captures the live destination and the search presentation that still owns it. */
+/** Captures the live destination and the search that owns it. The chat list checks that it presents that search. */
 internal fun ShellNavigator.searchOwner(
     shellGeneration: Long?,
     globalSearch: MainShellGlobalSearchStateHolder,
     surface: ConversationSurfaceState,
-): SearchNavigationOwner? {
-    val searchRevision = globalSearch.navigationRevision() ?: return null
-    return shellGeneration?.let {
-        SearchNavigationOwner(it, destinationRevision, searchRevision, surface.navigationRevision)
+): SearchNavigationOwner? =
+    shellGeneration?.let {
+        SearchNavigationOwner(it, destinationRevision, globalSearch.navigationRevision(), surface.navigationRevision)
     }
-}
 
 internal data class ConversationTransitionContent(
     val chat: ChatListItem,

@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.folderQueries
 import dev.ipf.whitenoise.android.state.folderQuery
+import dev.ipf.whitenoise.android.state.keepFoldersCurrent
 import dev.ipf.whitenoise.android.state.refreshSmartFolderSummary
 import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
 
@@ -35,22 +36,16 @@ internal fun mainShellFolderEffects(
         }
     SideEffect { chatsController.folderSource.folder.value = selectedFolderQuery }
 
-    // Folder counts and members come from MarmotKit over every chat; read them again whenever the list or a folder
-    // changes. The membership store coalesces bursts and drops a superseded or other account's read.
+    // Folder counts and members come from MarmotKit over every chat; read them again when a folder, or a chat in a
+    // way folders can see, changes. The membership store coalesces bursts and drops a superseded account's read.
     val folderQueries =
         remember(folderState, chatListBindAccountRef, smartFolderFacts) {
             chatListBindAccountRef
                 ?.let { appState.chatFolderPreferences.folderQueries(it, smartFolderFacts) }
                 .orEmpty()
         }
-    LaunchedEffect(
-        chatsController,
-        chatListBindAccountRef,
-        folderQueries,
-        chatsController.items,
-        chatsController.archivedItems,
-    ) {
-        chatsController.folderMembership.refresh(chatListBindAccountRef, folderQueries)
+    LaunchedEffect(chatsController, chatListBindAccountRef, folderQueries) {
+        chatsController.keepFoldersCurrent(chatListBindAccountRef, folderQueries)
     }
     LaunchedEffect(chatsController, chatListBindAccountRef, appState.runtimeGeneration, folderState) {
         chatsController.refreshSmartFolderSummary(chatListBindAccountRef, appState.runtimeGeneration)

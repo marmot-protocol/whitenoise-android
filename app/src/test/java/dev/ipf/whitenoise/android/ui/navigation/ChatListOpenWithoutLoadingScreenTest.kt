@@ -3,16 +3,22 @@ package dev.ipf.whitenoise.android.ui.navigation
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.height
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -55,6 +61,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.absoluteValue
 
 /**
  * Invariant gate for #4688: a chat-list tap opens the conversation route without waiting for the first page, the
@@ -148,6 +155,54 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
                 composeRule.mainClock.autoAdvance = true
             }
         }
+    }
+
+    /**
+     * The window an older hit loads is laid out around that hit from its first measure, even while the route still
+     * moves and centering has to wait. Its newest rows, where the list rested before, are never built (#5950). Once
+     * the route rests, centering moves the hit by no more than its own height.
+     */
+    @Test fun olderSearchHitWindowIsNeverLaidOutAtTheOldPosition() {
+        val older = history(count = SEARCH_WINDOW_ROWS)
+        val match = older[older.size / 2].messageIdHex
+        val latest = history(start = SEARCH_WINDOW_ROWS, count = SEARCH_WINDOW_ROWS)
+        val jump = ConversationJumpOutcome.Window(TimelinePageOutcome.Advanced(timelinePage(*older.toTypedArray())))
+        withDelayedPage(latest, unreadCount = 0, jumpOutcomes = listOf(jump)) { open ->
+            open.mount(chatListOpen = true, focusMessageId = match, focusFromSearch = true, routeInMotion = true)
+            open.releasePage()
+            open.awaitJumpRequested(attempt = 1)
+            val hit = composeRule.onNodeWithTag(messageBubbleRowTestTag(match), useUnmergedTree = true)
+            composeRule.mainClock.autoAdvance = false
+            try {
+                open.releaseJump(attempt = 1)
+                awaitCondition {
+                    composeRule.mainClock.advanceTimeByFrame()
+                    composeRule
+                        .onAllNodesWithTag(messageBubbleRowTestTag(older.last().messageIdHex), useUnmergedTree = true)
+                        .assertCountEquals(0)
+                    val shown = hit.isDisplayed()
+                    assertTrue("the first rows built are around the hit", shown || !composeRule.anyRowBuilt(older))
+                    shown
+                }
+                val first = hit.getBoundsInRoot()
+                composeRule.runOnUiThread { open.routeInMotion.value = false }
+                open.awaitRevealed()
+                composeRule.mainClock.autoAdvance = true
+                hit.assertIsDisplayed()
+                val moved = hit.getBoundsInRoot().top - first.top
+                assertTrue("centering moved the hit by $moved", moved.value.absoluteValue <= first.height.value)
+            } finally {
+                composeRule.mainClock.autoAdvance = true
+            }
+        }
+    }
+
+    /** Whether any of [messages] has a row in the tree. */
+    private fun ComposeTestRule.anyRowBuilt(messages: List<TimelineMessageRecordFfi>): Boolean {
+        val tags = messages.map { messageBubbleRowTestTag(it.messageIdHex) }.toSet()
+        val isRow =
+            SemanticsMatcher("is one of the rows") { it.config.getOrNull(SemanticsProperties.TestTag) in tags }
+        return onAllNodes(isRow, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
     }
 
     /** A search hit selected in the same still-blank pane takes over the first reveal. */
@@ -450,6 +505,7 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
         private val focus = mutableStateOf<String?>(null)
         private val focusIsFromSearch = mutableStateOf(false)
         private val focusRequestId = mutableLongStateOf(0L)
+        val routeInMotion = mutableStateOf(false)
 
         /** Takes the open context from the real shell action, which must distinguish all three profile entry paths. */
         fun existingDirectChatProfileContext(): ConversationOpenContext =
@@ -496,6 +552,7 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
         ) {
             focus.value = focusMessageId
             focusIsFromSearch.value = focusFromSearch
+            this.routeInMotion.value = routeInMotion
             composeRule.setContent {
                 if (mounted.value) {
                     WhiteNoiseTheme(darkTheme = amoled || isSystemInDarkTheme(), amoled = amoled) {
@@ -509,7 +566,7 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
                             focusMessageRequestId = focusRequestId.longValue,
                             notificationOpenRequestId = notificationOpenRequestId,
                             chatListOpen = chatListOpen,
-                            routeTransitionInProgress = routeInMotion,
+                            routeTransitionInProgress = this@DelayedOpen.routeInMotion.value,
                         )
                     }
                 }

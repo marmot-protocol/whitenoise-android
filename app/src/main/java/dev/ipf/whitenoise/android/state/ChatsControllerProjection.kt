@@ -122,6 +122,8 @@ internal fun ChatsController.applyLocalGroupProjection(
     clearedName: String? = null,
 ) {
     if (accountRef == null) return
+    // Archiving a chat MarmotKit has no loaded row for is announced nowhere else.
+    if (members == null) noteOffWindowAction(record.groupIdHex)
     val rowKey = chatRowKey(record.groupIdHex)
     val retained = groupRecordsById[record.groupIdHex] != null || chatRowsByGroup.containsKey(rowKey)
     if (members != null) {

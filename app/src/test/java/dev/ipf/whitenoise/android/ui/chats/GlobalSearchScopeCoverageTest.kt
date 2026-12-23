@@ -6,6 +6,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalCursorBlinkEnabled
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -49,6 +50,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.TestScope
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -496,15 +498,29 @@ class GlobalSearchScopeCoverageTest {
         val textFilter = GlobalSearchContentFilterSelection(setOf(GlobalSearchContentKind.TEXT))
         rule.mainClock.autoAdvance = false
         rule.runOnIdle {
+            val tapOwner = currentSearchOwner()
             search.update { it.copy(contentFilterSelection = textFilter) }
-            assertEquals(GlobalSearchContentFilterSelection.EMPTY, search.scopedState.contentFilterSelection)
-            assertNull(currentSearchOwner())
+            assertNotEquals(tapOwner, currentSearchOwner())
             reply.complete(Unit)
         }
         settle()
         assertTrue(sourceOpens.isEmpty())
         assertNull(model.state.toast)
         assertEquals(GlobalSearchSelectedResult(), sourceSelection?.selected)
+    }
+
+    /** #5951: a tap between a filter change and its redraw lands on an old result, so it opens nothing. */
+    @Test fun aTapBeforeAFilterChangeIsDrawnOpensNothing() {
+        val model = prepared(trackSourceNavigation = true)
+        holdOffWindowMessage(model, includeRetained = true)
+        val result = rule.onNodeWithTag("global.search.result.$ACTION_SURVIVOR:$RETAINED_MESSAGE")
+        val tap = requireNotNull(result.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        val textFilter = GlobalSearchContentFilterSelection(setOf(GlobalSearchContentKind.TEXT))
+        rule.runOnIdle {
+            search.update { it.copy(contentFilterSelection = textFilter) }
+            tap()
+            assertTrue(sourceOpens.isEmpty())
+        }
     }
 
     /** A notification or another shell destination can supersede source navigation while the list stays mounted. */
@@ -686,7 +702,7 @@ class GlobalSearchScopeCoverageTest {
                                 if (message != null) sourceOpens += item.group.groupIdHex to message
                             },
                             selectedFolderId = homeFolder.value,
-                            globalSearchState = searchState.scopedState,
+                            currentSearch = searchState.scopedState,
                             onGlobalSearchStateChange = searchState.update,
                             searchViewport = viewport,
                             searchNavigationOwner = { currentSearchOwner(searchState) },

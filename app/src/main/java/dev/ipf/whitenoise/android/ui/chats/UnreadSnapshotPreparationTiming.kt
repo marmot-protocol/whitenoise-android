@@ -88,25 +88,29 @@ internal fun RecordUnreadFilterFirstResultFrame(
 }
 
 /**
- * The changes that may request a fresh unread snapshot. [openRowRevision] is the chat list's row revision
- * while the unread filter is open and null while it is closed, so opening the filter and row changes under it
- * each start one conflated read.
+ * The changes that may request a fresh unread snapshot. [openOffWindowRevision] counts the changes to chats outside the
+ * loaded rows while the unread filter is open and is null while it is closed, so opening the filter and each such
+ * change under it start one conflated read. A change to a loaded row starts none, because that row overrides the
+ * snapshot.
  */
 internal data class UnreadSnapshotTrigger(
     val membershipRevision: Long,
     val folders: Map<String, ChatFolderAccountState>,
-    val openRowRevision: Long?,
+    val openOffWindowRevision: Long?,
     val selectedFolderId: String? = null,
     val accountFacts: SmartFolderAccountFacts = SmartFolderAccountFacts.UNKNOWN,
 ) {
     /** Whether the only change since [previous] is the filter closing, which needs no fresh read. */
     fun closesFilterAfter(previous: UnreadSnapshotTrigger?): Boolean =
-        previous != null && openRowRevision == null && this == previous.copy(openRowRevision = null)
+        previous != null && openOffWindowRevision == null && this == previous.copy(openOffWindowRevision = null)
 
     /**
      * Whether only window membership or folder selection changed while the filter stayed closed over the same
      * folder store, so a current account-wide snapshot can be reused without re-reading the full list.
      */
     fun changesClosedMembershipAfter(previous: UnreadSnapshotTrigger?): Boolean =
-        previous != null && previous.openRowRevision == null && openRowRevision == null && folders == previous.folders
+        previous != null &&
+            previous.openOffWindowRevision == null &&
+            openOffWindowRevision == null &&
+            folders == previous.folders
 }

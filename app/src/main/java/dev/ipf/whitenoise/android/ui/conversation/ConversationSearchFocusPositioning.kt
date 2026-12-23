@@ -2,10 +2,16 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import dev.ipf.whitenoise.android.core.ReplyNavigation
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.TimelineMessage
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -45,6 +51,48 @@ internal suspend fun <T> ConversationScrollCoordinator.retryAcrossHostInterrupti
     return superseded
 }
 
+/**
+ * Lets a search landing choose where the messages it loads are first laid out. The list would otherwise compose a
+ * screen of rows at its old position, only for the landing to replace them a frame or more later (#5950).
+ */
+internal class SearchResultFirstMeasure {
+    private var place: (() -> Boolean)? = null
+
+    /** Runs [landing], calling [place] before each measure of new messages until it returns true. */
+    suspend fun during(
+        place: () -> Boolean,
+        landing: suspend () -> Unit,
+    ) {
+        this.place = place
+        try {
+            landing()
+        } finally {
+            if (this.place === place) this.place = null
+        }
+    }
+
+    /** New messages were composed and the list is about to measure them. */
+    fun onMessagesComposed() {
+        if (place?.invoke() == true) place = null
+    }
+}
+
+/** Runs the pending search placement once [timeline] is composed, which is before the list measures it. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun PlaceSearchResultOnFirstMeasure(
+    firstMeasure: SearchResultFirstMeasure,
+    timeline: List<TimelineMessage>,
+) {
+    val composed = remember(firstMeasure) { mutableStateOf<List<TimelineMessage>?>(null, referentialEqualityPolicy()) }
+    SideEffect {
+        if (composed.value !== timeline) {
+            composed.value = timeline
+            firstMeasure.onMessagesComposed()
+        }
+    }
+}
+
 /** Positions a global-search hit against the list's measured publication and clear reading viewport. */
 internal class ConversationSearchFocusPositioning(
     private val controller: ConversationController,
@@ -53,6 +101,23 @@ internal class ConversationSearchFocusPositioning(
     private val currentTimelineListIndex: (String) -> Int?,
     private val geometryReady: (needsReplacementWindow: Boolean) -> Boolean,
 ) {
+    /**
+     * Asks for [target] around the middle of the next measure, and returns whether the request is settled. Its height
+     * is unknown until then, so [center] still corrects the position.
+     */
+    fun placeOnFirstMeasure(
+        target: String,
+        ownsNavigation: () -> Boolean,
+    ): Boolean {
+        if (!ownsNavigation()) return true
+        val index = currentTimelineListIndex(target) ?: return false
+        val layout = timelineViewport.readingLayoutInfo()
+        val viewportHeight = layout.viewportEndOffset - layout.viewportStartOffset
+        val offset = ReplyNavigation.centeredScrollOffset(viewportHeight) - layout.viewportStartOffset
+        scrollCoordinator.requestSearchResultOnNextMeasure(index, offset)
+        return true
+    }
+
     /** Resumes a still-owned search if foreground restoration interrupted its scroll command. */
     suspend fun center(
         target: String,

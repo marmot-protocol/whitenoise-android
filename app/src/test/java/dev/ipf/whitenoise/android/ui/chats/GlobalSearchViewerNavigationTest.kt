@@ -216,7 +216,7 @@ class GlobalSearchViewerNavigationTest {
                             if (message != null) sourceOpens += item.group.groupIdHex to message
                         },
                         selectedFolderId = null,
-                        globalSearchState = searchState.scopedState,
+                        currentSearch = searchState.scopedState,
                         onGlobalSearchStateChange = searchState.update,
                         searchViewport = searchState.viewport,
                         searchNavigationOwner = { navigator.searchOwner(0L, searchState, conversationSurface) },

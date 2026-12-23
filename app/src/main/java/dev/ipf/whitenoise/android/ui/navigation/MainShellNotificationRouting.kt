@@ -105,7 +105,7 @@ internal fun dismissCompetingOverlaysForNotificationRoute(
     appState.clearPresentedProfile()
     clearSharePickerRequest()
     shellStateHolder.pendingStagedShareOpen = null
-    if (globalSearch.scopedState.filterSheetOpen) {
+    if (globalSearch.scopedState().filterSheetOpen) {
         globalSearch.update { GlobalSearchTransitions.dismissFilterSheet(it) }
     }
     onBumpDialogDismissSignal()
