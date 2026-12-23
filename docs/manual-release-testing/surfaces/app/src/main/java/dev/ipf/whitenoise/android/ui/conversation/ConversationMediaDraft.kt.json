@@ -12,17 +12,6 @@
         ]
       },
       {
-        "surface": "ConversationMediaDraftContent",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraft.kt",
-        "anchor": "fun ConversationMediaDraftContent(",
-        "test_ids": [
-          "MED-001",
-          "MED-003",
-          "MED-007",
-          "MED-009"
-        ]
-      },
-      {
         "surface": "Restored attachment shelf after native send cleanup",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraft.kt",
         "anchor": "restorePersistedAttachments(",
@@ -40,16 +29,6 @@
           "MSG-021",
           "MED-008",
           "MED-009"
-        ]
-      }
-    ],
-    "settings_controls": [
-      {
-        "surface": "Photo editor processing budget refusal",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraft.kt",
-        "anchor": "R.string.photo_editor_budget_exceeded",
-        "test_ids": [
-          "MED-031"
         ]
       }
     ],
