@@ -153,6 +153,23 @@ class AppSelfUpdateContentTest {
         assertEquals(listOf("cancel"), calls)
     }
 
+    /** Back on the failure window dismisses without the explicit cancel, so a kept part survives (#5978). */
+    @Test fun backOnFailureDismissesWithoutCancelling() {
+        state.value = AppSelfUpdateState.Error(R.string.app_self_update_download_failed, true)
+        render()
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+        assertEquals(listOf("dismiss"), calls)
+    }
+
+    /** Back on the checking window, shown again by Retry, dismisses without deleting a kept part (#5978). */
+    @Test fun backWhileResolvingDismissesWithoutCancelling() = assertBackDismisses(AppSelfUpdateState.Resolving)
+
+    /** Back on the confirmation window dismisses without the explicit cancel (#5978). */
+    @Test fun backOnConfirmationDismissesWithoutCancelling() {
+        assertBackDismisses(AppSelfUpdateState.Confirming(updateTestAsset()))
+    }
+
     /** Every active phase uses the same cancel callback, including verified files and permission review. */
     @Test fun cancelRemainsReachableAcrossAllRealPhases() {
         render()
@@ -301,6 +318,16 @@ class AppSelfUpdateContentTest {
         assertEquals(emptyList<String>(), calls)
     }
 
+    /** Shows [phase], presses Back and expects only the dismiss action, never the deleting cancel. */
+    private fun assertBackDismisses(phase: AppSelfUpdateState) {
+        state.value = phase
+        render()
+        composeRule.onNodeWithTag(APP_UPDATE_DIALOG_TAG).assertIsDisplayed()
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+        assertEquals(listOf("dismiss"), calls)
+    }
+
     /** Injects current owner state and independently observable actions into the real dialog content. */
     private fun render(
         enabled: Boolean = true,
@@ -320,6 +347,7 @@ class AppSelfUpdateContentTest {
                     onInstall = { calls += "install" },
                     onOpenSettings = { calls += "settings" },
                     onRetry = { calls += "retry" },
+                    onDismiss = { calls += "dismiss" },
                     canRemindLater = remindLater,
                     onRemindLater = onRemind,
                     windowHidden = hidden.value,

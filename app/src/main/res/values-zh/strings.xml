@@ -954,6 +954,7 @@
     <string name="group_create_stage_creating">正在创建群组…</string>
     <string name="group_create_still_running">此群组仍在创建中，完成后会显示在你的聊天列表中。</string>
     <string name="chat_create_failed_after_leaving">无法创建“%1$s”</string>
+    <string name="chat_create_unconfirmed_after_leaving">无法确认“%1$s”是否已创建</string>
     <string name="chat_create_outcome_unknown">它可能已经创建成功。请先查看聊天列表，再重试。</string>
     <string name="toast_notification_permission_denied">通知权限被拒绝</string>
     <string name="toast_signed_out">退出登录</string>
@@ -1686,7 +1687,7 @@
     <string name="app_self_update_ready_title">可以安装</string>
     <string name="app_self_update_ready_message">版本 %1$s 已下载并验证。点按「安装」打开系统安装程序。</string>
     <string name="app_self_update_hash_mismatch">下载的文件未通过验证，可能已损坏或被篡改，已阻止安装。</string>
-    <string name="app_self_update_download_failed">更新下载失败，已删除部分文件。</string>
+    <string name="app_self_update_download_failed">更新下载已中断。请重试以继续下载。</string>
     <string name="app_self_update_resolve_failed">无法为此设备解析已签名的版本。</string>
     <string name="app_self_update_no_asset">没有与此应用版本和设备架构匹配的可信 APK。</string>
     <string name="app_self_update_install_failed">无法打开系统安装程序。</string>
@@ -2316,7 +2317,7 @@
     <string name="signup_publish_failed">身份已创建，但个人资料发布未完成。重试将使用同一身份。</string>
     <string name="signup_owner_changed">你在注册过程中切换了账户。请关闭此表单并选择一个个人资料以继续。你已创建的个人资料仍然存在。</string>
     <string name="signup_profile_incomplete_title">个人资料更改未完成</string>
-    <string name="signup_leave_profile_detail">您的身份将被保留。这些个人资料更改可能不完整，您可以稍后编辑。</string>
+    <string name="signup_profile_lost_detail">应用在您的个人资料完全发布之前已关闭。如果您添加过照片，请重新选择并检查您的资料。</string>
     <string name="qr_camera_access_needed">需要相机权限</string>
     <string name="qr_private_key_permission_detail">允许访问相机以扫描私钥二维码。</string>
     <string name="qr_turn_flashlight_on">打开手电筒</string>
@@ -2490,6 +2491,7 @@
     <string name="delete_local_does_not_leave">此操作不会退出对话。</string>
     <string name="user_search_address_unverified">无法验证此地址。</string>
     <string name="user_search_address_result">地址未验证</string>
+    <string name="user_search_address_action">在 %1$s 上查找</string>
     <string name="onboarding_share_usage_title">分享使用情况</string>
     <string name="onboarding_share_usage_summary">哪些功能被使用以及它们的响应速度。</string>
     <string name="onboarding_share_logs_title">分享诊断日志</string>

@@ -954,6 +954,7 @@
     <string name="group_create_stage_creating">正在建立群組…</string>
     <string name="group_create_still_running">此群組仍在建立中，完成後會顯示在你的聊天列表中。</string>
     <string name="chat_create_failed_after_leaving">無法建立「%1$s」</string>
+    <string name="chat_create_unconfirmed_after_leaving">無法確認「%1$s」是否已建立</string>
     <string name="chat_create_outcome_unknown">它可能已經建立成功。請先查看聊天列表，再重試。</string>
     <string name="toast_notification_permission_denied">通知權限被拒絕</string>
     <string name="toast_signed_out">登出</string>
@@ -1686,7 +1687,7 @@
     <string name="app_self_update_ready_title">可以安裝</string>
     <string name="app_self_update_ready_message">版本 %1$s 已下載並驗證。點按「安裝」以開啟系統安裝程式。</string>
     <string name="app_self_update_hash_mismatch">下載的檔案未通過驗證，可能已損壞或被竄改，已阻止安裝。</string>
-    <string name="app_self_update_download_failed">更新下載失敗，已刪除部分檔案。</string>
+    <string name="app_self_update_download_failed">更新下載已中斷。請重試以繼續下載。</string>
     <string name="app_self_update_resolve_failed">無法為此裝置解析已簽署的版本。</string>
     <string name="app_self_update_no_asset">沒有與此應用程式版本和裝置架構相符的可信 APK。</string>
     <string name="app_self_update_install_failed">無法開啟系統安裝程式。</string>
@@ -2317,7 +2318,7 @@
     <string name="signup_publish_failed">身分已建立，但個人資料發布未完成。重試將使用同一身分。</string>
     <string name="signup_owner_changed">你在註冊過程中切換了帳戶。請關閉此表單並選擇一個個人檔案以繼續。你已建立的個人檔案仍然存在。</string>
     <string name="signup_profile_incomplete_title">個人資料變更未完成</string>
-    <string name="signup_leave_profile_detail">您的身分將被保留。這些個人資料變更可能不完整，您可以稍後編輯。</string>
+    <string name="signup_profile_lost_detail">應用程式在您的個人資料完全發布之前已關閉。如果您加入過照片，請重新選擇並檢查您的資料。</string>
     <string name="qr_camera_access_needed">需要相機權限</string>
     <string name="qr_private_key_permission_detail">允許存取相機以掃描私鑰 QR 碼。</string>
     <string name="qr_turn_flashlight_on">開啟手電筒</string>
@@ -2491,6 +2492,7 @@
     <string name="delete_local_does_not_leave">此操作不會退出對話。</string>
     <string name="user_search_address_unverified">無法驗證此地址。</string>
     <string name="user_search_address_result">地址未驗證</string>
+    <string name="user_search_address_action">在 %1$s 上查找</string>
     <string name="onboarding_share_usage_title">分享使用情況</string>
     <string name="onboarding_share_usage_summary">哪些功能被使用以及它們的回應速度。</string>
     <string name="onboarding_share_logs_title">分享診斷日誌</string>

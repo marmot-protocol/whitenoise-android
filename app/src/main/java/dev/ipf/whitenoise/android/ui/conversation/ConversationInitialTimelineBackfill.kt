@@ -23,7 +23,7 @@ internal enum class ConversationInitialTimelineBackfillResult {
 /** Captures only the bounded state needed to decide whether startup backfill can progress. */
 internal fun ConversationController.initialTimelineBackfillSnapshot() =
     ConversationInitialTimelineBackfillSnapshot(
-        hasRenderableRows = timeline.any(::conversationTimelineRowVisible),
+        hasRenderableRows = timeline.any(this::isVisibleConversationRow),
         hasMoreBefore = hasMoreBefore,
         loadInFlight = isLoadingPage || (isLoading && !hasPublishedAuthoritativeTimeline),
         hasLoadFailure = error != null,

@@ -289,7 +289,11 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
                 pumpingMainLooper { appState.refreshAccountUnreadCounts() }
 
                 // The refresh logs exactly the two fixed failure lines, with no throwable, so no other line can leak.
-                val logs = ShadowLog.getLogsForTag("DMAppState")
+                // Attachment cleanup started by the bootstrap runs on its own time and may report here meanwhile.
+                val logs =
+                    ShadowLog
+                        .getLogsForTag("DMAppState")
+                        .filterNot { it.msg.startsWith("attachment derivative cleanup deferred: ") }
                 assertEquals(
                     listOf("account unread refresh failed", "account unread summary refresh failed"),
                     logs.map { it.msg }.sorted(),

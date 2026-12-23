@@ -145,30 +145,12 @@ internal fun ConversationBatchForwardHost(
     )
 }
 
-/** Keeps failed deletes selected for retry only while message selection is still allowed. */
-internal fun restoreBatchDeleteSelection(
-    selectedMessages: MutableMap<String, BatchMessageSelection>,
-    retryState: BatchDeleteRetryState,
-    restrictLocalActions: Boolean,
-) {
-    selectedMessages.clear()
-    if (restrictLocalActions) return
-    retryState.failedAttempts.forEach { attempt ->
-        val selection = attempt.selection
-        selectedMessages[selection.action.messageId] = selection
-    }
-}
-
-/** Keeps unresolved selections and reconciles completed deletes when the batch is cancelled. */
+/** Preserves completed failures on cancellation without treating unfinished deletes as failed. */
 internal fun reconcileCancelledBatchDelete(
-    selectedMessages: MutableMap<String, BatchMessageSelection>,
     completedOutcomes: List<BatchDeleteOperationOutcome>,
     priorRetryState: BatchDeleteRetryState?,
     restrictLocalActions: Boolean,
 ): BatchDeleteRetryState? {
-    completedOutcomes.filter(BatchDeleteOperationOutcome::succeeded).forEach { outcome ->
-        selectedMessages.remove(outcome.attempt.selection.action.messageId)
-    }
     if (restrictLocalActions) return null
     val completedResult = BatchDeleteResult(completedOutcomes)
     val retryState = priorRetryState?.afterRetry(completedResult) ?: BatchDeleteRetryState.from(completedResult)
@@ -180,7 +162,6 @@ internal fun reconcileCancelledBatchDelete(
 @Suppress("FunctionNaming")
 internal fun ConversationBatchDeleteConfirmation(
     uiState: State<ConversationBatchSelectionUiState>,
-    deleteInFlight: Boolean,
     onDelete: (List<BatchMessageSelection>, BatchDeleteScope) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -188,7 +169,6 @@ internal fun ConversationBatchDeleteConfirmation(
     BatchMessageDeleteConfirmation(
         selectedCount = ui.actionItems.size,
         breakdown = ui.deleteBreakdown,
-        deleteInFlight = deleteInFlight,
         onDelete = { scope -> onDelete(ui.selections, scope) },
         onDismiss = onDismiss,
     )
@@ -519,11 +499,34 @@ private fun isBatchMediaPayloadForwardable(
 
 /** Batch delete state, which also starts over when the conversation controller changes. */
 @Stable
-internal class ConversationBatchDeleteStates {
+internal class ConversationBatchDeleteStates(
+    presentation: BatchDeletePresentation = BatchDeletePresentation(),
+) {
     val showConfirm = mutableStateOf(false)
+    val inFlight = presentation.inFlight
+    val retryState = presentation.retryState
+}
+
+/** View-only batch state that survives replacing the owner conversation's screen. */
+internal class BatchDeletePresentation {
     val inFlight = mutableStateOf(false)
     val submissionGuard = BatchDeleteSubmissionGuard()
     val retryState = mutableStateOf<BatchDeleteRetryState?>(null)
+    val pendingIds = mutableStateOf<Set<String>>(emptySet())
+    val pendingLocalHideIds = mutableStateOf<Set<String>>(emptySet())
+
+    /** Account cleanup retires this presentation even when the original route was already closed. */
+    var retired by mutableStateOf(false)
+        private set
+
+    /** Releases the pending rows and captured retry records when their account is wiped. */
+    fun clear() {
+        retired = true
+        inFlight.value = false
+        pendingIds.value = emptySet()
+        pendingLocalHideIds.value = emptySet()
+        retryState.value = null
+    }
 }
 
 /** Clears transient batch forward, info, and delete overlays when leaving selection mode. */
@@ -534,5 +537,4 @@ internal fun clearBatchSelectionOverlays(
     actionStates.forwardSnapshot.value = null
     deleteStates.showConfirm.value = false
     actionStates.infoSelection.value = null
-    deleteStates.retryState.value = null
 }

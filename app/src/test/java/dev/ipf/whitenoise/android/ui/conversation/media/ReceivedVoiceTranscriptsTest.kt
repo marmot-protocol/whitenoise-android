@@ -72,6 +72,35 @@ class ReceivedVoiceTranscriptsTest {
             assertTrue(automaticStarted.isCompleted)
         }
 
+    /** Asking again frees only the recordings that failed, and only while the scope still owns them. */
+    @Test
+    fun askingAgainClearsOnlyTheFailuresOfThatMessage() {
+        val transcripts = ReceivedVoiceTranscripts()
+        val scope = VoiceTranscriptionScope(transcripts, "alice", automatic = false)
+        val failure = AudioTranscriptUi(AudioTranscriptPhase.FAILED)
+        val toggle = AudioTranscriptionToggleState("m1")
+        listOf("m1#0#1", "m1#1#1").forEach { key ->
+            toggle.register(key, key, ready = true, working = false, failedAutomatically = false)
+        }
+        scope.storeResult("m1#0#1", complete)
+        scope.storeResult("m1#1#1", failure)
+        scope.storeResult("m2#0#1", failure)
+
+        toggle.setRequested(scope, false)
+        assertEquals("hiding keeps the failure", failure, scope.result("m1#1#1"))
+        checkNotNull(toggle.menuAction(scope)).invoke()
+        assertEquals(complete, scope.result("m1#0#1"))
+        assertNull(scope.result("m1#1#1"))
+        assertEquals(failure, scope.result("m2#0#1"))
+
+        transcripts.forgetAccount("alice")
+        val current = VoiceTranscriptionScope(transcripts, "alice", automatic = false)
+        assertNull("clearing the account drops failures too", current.result("m2#0#1"))
+        current.storeResult("m1#1#1", failure)
+        toggle.setRequested(scope, true)
+        assertEquals("a revoked scope clears nothing", failure, current.result("m1#1#1"))
+    }
+
     @Test
     fun explicitChoiceOverridesAutomaticSetting() {
         val transcripts = ReceivedVoiceTranscripts()

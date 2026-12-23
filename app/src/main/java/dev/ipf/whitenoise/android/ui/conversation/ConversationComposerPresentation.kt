@@ -82,7 +82,7 @@ internal fun ConversationSurfaceState.hasVisibleComposer(
         !searchOpen.value &&
         !hasSelectedMessages &&
         !initialTimelineBackfillNoProgress.value &&
-        !(controller.error != null && controller.timeline.none(::conversationTimelineRowVisible)) &&
+        !(controller.error != null && controller.timeline.none(controller::isVisibleConversationRow)) &&
         controller.shownComposerGate(
             blockedDmComposerGate(
                 membershipGate = conversationControllerComposerGate(controller, notificationOpenRequestId),

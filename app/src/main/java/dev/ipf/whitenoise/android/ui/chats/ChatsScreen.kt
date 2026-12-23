@@ -573,7 +573,7 @@ internal fun ChatsScreen(
             scopeFailed = browsingAttachments && scopeFailed,
             onRetryScope = completeScopeState.retry,
         )
-    val identifierResolution by rememberChatListIdentifierResolution(trimmedQuery, appState, browsingAttachments)
+    val identifierLookup = rememberChatListIdentifierResolution(trimmedQuery, appState, browsingAttachments)
     // The quick switcher can retain this frame across an account flip, so the viewport is keyed to
     // the account, runtime and list that produced it. Within one account the owner is unchanged,
     // so opening a conversation and coming back still restores where the reader was.
@@ -1419,7 +1419,7 @@ internal fun ChatsScreen(
             // routing into the shared profile sheet, which handles the
             // Start-chat path (step 3). Hidden for plain-text queries.
             ChatListIdentifierResult(
-                resolution = identifierResolution,
+                lookup = identifierLookup,
                 appState = appState,
                 accountRef = controller.boundAccountRef,
                 existingDirectChat = { npub -> appState.existingDirectChat(npub) },
@@ -1632,7 +1632,7 @@ internal fun ChatsScreen(
                                     onWelcome = welcome?.let(accountSheets::welcomeActions),
                                     canShareInvite = canRunWelcome,
                                 ) { newChatFlowLaunch = it }
-                            visibleItems.isEmpty() && identifierResolution != IdentifierResolution.None ->
+                            visibleItems.isEmpty() && identifierLookup.resolution != IdentifierResolution.None ->
                                 loadError
                                     ?.takeIf { loadFailurePlacement == LoadFailurePlacement.Inline }
                                     ?.let { failure ->

@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.notifications.ConversationCardTestHook
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.LocalNotificationPresenter
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -212,6 +213,32 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
                 awaitCardGone()
                 fixture.emitUpdate(fixture.update)
                 assertFalse(pumpFor(NO_POST_WINDOW_MS))
+            }
+        }
+
+    @Test
+    fun admittedLocalHideRetractsTheCardAfterItsRequestOwnerRetires() =
+        runBlocking {
+            retractionFixture().use { fixture ->
+                fixture.bootstrap()
+                fixture.awaitNotificationPosted()
+                val admissionChecks = AtomicInteger()
+                val hidden =
+                    fixture.runOnMainLooperPumping {
+                        fixture.appState.hideMessageForMe(
+                            ACCOUNT_REF,
+                            GROUP_ID,
+                            MESSAGE_ID,
+                            requireOwner = {
+                                if (admissionChecks.incrementAndGet() != 1) {
+                                    throw CancellationException("Request owner retired")
+                                }
+                            },
+                        )
+                    }
+                assertTrue(hidden)
+                assertEquals(setOf(MESSAGE_ID), fixture.appState.cachedHiddenMessageIdsInGroup(ACCOUNT_REF, GROUP_ID))
+                awaitCardGone()
             }
         }
 

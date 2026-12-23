@@ -974,6 +974,7 @@
     <string name="group_create_stage_creating">Creazione gruppo…</string>
     <string name="group_create_still_running">Questo gruppo è ancora in fase di creazione. Apparirà nelle tue conversazioni quando sarà pronto.</string>
     <string name="chat_create_failed_after_leaving">Impossibile creare “%1$s”</string>
+    <string name="chat_create_unconfirmed_after_leaving">Impossibile confermare la creazione di “%1$s”</string>
     <string name="chat_create_outcome_unknown">Potrebbe essere stato creato comunque. Controlla le tue conversazioni prima di riprovare.</string>
     <string name="toast_notification_permission_denied">Autorizzazione di notifica negata</string>
     <string name="toast_signed_out">Esci</string>
@@ -1730,7 +1731,7 @@
     <string name="app_self_update_ready_title">Pronto per l\'installazione</string>
     <string name="app_self_update_ready_message">Versione %1$s scaricata e verificata. Tocca Installa per aprire l\'installer di sistema.</string>
     <string name="app_self_update_hash_mismatch">Il file scaricato non ha superato la verifica. Potrebbe essere danneggiato o manomesso, l\'installazione è stata bloccata.</string>
-    <string name="app_self_update_download_failed">Il download dell\'aggiornamento non è riuscito. Il file parziale è stato eliminato.</string>
+    <string name="app_self_update_download_failed">Il download dell\'aggiornamento si è interrotto. Riprova per continuarlo.</string>
     <string name="app_self_update_resolve_failed">Impossibile trovare una versione firmata per questo dispositivo.</string>
     <string name="app_self_update_no_asset">Nessun APK attendibile corrisponde a questa versione dell\'app e all\'architettura del dispositivo.</string>
     <string name="app_self_update_install_failed">Impossibile aprire l\'installer di sistema.</string>
@@ -2371,7 +2372,7 @@
     <string name="signup_publish_failed">La tua identità è stata creata, ma la pubblicazione del profilo non è terminata. Il nuovo tentativo usa la stessa identità.</string>
     <string name="signup_owner_changed">Hai cambiato account durante la registrazione. Chiudi questo modulo e scegli un profilo per continuare. I profili che hai già creato restano disponibili.</string>
     <string name="signup_profile_incomplete_title">Le modifiche al profilo sono incomplete</string>
-    <string name="signup_leave_profile_detail">La tua identità verrà conservata. Queste modifiche potrebbero essere incomplete; potrai modificare il profilo in seguito.</string>
+    <string name="signup_profile_lost_detail">L’app si è chiusa prima che il tuo profilo fosse pubblicato del tutto. Se avevi aggiunto una foto, sceglila di nuovo e controlla i tuoi dati.</string>
     <string name="qr_camera_access_needed">Accesso alla fotocamera necessario</string>
     <string name="qr_private_key_permission_detail">Consenti l’accesso alla fotocamera per scansionare il codice QR di una chiave privata.</string>
     <string name="qr_turn_flashlight_on">Accendi la torcia</string>
@@ -2549,6 +2550,7 @@
     <string name="delete_local_does_not_leave">Questa azione non abbandona la chat.</string>
     <string name="user_search_address_unverified">Impossibile verificare questo indirizzo.</string>
     <string name="user_search_address_result">Indirizzo non verificato</string>
+    <string name="user_search_address_action">Cerca su %1$s</string>
     <string name="onboarding_share_usage_title">Condividi dati di utilizzo</string>
     <string name="onboarding_share_usage_summary">Quali funzioni vengono usate e quanto rapidamente rispondono.</string>
     <string name="onboarding_share_logs_title">Condividi log diagnostici</string>

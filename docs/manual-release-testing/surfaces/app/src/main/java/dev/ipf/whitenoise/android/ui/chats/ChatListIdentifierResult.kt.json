@@ -9,7 +9,25 @@
         "anchor": "fun ChatListIdentifierResult(",
         "test_ids": [
           "CHL-001",
-          "FIND-005"
+          "FIND-005",
+          "FIND-007"
+        ]
+      },
+      {
+        "surface": "AddressLookupOffer",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListIdentifierResult.kt",
+        "anchor": "fun AddressLookupOffer(",
+        "test_ids": [
+          "FIND-007"
+        ]
+      },
+      {
+        "surface": "FailedIdentifier",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListIdentifierResult.kt",
+        "anchor": "fun FailedIdentifier(",
+        "test_ids": [
+          "FIND-005",
+          "FIND-007"
         ]
       }
     ],
@@ -20,6 +38,22 @@
         "anchor": "R.string.chat_list_search_resolving",
         "test_ids": [
           "FIND-005"
+        ]
+      },
+      {
+        "surface": "R.string.user_search_address_action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListIdentifierResult.kt",
+        "anchor": "R.string.user_search_address_action",
+        "test_ids": [
+          "FIND-007"
+        ]
+      },
+      {
+        "surface": "R.string.retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListIdentifierResult.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "FIND-007"
         ]
       }
     ],

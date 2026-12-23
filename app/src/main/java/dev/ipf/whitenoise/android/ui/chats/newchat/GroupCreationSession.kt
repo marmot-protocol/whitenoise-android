@@ -30,6 +30,9 @@ internal class GroupCreationSession(
 ) {
     private var active = true
 
+    /** Whether the account selection a creation was submitted under still stands; set when one is submitted. */
+    var submittedSelection: () -> Boolean = { true }
+
     /** Remembers the partial outcome until the newly created group can open. */
     private var skippedMembers: AppText? = null
 
@@ -129,8 +132,11 @@ internal class GroupCreationSession(
     /** Reads the live account, including changes before Compose disposes the old screen. */
     fun isCurrent(): Boolean = active && currentOwner()
 
-    /** True while the account and runtime that started a creation may still finish it, also after the user left. */
-    val ownsCreation: Boolean get() = currentOwner()
+    /**
+     * True while the account and runtime that started a creation may still finish it, also after the user left. Going
+     * to another account ends it, even when the user comes back.
+     */
+    val ownsCreation: Boolean get() = currentOwner() && submittedSelection()
 
     /** Stops a creation's next stage once another account or runtime took over. */
     fun ensureOwnsCreation() {

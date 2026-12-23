@@ -7,11 +7,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.SignUpProfileNotice
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -55,6 +57,7 @@ class SignUpProfileReminderTest : ShotsComposeTest() {
                 SignUpProfileReminder(app, notice, onEditProfile = { opened++ })
             }
         }
+        composeRule.onNodeWithText(context.getString(R.string.signup_profile_lost_detail)).assertIsDisplayed()
         composeRule.onNodeWithTag(SIGN_UP_PROFILE_REMINDER_ACTION_TAG).performClick()
         composeRule.onNodeWithTag(SIGN_UP_PROFILE_REMINDER_TAG).assertDoesNotExist()
         assertEquals(1, opened)

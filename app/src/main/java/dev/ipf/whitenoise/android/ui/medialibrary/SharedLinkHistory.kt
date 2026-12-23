@@ -144,11 +144,11 @@ private fun rememberSharedLinks(
             }
         }
     }
-    val rows = rememberUnexpiredSharedLinkRows(history)
-    // The presence probe needs a new page if its last visible link expires while Details is open.
-    LaunchedEffect(readOwner, rows.urls.isEmpty()) {
-        if (!fullHistory && history.urls.isNotEmpty() && rows.urls.isEmpty()) wakeups.trySend(Unit)
-    }
+    val rows =
+        rememberUnexpiredSharedLinkRows(history, readOwner) {
+            // The presence probe needs a new page if its last visible link expires while Details is open.
+            if (!fullHistory) wakeups.trySend(Unit)
+        }
     val retry: (() -> Unit)? = if (failed) ({ wakeups.trySend(Unit) }) else null
     val visible = remember(rows, invalidation) { invalidation.visibleRows(rows) }
     val status = SharedLinkStatus(invalidation.isLoading(visible, pendingInitialRead), retry)
@@ -277,11 +277,19 @@ private fun SharedLinkRows.excluding(ids: Set<String>): SharedLinkRows =
 
 /** Remove expired rows without clearing unrelated links during a refresh. */
 @Composable
-private fun rememberUnexpiredSharedLinkRows(rows: SharedLinkRows): SharedLinkRows {
+private fun rememberUnexpiredSharedLinkRows(
+    rows: SharedLinkRows,
+    readOwner: Any,
+    onAllExpired: () -> Unit,
+): SharedLinkRows {
     val instance = SameInstanceKey(rows)
     val expiries = remember(instance) { rows.expiries.values.toList() }
     val now = rememberForwardEligibilityNowSeconds(expiries)
-    return remember(instance, now) { rows.excluding(rows.expiries.filterValues { it <= now }.keys) }
+    val unexpired = remember(instance, now) { rows.excluding(rows.expiries.filterValues { it <= now }.keys) }
+    // Compare rows from this composition. A read can publish new ones before the effect starts.
+    val allExpired = rows.urls.isNotEmpty() && unexpired.urls.isEmpty()
+    LaunchedEffect(readOwner, allExpired) { if (allExpired) onAllExpired() }
+    return unexpired
 }
 
 private const val LINK_HISTORY_PAGE_SIZE = 200u

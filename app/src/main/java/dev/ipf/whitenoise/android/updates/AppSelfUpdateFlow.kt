@@ -29,6 +29,12 @@ interface AppSelfUpdateFlow {
         onStateChanged: ((AppSelfUpdateState) -> Unit)? = null,
     )
 
+    /**
+     * Returns to idle without the person's explicit cancel, as Back, a tap outside or Remind me later do.
+     * Unlike [cancel], it keeps a kept download part, so the next confirmed start continues from it.
+     */
+    fun dismiss(onStateChanged: (AppSelfUpdateState) -> Unit)
+
     fun refreshInstallPermission(onStateChanged: (AppSelfUpdateState) -> Unit)
 
     fun launchInstall(

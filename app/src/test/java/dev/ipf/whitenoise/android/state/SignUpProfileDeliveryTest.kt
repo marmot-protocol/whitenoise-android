@@ -156,6 +156,35 @@ class SignUpProfileDeliveryTest {
             assertNull(f.delivery.notice(ALICE.accountIdHex))
         }
 
+    /** A photo the user chose or removed in the profile meanwhile ends the sign-up photo, however far that one got. */
+    @Test fun aChangedPhotoEndsTheSignUpPhoto() =
+        runTest {
+            val f = Fixture(this, preferences)
+            val uploading = CompletableDeferred<Unit>()
+            f.onUpload = { uploading.await() }
+            f.start(DRAFT.copy(photo = PHOTO), initial = DRAFT.profileMetadata(null).copy(about = "Earlier"))
+            runCurrent()
+            assertEquals(1, f.uploads)
+            f.delivery.dropPhoto(ALICE.accountIdHex.uppercase())
+            uploading.complete(Unit)
+            advanceUntilIdle()
+            val (_, profile) = f.published.single()
+            assertEquals(listOf("About", null), listOf(profile.about, profile.picture))
+            assertNull(f.delivery.notice(ALICE.accountIdHex))
+        }
+
+    /** A failed photo is no longer offered for Retry once the user changed the photo in the profile. */
+    @Test fun aChangedPhotoEndsItsRetry() =
+        runTest {
+            val f = Fixture(this, preferences)
+            f.uploadFails = true
+            f.start(DRAFT.copy(photo = PHOTO))
+            advanceUntilIdle()
+            assertEquals(SignUpProfileNotice.Retry, f.delivery.notice(ALICE.accountIdHex))
+            f.delivery.dropPhoto(ALICE.accountIdHex)
+            assertNull(f.delivery.notice(ALICE.accountIdHex))
+        }
+
     /** After the account signed out nothing is uploaded, published or offered. */
     @Test fun aSignedOutAccountPublishesNothing() =
         runTest {
@@ -199,6 +228,7 @@ class SignUpProfileDeliveryTest {
         var current: UserProfileMetadataFfi? = null
         var uploads = 0
         var uploadFails = false
+        var onUpload: suspend () -> Unit = {}
         var publishError: Exception? = null
         private val job = kotlinx.coroutines.Job()
         val delivery = SignUpProfileDelivery(CoroutineScope(scope.coroutineContext + job), preferences, this)
@@ -233,6 +263,7 @@ class SignUpProfileDeliveryTest {
             photo: ImageUploadDraft,
         ): String {
             uploads++
+            onUpload()
             check(!uploadFails) { "upload failed" }
             return PICTURE
         }

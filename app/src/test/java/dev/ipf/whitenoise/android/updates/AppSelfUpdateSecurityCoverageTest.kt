@@ -21,6 +21,8 @@ import javax.xml.parsers.DocumentBuilderFactory
  * 2. No proxy, disabled automatic redirects, strict client URL interceptor, and safe DNS in the downloader.
  * 3. Android `PackageInstaller` session commits off Main with an explicit non-exported receiver, immediate APK
  *    deletion, stale uncommitted session cleanup, and removal of `app_updates/` from `file_paths.xml`.
+ * 4. A continued download hashes its kept bytes into the whole-file SHA-256, compares it before publishing, and
+ *    keeps only parts bound to the signed asset's hash, size and address through every cleanup path.
  */
 class AppSelfUpdateSecurityCoverageTest {
     /** Verifies URL policy rejects non-HTTPS, non-443, userinfo, private IP literals, and unsafe redirects. */
@@ -195,5 +197,28 @@ class AppSelfUpdateSecurityCoverageTest {
         assertTrue("AppSelfUpdateUrlPolicy.parseTrustedDownloadUrl" in downloaderSource)
         assertTrue("AppSelfUpdateUrlPolicy.resolveTrustedRedirectUrl" in downloaderSource)
         assertTrue("AppSelfUpdateUrlPolicy.isTrustedDownloadUrl" in downloaderSource)
+    }
+
+    /** Verifies resume keeps the whole-file hash before publishing and binds kept parts to the signed asset. */
+    @Test
+    fun resumedDownloadsHashWholeFileAndKeepOnlyAssetBoundParts() {
+        val downloaderSource =
+            appModuleSource("src/zapstore/java/dev/ipf/whitenoise/android/updates/AppSelfUpdateDownloader.kt")
+        val streamBody = downloaderSource.functionBody("streamResponse")
+        assertTrue(streamBody.indexOf("digestKeptBytes(") in 0 until streamBody.indexOf("streamAndDigestBody("))
+        val publishBody = downloaderSource.functionBody("verifyAndPublish")
+        assertTrue(publishBody.indexOf("constantTimeEqualsHex(") in 0 until publishBody.indexOf("renameTo("))
+
+        val partialSource =
+            appModuleSource("src/zapstore/java/dev/ipf/whitenoise/android/updates/AppSelfUpdatePartialDownload.kt")
+        val recordBody = partialSource.functionBody("recordFor")
+        assertTrue("asset.sha256Hex" in recordBody)
+        assertTrue("asset.sizeBytes ?: return null" in recordBody)
+        assertTrue("asset.downloadUrl" in recordBody)
+
+        val sweepBody =
+            appModuleSource("src/zapstore/java/dev/ipf/whitenoise/android/updates/AppSelfUpdateStorage.kt")
+                .functionBody("sweepStaleApks")
+        assertTrue("AppSelfUpdatePartialDownload.sweep(" in sweepBody)
     }
 }
