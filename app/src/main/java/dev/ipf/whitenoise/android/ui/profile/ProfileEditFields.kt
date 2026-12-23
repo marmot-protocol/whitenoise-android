@@ -99,10 +99,9 @@ internal fun rememberProfileEditFields(
 internal fun rememberProfileEditMode(
     appState: WhiteNoiseAppState,
     saveOwner: ProfileSaveOwner?,
-    accountId: String?,
     opensInEditMode: Boolean,
 ): MutableState<Boolean> =
-    rememberSaveable(appState, saveOwner, saver = profileEditModeSaver(accountId)) {
+    rememberSaveable(appState, saveOwner, saver = profileEditModeSaver(saveOwner?.accountId)) {
         mutableStateOf(opensInEditMode)
     }
 

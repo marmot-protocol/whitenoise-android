@@ -1304,8 +1304,10 @@ so it stops matching when a function gains or loses a parameter, and ART ignores
 it without a warning. The chat screen's functions change often, so these rules
 cover its packages by name instead. `*` covers one package and leaves out its
 subpackages, which need their own line. Update a rule when its package moves or
-is renamed: `scripts/baseline_profile_drift.py` fails CI, on pull requests too,
-when a rule here matches no method in the APK. Add a rule only when traces show
+is renamed. `scripts/baseline_profile_drift.py` fails CI when a rule here
+matches no method in the APK or has no `H` flag. That check needs an APK, so it
+runs only in builds that make one. Its unit tests run on every pull request and
+fail when a rule's package has no Kotlin file. Add a rule only when traces show
 the package running interpreted, because every method it compiles makes the
 installed app larger.
 

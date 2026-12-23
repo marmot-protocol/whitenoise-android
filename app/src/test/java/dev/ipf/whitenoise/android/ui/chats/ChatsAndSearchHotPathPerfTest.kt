@@ -2,13 +2,16 @@ package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import dev.ipf.whitenoise.android.core.referencesDisplayTitle
 import dev.ipf.whitenoise.android.state.ChatFolderRule
 import dev.ipf.whitenoise.android.state.FolderField
 import dev.ipf.whitenoise.android.state.FolderMode
 import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.SmartFolderFilter
+import dev.ipf.whitenoise.android.ui.composableRuns
 import dev.ipf.whitenoise.android.ui.conversation.conversationSearchPreset
 import dev.ipf.whitenoise.android.ui.conversation.needsConversationSearchFilterOptions
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -139,6 +142,51 @@ class ChatsAndSearchHotPathPerfTest {
         rule.runOnIdle { groupIds.value = setOf(wantedId) }
         rule.waitForIdle()
         assertEquals(listOf(wantedId), observed.map { it.group.groupIdHex })
+    }
+
+    /** The first populated Chats frame skips Search options, complete scope, and message results until Search opens. */
+    @Test
+    fun firstChatsFrameSkipsClosedSearchPresentation() {
+        val model = OffWindowActionFixture(scope).also { fixture = it }
+        model.controller.applyChatListRow(model.row.get())
+        val search = mutableStateOf(GlobalSearchState())
+        val searchComposables =
+            setOf(
+                "rememberChatListSearchFilterOptions",
+                "rememberGlobalSearchCompleteScope",
+                "globalSearchMessagePresentation",
+            )
+        val closedRuns =
+            composableRuns {
+                rule.setContent {
+                    if (mounted.value) {
+                        WhiteNoiseTheme {
+                            ChatsScreen(
+                                model.state,
+                                model.controller,
+                                {},
+                                { _, _, _, _ -> },
+                                globalSearchState = search.value,
+                                onGlobalSearchStateChange = { search.value = it(search.value) },
+                            )
+                        }
+                    }
+                }
+                rule.onNodeWithTag("chat.row.$ACTION_SURVIVOR").assertIsDisplayed()
+                rule.onNodeWithTag("chat.row.$ACTION_TARGET").assertIsDisplayed()
+            }
+        searchComposables.forEach { name ->
+            val runs = closedRuns.count { it == name }
+            assertEquals("Closed Search must skip $name on the first populated frame", 0, runs)
+        }
+        val openedRuns =
+            composableRuns {
+                rule.runOnIdle { search.value = GlobalSearchTransitions.openSearch(search.value) }
+                rule.waitForIdle()
+            }
+        searchComposables.forEach { name ->
+            assertTrue("Opening Search must run $name", openedRuns.count { it == name } > 0)
+        }
     }
 
     /** Switching folders and closing search reuse the prepared account-wide unread snapshot without extra FFI reads. */

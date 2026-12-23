@@ -469,7 +469,7 @@ internal fun ProfileEditScreen(
             }
         }
     val baselineDraft = saved?.confirmed ?: fields.baseline
-    var isEditing by rememberProfileEditMode(appState, saveOwner, activeAccountId, opensInEditMode)
+    var isEditing by rememberProfileEditMode(appState, saveOwner, opensInEditMode)
     var editRevision by remember(appState, saveOwner) { mutableIntStateOf(0) }
     var imageDrafts by
         rememberProfileImageDrafts(

@@ -122,9 +122,7 @@ class ArrivalUiScanAvoidanceTest {
         val effectBody = effectBlock.substringAfter(") {")
         val capturePos =
             effectBody.indexOf("val pendingTimelineRemovals = controller.pendingTimelineRemovedMessageIds")
-        val retireCall =
-            "translator.replyLanguage.retireRemovals(" +
-                "pendingTimelineRemovals, controller::acknowledgeTimelineRemovals)"
+        val retireCall = "translator.retireRemovals(pendingTimelineRemovals, controller::acknowledgeTimelineRemovals)"
         val retirePos = effectBody.indexOf(retireCall)
         val observePos = effectBody.indexOf("observeBatchSelectionCache(")
         assertTrue(

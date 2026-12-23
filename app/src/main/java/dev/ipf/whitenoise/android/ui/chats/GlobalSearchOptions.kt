@@ -12,6 +12,7 @@ import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.canonicalChatListGroupId
+import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ProfilePresentationRevision
@@ -90,6 +91,56 @@ private fun ChatListItem.choiceKey(): GlobalSearchChatChoiceKey =
         selectedAvatarSeed,
         selectedAvatarUrl,
     )
+
+/** Projects the chat-list pickers and refreshes their selected labels while Search is open. */
+@Composable
+@Suppress("LongParameterList")
+internal fun rememberChatListSearchFilterOptions(
+    appState: WhiteNoiseAppState,
+    controller: ChatsController,
+    globalSearchState: GlobalSearchState,
+    accountFolders: List<ChatFolder>,
+    sourceList: List<ChatListItem>,
+    scopedSourceList: List<ChatListItem>,
+    effectiveFolderChatIds: Set<String>?,
+    titleCopy: GroupTitleCopy,
+    selfLabel: String,
+    onGlobalSearchStateChange: ((GlobalSearchState) -> GlobalSearchState) -> Unit,
+): GlobalSearchFilterOptions {
+    val folders = accountFolders.map { GlobalSearchFolderOption(it.id, chatFolderDisplayName(it)) }
+    val chatChoices =
+        remember(sourceList, globalSearchState.chatTypeFilters, effectiveFolderChatIds) {
+            restrictToChatIds(
+                applyGlobalSearchChatScope(sourceList, globalSearchState.chatTypeFilters, emptySet()),
+                effectiveFolderChatIds,
+            )
+        }
+    val options =
+        rememberGlobalSearchFilterOptions(
+            appState = appState,
+            scope =
+                GlobalSearchFilterScope(
+                    folders = folders,
+                    chatChoices = chatChoices,
+                    senderChats = scopedSourceList,
+                    titleCopy = titleCopy,
+                    selfId = controller.boundAccountIdHex(),
+                    selfLabel = selfLabel,
+                    accountRef = controller.boundAccountRef,
+                    accountScope = globalSearchState.accountScopeToken,
+                ),
+            state = globalSearchState,
+        )
+    GlobalSearchOptionEffects(
+        controller = controller,
+        isOpen = globalSearchState.isOpen,
+        scopedSourceList = scopedSourceList,
+        options = options,
+        onGlobalSearchStateChange = onGlobalSearchStateChange,
+        state = globalSearchState,
+    )
+    return options
+}
 
 /** Project large local rosters off-main; request identity rejects old account/scope and A–B–A results. */
 @Composable
